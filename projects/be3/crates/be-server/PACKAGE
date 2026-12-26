@@ -68,6 +68,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-lib-test-pause:be-lib-test-pause",
                 "//projects/be3/crates/be-sim:be-sim",
+                "//third-party/rust:hex-0.4.3",
                 "//third-party/rust:jiff-0.2.41",
             ],
             "test_features": [],
@@ -126,6 +127,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-lib-test-pause:be-lib-test-pause",
                 "//projects/be3/crates/be-sim:be-sim",
+                "//third-party/rust:hex-0.4.3",
                 "//third-party/rust:jiff-0.2.41",
             ],
             "test_features": [],
@@ -184,6 +186,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-lib-test-pause:be-lib-test-pause",
                 "//projects/be3/crates/be-sim:be-sim",
+                "//third-party/rust:hex-0.4.3",
                 "//third-party/rust:jiff-0.2.41",
             ],
             "test_features": [],
@@ -296,6 +299,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-lib-test-pause:be-lib-test-pause",
                 "//projects/be3/crates/be-sim:be-sim",
+                "//third-party/rust:hex-0.4.3",
                 "//third-party/rust:jiff-0.2.41",
             ],
             "test_features": [],
@@ -354,6 +358,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-lib-test-pause:be-lib-test-pause",
                 "//projects/be3/crates/be-sim:be-sim",
+                "//third-party/rust:hex-0.4.3",
                 "//third-party/rust:jiff-0.2.41",
             ],
             "test_features": [],
@@ -412,6 +417,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-lib-test-pause:be-lib-test-pause",
                 "//projects/be3/crates/be-sim:be-sim",
+                "//third-party/rust:hex-0.4.3",
                 "//third-party/rust:jiff-0.2.41",
             ],
             "test_features": [],
@@ -470,6 +476,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-lib-test-pause:be-lib-test-pause",
                 "//projects/be3/crates/be-sim:be-sim",
+                "//third-party/rust:hex-0.4.3",
                 "//third-party/rust:jiff-0.2.41",
             ],
             "test_features": [],

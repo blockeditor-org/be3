@@ -36,7 +36,9 @@ write_package_value("rust.crate", {
             "named_deps": {
                 "rand_core06": "//third-party/rust:rand_core-0.6.4",
             },
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:hex-0.4.3",
+            ],
             "test_features": [],
         },
         "linux-arm64": {
@@ -61,7 +63,9 @@ write_package_value("rust.crate", {
             "named_deps": {
                 "rand_core06": "//third-party/rust:rand_core-0.6.4",
             },
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:hex-0.4.3",
+            ],
             "test_features": [],
         },
         "linux-x86_64": {
@@ -86,7 +90,9 @@ write_package_value("rust.crate", {
             "named_deps": {
                 "rand_core06": "//third-party/rust:rand_core-0.6.4",
             },
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:hex-0.4.3",
+            ],
             "test_features": [],
         },
         "linux-x86_64-html": {
@@ -136,7 +142,9 @@ write_package_value("rust.crate", {
             "named_deps": {
                 "rand_core06": "//third-party/rust:rand_core-0.6.4",
             },
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:hex-0.4.3",
+            ],
             "test_features": [],
         },
         "macos-x86_64": {
@@ -161,7 +169,9 @@ write_package_value("rust.crate", {
             "named_deps": {
                 "rand_core06": "//third-party/rust:rand_core-0.6.4",
             },
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:hex-0.4.3",
+            ],
             "test_features": [],
         },
         "wasi-guest": {
@@ -211,7 +221,9 @@ write_package_value("rust.crate", {
             "named_deps": {
                 "rand_core06": "//third-party/rust:rand_core-0.6.4",
             },
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:hex-0.4.3",
+            ],
             "test_features": [],
         },
         "windows-x86_64": {
@@ -236,7 +248,9 @@ write_package_value("rust.crate", {
             "named_deps": {
                 "rand_core06": "//third-party/rust:rand_core-0.6.4",
             },
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:hex-0.4.3",
+            ],
             "test_features": [],
         },
     },
