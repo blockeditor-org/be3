@@ -88,13 +88,13 @@ pub(crate) fn holds_docked(app: &Embedded, children: impl Iterator<Item = ChildI
 /// Has `app` lay out the screens it is asked for, placing `children` in them, and draw them.
 pub(crate) fn draws(app: &Embedded, children: Vec<ChildPlacements>) {
     let mut state = app.state.quietly();
-    let sent = drawing(&state, children, 1000);
+    let sent = drawing(&state, children, 1.0);
     state.take_in(sent, false);
 }
 
-/// What `state`'s app sends as it draws a frame placing `children`, at `raster` thousandths of a
-/// pixel a point.
-fn drawing(state: &State, children: Vec<ChildPlacements>, raster: u32) -> Vec<Heard> {
+/// What `state`'s app sends as it draws a frame placing `children`, at `raster` pixels a
+/// point.
+fn drawing(state: &State, children: Vec<ChildPlacements>, raster: f32) -> Vec<Heard> {
     let mut sent = Vec::new();
     let screens: Vec<ScreenPlacement> = (state.run.screens.iter())
         .zip(1..)
@@ -105,8 +105,8 @@ fn drawing(state: &State, children: Vec<ChildPlacements>, raster: u32) -> Vec<He
             surface,
             width: asked.metrics.pixel_width,
             height: asked.metrics.pixel_height,
-            scale_factor_millis: 1000,
-            raster_millis: raster,
+            scale_factor: 1.0,
+            raster,
         })
         .collect();
     if state.run.layout().screens != screens {

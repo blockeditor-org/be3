@@ -12,7 +12,7 @@ use crate::list::{Grid, List};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
-use crate::text::{Icon, Text, TextColor, TextSize, Weight};
+use crate::text::{Icon, Text, TextColor, TextSize, Weight, use_text_height};
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
@@ -388,8 +388,9 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
 
 #[component]
 fn GlyphSlot(glyph: Prop<Option<Glyph>>, color: Memo<TextColor>) -> NodeId {
+    let width = use_text_height(Size::Custom(TextSize::Base.icon_px()));
     view! {
-        <Frame width={Size::Custom(TextSize::Base.icon_px())}>
+        <Frame width>
             <Text color align=TextAlign::Center>
                 <Icon glyph={glyph} />
             </Text>

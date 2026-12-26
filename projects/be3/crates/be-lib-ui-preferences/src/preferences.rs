@@ -48,6 +48,7 @@ impl PreferenceLayer {
         theme: None,
         motion: None,
         canvas_touch: None,
+        text_scale: None,
     };
 
     pub fn over(self, lower: Self) -> Self {
@@ -55,6 +56,7 @@ impl PreferenceLayer {
             theme: self.theme.or(lower.theme),
             motion: self.motion.or(lower.motion),
             canvas_touch: self.canvas_touch.or(lower.canvas_touch),
+            text_scale: self.text_scale.or(lower.text_scale),
         }
     }
 
@@ -63,6 +65,7 @@ impl PreferenceLayer {
             theme: self.theme.unwrap_or_default(),
             motion: self.motion.unwrap_or_default(),
             canvas_touch: self.canvas_touch.unwrap_or_default(),
+            text_scale: self.text_scale.unwrap_or_default(),
         }
     }
 }
@@ -73,6 +76,7 @@ impl From<Preferences> for PreferenceLayer {
             theme: Some(preferences.theme),
             motion: Some(preferences.motion),
             canvas_touch: Some(preferences.canvas_touch),
+            text_scale: Some(preferences.text_scale),
         }
     }
 }

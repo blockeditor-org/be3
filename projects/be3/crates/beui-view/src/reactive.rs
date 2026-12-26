@@ -7,7 +7,7 @@ use crate::core::reactive as core;
 use crate::types::Key;
 use crate::types::{
     Color, Direction, KeyPhase, Modifiers, Outline, Pos2, PreferenceLayer, PreferenceLayers,
-    PreferenceSource, Preferences, Vec2, WindowId,
+    PreferenceSource, Preferences, TextScale, Vec2, WindowId,
 };
 
 pub use crate::animation::{
@@ -488,6 +488,12 @@ pub fn use_font_changes() -> Trigger {
 
 pub fn use_preferences() -> Memo<Preferences> {
     core::use_preferences()
+}
+
+/// How much larger than drawn the person has their system show text (`Preferences::text_scale`),
+/// the document's one signal of it: every text reads it.
+pub fn use_text_scale() -> ReadSignal<TextScale> {
+    core::use_text_scale()
 }
 
 pub fn use_preference_layers() -> Memo<PreferenceLayers> {

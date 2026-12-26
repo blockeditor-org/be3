@@ -832,12 +832,12 @@ impl EditorSession {
 
     fn scale_factor(&self, view: ViewId) -> f32 {
         self.placement(view)
-            .map_or(1.0, |placement| placement.scale_factor())
+            .map_or(1.0, |placement| placement.scale_factor)
     }
 
     fn raster(&self, view: ViewId) -> f32 {
         self.placement(view)
-            .map_or(1.0, |placement| placement.raster())
+            .map_or(1.0, |placement| placement.raster)
     }
 
     fn placement(&self, view: ViewId) -> Option<&ScreenPlacement> {

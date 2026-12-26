@@ -5,7 +5,7 @@ fn a_layout_gives_each_shown_screen_its_own_surface() {
     let screens = [
         screen(1, 1, 100, 200, 2.0),
         screen(2, 2, 0, 0, 1.0),
-        view_screen(View::PREVIEW, 3, 1, 400, 30, 1.0),
+        view_screen(View::PREVIEW, 3, 1, 400, 30, 2.8125),
     ];
     let layout = ScreenLayout::placed(&screens, |screen| screen.0 as u32 * 10);
     assert_eq!(
@@ -18,8 +18,8 @@ fn a_layout_gives_each_shown_screen_its_own_surface() {
                 surface: 10,
                 width: 100,
                 height: 200,
-                scale_factor_millis: 2000,
-                raster_millis: 2000,
+                scale_factor: 2.0,
+                raster: 2.0,
             },
             ScreenPlacement {
                 screen: ScreenId(3),
@@ -28,8 +28,8 @@ fn a_layout_gives_each_shown_screen_its_own_surface() {
                 surface: 30,
                 width: 400,
                 height: 30,
-                scale_factor_millis: 1000,
-                raster_millis: 1000,
+                scale_factor: 2.8125,
+                raster: 2.8125,
             },
         ]
     );

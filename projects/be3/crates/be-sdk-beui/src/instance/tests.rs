@@ -53,8 +53,8 @@ fn frame(session: &mut EditorSession, content: Option<Rect>, top_bar: TopBar) {
             surface: 1,
             width: 800,
             height: 600,
-            scale_factor_millis: 1000,
-            raster_millis: 1000,
+            scale_factor: 1.0,
+            raster: 1.0,
         }],
         &[ScreenRequest {
             screen: ScreenId(0),
@@ -97,8 +97,8 @@ fn dock_screen(shown: View, screen: u64, docked: bool) -> (ScreenPlacement, Scre
         surface: screen as u32 + 1,
         width,
         height: 300,
-        scale_factor_millis: 1000,
-        raster_millis: 1000,
+        scale_factor: 1.0,
+        raster: 1.0,
     };
     let request = ScreenRequest {
         screen: ScreenId(screen),

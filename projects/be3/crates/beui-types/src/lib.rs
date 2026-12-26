@@ -32,7 +32,9 @@ pub use be_lib_ui_types::clipboard;
 pub use be_lib_ui_types::clipboard::ClipItem;
 pub use be_lib_ui_types::files;
 pub use be_lib_ui_types::files::{FileFilter, FilePick, FileSave, PickedFile, SavedFile};
-pub use be_lib_ui_types::{CanvasTouch, Motion, PreferenceLayer, Preferences, ThemeKind};
+pub use be_lib_ui_types::{
+    CanvasTouch, Motion, PreferenceLayer, Preferences, TextScale, ThemeKind,
+};
 
 pub use action::{ActionGroup, ActionInfo};
 pub use animation::{Easing, Fling, Velocity, tween};

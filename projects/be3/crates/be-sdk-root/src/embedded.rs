@@ -4163,9 +4163,9 @@ fn ends(input: &Input) -> bool {
 
 /// The pixels per point a screen is painted at.
 fn raster(placement: &ScreenPlacement) -> f32 {
-    match placement.raster_millis {
-        0 => 1.0,
-        millis => millis as f32 / 1000.0,
+    match placement.raster.is_finite() && placement.raster > 0.0 {
+        true => placement.raster,
+        false => 1.0,
     }
 }
 

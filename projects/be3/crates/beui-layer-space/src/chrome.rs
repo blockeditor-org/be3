@@ -418,7 +418,8 @@ pub fn layout(metres: Vec2, fit: Fit, slider: bool) -> Layout {
 
 /// The metres a title is wide, at a scale of 1.
 pub fn title_width(context: &Context, title: &str) -> f32 {
-    let font = TextStyle::new().size(TITLE).font();
+    let text_scale = context.preferences().current().text_scale;
+    let font = TextStyle::new().size(TITLE).font(text_scale);
     context.layout(title, font, TextLayout::DEFAULT).size().x / DENSITY
 }
 

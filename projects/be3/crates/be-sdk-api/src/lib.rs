@@ -347,7 +347,7 @@ pub mod types {
         pub bounds: be_lib_geometry::Rect,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ScreenPlacement {
         pub screen: crate::ScreenId,
@@ -356,11 +356,11 @@ pub mod types {
         pub surface: SurfaceId,
         pub width: u32,
         pub height: u32,
-        pub scale_factor_millis: u32,
-        pub raster_millis: u32,
+        pub scale_factor: f32,
+        pub raster: f32,
     }
 
-    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ScreenLayout {
         pub screens: Vec<ScreenPlacement>,
@@ -805,7 +805,7 @@ pub mod types {
     /// which the host shows at that size whatever size the layout has asked for
     /// since, so a layout that lands before the present of its size never
     /// stretches the last one.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PresentedFrame {
         pub sequence: u64,
@@ -1028,7 +1028,7 @@ pub mod types {
 
     /// What a frame painted, once it is painted: the answer to `draw`, with
     /// the serial of the layout commit it painted.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PresentCommit {
         pub serial: u64,
@@ -5818,20 +5818,6 @@ impl accessibility::ValueSplice {
     }
 }
 
-impl ScreenPlacement {
-    pub fn scale_factor(&self) -> f32 {
-        self.scale_factor_millis as f32 / 1000.0
-    }
-
-    pub fn raster(&self) -> f32 {
-        self.raster_millis as f32 / 1000.0
-    }
-}
-
-fn millis(value: f32) -> u32 {
-    (value * 1000.0).round().max(1.0) as u32
-}
-
 impl ScreenLayout {
     pub fn placed(screens: &[ScreenRequest], surface: impl FnMut(ScreenId) -> u32) -> Self {
         let mut surface = surface;
@@ -5848,8 +5834,8 @@ impl ScreenLayout {
                     surface: surface(request.screen),
                     width: request.metrics.pixel_width,
                     height: request.metrics.pixel_height,
-                    scale_factor_millis: millis(request.metrics.scale_factor),
-                    raster_millis: millis(request.metrics.raster),
+                    scale_factor: request.metrics.scale_factor,
+                    raster: request.metrics.raster,
                 })
                 .collect(),
         }
