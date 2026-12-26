@@ -117,6 +117,8 @@ pub struct Document {
     pub(crate) outside_watchers: HashSet<NodeId>,
     pub(crate) clear_of: HashMap<NodeId, Vec<Rect>>,
     pub(crate) above_embeds: HashMap<NodeId, beui_types::AboveEmbeds>,
+    /// The frames that are panes of an effect where the window's host draws it.
+    pub(crate) effect_panes: HashSet<NodeId>,
     pub forward: crate::interact::forward::Routing,
     pub pointers: crate::interact::pointer::Pointers,
     pub drags: Option<Rc<dyn beui_types::drag::Driver>>,
@@ -125,6 +127,8 @@ pub struct Document {
     layout_revision: u64,
     paint_revision: u64,
     painted_scrims: Option<bool>,
+    /// The effects its window's host draws, as it last painted for.
+    pub(crate) painted_effects: Vec<&'static str>,
     reports: Vec<Box<dyn FnOnce()>>,
     invalidated: Vec<NodeId>,
     interaction_done: Option<Rc<dyn Fn()>>,
@@ -310,6 +314,7 @@ impl Document {
             outside_watchers: HashSet::default(),
             clear_of: HashMap::default(),
             above_embeds: HashMap::default(),
+            effect_panes: HashSet::default(),
             forward: Default::default(),
             pointers: Default::default(),
             requests: crate::requests::DocumentRequests::new(),
@@ -317,6 +322,7 @@ impl Document {
             layout_revision: 0,
             paint_revision: 0,
             painted_scrims: None,
+            painted_effects: Vec::new(),
             reports: Vec::new(),
             invalidated: Vec::new(),
             interaction_done: None,
