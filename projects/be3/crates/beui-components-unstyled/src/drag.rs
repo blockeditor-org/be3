@@ -1,6 +1,7 @@
 //! Dragging a node: the one recogniser of drags, over the presses the core hands the
 //! `Interactive` that takes them (projects/be3/decisions/beui_drags_are_recognised_in_unstyled.md).
 
+use be_lib_motion::Velocity;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -8,7 +9,7 @@ use std::time::Duration;
 use beui_view::reactive::*;
 use beui_view::types::{
     DRAG_THRESHOLD, PointerButton, PointerId, PointerInput, PointerPress, PointerStage, Pos2,
-    Presses, TOUCH_DRAG_THRESHOLD, Vec2, Velocity,
+    Presses, TOUCH_DRAG_THRESHOLD, Vec2,
 };
 
 use crate::Press;

@@ -3,6 +3,7 @@
 //! point chooses the closest of them all; a release commits the chosen place to its site.
 //! Nothing is written before the release: a site draws what is chosen from its `over`.
 
+use be_lib_motion::Velocity;
 use std::any::{Any, TypeId};
 use std::rc::Rc;
 
@@ -13,7 +14,7 @@ use beui_view::reactive::{
     Get, NodeId, OwnedTrigger, Set, Trigger, input_time, on_cleanup, tracking,
 };
 use beui_view::types::input::PointerId;
-use beui_view::types::{Rect, Velocity, WindowId};
+use beui_view::types::{Rect, WindowId};
 
 use super::{Board, Watch};
 
