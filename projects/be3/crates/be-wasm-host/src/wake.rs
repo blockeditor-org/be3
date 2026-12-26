@@ -21,6 +21,10 @@ impl Wake {
         self.woken.swap(false, Ordering::AcqRel)
     }
 
+    pub(crate) fn woken(&self) -> bool {
+        self.woken.load(Ordering::Acquire)
+    }
+
     pub(crate) fn notify(&self, notify: impl Fn() + Send + Sync + 'static) {
         let _ = self.notify.set(Box::new(notify));
     }

@@ -281,6 +281,8 @@ struct Served {
     /// Whether it serves the guest rather than draws for it (`Config::between_passes`): what it
     /// sends the guest takes in only as a pass of the guest's starts while `holding`.
     between_passes: bool,
+    /// What the guest sent it since it was last handed that (`Server::deliver`).
+    sending: Vec<Vec<u8>>,
     received: Vec<Vec<u8>>,
     next: Option<(OpId, Answer<Frames>)>,
     /// The guest's `started`, until it started or stopped.
@@ -1101,9 +1103,14 @@ impl Server {
     /// Takes one of the guest's calls, then answers whatever finished since as `poll` does,
     /// answering whether it answered anything, which the guest takes in only once stepped: the
     /// call itself, as a `send` always is, or a `next` asked of an instance that sent frames
-    /// while the guest was not waiting, which no later `poll` answers.
+    /// while the guest was not waiting, which no later `poll` answers. What a `send` carries waits
+    /// for the next `poll`, which its host calls once it served all the guest's step asked
+    /// (`deliver`).
     pub fn call(&mut self, call: Call, connection: &mut Connection) -> bool {
         let before = connection.outbound_len();
+        if !matches!(call, Call::InstanceSend { .. }) {
+            self.deliver();
+        }
         match call {
             Call::Compile { reply, bytes } => match self.room((1, 0), None) {
                 Err(why) => {
@@ -1130,13 +1137,11 @@ impl Server {
                 reply,
                 frames,
             } => {
-                if let Some(served) = self.instances.get_mut(&this.op())
-                    && let Ok(instance) = &mut served.instance
-                    && let Err(failure) = instance.send(frames)
-                {
-                    served.instance = Err(failure);
+                if let Some(served) = self.instances.get_mut(&this.op()) {
+                    served.sending.extend(frames);
                 }
                 reply.send(connection, &());
+                return true;
             }
             Call::InstanceStarted { this, reply } => match self.instances.get_mut(&this.op()) {
                 Some(served) => {
@@ -1272,6 +1277,7 @@ impl Server {
             pure: config.pure.is_some(),
             holds,
             between_passes: config.between_passes,
+            sending: Vec::new(),
             received: Vec::new(),
             next: None,
             started: None,
@@ -1311,6 +1317,7 @@ impl Server {
     /// An op the guest canceled: an instance it dropped stops, and a `next` it no longer waits for
     /// is answered as canceled. Answers whether the op was the sandbox's.
     pub fn canceled(&mut self, op: OpId, connection: &mut Connection) -> bool {
+        self.deliver();
         if let Some(served) = self.instances.remove(&op) {
             if let Some((next, _)) = served.next {
                 connection.complete(next, Outcome::Err(OpError::Canceled));
@@ -1397,12 +1404,19 @@ impl Server {
         if self.siblings.iter().any(|sibling| sibling.piped.waits()) {
             return Some("frames wait between two of its instances");
         }
-        self.instances.values().find_map(|served| {
-            if served.next.is_some() && !served.received.is_empty() {
-                return Some("an instance's frames wait for the guest that asked for them");
-            }
-            served.instance.as_ref().ok().and_then(Instance::unsettled)
-        })
+        if self.holds_back() {
+            return Some("an instance's frames wait for the guest that asked for them");
+        }
+        self.instances
+            .values()
+            .find_map(|served| served.instance.as_ref().ok().and_then(Instance::unsettled))
+    }
+
+    /// Whether frames the guest asked for wait for its next pass (`pass_starts`).
+    pub fn holds_back(&self) -> bool {
+        self.instances
+            .values()
+            .any(|served| served.next.is_some() && !served.received.is_empty())
     }
 
     /// The awaited ops open between the guest and the instances it serves (`Instance::awaited`),
@@ -1487,9 +1501,26 @@ impl Server {
             || !self.unfinished_steps().is_empty()
     }
 
-    /// Answers whatever finished since: compiles, and the frames instances sent or why they
-    /// stopped. Whether it answered anything, which the guest takes in only once stepped.
+    /// Hands each instance what the guest sent it, all that one step of the guest's sent it at
+    /// once: handed each `send` as it came, an instance steps for the first and again for the
+    /// rest, as an app told its new size a moment before it is asked to draw at it would.
+    fn deliver(&mut self) {
+        for served in self.instances.values_mut() {
+            let sending = std::mem::take(&mut served.sending);
+            if !sending.is_empty()
+                && let Ok(instance) = &mut served.instance
+                && let Err(failure) = instance.send(sending)
+            {
+                served.instance = Err(failure);
+            }
+        }
+    }
+
+    /// Hands the instances what the guest sent them, and answers whatever finished since:
+    /// compiles, and the frames instances sent or why they stopped. Whether it answered anything,
+    /// which the guest takes in only once stepped.
     pub fn poll(&mut self, connection: &mut Connection) -> bool {
+        self.deliver();
         #[cfg(target_arch = "wasm32")]
         self.settle_pictures();
         let mut answered = false;
