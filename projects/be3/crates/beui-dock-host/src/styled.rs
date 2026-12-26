@@ -38,6 +38,7 @@ use beui_components_unstyled::PopupHandle;
 use beui_dock::styled::BAND_FILL;
 use beui_dock::{DockEdge, DockHostLink, DockMode, Entry};
 use beui_view::component_ref::ComponentRef;
+use beui_view::measure::measure;
 use beui_view::primitives::Interactive;
 use beui_view::types::Align2;
 use beui_view::types::PointerPress;
@@ -877,9 +878,16 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
             </Frame>
         },
     };
-    // The scroll fades the edge its hidden tabs lie past, and while any are hidden the
-    // strip ends in a menu of every tab.
-    let clipped = create_signal(false);
+    // The scroll fades the edge its hidden tabs lie past, and while the tabs are longer than the
+    // strip with the room the menu takes, it ends in a menu of every tab, but for a lone one.
+    let content = create_signal(0.0);
+    let room = NodeRef::new();
+    let clipped = create_memo(move || {
+        let content = content.get();
+        let laid = room.try_get().and_then(|room| measure(room).get());
+        laid.is_some_and(|laid| content > direction.main(laid.size()))
+            && menu.with(|menu| menu.len() > 1)
+    });
     let all_tabs = format!("{test_prefix}.all-tabs");
     // A gap between the strip's cut edge and the menu, so a tab cut there never reads as part
     // of the button.
@@ -888,14 +896,13 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
         Direction::Vertical => Padding::new(Space::None, Space::Xs, Space::None, Space::None),
     };
     view! {
-        <List direction align=Align::Center spacing=Space::None>
+        <List @node_ref={&room} direction align=Align::Center spacing=Space::None>
             <ListItem grow=1.0 shrink=1.0>
                 <Scroll
                     direction
                     on_change={move |position: ScrollPosition| {
-                        let hides = position.max_offset() > 0.0;
-                        if clipped.get_untracked() != hides {
-                            clipped.set(hides);
+                        if content.get_untracked() != position.content {
+                            content.set(position.content);
                         }
                     }}
                 >
