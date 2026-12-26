@@ -1084,6 +1084,10 @@ pub mod frames {
         /// Whether all the frame shows of what the root opened is that it loads: a host that says
         /// or tests that its root shows waits for a frame that shows more.
         pub loading: bool,
+        /// Whether something the root waited for in the frame, the next picture of one it spawned,
+        /// had not come by the frame's deadline: the frame shows what was there, and what comes
+        /// late shows in the next.
+        pub went_without: bool,
     }
 
     /// What the root asks of one window in a frame (`frame-done.windows`).

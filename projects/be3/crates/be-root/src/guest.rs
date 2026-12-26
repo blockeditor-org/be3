@@ -2592,6 +2592,7 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
         window_requests: Vec::new(),
         locked: false,
         loading: false,
+        went_without: false,
     }
 }
 
@@ -2830,7 +2831,7 @@ impl frames::exports::Guest for Root {
             // The layer list only when it changed: a frame that changes none (a key settling)
             // sends none.
             let mut layers = None;
-            loop {
+            let went_without = loop {
                 let (session, in_time) = root
                     .session_frame(time, &mut rounds, deadline.as_mut())
                     .await;
@@ -2890,9 +2891,9 @@ impl frames::exports::Guest for Root {
                 root.heard(&presented);
                 root.follow_focus();
                 if !in_time || rounds == 0 || !root.session_told() {
-                    break;
+                    break !in_time;
                 }
-            }
+            };
             let again = root.redraw.end();
             root.settle_apps();
             let mut embedding = root.embedding.borrow_mut();
@@ -3076,6 +3077,7 @@ impl frames::exports::Guest for Root {
                 window_requests: root.displays.borrow_mut().take_requests(),
                 locked: root.lock.borrow().is_some(),
                 loading: root.shows_loading(),
+                went_without,
             }
         })
     }

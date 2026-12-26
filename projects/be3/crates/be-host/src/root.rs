@@ -1224,6 +1224,10 @@ impl RootShell {
                 // it dropped when its apps answered first), which serving did not send.
                 let left = root.host_sent();
                 let waited = root.waited();
+                // A later pass waits for no app.
+                if passes == 0 && done.went_without {
+                    self.report.went_without();
+                }
                 let Some(window) = self.served(context, time, done) else {
                     return;
                 };
@@ -1344,6 +1348,9 @@ impl RootShell {
                     Err(why) => return self.stopped(&why),
                 };
                 let left = root.host_sent();
+                if passes == 0 && done.went_without {
+                    self.report.went_without();
+                }
                 let Some(window) = self.served(context, time, done) else {
                     return;
                 };
