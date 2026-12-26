@@ -579,9 +579,11 @@ them:
   full strength takes none: what lies before it in the scene is clipped around
   it (`Onto::holes`). A rounded, turned, half-covering or fractional hole, one
   in a group or a fade, is erased destination-out, on layers of the damage's
-  size. Edge fades (`fade_edges`) put only what lies on a ramp, and within the
-  damage, on an isolated layer, with a destination-in gradient across each faded
-  edge (`scene::run`); between the ramps the items are drawn as they are.
+  size. Edge fades (`fade_edges`) over one opaque colour, as a page mostly is,
+  take none either: the items are drawn as they are and the colour over them, as a
+  gradient across each faded edge (`scene::run`, `scene::lays`). Over anything
+  else only what lies on a ramp, and within the damage, goes on an isolated
+  layer, with a destination-in gradient across each faded edge.
 - **Checking paint.** Tests install beui-devtools' `PaintVerifier` on their
   thread (`beui_core::paint_tools::install_paint_tools`): every frame then
   paints again from scratch and fails when the retained painting differs or

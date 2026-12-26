@@ -6,8 +6,9 @@ const PAGE: Color32 = Color32::from_rgb(14, 17, 23);
 const LINE: f32 = 16.0;
 
 /// A page of text that fades at both edges, with a see-through selection over lines 2 to 5, and
-/// the line `edited` with a mark that `mark` shows.
-fn page(edited: usize) -> (Document, Signal<bool>) {
+/// the line `edited` with a mark that `mark` shows. The page is a frame of `radius` over its own
+/// colour: rounded, the fades aren't over what is known to be one colour, and take a layer.
+fn page(edited: usize, radius: f32) -> (Document, Signal<bool>) {
     let held = Rc::new(std::cell::Cell::new(None));
     let document = build({
         let held = held.clone();
@@ -16,6 +17,7 @@ fn page(edited: usize) -> (Document, Signal<bool>) {
             held.set(Some(mark));
             view! {
                 <Root clear_color={PAGE}>
+                    <Frame fill=PAGE radius>
                     <PlainScroll @test_id="page" fade=12.0>
                         <ForEach value={(0..12).collect::<Vec<usize>>()}>|line: usize| {
                             let selected = match (2..6).contains(&line) {
@@ -33,6 +35,7 @@ fn page(edited: usize) -> (Document, Signal<bool>) {
                             }
                         }</ForEach>
                     </PlainScroll>
+                    </Frame>
                 </Root>
             }
         }
@@ -46,8 +49,8 @@ fn page(edited: usize) -> (Document, Signal<bool>) {
 #[test]
 fn a_text_scrolled_and_edited_under_its_fades_is_the_page_drawn_whole() {
     let whole = everything();
-    for (edited, layered) in [(5, false), (4, true)] {
-        let (mut document, mark) = page(edited);
+    for (edited, radius, layered) in [(5, 3.0, false), (4, 3.0, true), (4, 0.0, false)] {
+        let (mut document, mark) = page(edited, radius);
         let scroll = document.find_test_id("page").expect("the page is built");
         let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
         let mut target = Target::in_format(wgpu::TextureFormat::Rgba8Unorm);
@@ -61,7 +64,7 @@ fn a_text_scrolled_and_edited_under_its_fades_is_the_page_drawn_whole() {
             (target.read(), moved.is_some(), layers)
         };
         let same = |shown: Capture, offset: f32, marked: bool| {
-            let (mut fresh, mark) = page(edited);
+            let (mut fresh, mark) = page(edited, radius);
             mark.set(marked);
             let scroll = fresh.find_test_id("page").expect("the page is built");
             let context = Context::new(beui_font_skrifa::SkrifaFonts::default());

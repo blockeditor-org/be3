@@ -323,7 +323,7 @@ fn turned(base: Affine, turn: Turn) -> Affine {
 
 /// Draws `items`, placed in `space`, onto the scene, whose pixels are the target's: the
 /// document's pixel `origin` lies at its top left corner. Only `drawn`, some of the target's
-/// pixels, are drawn.
+/// pixels, are drawn. `beneath` says which opaque colour alone lies beneath an area, if one does.
 pub(crate) fn run(
     canvas: &mut Gpu<'_>,
     space: &Space,
@@ -331,6 +331,7 @@ pub(crate) fn run(
     origin: [f32; 2],
     textures: &Textures,
     drawn: &[[u32; 4]],
+    beneath: impl Fn([f32; 4]) -> Option<[u8; 4]>,
 ) {
     if items.is_empty() {
         return;
@@ -345,32 +346,89 @@ pub(crate) fn run(
         widths: space.widths,
     };
     if !fade.fades() {
-        placed(canvas, space, items, shift, textures, bound);
+        placed(canvas, space, items, shift, textures, bound, drawn);
         return;
     }
-    // Only what lies on a ramp is faded, on a layer: between the ramps, where the fade changes
-    // nothing, the items are drawn as they are. A hole erases what the layer holds and nothing
-    // beneath it, so items with one stay on one layer.
+    // Only what lies on a ramp is faded: between the ramps, where the fade changes nothing, the
+    // items are drawn as they are. A hole erases what the layer holds and nothing beneath it, so
+    // items with one stay on one layer.
     let punched = items.iter().any(|item| matches!(item, Item::Punch { .. }));
     let between = match punched {
         true => [0.0; 4],
         false => between_ramps(fade),
     };
     let (between, ramps) = split(bound, between);
-    if let Some(between) = between.and_then(|between| reached(between, drawn)) {
-        placed(canvas, space, items, shift, textures, between);
+    let ramps: Vec<_> = ramps
+        .into_iter()
+        .filter_map(|ramp| reached(ramp, drawn))
+        .collect();
+    // Over one opaque colour the ramps need no layer: the colour drawn over the items fades them.
+    if !punched
+        && let Some(colors) = ramps
+            .iter()
+            .map(|ramp| beneath(*ramp))
+            .collect::<Option<Vec<_>>>()
+    {
+        placed(canvas, space, items, shift, textures, bound, drawn);
+        for (ramp, color) in ramps.into_iter().zip(colors) {
+            beui_vello::fade_into(canvas, fade, ramp, color);
+        }
+        return;
+    }
+    if let Some(between) = between {
+        placed(canvas, space, items, shift, textures, between, drawn);
     }
     for ramp in ramps {
-        let Some(ramp) = reached(ramp, drawn) else {
-            continue;
-        };
         canvas.set_transform(Affine::IDENTITY);
         canvas.push_clip_rect(&beui_vello::rect(ramp));
         beui_vello::begin_fade(canvas);
-        placed(canvas, space, items, shift, textures, ramp);
+        placed(canvas, space, items, shift, textures, ramp, drawn);
         beui_vello::end_fade(canvas, fade, ramp);
         canvas.pop_clip();
     }
+}
+
+/// What `item`, placed in `space`, lays beneath `area`, some of the target's whole pixels: none if
+/// it doesn't reach there, and otherwise the opaque colour it covers all of it with, if it does.
+pub(crate) fn lays(
+    space: &Space,
+    item: &Item,
+    origin: [f32; 2],
+    area: [f32; 4],
+) -> Option<Option<[u8; 4]>> {
+    let shift = [
+        space.translation[0] - origin[0],
+        space.translation[1] - origin[1],
+    ];
+    let clip = crate::overlap(
+        shifted(item.clip(), shift),
+        shifted(space.clip, [-origin[0], -origin[1]]),
+    );
+    if let Item::Rect {
+        rect,
+        color,
+        radii,
+        stroke,
+        turn: Turn::NONE,
+        ..
+    } = item
+    {
+        let shown = crate::overlap(shifted(*rect, shift), clip);
+        let [left, top, right, bottom] = shown;
+        let reach = [left.floor(), top.floor(), right.ceil(), bottom.ceil()];
+        let plain = *radii == [0.0; 4]
+            && *stroke == 0.0
+            && color[3] == 255
+            && space.opacity >= 1.0
+            && space.widths.iter().all(|width| *width <= 0.0);
+        let covers = crate::overlap(shown, area) == area;
+        return crate::overlaps(reach, area).then(|| (plain && covers).then_some(*color));
+    }
+    let reach = match item.area() {
+        Some(reach) => crate::overlap(shifted(reach, shift), clip),
+        None => clip,
+    };
+    crate::overlaps(reach, area).then_some(None)
 }
 
 /// The whole pixels a fade leaves as they are: past the ramp of each edge that has one.
@@ -422,7 +480,8 @@ fn reached(area: [f32; 4], drawn: &[[u32; 4]]) -> Option<[f32; 4]> {
         })
 }
 
-/// Draws what `bound` holds of `items`, shifted by `shift`.
+/// Draws what `bound` holds of `items`, shifted by `shift`, but for those that reach none of the
+/// pixels `drawn`.
 fn placed(
     canvas: &mut Gpu<'_>,
     space: &Space,
@@ -430,6 +489,7 @@ fn placed(
     shift: [f32; 2],
     textures: &Textures,
     bound: [f32; 4],
+    drawn: &[[u32; 4]],
 ) {
     let base = Affine::translate((f64::from(shift[0]), f64::from(shift[1])));
     canvas.set_transform(Affine::IDENTITY);
@@ -448,7 +508,7 @@ fn placed(
             Some(area) if joined == 0 => crate::overlap(shifted(area, shift), clip),
             _ => clip,
         };
-        if !crate::overlaps(area, bound) {
+        if reached(crate::overlap(area, bound), drawn).is_none() {
             at += 1 + joined;
             continue;
         }

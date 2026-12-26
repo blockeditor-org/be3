@@ -331,55 +331,80 @@ pub fn begin_fade(canvas: &mut impl Canvas) {
 /// Ends the layer `begin_fade` began, fading it by `fade` within `bounds`: for each faded edge
 /// that ramps there, a layer blended destination-in holding the edge's ramp.
 pub fn end_fade(canvas: &mut impl Canvas, fade: Fade, bounds: [f32; 4]) {
-    let [left, top, right, bottom] = fade.rect.map(f64::from);
-    let [near_x, near_y, far_x, far_y] = fade.widths.map(f64::from);
-    let [from_x, from_y, to_x, to_y] = bounds.map(f64::from);
-    // An edge whose ramp ends before `bounds` leaves them as they are.
-    let ramps = [
-        (
-            from_x < left + near_x,
-            near_x,
-            (left, 0.0),
-            (left + near_x, 0.0),
-        ),
-        (
-            from_y < top + near_y,
-            near_y,
-            (0.0, top),
-            (0.0, top + near_y),
-        ),
-        (
-            to_x > right - far_x,
-            far_x,
-            (right, 0.0),
-            (right - far_x, 0.0),
-        ),
-        (
-            to_y > bottom - far_y,
-            far_y,
-            (0.0, bottom),
-            (0.0, bottom - far_y),
-        ),
-    ];
-    let clear = Color::from_rgba8(0, 0, 0, 0);
-    let opaque = Color::from_rgba8(0, 0, 0, 255);
-    for (reaches, width, from, to) in ramps {
-        if width <= 0.0 || !reaches {
-            continue;
-        }
+    for ramp in ramps(fade, bounds) {
         canvas.push_layer(Some(BlendMode::new(Mix::Normal, Compose::DestIn)), None);
-        canvas.set_transform(Affine::IDENTITY);
-        canvas.set_tint(None);
-        canvas.set_paint(PaintType::Gradient(
-            Gradient::new_linear(from, to).with_stops([clear, opaque]),
-        ));
-        // The ramp lies in the target's pixels: not through what a glyph or image drawn
-        // before it left as the paint's transform.
-        canvas.set_paint_transform(Affine::IDENTITY);
-        canvas.fill_rect(&rect(bounds));
+        ramped(canvas, ramp, [[0, 0, 0, 0], [0, 0, 0, 255]], bounds);
         canvas.pop_layer();
     }
     canvas.pop_layer();
+}
+
+/// Fades what is drawn within `bounds` by `fade` into `beneath`, the opaque colour that all of
+/// it was drawn on: the colour over it, as strong as the fade is weak. Shows what a layer faded
+/// and composed onto the colour shows, without the layer.
+pub fn fade_into(canvas: &mut impl Canvas, fade: Fade, bounds: [f32; 4], beneath: [u8; 4]) {
+    let [red, green, blue, _] = beneath;
+    for ramp in ramps(fade, bounds) {
+        let across = std::array::from_fn(|axis| match axis {
+            0 | 1 => bounds[axis].max(ramp.within[axis]),
+            _ => bounds[axis].min(ramp.within[axis]),
+        });
+        ramped(canvas, ramp, [beneath, [red, green, blue, 0]], across);
+    }
+}
+
+/// An edge's ramp: from where nothing shows to where all does, and the whole pixels it reaches.
+#[derive(Clone, Copy)]
+struct Ramp {
+    from: (f64, f64),
+    to: (f64, f64),
+    within: [f32; 4],
+}
+
+/// The ramps of `fade` that `bounds` reach: an edge whose ramp ends before them leaves them as
+/// they are.
+fn ramps(Fade { rect, widths }: Fade, bounds: [f32; 4]) -> impl Iterator<Item = Ramp> {
+    (0..4).filter_map(move |edge| {
+        let far = edge >= 2;
+        let inward = if far { -widths[edge] } else { widths[edge] };
+        let (start, end) = (rect[edge], rect[edge] + inward);
+        let reaches = match far {
+            true => bounds[edge] > end,
+            false => bounds[edge] < end,
+        };
+        let point = |at: f32| match edge % 2 {
+            0 => (f64::from(at), 0.0),
+            _ => (0.0, f64::from(at)),
+        };
+        let mut within = [
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+            f32::INFINITY,
+            f32::INFINITY,
+        ];
+        match far {
+            true => within[edge - 2] = end.floor(),
+            false => within[edge + 2] = end.ceil(),
+        }
+        (widths[edge] > 0.0 && reaches).then(|| Ramp {
+            from: point(start),
+            to: point(end),
+            within,
+        })
+    })
+}
+
+/// Fills `bounds` with a gradient across `ramp` of the straight sRGB `colors`.
+fn ramped(canvas: &mut impl Canvas, ramp: Ramp, colors: [[u8; 4]; 2], bounds: [f32; 4]) {
+    canvas.set_transform(Affine::IDENTITY);
+    canvas.set_tint(None);
+    canvas.set_paint(PaintType::Gradient(
+        Gradient::new_linear(ramp.from, ramp.to).with_stops(colors.map(color)),
+    ));
+    // The ramp lies in the target's pixels: not through what a glyph or image drawn before it
+    // left as the paint's transform.
+    canvas.set_paint_transform(Affine::IDENTITY);
+    canvas.fill_rect(&rect(bounds));
 }
 
 /// Which level of a texture's mip chain (each level half the one before, level 0 the texture)

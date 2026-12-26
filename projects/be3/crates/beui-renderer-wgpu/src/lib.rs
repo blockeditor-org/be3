@@ -1784,6 +1784,17 @@ impl Renderer {
                                 };
                                 let space = self.spaces[*space as usize];
                                 let origin = [self.origin.x, self.origin.y];
+                                let base = onto.base();
+                                let beneath = |area| {
+                                    laid(
+                                        &self.spaces,
+                                        &steps[..at_step],
+                                        &runs[..at_run],
+                                        origin,
+                                        area,
+                                    )
+                                    .unwrap_or(base)
+                                };
                                 let canvas = &mut scene::Gpu(&mut vello.scene);
                                 let mut rest = &items[..];
                                 while !onto.holes.is_empty()
@@ -1794,13 +1805,15 @@ impl Renderer {
                                     let before = &rest[..at];
                                     onto.uncover(canvas, &space, before, origin);
                                     let (textures, pixels) = (&self.textures, onto.pixels());
-                                    scene::run(canvas, &space, before, origin, textures, pixels);
+                                    scene::run(
+                                        canvas, &space, before, origin, textures, pixels, beneath,
+                                    );
                                     onto.pass_hole();
                                     rest = &rest[at + 1..];
                                 }
                                 onto.uncover(canvas, &space, rest, origin);
                                 let (textures, pixels) = (&self.textures, onto.pixels());
-                                scene::run(canvas, &space, rest, origin, textures, pixels);
+                                scene::run(canvas, &space, rest, origin, textures, pixels, beneath);
                                 onto.drawn = true;
                             }
                             Run::Drawing(drawing, at) => {
@@ -1847,7 +1860,9 @@ impl Renderer {
                         }
                         // Its holes are cut in its layer alone.
                         let holes = std::mem::take(&mut onto.holes);
+                        let layered = std::mem::replace(&mut onto.layered, true);
                         self.paint_steps(device, queue, encoder, onto, grouped, depth);
+                        onto.layered = layered;
                         onto.holes = holes;
                         if let Some(vello) = &mut self.vello {
                             vello.scene.pop_layer();
@@ -2198,6 +2213,34 @@ struct Onto<'a> {
     passed: Vec<[u32; 4]>,
     /// Whether the scene is clipped.
     clipped: bool,
+    /// Whether what is drawn goes on a layer over the target rather than on it.
+    layered: bool,
+}
+
+/// What the last of `runs`, after `steps`, to reach `area` of the target lays there: the opaque
+/// colour it covers it with, or none for anything else. None when nothing reaches it.
+fn laid(
+    spaces: &[Space],
+    steps: &[Step],
+    runs: &[Run],
+    origin: [f32; 2],
+    area: [f32; 4],
+) -> Option<Option<[u8; 4]>> {
+    let on = |runs: &[Run]| {
+        runs.iter().rev().find_map(|run| match run {
+            Run::Items { space, items } => items
+                .iter()
+                .rev()
+                .find_map(|item| scene::lays(&spaces[*space as usize], item, origin, area)),
+            Run::Drawing(..) => Some(None),
+        })
+    };
+    on(runs).or_else(|| {
+        steps.iter().rev().find_map(|step| match step {
+            Step::Runs(runs) => on(runs),
+            Step::Group { .. } | Step::Filter { .. } => Some(None),
+        })
+    })
 }
 
 impl<'a> Onto<'a> {
@@ -2218,7 +2261,14 @@ impl<'a> Onto<'a> {
             holes: VecDeque::new(),
             passed: Vec::new(),
             clipped: false,
+            layered: false,
         }
+    }
+
+    /// The opaque colour all that is drawn starts as, if it starts as one.
+    fn base(&self) -> Option<[u8; 4]> {
+        self.clear
+            .filter(|color| self.first && !self.layered && color[3] == 255)
     }
 
     /// The pixels drawn.

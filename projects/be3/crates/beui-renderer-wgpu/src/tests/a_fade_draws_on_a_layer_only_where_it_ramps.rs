@@ -3,13 +3,14 @@ use beui_view::primitives::*;
 use beui_view::reactive::{Draw, Painter, view};
 use std::rc::Rc;
 
-/// Under a fade only what lies on a ramp is drawn on a layer, and only for the edges that ramp
-/// there: a repaint between the ramps takes none. Either way each pixel lies between what is
+/// Over one colour a fade takes no layer. Over anything else only what lies on a ramp is drawn on
+/// one, and only for the edges that ramp there: a repaint between the ramps takes none. Each way each pixel lies between what is
 /// beneath the fade and what it holds, as far as the ramps there let it through.
 #[test]
 fn a_fade_draws_on_a_layer_only_where_it_ramps() {
     const BENEATH: Color32 = Color32::from_rgb(20, 40, 90);
-    let shown = |fade_edges: Sides| {
+    // A rounded frame of the colour beneath isn't told from any other shape there.
+    let shown = |fade_edges: Sides, radius: f32| {
         let draw: Draw = Rc::new(move |painter: &Painter, rect: Rect| {
             let at = |x: f32, y: f32| rect.min + vec2(x, y);
             let disc = |center: Pos2, radius: f32, alpha: u8| {
@@ -29,7 +30,7 @@ fn a_fade_draws_on_a_layer_only_where_it_ramps() {
         build(move || {
             view! {
                 <Root clear_color={BENEATH}>
-                    <Frame padding={Sides::new(4.0, 6.0, 4.0, 6.0)}>
+                    <Frame fill=BENEATH radius padding={Sides::new(4.0, 6.0, 4.0, 6.0)}>
                         <Frame fade_edges>
                             <Drawing draw={draw.clone()} />
                         </Frame>
@@ -51,17 +52,19 @@ fn a_fade_draws_on_a_layer_only_where_it_ramps() {
     };
     let none = Sides::ZERO;
     let mut target = Target::in_format(wgpu::TextureFormat::Rgba8Unorm);
-    draw(&mut target, &mut shown(none), Repaint::Everything);
+    draw(&mut target, &mut shown(none, 3.0), Repaint::Everything);
     let held = target.read();
-    // The layers a repaint of all, of the middle and of a place on the lower ramp takes.
-    for (widths, all, middle, low) in [
+    // The layers over the rounded frame that a repaint of all, of the middle and of a place on the lower ramp takes.
+    let faded = [
         (none.bottom(9.5), 2, 0, 2),
         (none.top(9.0).bottom(12.0), 4, 0, 2),
         (none.left(6.0).right(6.5), 4, 0, 0),
         (Sides::new(6.0, 9.0, 6.0, 9.0), 12, 0, 2),
         (none.left(30.0).right(30.0), 3, 3, 3),
-    ] {
-        let mut document = shown(widths);
+    ];
+    let over = |radius: f32| faded.map(|faded| (radius, faded));
+    for (radius, (widths, all, middle, low)) in over(3.0).into_iter().chain(over(0.0)) {
+        let mut document = shown(widths, radius);
         let mut target = Target::in_format(wgpu::TextureFormat::Rgba8Unorm);
         let part = |top: f32, bottom: f32| Repaint::Region {
             region: Rect::from_min_max(pos2(20.0, top), pos2(40.0, bottom)).into(),
@@ -73,6 +76,7 @@ fn a_fade_draws_on_a_layer_only_where_it_ramps() {
             (part(40.0, 56.0), low),
         ] {
             let layers = draw(&mut target, &mut document, repaint);
+            let takes = if radius > 0.0 { takes } else { 0 };
             assert_eq!(layers, takes, "fading {widths:?}");
             let capture = target.read();
             for (x, y) in (0..SIZE).flat_map(|y| (0..SIZE).map(move |x| (x, y))) {
