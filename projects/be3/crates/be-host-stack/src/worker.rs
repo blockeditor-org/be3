@@ -1458,7 +1458,6 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
             line: Line::down(&config, &peer, &shared, 0, Duration::ZERO),
             tasks,
             drained_at: Duration::ZERO,
-            writes_at: None,
             versions_due: None,
             unsealed: Vec::new(),
             sealing: Vec::new(),
@@ -1466,7 +1465,9 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
             rejoin: false,
             in_arrive: false,
         };
-        session.run(open).await;
+        let run = std::pin::pin!(session.run(open));
+        let writes = std::pin::pin!(write_as_due(&peer, &shared, &config.clock));
+        select(run, writes).await;
         forget_what_is_not_kept(&peer);
     }
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1746,8 +1747,6 @@ struct Session<'a> {
     line: Line,
     tasks: (Tasks, UnboundedReceiver<()>),
     drained_at: Duration,
-    /// When what waits to be written is, while anything does (`write_due`).
-    writes_at: Option<Duration>,
     /// When to refresh the version statuses again, set while one could not be computed and
     /// the line is up: backing off as reconnecting does (`reconnect_delay`), from
     /// `version_failures` refreshes in a row that failed.
@@ -1822,9 +1821,7 @@ impl Session<'_> {
                 report(peer, shared);
                 return;
             }
-            self.write_due();
             let wake_at = [
-                self.writes_at,
                 self.replicas.modules.wake_at(),
                 self.replicas.opens_at(),
                 self.replicas.follows_at(),
@@ -1859,21 +1856,6 @@ impl Session<'_> {
                     stopping
                 ));
                 let timer = wake_at.map(|at| self.config.clock.sleep_until(at));
-                // What a task beside the loop leaves to be written starts the time it may wait.
-                let waits = self.writes_at.is_none();
-                let waited = async move {
-                    match waits {
-                        true => {
-                            let written = std::pin::pin!(peer.until_any_waits());
-                            match select(waited, written).await {
-                                Either::Left((woken, _)) => woken,
-                                Either::Right(_) => Woken::Waits,
-                            }
-                        }
-                        false => waited.await,
-                    }
-                };
-                let waited = std::pin::pin!(waited);
                 let woken = async move {
                     match timer {
                         Some(timer) => match select(waited, timer).await {
@@ -2094,7 +2076,7 @@ impl Session<'_> {
                     }
                     false
                 }
-                Woken::Module | Woken::Deadline | Woken::Waits => {
+                Woken::Module | Woken::Deadline => {
                     self.replicas.modules.tick_due();
                     false
                 }
@@ -2459,46 +2441,11 @@ impl Session<'_> {
         );
     }
 
-    /// Writes what waits to be written once `WRITTEN_AFTER` has gone by since the first of it.
-    fn write_due(&mut self) {
-        let now = self.config.clock.now();
-        if !self.peer.any_waits() {
-            // A commit that could not wait may have taken them along.
-            self.written(Ok(()));
-            let counted = self
-                .shared
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .unwritten;
-            if counted > 0 {
-                self.replicas.counted((self.peer, self.shared));
-            }
-        } else if *self.writes_at.get_or_insert(now + WRITTEN_AFTER) <= now {
-            self.write_now();
-        }
-    }
-
-    /// Writes what waits to be written now, answering whether it could. What could not waits, to be
-    /// tried again in as long.
+    /// Writes what waits to be written, answering whether it could (`write_now`).
     fn write_now(&mut self) -> bool {
-        let written = self.peer.write_waiting();
-        let wrote = written.is_ok();
-        self.written(written);
+        let wrote = write_now(self.peer, self.shared);
         self.replicas.counted((self.peer, self.shared));
         wrote
-    }
-
-    fn written(&mut self, written: Result<(), ClientError>) {
-        let error = written
-            .err()
-            .map(|error| format!("could not write what you changed to this device: {error}"));
-        let retry = self.config.clock.now() + WRITTEN_AFTER;
-        self.writes_at = error.is_some().then_some(retry);
-        let mut held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
-        if held.write_error != error {
-            held.write_error = error;
-            held.progressed += 1;
-        }
     }
 
     fn retry_at(&self) -> Option<Duration> {
@@ -3190,6 +3137,37 @@ pub(crate) struct RefusedSeal {
     told: String,
 }
 
+/// Writes what waits to be written `WRITTEN_AFTER` after the first of it, and again as long after
+/// if it could not. Beside the worker's loop, which may wait long for a server gone silent.
+async fn write_as_due(peer: &Peer<Store>, shared: &Mutex<Shared>, clock: &be_block_client::Clock) {
+    loop {
+        peer.until_any_waits().await;
+        clock.sleep(WRITTEN_AFTER).await;
+        write_now(peer, shared);
+    }
+}
+
+/// Writes what waits to be written, answering whether it could.
+pub(super) fn write_now(peer: &Peer<Store>, shared: &Mutex<Shared>) -> bool {
+    let error = peer
+        .write_waiting()
+        .err()
+        .map(|error| format!("could not write what you changed to this device: {error}"));
+    let wrote = error.is_none();
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    held.writing = peer.any_edits_wait();
+    if !held.writing {
+        held.unwritten = 0;
+    }
+    if held.write_error != error {
+        held.write_error = error;
+        held.progressed += 1;
+    }
+    drop(held);
+    crate::changes::wake();
+    wrote
+}
+
 fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
     let now = shared
         .lock()
@@ -3400,8 +3378,6 @@ enum Woken {
     Event(Option<Event>),
     Module,
     Deadline,
-    /// Something waits to be written (`Session::write_due`).
-    Waits,
     Disconnected,
     Reached(Result<Opened, ClientError>),
     Nudged,
@@ -3418,7 +3394,6 @@ impl Woken {
             Woken::Event(_) => "an event from the server",
             Woken::Module => "the open blocks",
             Woken::Deadline => "a deadline",
-            Woken::Waits => "something to write",
             Woken::Disconnected => "a lost connection",
             Woken::Reached(_) => "attaching to the server",
             Woken::Nudged => "a nudge to reconnect",
@@ -3907,6 +3882,7 @@ impl Ran<'_> {
             held.undurable = undurable.len();
             held.undurable_blocks = undurable;
             held.unwritten = self.replicas.unwritten(self.peer);
+            held.writing = self.peer.any_edits_wait();
             held.seals_owed += u64::from(sealed_owed);
             held.recounting = true;
             held.typing = self.replicas.unsettled();

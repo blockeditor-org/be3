@@ -553,24 +553,31 @@ Not built yet: a closing web tab cannot wait for `flush()`, so it asks first
 written (`Replicas::unwritten`).
 
 **Edits reach the disk in groups**
-(projects/be3/decisions/edits_reach_the_disk_in_groups.md). A write to the refs database of
-rows that may wait (`refs::Table::waits`: local edits, journals, and what the
-device remembers of the server) goes into a map in memory, which every read of
-the database sees. The worker writes the map in one commit two seconds
-(`WRITTEN_AFTER`) after its first row, and does not wake for it while it is
-empty. A row that may not wait (a seal, a key, a creation, the outbox) is
+(projects/be3/decisions/edits_reach_the_disk_in_groups.md). A write to the refs
+database of rows that may wait (`refs::Table::waits`: local edits, journals, and
+what the device remembers of the server) goes into a map in memory, which every
+read of the database sees. A task beside the worker's loop (`write_as_due`)
+writes the map in one commit two seconds (`WRITTEN_AFTER`) after its first row,
+and is not woken while it is empty: the loop itself may wait long for a server
+gone silent. A row that may not wait (a seal, a key, a creation, the outbox) is
 written at once, and the map with it, so the disk always holds a state the
-device was in. The map is written at once too at a flush, on going to the
-background (Android's `onStop`, a covered window, a hidden page) and as the
-stack stops. A computer going to sleep is told as none of these: the map stays in its
-memory, and a crash or an empty battery before it wakes takes it. `Peer::write_waiting` asks for it; nothing else chooses.
+device was in. The map is written at once too when the app asks for a flush, goes
+to the background (Android's `onStop`, a covered window, a hidden page) or stops:
+before the worker is asked anything (`send_flush`), and again once it has kept
+the last edits. A computer going to sleep is told as none of these: the map
+stays in its memory, and a crash or an empty battery before it wakes takes it.
+`Peer::write_waiting` asks for the write; nothing else chooses.
 
 A commit that fails leaves the rows in the map. They are tried again every two
 seconds, the sync state shows why, and the edits count as unsaved until it
 succeeds. Edits still go to the server meanwhile, except the first of a block just
-opened from the disk and those made offline before. Nothing bounds the map but the person, who is told: it
-holds the last value of each row, so it grows with the edits typed, not with
-how often each is kept.
+opened from the disk and those made offline before. Nothing bounds the map but
+the person, who is told: it holds the last value of each row, so it grows with
+the edits typed, not with how often each is kept.
+
+Whatever else is written for each edit undoes this. The mark that a run ended
+mid-work (be-host-core's `keep_clean_mark`) is a commit of its own, so it stands
+from the first edit until they are written (`could_end_now`, `Seen::writing`).
 
 **One process per data directory.** The refs database keeps one origin per block for this
 device (`refs::OpenEdits`), so two processes on one data directory would number edits under

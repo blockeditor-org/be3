@@ -10,6 +10,8 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
+    // What was made is written to the disk.
+    host.pause(2000);
     host.run(&["down", "Tab \"Text\""]);
     host.run(&["move", "700,300"]);
     host.pause(1000);
