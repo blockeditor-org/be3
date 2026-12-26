@@ -82,7 +82,8 @@ pub fn code_kept() -> Vec<CodeKept> {
 }
 
 struct Cache {
-    /// Holds a directory of entries (`entries`) for each build that has not been pruned.
+    /// Holds a directory of entries (`entries`) for each build that has not been pruned, and the
+    /// pipelines kept for them all (`keep_pipelines`).
     directory: PathBuf,
     build: String,
     /// Each module compiled since the process started, once by its entry's path.
@@ -424,13 +425,13 @@ pub(crate) fn entry(bytes: &[u8], made_of: &str) -> Option<PathBuf> {
     Some(place(&cache.entries(), &format!("{module}.v8")))
 }
 
-/// Keeps the pipelines `made` keeps in the cache's directory, written with its modules; none
-/// without a cache.
+/// Keeps the pipelines `made` keeps in the cache's directory, beside those of the builds: they are
+/// the driver's, so they outlast an update. Written with the modules; none without a cache.
 pub(crate) fn keep_pipelines(
     made: impl FnOnce(&Path) -> Option<KeptPipelines>,
 ) -> Option<Pipelines> {
     let cache = CACHE.get()?;
-    let kept = made(&cache.entries())?;
+    let kept = made(&cache.directory)?;
     let pipelines = kept.pipelines();
     *lock(&cache.pipelines) = Some(kept);
     Some(pipelines)

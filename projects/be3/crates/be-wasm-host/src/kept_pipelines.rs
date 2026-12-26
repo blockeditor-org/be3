@@ -2,8 +2,8 @@
 //! compiling them again. Desktop drivers keep such a cache themselves; Android leaves it to the
 //! app.
 //!
-//! It is an entry beside the V8 code cache's (`cache`), written by the same thread at the same
-//! times, whole or not at all, and refused unless it is as it was written: a driver trusts what it
+//! It is an entry above the V8 code cache's (`cache`), as an update of the host changes few
+//! shaders and no driver, written by the same thread at the same times, whole or not at all, and refused unless it is as it was written: a driver trusts what it
 //! is handed past its header, which names its vendor, device and version.
 //!
 //! Whole is not good to the driver yet: one that crashed on what it once gave would do so at every
@@ -19,8 +19,8 @@ use be_wasm_gpu_host::SharedPipelines;
 
 use crate::cache;
 
-/// The most an entry holds. A session whose pipelines come to more leaves the one before it: it is
-/// read as the host opens its window.
+/// The most an entry holds, as it is read as the host opens its window. One that came to more, of
+/// the pipelines earlier builds made too, is dropped, and the next start begins with none.
 const MOST: usize = 4 << 20;
 
 const EXTENSION: &str = "pipelines";
@@ -178,8 +178,11 @@ impl KeptPipelines {
         let aside = self.path.with_extension(ASIDE);
         // By what it holds and not its size: another driver's version may give as many bytes.
         let checksum = cache::checksum(&data);
-        let changed = checksum != self.written && !data.is_empty() && data.len() <= MOST;
-        if changed && cache::write(&self.path, &data).is_ok() {
+        let changed = checksum != self.written && !data.is_empty();
+        if data.len() > MOST {
+            let _ = std::fs::remove_file(aside);
+            let _ = std::fs::remove_file(&self.path);
+        } else if changed && cache::write(&self.path, &data).is_ok() {
             self.written = checksum;
             let _ = std::fs::remove_file(aside);
         } else {
