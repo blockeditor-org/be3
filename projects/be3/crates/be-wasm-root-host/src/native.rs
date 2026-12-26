@@ -11,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use be_wasm_guest_host::STEP_TIMEOUT;
 use be_wasm_host::{App, Display, PresentedTexture};
 use be_wasm_host_types::Notice;
 use be_wasm_root_api::{
@@ -20,6 +21,7 @@ use be_wasm_sandbox_host::{Holds, Server};
 
 use crate::{
     Asked, Core, FileReply, Inline, Password, Progress, WindowScale, compositor::Compositor,
+    watch::Watch,
 };
 
 /// How many rounds a frame under `sim` may run at most, past which it fails: a count, so a
@@ -29,7 +31,7 @@ const SIM_ROUNDS: usize = 10_000;
 /// The root guest, run inline on the thread that holds it. Dropping it stops the root and every
 /// instance it spawned.
 pub struct Root {
-    pub(crate) core: Core<App>,
+    pub(crate) core: Core<Guest>,
     bell: Arc<Bell>,
     /// What each of the root's own surfaces showed when it last presented it, kept until the
     /// root lets the surface go: one it configured afresh (a new size) shows its last frame
@@ -46,25 +48,31 @@ pub struct Root {
     pacer: Option<Arc<dyn be_wasm_guest_host::thread::Pacer>>,
 }
 
-impl Inline for App {
+/// The root itself, whose every step is watched.
+pub(crate) struct Guest {
+    pub(crate) app: App,
+    pub(crate) watch: Watch,
+}
+
+impl Inline for Guest {
     fn deliver(&mut self, frames: Vec<Vec<u8>>) {
-        App::deliver(self, frames);
+        self.app.deliver(frames);
     }
 
     fn step(&mut self) -> Result<(), String> {
-        App::step(self)
+        self.watch.step(|| self.app.step())
     }
 
     fn take_outbound(&mut self) -> Vec<Vec<u8>> {
-        App::take_outbound(self)
+        self.app.take_outbound()
     }
 
     fn take_wake(&mut self) -> bool {
-        App::take_wake(self)
+        self.app.take_wake()
     }
 
     fn woken(&self) -> bool {
-        App::woken(self)
+        self.app.woken()
     }
 
     fn read_file(core: &mut Core<Self>, path: &str, reply: FileReply) {
@@ -155,11 +163,13 @@ impl Root {
         let ringer = Arc::clone(&bell);
         let draws = holds.display.as_ref().is_some_and(Display::draws);
         let sandbox = Server::new(Arc::new(move || ringer.ring()), holds);
-        app.start()?;
+        let interrupter = app.interrupter();
+        let watch = Watch::start(STEP_TIMEOUT, move || interrupter.interrupt())?;
+        watch.step(|| app.start())?;
         let imports = app.imports();
         Ok(Self {
             imports,
-            core: Core::new(app, sandbox, draws)?,
+            core: Core::new(Guest { app, watch }, sandbox, draws)?,
             bell,
             own: BTreeMap::new(),
             waited: Duration::ZERO,
@@ -1103,7 +1113,7 @@ impl Root {
             if !self
                 .core
                 .sandbox
-                .finish_compiles(be_wasm_guest_host::STEP_TIMEOUT)
+                .finish_compiles(STEP_TIMEOUT)
             {
                 return Some(
                     self.core
@@ -1252,7 +1262,7 @@ impl Root {
     /// root configured it afresh later in the frame. A surface let go of and presented again is
     /// presented after, so it is kept.
     fn presented(&mut self) {
-        let guest = &mut self.core.guest;
+        let guest = &mut self.core.guest.app;
         for surface in guest.take_released() {
             self.own.remove(&surface);
         }
@@ -1266,6 +1276,10 @@ impl Root {
 
 impl Drop for Root {
     fn drop(&mut self) {
-        self.core.guest.stop();
+        let Guest { app, watch } = &mut self.core.guest;
+        let _ = watch.step(|| {
+            app.stop();
+            Ok(())
+        });
     }
 }

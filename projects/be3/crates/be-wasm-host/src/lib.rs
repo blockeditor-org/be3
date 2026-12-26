@@ -1110,6 +1110,11 @@ impl App {
         self.stopped = true;
     }
 
+    /// Stops it from any thread, and every other app its host loaded.
+    pub fn interrupter(&self) -> Interrupter {
+        Interrupter::new(&self.state().interrupt)
+    }
+
     fn interrupted(&self) -> bool {
         self.state().interrupt.interrupted()
     }
