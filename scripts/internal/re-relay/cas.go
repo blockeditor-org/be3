@@ -37,6 +37,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -372,7 +373,7 @@ func writeKey(firstMessage []byte) (blobKey, bool, error) {
 // Whether a Write's answer says the server holds the whole blob: committed_size is its size, or for a compressed
 // upload -1 (the server had it already) or every byte sent, with the write finished. A call cut short, or a server
 // that took only part of it, says less.
-func writeCommitted(key blobKey, compressed bool, messages [][]byte, reply []byte) bool {
+func writeCommitted(key blobKey, compressed bool, last, reply []byte) bool {
 	committed, err := firstVarintField(reply, 1)
 	if err != nil || reply == nil {
 		return false
@@ -384,7 +385,6 @@ func writeCommitted(key blobKey, compressed bool, messages [][]byte, reply []byt
 	if int64(committed) == -1 {
 		return true
 	}
-	last := messages[len(messages)-1]
 	finished, _ := firstVarintField(last, 3)
 	offset, _ := firstVarintField(last, 2)
 	data, _ := firstBytesField(last, 4)
@@ -394,7 +394,7 @@ func writeCommitted(key blobKey, compressed bool, messages [][]byte, reply []byt
 // Handles the calls the cache takes part in, and reports whether it did; any other call is the relay's to make.
 func (c *casCache) handle(w http.ResponseWriter, r *http.Request, body []byte, send func([]byte) (*http.Response, string)) bool {
 	switch r.URL.Path {
-	case findMissingPath, batchUpdatePath, writePath:
+	case findMissingPath, batchUpdatePath:
 	default:
 		return false
 	}
@@ -448,26 +448,69 @@ func (c *casCache) handle(w http.ResponseWriter, r *http.Request, body []byte, s
 		c.markPresent(accepted...)
 		c.release(keys...)
 		writeUnary(w, reply)
-	case writePath:
-		key, compressed, err := writeKey(messages[0])
-		if err != nil {
-			return false
-		}
-		c.uploading(key)
-		reply, code, failure := unary(send, body)
-		if failure != "" || code != "0" {
-			c.release(key)
-			passFailure(w, code, failure)
-			return true
-		}
-		if writeCommitted(key, compressed, messages, reply) {
-			c.markPresent(key)
-		} else {
-			c.release(key)
-		}
-		writeUnary(w, reply)
 	}
 	return true
+}
+
+// Handles a Write. Its request is read whole first, like any other (see attempts), but into a file: a blob buck2
+// uploads can be a linked binary of hundreds of megabytes, and it uploads several at once.
+func (c *casCache) write(w http.ResponseWriter, r *http.Request, send func(io.ReaderAt, int64) (*http.Response, string)) {
+	// Beside the relay itself, which is on a disk: the system's temporary directory may be in memory.
+	self, _ := os.Executable()
+	file, err := os.CreateTemp(filepath.Dir(self), "write-")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "re-relay: %s an upload has nowhere to wait: %v\n", time.Now().Format(time.RFC3339), err)
+		grpcError(w, 14, "re-relay: "+err.Error())
+		return
+	}
+	// Unlinked at once, so a relay that is killed leaves nothing; Windows removes only a closed file.
+	os.Remove(file.Name())
+	defer os.Remove(file.Name())
+	defer file.Close()
+	first, last, size, err := spool(file, r.Body)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "re-relay: %s an upload was not read whole: %v\n", time.Now().Format(time.RFC3339), err)
+		grpcError(w, 14, "re-relay: reading the request: "+err.Error())
+		return
+	}
+	key, compressed, err := writeKey(first)
+	known := err == nil
+	if known {
+		c.uploading(key)
+	}
+	reply, code, failure := unary(func([]byte) (*http.Response, string) { return send(file, size) }, nil)
+	if known && failure == "" && code == "0" && writeCommitted(key, compressed, last, reply) {
+		c.markPresent(key)
+	} else if known {
+		c.release(key)
+	}
+	if failure != "" || code != "0" {
+		passFailure(w, code, failure)
+		return
+	}
+	writeUnary(w, reply)
+}
+
+// Copies a request's framed messages to file, and returns its first and last message and its size.
+func spool(file io.Writer, request io.Reader) (first, last []byte, size int64, err error) {
+	messages := bufio.NewReader(request)
+	for {
+		framed, err := readMessage(messages)
+		if err == io.EOF {
+			return first, last, size, nil
+		}
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		if _, err := file.Write(framed); err != nil {
+			return nil, nil, 0, err
+		}
+		size += int64(len(framed))
+		last = framed[5:]
+		if first == nil {
+			first = last
+		}
+	}
 }
 
 // What the server answers a call the cache does not take, watched for word that a blob it was taken to hold is
