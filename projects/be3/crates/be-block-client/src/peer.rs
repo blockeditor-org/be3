@@ -5260,12 +5260,15 @@ impl<S: ObjectStore> Peer<S> {
     /// seal may be under way in. Answers how many objects it removed. It runs without
     /// awaiting, and passes over what a writer pinned or another scope claimed while it walked
     /// (`Vault::collect`); a host runs it while idle, so no read or other seal is under way that
-    /// has put or found an object and not yet recorded what names it.
+    /// has put or found an object and not yet recorded what names it. What waits to be written
+    /// goes first: a row on the disk may still name what only the one that waits does not.
     pub fn collect_unnamed(&self, sealing: &HashSet<Uuid>) -> Result<usize, ClientError> {
         Ok(self.commits.vault().collect(|candidates| {
             candidates
                 .retain(|block, _| !sealing.contains(block) && !self.refs.keeps_edits(*block));
-            self.named_among(candidates)
+            let named = self.named_among(candidates)?;
+            self.refs.write_waiting()?;
+            Ok(named)
         })?)
     }
 

@@ -38,6 +38,13 @@ fn what_waits_is_written_with_the_next_write_that_may_not_or_not_at_all() {
     let mut written = on_disk();
     written.sort_unstable();
     assert_eq!(written, [1, 4], "what waited, and not what failed");
+
+    refs.write(&scope, vec![row(Table::JournalEntry, 5)])
+        .unwrap();
+    let noted = row(Table::Unnamed, 6);
+    assert_eq!(refs.insert_new(&scope, &noted).unwrap(), None);
+    assert!(!refs.any_waits(), "a row written only if it is new too");
+    assert_eq!(refs.insert_new(&scope, &noted).unwrap(), noted.value);
     drop(refs);
     let _ = std::fs::remove_file(&path);
 }

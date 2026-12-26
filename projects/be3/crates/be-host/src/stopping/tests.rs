@@ -1,3 +1,5 @@
 use super::*;
 
+mod a_hangup_whoever_started_it_had_ignored_is_not_heard;
 mod a_process_asked_to_stop_hears_it_and_goes_on;
+mod a_process_whose_terminal_closed_still_stops;
