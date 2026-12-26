@@ -3914,6 +3914,7 @@ dependencies = [
  "be-wasm-guest-echo",
  "be-wasm-guest-host",
  "be-wasm-guest-webgpu",
+ "be-wasm-link",
  "be-wasm-ops",
  "be-wasm-panic",
  "be-wasm-pure-wasi",
@@ -3963,6 +3964,9 @@ version = "0.1.0"
 dependencies = [
  "be-lib-wasm-ld",
  "be-wasm-dylink",
+ "wasm-encoder 0.257.1",
+ "wasmparser 0.257.1",
+ "wat",
 ]
 
 [[package]]

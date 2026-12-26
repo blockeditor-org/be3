@@ -24,15 +24,21 @@ write_package_value("rust.crate", {
                 "wasm-link": [
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                    "//third-party/rust:wasm-encoder-0.257.1",
+                    "//third-party/rust:wasmparser-0.257.1",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                "//third-party/rust:wasm-encoder-0.257.1",
+                "//third-party/rust:wasmparser-0.257.1",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:wat-1.257.1",
+            ],
             "test_features": [],
         },
         "linux-arm64": {
@@ -40,15 +46,21 @@ write_package_value("rust.crate", {
                 "wasm-link": [
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                    "//third-party/rust:wasm-encoder-0.257.1",
+                    "//third-party/rust:wasmparser-0.257.1",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                "//third-party/rust:wasm-encoder-0.257.1",
+                "//third-party/rust:wasmparser-0.257.1",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:wat-1.257.1",
+            ],
             "test_features": [],
         },
         "linux-x86_64": {
@@ -56,15 +68,21 @@ write_package_value("rust.crate", {
                 "wasm-link": [
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                    "//third-party/rust:wasm-encoder-0.257.1",
+                    "//third-party/rust:wasmparser-0.257.1",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                "//third-party/rust:wasm-encoder-0.257.1",
+                "//third-party/rust:wasmparser-0.257.1",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:wat-1.257.1",
+            ],
             "test_features": [],
         },
         "macos-arm64": {
@@ -72,15 +90,21 @@ write_package_value("rust.crate", {
                 "wasm-link": [
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                    "//third-party/rust:wasm-encoder-0.257.1",
+                    "//third-party/rust:wasmparser-0.257.1",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                "//third-party/rust:wasm-encoder-0.257.1",
+                "//third-party/rust:wasmparser-0.257.1",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:wat-1.257.1",
+            ],
             "test_features": [],
         },
         "macos-x86_64": {
@@ -88,15 +112,21 @@ write_package_value("rust.crate", {
                 "wasm-link": [
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                    "//third-party/rust:wasm-encoder-0.257.1",
+                    "//third-party/rust:wasmparser-0.257.1",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                "//third-party/rust:wasm-encoder-0.257.1",
+                "//third-party/rust:wasmparser-0.257.1",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:wat-1.257.1",
+            ],
             "test_features": [],
         },
         "windows-arm64": {
@@ -104,15 +134,21 @@ write_package_value("rust.crate", {
                 "wasm-link": [
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                    "//third-party/rust:wasm-encoder-0.257.1",
+                    "//third-party/rust:wasmparser-0.257.1",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                "//third-party/rust:wasm-encoder-0.257.1",
+                "//third-party/rust:wasmparser-0.257.1",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:wat-1.257.1",
+            ],
             "test_features": [],
         },
         "windows-x86_64": {
@@ -120,15 +156,21 @@ write_package_value("rust.crate", {
                 "wasm-link": [
                     "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                     "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                    "//third-party/rust:wasm-encoder-0.257.1",
+                    "//third-party/rust:wasmparser-0.257.1",
                 ],
             },
             "deps": [
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/monorepo/crates/be-lib-wasm-ld:be-lib-wasm-ld",
+                "//third-party/rust:wasm-encoder-0.257.1",
+                "//third-party/rust:wasmparser-0.257.1",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//third-party/rust:wat-1.257.1",
+            ],
             "test_features": [],
         },
     },
