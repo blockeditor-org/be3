@@ -54,7 +54,7 @@ pub(super) fn begun(
     (device, _): &(wgpu::Device, wgpu::Queue),
     directory: &std::path::Path,
 ) -> KeptPipelines {
-    KeptPipelines::on(device, directory, "build").expect("lavapipe has a pipeline cache")
+    KeptPipelines::on(device, directory).expect("lavapipe has a pipeline cache")
 }
 
 pub(super) fn directory(name: &str) -> std::path::PathBuf {

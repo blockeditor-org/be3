@@ -25,4 +25,13 @@ fn a_library_is_hashed_once_and_known_by_its_checksum_from_then_on() {
         cache::read(&known).unwrap(),
         cache::checksum(library).as_bytes()
     );
+
+    let whole = std::fs::read(&known).unwrap();
+    for damaged in [&whole[..whole.len() - 1], b"garbled"] {
+        std::fs::write(&known, damaged).unwrap();
+        check(b"a damaged library").unwrap_err();
+        check(library).unwrap();
+        assert_eq!(std::fs::read(&known).unwrap(), whole, "it is kept again");
+    }
+    std::fs::remove_dir_all(directory).unwrap();
 }
