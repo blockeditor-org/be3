@@ -3155,8 +3155,7 @@ pub(super) fn write_now(peer: &Peer<Store>, shared: &Mutex<Shared>) -> bool {
         .map(|error| format!("could not write what you changed to this device: {error}"));
     let wrote = error.is_none();
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    held.writing = peer.any_edits_wait();
-    if !held.writing {
+    if wrote {
         held.unwritten = 0;
     }
     if held.write_error != error {
@@ -3882,7 +3881,6 @@ impl Ran<'_> {
             held.undurable = undurable.len();
             held.undurable_blocks = undurable;
             held.unwritten = self.replicas.unwritten(self.peer);
-            held.writing = self.peer.any_edits_wait();
             held.seals_owed += u64::from(sealed_owed);
             held.recounting = true;
             held.typing = self.replicas.unsettled();

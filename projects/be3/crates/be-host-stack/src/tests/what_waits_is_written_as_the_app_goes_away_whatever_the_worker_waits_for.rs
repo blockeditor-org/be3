@@ -16,7 +16,7 @@ fn what_waits_is_written_as_the_app_goes_away_whatever_the_worker_waits_for() {
     add(block, 1);
     wait_for_count(block, 1);
     wait_until("kept the edit", |shared| shared.undurable == 0);
-    assert!(peer.any_edits_wait());
+    assert!(peer.edits_wait(block));
 
     // The worker takes no command.
     crate::worker::hold_saves(true);
