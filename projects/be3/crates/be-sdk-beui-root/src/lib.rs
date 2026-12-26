@@ -292,6 +292,18 @@ impl CanvasPart {
     }
 }
 
+/// When a document wants its next frame.
+#[derive(Clone, Copy)]
+enum Due {
+    /// It heard input, was resized or is new.
+    Now,
+    /// At a time of the frame clock.
+    At(Duration),
+    /// An animation runs, drawn at this time: once the clock has moved on. Another frame at this
+    /// time would move nothing, and the root goes over its surfaces several times a frame.
+    After(Duration),
+}
+
 /// A beui document drawn on one of the root's own surfaces, or on several, each showing a part
 /// of it.
 pub struct BeuiSurface {
@@ -306,9 +318,8 @@ pub struct BeuiSurface {
     woken: Arc<AtomicBool>,
     /// Wakes the root, and so its host, for a frame of the document.
     wake: Arc<dyn Fn() + Send + Sync>,
-    /// The frame clock's time the document wants its next frame at: none until it hears
-    /// input or is woken.
-    due: Option<Duration>,
+    /// When the document wants its next frame: none until it hears input or is woken.
+    due: Option<Due>,
     /// Where its document took input in its last frame.
     areas: Rc<RefCell<Areas>>,
     /// Which surface this is among every one made on its thread: a surface made in place of
@@ -560,7 +571,7 @@ impl BeuiSurface {
             safe_area: Sides::ZERO,
             woken,
             wake,
-            due: Some(Duration::ZERO),
+            due: Some(Due::Now),
             areas,
             serial: NEXT_SERIAL.replace(NEXT_SERIAL.get() + 1),
             tabbed_past: None,
@@ -598,7 +609,7 @@ impl BeuiSurface {
     /// window's platform hands beui one, at its next frame, which is due at once.
     pub fn act(&mut self, request: beui_core::accesskit::ActionRequest) {
         self.runner.accessibility_action(request);
-        self.due = Some(Duration::ZERO);
+        self.due = Some(Due::Now);
         (self.wake)();
     }
 
@@ -612,7 +623,7 @@ impl BeuiSurface {
     /// Runs its document's action `id` at its next frame, which is due at once.
     pub fn run_action(&mut self, id: String) {
         self.runner.context().actions().request(id);
-        self.due = Some(Duration::ZERO);
+        self.due = Some(Due::Now);
         (self.wake)();
     }
 
@@ -672,7 +683,7 @@ impl BeuiSurface {
         reports.scaled(canvas.raster);
         self.canvas = canvas;
         self.describe_parts();
-        self.due = Some(Duration::ZERO);
+        self.due = Some(Due::Now);
     }
 
     /// Whether the root shows it from now on, as it does until this says otherwise: while it does
@@ -688,7 +699,7 @@ impl BeuiSurface {
             part.stale = shown;
         }
         if shown {
-            self.due = Some(Duration::ZERO);
+            self.due = Some(Due::Now);
         }
         shown
     }
@@ -697,7 +708,7 @@ impl BeuiSurface {
     /// (`frame-request.windows`' safe area): what takes it reaches into it, as a scroll does.
     pub fn set_safe_area(&mut self, area: Sides) {
         if std::mem::replace(&mut self.safe_area, area) != area {
-            self.due = Some(Duration::ZERO);
+            self.due = Some(Due::Now);
         }
     }
 
@@ -715,7 +726,7 @@ impl BeuiSurface {
                 .time
                 .map(|time| self.root.0.epoch + Duration::from_nanos(time));
             self.runner.push(Incoming::points(input).at(at));
-            self.due = Some(Duration::ZERO);
+            self.due = Some(Due::Now);
         }
     }
 
@@ -725,13 +736,22 @@ impl BeuiSurface {
     pub fn next(&self) -> Option<Duration> {
         match self.woken.load(Ordering::Acquire) {
             true => Some(Duration::ZERO),
-            false => self.due,
+            false => self.due.map(|due| match due {
+                Due::Now => Duration::ZERO,
+                Due::At(time) | Due::After(time) => time,
+            }),
         }
     }
 
     /// Whether the document wants a frame by the root's frame clock's time (`BeuiRoot::time`).
     pub fn wants_frame(&self) -> bool {
-        self.next().is_some_and(|due| due <= self.root.time())
+        let time = self.root.time();
+        self.woken.load(Ordering::Acquire)
+            || self.due.is_some_and(|due| match due {
+                Due::Now => true,
+                Due::At(at) => at <= time,
+                Due::After(drawn) => drawn < time,
+            })
     }
 
     /// Runs a frame of the document at the root's frame clock's time, if it wants one by then,
@@ -776,7 +796,11 @@ impl BeuiSurface {
             true => Some(wait.map_or(REDRAW, |wait| wait.min(REDRAW))),
             false => wait,
         };
-        self.due = wait.map(|wait| time + wait);
+        let animates = self.runner.output().is_some_and(|output| output.animating);
+        self.due = wait.map(|wait| match wait.is_zero() && animates {
+            true => Due::After(time),
+            false => Due::At(time + wait),
+        });
     }
 
     /// Keeps what the frame just run changed of each surface's tree.
@@ -815,7 +839,7 @@ impl BeuiSurface {
             .downcast_mut::<Showing>()
             .expect("a root's surface runs only the program that shows its document");
         let changed = beui_core::current::enter(&mut showing.document, change);
-        self.due = Some(Duration::ZERO);
+        self.due = Some(Due::Now);
         self.woken.store(true, Ordering::Release);
         (self.wake)();
         changed
@@ -880,7 +904,7 @@ impl BeuiSurface {
         let focused = beui_core::current::enter(&mut showing.document, || {
             beui_core::current::with_document(|document| document.tab_into(from))
         });
-        self.due = Some(Duration::ZERO);
+        self.due = Some(Due::Now);
         self.woken.store(true, Ordering::Release);
         (self.wake)();
         focused
