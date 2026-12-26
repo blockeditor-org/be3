@@ -85,10 +85,28 @@ impl Drop for End {
         self.mailbox.clear(|mail| {
             *mail = Mail {
                 gone: true,
+                total: mail.total,
                 done: mail.done.take(),
                 ..Mail::default()
             };
         });
+    }
+}
+
+impl Piped {
+    /// How many messages were sent over it to each end, if both are done with all of them: none
+    /// while some wait for an instance to take them in, or for the step that does to end.
+    ///
+    /// Alone it says nothing of the instances' steps, which go on as it is read. An instance
+    /// sends over it before it reports the step that did, and is done with what a step took in
+    /// only after: so what a spawner took of the instances' reports is all they did over the pipe
+    /// where this was the same before it took them and is after.
+    pub fn quiet(&self) -> Option<[u32; 2]> {
+        let to = |end| {
+            let (sent, done) = self.crossed(end);
+            (done >= sent).then_some(sent)
+        };
+        Some([to(0)?, to(1)?])
     }
 }
 
@@ -226,13 +244,6 @@ mod native {
     }
 
     impl Piped {
-        /// Whether frames wait for either instance to take in, or for the step that does to end.
-        pub fn waits(&self) -> bool {
-            self.mailboxes
-                .iter()
-                .any(|mailbox| mailbox.lock().waiting() > 0)
-        }
-
         /// How many messages were sent over it to `end` (0 the holder's, 1 the server's), and how
         /// many of them it is done with, the steps that took them in ended: all, once it let go
         /// of its end.
@@ -376,17 +387,6 @@ mod web {
         done: crate::Wake,
     }
 
-    impl Seen {
-        /// A worker says what it sent with the step that sent it, so while it is unsaid the step
-        /// is still in flight. One done with the pipe takes nothing more in.
-        fn waits(&self) -> bool {
-            let [one, other] = &self.ends;
-            [(one, other), (other, one)]
-                .iter()
-                .any(|(from, to)| !to.ended && from.sent != to.taken)
-        }
-    }
-
     impl Drop for Seen {
         fn drop(&mut self) {
             SEEN.with_borrow_mut(|seen| {
@@ -397,10 +397,6 @@ mod web {
     }
 
     impl Piped {
-        pub fn waits(&self) -> bool {
-            self.0.borrow().waits()
-        }
-
         /// How many messages were sent over it to `end` (0 the holder's, 1 the server's), and how
         /// many of them it is done with, as of the latest step heard of each end: all, once it is
         /// done with the pipe.

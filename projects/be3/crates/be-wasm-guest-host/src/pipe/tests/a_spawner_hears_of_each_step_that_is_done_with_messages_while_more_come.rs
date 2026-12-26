@@ -26,7 +26,7 @@ fn a_spawner_hears_of_each_step_that_is_done_with_messages_while_more_come() {
         server.take();
         sends();
         drop(step);
-        assert!(piped.waits(), "more came meanwhile");
+        assert_eq!(piped.quiet(), None, "more came meanwhile");
         assert_eq!(
             piped.crossed(1).1,
             sent,
