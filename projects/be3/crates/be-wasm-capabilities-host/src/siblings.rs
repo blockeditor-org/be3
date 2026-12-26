@@ -295,15 +295,10 @@ impl Siblings {
                 }
                 None => reply.fail(connection, OpError::Canceled),
             },
-            ServedCall::ServedSend {
-                this,
-                reply,
-                frames,
-            } => {
+            ServedCall::ServedSend { this, frames, .. } => {
                 if let Some(Served { end: Some(end), .. }) = self.served.get(&this.op()) {
                     self.crossing.sent(end, Passed::Frames(frames));
                 }
-                reply.send(connection, &());
             }
         }
     }

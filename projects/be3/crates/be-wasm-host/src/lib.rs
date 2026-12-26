@@ -1130,10 +1130,6 @@ impl Runnable for App {
         Ok(Produced::sent(self.take_outbound(), took))
     }
 
-    fn take_wake(&mut self) -> bool {
-        App::take_wake(self)
-    }
-
     fn on_wake(&self, wake: HostWake) {
         App::on_wake(self, move || wake());
     }
@@ -1158,10 +1154,6 @@ impl Runnable for Presenting {
     fn step(&mut self, frames: Vec<Vec<u8>>) -> Result<Produced<PresentedTexture>, String> {
         let sent = Runnable::step(&mut self.0, frames)?;
         Ok(self.produced(sent))
-    }
-
-    fn take_wake(&mut self) -> bool {
-        self.0.take_wake()
     }
 
     fn on_wake(&self, wake: HostWake) {
@@ -1195,6 +1187,7 @@ impl Presenting {
             outbound: sent.outbound,
             presented,
             released,
+            follows: false,
             took: StepTime {
                 gpu,
                 submit,

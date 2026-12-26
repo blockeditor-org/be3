@@ -111,6 +111,8 @@ pub struct Produced<P> {
     pub released: Vec<u32>,
     pub painted: bool,
     pub took: StepTime,
+    /// Whether the guest woke itself for another step, which its own thread runs next.
+    pub follows: bool,
 }
 
 impl<P> Produced<P> {
@@ -121,6 +123,7 @@ impl<P> Produced<P> {
             released: Vec::new(),
             painted: false,
             took,
+            follows: false,
         }
     }
 
@@ -131,21 +134,25 @@ impl<P> Produced<P> {
 
 pub enum Event<P> {
     Ready(Produced<P>),
-    /// A step on the frames the host sent, or one the guest woke itself for.
+    /// A step the host asked for (`Channel::step`).
     Stepped(Produced<P>),
-    /// A step the guest's own host ran on its thread for answers it gave it itself
-    /// (`thread::HostSteps`), which the host never asked for and does not count as in flight.
+    /// A step the guest's own thread ran with nothing from the host: for answers the guest's own
+    /// host gave it itself (`thread::HostSteps`), or one the guest woke itself for.
     Ran(Produced<P>),
     Failed(String),
 }
 
 impl<P> Event<P> {
-    pub fn quiet(&self, woken: bool) -> bool {
-        !woken
+    /// Whether its host has nothing to take of it: it sent nothing, and nothing else of it was
+    /// `noted`.
+    pub fn quiet(&self, noted: bool) -> bool {
+        !noted
             && matches!(self, Self::Stepped(produced) | Self::Ran(produced) if produced.is_empty())
     }
 }
 
+/// Whether a step wakes the guest's host: it sent something, or the host is `waiting` for a step
+/// to end, whatever it sent (`Worker::waits`).
 pub fn wakes(quiet: bool, waiting: &AtomicBool) -> bool {
     !quiet || waiting.load(Ordering::SeqCst)
 }
@@ -199,9 +206,13 @@ pub struct Worker<C: Channel> {
     /// How many frames it was handed in all (`queued`).
     queued: u64,
     waiting: Arc<AtomicBool>,
+    /// Whether the host waits for the guest to be done with what it sent it (`heard_out`).
+    heard_out: Arc<AtomicBool>,
     received: Vec<Vec<u8>>,
     ready: bool,
     stepping: bool,
+    /// Whether the guest's thread runs a step it woke itself for, after the last it told of.
+    following: bool,
     /// Whether the step in flight, or the last one, works on frames the host sent: from a step
     /// that took them through the steps the guest woke itself for straight after.
     carrying: bool,
@@ -227,9 +238,11 @@ impl<C: Channel> Worker<C> {
             barriers: std::collections::VecDeque::new(),
             queued: 0,
             waiting,
+            heard_out: Arc::new(AtomicBool::new(true)),
             received: Vec::new(),
             ready: false,
             stepping: false,
+            following: false,
             carrying: false,
             presented: Vec::new(),
             released: Vec::new(),
@@ -241,6 +254,22 @@ impl<C: Channel> Worker<C> {
             watched: None,
             ops: be_wasm_ops::open::OpenOps::new(be_wasm_ops::open::MethodNames::installed()),
         }
+    }
+
+    /// Has the guest wake the host as it is done with what the host sent it only while `heard_out`,
+    /// which many workers may share, and otherwise only for what it sends, or once frames wait for
+    /// a step to end. A host that sets it polls each after, so none that ended before goes unheard.
+    pub fn heard_out(mut self, heard_out: Arc<AtomicBool>) -> Self {
+        self.heard_out = heard_out;
+        self
+    }
+
+    /// Says whether the host waits for a step to end that sends nothing: for the next, with what
+    /// waits for it, or while it hears the guest out.
+    fn waits(&self) {
+        let waits =
+            !self.pending.is_empty() || (self.carrying && self.heard_out.load(Ordering::SeqCst));
+        self.waiting.store(waits, Ordering::SeqCst);
     }
 
     /// The awaited ops open on the channel (`be_wasm_ops::open`), each by the side that waits
@@ -269,7 +298,6 @@ impl<C: Channel> Worker<C> {
         if self.pending.is_empty() {
             return None;
         }
-        self.waiting.store(true, Ordering::SeqCst);
         self.poll()
     }
 
@@ -300,6 +328,8 @@ impl<C: Channel> Worker<C> {
     }
 
     pub fn poll(&mut self) -> Option<String> {
+        // Before it hears what ended, so what ends from here on wakes it.
+        self.waits();
         loop {
             match self.channel.receive() {
                 Received::Event(event) => {
@@ -312,21 +342,21 @@ impl<C: Channel> Worker<C> {
             }
         }
         if !self.ready || self.stepping {
+            self.waits();
             return None;
         }
         // Nothing of the host's is in flight once no step is and no frames wait: the steps the
         // guest's worker runs on its own from here (its timers' and sockets' answers) wake the
         // host only for what they send, or an idle page would draw a frame for each.
         if !self.channel.take_woken() && self.pending.is_empty() {
-            self.carrying = false;
-            self.waiting.store(false, Ordering::SeqCst);
+            self.carrying &= self.following;
+            self.waits();
             return None;
         }
         // A step the guest woke itself for straight after one that took the host's frames
         // finishes what those frames started (an answer it takes in one step and acts on in the
         // next), so it is in flight as theirs was. One it wakes for later, on its own, is not.
-        let carrying = !self.pending.is_empty() || self.carrying;
-        self.waiting.store(carrying, Ordering::SeqCst);
+        self.carrying |= !self.pending.is_empty();
         let batch = match self.barriers.pop_front() {
             Some(at) => {
                 let rest = self.pending.split_off(at);
@@ -337,12 +367,12 @@ impl<C: Channel> Worker<C> {
             }
             None => std::mem::take(&mut self.pending),
         };
+        self.stepping = true;
+        self.waits();
         if !self.channel.step(batch) {
             return Some(STOPPED.to_owned());
         }
-        self.stepping = true;
         self.steps += 1;
-        self.carrying = carrying;
         None
     }
 
@@ -361,7 +391,7 @@ impl<C: Channel> Worker<C> {
     }
 
     pub fn hung(&mut self, now: Duration) -> Result<Option<Duration>, String> {
-        if !self.stepping {
+        if !self.stepping && !self.following {
             self.watched = None;
             return Ok(None);
         }
@@ -385,7 +415,7 @@ impl<C: Channel> Worker<C> {
     /// Whether the guest has no step in flight, not even one it woke itself for, and no frames
     /// wait for one or for it to start.
     pub fn idle(&self) -> bool {
-        !self.stepping && self.pending.is_empty()
+        !self.stepping && !self.following && self.pending.is_empty()
     }
 
     /// Whether frames wait for the guest to start, which `unsettled` leaves to whoever starts
@@ -410,7 +440,8 @@ impl<C: Channel> Worker<C> {
                 false => "frames wait for a step",
             });
         }
-        (self.stepping && self.carrying).then_some("a step on the host's frames is in flight")
+        let steps = self.stepping || self.following;
+        (steps && self.carrying).then_some("a step on the host's frames is in flight")
     }
 
     pub fn take_received(&mut self) -> Vec<Vec<u8>> {
@@ -455,6 +486,8 @@ impl<C: Channel> Worker<C> {
     }
 
     fn absorb(&mut self, produced: Produced<C::Presented>) {
+        self.following = produced.follows;
+        self.steps += u64::from(produced.follows);
         for frame in &produced.outbound {
             let _ = self.ops.relayed(frame);
         }

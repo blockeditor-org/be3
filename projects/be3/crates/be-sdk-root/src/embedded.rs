@@ -68,7 +68,6 @@ use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::{OpenedEditor, Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
-use crate::stack::UnansweredClose;
 use be_wasm_sandbox_api::sandbox::{
     Config, ExtensionGrant, Grant, GrantName, Module, SandboxGrant, SiblingGrant, guest::Instance,
 };
@@ -232,7 +231,7 @@ struct State {
     served: HashMap<EditorInstanceId, String>,
     /// The editors the root closed that the app has yet to answer for, by when on the frame clock
     /// the root gives up on each.
-    closing: HashMap<EditorInstanceId, (Duration, UnansweredClose)>,
+    closing: HashMap<EditorInstanceId, Duration>,
     /// How many closes the root gave up on (`Embedded::give_up_closes`).
     given_up: usize,
     /// What the instance was last granted (`Embedded::regrant`).
@@ -827,7 +826,7 @@ impl Embedded {
             true => state.closed(editor),
             false => {
                 let due = crate::now() + crate::children::IDLE_TIMEOUT;
-                state.closing.insert(editor, (due, UnansweredClose::new()));
+                state.closing.insert(editor, due);
                 state.wire.close(editor);
                 state.flush();
             }
@@ -1135,7 +1134,7 @@ impl Embedded {
         }
         let closing = state.closing.iter();
         let late: Vec<EditorInstanceId> = closing
-            .filter(|(_, (due, _))| *due <= now)
+            .filter(|(_, due)| **due <= now)
             .map(|(editor, _)| *editor)
             .collect();
         state.given_up += late.len();
@@ -1145,7 +1144,7 @@ impl Embedded {
         for editor in &late {
             state.closed(*editor);
         }
-        let next = state.closing.values().map(|(due, _)| *due).min();
+        let next = state.closing.values().copied().min();
         (!late.is_empty(), next)
     }
 
@@ -3806,7 +3805,7 @@ impl State {
     fn flush(&mut self) {
         let frames = self.wire.take_outbound();
         if !frames.is_empty() {
-            self.instance.send(frames).detach();
+            self.instance.send(frames);
         }
     }
 

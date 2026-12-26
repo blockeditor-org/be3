@@ -407,6 +407,12 @@ impl Root {
         self.shared.core.borrow_mut().ask_in_step(seen)
     }
 
+    /// Lets go of what `ask_in_step` asked, answered or not: what the root runs then steps it
+    /// for none of it.
+    pub fn let_go_in_step(&self) {
+        self.shared.core.borrow_mut().let_go_in_step();
+    }
+
     /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
     pub fn take_in_step(&self) -> Option<Result<be_wasm_host_types::InStep, String>> {
         self.shared.core.borrow_mut().take_in_step()

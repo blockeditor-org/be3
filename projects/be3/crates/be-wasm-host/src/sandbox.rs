@@ -239,6 +239,8 @@ pub struct Instance {
     failure: Option<String>,
     /// What the interfaces it was granted are doing (`capabilities::Interface`).
     granted: Granted,
+    /// Whether its spawner waits for it to be done (`hear_out`).
+    heard_out: Arc<AtomicBool>,
     /// What its grants change by while it runs (`regrant`).
     regrants: crate::capabilities::Regrants,
     /// What each of its surfaces shows: the texture it presented last, until it lets the surface
@@ -278,6 +280,8 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     let host = host.with_clock(clock.clone());
     let granted = Granted::default();
     let interfaces = Arc::clone(&granted);
+    let heard_out = Arc::new(AtomicBool::new(true));
+    let hearing = Arc::clone(&heard_out);
     let regrants = crate::capabilities::Regrants::default();
     let regranting = regrants.clone();
     let imports = host.imports();
@@ -294,7 +298,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
                 pure,
                 grants,
                 clock,
-                interfaces,
+                (interfaces, hearing),
                 regranting,
             ))
         },
@@ -302,9 +306,10 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         Arc::clone(&waiting),
     )?;
     Ok(Instance {
-        worker: Worker::new(channel, waiting),
+        worker: Worker::new(channel, waiting).heard_out(Arc::clone(&heard_out)),
         failure: None,
         granted,
+        heard_out,
         regrants,
         presented: BTreeMap::new(),
         released: BTreeSet::new(),
@@ -317,6 +322,15 @@ impl Instance {
     /// The steps it finished since last asked.
     pub fn take_stepped(&mut self) -> be_wasm_guest_host::Steps {
         self.worker.take_stepped()
+    }
+
+    /// Whether it wakes its spawner as it is done with what it was sent and as the work of the
+    /// interfaces it was granted begins or ends (`unsettled`), as it does unless told not to:
+    /// otherwise it does only for what it sends, or once frames wait for a step of its to end. A
+    /// spawner that asks for it calls `receive` next, as it may have ended already.
+    pub fn hear_out(&self, hears: bool) {
+        self.heard_out
+            .store(hears, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Whether it started: its module is loaded and linked, and it steps from now on, as its

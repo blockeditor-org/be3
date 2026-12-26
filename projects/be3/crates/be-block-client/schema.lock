@@ -100,6 +100,10 @@ struct JournalHead
   5 own
   6 run
 
+struct KeptCarried
+  1 through
+  2 operation
+
 enum KeptChange
   1 AddChild
   2 DeleteChild
@@ -182,11 +186,6 @@ struct KeptShare
   4 root
   5 made
 
-struct KeptSubmission
-  1 counter
-  2 through
-  3 payload
-
 struct KnownSigner
   1 key
   2 verified
@@ -248,11 +247,13 @@ enum Op
 
 struct OpenEdits
   1 origin
-  2 given_up
+  2 retired given_up
   3 submitted_through
   4 restarts
   5 edits
-  6 submissions
+  6 retired submissions
+  7 numbering
+  8 carried
 
 struct OpenedNotification
   1 organization

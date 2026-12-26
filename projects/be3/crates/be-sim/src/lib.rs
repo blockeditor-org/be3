@@ -407,10 +407,11 @@ impl Rounds {
             }
         }
         // Kept within the frame, a hold never makes the frame run a round the canonical
-        // schedule would not: once no guest is ready to step, what is held is released here,
-        // where the frame would otherwise run empty rounds waiting on it, and polling the server
-        // and stepping others in them.
-        if *within_frame && !guests.iter().any(Guest::ready) {
+        // schedule would not: once no guest is ready to step but those held back themselves (for
+        // a step they woke themselves for), what is held is released here, where the frame would
+        // otherwise run rounds waiting on it, and polling the server and stepping others in them.
+        let goes_on = |guest: &Guest| guest.ready() && !guest.holding(round);
+        if *within_frame && !guests.iter().any(goes_on) {
             for guest in guests.iter_mut() {
                 guest.release(round);
             }
@@ -494,9 +495,10 @@ impl Guest {
         self.wanted > 0 && !self.closed
     }
 
-    /// Whether what a step produced is held back past round `round`.
+    /// Whether what a step produced is held back past round `round`, though one the guest woke
+    /// itself for after it is not.
     fn holding(&self, round: u64) -> bool {
-        self.releases.back().is_some_and(|due| *due > round)
+        self.releases.iter().any(|due| *due > round)
     }
 }
 

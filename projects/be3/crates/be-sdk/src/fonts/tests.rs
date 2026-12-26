@@ -24,10 +24,9 @@ fn asked(app: &mut HeadlessApp) -> Vec<Vec<char>> {
     let mut asked = Vec::new();
     while let Some(event) = host.next_event() {
         if let Incoming::Started(started) = event
-            && let Some(Call::MissingCharacters { reply, characters }) =
+            && let Some(Call::MissingCharacters { characters, .. }) =
                 Call::accept(&mut host, started)
         {
-            reply.send(&mut host, &());
             asked.push(characters);
         }
     }

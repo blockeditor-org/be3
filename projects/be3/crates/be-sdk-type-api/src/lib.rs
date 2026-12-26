@@ -468,7 +468,7 @@ pub mod host {
         /// append, a retry's backoff), none while no such work waits on time; said
         /// again whenever it changes. A read's retry is not such work. A host that
         /// holds its clock still moves it here to let that work happen.
-        async fn in_step_at(at: Option<u64>);
+        fn in_step_at(at: Option<u64>);
         /// A commit's stored form; with `first-part`, only the bytes of its root's
         /// first part (`be_block::Loads::FirstPart`).
         async fn load(
@@ -531,7 +531,7 @@ pub mod host {
         ) -> Result<Appended, NotAppended>;
         /// Lets go of an entry the server refused (`log-page.refused`): sent
         /// again as a new one, or given up.
-        async fn let_go_refused(id: uuid::Uuid);
+        fn let_go_refused(id: uuid::Uuid);
         /// At most `limit` entries of the block's signed log from `from`, or its newest `limit` for
         /// none, verified against the head the device holds; reading follows the log, so what is
         /// appended after reaches the replica through `replica.logged`. The newest are those the
@@ -555,7 +555,7 @@ pub mod host {
         ) -> Result<be_block_session::Resume, String>;
         /// Claims the lease, as a terminal host does: the server writes the claim
         /// into the session's order, and this replica holds the lease from it.
-        async fn claim();
+        fn claim();
         /// Hands the session's order a submission: the server numbers it, keeps it
         /// in the block's journal and every replica hears it (`replica.sequenced`),
         /// this one too. Offline the host numbers it in this device's own order
@@ -571,29 +571,25 @@ pub mod host {
         /// typed were made on content the restart replaced. `epoch` is the opening
         /// that carried them (`opening.epoch`): one an earlier opening sent is let go,
         /// as the opening after it carries what it holds itself.
-        async fn keep_carried(epoch: u64, restarts: u64, carried: Vec<CarriedEdit>);
+        fn keep_carried(epoch: u64, restarts: u64, carried: Vec<CarriedEdit>);
         /// The journal starts from `journal` with no new commit: the last one out
         /// restarting it, or a new build starting it over. The server takes it only
         /// from the lease holder while its `commit` is the head; this device's
         /// journal takes it either way. `epoch` is the opening that asked it, as `publish`'s: one
         /// an earlier opening asked is let go.
-        async fn rebase_journal(epoch: u64, journal: JournalStart);
+        fn rebase_journal(epoch: u64, journal: JournalStart);
         /// Joins the session again and opens this replica again (`replica.reopen`) on the journal
         /// the server holds then: what it holds is not what the order goes on from, and what it
         /// heard does not say what is. Asked again until it is opened, as a join may fail.
-        async fn rejoin(epoch: u64);
+        fn rejoin(epoch: u64);
         /// Opaque bytes for a peer, every peer, an editor or the host.
-        async fn send(to: Recipients, bytes: Vec<u8>);
-        async fn report_status(status: Status);
+        fn send(to: Recipients, bytes: Vec<u8>);
+        fn report_status(status: Status);
         /// After the visible content changed, for the graph mirror.
-        async fn described(description: Description);
+        fn described(description: Description);
         /// A merge kept both sides.
-        async fn conflict(
-            ours: be_block_commit::CommitId,
-            theirs: be_block_commit::CommitId,
-            count: u32,
-        );
-        async fn error(message: String);
+        fn conflict(ours: be_block_commit::CommitId, theirs: be_block_commit::CommitId, count: u32);
+        fn error(message: String);
     }
 }
 

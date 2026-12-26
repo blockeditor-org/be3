@@ -13,8 +13,8 @@ fn a_call_that_ended_as_its_server_let_go_is_awaited_no_more() {
             server: server.op(),
         });
         holder.grant(grant).await.unwrap().unwrap();
-        server.send(vec![command("serve shelf")]).await.unwrap();
-        holder.send(vec![command("shelve shelf")]).await.unwrap();
+        server.send(vec![command("serve shelf")]);
+        holder.send(vec![command("shelve shelf")]);
         (holder, server)
     });
     pump.until(|pump| !pump.server.awaited(None).is_empty());

@@ -247,6 +247,10 @@ pub struct Server {
     /// Whether what the instances serving between passes send waits for the guest's next pass
     /// (`pass_starts`).
     holding: bool,
+    /// Whether the guest's host waits for the instances to be done with what they were sent
+    /// (`hear_out`).
+    #[cfg(not(target_arch = "wasm32"))]
+    hears_out: bool,
     /// What came of the pictures the guest had offered between its instances and read back, until
     /// they are taken (`take_offered`, `take_read`).
     offered: Vec<(u64, Option<[u32; 2]>)>,
@@ -353,6 +357,8 @@ impl Server {
             instances: BTreeMap::new(),
             siblings: Vec::new(),
             holding: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            hears_out: true,
             offered: Vec::new(),
             read: Vec::new(),
             #[cfg(target_arch = "wasm32")]
@@ -374,6 +380,29 @@ impl Server {
         let answered = self.poll(connection);
         self.holding = hold;
         answered
+    }
+
+    /// Whether `wake` is called as an instance is done with what it was sent, though it sent
+    /// nothing, as it is unless told not to: for a host that waits until the instances are settled
+    /// (`unsettled`). Otherwise it is only while the guest waits for one (`Instance::settled`,
+    /// `Instance::taken_in`), and for what the guest takes in, so an instance's work that comes to
+    /// nothing for the guest costs its host nothing. Heeded from the next `poll`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn hear_out(&mut self, hears: bool) {
+        self.hears_out = hears;
+    }
+
+    /// Tells the instances whether anyone waits for them to be done.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn tell_who_waits(&self) {
+        let mut served = self.instances.values();
+        let hears = self.hears_out
+            || served.any(|served| !(served.settling.is_empty() && served.taking.is_empty()));
+        for served in self.instances.values() {
+            if let Ok(instance) = &served.instance {
+                instance.hear_out(hears);
+            }
+        }
     }
 
     /// Holds the clock the instances it spawns read as their monotonic one (on the web, those it
@@ -1102,7 +1131,7 @@ impl Server {
 
     /// Takes one of the guest's calls, then answers whatever finished since as `poll` does,
     /// answering whether it answered anything, which the guest takes in only once stepped: the
-    /// call itself, as a `send` always is, or a `next` asked of an instance that sent frames
+    /// call itself, or a `next` asked of an instance that sent frames
     /// while the guest was not waiting, which no later `poll` answers. What a `send` carries waits
     /// for the next `poll`, which its host calls once it served all the guest's step asked
     /// (`deliver`).
@@ -1132,15 +1161,10 @@ impl Server {
                 let served = self.spawn(module, config);
                 self.instances.insert(op, served);
             }
-            Call::InstanceSend {
-                this,
-                reply,
-                frames,
-            } => {
+            Call::InstanceSend { this, frames, .. } => {
                 if let Some(served) = self.instances.get_mut(&this.op()) {
                     served.sending.extend(frames);
                 }
-                reply.send(connection, &());
                 return true;
             }
             Call::InstanceStarted { this, reply } => match self.instances.get_mut(&this.op()) {
@@ -1520,6 +1544,8 @@ impl Server {
     /// compiles, and the frames instances sent or why they stopped. Whether it answered anything,
     /// which the guest takes in only once stepped.
     pub fn poll(&mut self, connection: &mut Connection) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.tell_who_waits();
         self.deliver();
         #[cfg(target_arch = "wasm32")]
         self.settle_pictures();

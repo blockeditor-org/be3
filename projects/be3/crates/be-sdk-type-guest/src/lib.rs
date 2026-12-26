@@ -835,14 +835,14 @@ impl Module {
             .min();
         if in_step != state.in_step {
             state.in_step = in_step;
-            host::in_step_at(in_step).detach();
+            host::in_step_at(in_step);
         }
     }
 
     fn effect(&self, effect: Effect) {
         match effect {
             Effect::Send { replica, to, bytes } => {
-                ops::with_parent(replica, || host::send(to, bytes)).detach();
+                ops::with_parent(replica, || host::send(to, bytes));
             }
             Effect::Publish {
                 replica,
@@ -1016,9 +1016,9 @@ impl Module {
                     result: result.and_then(|resumed| resumed),
                 });
             }
-            Effect::Claim { replica } => ops::with_parent(replica, host::claim).detach(),
+            Effect::Claim { replica } => ops::with_parent(replica, host::claim),
             Effect::LetGoRefused { replica, id } => {
-                ops::with_parent(replica, || host::let_go_refused(id)).detach();
+                ops::with_parent(replica, || host::let_go_refused(id));
             }
             Effect::Submit {
                 replica,
@@ -1057,17 +1057,13 @@ impl Module {
                 epoch,
                 restarts,
                 carried,
-            } => {
-                ops::with_parent(replica, || host::keep_carried(epoch, restarts, carried)).detach()
-            }
+            } => ops::with_parent(replica, || host::keep_carried(epoch, restarts, carried)),
             Effect::Rebase {
                 replica,
                 epoch,
                 journal,
-            } => ops::with_parent(replica, || host::rebase_journal(epoch, journal)).detach(),
-            Effect::Rejoin { replica, epoch } => {
-                ops::with_parent(replica, || host::rejoin(epoch)).detach()
-            }
+            } => ops::with_parent(replica, || host::rebase_journal(epoch, journal)),
+            Effect::Rejoin { replica, epoch } => ops::with_parent(replica, || host::rejoin(epoch)),
             Effect::Release { replica } => {
                 let closing = self.shared.state.borrow_mut().closing.remove(&replica);
                 ops::end(replica);
@@ -1076,12 +1072,12 @@ impl Module {
                 }
             }
             Effect::Status { replica, status } => {
-                ops::with_parent(replica, || host::report_status(status)).detach();
+                ops::with_parent(replica, || host::report_status(status));
             }
             Effect::Described {
                 replica,
                 description,
-            } => ops::with_parent(replica, || host::described(description)).detach(),
+            } => ops::with_parent(replica, || host::described(description)),
             Effect::Conflict {
                 replica,
                 ours,
@@ -1089,10 +1085,9 @@ impl Module {
                 count,
             } => ops::with_parent(replica, || {
                 host::conflict(ours, theirs, count.try_into().unwrap_or(u32::MAX))
-            })
-            .detach(),
+            }),
             Effect::Error { replica, message } => {
-                ops::with_parent(replica, || host::error(message)).detach();
+                ops::with_parent(replica, || host::error(message));
             }
             Effect::Answer { id, answer } => {
                 let waiting = self.shared.state.borrow_mut().waiting.remove(&id);
@@ -1554,7 +1549,7 @@ impl Serving {
     pub fn step(&self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) {
         if let Err(error) = self.executor.step(inbound, outbound) {
             self.executor
-                .enter(|| host::error(format!("a frame did not decode: {error}")).detach());
+                .enter(|| host::error(format!("a frame did not decode: {error}")));
             let _ = self.executor.step(Vec::new(), outbound);
         }
     }

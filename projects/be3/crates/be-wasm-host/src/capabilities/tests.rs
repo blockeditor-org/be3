@@ -5,7 +5,7 @@ use be_wasm_ops::{Connection, OpId, Started};
 use super::*;
 
 mod a_call_dropped_in_the_step_it_is_answered_reaches_no_spawner;
-mod a_step_that_changes_what_granted_interfaces_do_wakes_the_spawner;
+mod a_step_that_changes_what_granted_interfaces_do_wakes_the_spawner_that_waits;
 
 /// A guest that sends nothing and never wakes itself.
 struct Quiet;
@@ -19,10 +19,6 @@ impl Runnable for Quiet {
 
     fn step(&mut self, _: Vec<Vec<u8>>) -> Result<Produced<Infallible>, String> {
         Ok(Produced::sent(Vec::new(), Default::default()))
-    }
-
-    fn take_wake(&mut self) -> bool {
-        false
     }
 
     fn on_wake(&self, _: Wake) {}

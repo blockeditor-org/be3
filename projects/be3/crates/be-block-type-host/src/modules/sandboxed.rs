@@ -126,10 +126,8 @@ impl Channel for Sandboxed {
         );
         let stopped = self.stopped.clone();
         be_wasm_ops::guest::spawn(async move {
-            let stepped = std::pin::pin!(async {
-                instance.send(frames).await?;
-                instance.settled().await
-            });
+            instance.send(frames);
+            let stepped = std::pin::pin!(instance.settled());
             let event = match futures_util::future::select(stepped, stopped).await {
                 Either::Left((Ok(()), _)) => {
                     Event::Stepped(Produced::sent(Vec::new(), StepTime::default()))

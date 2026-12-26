@@ -312,6 +312,9 @@ impl Layer for Drive {
             session.begin(&view, frame);
         }
         session.start_pending(self.tap, &view, frame);
+        if self.bottom() {
+            context.drive().set_waits(session.waits());
+        }
         context
             .drive()
             .set_overflows_wanted(session.reading_overflows(self.tap));
@@ -786,6 +789,20 @@ impl Session {
             && self.pending.is_none()
             && self.flush.is_none()
             && !self.inbox.waiting()
+    }
+
+    /// Whether it waits for the program to be done (`Drive::waits`): while hurried always, as
+    /// each frame then comes as soon as the last is done, and else while a command waits that did
+    /// not say `--no-settle`, or that waits for the server whatever it said.
+    fn waits(&self) -> bool {
+        let pending = self
+            .pending
+            .as_ref()
+            .is_some_and(|pending| !pending.immediate);
+        let active = self.active.as_ref().is_some_and(|active| {
+            !active.immediate || matches!(active.phase, Phase::Syncing | Phase::Offline)
+        });
+        !self.unhurried || pending || active
     }
 
     fn take_frames(&mut self) -> String {

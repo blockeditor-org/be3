@@ -20,9 +20,9 @@ fn what_one_step_of_the_guest_sends_an_instance_takes_one_step_of_its() {
     pump.server.each_steps(|_, _| {});
     pump.run(async move {
         for size in [1, 2, 3] {
-            instance.send(vec![vec![size]]).detach();
+            instance.send(vec![vec![size]]);
         }
-        instance.send(vec![b"draw".to_vec()]).detach();
+        instance.send(vec![b"draw".to_vec()]);
         let mut echoed = Vec::new();
         while echoed.len() < 4 {
             echoed.extend(instance.next().await.unwrap().unwrap());

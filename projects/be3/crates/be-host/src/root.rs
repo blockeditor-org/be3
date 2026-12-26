@@ -452,6 +452,12 @@ pub struct RootShell {
     /// How the root said last what it runs stands (`status.in-step`), which drive's `busy`,
     /// `synced` and `offline` wait on. None until it first answers.
     in_step: Option<be_wasm_host_types::InStep>,
+    /// Whether a driver waits on how what the root runs stands, which the root is asked only then
+    /// (`beui`'s `Drive::waits`): it changes with each edit, and each answer steps the root.
+    driver_waits: bool,
+    /// Whether some change is not saved to this device yet, as the root's last frame said.
+    #[cfg(target_arch = "wasm32")]
+    unsaved: bool,
     /// Whether the page heard that the host settled (`page::settled`).
     #[cfg(target_arch = "wasm32")]
     settled: bool,
@@ -689,11 +695,18 @@ fn hand(root: &mut Root, input: Vec<Taken>, origin: Instant) -> Result<(), Strin
     Ok(())
 }
 
-/// Asks `root` how what it runs stands, which drive waits on, once that is not as it `said`: again
-/// before each pass, so what the instances did since the last one is heard in the frame they did
-/// it in, not in one more that shows nothing.
-fn ask_in_step(root: &mut Root, said: Option<&be_wasm_host_types::InStep>) -> Result<(), String> {
-    root.ask_in_step(said.map_or(0, |said| said.generation))
+/// Asks `root` how what it runs stands, while a `driver` waits on it, once that is not as it
+/// `said`: again before each pass, so what the instances did since the last one is heard in the
+/// frame they did it in, not in one more that shows nothing.
+fn ask_in_step(
+    root: &mut Root,
+    driver: bool,
+    said: Option<&be_wasm_host_types::InStep>,
+) -> Result<(), String> {
+    match driver {
+        true => root.ask_in_step(said.map_or(0, |said| said.generation)),
+        false => Ok(()),
+    }
 }
 
 /// Moves `root`'s clocks as its host's: the frame clock, which the instances it granted timers
@@ -788,6 +801,9 @@ impl RootShell {
             saves_held: false,
             pastes_held: false,
             in_step: None,
+            driver_waits: false,
+            #[cfg(target_arch = "wasm32")]
+            unsaved: false,
             #[cfg(target_arch = "wasm32")]
             settled: false,
             arguments: Default::default(),
@@ -1147,7 +1163,17 @@ impl RootShell {
         self.clock_held = (context.clock().stopped() || simulated).then(|| context.clock().now());
         self.held = context.drive().held();
         set_clocks(root, self.clock_held);
-        if let Err(why) = ask_in_step(root, self.in_step.as_ref()) {
+        let driver = context.drive().waits();
+        #[cfg(not(target_arch = "wasm32"))]
+        root.hear_apps_out(driver);
+        if std::mem::replace(&mut self.driver_waits, driver) != driver {
+            match driver {
+                // What it said before is not how it stands now.
+                true => self.in_step = None,
+                false => root.let_go_in_step(),
+            }
+        }
+        if let Err(why) = ask_in_step(root, driver, self.in_step.as_ref()) {
             return self.stopped(&why);
         }
         let origin = *self.origin.get_or_insert_with(Instant::now);
@@ -1288,7 +1314,7 @@ impl RootShell {
                     break window;
                 }
                 if let Some(root) = &mut self.root
-                    && let Err(why) = ask_in_step(root, self.in_step.as_ref())
+                    && let Err(why) = ask_in_step(root, self.driver_waits, self.in_step.as_ref())
                 {
                     return self.stopped(&why);
                 }
@@ -1365,7 +1391,7 @@ impl RootShell {
                     break false;
                 }
                 if let Some(root) = &mut self.root
-                    && let Err(why) = ask_in_step(root, self.in_step.as_ref())
+                    && let Err(why) = ask_in_step(root, self.driver_waits, self.in_step.as_ref())
                 {
                     return self.stopped(&why);
                 }
@@ -1756,6 +1782,10 @@ impl RootShell {
         root.show_core(host_view(&self.core));
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time, done.locked);
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.unsaved = done.unsaved;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         self.platform.serve_idle(root, context.clock().now());
         pictures::serve_pictures(root);
@@ -1959,12 +1989,12 @@ pub(crate) struct RootWindow {
 }
 
 impl RootShell {
-    /// Whether what the root runs has changes not saved yet, as it last said
-    /// (`InStep::unsaved`), which the page answers a tab's close with, as that cannot wait on the
+    /// Whether what the root runs has changes not saved yet, as its last frame said
+    /// (`FrameDone::unsaved`), which the page answers a tab's close with, as that cannot wait on the
     /// root.
     #[cfg(target_arch = "wasm32")]
     fn unsaved_here(&self) -> bool {
-        self.in_step.as_ref().is_some_and(|said| said.unsaved)
+        self.unsaved
     }
 }
 
@@ -1996,7 +2026,7 @@ impl RootShell {
                 behind.clone_from(&said.busy);
             }
         }
-        if self.root.is_some() && self.in_step.is_none() {
+        if self.root.is_some() && self.driver_waits && self.in_step.is_none() {
             busy.push("the root has yet to say how what it runs stands".to_owned());
         }
         busy.extend(Host::busy());
