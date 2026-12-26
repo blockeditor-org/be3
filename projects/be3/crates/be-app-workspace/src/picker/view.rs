@@ -10,7 +10,8 @@ use beui::styled::on_back;
 use be_sdk_beui::be_sdk_ui::TemplateEntry;
 use be_sdk_beui::beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId, TextAlign, Vec2};
 use be_sdk_beui::{
-    BlockParent, ChildMode, ChildState, Subregion, SubregionContent, block_icon_color, label_glyph,
+    BlockParent, ChildMode, ChildState, DialogAnswer, Subregion, SubregionContent,
+    block_icon_color, label_glyph,
 };
 use uuid::Uuid;
 
@@ -55,6 +56,21 @@ pub fn PickerView(picker: Picker) -> NodeId {
         create_effect(move || {
             if shows.get() {
                 picker.editor().set_intrinsic_size(Some(SURFACE_SIZE));
+            }
+        });
+        // What placed it takes it away once it has answered and no sheet of it is in sight,
+        // whichever comes last: a block may take longer to make than the menu to slide out.
+        let sheeted = create_signal(false);
+        create_effect(move || {
+            if shows.get() {
+                sheeted.set(true);
+            }
+        });
+        on_sheet_gone(move || sheeted.set(shows.get_untracked()));
+        let host = picker.host();
+        create_effect(move || {
+            if held.with(Option::is_none) && !shows.get() && !sheeted.get() {
+                host.close_dialog(DialogAnswer::Dismissed);
             }
         });
     }

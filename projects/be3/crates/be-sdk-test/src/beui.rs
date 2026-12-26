@@ -205,7 +205,8 @@ enum Kind {
     /// The dialog of an artifact's settings (`BeuiTest::settings`).
     Settings,
     Picker,
-    Rename(Uuid),
+    /// The block, and as in `OpenRename` the height its sheet stands at.
+    Rename(Uuid, Option<u32>),
     /// The Export dialog of a block (`BeuiTest::export`).
     Export,
     /// An editor opened as a Join member of its block (`BeuiTest::joined`).
@@ -308,11 +309,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         beside: &BeuiTest<B>,
         host: EditorHost,
         block: Uuid,
+        sheet: Option<u32>,
     ) -> Self {
         SHARED_STORE.with(|shared| *shared.borrow_mut() = Some(beside.store.clone()));
         let editor = OwnedEditor::new(host, Uuid::nil());
         let mut test = Self::open(
-            Kind::Rename(block),
+            Kind::Rename(block, sheet),
             Adopted::Editor(editor, None),
             Vec::new(),
         );
@@ -465,9 +467,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                     sheet: request.sheet,
                 })
             }
-            Kind::Rename(block) => OpeningKind::Rename(be_sdk_api::OpenRename {
+            Kind::Rename(block, sheet) => OpeningKind::Rename(be_sdk_api::OpenRename {
                 block_id: block.into_bytes(),
-                sheet: None,
+                sheet,
             }),
             Kind::Artifact | Kind::Settings => {
                 let (block, source, exporter) = artifact.clone().unwrap_or_default();
@@ -525,7 +527,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 anchor: None,
                 phone: false,
             }),
-            Kind::Picker | Kind::Rename(_) => Some(be_sdk_api::FrameSpec {
+            Kind::Picker | Kind::Rename(..) => Some(be_sdk_api::FrameSpec {
                 chrome: FrameChrome::None,
                 content: None,
                 top_bar: TopBar::Hidden,
@@ -722,7 +724,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             | Kind::Artifact
             | Kind::Settings
             | Kind::Picker
-            | Kind::Rename(_)
+            | Kind::Rename(..)
             | Kind::Export => None,
         }
     }
@@ -2264,7 +2266,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             Kind::Frame(_)
             | Kind::Creation
             | Kind::Picker
-            | Kind::Rename(_)
+            | Kind::Rename(..)
             | Kind::Export
             | Kind::Join(_)
             | Kind::Host(_) => View::MAIN,

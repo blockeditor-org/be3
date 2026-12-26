@@ -125,7 +125,9 @@ pub fn pause_while(paused: Memo<bool>) {
     provide_context(Paused(paused));
 }
 
-pub(crate) fn paused() -> Option<Memo<bool>> {
+/// Whether what is made under the current scope is paused (`pause_while`); `None` where nothing
+/// pauses it.
+pub fn paused() -> Option<Memo<bool>> {
     use_context::<Paused>().map(|Paused(paused)| paused)
 }
 

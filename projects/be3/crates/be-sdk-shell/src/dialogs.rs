@@ -89,6 +89,11 @@ fn opened(workspace: &Workspace, of: fn(OpenDialog) -> Option<Uuid>) -> Memo<Opt
     create_memo(move || dialog.get().and_then(of))
 }
 
+/// What a dialog was last opened for, which it shows until it has closed.
+fn kept<T: Clone + PartialEq + 'static>(open: Memo<Option<T>>) -> Memo<Option<T>> {
+    create_memo(move |last: Option<&Option<T>>| open.get().or_else(|| last.cloned().flatten()))
+}
+
 #[component]
 fn UnlinkDialog(workspace: Workspace) -> NodeId {
     let block = opened(&workspace, |dialog| match dialog {
@@ -184,9 +189,9 @@ fn ArtifactSettingsDialog(workspace: Workspace) -> NodeId {
         OpenDialog::ArtifactSettings(block) => Some(block),
         _ => None,
     });
+    let last = kept(block);
     let placed = move || {
-        block
-            .get()
+        last.get()
             .map(|block| SubregionContent::ArtifactSettings { block })
     };
     let child = create_signal(None::<ChildId>);
@@ -236,14 +241,13 @@ fn ExportDialog(workspace: Workspace) -> NodeId {
         Some(OpenDialog::Export(block, request)) => Some((block, request)),
         _ => None,
     });
+    let last = kept(export);
     let placed = move || {
-        export
-            .get()
-            .map(|(block, request)| SubregionContent::Export {
-                block,
-                exporter: request.exporter,
-                settings: request.settings,
-            })
+        last.get().map(|(block, request)| SubregionContent::Export {
+            block,
+            exporter: request.exporter,
+            settings: request.settings,
+        })
     };
     let child = create_signal(None::<ChildId>);
     let height = create_signal(SETTINGS_HEIGHT);
@@ -287,18 +291,20 @@ fn ExportDialog(workspace: Workspace) -> NodeId {
 #[component]
 fn ShareDialog(workspace: Workspace) -> NodeId {
     let tab = use_frame_anchor();
-    let state = workspace.share;
-    let listing = workspace.share_members;
+    let share = workspace.share;
     let me = workspace.host().account_id();
 
-    let open = create_memo(move || state.with(Option::is_some));
-    // The block the dialog opened for, kept while it stays open: its title and every action
-    // name it.
+    let open = create_memo(move || share.with(Option::is_some));
+    let state = kept(create_memo(move || share.get()));
+    let listed = kept(create_memo(move || {
+        open.get().then(|| workspace.share_members.get())
+    }));
+    let listing = create_memo(move || listed.get().unwrap_or(Err(Pending::Loading)));
+    // The block the dialog last opened for: its title and every action name it.
     let shown = create_signal(None::<Uuid>);
     create_effect(move || {
-        let block = state.with(|share| share.as_ref().map(|share| share.block));
-        if block.is_none() || shown.get_untracked().is_none() {
-            shown.set(block);
+        if open.get() {
+            shown.set(share.with_untracked(|share| share.as_ref().map(|share| share.block)));
         }
     });
     let title = create_memo(move || {
@@ -777,7 +783,7 @@ fn LinksSection(
     offered: Memo<Offered>,
     choices: Memo<Vec<LinkAdmits>>,
     company: Memo<bool>,
-    state: Signal<Option<Share>>,
+    state: Memo<Option<Share>>,
     me: Uuid,
     act: ShareAct,
 ) -> NodeId {

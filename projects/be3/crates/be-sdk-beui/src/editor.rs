@@ -1148,11 +1148,7 @@ impl Editor {
             return;
         };
         state.picking.set(None);
-        if let Err(failure) = &answer {
-            self.host()
-                .report_failure(format!("The block could not be picked. {failure}"));
-        }
-        picking.answer(answer);
+        picking.answer(self, answer);
     }
 
     pub(crate) fn register_child(

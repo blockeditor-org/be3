@@ -97,8 +97,8 @@ pub(super) enum MenuShape {
         done: Callback<()>,
     },
     /// A sheet it draws itself over its place, rising from the bottom, as on a phone: a pick,
-    /// Escape or a swipe down goes to `done`. It goes on from `stands`, the height of the sheet it
-    /// takes the place of, which `wants` says it does.
+    /// Escape or a swipe down has it slide out, and then goes to `done`. It goes on from `stands`,
+    /// the height of the sheet it takes the place of, which `wants` says it does.
     Sheet {
         stands: u32,
         wants: Callback<Vec2>,
@@ -125,10 +125,10 @@ pub(super) fn HostMenu(
     shape: MenuShape,
 ) -> NodeId {
     let done = match shape {
-        MenuShape::Button => Callback::empty(),
-        MenuShape::Rows { done, .. } | MenuShape::Sheet { done, .. } => done,
+        MenuShape::Button | MenuShape::Sheet { .. } => Callback::empty(),
+        MenuShape::Rows { done, .. } => done,
     };
-    // A pick closes the panel it was made in, as be-host's does.
+    // A pick closes the panel it was made in, as be-host's does; a sheet slides out first.
     let want = Callback::new(move |asking: Asking| {
         want.call(asking);
         done.call(());
@@ -342,16 +342,9 @@ pub(super) fn HostMenu(
         } => {
             sheet_stands_at(stands as f32);
             wants.call(Vec2::ZERO);
+            on_sheet_gone(move || done.call(()));
             view! {
-                <MenuPopup
-                    items
-                    open={Binding::new(true, move |open: bool| {
-                        if !open {
-                            done.call(());
-                        }
-                    })}
-                    sheet=true
-                />
+                <MenuPopup items open={create_signal(true)} sheet=true />
             }
         }
         MenuShape::Rows { wants, done } => {

@@ -9,6 +9,7 @@ fn a_press_while_a_scroll_settles_on_a_stop_takes_it_to_the_nearest_stop() {
     let _root = crate::reactive::RootScope::new();
     let scroll = NodeRef::new();
     let document = build_node(move || {
+        unstyled::provide_settle(styled::Movement::Settle.spring());
         view! {
             <List spacing=0.0>
                 <ListItem length=200.0>
@@ -38,7 +39,6 @@ fn a_press_while_a_scroll_settles_on_a_stop_takes_it_to_the_nearest_stop() {
     harness.touch(TouchPhase::End, pos2(100.0, 40.0));
     harness.frame(Vec::new());
     harness.frame(Vec::new());
-    let pressed_at = offset(&harness);
     assert!(
         harness
             .document()
@@ -47,6 +47,7 @@ fn a_press_while_a_scroll_settles_on_a_stop_takes_it_to_the_nearest_stop() {
         "flung, it is on its way to a stop"
     );
     harness.touch(TouchPhase::Start, pos2(100.0, 100.0));
+    let pressed_at = offset(&harness);
     harness.touch(TouchPhase::End, pos2(100.0, 100.0));
     harness.settle();
     let nearest = (pressed_at / 200.0).round() * 200.0;

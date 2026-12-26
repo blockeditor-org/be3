@@ -58,6 +58,7 @@ mod a_reopened_workspace_with_no_file_open_says_so;
 mod a_revision_saved_behind_another_tab_is_shown_once_it_is_listed;
 mod a_save_adds_one_revision_row_from_what_changed;
 mod a_share_refused_offline_says_why_in_the_dialog;
+mod a_sheet_answers_once_however_it_is_pressed_on_its_way_out;
 mod a_shown_block_is_remembered_in_the_recents;
 mod a_shown_block_is_reported_as_focused;
 mod a_shown_folder_takes_no_tab_and_is_reported_as_focused_in_the_files;
@@ -95,12 +96,14 @@ mod escape_closes_the_add_menu_and_only_its_cards_ask_to_be_framed;
 mod importing_a_block_file_in_the_picker_answers_the_pick;
 mod linking_a_block_in_the_picker_answers_the_pick;
 mod on_a_desktop_a_touch_opens_the_add_menu_as_a_sheet_and_a_mouse_as_a_dropdown;
+mod on_a_phone_a_block_made_after_the_menu_slid_out_takes_the_picker_away;
 mod on_a_phone_a_pull_down_from_the_top_of_the_more_list_closes_its_sheet;
 mod on_a_phone_more_blocks_takes_over_the_menu_sheet_in_place;
 mod on_a_phone_tapping_a_files_name_runs_its_rename;
 mod on_a_phone_the_menu_and_its_location_page_rise_as_a_sheet;
 mod on_a_phone_the_more_sheet_keeps_its_cancel_below_the_list;
 mod on_a_phone_the_pickers_menu_goes_on_from_the_sheet_it_was_asked_in;
+mod on_a_phone_the_share_sheet_keeps_its_people_as_it_slides_out;
 mod on_a_wide_phone_the_more_sheet_fills_the_screen_width;
 mod renaming_a_tabs_block_wakes_only_that_tabs_title;
 mod resetting_an_unreadable_layout_starts_afresh_and_saves_it;
@@ -578,13 +581,13 @@ fn picking_with(
     fixture
 }
 
-fn renaming(beside: &Fixture, block: Uuid) -> Fixture<RenameRoot> {
+fn renaming(beside: &Fixture, block: Uuid, sheet: Option<u32>) -> Fixture<RenameRoot> {
     let host = EditorHost::default();
     host.set_editable(true);
     host.set_client_id(Uuid::from_u128(0x3a_0004));
     host.set_account_id(beside.host.account_id());
     host.set_organization_id(beside.host.organization_id());
-    let test = BeuiTest::rename_beside(&beside.test, host.clone(), block)
+    let test = BeuiTest::rename_beside(&beside.test, host.clone(), block, sheet)
         .with_size(Vec2::new(392.0, 560.0));
     let mut fixture = Fixture::new(test, host);
     fixture.settle();

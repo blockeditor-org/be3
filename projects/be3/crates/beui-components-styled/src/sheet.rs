@@ -8,7 +8,7 @@ use crate::list::List;
 use crate::overscroll::band;
 use crate::scroll::{AutoscrollMarker, ScrollbarLane, fade_edges};
 use crate::theme::{Density, provide_density};
-use crate::tokens::{Size, Space, Stroke};
+use crate::tokens::{Movement, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ModalSheetHandle, PopupHandle, ScrollHandle, ScrollOverscrollHandle, SheetGripHandle, SheetRoom,
@@ -72,6 +72,7 @@ pub fn ModalSheet(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     Place::Page.provide();
+    unstyled::provide_settle(Movement::Settle.spring());
     // A sheet is what a finger gets in place of a window or a popup.
     provide_density(create_memo(|| Density::Comfortable));
     view! {

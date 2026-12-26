@@ -15,7 +15,7 @@ fn the_rename_card_sets_a_blocks_name_icon_and_color() {
     let mut info = be_sdk_beui::BlockInfo::new(notes, SHOWN_TYPE, BlockParent::Root);
     info.set_name("Notes");
     workspace.test.store().add_block(info);
-    let mut fixture = renaming(&workspace, notes);
+    let mut fixture = renaming(&workspace, notes, None);
     fixture.settle();
     assert!(
         fixture.test.shown("rename.icon.default"),

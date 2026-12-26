@@ -11,8 +11,8 @@
 //! lowers the sheet at once: how far the content was scrolled is held as the content's own
 //! shift until the sheet is back at its top with the grip let go, when it becomes the scroll
 //! again. Pulled past the end of what it holds, the sheet's surface carries on down to the
-//! bottom edge, so no gap opens under it. It rises as it opens, and settles, on the scroll's
-//! spring.
+//! bottom edge, so no gap opens under it. It rises as it opens, and settles, as the scroll does
+//! (`provide_settle`).
 
 use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
@@ -50,6 +50,7 @@ const HANDOFF: Duration = Duration::from_millis(100);
 #[derive(Clone, Copy)]
 struct SheetRoot {
     height: Signal<f32>,
+    leaving: Signal<bool>,
     scrolls: Memo<bool>,
     top: Memo<f32>,
     placed: Memo<Stops>,
@@ -237,9 +238,11 @@ impl Stops {
 /// A panel rising from the bottom of a narrow screen: a vertical `Scroll` whose one offset
 /// raises it and, past its highest stop, scrolls what it holds (the module's doc). It rests on
 /// `stops` (shares of `extent`), never taller than it holds, and opens at `rest`. A flick takes it to
-/// the next stop that way and a slower release to the nearest: one below its lowest stop, a tap above
-/// it, Escape and a back gesture ask `on_close`; it goes only when `open` turns false, sliding down out
-/// of sight, and then `on_gone`. `on_presence` hears how far it is up, from 0 to 1 at its lowest stop.
+/// the next stop that way and a slower release to the nearest. One let go below its lowest stop slides
+/// out and asks `on_close` once it is out of sight, so a finger may catch it until then; kept open, it
+/// rises again. A tap above it, Escape and a back gesture ask at once, and it slides out when `open`
+/// turns false. Either way `on_gone` hears that it is gone. `on_presence` hears how far it is up,
+/// from 0 to 1 at its lowest stop.
 /// A sheet opening just as another closes in the same document starts at the other's height, so the
 /// two read as one sheet changing content.
 ///
@@ -287,7 +290,7 @@ pub fn Sheet(
     // Waiting to rise to its rest once laid out, from where it starts.
     let entering = create_signal(open.get_untracked());
     // The place it is settling on, and that place's offset when it set out for it.
-    let aim = StoredCell::new(None::<Aim>);
+    let aim = create_signal(None::<Aim>);
     let aimed = StoredCell::new(0.0_f32);
     // How far what it holds was scrolled past its top when its grip was taken, held as that
     // content's own shift while the grip lowers the sheet, so it stays where it was scrolled.
@@ -309,7 +312,7 @@ pub fn Sheet(
     // Its stops moved (what it holds measured anew) while it rests on, or heads for, a place:
     // it follows that place.
     create_effect(move || {
-        let goal = placed.with(|placed| aim.get().map(|aim| placed.offset(aim)));
+        let goal = placed.with(|placed| aim.get_untracked().map(|aim| placed.offset(aim)));
         untrack(|| {
             let Some(goal) = goal else {
                 return;
@@ -337,6 +340,7 @@ pub fn Sheet(
         if !gone.is_alive() || gone.get_untracked() {
             return;
         }
+        aim.set(None);
         leaving.set(false);
         entering.set(false);
         gone.set(true);
@@ -449,18 +453,25 @@ pub fn Sheet(
         };
         untrack(|| on_presence.call(presence));
     });
-    // A release that settles out of sight asks to close; kept open, it rises back.
+    // A release that settles out of sight asks to close once it is there; kept open, it rises
+    // again.
     let close = on_close;
     let snapped = Callback::new(move |stop: f32| {
         aim.set(placed.with_untracked(|placed| placed.aim_at(stop)));
         aimed.set(stop);
-        if stop > SETTLED || leaving.get_untracked() {
-            return;
-        }
-        // Kept open, it rises back from the speed it was going.
-        close.call(());
-        if !leaving.get_untracked() {
-            settle_on(Aim::Rest, None);
+    });
+    create_effect(move || {
+        let out = aim.get() == Some(Aim::Away)
+            && !leaving.get()
+            && raised.get() <= SETTLED
+            && !scroll.try_get().is_some_and(|api| api.held());
+        if out {
+            untrack(|| {
+                close.call(());
+                if !leaving.get() {
+                    settle_on(Aim::Rest, Some(0.0));
+                }
+            });
         }
     });
     // Where a back gesture took it from, and how fast it lowers it, so the settle once
@@ -497,7 +508,12 @@ pub fn Sheet(
         BackGesture::Cancelled => {
             if let Some(from) = backed.take() {
                 let thrown = released();
-                match placed.with_untracked(|placed| placed.aim_at(from)) {
+                // Taken on its way to a place, it goes on there.
+                let to = placed.with_untracked(|placed| {
+                    let heading = aim.get_untracked().filter(|_| from < placed.top);
+                    placed.aim_at(from).or(heading)
+                });
+                match to {
                     Some(to) => settle_on(to, Some(thrown)),
                     None => {
                         aimed.set(from);
@@ -585,6 +601,7 @@ pub fn Sheet(
     let scrolls = create_memo(move || height.get() > top.get() + SETTLED);
     provide_context(SheetRoot {
         height,
+        leaving,
         scrolls,
         top,
         placed,
@@ -621,6 +638,7 @@ pub fn Sheet(
 pub fn SheetPanel(children: Child) -> NodeId {
     let SheetRoot {
         height,
+        leaving,
         top,
         panel,
         close,
@@ -629,10 +647,17 @@ pub fn SheetPanel(children: Child) -> NodeId {
     panel.fill(children);
     let measured = measure(children);
     create_effect(move || {
-        if let Some(measured) = measured.get() {
+        // On its way out it keeps its height, whatever its owner empties it of as it closes.
+        if let Some(measured) = measured.get()
+            && !leaving.get()
+        {
             height.set(measured.height());
         }
     });
+    let least = move || match leaving.get() {
+        true => height.get_untracked(),
+        false => 0.0,
+    };
     let press = crate::Press::new().on_click(move || close.call(()));
     view! {
         <ScrollViewport>
@@ -642,7 +667,7 @@ pub fn SheetPanel(children: Child) -> NodeId {
                         <Frame />
                     </Interactive>
                 </ListItem>
-                {children}
+                <ListItem min={least}>{children}</ListItem>
             </List>
         </ScrollViewport>
     }
@@ -699,10 +724,21 @@ pub struct ModalSheetHandle {
     pub presence: ReadSignal<f32>,
 }
 
-/// Told that the first `ModalSheet` beneath where it is provided has finished leaving, so what
-/// built it for one opening can drop it.
+/// Told that a `ModalSheet` beneath where it is provided has finished leaving.
 #[derive(Clone, Copy)]
-pub(crate) struct SheetGone(pub(crate) Callback<()>);
+struct SheetGone(Callback<()>);
+
+/// Calls `gone` each time a `ModalSheet` beneath this component, but for one inside another, has
+/// finished leaving: what built it for one opening, or placed the view it is all of, can drop it.
+pub fn on_sheet_gone(gone: impl Fn() + 'static) {
+    let around = use_context::<SheetGone>();
+    provide_context(SheetGone(Callback::new(move |()| {
+        gone();
+        if let Some(SheetGone(around)) = around {
+            around.call(());
+        }
+    })));
+}
 
 #[derive(Clone, Copy)]
 struct ModalSheetRoot {
