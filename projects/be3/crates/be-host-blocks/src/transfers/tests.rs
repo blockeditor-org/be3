@@ -137,16 +137,20 @@ fn refused(text: &str) -> bool {
         .any(|notice| notice.refusal && notice.message.contains(text))
 }
 
+mod a_block_goes_into_nothing_that_lies_in_it;
 mod a_block_moved_within_its_folder_stays_in_it;
 mod a_block_placed_before_the_graph_lists_it_is_checked_once_it_does;
 mod a_move_its_source_refuses_leaves_the_block_where_it_was;
 mod a_move_stopped_after_any_of_its_steps_leaves_the_block_in_a_folder;
+mod a_move_whose_answer_never_comes_undoes_nothing;
 mod a_placement_that_waits_too_long_for_its_block_is_dropped;
 mod a_queued_move_is_checked_again_when_it_runs;
+mod a_refused_move_leaves_the_link_its_destination_had;
 mod a_reorder_waits_for_the_block_it_goes_after_to_arrive;
 mod a_transfer_that_moves_a_block_the_account_may_not_edit_is_refused;
 mod a_transfer_the_account_may_not_make_is_refused_up_front;
 mod another_unfiled_than_the_accounts_own_is_not_its_own_to_edit;
+mod moves_of_one_block_run_one_after_another;
 mod no_more_than_so_many_transfers_wait_for_their_blocks;
 mod restore_does_not_put_a_block_back_into_a_container_the_account_may_only_view;
 mod restore_puts_a_block_back_only_where_the_account_may_edit;

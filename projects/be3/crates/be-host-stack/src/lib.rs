@@ -1186,42 +1186,56 @@ pub fn hold(block: Uuid, content_type: Uuid) {
     }
 }
 
+/// What a container's type did with a child change (`change_child`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChildAnswer {
+    Made,
+    Refused,
+    /// The stack stopped before the type answered: it may have made the change or not.
+    Lost,
+}
+
 /// What a child change (`change_child`) came to: none while the container's type has yet to
-/// answer, then whether it made the change. Polled on a frame; the host is woken when it answers.
+/// answer. Polled on a frame; the host is woken when it answers.
 #[derive(Clone, Debug)]
-pub struct ChildChanged(Arc<OnceLock<bool>>);
+pub struct ChildChanged(Arc<OnceLock<ChildAnswer>>);
 
 impl ChildChanged {
     /// A change refused before it was sent, such as one the container's manifest does not take.
     pub fn refused() -> Self {
         let refused = Self(Arc::default());
-        let _ = refused.0.set(false);
+        let _ = refused.0.set(ChildAnswer::Refused);
         refused
     }
 
-    pub fn answer(&self) -> Option<bool> {
+    pub fn answer(&self) -> Option<ChildAnswer> {
         self.0.get().copied()
     }
 }
 
-/// The worker's end of a `ChildChanged`: a reply answered with whether the type made the change.
-pub(crate) type ChildReply = replies::Reply<bool>;
+/// The worker's end of a `ChildChanged`: a reply answered with whether the type made the change,
+/// none if that was lost.
+pub(crate) type ChildReply = replies::Reply<Option<bool>>;
 
 /// Sets a `ChildChanged`'s answer on the page. One dropped unanswered (the stack stopped before
-/// the type answered, or the command was never run) answers refused, so nothing waits on it for
-/// good.
-struct ChildAnswer(Arc<OnceLock<bool>>);
+/// the type answered, or the command was never run) answers that it was lost, so nothing waits on
+/// it for good.
+struct Answering(Arc<OnceLock<ChildAnswer>>);
 
-impl ChildAnswer {
-    fn answer(self, made: bool) {
-        let _ = self.0.set(made);
+impl Answering {
+    fn answer(self, made: Option<bool>) {
+        let _ = self.0.set(match made {
+            Some(true) => ChildAnswer::Made,
+            Some(false) => ChildAnswer::Refused,
+            None => ChildAnswer::Lost,
+        });
         be_host_base::host::wake();
     }
 }
 
-impl Drop for ChildAnswer {
+impl Drop for Answering {
     fn drop(&mut self) {
-        if self.0.set(false).is_ok() {
+        if self.0.set(ChildAnswer::Lost).is_ok() {
             be_host_base::host::wake();
         }
     }
@@ -1257,8 +1271,8 @@ fn send_child_change(
         change,
         copying,
         reply: {
-            let answer = ChildAnswer(Arc::clone(&answer));
-            replies::expect(move |made: bool| answer.answer(made))
+            let answer = Answering(Arc::clone(&answer));
+            replies::expect(move |made| answer.answer(made))
         },
     });
     ChildChanged(answer)
