@@ -492,7 +492,7 @@ impl Surface {
         let held = self.held.value();
         let rows = held.rows.borrow();
         rows.values().find_map(|entry| {
-            let (index, _) = entry.row().row.block?;
+            let index = entry.row().row.block?;
             let rect = self.node_rect(&entry.block)?;
             rect.contains(pos).then_some(index)
         })
