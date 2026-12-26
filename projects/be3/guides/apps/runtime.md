@@ -643,6 +643,27 @@ web each layer shows in a canvas of its own (projects/be3/guides/running/web.md,
 window's input goes to the root, which routes it between surfaces over the list's hit test
 (be-sdk-root's `Windows`; projects/be3/guides/beui_keyboard.md, One input path).
 
+A frame of the root costs by what changed, not by how many apps it shows. `Children::settle`, the
+session's layers and the encoded list are made again only once something they go by was marked
+(be-sdk-root's `changes`: `changed()`, and `Kept<T>` for what is made from it). Whatever newly
+changes a placement, a screen, a dock, a camera, a window or anything else a settle or a layer reads
+must mark it; what they never read (a picture, an app asking for a frame) must not. What holds such
+a thing (`Marked<T>`: an app's state, what an editor shows) marks it on `borrow_mut`, and `quietly`
+borrows it for what marks by itself or changes nothing they read. An accessibility tree says which
+surface it describes (`changes::described`), and `Embedding::describe` looks at that one alone while
+the layers stand.
+
+A missed mark is silent: what shows is stale until something else marks. The host tests find one only
+at rest (projects/be3/guides/testing_a_gui.md). After touching what settles or layers read, have the root
+make everything each frame and stop where that differs, in a change you don't commit, and run the host
+tests with it: where `Children::settle` finds that it `stands`, go on instead of returning, with a flag
+set until its end, and panic in `changed()` (`#[track_caller]` names who marked) and where a placer
+would be told anew while the flag is set; where `Embedding::drew` and be-root's `Session::layers` stand,
+make them again and assert they are equal; in `Embedding::describe`, graft the surface that would be
+passed over and assert that it sends no nodes and the same root and focus.
+
+Asking each app in use for its frame, and what it wants of the next, still goes over them all.
+
 ## Frames and pacing
 
 An app draws only when the host asks for a frame. When something changes what

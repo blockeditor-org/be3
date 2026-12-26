@@ -12,6 +12,8 @@ use be_lib_ui_types::WindowId;
 use be_lib_ui_types::input::Input;
 use be_sdk_window_stack::home;
 
+use crate::changes::changed;
+
 /// A window showing part of the desktop: by the root's id for it, none for its host's own, and
 /// what it shows of the desktop, in its points.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,14 +46,21 @@ pub(crate) struct Desktop {
 
 impl Desktop {
     pub(crate) fn show_in(&mut self, windows: Vec<DisplayWindow>) {
-        self.windows = windows;
+        if self.windows != windows {
+            self.windows = windows;
+            changed();
+        }
     }
 
     pub(crate) fn show_pieces(&mut self, whole: u32, pieces: Vec<Piece>) {
+        if self.pieces(Surface::Root(whole)) == pieces {
+            return;
+        }
         match pieces.is_empty() {
             true => _ = self.pieces.remove(&whole),
             false => _ = self.pieces.insert(whole, pieces),
         }
+        changed();
     }
 
     pub(crate) fn pieces(&self, surface: Surface) -> &[Piece] {

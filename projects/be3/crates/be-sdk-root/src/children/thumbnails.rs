@@ -17,6 +17,7 @@ use be_wasm_stack_api::PreviewPicture;
 use be_wasm_stack_api::PreviewedHead;
 use be_wasm_stack_api::Shown;
 
+use crate::changes::changed;
 use crate::stack::Keep;
 
 use super::{
@@ -99,6 +100,11 @@ thread_local! {
     static HEADS: RefCell<HashMap<[u8; 16], Vec<u8>>> = RefCell::new(HashMap::default());
 }
 
+/// Whether any is drawn, or waits to be.
+pub(super) fn any_drawn() -> bool {
+    RENDERS.with_borrow(|renders| renders.running > 0 || !renders.queued.is_empty())
+}
+
 /// The heads a preview's thumbnail was asked for at.
 #[derive(Default)]
 pub(super) struct Heads {
@@ -116,6 +122,7 @@ pub(crate) fn previewed_at(heads: Vec<PreviewedHead>) {
             .map(|previewed| (previewed.block, previewed.head))
             .collect(),
     );
+    changed();
 }
 
 /// Whether `child`'s block has a head its thumbnail was not asked for at yet: it was edited since,
@@ -483,7 +490,7 @@ pub(super) fn step(
     let editor = &child.editor;
     // Drawn live too while its block is, not from a picture the edits made there would outdate.
     let beside = child.previewed() && child.block.is_some_and(|block| live.contains(&block));
-    let mut thumbnail = editor.thumbnail.borrow_mut();
+    let thumbnail = editor.thumbnail.borrow();
     match &*thumbnail {
         Thumb::Kept { .. } | Thumb::Queued { .. } | Thumb::Asking { .. } if beside => {
             drop(thumbnail);
@@ -497,7 +504,8 @@ pub(super) fn step(
             return self::spawn(child, placer, stale, spawning, now);
         }
         Thumb::Live if beside => {
-            *thumbnail = Thumb::Beside { stale: None };
+            drop(thumbnail);
+            *editor.thumbnail.borrow_mut() = Thumb::Beside { stale: None };
             return;
         }
         Thumb::Beside { .. } if !beside && child.previewed() && child.hosted().is_some() => {
@@ -516,7 +524,7 @@ pub(super) fn step(
             source,
             keeping: keeping @ false,
             ..
-        } = &mut *editor.thumbnail.borrow_mut()
+        } = &mut *editor.thumbnail.quietly()
         && let (Some((embedded, opened)), Shown::Block(block)) = (child.hosted(), &child.shown)
     {
         let screen = preview_screen_of(opened);

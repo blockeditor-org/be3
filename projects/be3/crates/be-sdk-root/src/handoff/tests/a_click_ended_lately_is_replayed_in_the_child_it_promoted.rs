@@ -5,7 +5,7 @@ fn a_click_ended_lately_is_replayed_in_the_child_it_promoted() {
     let card = child(pos2(100.0, 100.0), (200, 100));
     let within = card.bounds();
     let mut handoff = Handoff::default();
-    handoff.settled(Duration::from_millis(1000));
+    handoff.follow(Duration::from_millis(1000));
     handoff.heard(&button(pos2(150.0, 120.0), true), Modifiers::NONE);
     handoff.heard(&button(pos2(150.0, 120.0), false), Modifiers::NONE);
     // A press outside it is not its.
@@ -19,7 +19,7 @@ fn a_click_ended_lately_is_replayed_in_the_child_it_promoted() {
         None,
         "a press elsewhere is not its"
     );
-    handoff.settled(Duration::from_millis(1200));
+    handoff.follow(Duration::from_millis(1200));
     // The click ended: nothing goes on to the child, but it hears all of it.
     assert_eq!(
         handoff.hand(within, CHILD, (200.0, 100.0), None),
@@ -43,7 +43,7 @@ fn a_click_ended_lately_is_replayed_in_the_child_it_promoted() {
     // Too late.
     handoff.heard(&button(pos2(150.0, 120.0), true), Modifiers::NONE);
     handoff.heard(&button(pos2(150.0, 120.0), false), Modifiers::NONE);
-    handoff.settled(Duration::from_millis(1800));
+    handoff.follow(Duration::from_millis(1800));
     handoff.hand(within, CHILD, (200.0, 100.0), None);
     assert!(handoff.replay(|_| Some(&card), |_| None).is_empty());
 }
