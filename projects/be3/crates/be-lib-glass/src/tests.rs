@@ -1,5 +1,5 @@
 use super::*;
-use be_lib_geometry::vec2;
+use be_lib_geometry::{pos2, vec2};
 
 const SIZE: (u32, u32) = (256, 192);
 
@@ -24,7 +24,7 @@ fn bench() -> Bench {
     let (device, queue) =
         pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
             .expect("the adapter gives a device");
-    let glass = Glass::new(&device);
+    let glass = Glass::new(&device, None);
     Bench {
         device,
         queue,
@@ -64,7 +64,7 @@ fn halves(x: u32, _: u32) -> [u8; 4] {
 }
 
 impl Bench {
-    /// What `slabs` look like over `behind`, drawn within each of `damages` in turn.
+    /// What `slabs` look like over `behind`, drawn within `damage`.
     fn drawn_within(
         &self,
         behind: impl Fn(u32, u32) -> [u8; 4],
@@ -106,7 +106,7 @@ impl Bench {
         );
         let laid = self.glass.lay(slabs, SIZE, 1.0);
         for slab in 0..slabs.len() {
-            self.glass.draw(&mut encoder, &picture, &laid, slab, damage);
+            self.glass.draw(&mut encoder, &picture, &laid, slab, damage, Some(EVERYWHERE));
         }
         let read = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -156,5 +156,6 @@ mod a_slab_with_no_panes_draws_nothing;
 mod a_stain_keeps_white_dark_and_black_light_enough_to_read_on;
 mod black_behind_glass_that_does_not_reflect_stays_black;
 mod clear_glass_shows_what_is_behind_it;
+mod everything_shows_through_a_slab_but_the_insides_of_its_plates;
 mod frost_softens_an_edge_that_clear_glass_keeps_sharp;
 mod glass_shows_the_plate_of_the_slab_under_it;

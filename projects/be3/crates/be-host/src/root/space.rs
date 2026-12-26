@@ -378,7 +378,11 @@ impl Pictured {
         gpu: Option<&Gpu>,
         images: &mut u64,
     ) -> Option<Offered> {
-        let changed = window::changed_area(&self.drawn.borrow(), &layers, Shown::change, 0.0)
+        let screen = window::Screen {
+            height: size.1 as f32 / pixels_per_point,
+            pixels_per_point,
+        };
+        let changed = window::changed_area(&self.drawn.borrow(), &layers, Shown::change, screen)
             .is_none_or(|area| !area.is_empty());
         *self.drawn.borrow_mut() = layers;
         let gpu = gpu?;
@@ -424,7 +428,12 @@ impl Image {
             id,
             mips: gpu.copier.mips(&gpu.device, &texture),
             texture,
-            layers: ShownLayers::new(Rc::clone(drawn), Rc::default(), gpu.display.clone()),
+            layers: ShownLayers::new(
+                Rc::clone(drawn),
+                Rc::default(),
+                gpu.display.clone(),
+                Rc::default(),
+            ),
         }
     }
 

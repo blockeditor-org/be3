@@ -2,6 +2,11 @@
 
 Depends on: none at the plan level; see each step.
 
+**Waiting, so start none of it unasked.** Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md,
+which rewrites the types every view would report its glass in. Steps 4 and 5 wait for the design of the phone that the user is
+working on, which replaces "How a phone is laid out" below where they differ. Until step 5 Android's host offers no glass
+(`Device::effects`).
+
 Windows, title bars, tabs, tool bars and popups can be slabs of refracting glass, after
 github.com/pfgithub/glassui: what lies behind bends through their edges, blurs behind frosted parts and
 shifts as a window moves. It is for every host that draws with wgpu: the desktop
@@ -31,9 +36,6 @@ builds that look. In projects/be3/plans/glass/, all of it deleted when this plan
   `pieceHit` meet them, `beneath`, `beyondClear` and `beyondFrost` read what is behind, `stain` and `glow` hold
   every material's colouring, `lamps` is the light on polished edges, `plain` picks the pixels one ray is enough
   for, and `plateVertex` with `plateFragment` draws the flat of plates.
-- `glass.js`: what drives it. `render` turns windows in points into slabs, and `look` draws one eye's
-  picture: the copy and its smaller levels, the scissors, what is drawn again and the picture kept of
-  unchanged windows.
 
 The mock-ups, live, are https://claude.ai/artifact/QzP6cdNDW273TFK8J8MbNa ("Glass desktop mock-up", whose
 "As the app" button fills the screen with one of its windows) and
@@ -238,10 +240,10 @@ theme's `Background`, as today.
    paints solid; an `AboveEmbeds` mark wholly over a child reports a pane listed over that child and under the next, with
    children of different kinds and one not shown among them; tests of `changed_area` cover damage under glass that lies close,
    and lavapipe images a bar lying close over a page's text in a light and a dark theme.
-   projects/be3/guides/apps/framework.md and projects/be3/guides/apps/runtime.md describe both fields. Runs in turn
-   with projects/be3/plans/a_smaller_app_protocol.md, whose steps rewrite be-sdk-api. Crates: beui-core, beui-view,
+   projects/be3/guides/apps/framework.md and projects/be3/guides/apps/runtime.md describe both fields. Crates: beui-core, beui-view,
    beui-components-styled, beui-dock, be-sdk-api, be-sdk, be-sdk-beui-platform-api, be-sdk-beui-platform, be-sdk-beui,
    be-sdk-app-host, be-sdk-root, be-lib-layers, be-lib-glass, be-host.
+   Depends on: projects/be3/plans/a_smaller_app_protocol.md.
 2. **The desktop's bars.** Laid out as above and made of materials. Done when: paintings of the desktop with its bars in
    every theme. Depends on: step 1. Crates: be-app-desktop, beui-dock, beui-dock-host.
 3. **Wallpaper.** `ChildLayer::Behind`, the display setting naming an image block with its row in the
@@ -259,7 +261,7 @@ theme's `Background`, as today.
    sheet, and of the format bar over the keyboard; a test finds an app that takes no insets laid out clear
    of the bars, and one that focusing a field or finding text under a bar scrolls it clear. projects/be3/guides/apps/editor.md
    (Phones) and projects/be3/guides/beui/docking.md (Modes) describe it. Depends on:
-   projects/be3/plans/beui_insets.md steps 3 and 5. Crates: be-sdk-api, be-sdk-app-host, be-sdk-root, be-sdk-beui-platform-api,
+   projects/be3/plans/beui_insets.md steps 3 and 5, and the user's design of the phone. Crates: be-sdk-api, be-sdk-app-host, be-sdk-root, be-sdk-beui-platform-api,
    be-sdk-beui-platform, be-sdk-beui, beui-dock-host, beui-dock, beui-components-unstyled, beui-components-styled, be-app-workspace,
    beui-dock-state, be-app-chat, be-app-file-tree, be-app-text, be-app-infinite-canvas.
 5. **Glass on the phone.** The dock marks the stacked bar as over the children (`AboveEmbeds`), the

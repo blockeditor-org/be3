@@ -93,7 +93,6 @@ const CHROME_PADDING: Space = Space::Xs2;
 const SPLITTER_LINE: f32 = 3.0;
 const TAB_STRIP_SPACING: Space = GAP;
 const SPLITTER_REACH: f32 = 3.0;
-const SPLITTER_HELD: f32 = 3.0;
 const GROUP_GLYPH: Size = Size::Xs;
 pub const WINDOW_CHROME: beui_view::types::Vec2 =
     beui_view::types::Vec2::new(2.0 * PLATE_EDGE, ROW.px() + 2.0 * PLATE_EDGE);
@@ -549,7 +548,6 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         inside,
         see_through,
         content,
-        ..
     } = handle;
     // What is around it fills the seams within it too.
     let fill = create_memo(move || match see_through.get() || inside.get() {
@@ -1129,29 +1127,24 @@ fn DockSplitterFace(handle: DockSplitterHandle) -> NodeId {
         active,
         focused,
     } = handle;
-    let lit = create_memo(move || active.get() || hovered.get());
-    let line = create_memo(move || match (active.get(), hovered.get()) {
+    let lit = create_memo(move || match (active.get(), hovered.get()) {
         (true, _) => ColorRole::Accent,
         (false, true) => ColorRole::TextMuted,
-        (false, false) => ColorRole::Border,
+        (false, false) => ColorRole::None,
     });
-    let padding = create_memo(move || {
-        let side = match lit.get() {
-            true => (SPLITTER_REACH - SPLITTER_HELD / 2.0 + SPLITTER_LINE / 2.0).max(0.0),
-            false => SPLITTER_REACH,
-        };
-        match direction {
-            Direction::Horizontal => Padding::horizontal(Space::Custom(side)),
-            Direction::Vertical => Padding::vertical(Space::Custom(side)),
-        }
-    });
+    let padding = match direction {
+        Direction::Horizontal => Padding::horizontal(Space::Custom(SPLITTER_REACH)),
+        Direction::Vertical => Padding::vertical(Space::Custom(SPLITTER_REACH)),
+    };
     let ring = focus_ring(focused);
     let line = view! {
-        <Behind fill={line} only={move || !lit.get()} />
+        <Behind>
+            <Frame fill={lit} />
+        </Behind>
     };
     above_embeds(line, Some(AboveEmbeds::Paints));
     let ring_node = view! {
-        <Frame padding={padding} focus={focused}>{line}</Frame>
+        <Frame padding focus={focused}>{line}</Frame>
     };
     above_embeds(
         ring_node,

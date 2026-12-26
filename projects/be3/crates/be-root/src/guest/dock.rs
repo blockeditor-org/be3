@@ -428,13 +428,12 @@ impl RootDock {
     fn keep_slabs(&mut self) {
         let bodies = self.held.bodies.borrow();
         // Those `bodies` places, which the slabs lie among.
-        let placed = self.surface.read(|document| {
+        self.slabs = self.surface.slabs(|document| {
             let shown = bodies.iter().filter(|body| body.slot.placement().is_some());
             let nodes = shown.filter_map(|body| body.slot.node());
             let placed = nodes.filter(|node| document.node_rect(*node).is_some());
-            placed.collect::<Vec<_>>()
+            placed.collect()
         });
-        self.slabs = self.surface.slabs(placed);
     }
 
     /// When it wants its next frame.
@@ -600,10 +599,9 @@ impl Root {
         };
         let around = self.around(hosted, shown);
         dock.show_on(shown, around, self.screen_input.borrow().as_ref());
+        dock.surface.host_effects(self.effects());
         // Whatever moves its bodies has it run a frame.
         let still = !dock.surface.wants_frame();
-        dock.surface.host_effects(self.effects());
-        let still = still && !dock.surface.wants_frame();
         dock.surface.frame();
         if !still {
             dock.keep_slabs();

@@ -166,7 +166,6 @@ pub struct DockChromeHandle {
     pub window: bool,
     /// Whether it is within another's: a pane's in a floating window, or in another pane.
     pub inside: Memo<bool>,
-    pub focused: Memo<bool>,
     pub see_through: Memo<bool>,
     pub content: NodeId,
 }
@@ -2783,7 +2782,6 @@ struct ChromeParts {
     /// Whether it is a floating window's own.
     window: bool,
     vertical: bool,
-    focused: Memo<bool>,
     sidebar_width: Memo<f32>,
     sidebar_splitter: Option<NodeId>,
     bar: Option<DockBarHandle>,
@@ -2798,7 +2796,6 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
         floating,
         window,
         vertical,
-        focused,
         sidebar_width,
         sidebar_splitter,
         bar,
@@ -2867,7 +2864,6 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
     dock.chrome.call(DockChromeHandle {
         window,
         inside,
-        focused,
         see_through,
         content,
     })
@@ -3106,7 +3102,6 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                         floating,
                         window: false,
                         vertical,
-                        focused,
                         sidebar_width,
                         sidebar_splitter: (vertical && !hoisted).then(|| view! {
                             <DockSidebarSplitter dock={dock} leaf />
@@ -4421,7 +4416,6 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                             floating: true,
                                                             window: true,
                                                             vertical,
-                                                            focused,
                                                             sidebar_width,
                                                             sidebar_splitter: hoisted.filter(|_| vertical).map(|leaf| view! {
                                                                 <DockSidebarSplitter

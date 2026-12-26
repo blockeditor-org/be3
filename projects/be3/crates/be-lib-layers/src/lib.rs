@@ -346,6 +346,7 @@ impl Layer {
             input: LayerInput {
                 hit: Area::Nowhere,
                 focuses: false,
+                placer: Some(layer.id),
                 ..LayerInput::default()
             },
             ..layer.clone()

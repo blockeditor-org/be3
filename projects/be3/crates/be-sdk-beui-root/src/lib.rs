@@ -138,6 +138,10 @@ impl BeuiRoot {
                     ..Default::default()
                 })?;
                 Some(Gpu {
+                    traits: GpuTraits {
+                        storage_buffers: device.limits().max_storage_buffers_per_shader_stage,
+                        software: device.adapter_info().device_type == wgpu::DeviceType::Cpu,
+                    },
                     lost: beui_renderer_wgpu::watch_loss(&device),
                     device,
                     queue,
@@ -169,11 +173,7 @@ impl BeuiRoot {
 
     /// What the host's GPU can do, none when it has none.
     pub fn gpu(&self) -> Option<GpuTraits> {
-        let Gpu { device, .. } = self.0.gpu.as_ref()?;
-        Some(GpuTraits {
-            storage_buffers: device.limits().max_storage_buffers_per_shader_stage,
-            software: device.adapter_info().device_type == wgpu::DeviceType::Cpu,
-        })
+        self.0.gpu.as_ref().map(|gpu| gpu.traits)
     }
 
     /// Whether the host delivers the paste shortcut (Ctrl+V) as a paste itself, as its
@@ -266,6 +266,7 @@ impl BeuiRoot {
 struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
+    traits: GpuTraits,
     /// Set once the host reports the device lost.
     lost: Lost,
 }
@@ -953,20 +954,25 @@ impl BeuiSurface {
     /// The effects of the document's last frame in the surface's pixels: a slab for each of its
     /// layers that has any, or one for each run of the same effect in it, its panes too bottom
     /// first, with how many of the nodes `placed` it lies over. Those in the same layer lie on it.
-    pub fn slabs(&mut self, placed: impl IntoIterator<Item = NodeId>) -> Vec<(usize, EffectSlab)> {
+    pub fn slabs(
+        &mut self,
+        placed: impl FnOnce(&beui_core::document::Document) -> Vec<NodeId>,
+    ) -> Vec<(usize, EffectSlab)> {
         let raster = self.canvas.raster;
         self.read(|document| {
-            let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
-            let placed = placed.into_iter();
-            let placed: Vec<usize> = placed
-                .map(|node| layer(&document.paint_order(node)))
-                .collect();
             let mut panes: Vec<(Vec<usize>, &'static str, EffectPane)> = document
                 .effect_panes(WindowId::MAIN)
                 .into_iter()
                 .map(|(node, effect, pane)| {
                     (document.paint_order(node), effect, pane.scaled(raster))
                 })
+                .collect();
+            if panes.is_empty() {
+                return Vec::new();
+            }
+            let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
+            let placed: Vec<usize> = (placed(document).into_iter())
+                .map(|node| layer(&document.paint_order(node)))
                 .collect();
             panes.sort_by(|(left, ..), (right, ..)| left.cmp(right));
             let runs = panes.chunk_by(|(order, effect, _), (next, other, _)| {
@@ -1093,6 +1099,7 @@ impl DrawnPart {
             device,
             queue,
             lost,
+            ..
         } = gpu;
         let surface = &self.surface;
         let (width, height) = surface.size();

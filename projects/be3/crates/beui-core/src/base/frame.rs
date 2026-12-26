@@ -707,10 +707,13 @@ impl Document {
         }
     }
 
-    /// The panes of effects in `window`, by their frames and with their effects' names, in its
-    /// points: what its host draws under it. In no order.
+    /// The panes in `window` of the effects its host draws, as last painted, by their frames and
+    /// with their effects' names, in its points: what the host draws under it. In no order.
     pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, &'static str, EffectPane)> {
-        let panes = self.effect_panes.iter().filter_map(|frame| {
+        // With none drawn, none is looked for.
+        let hosted = !self.painted_effects.is_empty();
+        let panes = self.effect_panes.iter().filter(|_| hosted);
+        let panes = panes.filter_map(|frame| {
             let node = self.arena.kind_of::<FrameNode>(*frame)?;
             let shown = self.rects.visible(frame)?;
             if self.window_of(*frame) != window || !shown.is_positive() {
@@ -718,6 +721,9 @@ impl Document {
             }
             let frame = self.arena.get_as::<FrameNode>(node);
             let effect = frame.style.effect.as_ref().filter(|_| !frame.collapsed)?;
+            if !self.painted_effects.contains(&effect.name) {
+                return None;
+            }
             let EffectPart::Pane { params, reach } = &effect.part else {
                 return None;
             };

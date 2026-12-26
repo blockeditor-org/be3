@@ -277,7 +277,6 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
         floating: false,
         window: false,
         vertical,
-        focused,
         sidebar_width: create_memo(move || narrow),
         sidebar_splitter: None,
         bar: Some(bar),

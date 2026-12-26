@@ -1047,10 +1047,11 @@ impl RootShell {
             class,
             name: crate::device_name(class).to_owned(),
             desktop: self.core.desktop,
-            // On the page each layer is a canvas of its own, with nothing to draw an effect over.
-            #[cfg(target_arch = "wasm32")]
+            // On the page each layer is a canvas of its own, with nothing to draw an effect over,
+            // and a phone's design has no glass yet (projects/be3/plans/glass.md).
+            #[cfg(any(target_arch = "wasm32", target_os = "android"))]
             effects: Vec::new(),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
             effects: vec![be_lib_glass::NAME.to_owned()],
             #[cfg(target_arch = "wasm32")]
             origin: web_sys::window().and_then(|window| window.location().origin().ok()),
@@ -2460,6 +2461,7 @@ impl beui::native::Program for RootShell {
         match change {
             be_lib_window_system::app::Lifecycle::Background { may_end } => {
                 be_wasm_host::rest_cache(true);
+                self.surfaces.hide();
                 self.threads.rest();
                 if may_end {
                     return self.leave();

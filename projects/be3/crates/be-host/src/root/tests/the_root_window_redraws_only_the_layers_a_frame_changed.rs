@@ -12,7 +12,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), (7, 6, None)),
         (layer(2, 130.0, 20.0), (3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &moved, change, REACH).expect("the same layers");
+    let damage = changed_area(&drawn, &moved, change, SCREEN).expect("the same layers");
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(99.0, -1.0), pos2(151.0, 21.0)),
@@ -23,7 +23,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), (7, 6, None)),
         (layer(2, 100.0, 20.0), (4, 3, None)),
     ];
-    let damage = changed_area(&drawn, &redrawn, change, REACH).expect("the same layers");
+    let damage = changed_area(&drawn, &redrawn, change, SCREEN).expect("the same layers");
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(99.0, -1.0), pos2(121.0, 21.0))
@@ -35,7 +35,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), (8, 7, Some(vec![caret]))),
         (layer(2, 100.0, 20.0), (3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &typed, change, REACH).expect("the same layers");
+    let damage = changed_area(&drawn, &typed, change, SCREEN).expect("the same layers");
     assert_eq!(
         damage.bounds(),
         caret.expand(2.0),
@@ -54,7 +54,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         &zoomed(3.0, (7, 6, None)),
         &zoomed(3.0, (8, 7, Some(vec![caret]))),
         change,
-        REACH,
+        SCREEN,
     )
     .expect("the same layers");
     assert_eq!(
@@ -68,7 +68,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         &zoomed(1.5, (7, 6, None)),
         &zoomed(1.5, (8, 7, Some(vec![caret]))),
         change,
-        REACH,
+        SCREEN,
     )
     .expect("the same layers");
     assert_eq!(
@@ -80,17 +80,17 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), (9, 8, Some(vec![caret]))),
         (layer(2, 100.0, 20.0), (3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &skipped, change, REACH).expect("the same layers");
+    let damage = changed_area(&drawn, &skipped, change, SCREEN).expect("the same layers");
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(-1.0, -1.0), pos2(1001.0, 1001.0)),
         "one whose present before was never drawn redraws its layer whole"
     );
 
-    assert!(changed_area(&drawn, &drawn, change, REACH).is_some_and(|damage| damage.is_empty()));
+    assert!(changed_area(&drawn, &drawn, change, SCREEN).is_some_and(|damage| damage.is_empty()));
     let restacked = vec![drawn[1].clone(), drawn[0].clone()];
     assert_eq!(
-        changed_area(&drawn, &restacked, change, REACH),
+        changed_area(&drawn, &restacked, change, SCREEN),
         None,
         "a new stack redraws everything"
     );

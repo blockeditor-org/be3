@@ -1,4 +1,6 @@
+use be_lib_glass::{GlassLook, NAME};
 use be_lib_layers::{Affine, Layer, LayerId, LayerInput, LayerList, Surface, WindowLayers};
+use be_lib_ui_types::effect::{EffectPane, EffectSlab};
 use be_lib_window_system::platform::Surface as WindowSurface;
 use be_wasm_host::PresentedTexture;
 use beui::color::Color32;
@@ -163,8 +165,31 @@ fn layer(index: u32, surface: &Presents, at: Pos2, scale: f32) -> Layer {
     }
 }
 
+/// A pane of glass anywhere on the root's own surface, in its pixels.
+fn pane(random: &mut Random) -> EffectPane {
+    let at = pos2(random.below(100) as f32, random.below(180) as f32);
+    let size = vec2(20.0 + random.below(60) as f32, 16.0 + random.below(80) as f32);
+    let look = GlassLook {
+        plate: random.below(2) == 0,
+        frost: [0.0, 0.085][random.below(2) as usize],
+        ..GlassLook::CLEAR
+    };
+    EffectPane {
+        rect: Rect::from_min_size(at, size),
+        radii: [random.below(12) as f32; 4],
+        fill: [200, 90, 30, 255],
+        params: look.params(),
+    }
+}
+
 #[test]
 fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
+    repaints(false);
+    repaints(true);
+}
+
+/// Repaints a window that changes over and over, with `glass` under the root's own surface or not.
+fn repaints(glass: bool) {
     let mut window = beui_host_window::block_on(OffscreenSurface::new(
         PIXELS.0,
         PIXELS.1,
@@ -192,14 +217,17 @@ fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
         .enumerate()
         .map(|(index, surface)| layer(index as u32, surface, pos2(0.0, 0.0), SCALE.recip()))
         .collect();
+    let mut panes: Vec<EffectPane> = (0..3).map(|_| pane(&mut random)).collect();
+    // Glass drawn in part reads what is behind it as blurred a little otherwise.
+    let (near, steps) = if glass { (8, 100) } else { (1, 150) };
     let mut wrong = Vec::new();
     let mut partly = 0;
-    for step in 0..150 {
+    for step in 0..steps {
         let mut done = Vec::new();
         for _ in 0..1 + random.below(3) {
             let index = random.below(4);
             let at = index as usize;
-            match random.below(8) {
+            match random.below(if glass { 11 } else { 8 }) {
                 0..=3 => {
                     presented[at].present_part(&gpu, &mut random);
                     done.push(format!("{index} presented {:?}", presented[at].changed));
@@ -218,6 +246,22 @@ fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
                     layers[at].clip.min.y = top;
                     done.push(format!("{index} clipped at {top}"));
                 }
+                8 | 9 => {
+                    // The root paints anew where a pane of its changes.
+                    let held = &mut panes[random.below(3) as usize];
+                    let was = std::mem::replace(held, pane(&mut random)).rect;
+                    let place = was.union(held.rect).intersect(Rect::from_min_size(
+                        Pos2::ZERO,
+                        vec2(PIXELS.0 as f32, PIXELS.1 as f32),
+                    ));
+                    let place = [place.min.x, place.min.y, place.width(), place.height()];
+                    presented[3].present(&gpu, place.map(|side| side as u32), [0; 4]);
+                    done.push(format!("a pane changed in {place:?}"));
+                }
+                10 => {
+                    surfaces.hide();
+                    done.push("the window hidden".to_owned());
+                }
                 _ => {
                     layers[at].corner_radius = random.below(80) as f32 / 10.0;
                     layers[at].opacity = [1.0, 0.6][random.below(2) as usize];
@@ -225,10 +269,18 @@ fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
                 }
             }
         }
+        let mut stack = layers.clone();
+        if glass {
+            let slab = EffectSlab {
+                effect: NAME.to_owned(),
+                panes: panes.clone(),
+            };
+            stack.insert(1, Layer::effect(&layers[3], 0, slab));
+        }
         let list = LayerList {
             windows: vec![WindowLayers {
                 window: None,
-                layers: layers.clone(),
+                layers: stack,
             }],
         };
         let shown = |surface| match surface {
@@ -261,7 +313,7 @@ fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
             renderer.present(BACKGROUND);
             renderer.capture().expect("it is read back").rgba
         });
-        let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > 1;
+        let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > near;
         let differs: Vec<usize> = (0..drawn[0].len()).filter(apart).collect();
         if let (Some(first), Some(last)) = (differs.first(), differs.last()) {
             let place = |at: usize| (at / 4 % PIXELS.0 as usize, at / 4 / PIXELS.0 as usize);
@@ -274,10 +326,10 @@ fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
             ));
         }
     }
-    assert!(partly > 50, "most frames repaint a part: {partly}");
+    assert!(partly > steps / 3, "most frames repaint a part: {partly}");
     assert!(
         wrong.is_empty(),
-        "{} frames:\n{}",
+        "{} frames with glass {glass}:\n{}",
         wrong.len(),
         wrong.join("\n")
     );

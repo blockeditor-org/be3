@@ -262,7 +262,7 @@ high: the grip, the tabs, the empty rest, the shown tab's menu and the close but
 own `Material`. The shown tab is one `Plate` with the body it lies on (`DockPlateFace`), which keeps its
 content `PLATE_EDGE` inside its edges, clear of where glass curves. Panes are parted by a seam of
 `SPLITTER_LINE`, held from `SPLITTER_REACH` past either side. Only a floating window (`DockChromeHandle`'s and
-`DockBarHandle`'s `window`) has round corners and a red close button; `DockPlateHandle::corners` says
+`DockBarHandle`'s `window`) has round corners and a red close button; `DockPlateHandle::shape` says
 which corners a pane's body fills. The focused pane's shown tab has an accent line along its top.
 
 `DockHost`'s `drag_modifier` makes the dock a window manager while those modifiers are held: a

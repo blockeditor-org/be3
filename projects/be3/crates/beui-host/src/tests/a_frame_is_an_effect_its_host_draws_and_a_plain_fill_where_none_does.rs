@@ -63,6 +63,7 @@ fn a_frame_is_an_effect_its_host_draws_and_a_plain_fill_where_none_does() {
     harness.context().windows().set_hosted_effects(&["glass"]);
     let other = harness.frame(Vec::new());
     assert_eq!((painted(&other, PIECE), painted(&other, SEAM)), (1, 1));
+    assert_eq!(harness.document().effect_panes(WindowId::MAIN), []);
 
     harness.context().windows().set_hosted_effects(&["ripples"]);
     let rippled = harness.frame(Vec::new());

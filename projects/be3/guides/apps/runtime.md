@@ -664,10 +664,13 @@ carries the effect's name and each pane's parameters, bytes only the view and th
 read. The host tells its root which effects it draws (`Device::effects`) and shows nothing for any other,
 or for a pane whose parameters it cannot read. Glass (be-lib-glass-look) is the only one yet. While a window
 has a slab of glass, its layers are drawn bottom first into a picture the host keeps (`Glazed`), be-lib-glass drawing
-each slab over what is there, and what changed under a slab redraws the slab within its reach too
-(`through_glass`). The root lists the panes of its dock (`Children::docked_layers`), a slab for each
+each slab over what is there. What changed under a slab redraws the slab within its reach too
+(`through_glass`), but for the insides of plates, and a slab whose own panes changed is redrawn where the view they
+are of painted anew (`recut`). The picture and its copy take some 9 bytes a pixel of the window, let go
+of once no slab is listed or the window is hidden (`Surfaces::hide`). The root lists the panes of its dock (`Children::docked_layers`), a slab for each
 of the document's layers, only where its host draws glass, its GPU can, and the
-person's `glass` display setting has it: Automatic leaves out software rendering. be-lib-glass's tests
+person's `glass` display setting has it: Automatic leaves out software rendering. An E-paper theme has none, and
+the web and Android offer none. be-lib-glass's tests
 draw on lavapipe; a painting of the window shows each pane as a flat fill.
 
 On the web each layer shows in a canvas of its own (projects/be3/guides/running/web.md, A root on the page). The

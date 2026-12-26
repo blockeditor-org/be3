@@ -114,7 +114,8 @@ pub struct Document {
     layout_revision: u64,
     paint_revision: u64,
     painted_scrims: Option<bool>,
-    painted_effects: Vec<&'static str>,
+    /// The effects its window's host draws, as it last painted for.
+    pub(crate) painted_effects: Vec<&'static str>,
     reports: Vec<Box<dyn FnOnce()>>,
     invalidated: Vec<NodeId>,
     interaction_done: Option<Rc<dyn Fn()>>,

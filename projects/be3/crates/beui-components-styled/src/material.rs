@@ -2,7 +2,7 @@ use be_lib_glass_look::{GlassLook, GlassStain};
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{Child, Get, Prop, component, create_memo, view};
-use beui_view::types::{Align2, Corners, Effect, EffectPart, Sides, ThemeKind};
+use beui_view::types::{Align2, Effect, EffectPart, Sides, ThemeKind};
 
 use crate::frame::{Border, ColorRole, Radius};
 use crate::state_shade::StateShade;
@@ -29,8 +29,6 @@ pub enum Material {
     Danger,
 }
 
-/// The corner of a piece where it meets another.
-const PIECE_RADIUS: f32 = 1.0;
 const NO_LIGHT: [f32; 3] = [0.0; 3];
 const FROST: f32 = 0.085;
 /// How much of each colour glass takes from light along its way through, at full strength.
@@ -157,7 +155,7 @@ fn glass(part: EffectPart) -> Effect {
 /// host draws glass, cut apart from the pieces around it, and a filled frame elsewhere. `reach`
 /// has the glass go on past its own edges, to be one piece with the pane it meets there, as a
 /// shown tab is with its body. `corners` are those rounded by `radius`; the others, where it meets
-/// the pieces beside it, are all but square. While it is not `there` it only holds its content.
+/// the pieces beside it, are square. While it is not `there` it only holds its content.
 #[component]
 pub fn Pane(
     material: Prop<Material>,
@@ -189,39 +187,28 @@ pub fn Pane(
             reach: reach.get(),
         }))
     });
-    let radii = Prop::dynamic(move || {
-        let outer = corners.get().of(radius.get().corners());
-        let inner = |radius: f32| radius.max(PIECE_RADIUS);
-        Corners::new(
-            inner(outer.top_left),
-            inner(outer.top_right),
-            inner(outer.bottom_right),
-            inner(outer.bottom_left),
-        )
-    });
+    let radius = Prop::dynamic(move || corners.get().of(radius.get().corners()));
     let outline = Prop::dynamic(move || border.get().map(|border| border.outline(&theme)));
     let width = width.map(Length::px);
     let height = height.map(Length::px);
     let padding = padding.map(Padding::px);
     match children {
         Some(child) => view! {
-            <primitives::Frame width height padding align fill effect radius={radii} outline>
+            <primitives::Frame width height padding align fill effect radius outline>
                 {child}
             </primitives::Frame>
         },
         None => view! {
-            <primitives::Frame width height padding align fill effect radius={radii} outline />
+            <primitives::Frame width height padding align fill effect radius outline />
         },
     }
 }
 
 /// What shows between the [`Pane`]s it holds: a fill, and a border, where they are no glass, and
-/// nothing where they are, whatever is behind the window showing there. `only` false has it fill
-/// either way.
+/// nothing where they are, whatever is behind the window showing there.
 #[component]
 pub fn Behind(
     #[prop(default = ColorRole::Border)] fill: Prop<ColorRole>,
-    #[prop(default = true)] only: Prop<bool>,
     #[prop(default = Radius::None)] radius: Prop<Radius>,
     #[prop(default = None)] border: Prop<Option<Border>>,
     children: Option<Child>,
@@ -230,7 +217,7 @@ pub fn Behind(
     let fill = Prop::dynamic(move || fill.get().resolve(&theme));
     let outline = Prop::dynamic(move || border.get().map(|border| border.outline(&theme)));
     let radius = radius.map(Radius::corners);
-    let effect = only.map(|only| only.then_some(glass(EffectPart::Gap)));
+    let effect = Some(glass(EffectPart::Gap));
     match children {
         Some(child) => view! {
             <primitives::Frame fill effect radius outline>{child}</primitives::Frame>
