@@ -458,7 +458,15 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
     /// visible blob, as the replica reads its visible content, and the payload's length in the
     /// snapshot (`Blob::payload_range`): a header edited since the snapshot (the size and
     /// thumbhash an image records) moves where the payload starts but not how long it is.
+    ///
+    /// A preview it is asked for in waits for it (`hold_picture_while`).
     pub fn payload(&self) -> AsyncMemo<Payload> {
+        let payload = self.read_payload();
+        crate::loading::hold_picture_while(move || payload.get() == Err(Pending::Loading));
+        payload
+    }
+
+    fn read_payload(&self) -> AsyncMemo<Payload> {
         let projection = self.inner();
         if let Some(payload) = projection.payload.get() {
             return payload;

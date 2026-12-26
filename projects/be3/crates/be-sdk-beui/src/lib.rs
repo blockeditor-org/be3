@@ -55,7 +55,7 @@ pub use instance::BeuiApp;
 pub use layered_settings::{
     ChangesToast, LayeredSettings, LayeredSettingsRow, SettingHandle, SettingsChanges,
 };
-pub use loading::{FailedChild, FailedPane, Loaded, LoadingPane, answer};
+pub use loading::{FailedChild, FailedPane, Loaded, LoadingPane, answer, hold_picture_while};
 pub use picking::PickAnchor;
 pub use related_content::RelatedContent;
 pub use rotation::RotationPicker;

@@ -216,13 +216,12 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
         <List spacing=0.0>
             <RowText cx model text wrap=true on_laid={move |laid: Vec2| width.set(laid.x)} />
             <Dynamic
-                value={move || block.get().filter(|_| renders).map(|(index, _)| index)}
+                value={move || block.get().filter(|_| renders)}
                 fallback=()
             >|index: usize| {
                 let render = cx.block.expect("a block is only shown when the area renders them");
-                let size = create_memo(move || block.get().unwrap_or_default().1);
                 view! {
-                    <BlockSlot @node_ref=&block_ref render index size />
+                    <Frame @node_ref=&block_ref>{render.call(index)}</Frame>
                 }
             }</Dynamic>
         </List>
@@ -874,7 +873,7 @@ fn WidgetItem(
     };
     let selected = create_memo(move || {
         cx.state.cursors().track();
-        let widget = widget.get().filter(|widget| !widget.block())?;
+        let widget = widget.get().filter(|widget| !widget.block)?;
         (cx.state.selection_ranges() == [widget.range]).then_some(index.get()?)
     });
     let pill = NodeRef::new();
@@ -903,14 +902,6 @@ fn WidgetPopup(anchor: NodeRef, render: RenderFn<usize, NodeId>, index: usize) -
         >
             {content}
         </Overlay>
-    }
-}
-
-#[component]
-fn BlockSlot(render: RenderFn<usize, NodeId>, index: usize, size: Memo<Vec2>) -> NodeId {
-    let content = render.call(index);
-    view! {
-        <Frame width={move || Extent::px(size.get().x)} height={move || Extent::px(size.get().y)}>{content}</Frame>
     }
 }
 
