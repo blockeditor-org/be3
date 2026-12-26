@@ -54,6 +54,7 @@ struct Slide {
     pressing: Signal<Vec<PointerId>>,
     behind: bool,
     on_back: Callback<()>,
+    on_hold: Callback<bool>,
 }
 
 impl Slide {
@@ -123,6 +124,8 @@ impl Slide {
             self.behind && matches!(phase, Phase::Dragging | Phase::Returning | Phase::Leaving),
         );
         self.undecided.set(phase != Phase::Leaving);
+        self.on_hold
+            .call(matches!(phase, Phase::Dragging | Phase::Returning));
     }
 
     fn gesture(&self, gesture: BackGesture) {
@@ -300,6 +303,10 @@ impl Slide {
 pub fn BackSlide(
     #[prop(default = true)] enabled: Prop<bool>,
     #[prop(default = Callback::default())] on_back: Callback<()>,
+    /// Hears whether a gesture holds the page or one called off is still bringing it back: the next
+    /// gesture is this slide's to catch, though what shows beneath may go back too.
+    #[prop(default = Callback::default())]
+    on_hold: Callback<bool>,
     behind: Option<RenderFn<ReadSignal<f32>, NodeId>>,
     children: Child,
 ) -> NodeId {
@@ -330,6 +337,7 @@ pub fn BackSlide(
         pressing,
         behind: behind.is_some(),
         on_back,
+        on_hold,
     });
     let animation = create_animation(
         move |frame| slide.value().step(frame).is_some(),

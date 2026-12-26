@@ -141,6 +141,7 @@ pub struct DockHostLayout {
     pub(super) works: Signal<HashMap<usize, Rect>>,
     dragged_window: Signal<Option<(super::SurfaceId, Rect)>>,
     moving: Signal<usize>,
+    holding_page: Signal<bool>,
     pointed: Signal<Option<u32>>,
     cleared: Signal<Option<Vec<TabId>>>,
     declared: Signal<Option<Rc<Declared>>>,
@@ -208,6 +209,7 @@ impl DockHostLayout {
             works: create_signal(HashMap::default()),
             dragged_window: create_signal(None),
             moving: create_signal(0),
+            holding_page: create_signal(false),
             pointed: create_signal(None),
             cleared: create_signal(None),
             declared: create_signal(None),
@@ -277,6 +279,12 @@ impl DockHostLayout {
     /// spring to where the layout puts them.
     pub fn carries(&self) -> bool {
         self.dragged_window.with(Option::is_some) || self.moving.get() > 0
+    }
+
+    /// Whether a back gesture holds the page of a stacked dock, or one called off is still bringing
+    /// it back: the next gesture is the dock's, whatever the page beneath takes.
+    pub fn holds_page(&self) -> bool {
+        self.holding_page.get()
     }
 
     pub fn fullscreen(&self) -> Option<TabId> {
@@ -909,6 +917,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 areas: create_memo(move || layout.given_areas()),
                 dragged_window: layout.dragged_window,
                 moving: layout.moving,
+                holding_page: layout.holding_page,
                 bars_away: create_memo(move || bars_hosted.with(Option::is_some)),
                 bars_lent: bars_joined.then(|| crate::unstyled::BarsLent {
                     hosted: create_memo(move || bars_hosted.get()),

@@ -24,6 +24,7 @@ fn back(handles_back: bool, carries: bool) -> Vec<LayerId> {
         chords: vec![KeyChord::new(Key::Escape, Modifiers::NONE)],
         handles_back,
         carries,
+        holds_page: false,
     }));
     let events = input::encode(&[Input::Back(BackGesture::Invoked).into()]);
     let routed = embedding

@@ -840,8 +840,8 @@ impl Embedding {
     }
 
     /// The layer in `window` the system's back goes to, if one goes back: a surface of the root's
-    /// own over everything, else, while no app presents, the topmost app that goes back, else the
-    /// root's dock.
+    /// own over everything, else, while no app presents, the root's dock while it carries something
+    /// or a page of it is on its way back, else the topmost app that goes back, else the dock.
     fn takes_back(&self, window: Option<u64>) -> Option<&Layer> {
         if let Some(over) = self.windows.own_capturing(window) {
             return Some(over);
@@ -854,7 +854,7 @@ impl Embedding {
             shown.find(|layer| layer.shown && layer.id == by.layer)
         };
         let by = self.intercepting.by.as_ref();
-        if let Some(layer) = by.filter(|by| by.carries).and_then(by_layer) {
+        if let Some(layer) = by.filter(|by| by.carries || by.holds_page).and_then(by_layer) {
             return Some(layer);
         }
         let mut shown = self.windows.layers(window).iter().rev();

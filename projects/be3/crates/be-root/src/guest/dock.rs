@@ -79,6 +79,8 @@ struct Held {
     watching: RefCell<WatchedScreen>,
     /// Whether a window is being moved or resized.
     carries: Cell<bool>,
+    /// Whether a back gesture holds its page, or one called off still brings it back.
+    holds_page: Cell<bool>,
 }
 
 /// A body of the dock, while it is built.
@@ -433,6 +435,7 @@ impl RootDock {
             chords: requests.intercepted_keys.clone(),
             handles_back: requests.handles_back,
             carries: self.surface.read(|document| document.dragging()),
+            holds_page: self.held.holds_page.get(),
         }
     }
 }
@@ -651,8 +654,10 @@ fn SessionDesk(
     let on_watch = Callback::new(move |watched| *watching.watching.borrow_mut() = watched);
     let carrying = Rc::clone(&held);
     let on_carry = Callback::new(move |carries| carrying.carries.set(carries));
+    let holding = Rc::clone(&held);
+    let on_hold = Callback::new(move |holds| holding.holds_page.set(holds));
     view! {
-        <Desk around input on_works on_watch on_carry>
+        <Desk around input on_works on_watch on_carry on_hold>
             <SessionDock held heard opened />
         </Desk>
     }

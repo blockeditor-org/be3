@@ -19,6 +19,7 @@ fn escape_puts_down_what_is_carried_past_a_view_that_wants_every_key() {
             chords: vec![KeyChord::new(Key::Escape, Modifiers::NONE)],
             handles_back: false,
             carries,
+            holds_page: false,
         });
         let press = Input::Key(Keystroke {
             key: Some(Key::Escape),

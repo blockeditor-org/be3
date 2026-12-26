@@ -199,6 +199,7 @@ impl Fixture {
                         input
                         on_works={|_: BTreeMap<u32, Rect>| {}}
                         on_carry={|_: bool| {}}
+                        on_hold={|_: bool| {}}
                         on_watch={move |asked| watched.set(asked)}
                     >
                         <ShellDock shell />

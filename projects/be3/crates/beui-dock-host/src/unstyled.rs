@@ -392,6 +392,8 @@ struct State {
     /// How many of its parts are on their way somewhere (`counts_moving`): a tab or pane carried,
     /// a bar whose tabs glide to their places, and each tree whose panes spring.
     moving: Signal<usize>,
+    /// Whether a back gesture holds the stacked page (`DockHostLayout::holds_page`).
+    holding_page: Signal<bool>,
     /// Whether any is.
     in_motion: Memo<bool>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
@@ -1740,6 +1742,7 @@ pub(crate) struct DockConfig {
     pub(crate) areas: Memo<Vec<DockArea>>,
     pub(crate) dragged_window: Signal<Option<(SurfaceId, Rect)>>,
     pub(crate) moving: Signal<usize>,
+    pub(crate) holding_page: Signal<bool>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_away: Memo<bool>,
     pub(crate) bars_lent: Option<BarsLent>,
@@ -1810,6 +1813,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         areas,
         dragged_window,
         moving,
+        holding_page,
         bars_away,
         bars_lent,
         bar_key,
@@ -1938,6 +1942,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         lifting: Lifting::new(state, names, carried_bar),
         dragged_window,
         moving,
+        holding_page,
         in_motion: create_memo(move || moving.get() > 0),
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
@@ -2284,6 +2289,12 @@ fn DockStack(dock: State) -> NodeId {
         let over = shown.get().is_some_and(|shown| dock.unopened(shown));
         (kept && !over && leaving.with(Option::is_none) && dock.unopened(tab)).then_some(tab)
     });
+    let holding = dock.holding_page;
+    on_cleanup(move || {
+        if holding.is_alive() {
+            holding.set(false);
+        }
+    });
     let slide = view! {
         <BackSlide
             enabled={sliding}
@@ -2302,6 +2313,7 @@ fn DockStack(dock: State) -> NodeId {
                 Some(visit) => dock.go_back_from(visit),
                 None => dock.go_back(),
             }}
+            on_hold={move |holds| holding.set(holds)}
         >
             <List spacing=0.0>
                 <Show value={barred}>

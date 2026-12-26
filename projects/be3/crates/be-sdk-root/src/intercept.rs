@@ -87,6 +87,9 @@ pub struct Interceptor {
     pub handles_back: bool,
     /// Whether something is carried in it, which Escape and the system's back put down.
     pub carries: bool,
+    /// Whether a back gesture holds a page of it, or one called off still brings it back, over an
+    /// app that may go back too: the next gesture catches the page.
+    pub holds_page: bool,
 }
 
 /// Where the chords of each that takes some ahead of the focus go.

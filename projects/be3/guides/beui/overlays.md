@@ -274,7 +274,9 @@ the layer. `unstyled::BackSlide` supplies the
 motion, as the stacked dock's tabs use it, and hands `behind` how much of the
 page back goes to is still covered, which its face shades it by. A gesture let
 go to go back does so even where its page is no longer shown by the time it slid
-away (a press on the page beneath). Whether back is taken is worked out
+away (a press on the page beneath), and one begun while a page called off is
+still returning catches that page (`on_hold`, which the root's dock tells
+be-sdk-root, whose apps beneath may go back too). Whether back is taken is worked out
 again whenever a layer or handler changes, and once more after the next input
 pass, when what registered has been built.
 

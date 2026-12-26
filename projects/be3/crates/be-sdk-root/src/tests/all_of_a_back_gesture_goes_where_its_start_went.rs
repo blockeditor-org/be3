@@ -40,6 +40,7 @@ fn draw(embedding: &mut Embedding, handles_back: bool, locked: bool) {
         chords: Vec::new(),
         handles_back,
         carries: false,
+        holds_page: false,
     }));
 }
 
