@@ -163,6 +163,7 @@ impl Document {
 
         self.requests.send_clipboard(ctx);
         ctx.requests().accept_pastes(&self.paste_formats());
+        ctx.requests().show_masked(self.masked_fields.get() > 0);
         ctx.take_clipboard_keys(self.clipboard_keys());
         let window_resized = std::mem::take(&mut self.windows.focus_resized);
         if (resized || window_resized) && self.focus_takes_text() {

@@ -3081,6 +3081,7 @@ impl frames::exports::Guest for Root {
                         cursor_window: requests.cursor_window,
                         pointer_locked: requests.pointer_locked,
                         handles_back: embedding.handles_back(shown.window),
+                        masked: requests.masked,
                         fullscreen: presents && shown.window.is_none(),
                         accessibility,
                     }

@@ -18,7 +18,10 @@ use be_host::testing::{SafeArea, WindowSize};
 use be_host_root::BE_ROOT;
 use beui_layer_drive::Reply;
 
-use crate::Options;
+use crate::{
+    Options,
+    secrets::{Secret, Secrets},
+};
 
 /// How many frames a command may run in process per second a test would give it over drive's
 /// socket: a frame runs only once what it waits on in process is done, so a wait that runs out
@@ -151,6 +154,8 @@ pub(crate) struct InProcess {
     link: Option<Arc<be_host_server::testing::Link>>,
     /// What records its guests (`Options::recording`), over a restart too.
     recorder: Option<Arc<be_host_recorder::Recorder>>,
+    /// Hears its guests' secrets (`Options::secrets`), over a restart too.
+    secrets: Option<Secrets>,
     /// How many frames a command may run before it is given up (`set_timeout`).
     frames: usize,
 }
@@ -212,8 +217,12 @@ impl InProcess {
             reports.record(true);
             reports.finish();
         }
+        let secrets = options.secrets.then(Secrets::default);
         let opening = Opening {
-            recorder: recorder.clone(),
+            recorder: match &secrets {
+                Some(secrets) => Some(Arc::new(secrets.clone()) as _),
+                None => recorder.clone().map(|recorder| recorder as _),
+            },
             reports: options.reports,
             data_dir,
             net,
@@ -238,6 +247,7 @@ impl InProcess {
             world,
             link,
             recorder,
+            secrets,
             frames: frames(be_tool_drive::TIMEOUT),
         })
     }
@@ -263,6 +273,11 @@ impl InProcess {
     pub(crate) fn recordings(&self) -> Vec<(String, Vec<u8>)> {
         let recorder = self.recorder.as_ref();
         recorder.map_or_else(Vec::new, |recorder| recorder.recordings())
+    }
+
+    /// The frames that said they carry a secret since this was last asked (`Options::secrets`).
+    pub(crate) fn secrets(&self) -> Vec<(String, Secret)> {
+        self.secrets.as_ref().map_or_else(Vec::new, Secrets::take)
     }
 
     /// Holds back the next call of `method` the guests named `guest` start, and all they send
@@ -392,7 +407,8 @@ fn step_others(hosts: &Mutex<Vec<Weak<Worker>>>, not: Option<std::thread::Thread
 struct Opening {
     data_dir: PathBuf,
     net: be_lib_net::Native,
-    recorder: Option<Arc<be_host_recorder::Recorder>>,
+    /// What records its guests, or hears their secrets.
+    recorder: Option<Arc<dyn be_wasm_host::tape::Recorder>>,
     /// Whether it can record (`Options::reports`).
     reports: bool,
     pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
@@ -422,7 +438,7 @@ impl Opening {
             over: self.over.clone(),
             data_dir: self.data_dir.clone(),
             net: self.net.clone(),
-            recorder: self.recorder.clone().map(|recorder| recorder as _),
+            recorder: self.recorder.clone(),
             keeper: self
                 .reports
                 .then(|| be_host_recorder::Reports::open(&self.data_dir)),
