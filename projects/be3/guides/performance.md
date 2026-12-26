@@ -585,6 +585,13 @@ projects/be3/decisions/no_crate_splits_inside_dependency_chains.md,
 projects/be3/decisions/app_tests_compile_with_their_app.md,
 projects/be3/decisions/native_test_binaries_link_statically.md.
 
+**Walking less of the accessibility tree.** A change of colour alone was made not to mark its node for the
+tree's next walk (December 2026, paced scrolls of files and text). An app's walk went from 0.03 ms a frame to
+0.02 at best, with steps of 1.2 to 1.5 ms differing by 0.3 between runs of the same build, for a second list
+of changed nodes and a rule that is easily got wrong (a colour that becomes clear does change the tree).
+be-host's own share is 0.03 to 0.05 ms: most of what a profile showed there was `drive` writing the tree out
+before each input, which it no longer does under `--changes=0`. be-host's whole `Document::show` is 0.1 ms.
+
 **Making pipelines on other threads.** Vello has nine for each target format and a first frame draws with
 two, which our overlay of it makes as they are first drawn with (third-party/rust/overlays/vello_gpu): the
 longest frame of a warm start went from 0.3 s to 0.1 s on lavapipe. That left about 25 ms for threads to
