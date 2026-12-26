@@ -8,7 +8,8 @@ use std::sync::{Arc, OnceLock};
 use crate::{FrameError, FrameHead, Method, MethodId, OpId, OpKind, Side};
 
 /// The names of the methods of the interfaces a host relays, from their `METHODS`, by id: what
-/// a report of an op names it by. An op's kind is its `Start` frame's own, never looked up here, so a host relays interfaces it has no names of.
+/// a report of an op names it by. An op's kind is its `Start` frame's own, never looked up here, so
+/// a host relays interfaces it has no names of.
 #[derive(Clone, Debug, Default)]
 pub struct MethodNames(HashMap<MethodId, &'static str>);
 
@@ -77,8 +78,8 @@ pub struct Open {
 /// The ops started on one channel between two instances, in either direction, and not yet
 /// answered, read from the frames relayed along it. An op's id says which side started it
 /// (`Side::started`), so one id is one op on a channel whichever way its frames go. One that is
-/// told is never open; any other is from its `Start` until its `Complete`: a `Cancel` only asks for that answer. When the
-/// channel ends (an instance stopped), its ops end with it: drop this.
+/// told is never open; any other is from its `Start` until its `Complete`: a `Cancel` only asks for
+/// that answer. When the channel ends (an instance stopped), its ops end with it: drop this.
 #[derive(Clone, Debug)]
 pub struct OpenOps {
     names: Arc<MethodNames>,

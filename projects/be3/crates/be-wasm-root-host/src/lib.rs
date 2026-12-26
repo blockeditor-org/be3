@@ -738,9 +738,8 @@ impl<G: Inline> Core<G> {
     }
 
     /// Watches how what the root runs stands (`status.in-step`): `take_in_step` takes each
-    /// answer, and it is asked for the next as one comes, until `let_go_in_step`, unless it is
-    /// watched already. A root that
-    /// stopped says why.
+    /// answer, and it is asked for the next as one comes, until `let_go_in_step`, if it is not
+    /// watched yet. A root that stopped says why.
     fn watch_in_step(&mut self) -> Result<(), String> {
         if let Some(failure) = &self.failure {
             return Err(failure.clone());

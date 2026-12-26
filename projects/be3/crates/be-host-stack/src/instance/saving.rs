@@ -2,9 +2,9 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use be_wasm_stack_api::{SavingState, SyncState};
 
-/// How long changes stay further on their way (`left`) before `saving` says so. A letter is with the server a few
-/// milliseconds after it was typed: told of each, whoever shows it would go back and forth with
-/// every letter, and the root be woken twice for each.
+/// How long changes stay further on their way (`left`) before `saving` says so. A letter is with
+/// the server a few milliseconds after it was typed: told of each, whoever shows it would go back
+/// and forth with every letter, and the root be woken twice for each.
 pub(super) const SETTLED: Duration = Duration::from_millis(500);
 
 /// How long changes stay unsaved before saving is slow (`SavingState::slow`).

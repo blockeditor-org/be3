@@ -1,7 +1,8 @@
 use super::*;
 
 /// Letters typed one after another, each kept by this device and then with the server a few
-/// milliseconds later, change once what `saving` tells, and once more when they stop. A host that closes is told at once.
+/// milliseconds later, change once what `saving` tells, and once more when they stop. A host that
+/// closes is told at once.
 #[test]
 fn saved_is_told_once_all_has_stayed_saved_for_a_moment() {
     let telling = Telling::default();

@@ -4,14 +4,14 @@
 //! functions are the interface's, and a `#[resource]` trait is a resource, its
 //! `#[constructor] fn new(..)` making one and its `&self` methods its methods. A function
 //! `async fn f(..) -> T` is a call answered with `T` (nothing for none); `fn f(..) -> Stream<T>`
-//! streams `T`s; `fn f(..)` tells the host something, which is never answered. A parameter marked `#[secret]` has the arguments it travels in zeroed once
-//! decoded, and on every way its host refuses the call or drops it unserved; its type zeroes
-//! itself when dropped (it implements `be_wasm_ops::ZeroesOnDrop`, as be-wasm-password's
-//! `Password` does, and the compiler refuses any other), so a secret decoded before a later
-//! argument failed to decode is zeroed as it drops. The frame the arguments arrived in is the
-//! transport's, which this does not zero, nor does the side that sends a secret zero what it
-//! encoded. Every other item of the module stays as it is, the types the functions take and
-//! give among them, which are `be_wasm_schema::Schema` types.
+//! streams `T`s; `fn f(..)` tells the host something, which is never answered. A parameter marked
+//! `#[secret]` has the arguments it travels in zeroed once decoded, and on every way its host
+//! refuses the call or drops it unserved; its type zeroes itself when dropped (it implements
+//! `be_wasm_ops::ZeroesOnDrop`, as be-wasm-password's `Password` does, and the compiler refuses any
+//! other), so a secret decoded before a later argument failed to decode is zeroed as it drops. The
+//! frame the arguments arrived in is the transport's, which this does not zero, nor does the side
+//! that sends a secret zero what it encoded. Every other item of the module stays as it is, the
+//! types the functions take and give among them, which are `be_wasm_schema::Schema` types.
 //!
 //! It adds to the module:
 //! `guest`, a wasm guest's calls (`guest::f(..) -> Pending<T>`, and a struct per resource);
