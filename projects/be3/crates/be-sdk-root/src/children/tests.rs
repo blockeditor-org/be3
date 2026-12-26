@@ -23,6 +23,7 @@ mod a_childs_dock_views_keep_their_screens_while_placed;
 mod a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own;
 mod a_dialog_child_runs_in_an_editor_of_its_own;
 mod a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet;
+mod a_dock_lies_on_its_glass_among_its_bodies;
 mod a_docked_child_whose_place_another_editor_takes_closes;
 mod a_docked_childs_main_view_has_the_size_of_what_its_dock_shows_of_it;
 mod a_folder_of_blocks_whose_content_does_not_come_keeps_few_editors_until_the_stack_connects;
@@ -221,6 +222,7 @@ fn panel(shown: bool) -> (PanelPlace, ChildPlacement, Option<Layer>) {
         corner_radius: 0.0,
         opacity: 1.0,
         fill: None,
+        effect: None,
         shown: true,
         keeps_finger: false,
         input: be_lib_layers::LayerInput::default(),

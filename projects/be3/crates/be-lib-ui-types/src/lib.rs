@@ -730,14 +730,15 @@ pub mod types {
 
 pub mod clipboard;
 pub mod devices;
+pub mod effect;
 pub mod files;
 pub mod input;
 pub mod window;
 
 pub use be_lib_ui_preferences::{
     CanvasTouch, DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT,
-    DisplayMode, DisplayUse, InputDevice, MainPointer, Motion, PointerSetting, PointerSettings,
-    PointerSpeed, PreferenceLayer, Preferences, Rotation, TextScale, ThemeKind,
+    DisplayMode, DisplayUse, GlassUse, InputDevice, MainPointer, Motion, PointerSetting,
+    PointerSettings, PointerSpeed, PreferenceLayer, Preferences, Rotation, TextScale, ThemeKind,
 };
 pub use be_wasm_password::Masked;
 pub use clipboard::ClipItem;
