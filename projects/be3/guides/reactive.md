@@ -66,6 +66,7 @@ disposed later in the same flush; one still alive that reads it panics.
 | A side effect, or work that needs the tree built around it (moving focus) | `create_effect`: queued, runs at the end of the entry |
 | A side effect woken only by named inputs, or one that needs their last value | `create_effect_on(deps, run)`: `run` is untracked and gets `(&value, Option<&previous>)`; `create_effect_on_change` reads its deps at creation, skips the first run (a change before the first flush still runs it) and gets `&previous`. Either may run with `value == previous` when the deps changed and changed back before it ran (while paused). Never a `StoredCell` of the last value beside an effect |
 | "Is this row the selected one?" across N rows | `create_selector`: wakes only the two rows whose answer flips |
+| The same with several selected, or where the source says something of each of many rows (the cursors on a line) | `create_set_selector`, with a `HashSet` or a type that implements `Selection`; `Selector::of` reads what it says of one key |
 | A struct whose fields change separately | `#[derive(Store)]`: a signal per field |
 | A list whose rows bind to their own item | `KeyedStore`: a signal per item, one for the order, `reconcile` writes what differs |
 | A sum, extreme, sort or filter of a `KeyedStore`'s items | its views (below), never a memo reading every item |

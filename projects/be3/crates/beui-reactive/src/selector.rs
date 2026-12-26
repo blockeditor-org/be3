@@ -28,11 +28,12 @@ pub struct Selector<K, S = K> {
     of: PhantomData<fn(K)>,
 }
 
-/// What a `Selector` reads its keys from: the one selected, or a set of them.
+/// What a `Selector` reads its keys from: the one selected, a set of them, or what says something of
+/// each of many.
 pub trait Selection<K>: PartialEq + 'static {
     fn holds(&self, key: &K) -> bool;
 
-    /// Hands `changed` each key that only one of the two holds.
+    /// Hands `changed` each key that only one of the two holds, or that they say different things of.
     fn differing(&self, other: &Self, changed: impl FnMut(&K));
 }
 
@@ -62,17 +63,12 @@ impl<K: Eq + Hash + 'static> Selection<K> for HashSet<K> {
 pub fn create_selector<K: Clone + Eq + Hash + 'static>(
     source: impl FnMut() -> K + 'static,
 ) -> Selector<K> {
-    selector_of::<K, _>(source)
+    create_set_selector::<K, K>(source)
 }
 
-/// A `Selector` of a set of keys: one that is put in or taken out reruns alone.
-pub fn create_set_selector<K: Clone + Eq + Hash + 'static>(
-    source: impl FnMut() -> HashSet<K> + 'static,
-) -> Selector<K, HashSet<K>> {
-    selector_of::<K, _>(source)
-}
-
-fn selector_of<K: Clone + Eq + Hash + 'static, S: Selection<K>>(
+/// A `Selector` of a set of keys, or another `Selection` of many: one that is put in or taken out
+/// reruns alone.
+pub fn create_set_selector<K: Clone + Eq + Hash + 'static, S: Selection<K>>(
     mut source: impl FnMut() -> S + 'static,
 ) -> Selector<K, S> {
     let keys: Keys<K> = Rc::new(RefCell::new(HashMap::default()));
@@ -113,10 +109,17 @@ impl<K: Clone + Eq + Hash + 'static, S: Selection<K>> Selector<K, S> {
     /// Subscribes to `key` alone, never to the source.
     #[track_caller]
     pub fn is_selected(&self, key: &K) -> bool {
+        self.of(key, |selection| selection.holds(key))
+    }
+
+    /// What `read` reads of `key` in the source, subscribing to `key` alone: it must read nothing
+    /// of another key, as it would not hear of that one.
+    #[track_caller]
+    pub fn of<R>(&self, key: &K, read: impl FnOnce(&S) -> R) -> R {
         check_tracked_read::<Self>();
-        let selected = self.value.with_untracked(|selection| selection.holds(key));
+        let read = self.value.with_untracked(read);
         self.watch(key);
-        selected
+        read
     }
 
     pub fn memo(&self, key: K) -> Memo<bool> {

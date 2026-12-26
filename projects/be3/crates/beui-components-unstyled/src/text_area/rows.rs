@@ -379,15 +379,6 @@ pub struct PlacedRow {
 }
 
 impl PlacedRow {
-    pub fn end(&self) -> usize {
-        self.start + self.row.len
-    }
-
-    /// Whether a caret at `byte` stands in it.
-    pub fn holds(&self, byte: usize) -> bool {
-        byte >= self.start && byte <= self.end()
-    }
-
     pub fn to_display(&self, byte: usize) -> usize {
         self.row.to_display(byte.saturating_sub(self.start))
     }

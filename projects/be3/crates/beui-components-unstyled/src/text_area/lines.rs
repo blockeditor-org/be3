@@ -15,6 +15,7 @@ use beui_view::types::{FontFamily, FontId, TextAlign, TextLayout};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 
+use super::cursors::LineCursors;
 use super::hooks::{
     CaretKind, MarkerKind, RowCaret, TextGutterHandle, TextInlineHandle, TextInvisible,
     TextLeafHandle, TextLineHandle, TextMarkerHandle, TextRowHandle, TextSelection,
@@ -336,58 +337,6 @@ fn register_row(
     });
 }
 
-#[derive(Clone, PartialEq, Default)]
-struct RowCursors {
-    selection: Vec<std::ops::Range<usize>>,
-    carets: Vec<usize>,
-    anchor: Option<usize>,
-    handles: Vec<(beui_view::types::CaretHandle, usize)>,
-}
-
-impl RowCursors {
-    fn selects(&self, byte: usize) -> bool {
-        self.selection.iter().any(|range| range.contains(&byte))
-    }
-}
-
-/// The cursors in the row, their bytes counted from its start, as its own are.
-fn row_cursors(cx: Context, model: RowModel) -> Memo<RowCursors> {
-    create_memo(move || {
-        if !cx.caret_lines.is_selected(&model.line.get()) && !cx.selects.get() {
-            return RowCursors::default();
-        }
-        cx.state.cursors().track();
-        let row = model.placed();
-        let (start, end) = (row.start, row.end());
-        let own = |byte: usize| row.holds(byte).then(|| byte - start);
-        let carets = cx.state.caret_indices();
-        let touch = cx.state.touch_mode().get();
-        let handles = match touch {
-            true => {
-                cx.state.caret_handle().track();
-                cx.shift.track();
-                untrack(|| cx.handles())
-                    .into_iter()
-                    .filter_map(|(handle, byte)| Some((handle, own(byte)?)))
-                    .collect()
-            }
-            false => Vec::new(),
-        };
-        RowCursors {
-            selection: cx
-                .state
-                .selection_ranges()
-                .into_iter()
-                .filter(|range| range.start < range.end && range.start <= end && range.end > start)
-                .map(|range| range.start.max(start) - start..range.end.min(end + 1) - start)
-                .collect(),
-            anchor: carets.first().copied().and_then(own),
-            carets: carets.into_iter().filter_map(own).collect(),
-            handles,
-        }
-    })
-}
-
 #[derive(Clone, PartialEq)]
 struct RowEnv {
     metrics: (f32, u64),
@@ -573,7 +522,10 @@ fn RowText(
     wrap: bool,
     on_laid: Callback<Vec2>,
 ) -> NodeId {
-    let cursors = row_cursors(cx, model);
+    let cursors = create_memo(move || {
+        let line = model.line.get();
+        cx.cursors.of(&line, |cursors| cursors.on(line))
+    });
     let shown = cx.text.call(TextRowHandle {
         font: create_memo(move || {
             FontId::proportional(cx.font_size.get())
@@ -588,7 +540,14 @@ fn RowText(
         align: create_memo(move || cx.prose.get().map(|prose| prose.align)),
         line_padding: create_memo(move || cx.line_padding()),
         hang: create_memo(move || model.row.get().hang),
-        selections: create_memo(move || selections(cx, model, &cursors.get())),
+        selections: create_memo(move || {
+            let row = model.row.get();
+            let selected = |(range, of): &(std::ops::Range<usize>, _)| TextSelection {
+                range: row.display_range(range),
+                remote: *of,
+            };
+            cursors.with(|cursors| cursors.selections.iter().map(selected).collect::<Vec<_>>())
+        }),
         invisibles: create_memo(move || {
             let row = model.row.get();
             let cursors = cursors.get();
@@ -602,7 +561,7 @@ fn RowText(
                 })
                 .collect::<Vec<_>>()
         }),
-        carets: create_memo(move || carets(cx, model, &cursors.get())),
+        carets: create_memo(move || carets(cx, &model.row.get(), &cursors.get())),
         cx,
         model,
         anchor: create_memo(move || {
@@ -623,61 +582,16 @@ fn RowText(
     shown
 }
 
-fn selections(cx: Context, model: RowModel, cursors: &RowCursors) -> Vec<TextSelection> {
-    let row = model.row.get();
-    let own = cursors.selection.iter().map(|range| TextSelection {
-        range: row.display_range(range),
-        remote: None,
-    });
-    let remote = cx.remote_cursors.get();
-    let others = remote
-        .iter()
-        .filter(|remote| remote.selection.start < remote.selection.end)
-        .filter_map(|remote| {
-            // Where the line stands matters only while someone selects.
-            let start = model.start();
-            let range = &remote.selection;
-            let range = (range.start <= start + row.len && range.end > start)
-                .then(|| range.start.saturating_sub(start)..range.end - start)?;
-            Some(TextSelection {
-                range: row.display_range(&range),
-                remote: Some(remote.color),
-            })
-        });
-    own.chain(others).collect()
-}
-
 /// A row's carets, each drawn over the ones before it.
-fn carets(cx: Context, model: RowModel, cursors: &RowCursors) -> Vec<RowCaret> {
-    let row = model.row.get();
+fn carets(cx: Context, row: &Row, cursors: &LineCursors) -> Vec<RowCaret> {
     let width = cx.geometry.get().caret_width;
-    // Where the line stands matters only while there is one that is told by the document's bytes.
-    let own_byte = |byte: usize| {
-        let start = model.start();
-        (byte >= start && byte <= start + row.len).then(|| byte - start)
-    };
     let typing = cx.focused.get() && cx.keyboard.get();
-    let handles = cursors
-        .handles
-        .iter()
-        .map(|(handle, byte)| (*byte, CaretKind::Handle(*handle)));
-    let remote = cx.remote_cursors.get();
-    let others = remote
-        .iter()
-        .filter_map(|remote| Some((own_byte(remote.caret)?, CaretKind::Remote(remote.color))));
-    let dropped = cx
-        .drop_caret
-        .get()
-        .and_then(|byte| Some((own_byte(byte)?, CaretKind::Drop)));
-    let own = cursors
-        .carets
-        .iter()
-        .filter(|_| typing)
-        .map(|byte| (*byte, CaretKind::Typing));
-    handles
-        .chain(others)
-        .chain(dropped)
+    let own = cursors.carets.iter().filter(|_| typing);
+    let own = own.map(|byte| (*byte, CaretKind::Typing));
+    let others = cursors.others.iter().copied();
+    others
         .chain(own)
+        .filter(|(byte, _)| *byte <= row.len)
         .map(|(byte, kind)| RowCaret {
             at: row.to_display(byte),
             width,

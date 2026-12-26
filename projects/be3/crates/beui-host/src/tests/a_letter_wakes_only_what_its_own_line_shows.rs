@@ -1,12 +1,12 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::TextAreaState;
+use crate::unstyled::{RemoteTextCursor, TextAreaState};
 use beui_text_editor_core::{EditorCommand, TextBuffer};
 use std::sync::Arc;
 
 /// How many computations a letter typed on the third line of a text of `lines` lines, all of them
-/// shown, runs.
+/// shown, runs, while another person is on the first two.
 fn woken(lines: usize) -> u64 {
     let _root = crate::reactive::RootScope::new();
     let held = create_signal::<Option<TextAreaState>>(None);
@@ -19,9 +19,14 @@ fn woken(lines: usize) -> u64 {
             Arc::new(TextBuffer::new(text.as_bytes())) as Arc<dyn beui_text_editor_core::Document>;
         let state = TextAreaState::new(document);
         held.update(|held| *held = Some(state));
+        let other = RemoteTextCursor {
+            selection: 3..25,
+            caret: 25,
+            color: Color32::from_rgb(200, 40, 40).into(),
+        };
         view! {
             <Frame width=500.0 height=900.0>
-                <Area state={state} />
+                <Area state={state} remote_cursors={vec![other]} />
             </Frame>
         }
     });
