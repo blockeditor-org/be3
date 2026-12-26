@@ -617,6 +617,7 @@ mod a_selection_across_text_with_spans_is_painted;
 mod a_selection_handle_takes_a_tap_before_the_button_it_covers;
 mod a_selection_in_a_virtual_list_clamps_when_its_rows_are_removed;
 mod a_selection_in_rich_text_fills_between_its_carets_across_gaps;
+mod a_selection_wakes_only_the_lines_its_end_crosses;
 mod a_separator_keeps_the_length_it_is_given_where_its_row_centres_it;
 mod a_share_button_shows_where_the_platform_has_a_share_sheet_and_hands_it_the_clip;
 mod a_sheet_escapes_attached_to_the_bottom_of_its_layer_space;
@@ -975,6 +976,7 @@ mod ctrl_tab_walks_the_tabs_of_the_pane_the_focus_is_in;
 mod ctrl_v_asks_for_what_the_focus_accepts_and_the_paste_reaches_it;
 mod ctrl_v_taken_by_a_listener_asks_for_no_paste_unless_it_asks_itself;
 mod ctrl_z_undoes_what_was_typed_into_a_text_input;
+mod cursors_below_an_edit_stand_where_they_did_on_their_lines;
 mod disclosure_headers_are_keyboard_operable_and_skip_collapsed_content;
 mod dismissing_an_escaped_layer_asks_it_to_close_as_a_press_outside_does;
 mod disposing_a_scope_removes_the_nodes_it_owns;
@@ -1494,6 +1496,7 @@ pub(crate) fn Area(
     #[prop(default = String::new())] placeholder: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = Vec::new())] widgets: Prop<Vec<TextWidget>>,
+    #[prop(default = Vec::new())] remote_cursors: Prop<Vec<unstyled::RemoteTextCursor>>,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
     on_submit: Callback<()>,
@@ -1507,6 +1510,7 @@ pub(crate) fn Area(
             placeholder
             disabled
             widgets
+            remote_cursors
             block
             selected_widget
             on_submit

@@ -1,6 +1,7 @@
 use crate::actions::action_scope;
 mod actions;
 mod completion;
+mod cursors;
 pub mod emoji;
 pub mod geometry;
 pub mod hooks;
@@ -11,7 +12,7 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 
-use be_lib_stable_hash::{HashMap, HashSet};
+use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -45,6 +46,7 @@ use beui_view::types::{Pos2, Rect, Vec2};
 
 use beui_text_editor_core::TextFragment;
 use completion::{Completions, Query, query};
+use cursors::{TextCursors, Told};
 use lines::{Lines, RowModel, SingleLine};
 use rows::{BODY_SIZE, Composition, Inline, InlineItem, PlacedRow, line_of};
 use state::{AreaGeometry, Grab};
@@ -180,10 +182,8 @@ struct Surface {
     held: Stored<Held>,
     starts: Memo<Rc<Vec<usize>>>,
     visible: Memo<Vec<usize>>,
-    /// The lines with a caret on them, and whether anything is selected: a line with neither has
-    /// no cursor to follow.
-    caret_lines: Selector<usize, HashSet<usize>>,
-    selects: Memo<bool>,
+    /// Every cursor in the text, of which a line hears of its own.
+    cursors: Selector<usize, TextCursors>,
     /// The lines a section starts on, by whether it is folded.
     folds: Memo<HashMap<usize, bool>>,
     widgets: Memo<Vec<TextWidget>>,
@@ -213,7 +213,6 @@ struct Surface {
     disabled: Memo<bool>,
     locked: Memo<bool>,
     remote_cursors: Memo<Vec<RemoteTextCursor>>,
-    drop_caret: Memo<Option<usize>>,
     text_extent: Signal<Vec2>,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
@@ -275,6 +274,41 @@ impl VisualRows for Surface {
     fn step(&self, index: usize, direction: UDDirection, x: f32) -> RowStep {
         self.row_step(index, direction, x)
             .unwrap_or(RowStep::Unknown)
+    }
+}
+
+/// The selection made by touch, which has a handle at each end.
+fn selection_handles(state: TextAreaState) -> Option<Range<usize>> {
+    if !state.touch_mode().get_untracked() {
+        return None;
+    }
+    let range = state.selection_ranges().into_iter().next()?;
+    (range.start != range.end).then_some(range)
+}
+
+/// The caret set by touch, which has a handle under it.
+fn caret_handle(state: TextAreaState, focused: Signal<bool>) -> Option<usize> {
+    if !state.touch_mode().get_untracked()
+        || !state.caret_handle().get_untracked()
+        || !focused.get_untracked()
+        || state
+            .selection_ranges()
+            .iter()
+            .any(|range| !range.is_empty())
+    {
+        return None;
+    }
+    state.caret_indices().first().copied()
+}
+
+fn handles(state: TextAreaState, focused: Signal<bool>) -> Vec<(CaretHandle, usize)> {
+    match (caret_handle(state, focused), selection_handles(state)) {
+        (Some(caret), _) => vec![(CaretHandle::Middle, caret)],
+        (None, Some(range)) => vec![
+            (CaretHandle::Start, range.start),
+            (CaretHandle::End, range.end),
+        ],
+        (None, None) => Vec::new(),
     }
 }
 
@@ -704,38 +738,8 @@ impl Surface {
             .max(0.0)
     }
 
-    fn selection_handles(&self) -> Option<Range<usize>> {
-        if !self.state.touch_mode().get_untracked() {
-            return None;
-        }
-        let range = self.state.selection_ranges().into_iter().next()?;
-        (range.start != range.end).then_some(range)
-    }
-
-    fn caret_handle(&self) -> Option<usize> {
-        let state = self.state;
-        if !state.touch_mode().get_untracked()
-            || !state.caret_handle().get_untracked()
-            || !self.focused.get_untracked()
-            || state
-                .selection_ranges()
-                .iter()
-                .any(|range| !range.is_empty())
-        {
-            return None;
-        }
-        state.caret_indices().first().copied()
-    }
-
     fn handles(&self) -> Vec<(CaretHandle, usize)> {
-        match (self.caret_handle(), self.selection_handles()) {
-            (Some(caret), _) => vec![(CaretHandle::Middle, caret)],
-            (None, Some(range)) => vec![
-                (CaretHandle::Start, range.start),
-                (CaretHandle::End, range.end),
-            ],
-            (None, None) => Vec::new(),
-        }
+        handles(self.state, self.focused)
     }
 
     fn shown_handles(&self) -> Vec<(CaretHandle, usize)> {
@@ -776,7 +780,10 @@ impl Surface {
     }
 
     fn toolbar_rect(&self) -> Option<Rect> {
-        let carets = match (self.caret_handle(), self.selection_handles()) {
+        let carets = match (
+            caret_handle(self.state, self.focused),
+            selection_handles(self.state),
+        ) {
             (Some(caret), _) => self.caret_rect_at(caret)?,
             (None, Some(range)) => self
                 .caret_rect_at(range.start)?
@@ -791,9 +798,8 @@ impl Surface {
     }
 
     fn on_caret_handle(&self, pos: Pos2) -> bool {
-        let Some(caret) = self
-            .caret_handle()
-            .and_then(|byte| self.caret_rect_at(byte))
+        let Some(caret) =
+            caret_handle(self.state, self.focused).and_then(|byte| self.caret_rect_at(byte))
         else {
             return false;
         };
@@ -886,13 +892,13 @@ fn accessible_range(bytes: &[u8], caret: usize) -> Range<usize> {
 fn begin_handle_drag(cx: &Context, handle: CaretHandle, pos: Pos2) {
     let (grab, moving_byte) = match handle {
         CaretHandle::Middle => {
-            let Some(caret) = cx.caret_handle() else {
+            let Some(caret) = caret_handle(cx.state, cx.focused) else {
                 return;
             };
             (Grab::Caret, caret)
         }
         CaretHandle::Start | CaretHandle::End => {
-            let Some(range) = cx.selection_handles() else {
+            let Some(range) = selection_handles(cx.state) else {
                 return;
             };
             let (fixed, moving) = match handle {
@@ -1498,16 +1504,19 @@ pub fn TextArea(
                 .collect::<Vec<usize>>()
         })
     });
-    let caret_lines = create_set_selector(move || {
+    let cursors = create_set_selector(move || {
         state.cursors().track();
-        let starts = starts.get();
-        let carets = state.caret_indices().into_iter();
-        carets.map(|caret| line_of(&starts, caret)).collect()
-    });
-    let selects = create_memo(move || {
-        state.cursors().track();
-        let ranges = state.selection_ranges();
-        ranges.iter().any(|range| range.start < range.end)
+        focused.track();
+        state.touch_mode().track();
+        state.caret_handle().track();
+        let told = Told {
+            carets: state.caret_indices(),
+            selections: state.selection_ranges(),
+            handles: untrack(|| handles(state, focused)),
+            remote: remote_cursors.get(),
+            dropped: drop_caret.get(),
+        };
+        TextCursors::new(told, &starts.get())
     });
     let folds = create_memo(move || {
         content.track();
@@ -1606,8 +1615,7 @@ pub fn TextArea(
         held,
         starts,
         visible,
-        caret_lines,
-        selects,
+        cursors,
         folds,
         widgets,
         geometry,
@@ -1640,7 +1648,6 @@ pub fn TextArea(
         disabled,
         locked,
         remote_cursors,
-        drop_caret,
         text_extent,
         block,
         selected_widget,
