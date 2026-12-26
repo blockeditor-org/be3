@@ -126,8 +126,10 @@ struct Hosting {
     looks: Option<Rc<api::DockDeclaration>>,
     names: Names,
     declared: Option<DockDeclaration>,
-    /// The nodes of each tree as the dock was last hosted.
+    /// The nodes of each tree as the dock was last hosted, and its layout then, unless a tree was
+    /// changed since.
     split: BTreeMap<u64, Vec<DockTreeNode>>,
+    told: Option<DockState>,
     /// What was asked of the dock that it has yet to do.
     asked: Vec<api::DockRequest>,
     refused: bool,
@@ -157,6 +159,7 @@ impl Hosting {
         if same && !edited {
             return;
         }
+        self.told = None;
         self.looks.clone_from(&looks);
         let Some(looks) = looks else {
             if self.declared.take().is_some() {
@@ -219,10 +222,17 @@ impl Hosting {
     }
 
     /// Tells the owners of the trees what the user made of them, going by the dock as it is hosted.
+    /// Which nodes that touches is known by comparing: one change of a layout tidies the panes,
+    /// groups and windows around it. So it is done only once the layout changed, and not for what
+    /// else is said of a hosted dock.
     fn tell(&mut self, docks: &dyn HostsChildren, state: &DockState, paths: &mut Paths) {
         let (Some(child), Some(looks)) = (self.child, self.looks.clone()) else {
             return;
         };
+        if self.told.as_ref() == Some(state) {
+            return;
+        }
+        self.told = Some(state.clone());
         let held = docks.trees(child);
         let mut trees = Trees::new(&held, &looks, paths, &mut self.names);
         let split = trees.split(&state.spec());
