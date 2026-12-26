@@ -283,7 +283,9 @@ fn claiming(
     if claims(doc, rects, id, pos, held) {
         return Some(id);
     }
-    doc.children_as_drawn(id)
+    doc.arena
+        .get(id)
+        .pointer_children(doc)
         .into_iter()
         .rev()
         .filter(|child| rects.contains_key(child))
@@ -363,7 +365,7 @@ fn walk(doc: &mut Document, rects: &Rects, id: NodeId, pos: Pos2) -> Walk {
         return Walk::Nothing;
     }
     let mut declined = false;
-    for child in doc.children_as_drawn(id).into_iter().rev() {
+    for child in doc.arena.get(id).pointer_children(doc).into_iter().rev() {
         if !rects.contains_key(&child) {
             continue;
         }
@@ -419,7 +421,7 @@ fn bounds(doc: &mut Document, rects: &Rects, id: NodeId) -> Rect {
     };
     doc.interact_bounds.insert(id, rect);
     let mut bounds = rect;
-    for child in doc.arena.get(id).pointer_children() {
+    for child in doc.arena.get(id).pointer_children(doc) {
         if rects.contains_key(&child) && doc.arena.contains(child) {
             bounds = bounds.union(self::bounds(doc, rects, child));
         }
@@ -455,7 +457,7 @@ fn nearest_press(
             *nearest = Some((away, at));
         }
     }
-    for child in doc.arena.get(id).pointer_children() {
+    for child in doc.arena.get(id).pointer_children(doc) {
         nearest_press(doc, rects, child, pos, rect, nearest);
     }
 }

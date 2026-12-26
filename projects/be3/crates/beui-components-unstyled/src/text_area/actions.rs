@@ -9,10 +9,17 @@ use beui_view::types::icons::{
 
 use super::TextAreaState;
 
-pub(super) fn register(state: TextAreaState, locked: Memo<bool>, find: bool) {
+/// Adds a text area's actions, those of its find bar too when it has one, which `focused` says
+/// whether they are asked for from the text.
+pub(super) fn register(
+    state: TextAreaState,
+    locked: Memo<bool>,
+    focused: Signal<bool>,
+    find: bool,
+) {
     let editable = create_memo(move || !locked.get());
     if find {
-        register_find(state, editable);
+        register_find(state, editable, focused);
     }
     Action::new("text.duplicate-line", "Duplicate the line", move || {
         edit(state, EditorCommand::DuplicateLine(UDDirection::Down))
@@ -41,18 +48,17 @@ pub(super) fn register(state: TextAreaState, locked: Memo<bool>, find: bool) {
     .register();
 }
 
-fn register_find(state: TextAreaState, editable: Memo<bool>) {
-    Action::new("text.find", "Find", move || state.open_find(false))
+fn register_find(state: TextAreaState, editable: Memo<bool>, focused: Signal<bool>) {
+    let open = move |replace: bool| state.open_find(replace, focused.get_untracked());
+    Action::new("text.find", "Find", move || open(false))
         .glyph(ICON_SEARCH)
         .shortcut(Chord::ctrl(Key::F))
         .register();
-    let replace = Action::new("text.replace", "Find and replace", move || {
-        state.open_find(true)
-    })
-    .glyph(ICON_REPLACE)
-    .shortcut(Chord::ctrl(Key::H))
-    .enabled(editable)
-    .register();
+    let replace = Action::new("text.replace", "Find and replace", move || open(true))
+        .glyph(ICON_REPLACE)
+        .shortcut(Chord::ctrl(Key::H))
+        .enabled(editable)
+        .register();
     add_to_menu(vec![MenuNode::action(&replace)]);
     Action::new("text.find-next", "Find the next match", move || {
         state.find_step(FindDirection::Next);

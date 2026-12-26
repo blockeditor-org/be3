@@ -137,6 +137,9 @@ mod web {
         pinch: RefCell<beui_web_input::wheel::Pinch>,
         composed: RefCell<String>,
         last_press: RefCell<Option<PointerPress>>,
+        /// The last press it owned, of all counted, and how many clicks that was of it: a press
+        /// counts again only for who heard the last, as natively.
+        clicked: Cell<(u64, u32)>,
         activating: Cell<bool>,
         release: RefCell<Vec<Listener>>,
         /// Where the press went down, which a finger settles from (`watch_owned`).
@@ -269,7 +272,7 @@ mod web {
                     0.0
                 },
             ),
-            clicks: clicks(event, at.pos),
+            clicks: CLICKS.with(|clicks| clicks.borrow().counter.clicks().max(1)),
             modifiers: modifiers(event),
             touch,
             pen: None,
@@ -279,34 +282,55 @@ mod web {
         }
     }
 
-    thread_local! {
-        static CLICKS: RefCell<(beui_types::input::ClickCounter, Option<f64>)> =
-            RefCell::default();
+    /// The primary presses counted, by the window's own listeners: a node hears no `pointerup` of
+    /// a press the browser ends with a click.
+    #[derive(Default)]
+    struct Clicks {
+        counter: beui_types::input::ClickCounter,
+        /// How many presses there have been.
+        presses: u64,
+        listeners: Vec<Listener>,
     }
 
-    fn clicks(event: &web_sys::MouseEvent, pos: Pos2) -> u32 {
+    thread_local! {
+        static CLICKS: RefCell<Clicks> = RefCell::default();
+    }
+
+    fn count_clicks() {
+        let counting = CLICKS.with(|clicks| !clicks.borrow().listeners.is_empty());
+        let Some(window) = crate::dom::window().filter(|_| !counting) else {
+            return;
+        };
+        let names = ["pointerdown", "pointermove", "pointerup", "pointercancel"];
+        let listeners = names.map(|name| crate::dom::listen(window.as_ref(), name, true, count));
+        CLICKS.with(|clicks| clicks.borrow_mut().listeners = listeners.into());
+    }
+
+    fn count(event: web_sys::PointerEvent) {
+        let finger = event.pointer_type() == "touch";
+        if finger && !event.is_primary() {
+            return;
+        }
+        let pos = Pos2::new(event.client_x() as f32, event.client_y() as f32);
+        let now = crate::frame::now();
         CLICKS.with(|clicks| {
-            let (counter, counted) = &mut *clicks.borrow_mut();
-            let (stamp, now) = (event.time_stamp(), crate::frame::now());
-            let finger = event
-                .dyn_ref::<web_sys::PointerEvent>()
-                .filter(|event| event.pointer_type() == "touch");
-            let main = finger.is_none_or(web_sys::PointerEvent::is_primary);
+            let clicks = &mut *clicks.borrow_mut();
+            let counter = &mut clicks.counter;
             match event.type_().as_str() {
-                "pointerdown" if main && event.button() == 0 && *counted != Some(stamp) => {
-                    *counted = Some(stamp);
+                "pointerdown" if event.button() == 0 => {
                     let window = beui_types::WindowId::MAIN;
                     match finger {
-                        Some(_) => counter.count_tap(pos, window, now),
-                        None => counter.count(pos, window, now),
+                        true => counter.count_tap(pos, window, now),
+                        false => counter.count(pos, window, now),
                     };
+                    clicks.presses += 1;
                 }
-                "pointermove" if main && finger.is_some() => counter.finger_moved(pos),
-                "pointerup" if main && finger.is_some() => counter.finger_lifted(false, now),
+                "pointermove" if finger => counter.finger_moved(pos),
+                "pointerup" if finger => counter.finger_lifted(false, now),
+                "pointercancel" if finger => counter.finger_lifted(true, now),
                 _ => {}
             }
-            counter.clicks().max(1)
-        })
+        });
     }
 
     fn button(button: i16) -> Option<PointerButton> {
@@ -347,43 +371,46 @@ mod web {
         }
     }
 
-    /// The press `event` is, as its owner hears it (`PointerInput::press`), at `stage` with
-    /// `button`.
-    fn owned_input(
-        element: &web_sys::Element,
-        event: &web_sys::MouseEvent,
-        button: PointerButton,
-        stage: PointerStage,
-        inside: Option<bool>,
-    ) -> PointerInput {
-        let mut at = press(element, event);
-        // A click with no press before it (the keyboard's, a screen reader's) is one click.
-        if event.type_() == "click" && event.detail() == 0 {
-            at.clicks = 1;
-        }
-        PointerInput {
-            pointer: at.pointer,
-            button: Some(button),
-            stage,
-            pos: at.pos,
-            local: at.local,
-            size: at.size,
-            scale: 1.0,
-            inside: inside.unwrap_or(
-                at.local.x >= 0.0
-                    && at.local.y >= 0.0
-                    && at.local.x <= at.size.x
-                    && at.local.y <= at.size.y,
-            ),
-            modifiers: at.modifiers,
-            time: at.time,
-            settles: None,
-            unclaimed: false,
-            press: Some(at),
-        }
-    }
-
     impl State {
+        /// The press `event` is, as its owner hears it (`PointerInput::press`), at `stage` with
+        /// `button`.
+        fn owned_input(
+            &self,
+            element: &web_sys::Element,
+            event: &web_sys::MouseEvent,
+            button: PointerButton,
+            stage: PointerStage,
+            inside: Option<bool>,
+        ) -> PointerInput {
+            let mut at = press(element, event);
+            // A click with no press before it (the keyboard's, a screen reader's) is one click.
+            if event.type_() == "click" && event.detail() == 0 {
+                at.clicks = 1;
+            } else if button == PointerButton::Primary {
+                at.clicks = self.clicked.get().1.max(1);
+            }
+            PointerInput {
+                pointer: at.pointer,
+                button: Some(button),
+                stage,
+                pos: at.pos,
+                local: at.local,
+                size: at.size,
+                scale: 1.0,
+                inside: inside.unwrap_or(
+                    at.local.x >= 0.0
+                        && at.local.y >= 0.0
+                        && at.local.x <= at.size.x
+                        && at.local.y <= at.size.y,
+                ),
+                modifiers: at.modifiers,
+                time: at.time,
+                settles: None,
+                unclaimed: false,
+                press: Some(at),
+            }
+        }
+
         /// Hands this node the press `event` is, when it takes `button`'s presses
         /// (projects/be3/decisions/beui_presses_are_declared_and_press_recognises_them.md), and says whether
         /// it answered.
@@ -407,7 +434,7 @@ mod web {
             }
             self.handlers
                 .on_pointer
-                .call(owned_input(element, event, button, stage, inside))
+                .call(self.owned_input(element, event, button, stage, inside))
         }
 
         /// Whether a finger held still on this node is kept by it: its claim holds, and it
@@ -831,7 +858,7 @@ mod web {
                                 }
                             }
                         }
-                        let input = owned_input(
+                        let input = held.owned_input(
                             &element,
                             sample,
                             PointerButton::Primary,
@@ -900,7 +927,7 @@ mod web {
                 && self.owning.get() == Some(pointer)
             {
                 self.owning.set(None);
-                self.handlers.on_pointer.call(owned_input(
+                self.handlers.on_pointer.call(self.owned_input(
                     &element,
                     event,
                     PointerButton::Primary,
@@ -1133,6 +1160,16 @@ mod web {
                 held.owners.push(Rc::downgrade(state));
             }
         });
+        let (press, count) = CLICKS.with(|clicks| {
+            let clicks = clicks.borrow();
+            (clicks.presses, clicks.counter.clicks())
+        });
+        let (last, clicks) = state.clicked.get();
+        if last != press {
+            let again = count > 1 && last + 1 == press;
+            let clicks = if again { (clicks + 1).min(count) } else { 1 };
+            state.clicked.set((press, clicks));
+        }
     }
 
     /// Takes the press of a finger that a listener took along `axis` from its owners that do not
@@ -1306,6 +1343,7 @@ mod web {
     }
 
     fn attach(state: &Rc<State>, element: &web_sys::Element) -> Vec<Listener> {
+        count_clicks();
         let target: &web_sys::EventTarget = element.as_ref();
         let mut listeners = Vec::new();
         let node = state.node;
@@ -1789,6 +1827,7 @@ mod web {
             pinch: RefCell::default(),
             composed: RefCell::default(),
             last_press: RefCell::default(),
+            clicked: Cell::default(),
             activating: Cell::new(false),
             release: RefCell::default(),
             origin: Cell::new(None),

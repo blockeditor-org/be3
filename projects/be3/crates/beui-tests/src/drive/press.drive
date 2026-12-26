@@ -67,3 +67,18 @@ touch up
 pause 600
 wait 'value="Item held 1"'
 wait 'value="Item clicked 1, its button 2"'
+# Two quick taps are a double tap, and one after a tap on something else is a single one.
+touch down '#press.pad'
+touch up
+wait 'value="Last click count 1"'
+touch down '#press.pad'
+touch up
+wait 'value="Last click count 2"'
+touch down '#press.pad+110,50'
+touch up
+wait 'value="Last click count 3"'
+touch down '#press.source'
+touch up
+touch down '#press.pad'
+touch up
+wait 'value="Last click count 1"'
