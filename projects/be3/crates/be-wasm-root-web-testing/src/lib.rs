@@ -512,8 +512,7 @@ async fn a_guest_that_breaks_the_abi_is_stopped_with_why() -> Result<String, JsV
             let mut answers = Vec::new();
             for rule in rules.into_iter().chain([unruly::GROWS]) {
                 let instance = guest::Instance::new(Module::Compiled(module), checks::pure());
-                instance
-                    .send(vec![vec![rule], vec![7, 8]]);
+                instance.send(vec![vec![rule], vec![7, 8]]);
                 answers.push(instance.next().await.map_err(|error| error.to_string())?);
             }
             Ok::<_, String>(answers)
@@ -609,8 +608,7 @@ async fn a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively() -> Res
                 .await
                 .map_err(|error| error.to_string())??;
             let instance = guest::Instance::new(Module::Compiled(module), checks::pure());
-            instance
-                .send(draws.iter().map(|length| vec![0, *length]).collect());
+            instance.send(draws.iter().map(|length| vec![0, *length]).collect());
             let mut received: Vec<Vec<u8>> = Vec::new();
             while received.iter().map(Vec::len).sum::<usize>() < wanted {
                 received.extend(instance.next().await.map_err(|error| error.to_string())??);
@@ -1066,8 +1064,7 @@ async fn a_crashed_instance_lets_go_of_its_sockets() -> Result<String, JsValue> 
         .run(async move {
             let instance = capable(vec![Grant::Net]);
             let held = ran(&instance, [format!("hold {socket}").as_str()]).await?;
-            instance
-                .send(vec![capabilities::command("panic")]);
+            instance.send(vec![capabilities::command("panic")]);
             let stopped = loop {
                 match instance.next().await.map_err(|error| error.to_string())? {
                     Ok(_) => {}
