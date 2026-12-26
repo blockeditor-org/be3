@@ -156,6 +156,8 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     tree: beui::native::accessibility_dump::AccessibilityDump,
     shown_window: Option<beui::WindowId>,
     drew: bool,
+    /// The last frame left some of its input to the next.
+    input_waiting: bool,
     recording: Recording,
     viewport: Option<Viewport>,
     /// The deepest the viewport zooms: the `max_zoom` the app's manifest gives the editor.
@@ -593,6 +595,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             tree: Default::default(),
             shown_window: None,
             drew: false,
+            input_waiting: false,
             recording: Recording::default(),
             viewport: None,
             max_zoom: max_zoom::<A>(),
@@ -1453,8 +1456,16 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.send();
     }
 
-    /// Paints one frame with exactly these events, ignoring what gestures queued.
+    /// Paints a frame with exactly these events, ignoring what gestures queued, and the frames
+    /// after it that take in what it left to them, as of a long text typed at once.
     pub fn step(&mut self, events: Vec<Input>) {
+        self.paint_frame(events);
+        while self.input_waiting {
+            self.paint_frame(Vec::new());
+        }
+    }
+
+    fn paint_frame(&mut self, events: Vec<Input>) {
         self.store.tick(self.clock.as_millis() as u64);
         let mut inbox = std::mem::take(&mut self.inbox);
         self.answer_wire();
@@ -1516,7 +1527,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             self.deliver(message);
         }
         self.hear();
-        let drawn = self.app.draw().and_then(|drawn| {
+        let drawn = self.app.draw();
+        self.input_waiting = drawn.as_ref().is_some_and(|drawn| drawn.input_waiting);
+        let drawn = drawn.and_then(|drawn| {
             self.tree.follow(&drawn.output);
             self.drawn_screens = drawn
                 .windows

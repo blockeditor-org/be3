@@ -804,9 +804,9 @@ fn work_in_a_text(host: &mut HostTest) {
     host.wait("TreeItem \"Text\"");
     host.settles_at_once("a tap into the text", |host| tap(host, "#text.surface"));
     host.settles_at_once("a key typed", |host| host.type_text("N"));
-    host.settles_at_once("a long text pasted", |host| {
-        host.type_text(&(1..=80).map(|n| format!("\nLine {n}")).collect::<String>());
-    });
+    let long: String = (1..=80).map(|n| format!("\nLine {n}")).collect();
+    host.run(&["clipboard", &long]);
+    host.settles_at_once("a long text pasted", |host| host.key("ctrl+v"));
     host.settles_at_once("a swipe over the text", |host| {
         host.run(&["swipe", "700,900", "700,400"]);
     });
