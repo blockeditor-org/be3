@@ -1,4 +1,5 @@
-use beui_components_styled::material::{Material, Pane};
+use beui_components_styled::material::{Pane, SEAM};
+use beui_components_styled::Material;
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
@@ -44,7 +45,7 @@ use beui_view::types::Align2;
 use beui_view::types::PointerPress;
 use beui_view::types::ScrollPosition;
 use beui_view::types::Vec2;
-use beui_view::types::{Align, Direction};
+use beui_view::types::{Align, Direction, Sides};
 use std::rc::Rc;
 
 use beui_view::primitives::Layers;
@@ -67,6 +68,10 @@ const ROW: Size = Size::TitleBar;
 const GAP: Space = Space::Custom(0.5);
 /// How far inside its plate content lies, clear of the plate's rounded edges: whole at every scale.
 const PLATE_EDGE: f32 = 2.0;
+/// How far past the dock's own edge a plate goes on, so that its rounded edge is out of sight.
+const PLATE_REACH: f32 = 16.0;
+/// How far a shown tab reaches into its body's plate, to be one with it.
+const TAB_REACH: f32 = 8.0;
 const WINDOW_RADIUS: Radius = Radius::Custom(9.0);
 const WINDOW_CORNER: f32 = 9.0;
 const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
@@ -336,6 +341,11 @@ fn TabPiece(
         (true, false) => CornerSet::TOP,
         (true, true) => CornerSet::LEFT,
     });
+    let reach = create_memo(move || match (shown.get(), vertical) {
+        (false, _) => Sides::ZERO,
+        (true, false) => Sides::ZERO.bottom(TAB_REACH),
+        (true, true) => Sides::ZERO.right(TAB_REACH),
+    });
     let lit = create_memo(move || shown.get() && pane_focused.get());
     let (width, height, align) = match vertical {
         false => (
@@ -355,6 +365,7 @@ fn TabPiece(
             hovered={move || hovered.get() || active.get()}
             radius=SHOWN_TAB_RADIUS
             corners
+            reach
         >
             <Frame focus={focused} radius=SHOWN_TAB_RADIUS corners>
                 <Layers>
@@ -549,11 +560,11 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         false => (None, Radius::None),
     };
     view! {
-        <Frame fill border radius>{content}</Frame>
+        <Frame fill effect=SEAM border radius>{content}</Frame>
     }
 }
 
-/// What a pane's content lies on, a little inside its edges.
+/// What a pane's content lies on, a little inside its edges, which may be glass.
 #[component]
 fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
     let DockPlateHandle {
@@ -569,6 +580,7 @@ fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
         true => Space::None,
         false => Space::Custom(PLATE_EDGE),
     };
+    let past = |open: bool| if open { PLATE_REACH } else { 0.0 };
     view! {
         <Pane
             material=Material::Plate
@@ -578,6 +590,10 @@ fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
             padding={move || {
                 let open = shape.get().open;
                 Padding::new(inset(open.left), inset(open.top), inset(open.right), inset(open.bottom))
+            }}
+            reach={move || {
+                let open = shape.get().open;
+                Sides::new(past(open.left), past(open.top), past(open.right), past(open.bottom))
             }}
         >
             {body}
@@ -1121,9 +1137,11 @@ fn DockSplitterFace(handle: DockSplitterHandle) -> NodeId {
         Direction::Horizontal => Padding::horizontal(Space::Custom(SPLITTER_REACH)),
         Direction::Vertical => Padding::vertical(Space::Custom(SPLITTER_REACH)),
     };
+    // Lit, it is drawn over the glass beside it, and else it is the gap between.
+    let seam = create_memo(move || SEAM.filter(|_| lit.get() == ColorRole::Border));
     let ring = focus_ring(focused);
     let line = view! {
-        <Frame fill={lit} />
+        <Frame fill={lit} effect={seam} />
     };
     above_embeds(line, Some(AboveEmbeds::Paints));
     let ring_node = view! {

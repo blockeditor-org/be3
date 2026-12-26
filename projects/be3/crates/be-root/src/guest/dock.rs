@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_lib_layers::{Layer, Surface};
+use be_lib_ui_types::effect::EffectSlab;
 use be_lib_ui_types::{ScreenInputState, WatchedScreen};
 use be_root_desk::{Around, Desk};
 use be_sdk_api::ChildDocks;
@@ -58,6 +59,9 @@ pub(super) struct RootDock {
     /// The screens its bodies ask for as its last frame placed them, and the session's app and
     /// editor.
     asks: Option<(u64, EditorInstanceId, Rc<[be_sdk_api::ScreenRequest]>)>,
+    /// The slabs of effects its last frame lies on, in its surface's pixels, each with how many of
+    /// its bodies lie under it.
+    slabs: Vec<(usize, EffectSlab)>,
 }
 
 #[derive(Default)]
@@ -415,6 +419,23 @@ impl RootDock {
         self.surface.layer(DOCK_LAYER, self.at)
     }
 
+    /// The slabs of effects `layer`'s surface lies on, each with how many of its bodies lie under
+    /// it.
+    pub(super) fn slabs(&self) -> Vec<(usize, EffectSlab)> {
+        self.slabs.clone()
+    }
+
+    fn keep_slabs(&mut self) {
+        let bodies = self.held.bodies.borrow();
+        // Those `bodies` places, which the slabs lie among.
+        self.slabs = self.surface.slabs(|document| {
+            let shown = bodies.iter().filter(|body| body.slot.placement().is_some());
+            let nodes = shown.filter_map(|body| body.slot.node());
+            let placed = nodes.filter(|node| document.node_rect(*node).is_some());
+            placed.collect()
+        });
+    }
+
     /// When it wants its next frame.
     pub(super) fn next(&self) -> Option<Duration> {
         self.surface.next()
@@ -479,6 +500,16 @@ impl Root {
         }
     }
 
+    /// The effects the root has its host draw its frames as.
+    fn effects(&self) -> &'static [&'static str] {
+        let beui = self.beui.borrow();
+        let theme = beui.as_ref().map(|beui| beui.preferences().theme);
+        match be_sdk_root::settings::glass() && theme != Some(ThemeKind::EPaper) {
+            true => &[be_lib_glass_look::NAME],
+            false => &[],
+        }
+    }
+
     /// What the root's dock goes by while the session `hosted` shows on `shown`.
     fn around(&self, hosted: &Hosted, shown: &[DisplayShown]) -> Around {
         let whole = span(shown);
@@ -536,6 +567,7 @@ impl Root {
             trapped: false,
             pieces: Vec::new(),
             asks: None,
+            slabs: Vec::new(),
         })
     }
 
@@ -553,9 +585,13 @@ impl Root {
         };
         let around = self.around(hosted, shown);
         dock.show_on(shown, around, self.screen_input.borrow().as_ref());
+        dock.surface.host_effects(self.effects());
         // Whatever moves its bodies has it run a frame.
         let still = !dock.surface.wants_frame();
         dock.surface.frame();
+        if !still {
+            dock.keep_slabs();
+        }
         for (of, id) in dock.held.picked.take() {
             if let ActionOf::DockTab(tab) = of {
                 children.pick_docked(&hosted.app, tab.tab, id);

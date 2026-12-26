@@ -260,7 +260,7 @@ cycling a `DockTab`'s `group`, and `window_actions(disabled)`, which returns `do
 The styled host draws a window, tiled or floating, as one design. A pane's title bar is its row of tabs, 28
 high: the grip, the tabs, the empty rest, the shown tab's menu and the close button, each a `Pane` of its
 own `Material`. The shown tab is one `Plate` with the body it lies on (`DockPlateFace`), which keeps its
-content `PLATE_EDGE` inside its edges. Panes are parted by a seam of
+content `PLATE_EDGE` inside its edges, clear of where glass curves. Panes are parted by a seam of
 `SPLITTER_LINE`, held from `SPLITTER_REACH` past either side. Only a floating window (`DockChromeHandle`'s and
 `DockBarHandle`'s `window`) has round corners and a red close button; `DockPlateHandle::shape` says
 which corners a pane's body fills. The focused pane's shown tab has an accent line along its top.
