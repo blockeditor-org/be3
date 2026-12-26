@@ -68,8 +68,10 @@ use std::{
     time::Duration,
 };
 
-use crate::visits;
 use crate::camera::{CameraSpec, PlacedPanner};
+use crate::changes::{changed, changes};
+#[cfg(test)]
+use crate::visits;
 use be_lib_geometry::{Pos2, Rect, pos2};
 use be_lib_layers::{Affine, Area, Hole, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
@@ -166,12 +168,29 @@ pub struct Spawning {
     /// The fonts each app is told once it runs.
     pub fonts: Rc<Fonts>,
     /// Asks the root for a frame: a child's editor opened, or could not be.
-    pub wake: Rc<dyn Fn()>,
+    wake: Rc<dyn Fn()>,
+}
+
+impl Spawning {
+    /// To draw to `surface` with `fonts`, `wake` asking the root for a frame.
+    pub fn new(surface: SurfaceSpec, fonts: Rc<Fonts>, wake: impl Fn() + 'static) -> Self {
+        Self {
+            surface,
+            fonts,
+            wake: Rc::new(move || {
+                changed();
+                wake();
+            }),
+        }
+    }
 }
 
 /// The children one embedded app's editors placed, as the root shows them.
 #[derive(Default)]
 pub struct Children {
+    /// How often something changed as these were last settled, with the editor they are of
+    /// (`settle`).
+    settled: Option<(u64, u64, EditorInstanceId)>,
     /// The creations a placer committed (`commit-child`) whose editors have yet to open, with
     /// the placer (`relay_commits`).
     commits: Vec<(EditorInstanceId, be_sdk_api::shell_types::ChildCreation)>,
@@ -1719,6 +1738,8 @@ impl Children {
     /// show again; its last is `parent`'s own. The children of the children shown are followed
     /// the same way. Then the docks of every editor shown hear what each app's said, and the
     /// root's host is handed what they have for each editor.
+    /// All of that stands as it was while nothing it goes by changed since (`changes`); what it
+    /// changes of that itself has the next one follow it.
     pub fn settle(
         &mut self,
         parent: &Embedded,
@@ -1729,6 +1750,10 @@ impl Children {
         now: Duration,
     ) {
         windows::watch(&spawning.wake);
+        let now_settled = (changes(), parent.instance(), editor);
+        if self.settled.replace(now_settled) == Some(now_settled) {
+            return;
+        }
         let mut docks = std::mem::take(&mut self.docks);
         POOL.with_borrow_mut(|pool| pool.settled.clear());
         let mut live = HashSet::default();
@@ -1768,7 +1793,7 @@ impl Children {
             editor.show(settling.docks);
         }
         let cameras = CAMERAS.with_borrow_mut(std::mem::take);
-        settling.embedding.keep_cameras(cameras, now);
+        settling.embedding.keep_cameras(cameras);
         // The press that promoted a child goes on in it, once it was asked for its new size.
         for (within, layer, editor, framing) in PROMOTED.with_borrow_mut(std::mem::take) {
             if let Some(request) = editor.main.borrow().as_ref() {
@@ -1786,7 +1811,11 @@ impl Children {
         }
         self.hand_asks(settling.embedding);
         self.hear_told(parent, &mut docks);
-        docks.hear_outermost(std::mem::take(&mut self.root_dock.said));
+        let said = std::mem::take(&mut self.root_dock.said);
+        if !said.is_empty() {
+            changed();
+        }
+        docks.hear_outermost(said);
         // A child whose dock just joined tells its placer of no menu, which its tabs show from the
         // same frame on.
         self.hear_docks(parent, &mut docks);
@@ -1794,6 +1823,10 @@ impl Children {
         self.tell_docks(parent, &mut docks);
         self.root_dock.updates.extend(docks.take_outermost());
         self.docks = docks;
+        // One being drawn is waited for, or given up on in time.
+        if thumbnails::any_drawn() {
+            changed();
+        }
         let _ = sweep_apps(embedding);
     }
 
@@ -2081,6 +2114,9 @@ impl Children {
             opened,
             gone,
         } = reconcile(std::mem::take(&mut self.shown), wanted, above);
+        if !opened.is_empty() || !gone.is_empty() {
+            changed();
+        }
         self.released.clear();
         for child in &opened {
             spawn(
@@ -2114,12 +2150,17 @@ impl Children {
         let mut nested = above.to_vec();
         let placer_app = self.instance;
         for child in &mut self.shown {
+            #[cfg(test)]
             visits::note(|visits| visits.settled += 1);
-            child.framing = child.placed
+            let framing = child.placed
                 && taking.iter().any(|(editor, view, id, _)| {
                     (*editor, *view, *id) == (child.placer, child.view, child.child)
                 });
-            let takes = child.placed && (child.framing || child.takes_input(&self.revoked));
+            let takes = child.placed && (framing || child.takes_input(&self.revoked));
+            if (framing, takes) != (child.framing, child.took) {
+                changed();
+            }
+            child.framing = framing;
             if takes
                 && !child.took
                 && let Some(layer) = child.shown_layer()
@@ -2151,6 +2192,7 @@ impl Children {
                 Showing::Opening | Showing::Label | Showing::Failed(_) => None,
             };
             if let Some((app, opened, name, why)) = failed {
+                changed();
                 close(&editor, settling.embedding, Some(&mut *settling.docks));
                 let previewed = child.previewed();
                 let closed = match app.ended() || app.may_have_stopped(opened) {
@@ -2170,6 +2212,7 @@ impl Children {
             {
                 embed_app(&hosted.app, settling.embedding);
                 *embedded = true;
+                changed();
             }
             *editor.asks.borrow_mut() = child.placed.then(|| {
                 let placer = self
@@ -2478,6 +2521,7 @@ impl Children {
     }
 
     fn place_anew(&mut self, asked: &stops::Thing) {
+        changed();
         self.shown
             .retain(|shown| thing(&shown.shown) != *asked || shown.hosted().is_some());
         for shown in &self.shown {
@@ -2684,6 +2728,7 @@ impl Children {
     /// placer does (`revoke`): from every child of that view that could take it, so it goes to
     /// none of its siblings.
     fn leave_frame(&mut self, editor: EditorInstanceId) {
+        changed();
         let left: Vec<(EditorInstanceId, ViewId)> = self
             .shown
             .iter()
@@ -2799,6 +2844,10 @@ impl Children {
     /// children's likewise. A press also ends an ask still waiting for a body the docks do not
     /// show yet, and the handing on of the keyboard by a view nothing fills yet.
     pub fn revoke(&mut self, pressed: &[Pressed]) {
+        if pressed.is_empty() {
+            return;
+        }
+        changed();
         let mut frames_back = Vec::new();
         for child in &self.shown {
             let active =
@@ -3296,6 +3345,7 @@ impl Children {
     /// Lets go of every child, as when their placer goes: each one's editor closes, and each app
     /// once it runs no editor.
     pub fn release(&mut self, embedding: &mut Embedding) {
+        changed();
         self.release_in(embedding, None);
         self.docks = Docks::default();
         let _ = sweep_apps(embedding);
@@ -3341,6 +3391,7 @@ impl Children {
                 self.released.push((child.placer, child.child, app, opened));
             }
             release(&child, embedding, docks);
+            changed();
             return true;
         }
         self.shown.iter().any(|child| {
@@ -3502,12 +3553,19 @@ impl Children {
         let mut reports = HashMap::default();
         for (place, _, shown) in &mut self.panels {
             let handed = layers.iter().find(|(key, ..)| *key == place.key());
-            *shown = handed.map(|(_, layer, _)| layer.clone());
+            let showing = handed.map(|(_, layer, _)| layer);
+            if shown.as_ref() != showing {
+                *shown = showing.cloned();
+                changed();
+            }
             if let Some((key, _, report)) = handed {
                 reports.insert(*key, *report);
             }
         }
-        self.panel_reports = reports;
+        if self.panel_reports != reports {
+            self.panel_reports = reports;
+            changed();
+        }
         for child in &self.shown {
             child.editor.nested.borrow_mut().show_panels(layers);
         }
@@ -3589,6 +3647,7 @@ impl Children {
         layers: &mut Vec<Layer>,
         escaping: &mut Escaping,
     ) {
+        #[cfg(test)]
         visits::note(|visits| visits.layered += 1);
         let mut stack = Stack::new(layer);
         let to_window = stack.to_window;
@@ -4513,13 +4572,18 @@ thread_local! {
 /// Tells the root's children where the popups of the program windows they place show
 /// (`frame-request.host-popups`): each by its window's surface, in the window's logical pixels.
 pub fn set_host_popups(popups: Vec<(u64, Rect)>) {
-    HOST_POPUPS.with(|held| *held.borrow_mut() = popups);
+    if HOST_POPUPS.with_borrow(|held| *held != popups) {
+        HOST_POPUPS.set(popups);
+        changed();
+    }
 }
 
 /// Tells the root's children the metrics of the window they show in and where in it they start,
 /// past what covers its edges: an editor that presents is asked for its main view over all of that.
 pub fn set_window(metrics: ViewportMetrics, at: Pos2) {
-    WINDOW.with(|window| window.set(Some((metrics, at))));
+    if WINDOW.replace(Some((metrics, at))) != Some((metrics, at)) {
+        changed();
+    }
 }
 
 /// The layers that escape where they are placed, which the layers made of children

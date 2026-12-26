@@ -4,7 +4,7 @@ use std::cell::Cell;
 
 /// What the root looked at since it started, each time it did (`visits`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Visits {
+pub(crate) struct Visits {
     /// Children followed by a settle: where each is placed, what it is asked for and what its
     /// placer hears of it.
     pub settled: u64,
@@ -19,7 +19,7 @@ thread_local! {
 }
 
 /// What the root looked at so far.
-pub fn visits() -> Visits {
+pub(crate) fn visits() -> Visits {
     VISITS.get()
 }
 

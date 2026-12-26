@@ -111,9 +111,6 @@ struct Root {
     stack_stopped: Rc<RefCell<Option<String>>>,
     /// What its host holds of each of its windows, so each frame sends what changed.
     sent: Rc<RefCell<HashMap<Option<u64>, SentOfWindow>>>,
-    /// The layer list of its last frame, which a frame sends only when it changed
-    /// (`frame-done.layers`).
-    sent_layers: Rc<RefCell<Option<Vec<u8>>>>,
     /// The apps in use it last told its host of (`FrameDone::apps_in_use`).
     sent_apps_in_use: Rc<RefCell<Vec<String>>>,
     embedding: Rc<RefCell<Embedding>>,
@@ -527,7 +524,6 @@ impl Root {
             ending: Rc::default(),
             stack_stopped: Rc::default(),
             sent: Rc::default(),
-            sent_layers: Rc::default(),
             displays: Rc::default(),
             windows: Rc::new(RefCell::new(vec![DisplayShown::main(Window::default())])),
             sent_apps_in_use: Rc::default(),
@@ -2709,7 +2705,10 @@ impl frames::exports::Guest for Root {
             let shown = root.displays.borrow_mut().follow(&request);
             root.resize(shown[0].size);
             root.embedding.borrow_mut().show_in(desktop_windows(&shown));
-            *root.windows.borrow_mut() = shown;
+            if *root.windows.borrow() != shown {
+                *root.windows.borrow_mut() = shown;
+                be_sdk_root::changed();
+            }
             root.utc_offset.set(request.utc_offset);
             be_sdk_root::set_host_popups(
                 request
@@ -2811,7 +2810,10 @@ impl frames::exports::Guest for Root {
             // time and rounds left, which is then drawn anew.
             let mut deadline = pin!(host::deadline());
             let mut rounds = be_sdk_root::FRAME_ROUNDS;
-            let drawn = loop {
+            // The layer list only when it changed: a frame that changes none (a key settling)
+            // sends none.
+            let mut layers = None;
+            loop {
                 let (session, in_time) = root
                     .session_frame(time, &mut rounds, deadline.as_mut())
                     .await;
@@ -2853,6 +2855,7 @@ impl frames::exports::Guest for Root {
                 // Where the keyboard was moved so far is told before the layers it moves with change.
                 root.follow_focus();
                 let drawn = root.embedding.borrow_mut().drew(list);
+                layers = drawn.layers.or(layers);
                 // A layer that came or went took the keyboard or gave it back: nobody moved it.
                 if !drawn.moved {
                     let focused = root.embedding.borrow().focused(None).map(|layer| layer.id);
@@ -2870,9 +2873,9 @@ impl frames::exports::Guest for Root {
                 root.heard(&presented);
                 root.follow_focus();
                 if !in_time || rounds == 0 || !root.session_told() {
-                    break drawn;
+                    break;
                 }
-            };
+            }
             let mut embedding = root.embedding.borrow_mut();
             let wants = embedding.wants();
             let mut owes = embedding.owes();
@@ -2989,10 +2992,6 @@ impl frames::exports::Guest for Root {
                 };
                 own(focused).map(|asks| asks.pastes).unwrap_or_default()
             });
-            // Its layer list only when it changed: a frame that changes none (a key settling)
-            // sends none.
-            let layers = root.sent_layers.borrow_mut().replace(drawn.layers.clone());
-            let layers = (layers.as_ref() != Some(&drawn.layers)).then_some(drawn.layers);
             // The apps in use only when they changed, and never none: its host warms the last
             // ones next time, which a session closing as it stops would forget otherwise.
             let in_use = be_sdk_root::apps_in_use();

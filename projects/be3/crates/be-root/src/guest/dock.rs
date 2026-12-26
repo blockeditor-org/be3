@@ -541,6 +541,7 @@ impl Root {
         {
             return asks.clone();
         }
+        be_sdk_root::changed();
         let (bodies, occluders) = dock.bodies(shown);
         let asks = children.place_docked(hosted, bodies, occluders);
         dock.asks = Some((app, editor, asks.clone()));

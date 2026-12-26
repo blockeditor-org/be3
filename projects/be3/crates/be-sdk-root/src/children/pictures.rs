@@ -22,6 +22,8 @@ use be_wasm_host_types::PictureSize;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::PreviewPicture;
 
+use crate::changes::changed;
+
 /// How far offering a picture to a placer got.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Offer {
@@ -170,6 +172,7 @@ pub(super) fn kept(placer: u64, image: u64, width: u32, height: u32) {
         // Named from now until the children are next told, which name it.
         pictures.named.insert((placer, image));
     });
+    changed();
 }
 
 /// What the host answered of the `asked`th offer, of `image` to `placer`'s app: its size, or
@@ -186,6 +189,7 @@ fn answered(placer: u64, image: u64, asked: u64, offered: Option<PictureSize>) {
             };
         }
     });
+    changed();
 }
 
 /// What `settle` does once every view's children were told: the pictures to ask the host to

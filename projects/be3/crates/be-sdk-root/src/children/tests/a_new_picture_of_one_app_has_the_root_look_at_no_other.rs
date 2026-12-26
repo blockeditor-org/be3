@@ -1,4 +1,5 @@
 use super::*;
+use crate::Kept;
 use crate::embedded::tests::{draws, running};
 use crate::visits::{Visits, visits};
 
@@ -30,7 +31,12 @@ fn looked_at(count: u64) -> Visits {
             }]
         };
         let apps: Vec<Embedded> = (0..count).map(|at| running("child", &[100 + at])).collect();
-        let shown = placements().remove(0).children.into_iter().zip(&apps).zip(100..);
+        let shown = placements()
+            .remove(0)
+            .children
+            .into_iter()
+            .zip(&apps)
+            .zip(100..);
         let shown = shown.map(|((placement, app), editor)| {
             let child = wanted(placement);
             *child.editor.showing.borrow_mut() = Showing::Shown {
@@ -53,26 +59,36 @@ fn looked_at(count: u64) -> Visits {
         for app in apps.iter().chain([&parent]) {
             embedding.embed(app.clone());
         }
-        let spawning = Spawning {
-            surface: SurfaceSpec {
-                format: be_sdk_api::SurfaceFormat::Rgba8Unorm,
-                render: true,
-            },
-            fonts: Rc::new(Fonts {
-                replace: false,
-                faces: Vec::new(),
-            }),
-            wake: Rc::new(|| {}),
+        let surface = SurfaceSpec {
+            format: be_sdk_api::SurfaceFormat::Rgba8Unorm,
+            render: true,
         };
+        let fonts = Rc::new(Fonts {
+            replace: false,
+            faces: Vec::new(),
+        });
+        let spawning = Spawning::new(surface, fonts, || {});
+        let mut kept = Kept::default();
         let mut frame = |now: u64| {
             let main = screen();
             parent.show_editor(EditorInstanceId(1), vec![main.clone()]);
             let now = Duration::from_millis(now);
-            children.settle(&parent, EditorInstanceId(1), &[[9; 16]], &mut embedding, &spawning, now);
-            let mut layers = Vec::new();
-            if let Some(layer) = parent.layer(main.screen, Pos2::ZERO) {
-                children.layers(&main, layer, &mut layers, &mut Escaping::default());
-            }
+            children.settle(
+                &parent,
+                EditorInstanceId(1),
+                &[[9; 16]],
+                &mut embedding,
+                &spawning,
+                now,
+            );
+            let layers = kept.get(|| {
+                let mut layers = Vec::new();
+                if let Some(layer) = parent.layer(main.screen, Pos2::ZERO) {
+                    children.layers(&main, layer, &mut layers, &mut Escaping::default());
+                }
+                layers
+            });
+            let layers = layers.clone();
             let shown = layers.len();
             let window = be_lib_layers::WindowLayers {
                 window: None,
@@ -107,6 +123,6 @@ fn looked_at(count: u64) -> Visits {
 #[test]
 fn a_new_picture_of_one_app_has_the_root_look_at_no_other() {
     let (few, many) = (looked_at(2), looked_at(20));
-    eprintln!("VISITS {few:?} {many:?}");
-    assert_eq!(few, many);
+    let none = Visits::default();
+    assert_eq!((few, many), (none, none), "its layer shows what it draws");
 }

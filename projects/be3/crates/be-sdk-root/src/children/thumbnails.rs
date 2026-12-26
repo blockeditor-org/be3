@@ -17,6 +17,7 @@ use be_wasm_stack_api::PreviewPicture;
 use be_wasm_stack_api::PreviewedHead;
 use be_wasm_stack_api::Shown;
 
+use crate::changes::changed;
 use crate::stack::Keep;
 
 use super::{
@@ -99,6 +100,11 @@ thread_local! {
     static HEADS: RefCell<HashMap<[u8; 16], Vec<u8>>> = RefCell::new(HashMap::default());
 }
 
+/// Whether any is drawn, or waits to be.
+pub(super) fn any_drawn() -> bool {
+    RENDERS.with_borrow(|renders| renders.running > 0 || !renders.queued.is_empty())
+}
+
 /// The heads a preview's thumbnail was asked for at.
 #[derive(Default)]
 pub(super) struct Heads {
@@ -116,6 +122,7 @@ pub(crate) fn previewed_at(heads: Vec<PreviewedHead>) {
             .map(|previewed| (previewed.block, previewed.head))
             .collect(),
     );
+    changed();
 }
 
 /// Whether `child`'s block has a head its thumbnail was not asked for at yet: it was edited since,
@@ -231,6 +238,7 @@ pub(super) fn spawn(
     let place = place_of(child);
     let editor = std::rc::Rc::downgrade(&child.editor);
     *child.editor.thumbnail.borrow_mut() = Thumb::Asking { stale };
+    changed();
     let shown = child.editor.shown.clone();
     let after = child.made_after(placer);
     let with = SpawnWith {
@@ -351,6 +359,7 @@ async fn live(
 /// queued or asked for, showing `stale` meanwhile.
 fn go_live(child: &Child, stale: Option<u64>, spawning: &Spawning, now: Duration) {
     *child.editor.thumbnail.borrow_mut() = Thumb::Beside { stale };
+    changed();
     *child.editor.showing.borrow_mut() = Showing::Opening;
     let editor = std::rc::Rc::downgrade(&child.editor);
     let shown = child.editor.shown.clone();
@@ -498,6 +507,7 @@ pub(super) fn step(
         }
         Thumb::Live if beside => {
             *thumbnail = Thumb::Beside { stale: None };
+            changed();
             return;
         }
         Thumb::Beside { .. } if !beside && child.previewed() && child.hosted().is_some() => {
@@ -557,6 +567,7 @@ pub(super) fn step(
     else {
         return;
     };
+    changed();
     close(editor, embedding, None);
     *editor.showing.borrow_mut() = Showing::Opening;
     match kept.or(stale) {

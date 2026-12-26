@@ -30,6 +30,7 @@ use be_sdk_api::{EditorInstanceId, FitArea, ViewChange, ViewFrame, ViewTarget};
 use be_wasm_stack_api::PanMode;
 
 use crate::Delivery;
+use crate::changes::changed;
 use crate::embedded::preferences;
 use be_lib_ui_types::input::{SCROLL_LINE, SCROLL_PAGE};
 
@@ -673,7 +674,10 @@ impl Cameras {
             .iter()
             .map(|camera| (camera.key(), camera.shown()))
             .collect();
-        LOOKING.with_borrow_mut(|looking| *looking = looks);
+        if LOOKING.with_borrow(|looking| *looking != looks) {
+            LOOKING.set(looks);
+            changed();
+        }
     }
 
     /// The camera what `key`'s editor asks of a camera goes to: its own, else that of the

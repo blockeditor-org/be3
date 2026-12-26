@@ -65,7 +65,7 @@ pub(crate) fn running(app: &str, editors: &[u64]) -> Embedded {
 
 /// Has `app` lay out the screens it is asked for, placing `children` in them, and draw them.
 pub(crate) fn draws(app: &Embedded, children: Vec<ChildPlacements>) {
-    let mut state = app.state.borrow_mut();
+    let mut state = app.state.quietly();
     let screens: Vec<ScreenPlacement> = (state.run.screens.iter())
         .zip(1..)
         .map(|(asked, surface)| ScreenPlacement {
