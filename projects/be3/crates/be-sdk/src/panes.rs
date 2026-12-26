@@ -1,6 +1,5 @@
 use be_lib_stable_hash::HashSet;
-use be_sdk_api::{EditorInstanceId, ViewId};
-use be_sdk_api::{ScreenLayout, ScreenPlacement};
+use be_sdk_api::{EditorInstanceId, ScreenId, ScreenLayout, ScreenPlacement, ViewId};
 use std::time::Duration;
 
 use crate::cooldown::Cooldown;
@@ -14,6 +13,8 @@ pub(crate) struct Panes {
     unpainted: HashSet<EditorInstanceId>,
     previews: Cooldown,
     settling: HashSet<u32>,
+    /// The screens last painted while what they show still waited for something.
+    loading: HashSet<ScreenId>,
 }
 
 pub(crate) struct Ran {
@@ -22,7 +23,7 @@ pub(crate) struct Ran {
     pub(crate) input_waiting: bool,
     pub(crate) painting: Vec<ScreenPlacement>,
     /// The screens of `painting` painted while what they show still waited for something.
-    pub(crate) loading: Vec<be_sdk_api::ScreenId>,
+    pub(crate) loading: Vec<ScreenId>,
 }
 
 /// The most frames `Panes::take_in` runs: what is typed into a window a frame has yet to open
@@ -84,6 +85,10 @@ impl Panes {
                 .iter()
                 .any(|placement| placement.surface == surface)
         });
+        self.loading.retain(|screen| {
+            let mut screens = layout.screens.iter();
+            screens.any(|placement| placement.screen == *screen)
+        });
         let due = layout.screens.iter().any(|placement| {
             fresh.contains(&placement.surface)
                 || dirty.contains(placement.instance)
@@ -108,7 +113,9 @@ impl Panes {
             };
             let hidden = session.hidden();
             let fresh = fresh.contains(&placement.surface);
-            let changed = fresh || frame.changed;
+            // The host hears of loading with a painting, also where it left the view as it was.
+            let loaded = self.loading.contains(&placement.screen) && !frame.loading;
+            let changed = fresh || frame.changed || loaded;
             if hidden {
                 // What it asks for waits with its painting, whatever kind of view it is.
                 if changed || frame.repaint_after.is_some() {
@@ -137,6 +144,9 @@ impl Panes {
                 }
                 if frame.loading {
                     loading.push(placement.screen);
+                    self.loading.insert(placement.screen);
+                } else {
+                    self.loading.remove(&placement.screen);
                 }
                 painting.push(*placement);
             }
