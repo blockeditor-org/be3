@@ -87,6 +87,10 @@ impl CanvasState {
             return;
         };
         self.note_pointer(world, press.pointer);
+        let press = PointerPress {
+            clicks: self.clicks_at(press, world),
+            ..press
+        };
         let before = self.chosen();
         self.press_at(press, world);
         let made = self.chosen();

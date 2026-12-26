@@ -582,7 +582,7 @@ impl Element for OverlayNode {
         }
     }
 
-    fn pointer_children(&self) -> Vec<NodeId> {
+    fn pointer_children(&self, _doc: &Document) -> Vec<NodeId> {
         Vec::new()
     }
 

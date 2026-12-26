@@ -27,6 +27,10 @@ pub(crate) struct Shared {
     /// The element that stands in its parent for the node (`create_reaching`), which holds the
     /// node's own: what a parent sets to place a child is set on it.
     slot: Option<Slot>,
+    /// What made its element (`create`).
+    kind: &'static str,
+    /// How far its caret handles raise it (`raise`).
+    rise: u8,
     pub(crate) insets: crate::insets::Role,
     /// How many of a grid's columns it spans.
     pub(crate) span: usize,
@@ -46,6 +50,35 @@ impl Shared {
     /// Whether it is left out of the layout altogether, as a collapsed frame is.
     pub(crate) fn collapsed(&self) -> bool {
         self.styled("display") == Some("none")
+    }
+
+    /// The style of its element: what places it too, unless a slot stands for it.
+    fn element_style(&self) -> String {
+        match self.slot {
+            Some(_) => serialize(&self.style, &[]),
+            None => self.placed_style(&self.style),
+        }
+    }
+
+    fn slot_style(&self) -> String {
+        let display = ("display", if self.collapsed() { "none" } else { "grid" });
+        let grid = ("grid-template", "minmax(0, 1fr) / minmax(0, 1fr)");
+        let mut own = Vec::from([display, grid].map(|(name, value)| (name, value.to_owned())));
+        own.extend(self.slot.iter().flat_map(|slot| slot.style.iter().cloned()));
+        self.placed_style(&own)
+    }
+
+    /// `own` with what places it, and what raises it unless it sticks, which is higher.
+    fn placed_style(&self, own: &[(&'static str, String)]) -> String {
+        let placed = self.placed.iter().any(|(name, _)| *name == "z-index");
+        if self.rise == 0 || placed {
+            return serialize(own, &self.placed);
+        }
+        let held = own.iter().find(|(name, _)| *name == "z-index");
+        let held = held.and_then(|(_, value)| value.parse().ok()).unwrap_or(0);
+        let mut raised = self.placed.clone();
+        raised.push(("z-index", self.rise.max(held).to_string()));
+        serialize(own, &raised)
     }
 }
 
@@ -199,6 +232,7 @@ fn create_on(kind: &'static str, element: Node, shared: Rc<RefCell<Shared>>, wra
     crate::tree::install_hooks();
     remove_released();
     if wraps == 0 {
+        shared.borrow_mut().kind = kind;
         ARENA.with(|arena| {
             let held = (element.clone(), Rc::downgrade(&shared));
             arena.borrow_mut().elements.insert(element.key(), held);
@@ -253,6 +287,31 @@ pub(crate) fn slot_holds(element: &Node) -> Option<Rc<RefCell<Shared>>> {
         .as_ref()
         .is_some_and(|slot| slot.element.key() == element.key());
     holds.then_some(shared)
+}
+
+/// What made `element`, or the element it is the slot of; nothing for one no node has.
+pub(crate) fn kind_of(element: &Node) -> &'static str {
+    let shared = shared_of(element).or_else(|| slot_holds(element));
+    shared.map_or("", |shared| shared.borrow().kind)
+}
+
+/// Draws the element `item`, or the one it is the slot of, `rise` over its siblings.
+pub(crate) fn set_rise(item: &Node, rise: u8) {
+    let Some((shared, slot)) = shared_of(item)
+        .map(|shared| (shared, false))
+        .or_else(|| Some((slot_holds(item)?, true)))
+    else {
+        return;
+    };
+    let mut shared = shared.borrow_mut();
+    if std::mem::replace(&mut shared.rise, rise) == rise {
+        return;
+    }
+    let style = match slot {
+        true => shared.slot_style(),
+        false => shared.element_style(),
+    };
+    item.set_attribute("style", (!style.is_empty()).then_some(style));
 }
 
 pub fn create(kind: &'static str, tag: &'static str) -> NodeId {
@@ -406,21 +465,11 @@ fn restyle(node: NodeId, change: impl FnOnce(&mut Shared) -> bool) {
     let written = with_entry(node, |entry| {
         let mut shared = entry.shared.borrow_mut();
         change(&mut shared).then(|| match &shared.slot {
-            Some(slot) => {
-                let display = ("display", if shared.collapsed() { "none" } else { "grid" });
-                let grid = ("grid-template", "minmax(0, 1fr) / minmax(0, 1fr)");
-                let mut own =
-                    Vec::from([display, grid].map(|(name, value)| (name, value.to_owned())));
-                own.extend(slot.style.iter().cloned());
-                vec![
-                    (slot.element.clone(), serialize(&own, &shared.placed)),
-                    (entry.element.clone(), serialize(&shared.style, &[])),
-                ]
-            }
-            None => vec![(
-                entry.element.clone(),
-                serialize(&shared.style, &shared.placed),
-            )],
+            Some(slot) => vec![
+                (slot.element.clone(), shared.slot_style()),
+                (entry.element.clone(), shared.element_style()),
+            ],
+            None => vec![(entry.element.clone(), shared.element_style())],
         })
     })
     .flatten();

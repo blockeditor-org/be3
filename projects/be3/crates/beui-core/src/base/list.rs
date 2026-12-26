@@ -365,17 +365,6 @@ impl ListNode {
         child.translate(self.axes(at - start, 0.0))
     }
 
-    /// The children in the order they are drawn: sticky ones last, above what scrolls under
-    /// them.
-    fn drawn(&self) -> impl Iterator<Item = NodeId> + '_ {
-        let sticky = move |item: &&ListEntry| item.size.sticky && !self.wrap;
-        self.items
-            .iter()
-            .filter(move |item| !sticky(item))
-            .chain(self.items.iter().filter(sticky))
-            .map(|item| item.child)
-    }
-
     fn cross_place(&self, grid: PixelGrid, item: &Placed, line: &Line, cross: f32) -> (f32, f32) {
         let length = match item.align {
             Align::Stretch => cross,
@@ -547,15 +536,23 @@ impl Element for ListNode {
     }
 
     fn paint(&self, doc: &Document, painter: &Painter, rects: &Rects, _rect: Rect) {
-        crate::paint::paint_raised_last(doc, painter, rects, self.drawn());
+        crate::paint::paint_children(doc, painter, rects, self);
     }
 
     fn children(&self) -> Vec<NodeId> {
         self.items.nodes()
     }
 
-    fn pointer_children(&self) -> Vec<NodeId> {
-        self.drawn().collect()
+    /// Sticky ones last, above what scrolls under them, raised or not.
+    fn pointer_children(&self, doc: &Document) -> Vec<NodeId> {
+        let part = |stuck: bool| {
+            let items = self.items.iter();
+            let part = items.filter(|item| (item.size.sticky && !self.wrap) == stuck);
+            doc.raised_last(part.map(|item| item.child).collect())
+        };
+        let mut children = part(false);
+        children.extend(part(true));
+        children
     }
 
     fn children_revision(&self) -> Option<u64> {

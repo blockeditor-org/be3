@@ -102,6 +102,7 @@ fn root_element(build: impl FnOnce() -> NodeId) -> Node {
         set_style(root, "background-color", color.map(crate::css::color));
     });
     ROOT.with(|held| held.set(Some(root)));
+    crate::raise::work_out();
     crate::insets::settle();
     element(root).expect("the root was just built")
 }

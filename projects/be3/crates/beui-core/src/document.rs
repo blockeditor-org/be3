@@ -627,16 +627,6 @@ impl Document {
         self.arena.get(id).children()
     }
 
-    /// The children of `id` that take a pointer, in the order they are drawn, the topmost last: a
-    /// raised one is drawn over those after it (`paint::paint_raised_last`).
-    pub(crate) fn children_as_drawn(&self, id: NodeId) -> Vec<NodeId> {
-        let mut children = self.arena.get(id).pointer_children();
-        if !self.raised.is_empty() || !self.handled.is_empty() {
-            children.sort_by_key(|child| self.rise(*child));
-        }
-        children
-    }
-
     /// Sorts `nodes` into document order, each before what it holds and after what comes
     /// before it among its ancestors' children; nodes not under the root go last, in the
     /// order given. Each parent's children are indexed once per call, so sorting costs the
@@ -1107,8 +1097,17 @@ impl Document {
         }
     }
 
+    /// `children` in the order a list, a grid or a virtual list draws them: those raised, by the
+    /// component or by the handles of a text in them, last, over the others.
+    pub(crate) fn raised_last(&self, mut children: Vec<NodeId>) -> Vec<NodeId> {
+        if !self.raised.is_empty() || !self.handled.is_empty() {
+            children.sort_by_key(|child| self.rise(*child));
+        }
+        children
+    }
+
     /// How far `node` is raised over its siblings: 0 is not at all.
-    pub(crate) fn rise(&self, node: NodeId) -> u8 {
+    fn rise(&self, node: NodeId) -> u8 {
         let raised = !self.raised.is_empty() && self.raised.contains(&node);
         let handled = match self.handled.is_empty() {
             true => 0,

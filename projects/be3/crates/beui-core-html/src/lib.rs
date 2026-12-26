@@ -23,6 +23,7 @@ pub mod overlay;
 pub mod page;
 pub mod paste;
 pub mod portal;
+mod raise;
 pub mod replica;
 pub mod rows;
 pub mod run;

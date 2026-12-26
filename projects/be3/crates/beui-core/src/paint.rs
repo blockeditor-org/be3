@@ -6,7 +6,7 @@ use crate::damage::{WindowRegions, with_edge};
 use crate::display::{Display, Group, Part, bounds_of};
 use crate::document::Document;
 use crate::fade::Fade;
-use crate::node::{ANCESTOR_LIMIT, Arena, NodeMap, Rects, SpaceId};
+use crate::node::{ANCESTOR_LIMIT, Arena, Element, NodeMap, Rects, SpaceId};
 use crate::painter::{Painter, PainterState, Scope, Shape, placed_shape};
 use beui_types::NodeId;
 use beui_types::WindowId;
@@ -1261,22 +1261,11 @@ pub fn paint(doc: &Document, painter: &Painter, rects: &Rects, id: NodeId) {
     painter.paint_child(id, at);
 }
 
-/// Paints `children`, those raised over the others (`Document::rise`).
-pub fn paint_raised_last(
-    doc: &Document,
-    painter: &Painter,
-    rects: &Rects,
-    children: impl Iterator<Item = NodeId>,
-) {
-    let mut raised = Vec::new();
-    for child in children {
-        match doc.rise(child) {
-            0 => paint(doc, painter, rects, child),
-            rise => raised.push((rise, child)),
-        }
-    }
-    raised.sort_by_key(|(rise, _)| *rise);
-    for (_, child) in raised {
+/// Paints the children of `node` in the order a pointer meets them
+/// (`Element::pointer_children`).
+pub(crate) fn paint_children(doc: &Document, painter: &Painter, rects: &Rects, node: &dyn Element) {
+    let children = node.pointer_children(doc).into_iter();
+    for child in children.filter(|child| rects.contains_key(child)) {
         paint(doc, painter, rects, child);
     }
 }
