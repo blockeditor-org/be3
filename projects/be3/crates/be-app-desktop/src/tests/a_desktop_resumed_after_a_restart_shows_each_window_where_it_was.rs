@@ -57,7 +57,7 @@ fn a_desktop_resumed_after_a_restart_shows_each_window_where_it_was() {
     resumed.settle();
     assert!(resumed.placeholder_rect(notes).is_none());
     assert_eq!(
-        kept_keys(&resumed),
+        kept_keys(&mut resumed),
         vec![foot],
         "a dismissed placeholder is forgotten"
     );

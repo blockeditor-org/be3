@@ -2,10 +2,12 @@ use super::*;
 
 mod a_buckconfig_that_names_nowhere_to_build_is_refused;
 mod a_build_downloads_only_what_it_is_asked_for;
+mod a_builders_own_builds_run_here_and_verify_does_not;
 mod a_changed_manifest_is_out_of_step_with_the_facts;
 mod a_killed_runs_files_go_when_the_next_starts;
 mod a_lost_blob_restarts_buck2_s_daemon;
 mod a_tar_file_is_found_by_its_long_name;
+mod buck2_sees_only_the_variables_it_needs;
 mod ci_names_the_changed_snapshots_before_the_bxl_script;
 mod cksum_matches_posix;
 mod quiet_keeps_what_explains_a_failure;

@@ -17,7 +17,6 @@ fn a_tab_closed_out_of_the_way_hands_its_visits_to_the_tab_it_was_reached_from()
         Some(DockVisit {
             from: tab(1),
             to: tab(3),
-            opened: true,
         }),
         "the tab opened from a closed one goes back to where the closed one came from"
     );

@@ -396,6 +396,21 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
+    /// The blocks this account may edit holding edits this device made that no commit holds,
+    /// as a kill before their seal leaves them: only a replica turns them into one.
+    pub fn unsealed_here(&self) -> Vec<crate::peer::BlockSummary> {
+        self.refs
+            .unsealed_here()
+            .into_iter()
+            .filter_map(|block| self.refs.summary(block))
+            .filter(|summary| summary.access.can_edit())
+            .collect()
+    }
+
+    pub fn is_unsealed_here(&self, block: Uuid) -> bool {
+        self.refs.is_unsealed_here(block)
+    }
+
     /// This device's journal of `block`, sealed as it keeps it.
     pub fn sealed_journal(&self, block: Uuid) -> Option<Journal> {
         self.refs.journal(block)

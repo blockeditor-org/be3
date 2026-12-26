@@ -187,7 +187,7 @@ impl Drag {
                         last: press,
                         dragging: false,
                         stopped: false,
-                        moved_at: now(),
+                        moved_at: input_time(),
                         velocity: Velocity::new(input.time, input.pos),
                     });
                     pressed.call(input)
@@ -203,7 +203,7 @@ impl Drag {
                             return false;
                         };
                         track.velocity.sample(input.time, input.pos);
-                        track.moved_at = now();
+                        track.moved_at = input_time();
                         track.last = press;
                         let threshold = match input.pointer.is_touch() {
                             true => TOUCH_DRAG_THRESHOLD,

@@ -363,10 +363,9 @@ struct DrawnPart {
     /// Whether the surface needs drawing whole even if the output did not change: it was made
     /// or resized, or could not be drawn.
     stale: bool,
-    /// What each frame drawn damaged, the newest first (None for all of it), and the scale and
-    /// background they were drawn at (none while it shows nothing): a texture `age` presents old is drawn again where the
-    /// frames since damaged it, as be-sdk's driver draws an app's screens.
-    history: std::collections::VecDeque<Option<Region>>,
+    /// What it shows, and the scale and background that was drawn at (none while it shows
+    /// nothing).
+    shown: be_wasm_gpu_guest::Shown,
     look: Option<(f32, Color32)>,
     /// What each of the document's frames changed of the surface's tree since the root last took it
     /// (`take_descriptions`).
@@ -381,7 +380,7 @@ impl DrawnPart {
             renderer: None,
             rescaled: Rescaled::default(),
             stale: true,
-            history: std::collections::VecDeque::new(),
+            shown: be_wasm_gpu_guest::Shown::default(),
             look: None,
             described: Vec::new(),
         }
@@ -730,7 +729,10 @@ impl BeuiSurface {
                 continue;
             }
             let input = delivery.input.clone().scaled(1.0 / self.canvas.raster);
-            self.runner.push(Incoming::points(input));
+            let at = delivery
+                .time
+                .map(|time| self.root.0.epoch + Duration::from_nanos(time));
+            self.runner.push(Incoming::points(input).at(at));
             self.due = Some(Duration::ZERO);
         }
     }
@@ -1019,26 +1021,6 @@ struct OwnRenderer {
     pending: Option<(WindowOutput, Color32)>,
 }
 
-/// How many frames' damage `OwnRenderer` keeps: a texture older than that is drawn whole.
-const REMEMBERED_DAMAGE: usize = 4;
-
-/// What to draw again into a texture `age` presents old, given what this frame damaged and what
-/// the frames before it did (`history`, newest first; None for everything): None for the whole.
-fn repaint(
-    age: u32,
-    damage: Option<Region>,
-    history: &std::collections::VecDeque<Option<Region>>,
-) -> Option<Region> {
-    let missed = (age as usize).checked_sub(1)?;
-    if missed > history.len() {
-        return None;
-    }
-    history
-        .iter()
-        .take(missed)
-        .try_fold(damage?, |repaint, older| Some(repaint.union((*older)?)))
-}
-
 /// The format of a root's own surfaces: sRGB-encoded values in a plain format, as an app's
 /// screens hold them.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -1049,7 +1031,7 @@ impl DrawnPart {
         self.surface.clear();
         self.renderer = None;
         self.look = None;
-        self.history.clear();
+        self.shown.clear();
     }
 
     /// Whether it draws all of its part whatever changed, over `background`.
@@ -1079,10 +1061,9 @@ impl DrawnPart {
         output: &WindowOutput,
         background: Color32,
     ) -> Result<(), String> {
-        // Only where this frame and those the texture missed damaged it: a root's own surface
-        // fills the window, and drawing it whole each frame redrew the window for a tab's drag.
-        // What a scroll moved is copied on a texture that holds the frame before, as an app's
-        // screens copy it, and painted again where it landed on an older one.
+        // Only where this frame damaged it, over what is shown (`Renderer::draw_onto`), as an
+        // app's screens are: a root's own surface fills the window, and drawing it whole each
+        // frame redrew the window for a tab's drag.
         let Some(unmoved) = self.changed(output, background) else {
             return Ok(());
         };
@@ -1100,6 +1081,7 @@ impl DrawnPart {
             return Ok(());
         }
         let fresh = self.fresh(background);
+        self.look = Some((scale, background));
         let Gpu {
             device,
             queue,
@@ -1108,7 +1090,10 @@ impl DrawnPart {
         let surface = &self.surface;
         let (width, height) = surface.size();
         let texture = be_wasm_gpu_guest::texture(surface.acquire()?)?;
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let behind = self
+            .shown
+            .behind(&texture, surface.age())
+            .filter(|_| !fresh);
         let renderer = self.renderer.get_or_insert_with(|| {
             beui_renderer_wgpu::Renderer::new(&Resources::shared(device, FORMAT, lost))
         });
@@ -1116,44 +1101,34 @@ impl DrawnPart {
         let origin = area.min.to_vec2() * scale;
         renderer.set_origin(vec2(origin.x.round(), origin.y.round()));
         let shift = output.moved().filter(|moved| {
-            !fresh
-                && surface.age() == 1
-                && !output.damage.is_empty()
+            !output.damage.is_empty()
                 && moved.whole_pixels(scale)
                 && area.contains_rect(moved.from.union(moved.to()))
         });
-        let damage = match shift {
-            Some(_) => Some(output.damage),
-            None => unmoved,
+        let region = match (&behind, shift) {
+            (None, _) => None,
+            (Some(_), Some(_)) => Some(output.damage),
+            (Some(_), None) => unmoved,
         };
-        let region = repaint(surface.age(), damage, &self.history);
-        self.history.push_front(unmoved);
-        self.history.truncate(REMEMBERED_DAMAGE);
-        self.look = Some((scale, background));
         let repaint = Repaint::Region {
             region: region.map_or(Region::from(area), |region| region.clipped(area)),
             background,
         };
-        let landed = shift.and_then(|shift| {
-            let mut encoder =
-                device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            let landed = renderer.shift(device, &mut encoder, &texture, shift, scale);
-            queue.submit([encoder.finish()]);
-            landed
-        });
-        renderer.draw_onto(
+        let changed = renderer.draw_onto(
             device,
             queue,
             &self.rescaled.output(output, scale, context),
             (screen, scale),
             repaint,
-            &view,
-            (texture.width(), texture.height()),
+            &texture,
+            behind.as_ref().map(|behind| beui_renderer_wgpu::Behind {
+                shown: &behind.shown,
+                lacks: &behind.lacks,
+            }),
+            shift,
         );
-        let changed: Option<Vec<[u32; 4]>> = renderer
-            .scissors()
-            .map(|scissors| scissors.iter().copied().chain(landed).collect());
         surface.present(changed.as_deref());
+        self.shown.presented(texture, changed.as_deref());
         Ok(())
     }
 }

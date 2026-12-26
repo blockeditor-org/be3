@@ -122,6 +122,8 @@ struct AppNodeActionArgs
   1 screen
   2 request
 
+struct AppPutAwayArgs
+
 struct AppRunActionArgs
   1 retired screen
   2 id
@@ -656,6 +658,7 @@ struct DockDeclaration
   2 tabs
   3 dialogs
   4 bars
+  5 root
 
 struct DockDeclare
   1 retired view
@@ -1840,7 +1843,7 @@ struct PresentCommit
 
 struct PresentedFrame
   1 sequence
-  2 damage
+  2 retired damage
   3 painted
   4 loading
 
@@ -2095,10 +2098,6 @@ enum Role
   180 DocToc
   181 ListGrid
   182 Terminal
-
-struct ScreenDamage
-  1 screen
-  2 rect
 
 newtype ScreenId
 
@@ -2746,6 +2745,7 @@ interface app
   11 draw
   12 shutdown
   13 surface_event
+  14 put_away
 
 interface blocks
   1 replica.new

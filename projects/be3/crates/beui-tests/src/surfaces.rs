@@ -8,8 +8,7 @@ use beui::{Align, Direction, Rect};
 use beui_components_styled::state_shade::StateShade;
 
 fn placed(node: NodeId) -> Memo<Option<Rect>> {
-    let measured = measure(node);
-    create_memo(move || measured.get().map(|measured| measured.rect))
+    create_memo(move || follow_window_rect(node))
 }
 
 #[component]

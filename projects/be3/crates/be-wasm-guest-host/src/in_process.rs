@@ -82,6 +82,7 @@ impl<G: Guest> Channel for InProcess<G> {
         let stepped = be_wasm_panic::contain(|| guest.step(frames, &mut outbound));
         let took = StepTime {
             step: started.elapsed(),
+            wall: started.elapsed(),
             ..StepTime::default()
         };
         let event = match stepped {

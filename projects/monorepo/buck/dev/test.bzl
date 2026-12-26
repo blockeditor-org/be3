@@ -1,6 +1,6 @@
 load("@prelude//test/inject_test_run_info.bzl", "inject_test_run_info")
 load("@root//projects/monorepo/buck:project.bzl", "project_settings")
-load("@root//projects/monorepo/buck/platforms:profile.bzl", "LOCAL_BUILD", "REMOTE_PRIORITY")
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "LOCAL_BUILD", "REMOTE_PRIORITY", "RUN_HERE")
 load("@root//projects/monorepo/buck/tools:defs.bzl", "worker_properties")
 
 # How long a test may run before projects/monorepo/crates/be-tool-run-test stops it. A test that
@@ -69,16 +69,17 @@ TestRunInfo = provider(
 )
 
 # Where buck2 test runs a test: a worker, which can answer a test that passed
-# from its cache, or this machine, for a local build and for a test that must
-# run here.
+# from its cache, or this machine, for a local build, for a test that must run
+# here, and with that same cache when the command's actions run here (RUN_HERE).
 def _executor(local: bool):
     if local or LOCAL_BUILD:
         return CommandExecutorConfig(local_enabled = True, remote_enabled = False)
     return CommandExecutorConfig(
-        local_enabled = False,
+        allow_cache_uploads = RUN_HERE,
+        local_enabled = RUN_HERE,
         priority = REMOTE_PRIORITY,
         remote_cache_enabled = True,
-        remote_enabled = True,
+        remote_enabled = not RUN_HERE,
         remote_execution_properties = worker_properties(),
         remote_execution_use_case = "buck2-default",
     )
@@ -111,7 +112,8 @@ def _executor(local: bool):
 #   that changed fails the status instead. The test's action succeeds when the
 #   test fails, so that its output is kept, and so a failure is cached like a
 #   pass: env is where a caller puts what makes a run asked for again a new
-#   action (test.bxl's --again).
+#   action (test.bxl's --again). One that ran on a builder's machine is not
+#   uploaded: its failure may be the machine's.
 #
 # filters go to the test after the command, such as libtest's name filters.
 def run_test(
@@ -135,6 +137,7 @@ def _run_test(actions, info: TestRunInfo, name: str, mode: str, filters: list, u
     ran = actions.declare_output(name + "-made" if mode == "snapshots" else name + "-record", dir = True) if compared else out
     actions.run(
         cmd_args(info.launcher, flag, ran.as_output(), "--", info.command, filters, hidden = [] if compared else info.hidden),
+        allow_cache_upload = False if mode == "record" else None,
         category = {"passed": "test_run", "record": "test", "snapshots": "snapshot_test"}[mode],
         env = info.env | env,
         identifier = identifier,
@@ -187,6 +190,7 @@ def _again(actions, info: TestRunInfo, name: str, ran: Artifact, names: Artifact
         record = ctx.actions.declare_output(name + "-again-record", dir = True)
         ctx.actions.run(
             cmd_args(info.launcher, "--record", record.as_output(), "--", info.command),
+            allow_cache_upload = False,
             category = "snapshot_test_again",
             env = info.env,
             local_only = info.local,

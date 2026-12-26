@@ -61,6 +61,7 @@ hyper-util = "0.1"
 icu_properties = "2.4"
 ignore = "0.4"
 image = { version = "0.25", default-features = false }
+imagesize = { version = "0.15", default-features = false }
 imbl = "5"
 jiff = "0.2"
 jks = { version = "0.3", default-features = false }

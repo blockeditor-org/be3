@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
+use be_sdk_beui::be_block_content::EditorView;
 use be_sdk_beui::be_block_content::Root;
-use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
 use be_sdk_beui::network::ResponseHead;
 use be_sdk_beui::{
     BlockAgent, EditorHost, Failure, OwnedEditor, TerminalHostBe, TerminalHostDownload,
@@ -146,7 +146,8 @@ impl Boat {
     }
 
     /// The same block and view opened again, as by the viewer on another day.
-    fn reopened(&self) -> Self {
+    fn reopened(&mut self) -> Self {
+        self.test.kept_view(Some(self.view));
         let mut test = BeuiTest::new_beside(
             &self.test,
             OwnedEditor::new(host(self.view, ""), self.block),
@@ -229,9 +230,9 @@ impl Boat {
         self.test.label(test_id)
     }
 
-    fn kept(&self) -> Option<Listed> {
+    fn kept(&mut self) -> Option<Listed> {
         self.test
-            .content::<EditorViewContent>(Some(self.view))
+            .kept_view(Some(self.view))
             .root()
             .view_state::<Listed>()
             .and_then(Result::ok)

@@ -219,7 +219,7 @@ impl Context {
         self.inner.simulation.mouse_viewport.set(None);
         self.inner.paint.shown.set(None);
         let keyboard = self.software_keyboard().rect();
-        let (events, wake, toggled) =
+        let (mut events, wake, toggled) =
             match self.inner.simulation.input_simulation.borrow_mut().as_mut() {
                 Some(simulation) => {
                     simulation.keyboard(keyboard);
@@ -239,6 +239,7 @@ impl Context {
             .any(|event| matches!(event, Event::Ime(_) | Event::Text(_)));
         self.inner.windows.window.borrow_mut().begin_frame(typed);
         self.inner.windows.every_sample.borrow_mut().clear();
+        self.inner.windows.begin_focus(&mut events);
         self.inner.input.borrow_mut().begin_frame(events, now);
         self.inner.paint.begin_frame();
         self.inner.services.copied.borrow_mut().take();
@@ -263,6 +264,7 @@ impl Context {
     fn end_frame(&self) -> FrameOutput {
         ::beui_reactive::flush();
         self.inner.in_frame.set(false);
+        self.inner.windows.end_focus();
         let woken = std::mem::take(&mut *self.inner.zones_woken_in_frame.borrow_mut());
         if woken.into_iter().any(::beui_reactive::zone_pending) {
             self.request_repaint();
@@ -594,6 +596,10 @@ impl Context {
 
     pub(crate) fn take_window_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {
         self.inner.windows.take_reports(of)
+    }
+
+    pub(crate) fn windows_heard_focus(&self, window: WindowId, focused: bool) {
+        self.inner.windows.hear_focus(window, focused);
     }
 
     pub(crate) fn set_keyboard_window(&self, window: WindowId) {

@@ -197,7 +197,8 @@ views but leaves it to a focused Wayland window). With
 actions answer. Under the root, a program window asks for the same with
 `WindowRequests::every_key`, which leaves the root its Super+L and Super+Escape
 (projects/be3/guides/desktop/wayland.md, Input), the latter taking the keys back until the
-window is pressed or given the keyboard again.
+window is pressed or given the keyboard again, and Escape while something is carried in the
+root's dock, which it puts down.
 
 A document inside a host - an app's - intercepts the same way: the chords of
 its enabled capturing host and window actions are
@@ -288,6 +289,8 @@ asks the host for the frame that takes it in), and the document then gives the w
 focus or its first focusable, as for any window that takes the keyboard (but nothing in
 one that starts with a bar whose presses leave the focus alone, whatever follows the bar: Tab
 starts at the bar, and an editor whose content should take the typing focuses it itself).
+A window's `Focused` keeps its place among the input that came with it (`Event::WindowFocused`):
+what was typed or pressed before it still goes where the focus was.
 Each window of a document keeps its own focus, as OS windows do: the keyboard given to one
 window (a picker an editor placed, run by the same app) leaves another's focus kept, not
 wiped, and that window gets it back when the keyboard returns. `kept_focus_within(node)` reads

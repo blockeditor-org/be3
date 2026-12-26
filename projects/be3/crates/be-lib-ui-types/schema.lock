@@ -353,6 +353,7 @@ struct StoredFile
   1 name
   2 size
   3 stored
+  4 picture
 
 struct StoredFiles
   1 files

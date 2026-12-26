@@ -747,6 +747,8 @@ pub mod replicas {
         /// Starts over as if just opened, dropping what it holds, as after the
         /// host reconnected. The host replays what it kept.
         async fn reopen(&self, opening: Opening);
+        /// Its resource was dropped before it started over, which forgot it: it still closes.
+        async fn close(&self);
         /// `at` is the module's clock when the host sent it, which the replica
         /// reads the message at even when the clock's stream has yet to say so.
         async fn message(&self, from: Endpoint, bytes: Vec<u8>, at: u64);

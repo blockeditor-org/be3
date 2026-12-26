@@ -19,7 +19,8 @@ pub use crate::components::list::ListItem;
 pub use crate::file_picker::{FileFilter, FilePick, FilePicker, create_file_picker, pick_file};
 pub use crate::file_saver::{FileSave, SavedFile, save_file};
 pub use crate::measure::{
-    LineBox, Measured, TextGeometry, TextGeometrySignal, lay_out_text, measure, measure_text,
+    LineBox, TextGeometry, TextGeometrySignal, follow_window_rect, lay_out_text, measure,
+    measure_text, report_size, window_rect, window_scale,
 };
 pub use crate::nodes::{Inspect, TreeNode, sort_in_document_order};
 pub use crate::painter::{Draw, Painter, TextBlock};
@@ -160,6 +161,13 @@ pub fn create_timer(work: impl Fn() -> Option<Duration> + 'static) -> Timer {
 /// The frame clock: tests stop and step it, so read time here, never `Instant::now()`.
 pub fn now() -> Instant {
     core::now()
+}
+
+/// When the input being handled happened, as its platform says, which a gesture's speed is read
+/// by: several may come in one frame, and a slow frame says nothing of the finger. Outside an
+/// input it is `now`.
+pub fn input_time() -> Instant {
+    core::input_time()
 }
 
 pub fn wall_clock() -> Duration {

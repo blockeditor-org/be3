@@ -12,7 +12,7 @@ use be_lib_stable_hash::HashMap;
 use beui_components_unstyled::drag_board;
 use beui_components_unstyled::{DragPoint, PartingGap};
 use beui_view::drag::{Candidate, DragSpec, closest, custom};
-use beui_view::measure::measure;
+use beui_view::measure::window_rect;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::types::window::WindowId;
@@ -82,11 +82,7 @@ impl State {
                 None if surface == state.main() => (tiles, true),
                 None => continue,
             };
-            let Some(origin) = node
-                .try_get()
-                .and_then(|node| measure(node).get_untracked())
-                .map(|measured| measured.rect.min)
-            else {
+            let Some(origin) = node.try_get().and_then(window_rect).map(|rect| rect.min) else {
                 continue;
             };
             let mut candidates = Vec::new();
@@ -100,17 +96,17 @@ impl State {
             };
             // A window of one pane is that pane wherever the pointer is in it, its own bar
             // included, as the pane's own tab bar is the bar's.
-            let whole = window
-                .and_then(|window| window.try_get())
-                .and_then(|window| measure(window).get_untracked())
-                .map(|measured| measured.rect);
+            let whole = window.and_then(|window| window.try_get().and_then(window_rect));
             self.zones_in(&mut zones, Tree::Surface(surface), split, whole);
             if candidates.is_empty() {
                 continue;
             }
             offering.borrow_mut().push(surface);
+            // Before the panes, which a bar at rest is no part of.
+            let bars = self.bars_at_rest(&state, dragged, surface, node, origin);
+            let candidates = candidates.into_iter().map(DragSpec::from);
             places.push(
-                closest(candidates)
+                closest(std::iter::once(bars).chain(candidates))
                     .shaped(node)
                     .open_where(move |point| dock.reaches(node, surface, point)),
             );
@@ -136,6 +132,52 @@ impl State {
         // in a window of its own there; listed last, so every surface's places come first.
         places.push(floats(false));
         closest(places).when_held(Modifiers::ALT, floats(true))
+    }
+
+    /// Among the tabs of the bars of `surface` where they were when `dragged` was lifted, for as
+    /// long as the panes have parted and taken the bar from there: one carried up out of its
+    /// pane's top edge reaches the bar it is over, not another that did not move. A bar in its
+    /// place takes what is over it itself (`Reorder`).
+    fn bars_at_rest(
+        &self,
+        state: &DockState,
+        dragged: DockDragged,
+        surface: SurfaceId,
+        node: NodeRef,
+        origin: Pos2,
+    ) -> DragSpec<DockPlace> {
+        let dock = *self;
+        let local = -origin.to_vec2();
+        let handles = self.handles.get_untracked();
+        let shown: Vec<LeafId> = self.bars.value().borrow().keys().copied().collect();
+        let bars: Vec<(LeafId, Rect, Direction, Vec<f32>)> = (shown.into_iter())
+            .filter(|leaf| state.surface_of(*leaf) == Some(surface))
+            .filter_map(|leaf| {
+                let rect = self.bar_rect(leaf)?.translate(local);
+                let along = match state.is_vertical(leaf) {
+                    true => Direction::Vertical,
+                    false => Direction::Horizontal,
+                };
+                let middle = |entry: Entry| {
+                    let tab = *state.entry_tabs(entry).first()?;
+                    let tab = handles.get(&tab)?.0.try_get().and_then(window_rect)?;
+                    Some(along.main(tab.translate(local).center().to_vec2()))
+                };
+                let middles = state.entries(leaf).into_iter().filter_map(middle).collect();
+                Some((leaf, rect, along, middles))
+            })
+            .collect();
+        custom(node, move |local: Pos2, point| {
+            let (leaf, _, along, middles) = bars.iter().find(|(_, bar, ..)| bar.contains(local))?;
+            let there = dock.bar_rect(*leaf);
+            if there.is_some_and(|bar| bar.contains(point.pos)) {
+                return None;
+            }
+            let at = along.main(local.to_vec2());
+            let index = middles.iter().filter(|middle| **middle < at).count();
+            let drop = DockDrop::Tab { leaf: *leaf, index };
+            dock.carried_out(&dock.state.get_untracked(), dragged, drop, Some(surface))
+        })
     }
 
     /// The places of `tree`'s panes, inner ones (a group a pane hosts) before the pane's own.
@@ -248,6 +290,18 @@ impl State {
         drop: DockDrop,
         surface: Option<SurfaceId>,
     ) -> Option<DockPlace> {
+        let place = self.carried_out(state, dragged, drop, surface)?;
+        (*place.after != *state).then_some(place)
+    }
+
+    /// The place `drop` is for `dragged`, if the state admits it there.
+    fn carried_out(
+        &self,
+        state: &DockState,
+        dragged: DockDragged,
+        drop: DockDrop,
+        surface: Option<SurfaceId>,
+    ) -> Option<DockPlace> {
         let admitted = match dragged {
             DockDragged::Entry(entry) => {
                 !drop
@@ -274,9 +328,6 @@ impl State {
             }
             DockDragged::Bar(_) => return None,
         };
-        if after == *state {
-            return None;
-        }
         let rest = after
             .locate(moved)
             .and_then(|(leaf, _)| self.rect_after(&after, leaf, 0));
@@ -358,9 +409,8 @@ impl State {
             .into_iter()
             .find_map(|stacked| {
                 let (_, surface) = surfaces.iter().find(|(node, _)| *node == stacked)?;
-                measure(stacked)
-                    .get_untracked()
-                    .is_some_and(|measured| measured.rect.contains(pos))
+                window_rect(stacked)
+                    .is_some_and(|rect| rect.contains(pos))
                     .then_some(*surface)
             })
     }
@@ -381,24 +431,26 @@ impl State {
     }
 
     /// The window and the point in its layout of `local`, a point in `node`, if no layer
-    /// but the dock's own windows and dialogs covers it there and it is over `node` or one of
-    /// those.
+    /// but the dock's own windows and dialogs covers it there and it is over `node`, one of
+    /// those or what the bars leave of one of the dock's displays.
     fn open_at(&self, node: NodeRef, local: Pos2) -> Option<(WindowId, Pos2)> {
         let node = node.try_get()?;
-        let rect = measure(node).get_untracked()?.rect;
+        let rect = window_rect(node)?;
         let pos = rect.min + local.to_vec2();
         let window = window_of(node);
         // `ours` may hold nodes of host-opened windows too: `stacked_at` keeps only those
         // in `window`.
         let stacked = stacked_at(&self.ours(node), window, pos);
         // A floating window may reach past the tiles: a point over it counts too.
-        let over = |node: NodeId| {
-            measure(node)
-                .get_untracked()
-                .is_some_and(|measured| measured.rect.contains(pos))
+        let over = |node: NodeId| window_rect(node).is_some_and(|rect| rect.contains(pos));
+        let on_dock = pos - self.rect.get_untracked().min.to_vec2();
+        let on_display = || {
+            untrack(|| self.grounds())
+                .iter()
+                .any(|ground| ground.contains(on_dock))
         };
-        let open =
-            !stacked.is_empty() && (rect.contains(pos) || stacked.iter().any(|node| over(*node)));
+        let open = !stacked.is_empty()
+            && (rect.contains(pos) || on_display() || stacked.iter().any(|node| over(*node)));
         open.then_some((window, pos))
     }
 
@@ -570,7 +622,38 @@ pub(super) struct Parting {
     moving: Signal<Rc<HashMap<u64, Moving>>>,
     /// What the last layout drew, and the area it drew in.
     drawn: Stored<std::cell::RefCell<(Rect, HashMap<u64, Rect>)>>,
+    /// How much larger each item comes to rest than the last layout drew it.
+    grows: Grows,
+    /// The pane its tree is in, of a tree around it.
+    within: Option<Springing>,
     frames: Animation,
+}
+
+type Grows = Stored<std::cell::RefCell<HashMap<u64, Vec2>>>;
+
+/// The pane a part of the dock is built in, by which the part knows how far that is from its size
+/// at rest.
+#[derive(Clone, Copy)]
+pub(super) struct Springing {
+    grows: Grows,
+    leaf: LeafId,
+}
+
+impl Springing {
+    pub(super) fn new(parting: Parting, leaf: LeafId) -> Self {
+        Self {
+            grows: parting.grows,
+            leaf,
+        }
+    }
+
+    /// How much larger the pane comes to rest than the layout under way draws it, which laid the
+    /// pane out before what is in it.
+    fn grows(&self) -> Vec2 {
+        let key = super::leaf_key(self.leaf);
+        let grows = self.grows.with(|grows| grows.borrow().get(&key).copied());
+        grows.unwrap_or_default()
+    }
 }
 
 impl Parting {
@@ -595,6 +678,8 @@ impl Parting {
         Self {
             moving,
             drawn: store(std::cell::RefCell::new((Rect::ZERO, HashMap::default()))),
+            grows: store(std::cell::RefCell::default()),
+            within: use_context(),
             frames,
         }
     }
@@ -667,6 +752,19 @@ impl Parting {
                 None => (key, rect),
             })
             .collect();
+        let grows = self.within.map_or(Vec2::ZERO, |within| within.grows());
+        let grown: HashMap<u64, Vec2> = match moving.is_empty() && grows == Vec2::ZERO {
+            true => HashMap::default(),
+            false => {
+                let area = Rect::from_min_size(area.min, area.size() + grows);
+                let rests = targets(shape, target, area, (thickness, reach));
+                let sizes = rests.iter().zip(&drawn);
+                sizes
+                    .map(|((key, rests), (_, drawn))| (*key, rests.size() - drawn.size()))
+                    .collect()
+            }
+        };
+        self.grows.with(|held| *held.borrow_mut() = grown);
         self.drawn.with(|held| {
             *held.borrow_mut() = (area, drawn.iter().copied().collect());
         });
@@ -762,10 +860,12 @@ fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
 }
 
 /// Lays a pane's panel out at the size it had when a carry of the dock was lifted, until the
-/// carry ends, clipped by the pane as it moves: resizing a panel each frame would lay out and
-/// present every app and program in it again (projects/be3/guides/apps/runtime.md, Settling).
+/// carry ends, then at the size it has once the panes come to rest, clipped by the pane as it
+/// moves: resizing a panel each frame would lay out and present every app and program in it again
+/// (projects/be3/guides/apps/runtime.md, Settling).
 #[component]
 pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
+    let within = use_context::<Springing>();
     let held = create_signal(None::<Vec2>);
     let canvas = NodeRef::new();
     // A carried tool bar only opens and closes bands, so the panels beside them resize then.
@@ -777,14 +877,19 @@ pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
                 .then(|| canvas.try_get())
                 .flatten()
                 .and_then(|canvas| measure(canvas).get_untracked())
-                .map(|measured| measured.rect.size());
+                .map(|measured| measured.size());
             held.set(size);
         },
     );
     let arrangement = create_memo(move || {
         let held = held.get();
         Some(CanvasArrangement::new(move |size| {
-            vec![(0, Rect::from_min_size(Pos2::ZERO, held.unwrap_or(size)))]
+            let grows = within.map_or(Vec2::ZERO, |within| within.grows());
+            let size = held.unwrap_or_else(|| match grows == Vec2::ZERO {
+                true => size,
+                false => Vec2::new((size.x + grows.x).round(), (size.y + grows.y).round()),
+            });
+            vec![(0, Rect::from_min_size(Pos2::ZERO, size))]
         }))
     });
     let built = view! {
@@ -798,12 +903,12 @@ pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
 
 /// The carried tab or pane over one of `surface`'s places, drawn the size of where it
 /// would rest and held under the pointer, and once dropped there, gliding into that rest.
-/// `origin` is where the surface's canvas is, in its window's points.
+/// `canvas` is the surface's own.
 #[component]
 pub(super) fn DockGhost(
     dock: State,
     surface: SurfaceId,
-    origin: Memo<Pos2>,
+    canvas: NodeRef,
 ) -> DynamicSegment<CanvasItem> {
     let board = drag_board();
     let carried = create_memo(move || {
@@ -882,9 +987,12 @@ pub(super) fn DockGhost(
         Some((landing.dragged, glide.get().apply(landing.to), None))
     });
     let rect = create_memo(move || {
-        shown
-            .with(|shown| shown.as_ref().map(|(_, item, _)| *item))
-            .map_or(Rect::ZERO, |item| item.translate(-origin.get().to_vec2()))
+        let item = shown.with(|shown| shown.as_ref().map(|(_, item, _)| *item));
+        item.zip(canvas.try_get())
+            .and_then(|(item, canvas)| Some((item, follow_window_rect(canvas)?.min)))
+            .map_or(Rect::ZERO, |(item, origin)| {
+                item.translate(-origin.to_vec2())
+            })
     });
     let dragged =
         create_memo(move || shown.with(|shown| shown.as_ref().map(|(dragged, ..)| *dragged)));

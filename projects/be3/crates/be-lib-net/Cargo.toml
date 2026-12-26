@@ -9,6 +9,7 @@ license.workspace = true
 # sandbox instances (`Native`) both run on. Only `http::Error` builds for wasm.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+be-wasm-thread-priority = { path = "../be-wasm-thread-priority" }
 flate2 = { workspace = true, features = ["default"] }
 futures-util = { workspace = true, features = ["default"] }
 httparse.workspace = true

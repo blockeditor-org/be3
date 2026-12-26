@@ -16,6 +16,8 @@ fn a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on() 
     host.click("MultilineTextInput");
     host.type_text("before");
     host.wait("value=\"before\"");
+    // The open tab is kept once the tabs are still.
+    host.pause(1_000);
     host.synced();
     // A menu of the root's own, which nothing keeps: gone only once the root started again.
     host.click("#file-tree.host-menu");

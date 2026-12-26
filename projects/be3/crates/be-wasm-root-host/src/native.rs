@@ -404,6 +404,12 @@ impl Root {
         }
     }
 
+    /// Whether the root answers `ask_close`: it waited for it once. One that never does, or has
+    /// yet to, leaves a close to its host.
+    pub fn hears_close(&self) -> bool {
+        self.core.hears_close
+    }
+
     /// Tells the root the host was asked to close (`host.close-asked`): it asks the person about
     /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
     /// on it, it is stepped for it.
@@ -459,6 +465,12 @@ impl Root {
     /// first, which the host does.
     pub fn take_host_commands(&mut self) -> Vec<be_wasm_root_api::HostCommand> {
         self.core.take_host_commands()
+    }
+
+    /// Answers the root's calls for the host's performance report (`host.performance-report`)
+    /// with `report`, which is made only if one waits.
+    pub fn answer_reports(&mut self, report: impl FnOnce() -> String) {
+        self.core.answer_reports(report);
     }
 
     /// The pages the root asked to open since the last call (`host.open-page`), oldest first,
@@ -634,6 +646,33 @@ impl Root {
         waited
     }
 
+    /// Tells the root that the app went to the background, where the system may end it with no
+    /// further word, and no window draws the frames that step the root otherwise: steps it and its
+    /// instances until it says that the device holds what was made in the app (`host.left`), or
+    /// for `limit`.
+    pub fn leave(&mut self, limit: Duration) -> Result<(), String> {
+        self.core.left = false;
+        self.tell_lifecycle(be_wasm_host_types::Lifecycle::Background);
+        let until = Instant::now() + limit;
+        loop {
+            let rung = be_wasm_guest_host::bell::rung();
+            self.core.settle(Some(until))?;
+            if self.core.left || Instant::now() >= until {
+                return Ok(());
+            }
+            let goes_on = match &self.pacer {
+                Some(pacer) => pacer.step_round()?,
+                None => {
+                    let deadline = be_wasm_guest_host::Deadline::at(until);
+                    be_wasm_guest_host::bell::wait(rung, deadline)
+                }
+            };
+            if !goes_on {
+                return Ok(());
+            }
+        }
+    }
+
     /// Hands the root a link the host was opened at (`host.opened-links`).
     pub fn open_link(&mut self, link: be_wasm_root_api::host::Password) {
         if self.core.open_link(link) {
@@ -690,10 +729,10 @@ impl Root {
         self.core.apps()
     }
 
-    /// The steps the root's apps finished since last asked, and the longest's time, by
-    /// app: what `drive frames` counts for each.
-    pub fn take_app_steps(&mut self) -> Vec<(String, u64, Duration)> {
-        self.core.take_app_steps()
+    /// Tells `each` the steps the root's apps finished since last asked, by the name each app was
+    /// spawned with: an app of several instances is told once an instance.
+    pub fn each_app_steps(&mut self, each: impl FnMut(&str, be_wasm_guest_host::Steps)) {
+        self.core.each_app_steps(each);
     }
 
     /// The awaited ops open between the root, its host and the instances it spawned

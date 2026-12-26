@@ -313,7 +313,7 @@ struct Face {
     preview: Rc<RefCell<Option<Preview>>>,
     /// Whether the source's own face is carried, drawn by a `Replica` in a top layer.
     replicated: Memo<bool>,
-    /// The size the source is laid out at, which its carried face takes.
+    /// The size the source shows at while it is carried, which its carried face takes.
     size: Memo<Vec2>,
 }
 
@@ -396,10 +396,8 @@ fn carrying(
             .filter(|driver| driver.lifts(press.pointer) && !held_here(driver))
             .and_then(|_| drag.call(press))
     };
-    // Where the children are laid out, measured once the wrapper below is built.
-    let measured = create_signal(
-        None::<beui_view::reactive::ReadSignal<Option<beui_view::measure::Measured>>>,
-    );
+    // What holds the children, once the wrapper below is built.
+    let held = create_signal(None::<NodeId>);
     // Lifts `carry` at `press`.
     let lift = {
         let (origin, show_face, lifted) = (
@@ -418,10 +416,10 @@ fn carrying(
                 // pressed, at the size it shows at (through a zoom around it, in window points).
                 if carry.item.is_none() {
                     let at = origin.get().unwrap_or(press);
-                    let size = measured
+                    let size = held
                         .get_untracked()
-                        .and_then(|measured| measured.get_untracked())
-                        .map_or(at.size, |measured| measured.rect.size());
+                        .and_then(beui_view::measure::window_rect)
+                        .map_or(at.size, |held| held.size());
                     let item = Rect::from_min_size(
                         Pos2::ZERO - Vec2::new(at.fraction.x * size.x, at.fraction.y * size.y),
                         size,
@@ -518,10 +516,12 @@ fn carrying(
     // order, lays it out), in a top layer where nothing clips it.
     let replicated = create_memo(move || drawn.get().is_some() && !previewed.get());
     let size = create_memo(move || {
-        measured
+        replicated
             .get()
-            .and_then(|measured| measured.get())
-            .map_or(Vec2::ZERO, |measured| measured.rect.size())
+            .then(|| held.get())
+            .flatten()
+            .and_then(beui_view::measure::follow_window_rect)
+            .map_or(Vec2::ZERO, |held| held.size())
     });
     // A source that is its carry's face and is laid out at another size while carried (a
     // canvas refitting under it at the lift) is placed again at once: the board measures it
@@ -587,9 +587,7 @@ fn carrying(
             return None;
         }
         let keyboard_lift = Rc::clone(&keyboard_lift);
-        let laid_out = beui_view::measure::measure(wrapped);
-        measured.set(Some(laid_out));
-        let at = (wrapped, laid_out);
+        held.set(Some(wrapped));
         // The source hears the carry keys while it or a node within it has the focus (a tab
         // bar's row, whose tab is the focusable button inside it), and offers "Move" in the
         // palette then, while it can lift, in an action scope of its own: registered afresh each
@@ -603,7 +601,7 @@ fn carrying(
                 let lift = Rc::clone(&lift);
                 crate::actions::action_scope(&source);
                 crate::actions::Action::new("drag.move", "Move", move || {
-                    lift_by_keys(drag, at, &lift);
+                    lift_by_keys(drag, wrapped, &lift);
                 })
                 .register();
             });
@@ -623,9 +621,9 @@ fn carrying(
         match focusable {
             true => Some(
                 Rc::new(move |press: KeyPress, on_key: Callback<KeyPress, bool>| {
-                    carry_keys(press, activates, drag, at, &keyboard_lift)
+                    carry_keys(press, activates, drag, wrapped, &keyboard_lift)
                         || on_key.call(press)
-                        || enter_lifts(press, activates, drag, at, &keyboard_lift)
+                        || enter_lifts(press, activates, drag, wrapped, &keyboard_lift)
                 }) as Keys,
             ),
             // Focused within, it moves one place with Ctrl+Shift and an arrow once the
@@ -640,7 +638,7 @@ fn carrying(
                         event
                             .press()
                             .filter(|_| event.target.node.is_some())
-                            .is_some_and(|press| step_keys(press, drag, at, &keyboard_lift))
+                            .is_some_and(|press| step_keys(press, drag, wrapped, &keyboard_lift))
                     },
                 );
                 None
@@ -667,10 +665,7 @@ fn carry_keys(
     press: KeyPress,
     activates: bool,
     drag: Func<PointerPress, Option<beui_view::drag::Carry>>,
-    at: (
-        NodeId,
-        beui_view::reactive::ReadSignal<Option<beui_view::measure::Measured>>,
-    ),
+    node: NodeId,
     lifted: &std::rc::Rc<dyn Fn(beui_view::drag::CarryId, beui_view::drag::CarryFace)>,
 ) -> bool {
     use beui_view::types::Key;
@@ -678,13 +673,13 @@ fn carry_keys(
     if !press.pressed || modifiers.alt || modifiers.logo {
         return false;
     }
-    if step_keys(press, drag, at, lifted) {
+    if step_keys(press, drag, node, lifted) {
         return true;
     }
     if press.key != Key::Space || activates || modifiers.ctrl || modifiers.shift {
         return false;
     }
-    lift_by_keys(drag, at, lifted)
+    lift_by_keys(drag, node, lifted)
 }
 
 /// Enter on a focused source that lifts on Space, once its own keys have turned Enter down:
@@ -693,17 +688,14 @@ fn enter_lifts(
     press: KeyPress,
     keeps_space: bool,
     drag: Func<PointerPress, Option<beui_view::drag::Carry>>,
-    at: (
-        NodeId,
-        beui_view::reactive::ReadSignal<Option<beui_view::measure::Measured>>,
-    ),
+    node: NodeId,
     lifted: &std::rc::Rc<dyn Fn(beui_view::drag::CarryId, beui_view::drag::CarryFace)>,
 ) -> bool {
     press.pressed
         && press.key == beui_view::types::Key::Enter
         && press.modifiers == beui_view::types::Modifiers::NONE
         && !keeps_space
-        && lift_by_keys(drag, at, lifted)
+        && lift_by_keys(drag, node, lifted)
 }
 
 /// How many steps an arrow takes a held carry over a free place: ten with Shift, as a
@@ -732,10 +724,7 @@ fn arrow(key: beui_view::types::Key) -> Option<Vec2> {
 fn step_keys(
     press: KeyPress,
     drag: Func<PointerPress, Option<beui_view::drag::Carry>>,
-    at: (
-        NodeId,
-        beui_view::reactive::ReadSignal<Option<beui_view::measure::Measured>>,
-    ),
+    node: NodeId,
     lifted: &std::rc::Rc<dyn Fn(beui_view::drag::CarryId, beui_view::drag::CarryFace)>,
 ) -> bool {
     use beui_view::types::{WindowId, input::PointerId};
@@ -749,7 +738,7 @@ fn step_keys(
     let Some(driver) = beui_view::drag::driver() else {
         return false;
     };
-    if !lift_by_keys(drag, at, lifted) {
+    if !lift_by_keys(drag, node, lifted) {
         return false;
     }
     let flat = |_| (Vec::new(), WindowId::MAIN);
@@ -804,19 +793,15 @@ fn held_keys(
 /// rect. Whether it lifted.
 fn lift_by_keys(
     drag: Func<PointerPress, Option<beui_view::drag::Carry>>,
-    (node, laid_out): (
-        NodeId,
-        beui_view::reactive::ReadSignal<Option<beui_view::measure::Measured>>,
-    ),
+    node: NodeId,
     lifted: &std::rc::Rc<dyn Fn(beui_view::drag::CarryId, beui_view::drag::CarryFace)>,
 ) -> bool {
-    use beui_view::reactive::Get;
     use beui_view::types::{Rect, input::PointerId};
     let Some(driver) = beui_view::drag::driver().filter(|driver| driver.lifts(PointerId::Keyboard))
     else {
         return false;
     };
-    let Some(rect) = laid_out.get_untracked().map(|measured| measured.rect) else {
+    let Some(rect) = beui_view::measure::window_rect(node) else {
         return false;
     };
     let at = PointerPress {

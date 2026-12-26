@@ -11,6 +11,7 @@ mod a_blocks_references_are_read_from_its_head_not_its_summary;
 mod a_blocks_references_listed_before_the_block_itself_are_kept;
 mod a_child_added_at_a_head_not_read_yet_is_not_taken_for_deleted;
 mod a_child_added_to_a_large_listing_changes_what_holds_that_child_alone;
+mod a_child_its_parent_let_go_of_is_told_only_until_the_parents_next_head;
 mod a_drained_head_moves_only_a_block_no_replica_reports_for;
 mod a_folders_blocks_leave_once_nothing_lists_it;
 mod a_head_an_open_block_reported_outlasts_what_is_listed_of_it;
@@ -39,6 +40,7 @@ fn node(id: Uuid) -> Node {
         head: None,
         locked: false,
         held: true,
+        unplaced: None,
         sets_access: false,
         size: 0,
         tree_size: 0,

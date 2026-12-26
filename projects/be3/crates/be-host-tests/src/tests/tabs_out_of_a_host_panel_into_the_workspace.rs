@@ -21,7 +21,7 @@ fn tabs_out_of_a_host_panel_into_the_workspace() {
     host.wait("Tab \"Performance\" selected");
     host.run(&["settle"]);
     host.key("Tab");
-    host.wait("ScrollView focused at 90,118");
+    host.wait("Button \"Copy performance report\" focused");
     host.key("Tab");
     host.wait("Tab \"Files\" selected focused");
     host.close();

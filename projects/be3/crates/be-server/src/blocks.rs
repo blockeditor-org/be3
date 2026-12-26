@@ -1,7 +1,7 @@
 use be_block_commit::CommitId;
 use be_block_graph::{
     ANYONE_INSIDE, Access, BlockGraph, BlockNode, BlockParent, ObjectRefs, SEARCH_INDEX_TYPE,
-    SETTINGS_TYPE, THUMBNAIL_TYPE,
+    SETTINGS_TYPE, THUMBNAIL_TYPE, Unplaced,
 };
 use be_block_protocol::{
     AccessEntry, AccessList, AccountName, BlockSummary, ChangeCursor, ChangedPage, ErrorCode,
@@ -345,8 +345,9 @@ fn require_held_place(
         .children(BlockParent::Block(parent))
         .into_iter()
         .any(|child| {
+            // One not placed yet may never be, as when the device that made it stopped.
             child != held
-                && graph.holds(child)
+                && graph.refers(parent, child)
                 && graph
                     .get(child)
                     .is_some_and(|node| node.content_type == content_type)
@@ -563,6 +564,12 @@ fn summary_with(graph: &BlockGraph, seen: &Visibility, block: Uuid) -> Option<Bl
         changed: node.changed,
         entry: Some(entry_of(graph, seen, block)),
         held: graph.holds(block),
+        // A parent the reader may not view goes unsaid, its head too: `held` tells it enough.
+        unplaced: node.unplaced.filter(|_| {
+            node.parent
+                .block()
+                .is_some_and(|parent| seen.can_view(graph, parent))
+        }),
         opens_inside: node.is_open_inside() && graph.settings_owner(block).is_some(),
         sets_access: node.sets_access(),
         size: node.size,
@@ -637,8 +644,8 @@ impl ServerStore {
             transaction.execute(
                 "INSERT INTO blocks
                     (organization_id, id, content_type, author, parent_kind, parent_id, head, metadata,
-                     payer, owner_only, key_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, ?9, ?10)",
+                     payer, owner_only, key_id, unplaced)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     identity.organization.to_string(),
                     block.to_string(),
@@ -650,6 +657,7 @@ impl ServerStore {
                     payer.to_string(),
                     owner_only,
                     key.to_string(),
+                    encode_unplaced(graph, block),
                 ],
             )?;
             crate::access::store_root(
@@ -1280,9 +1288,16 @@ impl ServerStore {
                 ],
             )?;
             // The blocks it started or stopped referencing changed for whoever knows of
-            // them through it.
+            // them through it, and so did its children this head was to list and does not.
+            let mut changed = relinked.clone().unwrap_or_default();
+            if expected != Some(commit) {
+                let listed: HashSet<&Uuid> = references.iter().collect();
+                let mut deleted = graph.unplaced(block);
+                deleted.retain(|child| !listed.contains(child));
+                changed.extend(deleted);
+            }
             let mut touched = vec![block];
-            touched.extend(relinked.iter().flatten().copied());
+            touched.extend(changed.iter().copied());
             crate::changes::touch(&transaction, graph, identity.organization, &touched)?;
             if relinked.is_some() {
                 let before = graph.references(block);
@@ -1347,7 +1362,7 @@ impl ServerStore {
             store.objects().remove_freed(&freed);
             Ok(PublishOutcome::Published(
                 commit,
-                relinked.unwrap_or_default(),
+                changed,
                 trimmed,
             ))
         })
@@ -1823,13 +1838,15 @@ impl ServerStore {
             };
             let (kind, parent_id) = encode_parent(parent);
             transaction.execute(
-                "UPDATE blocks SET parent_kind = ?3, parent_id = ?4, version = version + 1
+                "UPDATE blocks SET parent_kind = ?3, parent_id = ?4, unplaced = ?5,
+                 version = version + 1
                  WHERE organization_id = ?1 AND id = ?2",
                 params![
                     identity.organization.to_string(),
                     block.to_string(),
                     kind,
-                    parent_id
+                    parent_id,
+                    encode_unplaced(graph, block),
                 ],
             )?;
             // The block and everything below it lie elsewhere now: they left each entry point
@@ -3398,7 +3415,7 @@ fn persist_refs(connection: &Connection, refs: &mut ObjectRefs) -> Result<(), Se
     Ok(())
 }
 
-fn parse_commit(hex: &str) -> Result<CommitId, ServerError> {
+pub(crate) fn parse_commit(hex: &str) -> Result<CommitId, ServerError> {
     Hash::from_hex(hex)
         .map(CommitId::from_hash)
         .ok_or(ServerError::Corrupt)
@@ -3420,6 +3437,21 @@ fn distinct(mut references: Vec<Uuid>) -> Vec<Uuid> {
     let mut seen = HashSet::new();
     references.retain(|reference| seen.insert(*reference));
     references
+}
+
+/// What `blocks.unplaced` keeps of `block`: nothing once placed, else its parent's head as it got
+/// it, empty with none.
+fn encode_unplaced(graph: &BlockGraph, block: Uuid) -> Option<String> {
+    let over = graph.get(block)?.unplaced?.over;
+    Some(over.map_or_else(String::new, |head| head.hash().to_hex()))
+}
+
+pub(crate) fn decode_unplaced(over: Option<&str>) -> Result<Option<Unplaced>, ServerError> {
+    over.map(|over| {
+        let over = (!over.is_empty()).then(|| parse_commit(over)).transpose()?;
+        Ok(Unplaced { over })
+    })
+    .transpose()
 }
 
 fn relinked(graph: &BlockGraph, block: Uuid, references: &[Uuid]) -> Option<Vec<Uuid>> {
@@ -3513,6 +3545,20 @@ fn change_edges(
     }
     if change.added.is_empty() {
         return Ok(());
+    }
+    {
+        // Kept so that one it drops before its next head reads as deleted (`Unplaced`).
+        let mut placing = transaction.prepare_cached(
+            "UPDATE blocks SET unplaced = NULL
+             WHERE organization_id = ?1 AND parent_id = ?2 AND id = ?3 AND unplaced IS NOT NULL",
+        )?;
+        for placed in &change.added {
+            placing.execute(params![
+                organization,
+                block.to_string(),
+                placed.block.to_string()
+            ])?;
+        }
     }
     let mut positions: HashMap<Uuid, i64> = HashMap::new();
     {

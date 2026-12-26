@@ -379,6 +379,10 @@ pub(crate) const FRAME_LATENCY: u32 = 1;
 pub struct Target {
     surface: Option<wgpu::Surface<'static>>,
     config: wgpu::SurfaceConfiguration,
+    /// Whether `config` is what a surface of the window said it can do.
+    asked: bool,
+    /// Whether the surface has yet to show a frame, though nothing changed since the last one.
+    blank: bool,
     prepared_size: Option<(Vec2, f32)>,
     clear_color: Option<Color32>,
     unpainted: Option<Unpainted>,
@@ -420,6 +424,8 @@ impl Target {
                 color_space: wgpu::SurfaceColorSpace::Auto,
                 view_formats: crate::view_formats(format).to_vec(),
             },
+            asked: false,
+            blank: false,
             prepared_size: None,
             clear_color: None,
             unpainted: None,
@@ -476,31 +482,34 @@ impl Target {
         height: u32,
     ) -> Result<(), Box<dyn Error>> {
         keep_last_frame_at_corner(&surface);
-        let mut config = surface
-            .get_default_config(&gpu.adapter, width.max(1), height.max(1))
-            .ok_or("the adapter does not support this surface")?;
-        config.format = gpu.format;
-        config.view_formats = crate::view_formats(gpu.format).to_vec();
-        config.present_mode = self.config.present_mode;
-        config.desired_maximum_frame_latency = FRAME_LATENCY;
-        let capabilities = surface.get_capabilities(&gpu.adapter);
-        if capabilities.usages.contains(wgpu::TextureUsages::COPY_DST) {
-            config.usage |= wgpu::TextureUsages::COPY_DST;
+        // The window's next surface can do what its first could: asking takes as long as a frame.
+        if !self.asked {
+            let mut config = surface
+                .get_default_config(&gpu.adapter, width.max(1), height.max(1))
+                .ok_or("the adapter does not support this surface")?;
+            config.format = gpu.format;
+            config.view_formats = crate::view_formats(gpu.format).to_vec();
+            config.present_mode = self.config.present_mode;
+            config.desired_maximum_frame_latency = FRAME_LATENCY;
+            let capabilities = surface.get_capabilities(&gpu.adapter);
+            if capabilities.usages.contains(wgpu::TextureUsages::COPY_DST) {
+                config.usage |= wgpu::TextureUsages::COPY_DST;
+            }
+            self.config = config;
+            self.asked = true;
         }
-        config.width = width;
-        config.height = height;
-        self.config = config;
+        self.config.width = width;
+        self.config.height = height;
         self.surface = Some(surface);
-        self.retained = None;
-        self.prepared_size = None;
         self.configure(&gpu.device);
         Ok(())
     }
 
+    /// Lets go of the surface, and keeps the frame it showed: the next surface's first frame paints
+    /// only what changed since.
     pub fn detach(&mut self) {
         self.surface = None;
-        self.retained = None;
-        self.unpainted = None;
+        self.blank = true;
     }
 
     pub fn set_vsync(&mut self, gpu: &Gpu, vsync: bool) {
@@ -640,7 +649,7 @@ impl Target {
     ) -> bool {
         self.note(output, scale, clear_color);
         let Some(unpainted) = &mut self.unpainted else {
-            return false;
+            return self.blank;
         };
         if !unpainted.encoded {
             let physical = vec2(self.config.width as f32, self.config.height as f32);
@@ -753,6 +762,7 @@ impl Target {
         if let Some(frame) = frame {
             gpu.queue.present(frame);
         }
+        self.blank = false;
         self.presented_size = Some(size);
         self.presented = true;
         match gpu.lost() {

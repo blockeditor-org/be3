@@ -185,10 +185,12 @@ mod web {
             let scale = source
                 .dyn_ref::<web_sys::Element>()
                 .and_then(|source| crate::dom::window()?.get_computed_style(source).ok()?)
-                .and_then(|style| style.get_property_value("--beui-scale").ok())
+                .and_then(|style| style.get_property_value(crate::canvas::SCALE).ok())
                 .filter(|scale| !scale.trim().is_empty());
             if let (Some(scale), Some(root)) = (scale, copied.dyn_ref::<web_sys::HtmlElement>()) {
-                let _ = root.style().set_property("--beui-scale", scale.trim());
+                let _ = root
+                    .style()
+                    .set_property(crate::canvas::SCALE, scale.trim());
             }
         }
         into.set_text_content(None);

@@ -94,7 +94,7 @@ pub struct PanZoomHandle {
 #[derive(Clone, Copy)]
 struct Camera {
     view: Binding<PanZoomView>,
-    rect: ReadSignal<Rect>,
+    node: NodeRef,
     min_scale: Memo<f32>,
     max_scale: Memo<f32>,
     gliding: Stored<Cell<Option<Gliding>>>,
@@ -210,7 +210,12 @@ impl Camera {
     }
 
     fn zoom(&self, factor: f32, anchor: Pos2) {
-        let (view, rect) = (self.view.get_untracked(), self.rect.get_untracked());
+        let rect = self
+            .node
+            .try_get()
+            .and_then(window_rect)
+            .unwrap_or(Rect::ZERO);
+        let view = self.view.get_untracked();
         self.apply(view.zoomed(factor, anchor, rect, self.limits()));
     }
 }
@@ -234,12 +239,13 @@ pub fn PanZoom(
     accessibility: Option<Prop<Node>>,
     #[prop(children)] face: Render<PanZoomHandle, NodeId>,
 ) -> NodeId {
-    let rect = create_signal(Rect::ZERO);
+    let size = create_signal(Vec2::ZERO);
+    let node = NodeRef::new();
     let current = view;
 
     let camera = Camera {
         view: current,
-        rect: rect.read_only(),
+        node,
         min_scale: create_memo(move || min_scale.get()),
         max_scale: create_memo(move || max_scale.get()),
         gliding: store(Cell::new(None)),
@@ -271,8 +277,11 @@ pub fn PanZoom(
     });
     let content_node = face.call(PanZoomHandle {
         view: create_memo(move || {
-            let size = rect.get().size();
-            Some(current.get().canvas(Rect::from_min_size(Pos2::ZERO, size)))
+            Some(
+                current
+                    .get()
+                    .canvas(Rect::from_min_size(Pos2::ZERO, size.get())),
+            )
         }),
         scale: create_memo(move || current.get().scale),
         panning,
@@ -307,12 +316,8 @@ pub fn PanZoom(
             children={Some(content_node)}
         />
     };
-    let rect_measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = rect_measured.get() {
-            rect.set(measured.rect);
-        }
-    });
+    node.fill(built);
+    report_size(built, size);
     built
 }
 

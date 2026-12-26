@@ -768,6 +768,7 @@ impl Runner {
                 density,
             } => self.surface(window, lease, width, height, density),
             Message::SurfaceGone(detached) => {
+                self.last_frame();
                 self.app.suspended();
                 self.platform.surface = None;
                 self.window = None;
@@ -799,7 +800,8 @@ impl Runner {
                 }
             }
             Message::Lifecycle(change) => {
-                if change == Lifecycle::Background {
+                if let Lifecycle::Background { .. } = change {
+                    self.last_frame();
                     self.held = Modifiers::NONE;
                 }
                 self.app.lifecycle(change);
@@ -925,6 +927,15 @@ impl Runner {
             }
         }
         self.refreshes.awaited = self.window.is_some() && self.refreshes.asked;
+    }
+
+    /// Runs the frame that is due before no more come: it hands the program what was typed as the
+    /// app was left, which is dropped once there is no surface. Android takes the surface before it
+    /// stops the activity, and waits for that.
+    fn last_frame(&mut self) {
+        if self.window.is_some() && self.due() {
+            self.frame();
+        }
     }
 
     /// Whether something wants a frame now.
@@ -1154,6 +1165,8 @@ fn forward_stdio_to_logcat() {
     let _ = std::thread::Builder::new()
         .name("stdio-to-logcat".to_owned())
         .spawn(move || {
+            // Behind the threads a frame waits on, whose priority it took on: nobody waits for it.
+            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10) };
             for line in BufReader::new(reader).lines().map_while(Result::ok) {
                 let Ok(text) = CString::new(line) else {
                     continue;
@@ -1234,7 +1247,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeLifecycle<'local>(
     change: jint,
 ) {
     let change = match change {
-        0 => Lifecycle::Background,
+        0 => Lifecycle::Background { may_end: true },
         1 => Lifecycle::Foreground,
         _ => Lifecycle::NetworkChanged,
     };

@@ -36,6 +36,57 @@ so its addresses and header are not mixed into the person's; it refuses one that
 image `worker_properties` (projects/monorepo/buck/tools/defs.bzl) names; nothing in the rules depends on which
 server it is.
 
+## A builder's own builds
+
+On a builder's machine, one with the file `~/.config/be3/builder`
+(projects/monorepo/guides/parallel_agents/protocol.md), `./scripts/buck` and `./scripts/test` run their
+actions there, with the server as the cache: buck2 looks each action up there first, and uploads what it
+ran. `./scripts/verify`, `./scripts/ci`, `./scripts/deploy`, CI, which runs pull requests' code, and every
+other machine build on the server and upload nothing
+(projects/monorepo/decisions/builders_build_on_their_own_machines.md). They do read what a builder
+uploaded, as every build reads the one cache: a wrong result reaches all of them (A wrong result, below). The bootstrap decides in its
+`here.rs`, which passes `-c monorepo.run_here=true`; `RUN_HERE` in
+projects/monorepo/buck/platforms/profile.bzl is what the execution platform and the tests read. It
+changes no action's digest, so all of them share one cache. Changing between the two costs a running
+daemon about 6 seconds.
+
+- An action must therefore depend on nothing but its inputs: a tool, library or environment variable it finds
+  on one machine and not on another puts a wrong result in everyone's cache. A third-party crate's build script
+  is run by `_sealed` (projects/monorepo/buck/rust/third_party.bzl), without git, pkg-config or the checkout's path.
+  Of this machine's environment the bootstrap gives buck2 only a short list of variables (its `buck2.rs`), on
+  every machine; what a rule needs beyond them it names itself.
+- Not uploaded: a genrule (buck2's prelude allows that only for one that must run locally); a test run for its
+  record, as under `./scripts/test --update`, whose action succeeds when the test fails; and anything of a
+  command that names `release`, the profile a deploy ships. What a release build shares with other builds,
+  such as proc macros and build scripts, a deploy does find as a builder made it.
+- Its tests' results are found by the next `./scripts/test`, but not by verify, which runs each test as an
+  action of its own (projects/monorepo/guides/buck2.md) on the binaries it finds.
+- The first build after a change to beui downloads about 4.5 GB of what it links against, and `buck-out` grows
+  to 16 GB and more, on a disk with a fixed allowance. With less than 15 GB free (`df -h /`), run
+  `./scripts/buck kill`, then `rm -rf buck-out`, all of it: the next build downloads what it needs in a few
+  minutes.
+- Its build records have the kind `COMMAND-builder` (The dashboard, below).
+- When the server refuses connections, the same command builds everything here, uncached. When the relay is
+  up and the server behind it is not, buck2 waits for the relay's retries.
+
+### A wrong result
+
+An action's result is wrong when running it again gives another. To find and remove one:
+
+- `target/tools/buck2-*/buck2 log what-ran`, after a build that shows the fault, lists each action with its
+  digest, `HASH:SIZE`, those from the cache too. Build the suspect target on a builder's machine with
+  `--no-remote-cache` and `-c buck2.default_allow_cache_upload=false`, and compare the output.
+- The rest is on the server. The entry is `ac/XX/HASH-SIZE` in re-storage's directory (Storage, below), XX being HASH's
+  first two digits; it says which outputs, not who made it. `index.sqlite`'s `results` has when it was
+  `created`, in seconds, and the `builds` table (The dashboard, below) which `-builder` builds ran then, on
+  which branch and commit. When none did, the worker made it.
+- Remove the `ac/` file. re-storage then answers that it has no result, without a restart, and the next build
+  runs the action. Its row in the index goes when re-storage next starts.
+- Relays answer what they hold for up to 20 minutes, and buck2's daemon keeps what it built: on each machine
+  that built with it, `./scripts/buck kill`, kill the relay by PID (below) and remove `buck-out`.
+- Fix what made it depend on the machine before anyone builds it again. A builder's failed test is never such an
+  entry: only one that passed is uploaded.
+
 ## nl.be3.pfg.pw
 
 One Hetzner CPX62 (16 shared AMD EPYC Genoa vCPUs, 32 GB, 643 GB of local disk, in Helsinki, €111 a month) runs

@@ -452,7 +452,7 @@ impl Motion {
             (true, _, _) => {}
             (false, _, false) => self.head(heading, 0.0),
             (false, true, true) => self.head(Heading::Rest, 0.0),
-            (false, false, true) => self.release(grip.velocity.at(now()).x),
+            (false, false, true) => self.release(grip.velocity.at(input_time()).x),
         }
     }
 
@@ -638,7 +638,7 @@ pub fn ToastEntry(
     let measured = measure(item);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            untrack(|| motion.value().laid_out(measured.size.x));
+            untrack(|| motion.value().laid_out(measured.width()));
         }
     });
     view! {

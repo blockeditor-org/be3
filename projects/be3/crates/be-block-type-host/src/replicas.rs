@@ -3018,6 +3018,13 @@ impl<H: Host> Replicas<H> {
             let Some(open) = self.open.get_mut(&replica) else {
                 return Ok(());
             };
+            // One told to close goes, and the block opens again once it went (`completed`). One
+            // that joins has yet to be told (`close_if_asked`), and stays.
+            if open.closing && !open.joining {
+                open.reopen = true;
+                open.reader |= reader;
+                return Ok(());
+            }
             open.closing = false;
             if reader && !open.reader {
                 open.reader = true;
@@ -4210,10 +4217,17 @@ impl<H: Host> Replicas<H> {
             return;
         };
         if open.closing && !open.joining {
-            self.with_replica(replica, |handle, connection| {
-                handle.resource_drop(connection)
-            });
+            self.drop_replica(replica);
         }
+    }
+
+    /// Has `replica` close. Its resource is dropped once, however often this is asked, so one
+    /// opened again since, which forgot it, is told as well.
+    fn drop_replica(&mut self, replica: ReplicaId) {
+        self.with_replica(replica, |handle, connection| {
+            handle.resource_drop(connection);
+            handle.close(connection);
+        });
     }
 
     fn attach_now(&mut self, replica: ReplicaId, editor: EditorId, editable: bool) {
@@ -4525,9 +4539,7 @@ impl<H: Host> Replicas<H> {
         if open.joining {
             return self.let_go_if_held(replica);
         }
-        self.with_replica(replica, |handle, connection| {
-            handle.resource_drop(connection)
-        });
+        self.drop_replica(replica);
     }
 
     /// A rejoin held for journaled edits no seal would take (`rejoin_held`) may hold until a
@@ -4641,9 +4653,7 @@ impl<H: Host> Replicas<H> {
         if open.joining {
             return self.let_go_if_held(replica);
         }
-        self.with_replica(replica, |handle, connection| {
-            handle.resource_drop(connection)
-        });
+        self.drop_replica(replica);
     }
 
     pub fn moved_here(&mut self, block: Uuid, head: CommitId) {
@@ -4784,14 +4794,11 @@ impl<H: Host> Replicas<H> {
         &mut self,
         block: Uuid,
         change: Change,
-    ) -> Option<impl Future<Output = bool> + 'static> {
+    ) -> Option<impl Future<Output = Option<bool>> + 'static> {
         let answered = self.change_owed(block, change)?;
         Some(async move {
-            answered
-                .await
-                .ok()
-                .and_then(|outcome| outcome.decode::<bool>().ok())
-                .unwrap_or(false)
+            let outcome = answered.await.ok()?;
+            Some(outcome.decode::<bool>().unwrap_or(false))
         })
     }
 
@@ -4899,6 +4906,23 @@ impl<H: Host> Replicas<H> {
             .call(module, |connection| asked.send(handle, connection))
         {
             self.asked.insert((module, op), (replica, asked));
+        }
+    }
+
+    /// Asks for the seal `block`'s replica owes, if it is not on its way: for what runs every pass
+    /// of the loop. Asked again meanwhile, or while it owes none (its commits wait for the
+    /// drain, its seal for a timer), its module would wake the loop every pass.
+    pub fn seal_owed(&mut self, block: Uuid) {
+        let Some((replica, open)) = self.replica_of(block) else {
+            return;
+        };
+        let sealing = open.publishing > 0
+            || self
+                .asked
+                .values()
+                .any(|(asked, ask)| *asked == replica && matches!(ask, Asked::Seal(_)));
+        if open.status.owes_seal && !sealing {
+            self.seal_later(block, false);
         }
     }
 
@@ -7047,17 +7071,7 @@ impl<H: Host> Replicas<H> {
                 continue;
             };
             if !open.status.clean || !peer.pending_commits(block).is_empty() {
-                // This runs every pass of the loop: asked again while a seal is on its way, or
-                // while it owes none (its commits wait for the drain, its seal for a timer),
-                // its module would wake the loop every pass.
-                let sealing = open.publishing > 0
-                    || self
-                        .asked
-                        .values()
-                        .any(|(asked, ask)| *asked == replica && matches!(ask, Asked::Seal(_)));
-                if open.status.owes_seal && !sealing {
-                    self.seal_later(block, false);
-                }
+                self.seal_owed(block);
                 continue;
             }
             self.uncreated.remove(&block);
@@ -7596,9 +7610,7 @@ impl<H: Host> Replicas<H> {
                             open.reopen = true;
                             open.closing = true;
                         }
-                        self.with_replica(replica, |handle, connection| {
-                            handle.resource_drop(connection);
-                        });
+                        self.drop_replica(replica);
                         return true;
                     }
                     Err(error) => H::record(shared, error),

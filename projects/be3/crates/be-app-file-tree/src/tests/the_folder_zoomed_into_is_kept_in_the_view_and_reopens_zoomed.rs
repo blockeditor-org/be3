@@ -31,7 +31,7 @@ fn the_folder_zoomed_into_is_kept_in_the_view_and_reopens_zoomed() {
     fixture.test.click(format!("file-tree.{folder}.row"));
     fixture.settle();
     assert!(fixture.test.shown("file-tree.back"));
-    let saved = fixture.test.content::<EditorViewContent>(None);
+    let saved = fixture.test.kept_view(None);
 
     let mut reopened = viewed_on_phone(saved);
     with_folder(&mut reopened, folder, notes);
@@ -43,7 +43,7 @@ fn the_folder_zoomed_into_is_kept_in_the_view_and_reopens_zoomed() {
 
     reopened.test.click("file-tree.back");
     reopened.settle();
-    let left = reopened.test.content::<EditorViewContent>(None);
+    let left = reopened.test.kept_view(None);
     let mut again = viewed_on_phone(left);
     with_folder(&mut again, folder, notes);
     assert!(

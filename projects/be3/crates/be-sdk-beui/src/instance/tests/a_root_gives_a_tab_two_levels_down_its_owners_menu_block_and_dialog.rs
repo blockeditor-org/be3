@@ -53,6 +53,7 @@ fn one(key: &str, tab: u64, menu: &[&str]) -> DockDeclaration {
             ],
             focus: None,
         },
+        root: None,
         tabs: vec![DockTab {
             tab: DockTabPath::own(tab),
             key: tab.to_string(),

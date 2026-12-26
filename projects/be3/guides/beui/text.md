@@ -35,7 +35,7 @@ The HTML core leaves wrapping to the browser (`overflow-wrap: break-word`, or `a
 
 Each stop of a paragraph that needs breaking is classified once (`Builder::classify`: its tier and the x it must fit by, from one forward pass of UAX #14 and of `be_lib_graphemes::grapheme_boundaries`), and breaking is one pass forward per line plus at most a zone past it, so laying out a paragraph is linear in its length. Each line records the range of widths that break it the same way (its `reach` and `limit`, which account for the zone moving with the width), so a resized `Text` reuses its layout while no line would change, and an edit resumes from the line before it.
 
-`measure_text(node)` answers index-to-point and point-to-index from the node's last layout. Inside a `Drawing`, `painter.lay_out_text` returns a `TextBlock` that `painter.draw_text` draws, so what is measured is what is drawn; the same `TextBlock` comes from `lay_out_text` outside one.
+`measure_text(node)` answers index-to-point and point-to-index, in window coordinates, from the node's last layout and where it is now; it wakes who reads it when the text is laid out anew, not when it moves. Inside a `Drawing`, `painter.lay_out_text` returns a `TextBlock` that `painter.draw_text` draws, so what is measured is what is drawn; the same `TextBlock` comes from `lay_out_text` outside one.
 
 ## Layout scale and raster
 

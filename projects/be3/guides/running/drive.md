@@ -132,7 +132,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `frames` gives the frame count and the longest frame since it was last asked, with each app's
   steps on a line of its own. The window's and `root passes` are wall time, for benchmarks
   (projects/be3/guides/performance.md). An app's step is the CPU time of the thread that ran it
-  (wall time on Windows and the web), so a test can compare steps on a busy machine. The `input`
+  (wall time on Windows and the web), so a test can compare steps on a busy machine. Its pixels
+  painted are what its presents changed but for what a scroll moved, which is copied (none on the
+  web, or without a GPU). The `input`
   line says how many frames after input, and how long, what shows first changed, at the most, and
   how long after the last input it last did.
 - `record start DIR` draws every frame, live clock and all, until `record stop`, keeping each
@@ -164,6 +166,8 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `memory` lists the memory the program holds (`Program::memory`), `NAME BYTES` a line: be-host's
   resident memory (`resident`), then each wasm guest's linear memory by its name, which a test
   reads to bound what something costs (a large dropped file) and to see who holds it.
+- `performance` prints how the last frames went (`Program::performance`): be-host's performance
+  report (projects/be3/guides/performance.md, The performance report). A stopped clock's frames are not in it.
 
 ## Targets
 

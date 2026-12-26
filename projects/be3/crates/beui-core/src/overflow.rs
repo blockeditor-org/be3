@@ -108,7 +108,9 @@ impl Document {
                     found.push(self.overflow(id, OverflowKind::RingCut, outlined.outer, shown));
                 }
             }
-            if self.is_culled(id) {
+            let frame = self.arena.kind_of::<FrameNode>(id);
+            let unseen = frame.is_some_and(|it| self.arena.get_as(it).shows_nothing());
+            if unseen || self.is_culled(id) {
                 continue;
             }
             if let Some(ink) = self.arena.get(id).ink() {

@@ -209,6 +209,8 @@ Per-device behaviour that spans platforms:
   without a release, and cancels a pointer grab. winit and the web send it on
   losing focus; winit on Wayland also when the pointer leaves with a button
   held, because a compositor grab sends `wl_pointer.leave` and no release.
+  The runner sends it as the program goes to the background, with a cancelled
+  back gesture, on every platform.
 
 ## Clipboard and paste
 
@@ -386,7 +388,8 @@ revokes the surface's `SurfaceLease`, which waits only for a draw in progress,
 never for a frame, and the renderer touches that surface no more. `BeuiView`
 is a `SurfaceHolder.Callback2`, and runs `surfaceRedrawNeededAsync`'s
 `drawingFinished` once a frame is presented on the new surface, so Android never
-shows it blank or stale. `surfaceDestroyed` first waits up to 100 ms for the
+shows it blank or stale. The renderer keeps the frame it last drew, so that first one paints only what
+changed since. `surfaceDestroyed` first waits up to 100 ms for the
 runner to detach, so the swapchain goes before the surface (as EGL wants)
 unless a long frame is running. The program goes on when its activity is closed, as
 Back does, until Android ends the process; an activity opened again shows it where it was.
@@ -399,8 +402,8 @@ take the next one's. The runner asks the view for the next `Choreographer` callb
 (`BeuiView.askRefresh`), which says when it was (`WindowReports::refreshed`, the time the frame is
 drawn for) and how often the display refreshes now. At rest none is asked for.
 
-**Missed frames.** Once what moved in a window is still, the runner logs how many refreshes
-it had no new frame for, if any (`beui-runner/src/missed.rs`).
+**Missed frames.** Once what moved in a window, by itself or under a finger, is still, the runner
+logs how many refreshes it had no new frame for, if any (`beui-runner/src/missed.rs`).
 
 **Soft keyboards** take their room out of what the document is laid out in: on Android the inset
 joins the safe area, following each frame of the keyboard's slide

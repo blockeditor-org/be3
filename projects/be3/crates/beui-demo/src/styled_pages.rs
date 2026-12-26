@@ -784,6 +784,9 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Icon buttons" code={vec![IconButtons::SOURCE]}>
                 <IconButtons />
             </Sample>
+            <Sample title="Back button" code={vec![BackToAlbums::SOURCE]}>
+                <BackToAlbums />
+            </Sample>
             <Sample title="Action rows" code={vec![ActionRows::SOURCE]}>
                 <ActionRows />
             </Sample>
@@ -806,6 +809,36 @@ pub(crate) fn ButtonsPage() -> NodeId {
                 <ButtonsOnShade />
             </Sample>
         </ScrollPage>
+    }
+}
+
+/// The system's back does what the button does while it shows.
+#[sample]
+#[component]
+fn BackToAlbums() -> NodeId {
+    let album = create_signal(false);
+    view! {
+        <Show
+            value={album}
+            fallback={move || view! {
+                <List align=Align::Start spacing=Space::None>
+                    <Button
+                        label="Open the album"
+                        on_click={move || album.set(true)}
+                        @test_id="buttons.album"
+                    />
+                </List>
+            }}
+        >
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <BackButton
+                    label="Back to albums"
+                    on_click={move || album.set(false)}
+                    @test_id="buttons.back"
+                />
+                <Text style=TextStyle::HEADING>"Summer"</Text>
+            </List>
+        </Show>
     }
 }
 

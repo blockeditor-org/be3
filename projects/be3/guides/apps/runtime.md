@@ -307,7 +307,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   each a heading or a measurement's latest, average and peak as the host words
   them, and the file the memory statistics are written to; `host.memory-history`
   is the memory over time a graph draws, a point a minute, a watch of its own
-  since the rows change every frame (`Root::show_memory_history`). The session's
+  since the rows change every frame (`Root::show_memory_history`).
+  `host.performance-report` answers how the host's last frames went, as text to copy
+  (projects/be3/guides/performance.md, The performance report). The session's
   screen lock is the host's: `host.lock` is a watch of it (locked, checking,
   why the last password was refused, whose session, the power actions offered;
   `Root::show_lock`), `host.lock-session` and `host.lock-power` ask the host to
@@ -343,7 +345,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   closing, the inspector; `Root::take_host_commands`). Closing goes through the root: the host asked to close
   (its window's close, a login session's log out) tells the root (`host.close-asked`,
   `Root::ask_close`) and stays open; the root waits for its apps to take in the input it was handed
-  (`be_sdk_root::input_taken`) and the stack it reaches to take in what they sent it
+  and to send what they hold back (`be_sdk_root::input_taken`), and for the stack it reaches to take in what they sent it
   (`Stack::taken_in`), and closes the host (`host-command.close`) once `saving` says all is
   saved. After a second (`CLOSE_WAIT`) it asks the person to discard what is not: it closes the
   host all the same, as its menu's Close does, or says the person stays
@@ -435,7 +437,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   device to give: be-host tells the root it does not draw (`host.draws`), the
   root and every app it spawns (`surface-spec.render` false) get none, and
   each layer is shown by its painting alone. An app told not to render still
-  presents each frame it painted, with no damage, so its host knows what each
+  presents each frame it painted, so its host knows what each
   screen shows and which still load; what the
   frame asks of the window is beui's window requests (through
   `ctx.text_input()`, `ctx.cursor()` and `ctx.windows()`), set after the
@@ -669,11 +671,18 @@ what it owes. A beui view's timers wait and its animations finish
 (`pause_while`, given by be-sdk-beui's `ViewWindow`), since one app's clock
 serves every editor it holds and a shown one would run a hidden one's.
 
-Each step's time is recorded per app in the host's performance report (the
-pacing group): the whole step, "GPU calls" (the time inside every gpu import
+Each step reports what it took (`StepTime`), which the performance report and
+`drive frames` count by app: its CPU time, its wall time and the core it ended
+on, and apart, of those, its gpu calls (the time inside every gpu import
 except those that only record into a pass or bundle, such as draws, which are
 left untimed since the clock costs more than they do and count in the step;
-`be_wasm_gpu_host::only_records`) and "submit".
+`be_wasm_gpu_host::only_records`) and submits.
+
+What a frame waits on runs before the rest (be-wasm-thread-priority): the window's thread, which steps
+the root, and the threads of guests that draw keep what the system gave the app, and each other
+thread says as it starts that it is `normal`, or `background` where nobody waits for it. A new
+thread takes after the one that starts it, so one that says nothing runs beside the frames. Android
+is told which the first are and how long each frame worked (crates/be-host/src/frame_threads.rs).
 
 ### When the host asks
 
@@ -884,7 +893,11 @@ frame does not show as a layer that is not shown (`Embedded::kept_layers`, added
 `Embedding::drew`), and shows a screen shown again from the kept frame (`Embedded::layer`) until
 the present that draws it anew is taken in; where that present did not paint the screen, the
 kept frame goes back to being what the app last painted of it, until it paints it, so the
-screen never leaves the list in between, and is kept again if it is hidden first. A layer list
+screen never leaves the list in between, and is kept again if it is hidden first. The
+children placed in a view it left out are kept with its frame and show in it again
+(`State::show_left_out`), and what an editor places in a tab of the root's dock shows its last frame as
+soon as that dock shows the tab (`Docks::shows_soon`), so a tab switched to or dropped is never empty
+until its app answers. A layer list
 names a
 surface whether it shows it or not, and the host keeps what a surface it names showed after its
 app let it go: natively be-host hands the root host the surfaces its frame's list names
@@ -899,6 +912,23 @@ dragged dock bar settling back into its band), so it is never missing for a fram
 A child that has taken its parent's frame does not wait on the parent to learn
 where the camera put it: the host moves it with the camera itself and asks
 both editors in the same frame (projects/be3/guides/pan_and_zoom.md).
+
+### Unseen apps
+
+Where the system may end an app in the background with no further word (Android:
+`Lifecycle::Background { may_end: true }`), that is the last moment to keep what a person made, and
+no frame comes after it: be-host steps the root and its apps until the root says that the device
+holds it all (`host.left`), for a second at most (`Root::leave`). So whatever an app, the root or the stack holds back for a while (view
+state, sent every few seconds) must be sent on `Background` by a call the root says that after
+(`app.put_away`, `stack::relay_lifecycle`). The stack answers once the device holds what it was given
+(`Command::Keep`); uploads go on by themselves.
+
+The block stack stops as the person chooses another account or organization or signs out, and takes
+what the apps hold back first: its core counts one more leave (`EditorAsks::leaves`), the root has
+the apps put away and answers (`stack.put-away`), and until then, for a second at most, the core
+neither stops the stack nor shows what was chosen, as the root would let go of the apps
+(be-host-core's `InstanceCore::waits_for_apps`). Closing the window asks the apps the same
+(`be_sdk_root::input_taken`).
 
 ### Events for the host
 

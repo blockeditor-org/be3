@@ -50,6 +50,7 @@ imbl.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-host-shipped = { path = "../be-host-shipped" }
 be-wasm-host = { path = "../be-wasm-host" }
+be-wasm-thread-priority = { path = "../be-wasm-thread-priority" }
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

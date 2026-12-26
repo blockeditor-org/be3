@@ -13,6 +13,7 @@ use be_block_client::Event;
 mod a_batch_given_back_waits_for_its_index_to_move_on_or_a_growing_delay;
 mod a_batch_on_an_index_head_the_server_let_go_is_written_on_the_newer_one;
 mod a_batch_whose_index_head_keeps_moving_is_given_back_after_a_few_tries;
+mod a_block_a_killed_device_made_is_not_deleted_on_another;
 mod a_block_a_shared_one_links_to_shows_as_no_access_and_nowhere_else;
 mod a_block_another_build_saved_is_offered_for_reset_and_a_held_one_is_reset;
 mod a_block_deleted_from_unfiled_remembers_it_and_apps_never_see_its_id;
@@ -22,6 +23,8 @@ mod a_block_file_brings_a_tree_back_as_a_copy;
 mod a_block_is_indexed_by_the_name_its_commit_carries;
 mod a_block_its_parent_stops_listing_is_deleted_until_it_is_listed_again;
 mod a_block_just_made_in_a_folder_lists_the_folder_among_its_backrefs;
+mod a_block_left_unsealed_that_did_not_open_is_sealed_as_the_connection_comes_back;
+mod a_block_left_unsealed_that_does_not_open_holds_up_no_other_and_is_sealed_at_a_later_start;
 mod a_block_made_while_a_listing_is_answered_stays_listed;
 mod a_block_made_while_the_server_is_silent_shows_and_takes_edits_at_once;
 mod a_block_named_before_it_arrives_is_created_with_that_name;
@@ -110,6 +113,7 @@ mod a_folder_another_device_fills_is_followed_with_only_what_is_shown_mirrored;
 mod a_folder_is_not_listed_again_for_the_blocks_made_in_it;
 mod a_folder_is_versioned_copied_and_undone_offline;
 mod a_folder_lists_a_new_child_before_its_edit_is_sealed;
+mod a_folder_made_offline_lists_what_is_in_it_after_restarts;
 mod a_folder_made_offline_where_access_was_lost_is_told_once_and_discarded_with_its_notes;
 mod a_folder_versioned_the_moment_it_is_made_waits_for_it_to_be_sent;
 mod a_folder_whose_share_is_taken_back_leaves_the_mirror_with_what_is_in_it;
@@ -144,6 +148,7 @@ mod a_move_that_is_refused_indexes_nothing;
 mod a_name_the_server_refuses_is_taken_back_in_the_files;
 mod a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one;
 mod a_new_name_stays_shown_until_the_server_answers;
+mod a_note_made_and_deleted_before_a_kill_is_deleted_after_it;
 mod a_note_restored_once_its_folder_may_be_edited_again_is_found_before_it_is_sent;
 mod a_note_typed_in_while_its_move_waits_is_indexed_only_where_the_server_has_it;
 mod a_note_written_outside_its_session_is_taken_as_written;
@@ -218,6 +223,7 @@ mod an_account_unlocks_with_its_recovery_phrase;
 mod an_admit_a_recheck_ran_beside_is_checked_again;
 mod an_agents_bundle_holds_a_token_only_without_a_proxy;
 mod an_app_changes_only_a_blocks_agent_the_person_made_even_as_an_administrator;
+mod an_edit_a_kill_left_unsealed_is_sent_though_nothing_opens_its_block;
 mod an_edit_an_undo_and_an_edit_kept_across_a_crash_all_land;
 mod an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_not_answer;
 mod an_edit_in_a_block_opened_offline_is_lacking_until_it_is_published;
@@ -262,7 +268,11 @@ mod an_undo_made_while_the_server_is_silent_survives_a_crash;
 mod an_unknown_content_type_has_no_content_in_the_new_stack;
 mod an_unread_count_that_failed_offline_is_tried_again_on_reconnecting;
 mod backing_off_waits_longer_after_each_failure_up_to_a_ceiling;
+mod blocks_made_in_a_folder_offline_are_in_it_after_restarts;
+mod blocks_made_offline_just_before_a_kill_are_in_their_folder;
+mod blocks_made_online_just_before_a_kill_are_in_their_folder;
 mod blocks_moved_renamed_and_deleted_offline_reach_the_server_on_reconnect;
+mod blocks_renamed_moved_and_deleted_in_folders_offline_stay_so_after_restarts;
 mod blocks_that_stay_queued_for_search_hold_up_none_behind_them;
 mod closing_a_block_while_the_server_is_silent_holds_up_no_edit;
 mod content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
@@ -271,6 +281,8 @@ mod edits_deeper_than_the_merge_base_walk_are_merged_over_the_head_the_command_r
 mod edits_typed_after_a_demotion_stay_discarded_once_the_block_is_editable_again;
 mod every_seal_of_the_order_made_on_the_journals_base_trims_it;
 mod flushing_seals_what_the_sessions_hold_and_leaves_them_live;
+mod going_to_the_background_is_done_once_the_device_holds_what_was_edited_whatever_the_server_does;
+mod going_to_the_background_is_done_only_once_what_can_be_sealed_is;
 mod many_blocks_are_indexed_in_few_writes;
 mod news_is_taken_by_number_and_an_update_carries_only_what_changed;
 mod news_of_an_older_head_after_a_flush_keeps_the_head_the_replica_reported;
@@ -929,6 +941,14 @@ fn pass_a_quiet_interval() {
     clock.advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
 }
 
+/// Puts the stack in the background, and answers whether that is done.
+fn background() -> impl Fn() -> bool {
+    let kept = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let done = Arc::clone(&kept);
+    backgrounded(move || done.store(true, std::sync::atomic::Ordering::SeqCst));
+    move || kept.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// A flush made while the server is silent (`wait_out`).
 #[track_caller]
 fn flush_while_silent() -> usize {
@@ -974,9 +994,10 @@ fn wait_until(what: &str, ready: impl Fn(&Shared) -> bool) {
 #[track_caller]
 fn made(changed: Option<crate::ChildChanged>) -> bool {
     let changed = changed.expect("the container's type is known");
-    crate::wait_until("the container's type answered the child change", |_| {
+    let answer = crate::wait_until("the container's type answered the child change", |_| {
         changed.answer()
-    })
+    });
+    answer == crate::ChildAnswer::Made
 }
 
 fn add(block: Uuid, by: i64) {
@@ -2546,4 +2567,228 @@ async fn with_policy(
         .published()
         .expect("the settings are published");
     (peer, policies)
+}
+
+/// What folders should hold, checked on this device while it is offline and across its
+/// restarts, then on the server and on another device.
+struct OfflineTree {
+    harness: Harness,
+    folders: Vec<(Uuid, Vec<Uuid>)>,
+    notes: Vec<(Uuid, String, String)>,
+}
+
+impl OfflineTree {
+    /// A device online, whose blocks made until `leave` the server has.
+    fn start() -> Self {
+        let tree = Self {
+            harness: Harness::start(),
+            folders: Vec::new(),
+            notes: Vec::new(),
+        };
+        tree.connect();
+        tree
+    }
+
+    fn connect(&self) {
+        self.harness.connect();
+        wait_until("knew the folder's type", |_| {
+            is_known(be_type_workspace::FolderContent::CONTENT_TYPE)
+        });
+        self.ask();
+    }
+
+    /// Lists every folder and block of the tree, as the files do.
+    fn ask(&self) {
+        let folders = self.folders.iter();
+        let lists = folders.map(|(folder, _)| Query::References(*folder));
+        let blocks = self.notes.iter().map(|(note, ..)| Query::Block(*note));
+        ask_for(lists.chain(blocks).collect());
+    }
+
+    fn folder(&mut self, parent: be_block_graph::BlockParent, name: &str) -> Uuid {
+        let folder = Uuid::new_v4();
+        create(
+            folder,
+            be_type_workspace::FolderContent::CONTENT_TYPE,
+            parent,
+            be_block_content::BlockMetadata::named(name),
+            None,
+            false,
+        );
+        self.folders.push((folder, Vec::new()));
+        if let be_block_graph::BlockParent::Block(parent) = parent {
+            self.place(parent, folder);
+        }
+        self.ask();
+        folder
+    }
+
+    /// Makes a note in `folder` as the files do, then types into it.
+    fn note(&mut self, folder: Uuid, name: &str) -> Uuid {
+        let note = Uuid::new_v4();
+        create(
+            note,
+            be_type_text::TextContent::CONTENT_TYPE,
+            be_block_graph::BlockParent::Block(folder),
+            be_block_content::BlockMetadata::named(name),
+            Some(be_type_text::TextBlock::of("one\n").written()),
+            false,
+        );
+        self.notes
+            .push((note, name.to_owned(), "typed one\n".to_owned()));
+        self.place(folder, note);
+        self.ask();
+        open(note, be_type_text::TextContent::CONTENT_TYPE);
+        type_text(note, 0, "typed ");
+        wait_until("typed into the note", |shared| {
+            text_of(shared, note).as_deref() == Some("typed one\n")
+        });
+        note
+    }
+
+    fn holds(&mut self, folder: Uuid) -> &mut Vec<Uuid> {
+        let (_, holds) = self
+            .folders
+            .iter_mut()
+            .find(|(known, _)| *known == folder)
+            .expect("the folder is the tree's");
+        holds
+    }
+
+    fn place(&mut self, folder: Uuid, block: Uuid) {
+        assert!(made(change_child(
+            folder,
+            be_type_workspace::FolderContent::CONTENT_TYPE,
+            be_block_content::ChildChange::Add(block)
+        )));
+        self.holds(folder).push(block);
+    }
+
+    fn take_out(&mut self, folder: Uuid, block: Uuid) {
+        assert!(made(change_child(
+            folder,
+            be_type_workspace::FolderContent::CONTENT_TYPE,
+            be_block_content::ChildChange::Delete(block)
+        )));
+        self.holds(folder).retain(|held| *held != block);
+    }
+
+    /// Moves `block` as the files do.
+    fn move_block(&mut self, block: Uuid, from: Uuid, to: Uuid) {
+        self.take_out(from, block);
+        self.place(to, block);
+        set_parent(block, be_block_graph::BlockParent::Block(to));
+    }
+
+    fn rename(&mut self, block: Uuid, name: &str) {
+        set_name(block, Some(name.to_owned()));
+        for (note, named, _) in &mut self.notes {
+            if *note == block {
+                name.clone_into(named);
+            }
+        }
+    }
+
+    /// Takes the server away once it has everything.
+    fn leave(&mut self) {
+        flush_and_send();
+        self.check("online");
+        self.harness.stop_server();
+        wait_until("noticed the server was gone", |shared| !shared.connected);
+    }
+
+    /// Everything is where it was left, across two restarts offline and once online again,
+    /// where the server and another device have it too.
+    fn stays(mut self, end: fn()) {
+        for when in ["after a restart offline", "after another"] {
+            end();
+            self.connect();
+            self.check(when);
+        }
+        self.harness.start_server();
+        retry_now();
+        wait_until("reconnected and sent what waited", |shared| {
+            shared.connected && shared.waiting == 0 && !shared.draining
+        });
+        flush_and_send();
+        self.check("online again");
+        stop();
+        self.check_elsewhere();
+    }
+
+    /// Waits until every folder lists what it should, during which nothing in one reads as
+    /// deleted.
+    fn check(&self, when: &str) {
+        crate::wait_until(&format!("listed the folders {when}"), |shared| {
+            let mut deletions = shared.graph.deletions();
+            let mut listed = true;
+            for (folder, holds) in &self.folders {
+                for block in holds {
+                    assert_eq!(deletions.root(*block), None, "{block} is deleted {when}");
+                }
+                let query = Query::References(*folder);
+                let found = shared.graph.query(query);
+                listed &=
+                    shared.graph.ready(query) && found.iter().map(|node| &node.id).eq(holds.iter());
+            }
+            listed.then_some(())
+        });
+        with_shared(|shared| {
+            let mut deletions = shared.graph.deletions();
+            for (note, name, _) in &self.notes {
+                let node = shared.graph.get(*note).expect("the note is known");
+                assert_eq!(node.metadata.name().as_ref(), Some(name), "{when}");
+                let held = self.folders.iter().any(|(_, holds)| holds.contains(note));
+                assert_eq!(deletions.root(*note).is_none(), held, "{name} {when}");
+            }
+        })
+        .expect("the stack runs");
+    }
+
+    fn check_elsewhere(&self) {
+        let other = Device::online(&self.harness);
+        let peer = std::sync::Arc::clone(&other.peer.borrow());
+        for (folder, holds) in &self.folders {
+            let listed = other.runtime.block_on(async {
+                let folder = peer.open::<be_type_workspace::FolderContent>(*folder).await;
+                let folder = folder.expect("the folder opens on another device");
+                folder.map(|folder| folder.references())
+            });
+            assert_eq!(&listed.unwrap_or_default(), holds, "on another device");
+        }
+        for (note, name, _) in &self.notes {
+            let summary = other.runtime.block_on(peer.summary(*note));
+            let summary = summary.expect("the server has the note");
+            let named = peer.metadata(&summary).expect("its name opens").name();
+            assert_eq!(named.as_ref(), Some(name));
+            let held = self.folders.iter().any(|(_, holds)| holds.contains(note));
+            assert_eq!(summary.held, held, "{name} is held by its folder there");
+        }
+        for (note, name, text) in &self.notes {
+            assert_eq!(&other.read(*note), text, "{name} on another device");
+        }
+    }
+}
+
+fn quit() {
+    flush();
+    stop();
+}
+
+/// Ends as a kill does, once what was typed and made is written down but nothing waits for a
+/// seal.
+fn kill() {
+    wait_until("wrote down every edit", |shared| shared.undurable == 0);
+    crash();
+    platform::wait_for_stopped();
+}
+
+/// Waits until what a killed run left unsealed is sealed and sent.
+fn sent_what_was_left() {
+    wait_until("sealed what was left and sent it", |shared| {
+        shared.connected
+            && shared.left_by_earlier_run == (0, 0)
+            && shared.waiting == 0
+            && !shared.draining
+    });
 }

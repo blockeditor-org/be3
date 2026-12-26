@@ -11,8 +11,61 @@ pub struct StepTime {
     /// The CPU time of the thread that ran it, or its wall time where the platform has no fine
     /// enough clock of that (Windows, the web).
     pub step: Duration,
+    /// Its wall time, which a thread the system gave no core to lengthens.
+    pub wall: Duration,
+    /// The core its thread ran on as it ended, where the platform says.
+    pub core: Option<u16>,
+    /// The thread that ran it, by the system's id, on Linux and Android.
+    pub thread: Option<i32>,
     pub gpu: Duration,
     pub submit: Duration,
+    /// The pixels it painted of its surfaces, apart from those it copied where a scroll moved
+    /// them (`Gpu::take_painted`). None are counted on the web.
+    pub painted: u64,
+}
+
+/// What a guest's steps came to (`Worker::take_stepped`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Steps {
+    /// Those on frames its host sent.
+    pub count: u64,
+    /// The longest's `StepTime::step`, and all of theirs, those it took on its own too, as in what
+    /// follows.
+    pub longest: Duration,
+    pub cpu: Duration,
+    /// All of their wall time.
+    pub wall: Duration,
+    /// The core the last of them ended on, where the platform says.
+    pub core: Option<u16>,
+    /// The thread that ran them (`StepTime::thread`).
+    pub thread: Option<i32>,
+    /// The pixels all painted (`StepTime::painted`).
+    pub painted: u64,
+}
+
+impl Steps {
+    fn of(count: u64, took: StepTime) -> Self {
+        Self {
+            count,
+            longest: took.step,
+            cpu: took.step,
+            wall: took.wall,
+            core: took.core,
+            thread: took.thread,
+            painted: took.painted,
+        }
+    }
+
+    /// Adds `other`, which came after.
+    fn merge(&mut self, other: Self) {
+        self.count += other.count;
+        self.longest = self.longest.max(other.longest);
+        self.cpu += other.cpu;
+        self.wall += other.wall;
+        self.core = other.core.or(self.core);
+        self.thread = other.thread.or(self.thread);
+        self.painted += other.painted;
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -157,7 +210,7 @@ pub struct Worker<C: Channel> {
     released: Vec<u32>,
     presents: u64,
     took: Option<StepTime>,
-    stepped: (u64, Duration),
+    stepped: Steps,
     taken_in: u64,
     steps: u64,
     watched: Option<(u64, Duration)>,
@@ -182,7 +235,7 @@ impl<C: Channel> Worker<C> {
             released: Vec::new(),
             presents: 0,
             took: None,
-            stepped: (0, Duration::ZERO),
+            stepped: Steps::default(),
             taken_in: 0,
             steps: 0,
             watched: None,
@@ -376,8 +429,8 @@ impl<C: Channel> Worker<C> {
         std::mem::take(&mut self.released)
     }
 
-    pub fn take_stepped(&mut self) -> (u64, Duration) {
-        std::mem::replace(&mut self.stepped, (0, Duration::ZERO))
+    pub fn take_stepped(&mut self) -> Steps {
+        std::mem::take(&mut self.stepped)
     }
 
     fn handle(&mut self, event: Event<C::Presented>) -> Option<String> {
@@ -389,12 +442,11 @@ impl<C: Channel> Worker<C> {
             Event::Stepped(produced) => {
                 self.stepping = false;
                 self.taken_in = self.sent();
-                self.stepped.0 += 1;
-                self.stepped.1 = self.stepped.1.max(produced.took.step);
+                self.stepped.merge(Steps::of(1, produced.took));
                 self.absorb(produced);
             }
             Event::Ran(produced) => {
-                self.stepped.1 = self.stepped.1.max(produced.took.step);
+                self.stepped.merge(Steps::of(0, produced.took));
                 self.absorb(produced);
             }
             Event::Failed(error) => return Some(error),

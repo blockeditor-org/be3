@@ -225,8 +225,8 @@ pub struct Children {
     /// That ask while it stands again, which ends once the keyboard is anywhere: what took it
     /// meanwhile (a press, another ask) keeps it.
     restood: Option<Ask>,
-    /// The bodies of joined docks' tabs its editors place that the docks do not show yet, by
-    /// placer, view and id: an ask naming one waits until they do, and so does a view handing
+    /// The bodies of joined docks' tabs its editors place that the docks neither show nor are
+    /// about to (`TabAsk::stands`), by placer, view and id: an ask naming one waits until they do, and so does a view handing
     /// the keyboard on.
     unresolved_bodies: Vec<(EditorInstanceId, ViewId, ChildId)>,
     /// The layer an ask moved the keyboard into, while it holds it and the view it shows has no
@@ -279,6 +279,10 @@ struct TabAsk {
     raster: f32,
     /// Where its placer's view may anchor views of its own, which the body's is placed in.
     space: Option<AnchorSpace>,
+    /// Whether its app is not asked for it yet, as its dock has yet to hear that it shows
+    /// (`Docks::shows_soon`): what it last showed, if anything, stands there meanwhile. Asked at
+    /// once, it would draw it without the focus that comes with that.
+    stands: bool,
 }
 
 /// The view of a joined dock's tab or bar a child's app is asked for.
@@ -631,7 +635,7 @@ impl Editor {
         // One the docks keep open while no place shows it, as in a hidden tab.
         let hidden = asks.is_none()
             && docks.docked(editor)
-            && self.tab_asks.borrow().is_empty()
+            && self.tab_asks.borrow().iter().all(|ask| ask.stands)
             && !app.presents(editor);
         app.set_placed(editor, within, size, hidden);
         // One that presents is asked for its main view over the whole window, its frame drawn
@@ -691,6 +695,9 @@ impl Editor {
         }
         for ask in self.tab_asks.borrow().iter() {
             let screen = self.tab_screen(editor, ask.tab);
+            if ask.stands {
+                continue;
+            }
             app.note_bar(screen, docks.is_bar(editor, ask.tab));
             screens.push(tab_screen(
                 screen,
@@ -1057,9 +1064,15 @@ pub async fn closes_answered() -> bool {
 
 /// Answers once every app the root runs took in the input the root was handed until now, that of
 /// the frame it is handed next among it, as a host may be asked to close before it hands over the
-/// keys pressed just before.
+/// keys pressed just before, and sent what its editors held back (`leaving`).
 pub async fn input_taken() {
     crate::next_frame().await;
+    apps_took_in().await;
+    let mut apps = leaving();
+    while apps.more().await {}
+}
+
+async fn apps_took_in() {
     let apps: Vec<_> = POOL.with_borrow(|pool| {
         let apps = pool.apps.values().map(|pooled| pooled.app.took_in());
         apps.collect()
@@ -1067,6 +1080,40 @@ pub async fn input_taken() {
     for app in apps {
         app.await;
     }
+}
+
+/// The apps the root waits for as it is left, which answer in any order.
+pub(crate) struct Leaving(Vec<Pin<Box<dyn Future<Output = ()>>>>);
+
+impl Leaving {
+    /// Answers once more of it came, one app holding up no other; `false` once all of it did.
+    pub(crate) async fn more(&mut self) -> bool {
+        let waits = &mut self.0;
+        let before = waits.len();
+        std::future::poll_fn(|context| {
+            waits.retain_mut(|wait| wait.as_mut().poll(context).is_pending());
+            match before > waits.len() || before == 0 {
+                true => Poll::Ready(before > 0),
+                false => Poll::Pending,
+            }
+        })
+        .await
+    }
+}
+
+/// Has every app the root runs do what `leaving` asks, though the root draws no more frames.
+pub(crate) fn leave() -> Leaving {
+    crate::embedded::unseen();
+    leaving()
+}
+
+/// Has every app the root runs take in what it was sent and send now what its editors hold back to
+/// send later (`Embedded::put_away`).
+pub(crate) fn leaving() -> Leaving {
+    Leaving(POOL.with_borrow(|pool| {
+        let apps = pool.apps.values().map(|pooled| pooled.app.put_away());
+        apps.map(|app| Box::pin(app) as _).collect()
+    }))
 }
 
 /// Whether `input_taken` or `closes_answered` would wait for an app, which owes that itself.
@@ -1888,20 +1935,22 @@ impl Children {
                 if let ChildContent::DockTab(path) = &placement.content {
                     // A body the docks do not show is not one of the placer's children yet, as
                     // under be-host: it hears nothing of it.
-                    if let Some((_, tab)) = settling.docks.resolve(placements.instance, path) {
+                    let (editor, view) = (placements.instance, placements.view);
+                    let shows = settling.docks.resolve(editor, path).is_some();
+                    if !shows && !settling.docks.shows_soon(editor, view) {
+                        self.unresolved_bodies.push((editor, view, child));
+                    } else {
                         self.bodies.push(TabAsk {
-                            editor: placements.instance,
-                            view: placements.view,
+                            editor,
+                            view,
                             body: child,
                             via: path.via.clone(),
-                            tab,
+                            tab: path.tab,
                             placement: placement.clone(),
                             raster,
                             space,
+                            stands: !shows,
                         });
-                    } else {
-                        self.unresolved_bodies
-                            .push((placements.instance, placements.view, child));
                     }
                     continue;
                 }
@@ -2233,7 +2282,7 @@ impl Children {
         }
         // The bodies of joined docks its own editors place: available once the editor owning
         // each shows it.
-        for ask in &self.bodies {
+        for ask in self.bodies.iter().filter(|ask| !ask.stands) {
             let owner = self.owner(ask.editor, &ask.via);
             let shown_in = owner.and_then(|owner| {
                 let (app, editor) = owner.hosted()?;
@@ -2946,19 +2995,13 @@ impl Children {
             if let Some(body) = self
                 .bodies
                 .iter()
-                .find(|body| body.editor == ask.editor && body.body == ask.child)
+                .find(|body| !body.stands && body.editor == ask.editor && body.body == ask.child)
                 .cloned()
             {
                 if focused.is_some_and(|focused| self.owner_holds(&body, focused)) {
                     continue;
                 }
-                let layer = self.owner(body.editor, &body.via).and_then(|owner| {
-                    let (app, _) = owner.hosted()?;
-                    let tabs = owner.tabs.borrow();
-                    let tab = tabs.iter().find(|tab| tab.tab == body.tab)?;
-                    Some(app.layer_id(tab.screen))
-                });
-                match layer.filter(|layer| drawn(*layer)) {
+                match self.body_layer(&body).filter(|layer| drawn(*layer)) {
                     Some(layer) => moved = moved.or(Some(KeyboardMove::Into(layer))),
                     None => self.asks.push(ask),
                 }
@@ -3044,9 +3087,8 @@ impl Children {
             None if !self.is_docked(layer)
                 && self.placing.contains(&(editor, view))
                 && !self
-                    .unresolved_bodies
-                    .iter()
-                    .any(|(placer, shows, _)| (*placer, *shows) == (editor, view)) =>
+                    .waiting_bodies()
+                    .any(|(placer, shows, _)| (placer, shows) == (editor, view)) =>
             {
                 HandOn::Ends
             }
@@ -3054,11 +3096,26 @@ impl Children {
         }
     }
 
+    /// The layer of the view of the owning editor's that shows in `body`.
+    fn body_layer(&self, body: &TabAsk) -> Option<LayerId> {
+        let owner = self.owner(body.editor, &body.via)?;
+        let (app, _) = owner.hosted()?;
+        let tabs = owner.tabs.borrow();
+        let tab = tabs.iter().find(|tab| tab.tab == body.tab)?;
+        Some(app.layer_id(tab.screen))
+    }
+
     /// Whether `body`, which `editor` places, is one the docks do not show yet.
     fn unresolved(&self, editor: EditorInstanceId, body: ChildId) -> bool {
-        self.unresolved_bodies
-            .iter()
-            .any(|(placer, _, child)| (*placer, *child) == (editor, body))
+        self.waiting_bodies()
+            .any(|(placer, _, child)| (placer, child) == (editor, body))
+    }
+
+    /// The bodies the docks do not show yet: those of `unresolved_bodies`, and those about to.
+    fn waiting_bodies(&self) -> impl Iterator<Item = (EditorInstanceId, ViewId, ChildId)> {
+        let soon = self.bodies.iter().filter(|body| body.stands);
+        let soon = soon.map(|body| (body.editor, body.view, body.body));
+        self.unresolved_bodies.iter().copied().chain(soon)
     }
 
     /// Whether what `layer`, one of these children's editors' views, shows is a child that fills
@@ -3092,7 +3149,7 @@ impl Children {
         let bodies = self
             .bodies
             .iter()
-            .filter(|body| (body.editor, body.view) == (editor, view))
+            .filter(|body| !body.stands && (body.editor, body.view) == (editor, view))
             .map(|body| (body.body, &body.placement));
         let placed_here = |place: &PanelPlace| (place.editor, place.view) == (editor, view);
         let panels = self

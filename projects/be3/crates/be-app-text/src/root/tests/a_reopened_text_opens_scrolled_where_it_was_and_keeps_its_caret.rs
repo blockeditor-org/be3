@@ -28,8 +28,8 @@ fn opened(
     editor
 }
 
-fn saved(editor: &BeuiTest<TextRoot>, view: Uuid) -> (EditorViewContent, Option<Position>) {
-    let content = editor.content::<EditorViewContent>(Some(view));
+fn saved(editor: &mut BeuiTest<TextRoot>, view: Uuid) -> (EditorViewContent, Option<Position>) {
+    let content = editor.kept_view(Some(view));
     let position = content.root().view_state::<Position>().and_then(Result::ok);
     (content, position)
 }
@@ -90,7 +90,7 @@ fn a_reopened_text_opens_scrolled_where_it_was_and_keeps_its_caret() {
     first.type_text("Y");
     let left = top_line(&first);
     assert_ne!(left.0, "Line 1", "the view was scrolled down");
-    let (_, position) = saved(&first, view);
+    let (_, position) = saved(&mut first, view);
     assert!(
         position.is_some(),
         "where the text was left is saved as it changes"
@@ -102,7 +102,7 @@ fn a_reopened_text_opens_scrolled_where_it_was_and_keeps_its_caret() {
     first.presence_visible(false);
     first.resize_embed(Vec2::new(size.x / 4.0, 40.0));
     first.resize_embed(Vec2::new(size.x, 1.0));
-    let (kept, squeezed) = saved(&first, view);
+    let (kept, squeezed) = saved(&mut first, view);
     assert_eq!(
         squeezed.as_ref().map(|kept| &kept.line_start),
         position.as_ref().map(|kept| &kept.line_start),

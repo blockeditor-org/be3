@@ -4,12 +4,11 @@
 
 use beui_view::components::frame::Frame;
 use beui_view::components::layers::Layers;
-use beui_view::measure::measure;
 use beui_view::primitives::{Backdrop, Overlay, OverlayScrim, WindowLayer, use_overlay_scrim};
 use beui_view::reactive::{
     Callback, Get, NodeId, NodeRef, OverlayAnchor, Prop, RenderFn, Set, component, create_effect,
-    create_memo, create_signal, node_ref, on_cleanup, untrack, use_context, use_viewport_size,
-    view,
+    create_memo, create_signal, follow_window_rect, node_ref, on_cleanup, untrack, use_context,
+    use_viewport_size, view,
 };
 use beui_view::types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRole, WindowSpec,
@@ -170,7 +169,7 @@ pub fn Window(
         }
         owner
     });
-    let owned = create_memo(move || Some(measure(owner.get()?).get()?.rect));
+    let owned = create_memo(move || follow_window_rect(owner.get()?));
     // Where the overlay goes, how, and whether its beak may point: hosted windows are placed by
     // their host, at `placement`, so this is only the overlay's.
     let placed = create_memo(move || {
@@ -189,8 +188,8 @@ pub fn Window(
                 Some(_) => {
                     let rect = node
                         .try_get()
-                        .and_then(|node| measure(node).get())
-                        .map_or(Rect::ZERO, |measured| measured.rect);
+                        .and_then(follow_window_rect)
+                        .unwrap_or(Rect::ZERO);
                     (pinned(rect), Placement::CARD, true)
                 }
                 None => (OverlayAnchor::Node(node), Placement::CARD, true),
@@ -287,7 +286,7 @@ pub fn Window(
             WindowAnchor::Beside(rect) => (into_parent(rect, built_in.get()), Placement::CARD),
             WindowAnchor::Node(node) => {
                 let node = node.try_get()?;
-                let rect = measure(node).get()?.rect;
+                let rect = follow_window_rect(node)?;
                 (
                     into_parent(rect, beui_view::reactive::window_of(node)),
                     Placement::CARD,

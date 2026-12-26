@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::{Canvas, CanvasItem};
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::{TextAreaApi, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui::HANDLE_RADIUS;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
@@ -47,10 +47,7 @@ fn a_long_press_in_a_zoomed_text_area_selects_the_word_and_its_handles_and_toolb
         "the long press selects the word under the finger"
     );
 
-    let handles = harness
-        .document()
-        .api::<TextAreaApi>(surface)
-        .handles(harness.document());
+    let handles = text_handles(&mut harness, surface);
     let [start, end] = handles[..] else {
         panic!("a word selected by touch shows two handles, not {handles:?}");
     };

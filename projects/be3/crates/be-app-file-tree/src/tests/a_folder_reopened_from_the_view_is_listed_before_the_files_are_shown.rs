@@ -15,7 +15,7 @@ fn a_folder_reopened_from_the_view_is_listed_before_the_files_are_shown() {
     fixture.settle();
     fixture.test.click(format!("file-tree.{folder}.chevron"));
     fixture.settle();
-    let saved = fixture.test.content::<EditorViewContent>(None);
+    let saved = fixture.test.kept_view(None);
 
     let tree = Uuid::new_v4();
     let host = EditorHost::default();

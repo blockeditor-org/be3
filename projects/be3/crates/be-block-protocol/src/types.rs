@@ -147,6 +147,8 @@ pub struct BlockSummary {
     /// block the reader may not view.
     pub entry: Option<BlockId>,
     pub held: bool,
+    /// For a reader who may view the parent.
+    pub unplaced: Option<be_block_graph::Unplaced>,
     pub opens_inside: bool,
     pub sets_access: bool,
     /// Bytes of the distinct objects this block holds: every version it keeps and every object it

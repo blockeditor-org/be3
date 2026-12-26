@@ -7,8 +7,9 @@ in `projects/be3/decisions/` ("Ideas set aside", below).
 ## Benchmarks
 
 `//projects/be3/crates/be-tool-bench:suite` is every benchmark in one directory, built in release whatever
-the command asks, with be-host and its apps for the end-to-end ones (`list` needs only the program
-that runs them, so it builds none of them):
+the command asks, with be-host and the apps the end-to-end ones open (`bench_apps` in
+projects/be3/crates/be-host/BUCK; `-c be3.apps=text` builds only the text editor, which is all
+`app-notes-on-a-phone` opens), and `list` needs only the program that runs them:
 
     ./scripts/buck run //projects/be3/crates/be-tool-bench:bin -- list
     ./scripts/buck run //projects/be3/crates/be-tool-bench:suite -- run [--rounds=N] [NAME...]
@@ -71,6 +72,12 @@ scenario is a file of its own beside `gestures.rs`, made of `Host::gesture`, `tw
 `left_alone`, with its name in `main.rs` and an entry in the suite. It stands for the work a phone
 does, not for its speed. No scenario lives in the desktop yet: `app-gestures` leaves everything it
 opened alone for a minute, and goes through no session of a person.
+
+The suite's `app-drags` (`host-bench drags`) drags a tab along its bar, into a split, home, to a window
+and onto a further display, a window by its title bar and the splitter, with a mouse and a finger, 90
+moves at 60 a second. For each it says the median and longest frame of a move, the frames and root passes
+a move took, each app's steps during the moves and after the drop, the drop's longest frame and how long
+until all is at rest (`drop.whole`, the spring's glide included), and be-host's CPU time.
 
 The suite's `app-board` (`host-bench board [LATENCY]`) does what a person does on one canvas that
 only grows, of 100, 10,000 and 100,000 things (`documents::board`: shapes, strokes and texts, with
@@ -248,6 +255,29 @@ for this (`release` in the open bench, `lift` for the canvas bench's pen lift).
   (host menu, Agents), share a workspace with it, and point a `be` built from the checkout at it
   (projects/be3/guides/tracker.md): `be new-database`, `add-column` and `import` of a generated CSV make a
   tracker of any size.
+
+## The performance report
+
+For a device nothing can be attached to. "Copy performance report" at the top of the Performance
+panel (the host's menu, Performance) copies how be-host's last frames went as text to paste into a
+chat, and `drive performance` prints the same. be-host always keeps the last 7,200 frames drawn by a
+running clock (a minute at 120 Hz), so have the person do what stutters, then copy. It names the
+device, the build and the apps, never what the person works on: keep it so when adding to it.
+
+- Its head: the build's tree hash, the device, refresh rate, each core's clock, the thermal status
+  (Android), the nice values of the threads a frame waits on and whether a performance hint session
+  names them (Android, crates/be-host/src/frame_threads.rs) and, for each guest, how many of its modules came from V8's code cache and how much
+  optimised code is kept of them.
+- A line for each second that drew frames, the median and longest of each part of a frame, then the
+  20 worst frames with every part, the core each step's thread ended on, and each app's steps in
+  wall and CPU time with the pixels they painted. A wall time far over its CPU time is a thread the system gave no core to; a
+  long CPU time on a low core is a slow core; a long `present` waits on the display or the GPU.
+- The block stack's writes and syncs of its files are those the host does for it (`fd_write`,
+  `fd_pwrite`, `fd_sync`); what a commit costs beside them is in the stack's own steps.
+
+The parts are recorded where they were measured already, on the frame's thread, with no lock and no
+allocation: the runner's times (`Program::framed`), the root's passes and wait, and the apps' steps
+as `drive frames` counts them (crates/be-host/src/report.rs).
 
 ## Starting be-host
 

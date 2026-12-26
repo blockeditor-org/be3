@@ -14,6 +14,7 @@ mod a_canvas_popped_out_into_a_window_hides_the_files_behind_it;
 mod a_canvas_revision_previews_under_its_revision_bar;
 mod a_canvas_tool_bar_dragged_by_its_grip_goes_where_it_is_dropped_and_stays_there;
 mod a_canvas_tool_bar_goes_where_its_grip_menu_puts_it;
+mod a_canvas_tool_bar_on_a_phone_scrolls_and_goes_where_a_finger_drops_or_throws_it;
 mod a_canvas_tool_bar_popped_out_lifts_out_of_its_window_and_follows_its_grip;
 mod a_card_dragged_out_of_a_canvas_onto_a_folder_moves_its_block_there;
 mod a_chat_message_sent_offline_shows_as_sending_until_the_device_reconnects;
@@ -34,6 +35,7 @@ mod a_device_restarted_offline_catches_up_once_it_reconnects;
 mod a_device_restarted_offline_reopens_the_document_it_had_open;
 mod a_device_restarted_offline_still_lists_a_block_another_device_made;
 mod a_device_restarted_offline_still_lists_a_block_it_made;
+mod a_device_restarted_offline_still_lists_a_block_it_made_offline;
 mod a_device_that_cannot_reach_its_server_opens_its_files_and_edits_at_once;
 mod a_device_that_loaded_my_files_adds_to_it_offline_and_the_other_sees_it_once_it_reconnects;
 mod a_devices_first_profile_keeps_its_name_once_another_profile_and_session_are_made;
@@ -44,13 +46,14 @@ mod a_drop_an_app_never_answers_is_let_go_of_by_the_next_press;
 mod a_field_tapped_in_a_program_opens_the_on_screen_keyboard;
 mod a_file_dropped_on_a_zoomed_canvas_lands_where_it_was_dropped;
 mod a_files_row_menu_escapes_the_files_where_drive_finds_it;
+mod a_fling_paints_only_the_strip_it_uncovers;
 mod a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back;
 mod a_host_panel_over_a_canvas_draws_and_takes_its_presses;
 mod a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves;
 mod a_joined_blocks_tabs_carry_its_menu;
 mod a_joined_demos_tab_bodies_are_in_the_accessibility_tree;
 mod a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace;
-mod a_keystroke_into_a_text_settles_in_one_frame_under_every_seed;
+mod a_keystroke_into_a_text_shows_in_its_own_frame_under_every_seed;
 mod a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones;
 mod a_large_file_picked_into_a_canvas_streams_in_steps_no_longer_than_a_small_ones;
 mod a_local_accounts_block_menus_offer_no_share;
@@ -112,15 +115,24 @@ mod a_slides_canvas_bar_shares_the_top_band_with_the_presentation_toolbar;
 mod a_slides_preview_catches_up_with_quick_changes_after_a_pause;
 mod a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved;
 mod a_sound_dropped_on_a_canvas_becomes_an_audio_block;
+mod a_tab_carried_as_its_app_or_the_workspace_stops_is_back_in_its_bar;
+mod a_tab_carried_onto_a_further_display_floats_there;
 mod a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it;
+mod a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped;
 mod a_tab_keeps_its_view_through_a_resize;
+mod a_tab_switched_to_shows_its_last_picture_until_its_app_draws_it;
 mod a_text_in_a_session_keeps_its_tabs_close_and_its_row_shows_it;
 mod a_text_in_space_takes_the_words_typed_through_its_panel;
 mod a_text_just_typed_in_is_kept_as_the_system_stops_the_host;
 mod a_text_opening_in_a_session_never_shows_what_was_there_again;
 mod a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret;
+mod a_text_scrolled_just_before_a_phone_ends_the_app_in_the_background_reopens_where_it_was;
+mod a_text_scrolled_just_before_another_account_is_chosen_reopens_where_it_was;
+mod a_text_scrolled_just_before_the_window_closes_reopens_where_it_was;
 mod a_text_shown_by_the_root_takes_ctrl_v_from_the_windows_clipboard;
 mod a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up;
+mod a_text_typed_just_before_a_phone_ends_the_app_in_the_background_is_kept;
+mod a_text_typed_just_before_a_phone_ends_the_app_is_kept_though_a_paste_has_yet_to_land;
 mod a_text_typed_just_before_the_window_closes_is_kept;
 mod a_tile_shows_an_edit_made_since_its_picture_was_drawn;
 mod a_tool_bar_carried_over_an_open_editor_is_drawn_above_it;
@@ -179,6 +191,7 @@ mod draws_a_host_panel_the_workspace_places;
 mod draws_the_running_apps_and_block_stack_state_panels;
 mod each_window_of_a_root_in_space_is_a_panel_of_its_own;
 mod edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_discarded_only_once_confirmed;
+mod escape_puts_back_a_tab_carried_past_the_editor_that_has_the_keyboard;
 mod files_dragged_off_a_panel_in_space_are_no_longer_over_its_window;
 mod files_dropped_on_a_program_are_the_programs;
 mod fit_on_an_active_child_fits_its_content_in_its_view;
@@ -216,20 +229,27 @@ mod names_an_app_that_stopped_though_it_opened_again;
 mod names_an_app_that_stopped_while_a_wait_ran;
 mod names_what_it_shows_to_drive;
 mod on_a_narrow_window_the_add_menu_from_the_files_rises_as_a_sheet;
+mod on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too;
 mod on_a_phone_a_button_on_a_texts_tool_bar_leaves_the_keyboard_open;
 mod on_a_phone_a_demos_dock_tabs_are_tabs_of_the_workspace;
 mod on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host;
 mod on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back;
+mod on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it;
 mod on_a_phone_a_sheet_a_menus_row_opens_in_another_app_takes_its_place;
 mod on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage;
 mod on_a_phone_back_at_the_accounts_leaves_the_app;
 mod on_a_phone_back_closes_a_dialog_and_with_none_open_leaves_the_app;
+mod on_a_phone_back_from_a_document_with_tabs_of_its_own_closes_it;
+mod on_a_phone_back_from_more_blocks_goes_to_the_menu_as_its_back_button_does;
 mod on_a_phone_back_leaves_each_document_opened_from_the_files;
 mod on_a_phone_each_frame_of_opening_a_document_is_the_same_every_run_under_step_on;
 mod on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_presents_late;
 mod on_a_phone_renaming_a_canvas_opens_a_sheet;
 mod on_a_phone_tapping_a_blocks_name_renames_it_in_a_sheet;
+mod on_a_phone_the_files_are_under_whatever_the_app_opens_on;
 mod on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops;
+mod on_a_phone_the_files_wait_beneath_a_text_however_long_it_is_read;
+mod on_a_phone_the_performance_panel_copies_a_report_of_the_last_frames;
 mod on_e_paper_a_chats_message_shows_above_the_keyboard_typing_it;
 mod on_e_paper_a_line_parts_the_files_from_the_editors;
 mod on_e_paper_the_desktops_panels_and_a_programs_keys_are_drawn_once;
@@ -478,6 +498,30 @@ fn cards(host: &mut HostTest) -> Vec<(String, [f32; 4])> {
         .collect()
 }
 
+/// Does `add`, a command that puts a picture on the canvas, and follows it frame by frame: the
+/// picture's card has the size it keeps in the first frame that shows it.
+fn adds_a_card_of_its_size(host: &mut HostTest, add: &[&str]) -> [f32; 4] {
+    let before: Vec<String> = cards(host).into_iter().map(|(id, _)| id).collect();
+    let added = |host: &mut HostTest| {
+        let cards = cards(host).into_iter();
+        let mut added = cards.filter(|(id, _)| !before.contains(id));
+        let first = added.next().map(|(_, place)| place);
+        assert_eq!(added.count(), 0, "the picture is one card");
+        first
+    };
+    host.run(&["step", "on"]);
+    host.run(&[&["--no-settle"], add].concat());
+    let shown = (0..200).find_map(|_| {
+        host.run(&["--no-settle", "state"]);
+        added(host)
+    });
+    host.run(&["step", "off"]);
+    host.run(&["settle"]);
+    let settled = added(host);
+    assert_eq!(shown, settled, "the card first shows as it stays");
+    settled.expect("the picture lands on the canvas as a card of its own")
+}
+
 /// Where a line of the tree says its node is, as `x, y, width, height`.
 fn place_in(line: &str) -> Option<[f32; 4]> {
     let (at, size) = line.split(" at ").nth(1)?.split_once(" size ")?;
@@ -665,14 +709,15 @@ fn colors_of_halves(host: &mut HostTest) -> [usize; 2] {
     })
 }
 
-/// The frames the program ran for `act`, and the passes of the root in them, until it settled, with
+/// The frames the program ran for `act`, the passes of the root in them, until it settled, and how
+/// many frames after its input the last change of what shows came, with
 /// the clock stopped and `step on`, so each frame runs only once what the last asked of the apps
 /// and the block store is done. Under `step on`, drive runs one frame of its own for `frames`,
 /// which is not the act's.
 fn frames_until_settled(
     host: &mut HostTest,
     act: impl FnOnce(&mut HostTest) -> String,
-) -> (u32, u32) {
+) -> (u32, u32, u32) {
     const DRIVES_OWN: u32 = 1;
     host.run(&["frames"]);
     act(host);
@@ -680,14 +725,15 @@ fn frames_until_settled(
     let counted = |name: &str| -> u32 {
         frames
             .lines()
-            .find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
+            .find_map(|line| line.strip_prefix(name))
             .and_then(|rest| rest.split(' ').next())
             .and_then(|count| count.parse().ok())
             .unwrap_or_else(|| panic!("drive counts {name}:\n{frames}"))
     };
     (
-        counted("window").saturating_sub(DRIVES_OWN),
-        counted("root passes").saturating_sub(DRIVES_OWN),
+        counted("window: ").saturating_sub(DRIVES_OWN),
+        counted("root passes: ").saturating_sub(DRIVES_OWN),
+        counted("input: what shows changed at most "),
     )
 }
 
@@ -824,4 +870,13 @@ fn work_on_a_canvas(host: &mut HostTest) {
         tap(host, "#infinite-canvas.dock.block");
     });
     host.settles_at_once("the block picker closing", |host| host.key("Escape"));
+}
+
+/// The apps stepped since this was last asked: one steps for all it is sent.
+fn stepped(host: &mut HostTest) -> Vec<String> {
+    let frames = host.run(&["frames"]);
+    let apps = frames.lines().filter_map(|line| line.split_once(": "));
+    apps.map(|(app, _)| app.to_owned())
+        .filter(|app| app.starts_with("be3."))
+        .collect()
 }

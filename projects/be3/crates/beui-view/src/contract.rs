@@ -23,9 +23,8 @@ use crate::reactive::NodeId;
 use crate::reactive::ReadSignal;
 use crate::reactive::{KeyAt, KeyEvent};
 use crate::types::input::KeyChord;
-use crate::types::layout::Measured;
 use crate::types::{ActionGroup, KeyPhase, WindowId};
-use crate::types::{CaretHandle, Color, ScrollPosition, Vec2};
+use crate::types::{CaretHandle, Color, Rect, ScrollPosition};
 use crate::types::{LayerReport, OpenLayer};
 use std::any::Any;
 use std::hash::Hash;
@@ -77,10 +76,12 @@ pub(crate) trait Backend: ActionsHost {
     /// Changes each time a layer opens, closes, is raised or changes how it stacks or blocks.
     fn layers_revision() -> ReadSignal<u64>;
 
-    /// Where `node` was laid out (`measure::measure`).
-    fn measure(node: NodeId) -> ReadSignal<Option<Measured>>;
-    /// How far the scrolls around `node` moved it (`measure::scrolled_by`).
-    fn scrolled_by(node: NodeId) -> Vec2;
+    /// Where `node` was laid out in what moves it (`measure::measure`).
+    fn measure(node: NodeId) -> ReadSignal<Option<Rect>>;
+    /// Where `node` is in its window (`measure::window_rect`).
+    fn window_rect(node: NodeId) -> Option<Rect>;
+    /// The same, tracked (`measure::follow_window_rect`).
+    fn follow_window_rect(node: NodeId) -> Option<Rect>;
 
     // What `nodes::TreeNode` asks of a node; its doc says what each does.
     fn node_exists(node: NodeId) -> bool;

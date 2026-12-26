@@ -25,15 +25,8 @@ fn the_caret_steps_evenly_across_a_markdown_checkbox() {
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
     harness.frame(Vec::new());
     let state = held.get_untracked().expect("the text area was built");
-    let layout = state.layout().get_untracked();
     let xs: Vec<f32> = (0..=MARKER)
-        .map(|byte| {
-            layout
-                .caret_rect(byte)
-                .expect("the byte was laid out")
-                .min
-                .x
-        })
+        .map(|byte| text_caret(&mut harness, state, byte).min.x)
         .collect();
     let step = (xs[MARKER] - xs[0]) / MARKER as f32;
     assert!(step > 0.0, "the checkbox has a width: {xs:?}");

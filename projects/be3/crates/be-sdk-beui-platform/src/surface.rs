@@ -9,7 +9,7 @@ use beui_core::painter::Shape;
 use beui_runner::renderer::Renderer;
 use beui_types::Color32;
 use beui_types::geometry::Region;
-use beui_types::{Rect, Rotation, Vec2, vec2};
+use beui_types::{Rect, Rotation, Vec2, pos2, vec2};
 
 #[cfg(target_arch = "wasm32")]
 use be_lib_window_system::platform::Lost;
@@ -98,8 +98,8 @@ pub(crate) fn note(
 }
 
 /// What painting `damage` on a target of `size` pixels at `scale` does: the region it paints
-/// (everything when none) and the move it copies first. Nothing when neither reaches the target: a
-/// scroll whose exposed strip is past the view's edge still copies what stays in it.
+/// (everything when none) and the move it copies first. Nothing when neither reaches the target,
+/// which may be smaller than the view.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn planned(
     damage: Damage,
@@ -116,6 +116,14 @@ pub(crate) fn planned(
         Damage::Moved { region, from, by } => {
             let shift = Moved { from, by };
             let lands = beui_core::pixels::shift_on(size, Vec2::ZERO, None, shift, scale);
+            // What it brings in from past the target's edges is nowhere on the target to copy.
+            let mut region = region;
+            for past in [
+                pos2(from.left().max(frame.right()), from.top()),
+                pos2(from.left(), from.top().max(frame.bottom())),
+            ] {
+                region.add(Rect::from_min_max(past, from.max).translate(by));
+            }
             (region.clipped(frame), lands.map(|_| shift))
         }
     };
@@ -132,7 +140,7 @@ pub(crate) fn paint(
 ) -> Option<Vec<SurfaceRect>> {
     let output = painter.output.as_ref()?;
     let scale = output.pixels_per_point;
-    let (region, shift) = planned(damage, (width, height), scale)?;
+    let (region, moved) = planned(damage, (width, height), scale)?;
     let screen = vec2(width as f32, height as f32);
     let frame = Rect::from_min_size(Pos2::ZERO, screen / scale);
     let background = painter
@@ -154,43 +162,33 @@ pub(crate) fn paint(
     let renderer = painter
         .renderer
         .get_or_insert_with(|| beui_renderer_wgpu::Renderer::new(&resources));
-    // What the scroll moved, copied on the texture that holds the frame before
-    // (`Surface::repaint` keeps a move only for it), with where it landed changed too.
-    let landed = shift.and_then(|shift| {
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let landed = renderer.shift(&gpu.device, &mut encoder, target.buffer, shift, scale);
-        gpu.queue.submit([encoder.finish()]);
-        landed.map(|[x, y, width, height]| SurfaceRect {
-            x,
-            y,
-            width,
-            height,
-        })
-    });
-    renderer.draw_onto(
+    let changed = renderer.draw_onto(
         &gpu.device,
         &gpu.queue,
         output,
         (screen, scale),
         repaint,
-        target.view,
-        target.texture,
+        target.buffer,
+        target.behind.map(|behind| beui_renderer_wgpu::Behind {
+            shown: &behind.shown,
+            lacks: &behind.lacks,
+        }),
+        moved,
     );
-    Some(match renderer.scissors() {
-        Some(scissors) => scissors
-            .iter()
-            .map(|[x, y, width, height]| SurfaceRect {
-                x: *x,
-                y: *y,
-                width: *width,
-                height: *height,
-            })
-            .chain(landed)
-            .collect(),
-        None => target.whole(),
-    })
+    Some(changed.map_or_else(
+        || target.whole(),
+        |changed| {
+            changed
+                .into_iter()
+                .map(|[x, y, width, height]| SurfaceRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                })
+                .collect()
+        },
+    ))
 }
 
 fn erased_under(output: WindowOutput, overlays: &[Rect], by: Vec2) -> WindowOutput {

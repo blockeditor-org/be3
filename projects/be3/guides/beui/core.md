@@ -344,7 +344,26 @@ one once each. A container of a new kind says what its children are offered in
 ## Measurement
 
 `measure(node)`, `measure_text(node)` and `lay_out_text` are in
-`beui-view/src/measure.rs`. The first call for a node answers where it is now,
+`beui-view/src/measure.rs`. `measure` answers a node's own size and its place in
+the nearest thing that moves what it holds (a scroll, a canvas, a `Frame` given a
+`translate`, so a `Glide`), or in the window where none does. Moving what holds
+a node therefore tells it nothing, on either core. Where it is in the window now is
+`window_rect(node)`, which an event handler reads as it needs it and which tracks nothing.
+`follow_window_rect(node)` is the same read in a memo or an effect, which it wakes at each
+move: only what is placed by where a node shows reads it, a few nodes at a time (a popup's
+anchor, a caret, the body of a canvas or a dock), never each row of a list. `report_size(node, size)`
+keeps a signal at a node's size.
+Two rects are compared only when both came from the same one of these. `measure_text` changes only with the
+text's layout; the places it answers are looked up as they are asked for.
+
+Natively layout says which nodes it placed anew and which spaces moved, and only
+those with something measured in them are looked at (`beui-core/src/document/measure.rs`;
+`FrameWork::told_nodes` counts them): a frame costs nothing for what is measured
+elsewhere. The browser says neither, so the HTML core compares what is measured
+each frame, looking at each element that moves or scales what it holds once
+(`beui-core-html/src/measure/web.rs`).
+
+The first call for a node answers where it is now,
 on every core, so a handler that reads it at event time (a lift) needs no
 `measure` call at build. Changes after may arrive a frame late: the HTML core
 publishes them after the browser lays out. Native answers in the same frame, which virtual scrolling and scroll anchoring
@@ -387,6 +406,15 @@ becomes `Event`s (drive, the on-screen keyboard and tests push there too).
 Input pushed without `Incoming::Time` happens at the frame clock's `now`, so
 tests step time by stepping frames. [platforms.md](platforms.md) has the
 runner, coalescing and each platform's input traps.
+
+A frame may come long after its input, so what is timed goes by when each event
+happened, not by the frame's `now`: a finger is held only if it rested long
+enough before the event that ends it, and a timer due after the frame's first
+event fires once all of them are handled, so a release or a leaving pointer stops
+it. Such a frame hears only where a pointer last moved, so a move past the
+drag threshold is a drag however late it is, and no timer fires before a first
+event that is a move. A handler asks `input_time()` for
+how long something was held, rested or away; `now()` is for what is drawn.
 
 ## Develop a base component
 
@@ -526,11 +554,13 @@ them:
   it is and where the copy carried it (the inspector beside a page, its repaint
   flashes). A move inside `Context::clipped` or `scaled` (screen simulation, a
   zoomed inspector) is always painted again instead. Every presenter copies a
-  move on the texture holding the frame before (`Renderer::shift`) and paints
-  the rest: the standalone one, a DRM screen (`Screen::change`), an app's
-  surface (be-sdk's `Damage::Moved`, kept only for a buffer one frame old) and a
-  root's own surface; a move meeting other damage not yet painted is painted
-  where it landed. `settle_moves` checks whole pixels at the window's scale
+  move and paints the rest: the standalone one and a DRM screen
+  (`Screen::change`) on the texture holding the frame before
+  (`Renderer::shift`), an app's surface (be-sdk's `Damage::Moved`) and a root's
+  own from the texture shown to the one drawn next (`Renderer::draw_onto`),
+  since those are drawn on two in turn; what that one lacks besides is copied
+  in place, so a frame only ever paints its own damage. A move meeting other
+  damage not yet painted is painted where it landed. `settle_moves` checks whole pixels at the window's scale
   only, so a presenter drawing at a scale of its own (a mirrored DRM screen)
   checks again at that scale and paints the move again when it is not whole.
   An app's view erased under its overlays paints a move meeting one again. A
@@ -586,7 +616,7 @@ The base nodes are a typed contract, `Backend` in
 `projects/be3/crates/beui-view/src/contract.rs`. It has a method per base node taking that
 node's props struct and returning what the node's component returns (a `NodeId`
 for most, a `TextItem`, `CanvasItem` or `Root` for those), plus the services
-both cores give: `measure` and `scrolled_by`, what `TreeNode` asks of a node
+both cores give: `measure` and `window_rect`, what `TreeNode` asks of a node
 (focus, overlays, reveal, offsets, text; `node_*`), and
 `sort_in_document_order`, which unstyled parts that register with a root use to
 order their items. Its supertrait `ActionsHost` is what unstyled's action

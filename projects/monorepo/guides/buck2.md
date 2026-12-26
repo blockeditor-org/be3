@@ -216,8 +216,8 @@ through projects/monorepo/crates/be-tool-run-test, which gives it a short `TMPDI
 do not flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`, 5 minutes, and a thorough test's `THOROUGH_TIME_LIMIT`, 20) and the outputs below, stops what the test
 left running in its process group, and ends the output with the CPU the test's processes used
 (projects/be3/guides/performance.md, Keeping verify cheap). Its
-`TestRunInfo` says what it runs. buck2 test runs it again every time unless a worker ran it and
-the build server caches the result (`supports_test_execution_caching`), and brings back no
+`TestRunInfo` says what it runs. buck2 test runs it again every time unless
+the build server has the result (`supports_test_execution_caching`), and brings back no
 files, so each `:test` also has `[run]`, the same command as an action, cached like any other;
 `./scripts/verify` builds those (a `run_apart` test's are its parts', or its groups'). Each also has `[command]`, a JSON
 file of the launcher, the command and the environment with all they name, for a tool that runs
@@ -433,7 +433,7 @@ use an editor extension's rust-analyzer: the toolchain's panics on this workspac
   with the real one on the crate's hash. A crate that takes in the absolute path of its action's
   directory (`env!("CARGO_MANIFEST_DIR")`, an `include_bytes!` of an absolute path) breaks that,
   and a dependent's link fails with E0460, "found possibly newer version of crate".
-  `fixups.bzl` overlays the third-party crates that did. `-Z` flags (this one, `-Zthreads`,
+  `fixups.bzl` overlays the third-party crates that did. `-Z` flags (this one and
   `-Zunstable-options`) need unstable rustc, so the Rust toolchain (`nightly_features` in
   projects/monorepo/buck/toolchains/BUCK) has the prelude set `RUSTC_BOOTSTRAP=1` on every rustc compile,
   third-party crates included, on the stable release rust-toolchain.toml pins: any crate's

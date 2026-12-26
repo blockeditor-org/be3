@@ -180,7 +180,7 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
         <Frame @node_ref={&surface}>
             <List spacing=Space::None>
                 <ListItem grow=1.0>
-                    <Docking layout>
+                    <Docking layout root=FILES>
                         <DockSplit id="workspace" size={SplitSize::First(FILES_WIDTH)}>
                             <DockPane id="files" locked=true>
                                 <DockTab id=FILES title="Files" icon=ICON_FOLDER>

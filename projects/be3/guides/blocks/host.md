@@ -243,7 +243,8 @@ cut short by `retry_now`, which the host calls as the app comes back to the
 foreground, takes the focus or finds the network changed; a root that reaches
 the stack through its instance relays these, with going to the background and a
 hurried frame, as `be3:stack`'s `lifecycle`, from its host's `lifecycle`,
-be-sdk-root's `stack::relay_lifecycle`), reconnects, reloads the graph and rejoins every open
+be-sdk-root's `stack::relay_lifecycle`, which tells it of the background again once what the apps
+held back reached it), reconnects, reloads the graph and rejoins every open
 block. Meanwhile it keeps serving from the same `Peer` (the loop's `Line`:
 `Up` or `Down`), and every open replica is handed a made-up session whose lease
 it holds (`Replicas::disconnected`), in which this device numbers what it
@@ -527,6 +528,14 @@ the connection a stopping stack closed.
   its editors loading meanwhile, and told why from the third failure on
   (`ToEditor::Failed`, which the snapshot clears once it opens). One this
   account may not view is opened again once it may.
+- **After a kill**: an app that is killed leaves edits in the journal and in no
+  commit: a folder's head lacks its new block, and nothing sends the edit. At
+  its start the stack opens each such block (`Session::open_unsealed`), one a
+  pass of its loop, after whatever else there is to do, seals it and closes it
+  (`close_sealed`), offline too. Until then its new children are not placed yet
+  rather than deleted, here and on other devices (projects/be3/guides/blocks/server.md, "Liveness
+  and reclamation"). One that does not open keeps its edits and is tried again
+  as its key arrives, as the connection comes back and at the next start.
 - **Stopping**: `be_host_stack::stop`, `stop_and_wait`. Tests stop as a crash
   would with `crash`: the worker ends without keeping the open blocks, so only
   what the device had written survives.
@@ -1115,8 +1124,15 @@ none. `change_child` hands back a `ChildChanged` that says so once the replica
 answers (`Replicas::change_answered`, awaited beside the worker's loop), and
 the moves, reorders and copies an editor asks for (be-host-blocks' `transfers`,
 which whatever runs the editors steps each frame through its `TransferHost`)
-each wait on it: a refusal puts the block back where it was and says why
-(`refuse_transfer`, `refuse_reorder`, `refuse_copy`). Before any of that, each is
+each wait on it: a refusal leaves the block where it was and says why
+(`refuse_transfer`, `refuse_reorder`, `refuse_copy`). A move adds the block to
+its destination, then changes its parent, and takes it out of its source last,
+so an app killed at any point leaves it in one of them at least: its parent says
+which it is in, a second folder that lists it shows a link, and removing the link
+or making the move again tidies that up. A source that does not let go has undone
+what the move did, not a link that was there before; an answer that never came
+(`ChildAnswer::Lost`) undoes nothing. The moves of one block run one after
+another, and none goes into the block itself or what lies in it. Before any of that, each is
 refused unless the account may edit the containers it changes, and the block
 itself when it gets another parent (`be_host_stack::access`, under any
 simulated); only the account's own Unfiled passes without asking, and a

@@ -45,9 +45,8 @@ longest step and frame, the frames drawn, the CPU it took, and the wakeups in a 
    near to far, draw, add, move many, play a game in it while the rest stands still. What is out of view
    costs nothing, so each action costs the same at 100, 10,000 and 100,000 things.
 
-Dragging a tab about and docking it has not been measured yet: a drag's frames draw the dock and what is
-dragged, no app lays out or draws until something it shows changed its size, and a drop is whole in one
-frame.
+A drag's frames draw the dock and what is dragged, no app lays out or draws until something it shows
+changed its size, and a drop is whole in one frame.
 
 ## Measured
 
@@ -100,6 +99,12 @@ threads together. Small is 1 KB of text, 100 shapes, 20 rows, 20 messages or 10 
 - Closed in the first second of that, it was gone after 252–1,177.
 - Left alone for a minute with nine tabs open, it drew 90–96 frames, its threads woke 328–346 times and it
   spent 301–307 of CPU time.
+- A tab carried over a large text and a canvas, 90 moves: a move's frame took 3.3–5.0 (median), and the
+  longest, as it is lifted, 8.6–19; its CPU was 980–1,900 for all of it. The longest frame of its drop took
+  14–26, a text laid out at its new width, and 32–38 where it floats in a window of its own; a text that
+  misses the frame shows at its old width until the next.
+- The splitter moved between two texts: a move's frame took 17 (median), 19 at the longest, and 2,800–3,000
+  of CPU for all of it: both are laid out and the layout is saved each move.
 
 A phone's window, on a small account of notes (`phone` in projects/be3/guides/performance.md). It runs on the
 same VM, so it stands for how much work each thing is and not for a phone's speed.
@@ -174,6 +179,27 @@ frame after):
 The root's own dock costs no pass of its own: it hosts what is declared, places its bodies and asks for
 them in the settle that hears it (`Root::place_dock`), and the workspace draws them in the same pass's
 next round of app frames, which it cannot sooner, as it does not know their sizes.
+
+On a phone, a tap on a text in the files takes twelve rounds of the apps' frames, and a frame has eight
+(`FRAME_ROUNDS` in be-sdk-root), so the text shows in one frame, and its own dock (its tool bar) and the
+caret in the next. What each round waits for:
+
+1. The files hear the tap and ask for the block to be opened.
+2. The workspace, whose tab for it the root's dock now shows over the files, hears where its bodies go.
+3. It places the block in the tab's body, and the text's app opens the editor.
+4. The text lays out its first view.
+5. The workspace hears that the keyboard is in the tab's view.
+6. It passes it on to the text, which asks for the layout its dock had last.
+7. The workspace restores that for the text's dock (`child-request`).
+8. The workspace and the text hear where the root's dock put what that changed.
+9. The next frame, which asks every app: the workspace has heard of the dock the text declares.
+10. It joins that dock to its own.
+11. It hears where the root's dock put it, and places the text in its bodies.
+12. The keyboard goes on into the text's own tab.
+
+One round more among the first eight puts the text's first picture itself at the edge of its frame. The seventh goes once a dock's
+layout tree comes with what it kept (a_shared_layout_tree.md); the fifth and sixth go if the view placed
+in a tab the keyboard is in gets it at once.
 
 - Ask for together what is known at the click: the app (`editor-of` with what lists the block), the
   block's content, its session state, its settings, its view.

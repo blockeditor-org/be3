@@ -61,6 +61,7 @@ mod a_frame_paints_its_outline_over_its_fill;
 mod a_gpu_lost_between_frames_wakes_the_window_for_one;
 mod a_gpu_lost_mid_frame_is_reopened_and_paints_again;
 mod a_layer_painted_above_a_filter_keeps_its_own_colours;
+mod a_next_texture_copies_only_what_it_lacks_and_is_not_painted;
 mod a_pictures_changed_parts_are_on_it_and_apart;
 mod a_punch_clears_what_it_covers;
 mod a_punch_in_a_faded_scroll_clears_what_is_beneath_the_scroll;
@@ -81,6 +82,7 @@ mod a_texture_drawing_fills_its_rect_and_nothing_else;
 mod a_translucent_texture_quad_is_blended_once_over_what_is_behind_it;
 mod a_turned_texture_quad_stops_at_its_clip;
 mod a_window_blends_a_thin_rounded_outline_as_dark_as_its_straight_edges;
+mod a_window_whose_surface_went_away_paints_only_what_changed_on_its_next;
 mod an_atlas_starts_small_and_keeps_its_glyphs_as_it_grows;
 mod an_even_odd_path_leaves_a_hole_inside_its_inner_ring;
 mod an_icon_glyph_paints_over_the_background;
@@ -154,6 +156,25 @@ impl Capture {
     }
 }
 
+fn texture(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("beui test target"),
+        size: wgpu::Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::COPY_DST,
+        view_formats: crate::view_formats(format),
+    })
+}
+
 pub fn everything() -> Rect {
     Rect::from_min_max(Pos2::ZERO, pos2(SIZE as f32, SIZE as f32))
 }
@@ -183,6 +204,18 @@ pub struct Target {
     bounded: bool,
     /// What the last frame `draw_moving` drew damaged besides what it copied.
     pub damage: beui_types::geometry::Region,
+    /// A surface `draw_moving` draws the same frames on.
+    surface: Option<Surface>,
+}
+
+/// A surface as a guest draws it: on two textures in turn.
+struct Surface {
+    renderer: Renderer,
+    /// The one shown, once there is one, and the one drawn next.
+    textures: [wgpu::Texture; 2],
+    frames: usize,
+    /// What the last frame changed.
+    changed: Vec<[u32; 4]>,
 }
 
 impl Target {
@@ -223,22 +256,7 @@ impl Target {
         lost: &be_lib_window_system::platform::Lost,
     ) -> Self {
         let renderer = Renderer::new(&crate::Resources::new(&device, format, lost));
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("beui test target"),
-            size: wgpu::Extent3d {
-                width: SIZE,
-                height: SIZE,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::COPY_DST,
-            view_formats: crate::view_formats(format),
-        });
+        let texture = texture(&device, format);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         Self {
             device,
@@ -250,6 +268,7 @@ impl Target {
             cleared: false,
             bounded: false,
             damage: beui_types::geometry::Region::NOTHING,
+            surface: None,
         }
     }
 
@@ -278,6 +297,8 @@ impl Target {
         );
     }
 
+    /// Draws a frame that may move what the one before showed, on the target, which holds that,
+    /// and on a surface drawn on two textures in turn (`draw_surface`), which show the same.
     pub fn draw_moving(
         &mut self,
         context: &Context,
@@ -319,7 +340,54 @@ impl Target {
             load,
         );
         self.queue.submit(Some(encoder.finish()));
+        let surface = self.draw_surface(output.main(), background);
+        assert!(
+            self.read().pixels == surface.pixels,
+            "a surface's next texture shows what the target does"
+        );
         moved
+    }
+
+    fn draw_surface(
+        &mut self,
+        output: &beui_core::frame_output::WindowOutput,
+        background: Color32,
+    ) -> Capture {
+        let surface = self.surface.get_or_insert_with(|| Surface {
+            renderer: Renderer::new(self.renderer.resources()),
+            textures: std::array::from_fn(|_| texture(&self.device, self.format)),
+            frames: 0,
+            changed: Vec::new(),
+        });
+        let [shown, next] = &surface.textures;
+        // Each texture is first drawn whole.
+        let behind = (surface.frames >= 2).then_some(crate::Behind {
+            shown,
+            lacks: &surface.changed,
+        });
+        let (repaint, moved) = output.repaint_moving(background);
+        let repaint = match (behind, repaint) {
+            (Some(_), Repaint::Region { .. }) => repaint,
+            _ => Repaint::Region {
+                region: everything().into(),
+                background,
+            },
+        };
+        let changed = surface.renderer.draw_onto(
+            &self.device,
+            &self.queue,
+            output,
+            (vec2(SIZE as f32, SIZE as f32), 1.0),
+            repaint,
+            next,
+            behind,
+            moved.filter(|_| behind.is_some()),
+        );
+        surface.changed = changed.expect("it was drawn in regions");
+        surface.frames += 1;
+        surface.textures.swap(0, 1);
+        let shown = surface.textures[0].clone();
+        self.read_texture(&shown)
     }
 
     pub fn draw_in(
@@ -363,6 +431,10 @@ impl Target {
     }
 
     pub fn read(&self) -> Capture {
+        self.read_texture(&self.texture)
+    }
+
+    fn read_texture(&self, texture: &wgpu::Texture) -> Capture {
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("beui test readback"),
             size: (SIZE * SIZE * 4) as u64,
@@ -376,7 +448,7 @@ impl Target {
             });
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
-                texture: &self.texture,
+                texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,

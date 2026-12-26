@@ -4,6 +4,7 @@ use std::io::{BufRead as _, BufReader, IsTerminal as _, Read as _, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, ExitStatus, Stdio};
 
+use crate::here;
 use crate::platform::target_platform;
 use crate::quiet::Quiet;
 use be_lib_prompt::columns;
@@ -14,7 +15,7 @@ use crate::{Result, buck2, env_set, in_ci, repository, server, write_if_changed}
 /// brought up to date with the working tree. A query reads no file's contents,
 /// so before one it is only written if missing: buck2 cannot load
 /// //projects/monorepo/buck/build without it.
-const BUILD_COMMANDS: [&str; 5] = ["build", "run", "test", "bxl", "install"];
+pub(crate) const BUILD_COMMANDS: [&str; 5] = ["build", "run", "test", "bxl", "install"];
 
 pub fn main(arguments: Vec<String>) -> Result<ExitCode> {
     let buck2 = prepare()?;
@@ -138,7 +139,7 @@ fn recorded(
     }
     let (status, output) = retrying(buck2, &arguments, quiet, false, None)?;
     if !named {
-        let context = be_lib_build_record::Context::here(&command, String::new(), status == 0);
+        let context = here::context(&command, status == 0);
         be_lib_build_record::report(repository(), &events, &context);
     }
     Ok((status, output))
@@ -214,7 +215,8 @@ fn run(buck2: &Path, own: OwnDirectory, mut arguments: Vec<String>) -> Result<Ex
     if status != 0 {
         return Ok(exit_code(status));
     }
-    let mut command = run_command(&file)?;
+    let given = buck2::environment(std::env::vars_os(), cfg!(windows));
+    let mut command = run_command(&file, &given)?;
     // The program takes this process's place, which drops nothing.
     drop(own);
     if let Some(directory) = chdir {
@@ -226,9 +228,9 @@ fn run(buck2: &Path, own: OwnDirectory, mut arguments: Vec<String>) -> Result<Ex
     exec(command)
 }
 
-/// The command `buck2 run --command-args-file` wrote: the program, its whole
-/// argv and the environment buck2 would run it with, in this directory.
-pub fn run_command(file: &Path) -> Result<Command> {
+/// The command `buck2 run --command-args-file` wrote: the program and its whole argv, in this
+/// directory and this process's environment, with what buck2 would add to the one it was `given`.
+pub fn run_command(file: &Path, given: &[(OsString, OsString)]) -> Result<Command> {
     let text = std::fs::read_to_string(file)
         .map_err(|error| format!("could not read {}: {error}", file.display()))?;
     let invalid = || format!("{} is not the command buck2 run writes", file.display());
@@ -245,9 +247,12 @@ pub fn run_command(file: &Path) -> Result<Command> {
         use std::os::unix::process::CommandExt as _;
         command.arg0(first);
     }
-    command.env_clear();
     for (name, value) in envp {
-        command.env(name, value.as_str().ok_or_else(invalid)?);
+        let value = value.as_str().ok_or_else(invalid)?;
+        let same = |(own, theirs): &(OsString, OsString)| own == name.as_str() && theirs == value;
+        if !given.iter().any(same) {
+            command.env(name, value);
+        }
     }
     Ok(command)
 }
@@ -309,6 +314,7 @@ pub fn retrying(
         },
     };
     let capture = capture || !std::io::stdout().is_terminal();
+    let arguments = &here::asked(arguments);
     let attempt = |arguments: &[String]| attempt_once(buck2, arguments, quiet, capture, stderr);
     retrying_with(
         buck2,
@@ -397,7 +403,7 @@ fn attempt_once(
     capture: bool,
     stderr: Option<&Path>,
 ) -> Result<(i32, Vec<u8>)> {
-    let mut command = Command::new(buck2);
+    let mut command = buck2::command(buck2);
     command.args(arguments.iter().map(OsString::from));
     let spawn_error = |error: std::io::Error| format!("could not run {}: {error}", buck2.display());
     let mut output = Vec::new();

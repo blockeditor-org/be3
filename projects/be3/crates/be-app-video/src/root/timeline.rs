@@ -65,8 +65,8 @@ fn keyboard_stops(
 
 #[component]
 pub(crate) fn Timeline(state: VideoState) -> NodeId {
-    let placed = create_signal(Rect::ZERO);
-    create_effect(move || state.fit_timeline(placed.get().width().max(1.0)));
+    let size = create_signal(Vec2::ZERO);
+    create_effect(move || state.fit_timeline(size.get().x.max(1.0)));
 
     let edit = state.edit;
     let rows = create_memo(move || {
@@ -93,7 +93,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
     let pixels_per_frame = state.pixels_per_frame;
     let duration = state.duration;
     let content = create_memo(move || {
-        let viewport = placed.get().size().max(Vec2::new(1.0, 1.0));
+        let viewport = size.get().max(Vec2::new(1.0, 1.0));
         Rect::from_min_size(
             Pos2::ZERO,
             Vec2::new(
@@ -105,7 +105,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
 
     let on_scroll = move |gesture: ScrollGesture| {
         let content = content.get_untracked().size();
-        let viewport = placed.get_untracked().size();
+        let viewport = size.get_untracked();
         let room = (content - viewport).max(Vec2::ZERO);
         let next = offset.get_untracked() - gesture.delta;
         offset.set(Vec2::new(
@@ -233,7 +233,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
             let Some(marked) = marked(over, pixels_per_frame.get()) else {
                 return;
             };
-            let viewport = placed.get().size();
+            let viewport = size.get();
             let room = (content.get().size() - viewport).max(Vec2::ZERO);
             let at = offset.get();
             let next = Vec2::new(
@@ -313,12 +313,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
             </Canvas>
         </Interactive>
     };
-    let placed_measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = placed_measured.get() {
-            placed.set(measured.rect);
-        }
-    });
+    report_size(built, size);
     built
 }
 

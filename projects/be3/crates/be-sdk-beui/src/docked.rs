@@ -1,6 +1,6 @@
 use be_lib_stable_hash::HashMap;
 use be_wasm_schema::Schema;
-use beui::canvas::{Canvas, CanvasItem, Portal};
+use beui::canvas::Portal;
 use beui::styled::{MenuNode, menu_action};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -237,28 +237,33 @@ impl DockedTabs {
         self.link_of(tab)?.panel(tab, window)
     }
 
-    /// Measures each bar declared with no size, so the dock hosting this one has its size from the
-    /// frame that declares it and need not show the bar's view first to hear it.
+    /// Measures each bar as long as it would be with room for all of it: what the dock hosting this
+    /// one gives it where it has that room, known from the frame that declares the bar. A bar given
+    /// less is laid out in what it has (`BarPanel`), so its layout does not say. One of an editor
+    /// that shows its dock itself and only lends its bars is measured once it is asked for.
     pub(crate) fn measure_bars(
         &self,
         document: &mut beui::native::Document,
         context: &beui::native::Context,
     ) {
         let link = self.link.borrow().clone();
-        if let Some(link) = link.filter(|link| link.docked) {
+        if let Some(link) = link {
             let bodies = link.bar_bodies.handle();
-            for tab in link.unsized_bars() {
+            for tab in link.bars() {
+                if !link.docked && !link.panels.borrow().contains_key(&tab) {
+                    continue;
+                }
                 let measured = beui::native::with_reactive_scope(document, || {
                     link.panel(tab, None)?;
                     link.panels.borrow().get(&tab)?.bar
                 })
                 .and_then(|bar| document.measure_node(context, bar, beui::Vec2::splat(BAR_ROOM)));
-                if let Some(size) = measured.filter(|size| size.x > 0.0 && size.y > 0.0) {
-                    let open = false;
+                let sized = bodies.with_untracked(|bodies| bodies.get(&tab).map(|bar| bar.size));
+                if let Some(size) = measured
+                    && sized != Some(size)
+                {
                     beui::native::with_reactive_scope(document, || {
-                        bodies.update(|bodies| {
-                            bodies.insert(tab, BarBody { size, open });
-                        });
+                        bodies.update(|bodies| bodies.entry(tab).or_default().size = size);
                     });
                 }
             }
@@ -393,15 +398,10 @@ struct ProtocolLink {
 }
 
 impl ProtocolLink {
-    fn unsized_bars(&self) -> Vec<TabId> {
-        let bodies = self.bar_bodies.handle();
-        self.declared
-            .borrow()
-            .iter()
-            .flat_map(|declared| &declared.bars)
-            .map(|bar| bar.tab)
-            .filter(|tab| bodies.with_untracked(|bodies| !bodies.contains_key(tab)))
-            .collect()
+    fn bars(&self) -> Vec<TabId> {
+        let declared = self.declared.borrow();
+        let bars = declared.iter().flat_map(|declared| &declared.bars);
+        bars.map(|bar| bar.tab).collect()
     }
 
     fn declares_bar(&self, tab: TabId) -> bool {
@@ -601,7 +601,7 @@ impl ProtocolLink {
             content = Some(body);
             let open = create_memo(move || within.any());
             Some(view! {
-                <MeasuredBar body tab open bodies={bar_bodies} />
+                <BarPanel body tab open bodies={bar_bodies} />
             })
         })?;
         self.panels.borrow_mut().insert(
@@ -674,8 +674,10 @@ impl ProtocolLink {
     }
 }
 
+/// A bar's `body` in its view, as long as it needs (`DockedTabs::measure_bars`) or, given less, as
+/// long as the view, where its surface scrolls.
 #[component]
-fn MeasuredBar(
+fn BarPanel(
     body: NodeId,
     tab: TabId,
     /// Whether something opened from it shows.
@@ -683,37 +685,26 @@ fn MeasuredBar(
     bodies: Signal<HashMap<TabId, BarBody>>,
 ) -> NodeId {
     use beui::styled::{List, Space};
-    let measured = measure(body);
     create_effect(move || {
-        let Some(size) = measured.get().map(|measured| measured.size) else {
-            return;
-        };
         let open = open.get();
-        let now = BarBody { size, open };
-        if bodies.with_untracked(|bodies| bodies.get(&tab) != Some(&now)) {
-            bodies.update(|bodies| {
-                bodies.insert(tab, now);
-            });
+        if bodies.with_untracked(|bodies| bodies.get(&tab).is_some_and(|bar| bar.open) != open) {
+            bodies.update(|bodies| bodies.entry(tab).or_default().open = open);
         }
     });
     view! {
-        <Canvas>
-            <CanvasItem x=0.0 y=0.0 width=BAR_ROOM height=BAR_ROOM clip=false>
+        <List direction=beui::Direction::Vertical align=beui::Align::Start spacing=Space::None>
+            <ListItem shrink=1.0>
                 <List
-                    direction=beui::Direction::Vertical
+                    direction=beui::Direction::Horizontal
                     align=beui::Align::Start
                     spacing=Space::None
                 >
-                    <List
-                        direction=beui::Direction::Horizontal
-                        align=beui::Align::Start
-                        spacing=Space::None
-                    >
+                    <ListItem shrink=1.0>
                         <Portal node={Some(body)} />
-                    </List>
+                    </ListItem>
                 </List>
-            </CanvasItem>
-        </Canvas>
+            </ListItem>
+        </List>
     }
 }
 
@@ -909,7 +900,7 @@ fn DockTabBody(editor: Editor, shown: Option<(ChildId, DockTabPath)>) -> NodeId 
 pub struct SavedDockLayout {
     layout: api::DockLayout,
     recent: Vec<u64>,
-    history: Vec<(u64, u64, bool)>,
+    history: Vec<(u64, u64)>,
     bars: Vec<SavedBarPlace>,
 }
 
@@ -966,7 +957,7 @@ impl SavedDockLayout {
             history: state
                 .history()
                 .iter()
-                .map(|visit| (visit.from.value(), visit.to.value(), visit.opened))
+                .map(|visit| (visit.from.value(), visit.to.value()))
                 .collect(),
         }
     }
@@ -983,10 +974,9 @@ impl SavedDockLayout {
             self.recent.iter().copied().map(TabId::new).collect(),
             self.history
                 .iter()
-                .map(|&(from, to, opened)| DockVisit {
+                .map(|&(from, to)| DockVisit {
                     from: TabId::new(from),
                     to: TabId::new(to),
-                    opened,
                 })
                 .collect(),
         );

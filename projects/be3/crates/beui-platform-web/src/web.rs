@@ -1288,14 +1288,14 @@ fn listen(
         lifecycle(Lifecycle::NetworkChanged);
     })?;
     on(window_target, "pagehide", |_event: web_sys::Event| {
-        lifecycle(Lifecycle::Background);
+        lifecycle(Lifecycle::Background { may_end: false });
     })?;
     on(document_target, "visibilitychange", {
         let document = document.clone();
         move |_event: web_sys::Event| {
             let hidden = document.hidden();
             lifecycle(match hidden {
-                true => Lifecycle::Background,
+                true => Lifecycle::Background { may_end: false },
                 false => Lifecycle::Foreground,
             });
             // An animation frame asked for as the page hid comes only once it shows again:

@@ -311,6 +311,14 @@ impl Host for Gpu {
                 self.looking.push(surface);
             }
             let (texture, generation) = target.shown().clone();
+            let area = |width: u32, height: u32| u64::from(width) * u64::from(height);
+            self.changed += match &changed {
+                Some(changed) => changed
+                    .iter()
+                    .map(|part| area(part.width, part.height))
+                    .sum(),
+                None => area(target.canvas.0, target.canvas.1),
+            };
             let previous = self.last_presented.get(&surface).map(|last| last.serial);
             let serial = self.next_present;
             self.next_present += 1;

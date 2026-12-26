@@ -2,7 +2,7 @@
 
 use std::marker::PhantomData;
 
-use be_block_content::{EditorViewContent, ViewStateKind};
+use be_block_content::{EditorViewContent, ViewState, ViewStateKind};
 use std::cell::Cell;
 
 use beui::reactive::*;
@@ -40,26 +40,28 @@ impl<K: ViewStateKind> ViewStateHandle<K> {
         let Some(block) = self.editor.view_block() else {
             return Ok(None);
         };
-        let kept = self
-            .editor
-            .projection_of::<EditorViewContent>(Some(block))
-            .read(|view| view.root().view_state::<K>())
-            .map_err(|pending| match pending {
-                Pending::Failed(error) => {
-                    Pending::Failed(format!("the view block cannot be read: {error}"))
-                }
-                loading => loading,
-            })?;
-        kept.transpose().map_err(Pending::Failed)
+        let view = self.editor.projection_of::<EditorViewContent>(Some(block));
+        view.ready().map_err(|pending| match pending {
+            Pending::Failed(error) => {
+                Pending::Failed(format!("the view block cannot be read: {error}"))
+            }
+            loading => loading,
+        })?;
+        self.editor.kept_in(&view, K::ID).with(|kept| {
+            kept.as_ref()
+                .map(ViewState::decode)
+                .transpose()
+                .map_err(Pending::Failed)
+        })
     }
 
     pub fn get_untracked(&self) -> Ready<Option<K>> {
         untrack(|| self.get())
     }
 
-    /// Keeps `value` (none removes it) at once, unless it is what is kept already. Write on
-    /// every change: a burst of writes is folded into one where it is stored, so nothing here
-    /// is ever debounced.
+    /// Keeps `value` (none removes it), unless it is what is kept already: `get` reads it from
+    /// here on. Write on every change: what moves on every frame is folded as it is sent
+    /// (`EditorCore::set_view_state`), so no caller debounces it.
     pub fn set(&self, value: Option<K>) {
         self.editor.state().core.set_view_state(value.as_ref());
     }

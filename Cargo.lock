@@ -1050,6 +1050,7 @@ name = "be-app-infinite-canvas"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "be-lib-picture-size",
  "be-lib-stable-hash",
  "be-lib-window-system",
  "be-sdk-beui",
@@ -1597,6 +1598,7 @@ dependencies = [
  "be-wasm-root-host",
  "be-wasm-sandbox-host",
  "be-wasm-schema",
+ "be-wasm-thread-priority",
  "be-wasm-threads",
  "beui-documents",
  "beui-host",
@@ -1705,6 +1707,7 @@ dependencies = [
  "be-block-graph",
  "be-block-model",
  "be-block-repository",
+ "be-block-store",
  "be-host-base",
  "be-host-grants",
  "be-host-stack",
@@ -1722,6 +1725,7 @@ dependencies = [
  "be-type-database",
  "be-type-example-counter",
  "be-type-text",
+ "be-type-workspace",
  "be-wasm-capabilities-api",
  "be-wasm-host-types",
  "be-wasm-ops",
@@ -1960,6 +1964,7 @@ dependencies = [
  "be-wasm-sandbox-host",
  "be-wasm-schema",
  "be-wasm-stack-api",
+ "be-wasm-thread-priority",
  "futures-util",
  "imbl",
  "rusqlite",
@@ -2239,6 +2244,7 @@ name = "be-lib-net"
 version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
+ "be-wasm-thread-priority",
  "flate2",
  "futures-util",
  "httparse",
@@ -2256,6 +2262,13 @@ dependencies = [
  "be-wasm-schema",
  "sha2 0.10.9",
  "uuid",
+]
+
+[[package]]
+name = "be-lib-picture-size"
+version = "0.1.0"
+dependencies = [
+ "imagesize",
 ]
 
 [[package]]
@@ -2722,6 +2735,7 @@ dependencies = [
  "be-lib-input-router",
  "be-lib-layers",
  "be-lib-motion",
+ "be-lib-picture-size",
  "be-lib-stable-hash",
  "be-lib-ui-types",
  "be-sdk-api",
@@ -2767,6 +2781,7 @@ dependencies = [
  "be-block-session",
  "be-block-store",
  "be-lib-parts",
+ "be-lib-picture-size",
  "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-app-host",
@@ -3819,6 +3834,7 @@ dependencies = [
  "be-wasm-gpu-abi",
  "be-wasm-gpu-convert",
  "be-wasm-panic",
+ "be-wasm-thread-priority",
  "foldhash 0.2.0",
  "pollster",
  "wgpu",
@@ -3913,6 +3929,7 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-panic",
  "be-wasm-pure-wasi",
+ "be-wasm-thread-priority",
  "getrandom 0.3.4",
  "libc",
  "rustc-demangle",
@@ -4167,6 +4184,13 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-schema",
+]
+
+[[package]]
+name = "be-wasm-thread-priority"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

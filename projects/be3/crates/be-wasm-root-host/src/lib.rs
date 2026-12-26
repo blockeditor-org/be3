@@ -270,6 +270,8 @@ struct Core<G> {
     close_asked: be_wasm_root_api::host::CloseAsked,
     /// The root's `host.close-asked` calls waiting for it to change from what they saw.
     close_watchers: Vec<Reply<be_wasm_root_api::host::CloseAsked>>,
+    /// Whether the root ever waited to hear the host asked to close.
+    hears_close: bool,
     /// Whether the host asks to keep display settings, which `host.displays` answers.
     displays: be_wasm_root_api::DisplayState,
     /// The root's `host.displays` calls waiting for it to change from what they saw.
@@ -302,6 +304,8 @@ struct Core<G> {
     /// `displays_configured`.
     #[cfg(not(target_arch = "wasm32"))]
     input_configured: Configuring<be_lib_ui_types::InputConfig>,
+    /// The root's `host.performance-report` calls the host has yet to answer.
+    report_replies: Vec<Reply<String>>,
     /// The host's changes to the displays' setup the root has not heard yet
     /// (`host.display-changes`), oldest first.
     display_changes: Vec<be_wasm_host_types::DisplayChange>,
@@ -342,6 +346,9 @@ struct Core<G> {
     lifecycle: Vec<be_wasm_host_types::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
     lifecycle_watcher: Option<Reply<Vec<be_wasm_host_types::Lifecycle>>>,
+    /// Whether the root said it kept what was made in the app before it last went to the
+    /// background (`host.left`).
+    left: bool,
     /// What the host's platform asked for its pushes that the root has not taken yet
     /// (`host.push-asks`), in order, and the id the next is asked by.
     push_asks: Vec<be_wasm_root_api::PushAsk>,
@@ -584,6 +591,7 @@ impl<G: Inline> Core<G> {
             window_closes: Vec::new(),
             close_asked: be_wasm_root_api::host::CloseAsked::default(),
             close_watchers: Vec::new(),
+            hears_close: false,
             displays: be_wasm_root_api::DisplayState {
                 generation: 1,
                 asking: None,
@@ -604,6 +612,7 @@ impl<G: Inline> Core<G> {
             displays_configured: Configuring::default(),
             #[cfg(not(target_arch = "wasm32"))]
             input_configured: Configuring::default(),
+            report_replies: Vec::new(),
             display_changes: Vec::new(),
             display_changes_watcher: None,
             idling: Vec::new(),
@@ -622,6 +631,7 @@ impl<G: Inline> Core<G> {
             push_device_replies: std::collections::BTreeMap::new(),
             lifecycle: Vec::new(),
             lifecycle_watcher: None,
+            left: false,
             push_asks: Vec::new(),
             next_push: 0,
             push_asks_watcher: None,
@@ -1008,6 +1018,17 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.host_commands)
     }
 
+    /// Answers the root's `host.performance-report` calls with `report`, made only if any waits.
+    fn answer_reports(&mut self, report: impl FnOnce() -> String) {
+        if self.report_replies.is_empty() {
+            return;
+        }
+        let report = report();
+        for reply in std::mem::take(&mut self.report_replies) {
+            reply.send(&mut self.connection, &report);
+        }
+    }
+
     /// The pages the root asked to open since the last call, oldest first.
     fn take_pages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.pages)
@@ -1273,9 +1294,9 @@ impl<G: Inline> Core<G> {
         self.sandbox.names()
     }
 
-    /// The steps the root's apps finished since last asked, by app (`Server::take_steps`).
-    fn take_app_steps(&mut self) -> Vec<(String, u64, std::time::Duration)> {
-        self.sandbox.take_steps()
+    /// Tells `each` the steps the root's apps finished since last asked (`Server::each_steps`).
+    fn each_app_steps(&mut self, each: impl FnMut(&str, be_wasm_guest_host::Steps)) {
+        self.sandbox.each_steps(each);
     }
 
     /// The awaited ops open between the root and its host, and between the root and the
@@ -1349,9 +1370,14 @@ impl<G: Inline> Core<G> {
     fn prepare(&mut self) -> Result<(), String> {
         self.guest.step()?;
         self.received()?;
+        self.settle(None)
+    }
+
+    /// Steps the root, outside a frame, until it waits on what has not come, or `until`.
+    fn settle(&mut self, until: Option<Instant>) -> Result<(), String> {
         loop {
             self.serve();
-            if !self.step()? {
+            if until.is_some_and(|until| Instant::now() >= until) || !self.step()? {
                 return Ok(());
             }
         }
@@ -1831,6 +1857,7 @@ impl<G: Inline> Core<G> {
                 self.host_commands.push(command);
                 reply.send(&mut self.connection, &());
             }
+            host::embed::Call::PerformanceReport { reply } => self.report_replies.push(reply),
             host::embed::Call::OpenPage { url, reply } => {
                 self.pages.push(url);
                 reply.send(&mut self.connection, &());
@@ -1971,6 +1998,10 @@ impl<G: Inline> Core<G> {
                 true => self.lifecycle_watcher = Some(reply),
                 false => reply.send(&mut self.connection, &std::mem::take(&mut self.lifecycle)),
             },
+            host::embed::Call::Left { reply } => {
+                self.left = true;
+                reply.send(&mut self.connection, &());
+            }
             host::embed::Call::OpenedLinks { reply } => match self.opened_links.is_empty() {
                 true => self.links_watcher = Some(reply),
                 false => reply.send(
@@ -1987,10 +2018,13 @@ impl<G: Inline> Core<G> {
                 }
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked.times {
-                true => self.close_watchers.push(reply),
-                false => reply.send(&mut self.connection, &self.close_asked),
-            },
+            host::embed::Call::CloseAsked { seen, reply } => {
+                self.hears_close = true;
+                match seen == self.close_asked.times {
+                    true => self.close_watchers.push(reply),
+                    false => reply.send(&mut self.connection, &self.close_asked),
+                }
+            }
             host::embed::Call::Windows { seen, reply } => match seen == self.windows.generation {
                 true => self.window_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.windows),

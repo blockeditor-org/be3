@@ -312,11 +312,12 @@ pub struct Pasted {
 /// (`Host::pick_file`), which the host stored, `size` bytes, as a part of the block the editor
 /// edits: the editor makes a block of it by that part (`Blob::stored`), which leaves its bytes
 /// where they are, resealed for the new block as it is written. The part stays held while the
-/// editor's block is open.
+/// editor's block is open. `picture` is how many pixels wide and high it is, for a picture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StoredFile {
     pub name: String,
     pub size: u64,
+    pub picture: Option<(u32, u32)>,
     pub stored: be_lib_parts::PartRef,
 }
 
@@ -328,6 +329,7 @@ impl StoredFile {
             stored: be_sdk_api::ops::decode(&file.stored)?,
             name: file.name,
             size: file.size,
+            picture: file.picture,
         })
     }
 }
@@ -601,6 +603,19 @@ impl Default for OffersShare {
     }
 }
 
+/// How long none is written before the view state held is sent.
+const STILL: Duration = Duration::from_secs(1);
+
+/// The longest any is held, the most that is lost should the app be killed.
+pub(crate) const LONGEST: Duration = Duration::from_secs(5);
+
+struct HeldViewState {
+    /// When the first of it was written, on the frame clock, as `due` is.
+    since: Duration,
+    due: Duration,
+    release: Rc<dyn Fn()>,
+}
+
 #[derive(Clone, Default)]
 pub struct EditorHost {
     waker: Waker,
@@ -699,6 +714,11 @@ pub struct EditorHost {
     followed: Rc<RefCell<HashMap<Option<Uuid>, usize>>>,
     asked: Rc<RefCell<HashSet<Option<Uuid>>>>,
     content_operations: Rc<RefCell<Vec<ContentOperation>>>,
+    /// Has the projection of each block followed take in the answers to its own edits, and say
+    /// whether they are for a frame to tell of (`receive_from_replica`).
+    answers: Rc<RefCell<HashMap<Option<Uuid>, Rc<dyn Fn() -> bool>>>>,
+    /// The view state written and not sent yet (`EditorCore::set_view_state`).
+    held_view_state: Rc<RefCell<Option<HeldViewState>>>,
     resend_requests: Rc<RefCell<Vec<Option<Uuid>>>>,
     watched_content: Rc<RefCell<std::collections::BTreeMap<Uuid, Uuid>>>,
     seeded: Rc<RefCell<Vec<SeededContent>>>,
@@ -1551,7 +1571,28 @@ impl EditorHost {
         self.update_content(Some(block), ToEditor::Operations(operations));
     }
 
-    pub fn receive_from_replica(&self, block: Option<Uuid>, message: ToEditor) {
+    /// Takes what a replica sent, and says whether it is for a frame to tell of. The replica's
+    /// answers to the editor's own edits are not, unless it took one otherwise than it was
+    /// made: the editor shows them already.
+    pub fn receive_from_replica(&self, block: Option<Uuid>, message: ToEditor) -> bool {
+        if let ToEditor::Operations(operations) = &message
+            && operations.iter().all(|operation| operation.mine)
+            && !self.content_updates.borrow().contains_key(&block)
+            && self.followed.borrow().get(&block) == Some(&1)
+        {
+            let adopt = self.answers.borrow().get(&block).cloned();
+            if let Some(adopt) = adopt {
+                self.content_updates
+                    .borrow_mut()
+                    .insert(block, vec![message]);
+                let tells = adopt();
+                if tells {
+                    // Pumped as an update is, by whatever it left for a frame.
+                    self.update_content(block, ToEditor::Operations(Vec::new()));
+                }
+                return tells;
+            }
+        }
         match message {
             ToEditor::Presence { peers, .. } => self.set_peers(
                 block,
@@ -1595,6 +1636,7 @@ impl EditorHost {
                 }
             }
         }
+        true
     }
 
     fn update_content(&self, block: Option<Uuid>, update: ToEditor) {
@@ -1624,6 +1666,10 @@ impl EditorHost {
         self.request_content_resend(block);
     }
 
+    pub(crate) fn take_answers(&self, block: Option<Uuid>, adopt: Rc<dyn Fn() -> bool>) {
+        self.answers.borrow_mut().insert(block, adopt);
+    }
+
     pub(crate) fn unfollow(&self, block: Option<Uuid>) {
         let mut followed = self.followed.borrow_mut();
         let Some(count) = followed.get_mut(&block) else {
@@ -1632,6 +1678,7 @@ impl EditorHost {
         *count -= 1;
         if *count == 0 {
             followed.remove(&block);
+            self.answers.borrow_mut().remove(&block);
             self.content_updates.borrow_mut().remove(&block);
         }
     }
@@ -1670,6 +1717,45 @@ impl EditorHost {
                 self.waker.wake();
             }
         }
+    }
+
+    /// Has `release` send the view state held once none was written for `STILL`, or some has waited
+    /// for `LONGEST`.
+    pub(crate) fn hold_view_state(&self, release: Rc<dyn Fn()>) {
+        let now = crate::clock::frame_now();
+        let since = self.held_view_state.take().map_or(now, |held| held.since);
+        *self.held_view_state.borrow_mut() = Some(HeldViewState {
+            since,
+            due: (now + STILL).min(since + LONGEST),
+            release,
+        });
+        // Written as nothing is drawn, a frame is asked for, which says when the next is due.
+        if self.settle_view_state().is_some() && self.shown_view().is_none() {
+            self.waker.wake();
+        }
+    }
+
+    pub(crate) fn holds_view_state(&self) -> bool {
+        self.held_view_state.borrow().is_some()
+    }
+
+    /// Sends the view state held, if any is.
+    pub(crate) fn release_view_state(&self) {
+        let held = self.held_view_state.borrow_mut().take();
+        if let Some(held) = held {
+            (held.release)();
+        }
+    }
+
+    /// Sends the view state held if it is due, or says how long it is until then.
+    pub(crate) fn settle_view_state(&self) -> Option<Duration> {
+        let due = self.held_view_state.borrow().as_ref()?.due;
+        let left = due.saturating_sub(crate::clock::frame_now());
+        if left.is_zero() {
+            self.release_view_state();
+            return None;
+        }
+        Some(left)
     }
 
     pub fn operate_content(&self, operation: Vec<u8>) {
@@ -1989,6 +2075,7 @@ impl EditorHost {
     }
 
     pub fn set_view_block(&self, view_block: Option<Uuid>) {
+        self.release_view_state();
         self.view_block.set(view_block);
     }
 

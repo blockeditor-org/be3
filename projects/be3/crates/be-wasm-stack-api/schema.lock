@@ -164,6 +164,7 @@ struct EditorAsks
   3 editors
   4 phone_layout
   5 broken
+  6 leaves
 
 struct FoundApp
   1 id
@@ -610,6 +611,9 @@ struct StackPreviewedHeadsArgs
 
 struct StackPushKeyArgs
 
+struct StackPutAwayArgs
+  1 leaves
+
 struct StackRegisterPushArgs
   1 endpoint
 
@@ -795,3 +799,4 @@ interface stack
   56 report_editor
   57 previewed_heads
   58 known_as
+  59 put_away

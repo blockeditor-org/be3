@@ -207,11 +207,18 @@ narrowing hides the shown tab.
 ## History and the switcher
 
 Every change of the focused tab is a `DockVisit` in `DockState::history`. Back undoes the last
-visit, closing a tab the visit opened unless the tab says `back_closes=false` (a program's window,
-whose close ends the program). The switcher walks tabs in the order they were shown, across panes
-and windows, like Alt+Tab; `dock.switch.next`/`previous`/`cancel` are actions and the shell picks
-the keys. Escape always cancels a switch, wherever the focus is: the overlay holds no focus, so the
-dock listens at the window.
+visit, closing what it leaves, however that was shown: the tab, or, going out of a document whose dock is
+joined in, that document (`DockState::left_going_back`), unless its tab says `back_closes=false` (a
+program's window, whose close ends the program). `Docking`'s `root` names the tab under every other
+where the dock is too narrow for panes and stacks its tabs (a workspace's files): back goes there from
+a tab no visit led to, as in a saved layout, and ends there, however it was reached. A dock joined into
+another gives it no root. A stacked dock builds the page back leads to beneath the one shown, and
+shows it there, covered, until what it holds opened (`dock_opening`, by which a panel says something of
+it opens only while shown); then it is hidden like any tab, so it costs no frames and going back shows
+it at once, also in a dock restored on another page. The switcher walks
+tabs in the order they were shown, across panes and windows, like Alt+Tab;
+`dock.switch.next`/`previous`/`cancel` are actions and the shell picks the keys. Escape always cancels
+a switch, wherever the focus is: the overlay holds no focus, so the dock listens at the window.
 
 ## Windows and the window manager
 
@@ -315,7 +322,12 @@ as the place's state would (`State::previewed`) and springs every rect from wher
 (`Parting`, as `provide_settle` says): a pane that would close shrinks into its edge away from the
 neighbour taking its room, and a pane that only the drop makes is left open, empty. A pane's panel
 keeps the size it was laid out at while the dock carries anything (`DockHeldSize`), clipped by
-the pane as it moves, so no app or program in it lays out again until the drop commits; a panel
+the pane as it moves, and once dropped has the size it comes to rest at, though the pane has yet to
+spring there (`Springing`). Its bars keep their size, and what they cover of it, until all is at
+rest. The root holds back where the screens in it are meanwhile (`DockHostLayout::carries`,
+`Embedding::place_carried`), a tab gliding home and a gap closing in a bar counted with the panes
+(`moving`). So no app or program in it lays out or draws until the drop commits, and
+once then; a panel
 dropped into another pane moves there through its `Kept`, built once, and an app in it is placed
 at its new size once, never unplaced on the way (a window resized mid-carry resizes its panels only then too); its
 docked tool bars are the pane's and move with it. The carried tab is drawn the size of where it
@@ -404,7 +416,9 @@ alone even inside another dock's tab.
   saved and restored apart come back in that order whichever layer restores first
   (`DockState::place_by_slot`).
   Dragged by its grip (`unstyled/bars.rs`), a bar is a carry on the drag board, lifted by the
-  grip's `Interactive` (`DockBarControl::carry`), and `DockTiles` is its drop site (`State::bar_spec`):
+  grip's `Interactive` (`DockBarControl::carry`; a finger on the grip drags the bar whichever way
+  it goes, and one elsewhere on the bar scrolls it), and `Dock` is its drop site in every mode
+  (`State::bar_spec`):
   `closest(band slots, sticky).when_far(float.thrown())`. Each band of each pane the bar may land
   on gives a slot at each gap of each run of bars and at its ends, read from the bars' laid-out
   rects, and is open within a bar of its edge (`DOCK_REACH`), held out to a bar and a half once
@@ -413,7 +427,8 @@ alone even inside another dock's tab.
   the bar, centred on the pointer, so a band's slot is the one nearest along it (`following`)
   whichever way the bar lies. Away from every band it floats (`float_at`, a `custom` place): over
   the nearest edge of the pane under it (shown while carried only within two bands of that
-  edge), or, over no pane it may land on, in a window of its own; let go at speed there it is
+  edge), or, over no pane it may land on, in a window of its own (stacked there are no windows,
+  so over the nearest edge of the tab shown); let go at speed there it is
   thrown along its path first, never into a band, and not at all with motion reduced. The bands
   draw the chosen place (`Lifting::preview`): the carried bar's slot is a gap its size, and every
   bar slot glides (`Glide`) from where it was drawn as the place changes, so the bars beside a
@@ -426,6 +441,10 @@ alone even inside another dock's tab.
   keyboard between the slots of every band ("the top band of Files"). An app's grip (a hosted
   `DockBarControl`) sends `DockRequest::MoveBar`, which the root dock relays onto the board as a
   `PointerId::Relayed` carry.
+  A bar is as long as its content where there is room and scrolls along its length where there
+  is not: bars at the two ends of an edge leave each other room, up to half of the edge, and one in
+  the middle keeps clear of both. An app measures each bar it declares in unlimited room, which the
+  root holds the bar's screen to, and lays it out in the screen it gets (be-sdk-beui's `docked.rs`).
 - **The dock's own bands** (`DockEdgeBand`, `unstyled/reveal.rs`) are drawn in a layer of their own
   at `LayerLevel::Raised`, over room the dock leaves them, so its windows pass beneath them as they
   do beneath a floating bar.

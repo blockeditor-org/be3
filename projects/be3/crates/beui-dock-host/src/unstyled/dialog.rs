@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use beui_components_unstyled::Modality;
 use beui_components_unstyled::{Window, WindowAnchor};
-use beui_view::measure::measure;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -208,7 +207,7 @@ impl super::State {
             .filter_map(|frame| frame.try_get())
             .find(|frame| window_of(*frame) == window)
             .and_then(|frame| measure(frame).get_untracked())
-            .map(|measured| Rect::from_min_size(Pos2::ZERO, measured.rect.size()))
+            .map(|measured| Rect::from_min_size(Pos2::ZERO, measured.size()))
     }
 
     fn anchor_ref(&self, parent: TabId) -> Option<NodeRef> {
@@ -392,11 +391,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             dock.focus_dialog(tab);
             return;
         }
-        let from = frame
-            .try_get()
-            .and_then(|frame| measure(frame).get_untracked())
-            .map(|measured| measured.rect);
-        grabbed.set(from.map(|from| (from, at)));
+        grabbed.set(frame.try_get().and_then(window_rect).map(|from| (from, at)));
         dock.focus_dialog(tab);
     });
     // Dragged by its bar, it moves with the pointer and stays inside the window it shows in,

@@ -41,10 +41,12 @@ be-block-model = { path = "../be-block-model" }
 be-host-testing = { path = "../be-host-testing" }
 pollster.workspace = true
 be-block-repository = { path = "../be-block-repository" }
+be-block-store = { path = "../be-block-store" }
 be-type-checklist = { path = "../be-type-checklist" }
 be-type-database = { path = "../be-type-database" }
 be-type-example-counter = { path = "../be-type-example-counter" }
 be-type-text = { path = "../be-type-text" }
+be-type-workspace = { path = "../be-type-workspace" }
 
 [lints]
 workspace = true

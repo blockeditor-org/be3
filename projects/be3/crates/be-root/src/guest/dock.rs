@@ -28,7 +28,8 @@ use be_sdk_beui_root::{Canvas, CanvasPart};
 use be_sdk_root::{DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk};
 use beui::WindowId;
 use beui::dock::{
-    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, use_dock_pane, use_dock_tab,
+    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, use_dock_pane,
+    use_dock_tab,
 };
 use beui::dock_host::styled::DockDisplay;
 use beui::native::{Embed, EmbedSlot};
@@ -45,6 +46,8 @@ pub(super) struct RootDock {
     around: Signal<Around>,
     /// What happened at the edges of the displays, where the host says.
     input: Signal<Option<ScreenInputState>>,
+    /// The bodies that opened (`Children::take_opened_docked`) since they were first shown.
+    opened: Signal<HashSet<ChildId>>,
     /// Where its corner is on the desktop.
     at: Pos2,
     /// What it last had the host watch the pointer and fingers at.
@@ -80,6 +83,8 @@ struct Held {
     watching: RefCell<WatchedScreen>,
     /// Whether a window is being moved or resized.
     carries: Cell<bool>,
+    /// Whether a back gesture holds its page, or one called off still brings it back.
+    holds_page: Cell<bool>,
 }
 
 /// A body of the dock, while it is built.
@@ -255,6 +260,21 @@ impl RootDock {
         self.held.forget_gone();
     }
 
+    /// Notes the bodies `opened` as opened, for as long as the session declares them.
+    fn opened(&mut self, opened: Vec<ChildId>) {
+        if opened.is_empty() {
+            return;
+        }
+        let held = self.opened;
+        let ids: HashSet<ChildId> = self.held.ids.borrow().values().copied().collect();
+        self.surface.enter(|| {
+            held.update(|held| {
+                held.extend(opened);
+                held.retain(|body| ids.contains(body));
+            });
+        });
+    }
+
     /// Whether the session's editor declares a dock.
     fn declared(&self) -> bool {
         self.held.docks.borrow().declared(OUTERMOST).is_some()
@@ -271,6 +291,7 @@ impl RootDock {
         let corner = self.at.to_vec2();
         let bodies = self.held.bodies.borrow();
         let works = self.held.works.borrow();
+        let opened = self.opened;
         self.surface.read(|document| {
             let mut placed = Vec::new();
             let mut occluders = Vec::new();
@@ -330,6 +351,7 @@ impl RootDock {
                         stands: 0,
                         keyboard_ask: 0,
                     },
+                    opened: opened.with_untracked(|opened| opened.contains(&body.id)),
                     raster: display.map_or(1.0, |shown| shown.size.pixels_per_point),
                     space: AnchorSpace {
                         to_host: HostTransform {
@@ -427,13 +449,15 @@ impl RootDock {
 
     /// The chords it takes ahead of the apps in its bodies, and whether it goes back
     /// (`Embedding::intercept_by`).
-    pub(super) fn interceptor(&self) -> Interceptor {
+    pub(super) fn interceptor(&mut self) -> Interceptor {
         let requests = self.surface.requests();
         Interceptor {
             layer: DOCK_LAYER,
             surface: Surface::Root(DOCK_SURFACE),
             chords: requests.intercepted_keys.clone(),
             handles_back: requests.handles_back,
+            carries: self.surface.read(|document| document.dragging()),
+            holds_page: self.held.holds_page.get(),
         }
     }
 }
@@ -514,22 +538,24 @@ impl Root {
                 let heard = create_trigger();
                 let around = create_signal(around);
                 let input = create_signal(None);
-                making.set(Some((heard, around, input)));
+                let opened = create_signal(HashSet::new());
+                making.set(Some((heard, around, input, opened)));
                 view! {
                     <Root clear_color=ColorRole::None>
-                        <SessionDesk held={desk} heard around input />
+                        <SessionDesk held={desk} heard around input opened />
                     </Root>
                 }
             },
         )?;
         surface.hand_tab_on();
-        let (heard, around, input) = made.get().ok_or("the root's dock was not built")?;
+        let (heard, around, input, opened) = made.get().ok_or("the root's dock was not built")?;
         Ok(RootDock {
             surface,
             held,
             heard,
             around,
             input,
+            opened,
             at: whole.min,
             watched: WatchedScreen::default(),
             trapped: false,
@@ -585,8 +611,8 @@ impl Root {
         asks
     }
 
-    /// Whether a window of the root's dock is being moved or resized.
-    pub(super) fn carries_window(&self) -> bool {
+    /// Whether what shows in the root's dock is on its way somewhere (`DockHostLayout::carries`).
+    pub(super) fn dock_carries(&self) -> bool {
         let dock = self.dock.borrow();
         dock.as_ref().is_some_and(|dock| dock.held.carries.get())
     }
@@ -620,15 +646,18 @@ impl Root {
         told
     }
 
-    /// Hands the root's dock what the docks have for it, made once the session's editor declares
-    /// one and let go once it declares none. Whether it heard something, and so may place its
-    /// bodies elsewhere.
+    /// Hands the root's dock which of its bodies opened and what the docks have for it, made once
+    /// the session's editor declares one and let go once it declares none. Whether it heard
+    /// something, and so may place its bodies elsewhere.
     pub(super) fn hear_dock(
         &self,
         hosted: &Hosted,
         children: &mut be_sdk_root::Children,
         shown: &[DisplayShown],
     ) -> bool {
+        if let Some(dock) = &mut *self.dock.borrow_mut() {
+            dock.opened(children.take_opened_docked());
+        }
         let updates = children.take_dock_updates();
         if updates.is_empty() {
             return false;
@@ -657,22 +686,25 @@ fn SessionDesk(
     heard: Trigger,
     around: Signal<Around>,
     input: Signal<Option<ScreenInputState>>,
+    opened: Signal<HashSet<ChildId>>,
 ) -> NodeId {
     let (told, watching) = (Rc::clone(&held), Rc::clone(&held));
     let on_works = Callback::new(move |works| *told.works.borrow_mut() = works);
     let on_watch = Callback::new(move |watched| *watching.watching.borrow_mut() = watched);
     let carrying = Rc::clone(&held);
     let on_carry = Callback::new(move |carries| carrying.carries.set(carries));
+    let holding = Rc::clone(&held);
+    let on_hold = Callback::new(move |holds| holding.holds_page.set(holds));
     view! {
-        <Desk around input on_works on_watch on_carry>
-            <SessionDock held heard />
+        <Desk around input on_works on_watch on_carry on_hold>
+            <SessionDock held heard opened />
         </Desk>
     }
 }
 
 /// The dock the session's editor declares, in place of a `Docking`.
 #[component]
-fn SessionDock(held: Rc<Held>, heard: Trigger) -> NodeId {
+fn SessionDock(held: Rc<Held>, heard: Trigger, opened: Signal<HashSet<ChildId>>) -> NodeId {
     let link = use_context::<DockHostSlot>()
         .and_then(|slot| slot.claim())
         .expect("a DockHost offers its slot");
@@ -696,7 +728,7 @@ fn SessionDock(held: Rc<Held>, heard: Trigger) -> NodeId {
         };
         let held = Rc::clone(&held);
         let body = view! {
-            <DockBody held path />
+            <DockBody held path opened />
         };
         match (of, shown) {
             (BodyOf::Bar, Some(shown)) => {
@@ -719,7 +751,7 @@ fn SessionDock(held: Rc<Held>, heard: Trigger) -> NodeId {
 
 /// The place of the session's editor's view `path`, which shows through the document.
 #[component]
-fn DockBody(held: Rc<Held>, path: DockTabPath) -> NodeId {
+fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>) -> NodeId {
     let slot = EmbedSlot::new();
     let tab = use_dock_tab();
     let body = Rc::new(Body {
@@ -730,6 +762,9 @@ fn DockBody(held: Rc<Held>, path: DockTabPath) -> NodeId {
         pane: use_dock_pane(),
     });
     let id = body.id;
+    dock_opening(create_memo(move || {
+        opened.with(|opened| !opened.contains(&id))
+    }));
     held.bodies.borrow_mut().push(Rc::clone(&body));
     if let Some(tab) = tab {
         let held = Rc::clone(&held);

@@ -5,6 +5,7 @@
 //! `Interactive`'s `takes_wheel`, which a latched scroll sets.
 
 use std::cell::RefCell;
+use std::time::Instant;
 
 use beui_view::reactive::*;
 use beui_view::types::{Pos2, WHEEL_LATCH_SLOP, WHEEL_LATCH_TIMEOUT};
@@ -19,8 +20,9 @@ thread_local! {
 #[derive(Clone, Copy)]
 pub(crate) struct WheelLatch {
     held: Signal<bool>,
-    /// Where the pointer was at the last wheel, in the window's points.
-    at: StoredCell<Option<Pos2>>,
+    /// Where the pointer was at the last wheel, in the window's points, and when it lets go if no
+    /// other comes: `None` while fingers rest.
+    at: StoredCell<Option<(Pos2, Option<Instant>)>>,
     timer: Timer,
 }
 
@@ -68,20 +70,21 @@ impl WheelLatch {
         if !self.held.get_untracked() {
             self.held.set(true);
         }
-        self.at.set(Some(pos));
+        let lapses = (!held).then(|| input_time() + WHEEL_LATCH_TIMEOUT);
+        self.at.set(Some((pos, lapses)));
         match held {
             true => self.timer.stop(),
             false => self.timer.restart(WHEEL_LATCH_TIMEOUT),
         }
     }
 
-    /// The pointer moved to `pos` over the scroll: past the slop, the gesture is over.
+    /// The pointer moved to `pos` over the scroll: past the slop, or once no wheel came for long
+    /// enough though no frame said so yet, the gesture is over.
     pub(crate) fn moved(&self, pos: Pos2) {
-        if self
-            .at
-            .get()
-            .is_some_and(|at| at.distance(pos) > WHEEL_LATCH_SLOP)
-        {
+        if self.at.get().is_some_and(|(at, lapses)| {
+            at.distance(pos) > WHEEL_LATCH_SLOP
+                || lapses.is_some_and(|lapses| lapses <= input_time())
+        }) {
             self.let_go();
         }
     }
@@ -103,7 +106,7 @@ fn forget(latch: Signal<bool>) {
     });
 }
 
-fn let_go(held: Signal<bool>, at: StoredCell<Option<Pos2>>) {
+fn let_go(held: Signal<bool>, at: StoredCell<Option<(Pos2, Option<Instant>)>>) {
     at.set(None);
     if held.get_untracked() {
         held.set(false);

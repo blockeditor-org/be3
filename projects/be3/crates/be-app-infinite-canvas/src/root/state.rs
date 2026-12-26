@@ -1,3 +1,4 @@
+use be_lib_picture_size::picture_size;
 use be_lib_window_system::clip::Clip;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::CanvasView;
@@ -2759,6 +2760,7 @@ impl CanvasState {
                         (
                             pasted.block,
                             CanvasPoint::new(center.x + offset, center.y + offset),
+                            None,
                         )
                     })
                     .collect(),
@@ -3145,21 +3147,28 @@ impl CanvasState {
     }
 
     pub(crate) fn add_direct_editor(&self, block_id: Uuid, center: CanvasPoint) {
-        self.add_direct_editors(vec![(block_id, center)]);
+        self.add_direct_editors(vec![(block_id, center, None)]);
     }
 
     /// Adds a card for each block, about its point, in one undo step with their first fits
-    /// (`Adding`), and selects them.
-    pub(crate) fn add_direct_editors(&self, blocks: Vec<(Uuid, CanvasPoint)>) {
+    /// (`Adding`), and selects them. One of a picture whose size is known has that size at once.
+    fn add_direct_editors(&self, blocks: Vec<(Uuid, CanvasPoint, Option<(u32, u32)>)>) {
         if blocks.is_empty() {
             return;
         }
-        let size = new_card_size();
+        let sized = |picture: Option<(u32, u32)>| {
+            picture.map_or_else(new_card_size, |(width, height)| {
+                direct_editor_entity_size(Vec2::new(width as f32, height as f32), 1.0)
+            })
+        };
         let entities: Vec<CanvasEntity> = blocks
             .into_iter()
-            .map(|(block_id, center)| CanvasEntity {
+            .map(|(block_id, center, picture)| CanvasEntity {
                 block: Some(block_id),
-                ..CanvasEntity::new(CanvasShape::Editor, CanvasTransform::new(center, size, 0.0))
+                ..CanvasEntity::new(
+                    CanvasShape::Editor,
+                    CanvasTransform::new(center, sized(picture), 0.0),
+                )
             })
             .collect();
         let ids: HashSet<Uuid> = entities.iter().map(|entity| entity.id).collect();
@@ -3200,16 +3209,13 @@ impl CanvasState {
         }
     }
 
-    pub(crate) fn add_imported_image(&self, image: ImageContent, center: CanvasPoint) {
-        self.add_imported_images(vec![(image, center)]);
-    }
-
-    pub(crate) fn add_imported_images(&self, images: Vec<(ImageContent, CanvasPoint)>) {
-        let blocks = images
-            .into_iter()
-            .map(|(image, center)| (self.editor.create_child(&image), center))
-            .collect();
-        self.add_direct_editors(blocks);
+    fn add_imported_image(
+        &self,
+        image: &ImageContent,
+        size: Option<(u32, u32)>,
+        center: CanvasPoint,
+    ) {
+        self.add_direct_editors(vec![(self.editor.create_child(image), center, size)]);
     }
 
     pub(crate) fn toggle_selected_block_mode(&self) {
@@ -3577,15 +3583,16 @@ impl CanvasState {
     }
 
     fn take_image_pick(&self, pick: Result<Option<StoredFile>, String>) {
-        match pick.map(|file| file.map(imported_image)) {
-            Ok(Some(image)) => {
+        match pick {
+            Ok(Some(file)) => {
                 let center = self
                     .cells
                     .value()
                     .pending_image_center
                     .take()
                     .unwrap_or_else(|| self.viewport_center());
-                self.add_imported_image(image, center);
+                let size = file.picture;
+                self.add_imported_image(&imported_image(file), size, center);
                 self.put_down_tool();
             }
             Err(error) => {
@@ -3637,7 +3644,12 @@ impl CanvasState {
         let created = files.iter().enumerate();
         self.add_direct_editors(
             created
-                .map(|(index, file)| (self.editor.create_child_of_file(file), cascaded(index)))
+                .map(|(index, file)| {
+                    let block = self.editor.create_child_of_file(file);
+                    // A camera's raw starts as a picture does, and is a file.
+                    let image = ImageFile::claims(&file.name, &[]);
+                    (block, cascaded(index), file.picture.filter(|_| image))
+                })
                 .collect(),
         );
         let here = BlockParent::Block(self.block_id());
@@ -3667,7 +3679,7 @@ impl CanvasState {
         let placed = blocks.iter().enumerate();
         self.add_direct_editors(
             placed
-                .map(|(index, block)| (block.id, cascaded(index)))
+                .map(|(index, block)| (block.id, cascaded(index), None))
                 .collect(),
         );
     }
@@ -3681,10 +3693,9 @@ impl CanvasState {
         }
         if pasted.format == formats::PNG {
             let center = self.paste_center();
-            self.add_imported_image(
-                ImageFile::from_file("Pasted Image.png", pasted.data),
-                center,
-            );
+            let size = picture_size(&pasted.data);
+            let image = ImageFile::from_file("Pasted Image.png", pasted.data);
+            self.add_imported_image(&image, size, center);
         }
     }
 
@@ -3903,19 +3914,24 @@ impl CanvasState {
             let unchanged = (entity.transform.size.x - desired.x).abs() < 0.01
                 && (entity.transform.size.y - desired.y).abs() < 0.01
                 && entity.transform.rotation == 0.0;
+            let first = self.waits_for_size(entity.id);
             let updated = (!unchanged).then(|| {
                 let bounds = entity_bounds(&entity);
                 let mut updated = entity.clone();
                 updated.transform.size = desired;
                 updated.transform.rotation = 0.0;
-                updated.transform.center = CanvasPoint::new(
-                    bounds.min.x + desired.x * 0.5,
-                    bounds.min.y + desired.y * 0.5,
-                );
+                // About its centre at first, as `fit_to_child` has it, and then from its corner.
+                updated.transform.center = match first {
+                    true => CanvasPoint::new(bounds.center().x, bounds.center().y),
+                    false => CanvasPoint::new(
+                        bounds.min.x + desired.x * 0.5,
+                        bounds.min.y + desired.y * 0.5,
+                    ),
+                };
                 updated
             });
             // A card just added takes its first size in the add's step, whatever its resize.
-            if self.waits_for_size(entity.id) {
+            if first {
                 self.write_first_size(entity.id, updated);
                 continue;
             }

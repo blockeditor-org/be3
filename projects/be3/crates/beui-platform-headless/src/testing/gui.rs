@@ -133,7 +133,7 @@ pub trait Gui {
         }
     }
 
-    /// The text and icons inside the node, in tree order.
+    /// The text and icons inside the node, in tree order, less what is kept from screen readers.
     fn label(&self, test_id: &str) -> String {
         let document = self.document();
         let node = found(&document, test_id);
@@ -586,6 +586,9 @@ fn collect_text(document: &Document, node: NodeId, collected: &mut Vec<String>) 
         if !text.is_empty() {
             collected.push(text.to_owned());
         }
+    }
+    if document.hides_from_accessibility(node) {
+        return;
     }
     for child in document.children(node) {
         collect_text(document, child, collected);

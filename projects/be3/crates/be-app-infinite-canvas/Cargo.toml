@@ -30,6 +30,7 @@ image = { workspace = true, features = [
     "tiff",
     "webp",
 ] }
+be-lib-picture-size = { path = "../be-lib-picture-size" }
 be-type-image = { path = "../be-type-image" }
 be-type-workspace = { path = "../be-type-workspace" }
 be-type-infinite-canvas = { path = "../be-type-infinite-canvas" }

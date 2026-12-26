@@ -312,6 +312,9 @@ struct State {
     /// The children each of its editors' views placed, as its last layout applied said
     /// (`Embedded::placed`).
     placed: Vec<ChildPlacements>,
+    /// The children placed in each view its layout left out whose last frame is kept: they come
+    /// back with that frame (`show_left_out`), which without them has nothing where they were.
+    left_out: Vec<ChildPlacements>,
     /// Whether what its views placed changed since the root last read it (`Embedded::placed`):
     /// the root owes its host the frame that shows that.
     placing: bool,
@@ -399,7 +402,7 @@ struct State {
     /// The screens the root asks for (`Embedded::show`), without the windows it floats.
     asked: Vec<ScreenRequest>,
     /// The places of its screens it is told nothing of for now (`Embedding::place_carried`).
-    places: HeldPlaces,
+    places: HeldPlaces<Vec<ScreenRequest>>,
     /// The windows the app opened from a screen asked with windows, which the root floats
     /// (`floating`), bottom first: each asked for besides `asked`.
     floating: Vec<Floating>,
@@ -429,6 +432,9 @@ struct State {
     suspects: Vec<EditorInstanceId>,
     /// The frames waiting for the app to say hello or present.
     waiting: Vec<Waker>,
+    /// How often it was asked to send what its editors hold back (`Embedded::put_away`), and how
+    /// often it answered.
+    put_away: (u64, u64),
     /// Whether it was told what it shows changed (its screens, a `SurfaceEvent`) since its last
     /// frame was asked for.
     retold: bool,
@@ -594,6 +600,7 @@ impl Embedded {
             windows: HashMap::default(),
             window_changes: 0,
             placed: Vec::new(),
+            left_out: Vec::new(),
             placing: false,
             docks: Vec::new(),
             dock_updates: DockUpdates::default(),
@@ -637,6 +644,7 @@ impl Embedded {
             suspects: Vec::new(),
             pasting: 0,
             waiting: Vec::new(),
+            put_away: (0, 0),
             retold: false,
             stop: Rc::clone(&stop),
         }));
@@ -1054,7 +1062,38 @@ impl Embedded {
     /// it has yet to land.
     pub(crate) fn takes_in(&self) -> bool {
         let state = self.state.borrow();
-        state.takes_in() || (state.failure.is_none() && !state.idle && state.pasting > 0)
+        state.takes_in()
+            || state.puts_away()
+            || (state.failure.is_none() && !state.idle && state.pasting > 0)
+    }
+
+    /// Has it take in what it was sent, a key pressed among it, and send now what its editors hold
+    /// back to send later of where they stand, with no frame of the root's: answers once it did,
+    /// at once where it runs no editor yet or no more. A paste asked for one of its screens lands
+    /// only in a frame, so it waits for none, unlike `took_in`.
+    pub(crate) fn put_away(&self) -> impl Future<Output = ()> + use<> {
+        let state = Rc::clone(&self.state);
+        // Which of the times it was asked this is, once it took the input that waits behind what
+        // it was sent before.
+        let mut asked = None;
+        std::future::poll_fn(move |context| {
+            let mut state = state.borrow_mut();
+            if state.failure.is_some() || state.idle || !state.run.session.running() {
+                return Poll::Ready(());
+            }
+            if asked.is_none() && !state.wire.holds_input() {
+                let send = state.run.queue([AppCall::PutAway]);
+                state.wire.send(send);
+                state.flush();
+                state.put_away.0 += 1;
+                asked = Some(state.put_away.0);
+            }
+            if asked.is_some_and(|asked| state.put_away.1 >= asked) {
+                return Poll::Ready(());
+            }
+            state.waiting.push(context.waker().clone());
+            Poll::Pending
+        })
     }
 
     /// Answers once it took in what it was sent until now (`Run::took_in`), a key pressed and a
@@ -1707,7 +1746,8 @@ impl Embedded {
     pub(crate) fn hold_places(&self, held: bool) {
         let mut state = self.state.borrow_mut();
         let follows = !state.anchored.is_empty();
-        if state.places.hold(held, follows) {
+        let State { places, run, .. } = &mut *state;
+        if places.hold(held, follows, &run.screens) {
             state.send_screens();
         }
     }
@@ -2709,8 +2749,9 @@ impl State {
             return;
         }
         let only_moved = only_moved(&self.run.screens, &screens);
-        self.run.screens = screens;
-        if !(only_moved && self.places.keep(!self.anchored.is_empty())) {
+        let before = std::mem::replace(&mut self.run.screens, screens);
+        self.show_left_out();
+        if !(only_moved && self.places.keep(!self.anchored.is_empty(), before)) {
             self.send_screens();
         }
     }
@@ -2740,6 +2781,18 @@ impl State {
         self.run.pacing.need();
         self.wire.send(send);
         self.flush();
+    }
+
+    /// Places the children of each view asked for again that its layout has yet to bring back,
+    /// where they were in its last frame, which shows meanwhile.
+    fn show_left_out(&mut self) {
+        let screens = &self.run.screens;
+        let back = |left: &mut ChildPlacements| {
+            let mut asked = screens.iter();
+            asked.any(|screen| (screen.instance, screen.view) == (left.instance, left.view))
+        };
+        let back: Vec<ChildPlacements> = self.left_out.extract_if(.., back).collect();
+        self.place(back);
     }
 
     /// Takes in the children each view placed, in place of what it placed before.
@@ -2880,6 +2933,15 @@ impl State {
         self.failure.is_none() && !self.idle && !self.run.took_in(self.run.last_sent())
     }
 
+    /// Whether it has yet to answer that it sent what its editors held back
+    /// (`Embedded::put_away`).
+    fn puts_away(&self) -> bool {
+        self.put_away.1 < self.put_away.0
+            && self.failure.is_none()
+            && !self.idle
+            && self.run.session.running()
+    }
+
     /// What the app owes the root now, each in words (`Embedded::owes`).
     fn owes(&self) -> Vec<&'static str> {
         if self.failure.is_some() || self.held() {
@@ -2899,6 +2961,9 @@ impl State {
         };
         if self.takes_in() {
             owes.push("has yet to take in its input");
+        }
+        if self.puts_away() {
+            owes.push("has yet to send what its editors hold back");
         }
         owes.extend(closing);
         owes.extend(self.read_owed());
@@ -3003,19 +3068,24 @@ impl State {
                 self.floating.retain(|window| laid_out(&window.screen));
                 let unfloated = self.floating.len() != floated;
                 // A view the layout no longer has (an anchored view that closed) places nothing.
-                let before = self.placed.len();
-                self.placed.retain(|placements| {
-                    layout.screens.iter().any(|placement| {
-                        (placement.instance, placement.view)
-                            == (placements.instance, placements.view)
-                    })
+                let placed = std::mem::take(&mut self.placed);
+                let (placed, gone): (Vec<_>, Vec<_>) = placed.into_iter().partition(|placements| {
+                    let mut screens = layout.screens.iter();
+                    screens
+                        .any(|at| (at.instance, at.view) == (placements.instance, placements.view))
                 });
-                if self.placed.len() != before {
-                    self.placing = true;
-                }
+                self.placed = placed;
+                self.placing |= !gone.is_empty();
                 self.run
                     .lay_out(layout, |placement| keeps.get(&placement.screen).copied());
                 self.release_kept();
+                self.left_out.extend(gone);
+                let kept = self.run.shown.kept_placements();
+                self.left_out.retain(|left| {
+                    let mut kept = kept.iter();
+                    kept.any(|at| (at.instance, at.view) == (left.instance, left.view))
+                });
+                self.show_left_out();
                 if unfloated {
                     self.ask_screens();
                 }
@@ -3202,6 +3272,12 @@ impl State {
             Heard::MissingCharacters(characters) => self.ask_fallbacks(characters),
             Heard::Paintings(painted) => {
                 self.painted_answer = Some(painted);
+                self.wake();
+            }
+            Heard::PutAway => {
+                self.put_away.1 += 1;
+                // It owed that, which the root's host is told with its next frame.
+                apps_changed();
                 self.wake();
             }
             Heard::ShutDown => {
@@ -4087,6 +4163,17 @@ pub fn take_in_deferred() {
     }
 }
 
+/// The root's host draws no more frames for now, as nobody sees the app: what waits for the next
+/// one is taken in now, and what comes from here on as it comes, until a frame says otherwise
+/// (`set_drive`).
+pub(crate) fn unseen() {
+    DRIVE.with_borrow_mut(|(_, presents_late, clock_stopped)| {
+        *presents_late = false;
+        *clock_stopped = false;
+    });
+    take_in_deferred();
+}
+
 fn presents_late() -> bool {
     DRIVE.with_borrow(|drive| drive.1)
 }
@@ -4208,30 +4295,36 @@ fn frames_kept(
 }
 
 /// Whether an app hears of its screens' places as they move, or only once what moves them is let
-/// go, and whether it is owed one it did not hear of.
+/// go, and the places it last heard of, while they have been elsewhere since.
 #[derive(Default)]
-struct HeldPlaces {
+struct HeldPlaces<P> {
     held: bool,
-    owed: bool,
+    heard: Option<P>,
 }
 
-impl HeldPlaces {
+impl<P: PartialEq> HeldPlaces<P> {
     /// Holds its places back, or no longer: whether it is told now of where they went, which one
-    /// that `follows` them (with a view anchored to one) always is.
-    fn hold(&mut self, held: bool, follows: bool) -> bool {
+    /// that `follows` them (with a view anchored to one) always is. Let go of where it
+    /// heard they were, it has nothing to hear.
+    fn hold(&mut self, held: bool, follows: bool, now: &P) -> bool {
         self.held = held;
-        self.owed && (!held || follows)
+        if held && !follows {
+            return false;
+        }
+        self.heard.take().is_some_and(|heard| heard != *now)
     }
 
-    /// Whether places that just changed are kept from it, and owed.
-    fn keep(&mut self, follows: bool) -> bool {
+    /// Whether the change of its screens' places from `before` is kept from it.
+    fn keep(&mut self, follows: bool, before: P) -> bool {
         let kept = self.held && !follows;
-        self.owed |= kept;
+        if kept {
+            self.heard.get_or_insert(before);
+        }
         kept
     }
 
     fn sent(&mut self) {
-        self.owed = false;
+        self.heard = None;
     }
 }
 
@@ -4251,17 +4344,18 @@ pub(crate) fn place_carried<P>(
     hold(placer, carries());
 }
 
-/// Whether `now` asks for the screens `before` did, but for where they are.
+/// Whether `now` asks for the screens `before` did, but for where they are and where what each
+/// hangs its frame menu from is.
 fn only_moved(before: &[ScreenRequest], now: &[ScreenRequest]) -> bool {
     let mut both = before.iter().zip(now);
     before.len() == now.len()
         && both.all(|(before, now)| {
-            let anchor_space = before.anchor_space;
-            *before
-                == ScreenRequest {
-                    anchor_space,
-                    ..now.clone()
-                }
+            let mut now = now.clone();
+            now.anchor_space = before.anchor_space;
+            if let (Some(before), Some(now)) = (&before.frame, &mut now.frame) {
+                now.anchor = before.anchor;
+            }
+            *before == now
         })
 }
 

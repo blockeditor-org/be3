@@ -121,6 +121,7 @@ mod letting_go {
     }
 
     fn run() {
+        be_wasm_thread_priority::normal();
         let mut watched = WATCHED.lock().unwrap_or_else(|held| held.into_inner());
         loop {
             let now = Instant::now();

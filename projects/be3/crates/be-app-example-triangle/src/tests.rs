@@ -20,7 +20,6 @@ fn region() -> ShownView {
         scale_factor: 1.0,
         raster: 1.0,
         pixels: [400, 300],
-        age: 0,
         spec: FrameSpec::default(),
         describe: None,
         hidden: false,

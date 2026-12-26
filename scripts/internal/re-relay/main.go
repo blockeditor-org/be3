@@ -250,6 +250,12 @@ var resumable = map[string]bool{
 
 // Makes, or answers, one of buck2's calls, and says how when results.go answered it.
 func relay(transport http.RoundTripper, scheme, upstream string, cache *casCache, results *actionResults, w http.ResponseWriter, r *http.Request) string {
+	if r.URL.Path == writePath {
+		cache.write(w, r, func(body io.ReaderAt, size int64) (*http.Response, string) {
+			return callFrom(transport, scheme, upstream, r, body, size)
+		})
+		return ""
+	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		grpcError(w, 14, "re-relay: reading the request: "+err.Error())
@@ -345,8 +351,13 @@ func relay(transport http.RoundTripper, scheme, upstream string, cache *casCache
 
 // A call made until it answers with gRPC, or why it never did.
 func call(transport http.RoundTripper, scheme, upstream string, r *http.Request, body []byte) (*http.Response, string) {
+	return callFrom(transport, scheme, upstream, r, bytes.NewReader(body), int64(len(body)))
+}
+
+// call, with the request's body in the first size bytes of body.
+func callFrom(transport http.RoundTripper, scheme, upstream string, r *http.Request, body io.ReaderAt, size int64) (*http.Response, string) {
 	for attempt := 1; ; attempt++ {
-		resp, failure := roundTrip(transport, scheme, upstream, r, body)
+		resp, failure := roundTrip(transport, scheme, upstream, r, io.NewSectionReader(body, 0, size))
 		if failure == "" {
 			return resp, ""
 		}
@@ -387,8 +398,8 @@ func trailerError(w http.ResponseWriter, message string) {
 }
 
 // One attempt at a call: the response when it is gRPC's, or why it is not.
-func roundTrip(transport http.RoundTripper, scheme, upstream string, r *http.Request, body []byte) (*http.Response, string) {
-	out, err := http.NewRequestWithContext(r.Context(), r.Method, scheme+"://"+upstream+r.URL.RequestURI(), bytes.NewReader(body))
+func roundTrip(transport http.RoundTripper, scheme, upstream string, r *http.Request, body io.Reader) (*http.Response, string) {
+	out, err := http.NewRequestWithContext(r.Context(), r.Method, scheme+"://"+upstream+r.URL.RequestURI(), body)
 	if err != nil {
 		return nil, err.Error()
 	}

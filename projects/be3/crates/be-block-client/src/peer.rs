@@ -2778,15 +2778,29 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.refs.forget_let_go(block)?)
     }
 
-    /// The head `summary` names, unless this device already knows a newer one the server took
-    /// (`behind`): an answer read before a publish of this device's and taken after it.
+    /// The newest head this device knows of `summary`'s block: its own commit while one waits in
+    /// the outbox, which no summary names, else the head `summary` names, unless this device
+    /// already knows a newer one the server took (`behind`): an answer read before a publish of
+    /// this device's and taken after it. None for a reader who may not view the block, whom the
+    /// server names no head.
     pub fn head_of(&self, summary: &BlockSummary) -> Option<CommitId> {
-        let head = summary.head?;
-        Some(
-            self.known_remote_head(summary.id)
-                .filter(|known| self.behind()(head, *known))
-                .unwrap_or(head),
-        )
+        if !summary.access.can_view() {
+            return None;
+        }
+        if let Some(head) = self.waiting_head(summary.id) {
+            return Some(head);
+        }
+        self.known_remote_head(summary.id)
+            .filter(|known| summary.head.is_none_or(|head| self.behind()(head, *known)))
+            .or(summary.head)
+    }
+
+    /// This device's own commit of `block` while one waits in the outbox.
+    fn waiting_head(&self, block: Uuid) -> Option<CommitId> {
+        match self.pending_commits(block).is_empty() {
+            true => None,
+            false => self.local_head(block),
+        }
     }
 
     /// Whether the server's head of `block`, as this device knows it, has moved on past `head`
@@ -4128,7 +4142,7 @@ impl<S: ObjectStore> Peer<S> {
         if let Some(block) = about(listing)
             && self.refs.creating(block)
         {
-            return Ok(here(self.listed_here(listing, block)));
+            return Ok(here(self.listed_here(listing, block).await));
         }
         let since = self.sent_since();
         match self.list_online(listing).await {
@@ -4270,9 +4284,9 @@ impl<S: ObjectStore> Peer<S> {
     /// A listing about a block whose creation waits in the outbox, which the server cannot
     /// answer yet: what this device has. What is in force at the block before it is made is
     /// what is in force at its parent.
-    fn listed_here(&self, listing: Listing, block: Uuid) -> Vec<BlockSummary> {
-        if let Some(cached) = self.refs.cached_listing(listing) {
-            return self.with_outbox(listing, cached, self.sent_since());
+    async fn listed_here(&self, listing: Listing, block: Uuid) -> Vec<BlockSummary> {
+        if let Some(kept) = self.kept_listing(listing).await {
+            return self.with_outbox(listing, kept.blocks, self.sent_since());
         }
         let parent = self
             .refs
@@ -4382,12 +4396,10 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub async fn newest_head(&self, block: Uuid) -> Result<Option<CommitId>, ClientError> {
-        if !self.pending_commits(block).is_empty()
-            && let Some(head) = self.local_head(block)
-        {
-            return Ok(Some(head));
+        match self.waiting_head(block) {
+            Some(head) => Ok(Some(head)),
+            None => self.remote_head(block).await,
         }
-        self.remote_head(block).await
     }
 
     /// Anything that asks history a question (`resume`, `common_ancestor`) needs this first, or
@@ -4811,6 +4823,9 @@ impl<S: ObjectStore> Peer<S> {
             && previous.manifest == manifest
             && previous.references == references
             && previous.metadata == encoded
+            && !self
+                .refs
+                .leaves_out_a_new_child(block, expected, &references)
         {
             return Ok(Sealed::Unchanged(expected.expect("a previous commit")));
         }
@@ -5930,7 +5945,8 @@ impl<S: ObjectStore> Peer<S> {
                 }
                 if !node.key.is_some_and(wrapped_under) {
                     for row in self.keys.keys_of(node.id, KeyKind::Data) {
-                        if self.keys.trusted(row.id) && !wrapped_under(row.id) {
+                        let usable = self.keys.trusted(row.id) && !self.keys.unmade(row.id);
+                        if usable && !wrapped_under(row.id) {
                             keys.wrapped.push(self.keys.wrap(row.id, under)?);
                         }
                     }

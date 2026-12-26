@@ -69,13 +69,14 @@ fn a_runner_lets_go_of_what_is_held_as_a_window_loses_the_keyboard_or_the_progra
         assert_eq!(runner.modifiers(), Modifiers::NONE);
 
         runner.push(Input::Modifiers(Modifiers::SHIFT));
-        runner.lifecycle(Lifecycle::Background);
+        runner.lifecycle(Lifecycle::Background { may_end: false });
         assert_eq!(
             hears(&mut runner),
             [
                 Input::Modifiers(Modifiers::SHIFT),
                 Input::Modifiers(Modifiers::NONE),
                 Input::PointersCancelled,
+                Input::Back(beui::input::BackGesture::Cancelled),
             ],
         );
         assert_eq!(runner.modifiers(), Modifiers::NONE);

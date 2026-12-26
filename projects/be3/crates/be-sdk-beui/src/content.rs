@@ -364,10 +364,6 @@ impl<C: LiveEdit + Clone + Default + 'static> ContentProjection<C> {
         self.inner().live.operate(operation);
     }
 
-    pub fn operate_anyway(&self, operation: C::Op) {
-        self.inner().live.operate_anyway(operation);
-    }
-
     /// The edits made on this device that the server lacks, each with whether the server
     /// refused it (`LiveContent::lacking`), following them from the first call.
     pub fn lacking(&self) -> ReadSignal<Lacking<C::Op>> {

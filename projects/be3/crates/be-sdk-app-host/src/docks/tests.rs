@@ -42,6 +42,7 @@ fn declaration(key: &str, tabs: &[(u64, &str)]) -> DockDeclaration {
     items.extend(tabs.iter().map(|(id, _)| tab(1, *id)));
     DockDeclaration {
         tree: DockTree { items, focus: None },
+        root: None,
         tabs: tabs
             .iter()
             .map(|(id, key)| DockTab {
@@ -200,6 +201,7 @@ fn host_seen(docks: &mut Docks, hold: DockHold, seen: u64) {
     );
 }
 
+mod a_body_in_a_tab_the_root_shows_is_about_to_show_until_its_placer_says_so;
 mod a_child_in_a_hidden_tab_stays_open_until_its_placer_lets_the_tab_go;
 mod a_child_of_the_outermost_that_withdraws_its_dock_stays_until_it_is_placed;
 mod a_closed_instance_withdraws_its_dock_from_the_root;

@@ -104,6 +104,7 @@ mod a_move_missing_one_blocks_wrap_under_its_new_scope_is_refused_whole;
 mod a_move_never_takes_a_workspace_or_more_access_without_manage;
 mod a_move_past_the_new_payers_quota_is_refused;
 mod a_mute_set_on_one_device_is_announced_to_the_others;
+mod a_new_child_is_deleted_only_by_a_head_of_its_parent_that_lacks_it;
 mod a_new_phrase_retires_keys_in_a_log_whose_grant_names_the_organization;
 mod a_new_recovery_key_brings_back_no_key_revoked_while_it_was_sealed;
 mod a_new_recovery_key_reseals_every_key_sealed_to_the_account;
@@ -150,6 +151,7 @@ mod a_seal_short_of_what_the_order_had_as_a_merge_landed_is_refused;
 mod a_seal_that_names_a_run_far_past_the_journals_is_refused;
 mod a_search_index_is_capped_by_the_bytes_its_commit_holds;
 mod a_search_index_takes_exactly_the_access_of_the_block_it_indexes;
+mod a_search_index_whose_block_never_named_it_makes_way_for_another;
 mod a_secret_derived_from_the_servers_own_is_hkdf_of_it;
 mod a_server_in_process_signs_in_and_syncs_a_block_the_same_every_run;
 mod a_server_without_a_portal_answers_its_pages_as_json;
@@ -1866,7 +1868,12 @@ impl TestClient {
         Scoped { block, data, scope }
     }
 
-    async fn lists(&mut self, account: Uuid, parent: Uuid, children: Vec<Uuid>) {
+    async fn lists(
+        &mut self,
+        account: Uuid,
+        parent: Uuid,
+        children: Vec<Uuid>,
+    ) -> (Author, CommitId) {
         let author = Author::new(account);
         let (head, chunks) = author.compose(b"a listing\n", 1_000, None);
         self.upload(&author.store, &author.objects_of(head, &chunks))
@@ -1898,6 +1905,7 @@ impl TestClient {
             ),
             "{response:?}"
         );
+        (author, head)
     }
 
     async fn inside(&mut self, scope: &Scoped) -> (Uuid, Uuid) {

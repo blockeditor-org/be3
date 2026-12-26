@@ -81,7 +81,7 @@ as (`embed::Call`, one case per function, accepted with a `Reply` or `Producer`)
 exported one, the `Guest` trait the guest implements. That trait's methods return
 `be_wasm_ops::guest::LocalFuture<T>`, a boxed future: an `impl Future`
 returned from a trait method gets synthesized associated types, which
-rustc's parallel front end (`-Zthreads`) numbers nondeterministically, so
+rustc's parallel front end (`-Zthreads`, off since) numbered nondeterministically, so
 callers in other crates failed to compile (an ICE, or a wrong type). The same
 holds for any hand-written trait used across crates: return a boxed future
 from its methods, not `impl Future`.

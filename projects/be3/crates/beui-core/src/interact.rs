@@ -5,9 +5,11 @@ pub mod pointer;
 
 use be_lib_stable_hash::HashMap;
 use std::rc::Rc;
+use std::time::Instant;
 
 use crate::base::overlay::OverlayNode;
 use crate::context::Context;
+use crate::input::event_times;
 use crate::keys::{AtNode, Handler, Placed, Stop};
 use beui_types::Event;
 use beui_types::Vec2;
@@ -33,6 +35,7 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
     let events = ctx.input(|input| input.events.clone());
     let pointer_events = ctx.input(|input| input.pointer_events.clone());
     let frame = pointer::Frame::new(ctx, rects);
+    let times = event_times(&events, frame.at);
     let taps = run_in(document, |doc| {
         pointer::begin(doc, &frame);
         taps(doc, &events)
@@ -40,16 +43,24 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
     let mut keep = Vec::with_capacity(events.len());
     let mut pointed = 0;
     for (index, event) in events.iter().enumerate() {
-        while let Some(pointer_event) = pointer_events
+        while pointer_events
             .get(pointed)
-            .filter(|pointer_event| pointer_event.source <= index)
-            .copied()
+            .is_some_and(|pointer_event| pointer_event.source <= index)
         {
-            pointer_step(document, &frame, pointed, pointer_event);
+            pointer_step(document, &frame, pointed, &pointer_events[pointed..]);
             pointed += 1;
         }
         let tap = taps.contains(&index);
+        let at = times[index];
+        hold_until(document, &frame, at, &pointer_events[pointed..]);
+        if let Event::WindowFocused(window, focused) = event {
+            ctx.windows_heard_focus(*window, *focused);
+            document.hear_window_reports(ctx);
+            keep.push(true);
+            continue;
+        }
         let kept = match run_in(document, |doc| {
+            doc.input_at = Some(at);
             doc.validate_focus();
             key_event(doc, ctx, event)
         }) {
@@ -58,9 +69,10 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
         };
         keep.push(kept);
     }
-    for (index, pointer_event) in pointer_events.iter().enumerate().skip(pointed) {
-        pointer_step(document, &frame, index, *pointer_event);
+    for index in pointed..pointer_events.len() {
+        pointer_step(document, &frame, index, &pointer_events[index..]);
     }
+    hold_until(document, &frame, frame.at, &[]);
     run_in(document, |doc| {
         pointer::end_frame(doc, &frame);
         if let Some(internals) = ctx.comps_query() {
@@ -83,13 +95,37 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
     });
 }
 
+/// Holds the fingers that rested long enough by `at`, before what happened then: a frame may come
+/// much later than its input, whose release is no hold's. `to_come` is what the frame has yet to
+/// hear of the pointers.
+fn hold_until(
+    document: &mut Document,
+    frame: &pointer::Frame,
+    at: Instant,
+    to_come: &[beui_types::PointerEvent],
+) {
+    document.input_at = None;
+    if pointer::next_hold(document).is_some_and(|due| due <= at) {
+        pointer::moves_off(document, to_come);
+        run_in(document, |doc| pointer::long_presses(doc, &frame.at(at)));
+    }
+}
+
 fn pointer_step(
     document: &mut Document,
     frame: &pointer::Frame,
     index: usize,
-    event: beui_types::PointerEvent,
+    to_come: &[beui_types::PointerEvent],
 ) {
-    if let Some(down) = run_in(document, |doc| pointer::event(doc, frame, index, event)) {
+    let event = to_come[0];
+    let at = event.time.min(frame.at);
+    hold_until(document, frame, at, to_come);
+    let frame = &frame.at(at);
+    let down = run_in(document, |doc| {
+        doc.input_at = Some(event.time);
+        pointer::event(doc, frame, index, event)
+    });
+    if let Some(down) = down {
         run_in(document, |doc| {
             pointer::finish_down(doc, frame, index, down)
         });

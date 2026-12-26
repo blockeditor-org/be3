@@ -9,7 +9,7 @@ fn a_reopened_tab_shows_its_saved_title_before_its_block_is_known() {
     show(&mut fixture, opened, None);
     assert!(fixture.says("Issues"));
 
-    let saved = profile(&fixture);
+    let saved = profile(&mut fixture);
     let mut reopened_profile = EditorView::document(None);
     for (id, state) in saved.state.iter() {
         let edit = reopened_profile

@@ -106,8 +106,7 @@ impl Document {
         self.forget_layer(id);
         self.forget_focus_scope(id);
         self.paint_cache.borrow_mut().forget(id);
-        self.measured.remove(&id);
-        self.measured_text.remove(&id);
+        self.measures.forget(id);
         self.measurements.forget(id);
         self.components.forget(id);
         self.placements.forget_children(id);

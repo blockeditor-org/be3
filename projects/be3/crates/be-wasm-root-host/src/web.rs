@@ -465,6 +465,12 @@ impl Root {
         }
     }
 
+    /// Whether the root answers `ask_close`: it waited for it once. One that never does, or has
+    /// yet to, leaves a close to its host.
+    pub fn hears_close(&self) -> bool {
+        self.shared.core.borrow().hears_close
+    }
+
     /// Tells the root the host was asked to close (`host.close-asked`): it asks the person about
     /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
     /// on it, it is stepped for it.
@@ -501,6 +507,12 @@ impl Root {
     /// first, which the host does.
     pub fn take_host_commands(&self) -> Vec<be_wasm_root_api::HostCommand> {
         self.shared.core.borrow_mut().take_host_commands()
+    }
+
+    /// Answers the root's calls for the host's performance report (`host.performance-report`)
+    /// with `report`, which is made only if one waits.
+    pub fn answer_reports(&self, report: impl FnOnce() -> String) {
+        self.shared.core.borrow_mut().answer_reports(report);
     }
 
     /// The pages the root asked to open since the last call (`host.open-page`), oldest first,
@@ -666,10 +678,10 @@ impl Root {
         self.shared.core.borrow().apps()
     }
 
-    /// The steps the root's apps finished since last asked, and the longest's time, by
-    /// app: what `drive frames` counts for each.
-    pub fn take_app_steps(&self) -> Vec<(String, u64, std::time::Duration)> {
-        self.shared.core.borrow_mut().take_app_steps()
+    /// Tells `each` the steps the root's apps finished since last asked, by the name each app was
+    /// spawned with: an app of several instances is told once an instance.
+    pub fn each_app_steps(&self, each: impl FnMut(&str, be_wasm_guest_host::Steps)) {
+        self.shared.core.borrow_mut().each_app_steps(each);
     }
 
     /// Shows the root whether the host asks the person to keep display settings that just

@@ -1620,6 +1620,14 @@ impl Host for Gpu {
                     "texture",
                 )?
                 .clone();
+            let (source_info, destination_info) = (
+                texture_info(&from, &source),
+                texture_info(&to, &destination),
+            );
+            if source_info.origin != destination_info.origin && gpu.is_drawn(&to) {
+                let size: wgpu::Extent3d = copy_size.convert();
+                gpu.moved += u64::from(size.width) * u64::from(size.height);
+            }
             Ok(Box::new(move |encoder: &mut wgpu::CommandEncoder| {
                 encoder.copy_texture_to_texture(
                     texture_info(&from, &source),

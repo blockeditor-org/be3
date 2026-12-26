@@ -39,6 +39,7 @@ mod arena;
 mod frame;
 mod insets;
 mod layout_loop;
+mod measure;
 mod paint_check;
 
 pub use layout_loop::{delay_measurement, fail_unsettled_layout};
@@ -147,12 +148,13 @@ pub struct Document {
     pub(crate) canvas_moves_from: u64,
     next_paint: Option<Instant>,
     now: Instant,
+    /// When the input being dispatched happened (`input_time`).
+    pub(crate) input_at: Option<Instant>,
     reactive_scope: ::beui_reactive::Scope,
     zone: u64,
     extensions: HashMap<std::any::TypeId, Box<dyn Any>>,
     node_refs: HashMap<NodeId, Vec<Weak<Cell<Option<NodeId>>>>>,
-    measured: NodeMap<::beui_reactive::OwnedSignal<Option<beui_types::Measured>>>,
-    measured_text: NodeMap<::beui_reactive::OwnedSignal<Option<crate::base::text::TextGeometry>>>,
+    measures: measure::Measures,
     measure_pending: bool,
     components: crate::component_records::NodeComponents,
     pub accessibility_id: u32,
@@ -186,6 +188,7 @@ pub struct WorkCounters {
     replayed_nodes: Cell<usize>,
     described_nodes: Cell<usize>,
     walked_nodes: Cell<usize>,
+    told_nodes: Cell<usize>,
     /// `beui_reactive::computations_run` as the last frame was gathered.
     computed_before: Cell<u64>,
 }
@@ -202,6 +205,11 @@ impl WorkCounters {
         self.replayed_nodes.set(0);
         self.described_nodes.set(0);
         self.walked_nodes.set(0);
+        self.told_nodes.set(0);
+    }
+
+    fn note_told(&self, nodes: usize) {
+        self.told_nodes.set(self.told_nodes.get() + nodes);
     }
 
     pub(crate) fn note_described(&self, nodes: usize, walked: usize) {
@@ -223,6 +231,7 @@ impl WorkCounters {
             replayed_nodes: self.replayed_nodes.get(),
             described_nodes: self.described_nodes.get(),
             walked_nodes: self.walked_nodes.get(),
+            told_nodes: self.told_nodes.get(),
             computed: (computed - before) as usize,
         }
     }
@@ -325,12 +334,12 @@ impl Document {
             canvas_moves_from: 0,
             next_paint: None,
             now: crate::timer::frame_clock(),
+            input_at: None,
             reactive_scope: ::beui_reactive::Scope::new(),
             zone,
             extensions: HashMap::default(),
             node_refs: HashMap::default(),
-            measured: NodeMap::default(),
-            measured_text: NodeMap::default(),
+            measures: measure::Measures::default(),
             measure_pending: false,
             components: crate::component_records::NodeComponents::default(),
             accessibility_id: accessibility::next_document_id(),
@@ -543,7 +552,8 @@ impl Document {
         self.actions.hand_changed_to(self.accessibility_id, ctx);
     }
 
-    fn run_timers(&self) {
+    /// Tells the frame's views what it is shown on, and has its timers fire at most once from here.
+    fn open_frame(&self) {
         let scale = self.pixels_per_point();
         self.scale.set(scale);
         let fullscreen = self
@@ -567,13 +577,17 @@ impl Document {
         }
         self.publish_pointer_lock(reattached);
         self.timers.open_frame();
-        self.fire_due_timers();
     }
 
-    /// Fires the timers due by the frame's time that have not fired in this frame, and says
-    /// whether any did.
-    fn fire_due_timers(&self) -> bool {
-        self.timers.fire_due(self.now)
+    /// Fires the timers due by `at` that the frame's input did not start and that have not fired in
+    /// this frame.
+    fn fire_due_timers(&self, at: Instant) {
+        self.timers.fire_due(at, self.now);
+    }
+
+    /// Fires every timer due that has not fired in this frame, and says whether any did.
+    fn fire_left_timers(&self) -> bool {
+        self.timers.fire_left(self.now)
     }
 
     pub(crate) fn register_node_ref(&mut self, node: NodeId, cell: Weak<Cell<Option<NodeId>>>) {
@@ -1283,6 +1297,7 @@ impl Document {
         let children = self.placements.drop(id);
         if out.remove(&id).is_some() {
             self.accessibility_tree.get_mut().mark(id, &self.arena);
+            self.tell_anew(id);
         }
         dropped.push(id);
         for child in children {
@@ -1352,97 +1367,6 @@ impl Document {
         self.reached_pass.insert(id, self.layout_pass);
     }
 
-    pub fn watch_measure(
-        &mut self,
-        id: NodeId,
-    ) -> ::beui_reactive::ReadSignal<Option<beui_types::Measured>> {
-        if let Some(watched) = self.measured.get(&id) {
-            return watched.read_only();
-        }
-        // The first ask is answered at once, as the HTML core answers it: only what changes
-        // after comes a frame late under `delay_measurement`.
-        let initial = self.measure_now(id);
-        let watched = ::beui_reactive::OwnedSignal::new(initial);
-        let read = watched.read_only();
-        self.measured.insert(id, watched);
-        read
-    }
-
-    pub fn watch_measure_text(
-        &mut self,
-        id: NodeId,
-    ) -> ::beui_reactive::ReadSignal<Option<crate::base::text::TextGeometry>> {
-        if let Some(watched) = self.measured_text.get(&id) {
-            return watched.read_only();
-        }
-        // The first ask is answered at once, as the HTML core answers it: only what changes
-        // after comes a frame late under `delay_measurement`.
-        let initial = self.measure_text_now(id);
-        let watched = ::beui_reactive::OwnedSignal::new(initial);
-        let read = watched.read_only();
-        self.measured_text.insert(id, watched);
-        read
-    }
-
-    fn measure_now(&self, id: NodeId) -> Option<beui_types::Measured> {
-        let placed = self.rects.placed(&id)?;
-        Some(beui_types::Measured {
-            rect: self.rects.transform(placed.space).rect(placed.rect),
-            size: placed.rect.size(),
-        })
-    }
-
-    fn measure_text_now(&self, id: NodeId) -> Option<crate::base::text::TextGeometry> {
-        let text = self.arena.kind_of::<crate::base::text::TextNode>(id)?;
-        self.text_geometry(text)
-    }
-
-    fn publish_measurements(&mut self) -> bool {
-        type Boxes = Vec<(
-            ::beui_reactive::Signal<Option<beui_types::Measured>>,
-            Option<beui_types::Measured>,
-        )>;
-        let moved: Boxes = self
-            .measured
-            .iter()
-            .map(|(id, watched)| (self.measure_now(id), watched))
-            .filter(|(rect, watched)| watched.get_untracked() != *rect)
-            .map(|(rect, watched)| (watched.handle(), rect))
-            .collect();
-        type Texts = Vec<(
-            ::beui_reactive::Signal<Option<crate::base::text::TextGeometry>>,
-            Option<crate::base::text::TextGeometry>,
-        )>;
-        let texts: Texts = self
-            .measured_text
-            .iter()
-            .map(|(id, watched)| (self.measure_text_now(id), watched))
-            .filter(|(geometry, watched)| watched.with_untracked(|held| held != geometry))
-            .map(|(geometry, watched)| (watched.handle(), geometry))
-            .collect();
-        if moved.is_empty() && texts.is_empty() {
-            return false;
-        }
-        crate::current::enter(self, || {
-            for (write, rect) in moved {
-                write.set(rect);
-            }
-            for (write, geometry) in texts {
-                write.set(geometry);
-            }
-        });
-        true
-    }
-
-    fn measurements_differ(&self) -> bool {
-        self.measured
-            .iter()
-            .any(|(id, watched)| watched.get_untracked() != self.measure_now(id))
-            || self.measured_text.iter().any(|(id, watched)| {
-                watched.with_untracked(|held| *held != self.measure_text_now(id))
-            })
-    }
-
     pub(crate) fn reuse_placement(
         &mut self,
         id: NodeId,
@@ -1471,7 +1395,8 @@ impl Document {
             rect,
             space: given.space,
         };
-        let moved = out.insert(id, placed) != Some(placed);
+        let previous = out.insert(id, placed);
+        let moved = previous != Some(placed);
         out.set_space(SpaceId::of(id), given.space, rect.min.to_vec2(), given.clip);
         if moved {
             self.accessibility_tree.get_mut().mark(id, &self.arena);
@@ -1479,6 +1404,7 @@ impl Document {
         if moved {
             self.repaint_painter_of(id);
         }
+        self.tell_placed(id, previous, placed);
         true
     }
 
@@ -1503,6 +1429,7 @@ impl Document {
         };
         let previous = out.insert(id, placed);
         out.set_space(SpaceId::of(id), given.space, rect.min.to_vec2(), given.clip);
+        self.tell_placed(id, previous, placed);
         self.arena.clear_unplaced(id);
         if self.arena.get(id).paints_from_layout() {
             self.arena.note_relaid(id);
@@ -1654,6 +1581,7 @@ impl Document {
         let kept = state.clip.intersect(clip);
         if out.set_scaled_space(space, state.space, translation, zoom.scale, kept) {
             self.accessibility_tree.get_mut().move_space(space);
+            self.tell_carried(host);
         }
         entered
     }
@@ -1752,6 +1680,9 @@ impl Default for Document {
 impl Drop for Document {
     fn drop(&mut self) {
         self.actions.detach(self.accessibility_id);
+        if let Some(drags) = self.drags.take() {
+            drags.forget();
+        }
         self.reactive_scope.dispose();
         ::beui_reactive::forget_zone(self.zone);
     }

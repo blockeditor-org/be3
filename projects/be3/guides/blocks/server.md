@@ -96,8 +96,15 @@ publish's commit and the one it replaces is written nowhere.
 
 Every content type therefore lists its children among its references, and
 whatever makes a child under a parent also adds it to the parent's content.
-Until that edit is saved the child is in the trash for the parent's other
-viewers; the host hides that window on its own side (`Graph::placing`).
+Until a head of the parent holds that edit the child is not placed yet
+(`Unplaced`, which names the head the parent had as it got the child): neither
+in the trash nor listed anywhere, however long that takes, as after the device
+that made it was killed. Opening the parent, whose journal has the edit, shows
+it. The parent's next head places it or, naming it not, puts it in the trash (a
+seal that would leave a new child out makes a head though it changes nothing
+else: `Refs::leaves_out_a_new_child`);
+so does the parent listing it and then dropping it before that head, which a
+device sees in its open replica (`Graph::let_go`).
 
 Nothing deletes a block for good: a block in the trash stays with its history
 (projects/be3/decisions/garbage_collection_waits_for_trash_and_history.md). Collection, if

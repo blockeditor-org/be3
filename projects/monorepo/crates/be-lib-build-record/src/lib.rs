@@ -32,7 +32,7 @@ pub struct Context {
 impl Context {
     /// A build of `command` (`verify`, `test`, `build`, `run`, `bxl`) in this checkout. Its kind is the command, with
     /// `-cloud` behind a proxy (a cloud session's) and `ci-EVENT` before it in CI, except that CI's ./scripts/ci is
-    /// `ci-EVENT` alone.
+    /// `ci-EVENT` alone. (The bootstrap's `here.rs` says `-builder` for one whose actions ran on a builder's machine.)
     pub fn here(command: &str, parts: String, passed: bool) -> Self {
         let variable = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
         let git = |arguments: &[&str]| {

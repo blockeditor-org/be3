@@ -1391,6 +1391,10 @@ pub mod types {
         /// phone (`set-phone-layout`): the root tells every app it embeds
         /// with its frame (`frame-spec.phone`), as be-host tells its own.
         pub phone_layout: bool,
+        /// How many times the stack was about to stop for another account or organization: the
+        /// root has its apps put away what they hold each time it counts one more, then says so
+        /// (`put-away`), which the stack waits for.
+        pub leaves: u64,
     }
 
     /// A child an editor the host opened placed (the app protocol's
@@ -1633,7 +1637,9 @@ pub mod stack {
         /// notice already gone changes nothing.
         async fn dismiss_notice(id: u64);
         /// Tells the stack what happened to the app it runs in (`Lifecycle`), as the platform
-        /// tells its host, which its root relays. It answers at once.
+        /// tells its host, which its root relays. `Lifecycle::Background` it answers once the
+        /// device keeps what its open blocks held, as the app may be ended from then on, and
+        /// any other at once.
         async fn lifecycle(change: Lifecycle);
         /// What drive waits on of it (`InStep`), once it differs from the generation `seen`: at
         /// once for any other generation, such as 0. An owed seal is work to wait for while a
@@ -1781,6 +1787,9 @@ pub mod stack {
         /// for any other generation, such as 0.
         #[standing]
         async fn editor_asks(seen: u64) -> EditorAsks;
+        /// The root's apps put away what they held as the stack counted `leaves`
+        /// (`EditorAsks`), and the stack took it in.
+        async fn put_away(leaves: u64);
         /// The children the editor `editor`, opened in the root's `instance`,
         /// placed in its view `view` (a `view-id`), as the root shows them now:
         /// every one, each time any changed. The stack tells the editor each

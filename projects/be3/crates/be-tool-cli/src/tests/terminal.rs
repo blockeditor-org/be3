@@ -111,10 +111,11 @@ pub(super) async fn serve(
     block: Uuid,
     stopped: oneshot::Receiver<()>,
 ) -> Result<(), String> {
-    host.serve_until(peer, block, sources()(), async {
+    let stopped = async {
         let _ = stopped.await;
-    })
-    .await
+    };
+    // Boxed, as each frame that holds it takes its size of the test thread's 2 MiB stack.
+    Box::pin(host.serve_until(peer, block, sources()(), stopped)).await
 }
 
 pub(super) struct Viewer {

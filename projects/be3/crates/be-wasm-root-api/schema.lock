@@ -227,6 +227,8 @@ struct HostKeepStorageArgs
 
 struct HostKeptArgs
 
+struct HostLeftArgs
+
 struct HostLetGoDroppedArgs
   1 file
 
@@ -270,6 +272,8 @@ struct HostPasteArgs
   1 formats
 
 struct HostPasteShortcutArgs
+
+struct HostPerformanceReportArgs
 
 struct HostPickFileArgs
   1 instance
@@ -638,6 +642,8 @@ interface host
   99 keep_storage
   100 screen_input
   101 watch_screen
+  102 performance_report
+  103 left
 
 interface input
   1 deliver

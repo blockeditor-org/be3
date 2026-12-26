@@ -112,6 +112,10 @@ impl HeadlessApp {
         self.session.receive(&delivery)?;
         match delivery {
             Delivery::Paintings(painted) => painted.send(self.screens.paintings()),
+            Delivery::PutAway(sent) => {
+                self.screens.release();
+                sent.send(());
+            }
             Delivery::Shutdown => self.wire.shut_down(),
             delivery => {
                 let screens = &mut self.screens;
@@ -121,16 +125,20 @@ impl HeadlessApp {
         Ok(())
     }
 
+    /// Has its editors send what they hold back to send later (`be3:app`'s `put-away`).
+    pub fn put_away(&mut self) -> Result<(), String> {
+        let (sent, _) = be_sdk_api::ops::guest::oneshot();
+        self.receive(Delivery::PutAway(sent))
+    }
+
     pub fn draw(&mut self) -> Vec<(ScreenPlacement, Frame)> {
-        let shown: Vec<(ScreenPlacement, u32)> = self
-            .screens
-            .layout()
-            .screens
-            .iter()
-            .map(|placement| (*placement, 0))
-            .collect();
+        let shown = self.screens.layout().screens.clone();
         let screens = &mut self.screens;
-        let frames = self.executor.enter(|| screens.frame(&shown));
+        let frames = self.executor.enter(|| {
+            let frames = screens.frame(&shown);
+            screens.settle_view_state();
+            frames
+        });
         self.drawn = true;
         frames
             .into_iter()

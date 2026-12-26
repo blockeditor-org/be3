@@ -6,6 +6,7 @@ mod android_push;
 mod arguments;
 mod display;
 mod frame;
+mod frame_threads;
 mod host_files;
 mod host_platform;
 #[cfg(target_arch = "wasm32")]
@@ -19,6 +20,7 @@ mod login_session;
 mod memory;
 #[cfg(any(target_os = "android", target_arch = "wasm32", test))]
 mod notification_opens;
+mod report;
 mod root;
 #[cfg(target_os = "linux")]
 mod sessions;

@@ -139,3 +139,23 @@ Each fails a whole `./scripts/verify` when it flakes.
   is sealed again when restored (`Peer::reseal`), and so an answer the replica gives with its
   content instead of giving the edits up (be-sdk-type-guest's `Outcome::Refused`). Done when: the
   words are listed among the unsent edits, and Restore sends them once the account may edit again.
+
+## 83. Deleted blocks go along in files and version snapshots
+
+- **An export and a version snapshot take a block's children whether or not its content lists
+  them, so its deleted ones too.** `be_block_type_host::transfer::collect` asks the server for the
+  children, and `scan` (projects/be3/crates/be-host-stack/src/version.rs) walks `Graph::subtree`.
+  Imported or checked out, such a child is made after its parent's head, so it is not placed yet
+  (`be_block_graph::Unplaced`) until the parent's next head and shows nowhere, not in Recently
+  Deleted either. Done when: neither takes a deleted child, a block restored from a version that
+  still had it comes back, and a block deleted since a snapshot shows as removed in it.
+
+## 84. A move the server refuses, or a person undoes
+
+- **The block is left where nothing lists it.** `set_parent` is kept in the outbox and the server's
+  refusal comes as that is sent, after the move took the block out of its old folder
+  (projects/be3/crates/be-host-blocks/src/transfers.rs): the parent goes back and the block reads as
+  deleted there, a link in the new folder. A person's undo is each folder's own: in the new folder it
+  drops the block, whose parent stays that folder, so it is in Recently Deleted; in the old one it
+  adds a link. Done when: a refused parent change lists the block in its old folder again, and one
+  undo of a move, in either folder, puts the block back where it was.

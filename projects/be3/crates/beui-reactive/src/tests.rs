@@ -9,6 +9,7 @@ use crate::{
     owner_scope, store, untrack,
 };
 
+mod a_binding_hears_a_memo_that_its_first_run_changed;
 mod a_binding_inside_an_effect_tracks_for_itself;
 mod a_binding_reading_a_memo_whose_scope_went_waits_for_the_flush_that_disposes_it;
 mod a_binding_reads_the_context_of_the_scope_it_runs_in;

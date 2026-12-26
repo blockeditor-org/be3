@@ -703,7 +703,8 @@ listing answers as the summaries place its blocks now:
 
 - a block's `References` are what the content it kept references
   (`Peer::references_here`), so a seal or an offline commit after the listing
-  was fetched shows, or the listing as fetched when it kept none;
+  was fetched shows, or the listing as fetched when it kept none. So does a block whose
+  creation waits in the outbox answer online, as the server cannot;
 - its `Backrefs` are the listing as fetched;
 - a block's `Children`, and the `Deleted` blocks, are those the listing held
   that their summaries still put there, then those whose summaries put them
@@ -730,8 +731,9 @@ connection, so a host attaches beside its loop (be-host-stack's `Line::Down`) an
 what is typed is kept. A command only the server can answer waits until the
 attach ended.
 
-A summary's head is the server's newest, which this device may never have read
-(another device moved it). Offline, content is read at `Peer::held_head`: the
+A summary's head is the server's newest: it names neither this device's own commit waiting in
+the outbox nor one the server took since the summary was read, so whatever shows a block goes by
+`Peer::head_of`. This device may never have read it either (another device moved it). Offline, content is read at `Peer::held_head`: the
 first whose objects the store holds whole of the local head, the server's, and
 the head last read whole (`Peer::read_whole`, which `read_contents` and a
 replica's whole load record). A block with none has nothing to read offline.

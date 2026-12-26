@@ -88,6 +88,8 @@ and tells each editor what the docks have for it
 has yet to draw what it was told last hears the latest alone, once it did
 (`Embedded::tell_docks`). A child placed in a dock tab's body is asked for its frame
 `docked`, and stays open while the dock hosting it keeps it, placed or not. The
+root's dock hears which of its bodies opened (`Children::take_opened_docked`): laid
+out, and each child in it drawn once. The
 bodies of a joined dock's tabs and bars the outermost dock places
 (`ChildContent::DockTab`) are shown as the owning editor's views, each another
 screen of its app placed `Dock`, framed where it holds the editor's content.

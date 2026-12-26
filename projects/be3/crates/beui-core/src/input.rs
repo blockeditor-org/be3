@@ -14,6 +14,35 @@ use beui_types::{PointerId, input::ClickCounter};
 
 use beui_types::{Event, PointerEvent, PointerPhase};
 
+/// A finger that is down.
+#[derive(Clone, Copy, Debug)]
+struct Finger {
+    id: TouchId,
+    /// The window it touched: a gesture is only ever the fingers of one window.
+    touched: beui_types::WindowId,
+    /// The window `pos` is in.
+    over: beui_types::WindowId,
+    pos: Pos2,
+}
+
+/// When each of a frame's `events` happened: by the next `Event::Time` after it, else `now`, and
+/// never later than the frame.
+pub(crate) fn event_times(events: &[Event], now: Instant) -> Vec<Instant> {
+    let mut next = now;
+    let mut times: Vec<Instant> = events
+        .iter()
+        .rev()
+        .map(|event| {
+            if let Event::Time(at) = event {
+                next = (*at).min(now);
+            }
+            next
+        })
+        .collect();
+    times.reverse();
+    times
+}
+
 #[derive(Clone, Debug)]
 pub struct InputState {
     pub events: Vec<Event>,
@@ -21,9 +50,7 @@ pub struct InputState {
     pub pointer: Pointer,
     pub modifiers: Modifiers,
     pub window: beui_types::WindowId,
-    /// The fingers down, each in the window it touched: a gesture is only ever the fingers of
-    /// one window.
-    touches: Vec<(beui_types::WindowId, TouchId, Pos2)>,
+    touches: Vec<Finger>,
     touched: Vec<Pos2>,
     source: usize,
     time: Option<Instant>,
@@ -81,8 +108,8 @@ impl InputState {
                 _ => {}
             }
         }
-        for (_, _, pos) in &mut input.touches {
-            *pos = scale(*pos);
+        for finger in &mut input.touches {
+            finger.pos = scale(finger.pos);
         }
         for pos in &mut input.touched {
             *pos = scale(*pos);
@@ -157,9 +184,9 @@ impl InputState {
                     pos,
                 );
             }
-            for (window, id, pos) in &self.touches {
-                let touch = PointerId::Touch(*id);
-                input.emit_at(source, *window, touch, PointerPhase::Cancel, *pos);
+            for finger in &self.touches {
+                let touch = PointerId::Touch(finger.id);
+                input.emit_at(source, finger.over, touch, PointerPhase::Cancel, finger.pos);
             }
             if let Some(pos) = self.pen_at {
                 input.emit_at(source, self.window, PointerId::Pen, PointerPhase::Gone, pos);
@@ -186,6 +213,17 @@ impl InputState {
         self.in_window(window, pointer, phase, pos);
     }
 
+    /// When the first of the frame's input happened, `now` with none: `None` if it is a pointer's
+    /// move, since a frame hears only where a pointer last moved, not when it set off.
+    pub(crate) fn first_happened(&self, now: Instant) -> Option<Instant> {
+        let first = event_times(&self.events, now).first().copied();
+        let moved = self
+            .pointer_events
+            .first()
+            .is_some_and(|event| event.phase == PointerPhase::Move && Some(event.time) == first);
+        (!moved).then(|| first.unwrap_or(now))
+    }
+
     pub fn touching(&self) -> bool {
         !self.touches.is_empty()
     }
@@ -196,18 +234,15 @@ impl InputState {
             self.pointer.lift_finger();
         }
         self.pointer_events.clear();
-        self.touched = self.touches.iter().map(|(_, _, pos)| *pos).collect();
+        self.touched = self.touches.iter().map(|finger| finger.pos).collect();
         self.touched
             .extend(events.iter().filter_map(|event| match event {
                 Event::Touch { pos, .. } => Some(*pos),
                 _ => None,
             }));
-        for (source, event) in events.iter().enumerate() {
+        for (source, (event, now)) in events.iter().zip(event_times(&events, now)).enumerate() {
             self.source = source;
-            self.time = match events.get(source + 1) {
-                Some(Event::Time(at)) => Some(*at),
-                _ => Some(now),
-            };
+            self.time = Some(now);
             self.force = None;
             self.pen = None;
             if let Some(modifiers) = event.modifiers() {
@@ -230,8 +265,9 @@ impl InputState {
                 }
                 Event::PointerGone if self.touched.is_empty() => self.mouse_gone(),
                 Event::PointersCancelled => {
-                    for (window, id, pos) in std::mem::take(&mut self.touches) {
-                        self.in_window(window, PointerId::Touch(id), PointerPhase::Cancel, pos);
+                    for finger in std::mem::take(&mut self.touches) {
+                        let touch = PointerId::Touch(finger.id);
+                        self.in_window(finger.over, touch, PointerPhase::Cancel, finger.pos);
                     }
                     self.pointer.lift_finger();
                     self.pen_event(PenPhase::Gone, self.pen_at.unwrap_or_default(), now);
@@ -301,11 +337,10 @@ impl InputState {
             }
         }
         self.events = events;
-        while self
-            .scroll_samples
-            .front()
-            .is_some_and(|(when, _)| now.duration_since(*when) > WHEEL_VELOCITY_WINDOW)
-        {
+        let last = self.scroll_samples.back().map(|(when, _)| *when);
+        while self.scroll_samples.front().is_some_and(|(when, _)| {
+            last.is_some_and(|last| last.duration_since(*when) > WHEEL_VELOCITY_WINDOW)
+        }) {
             self.scroll_samples.pop_front();
         }
     }
@@ -386,16 +421,12 @@ impl InputState {
     }
 
     fn touch(&mut self, id: TouchId, phase: TouchPhase, pos: Pos2, now: Instant) {
-        let held = self.touches.iter().position(|(_, finger, _)| *finger == id);
-        let first = self.touches.first().map(|(_, finger, _)| *finger);
+        let held = self.touches.iter().position(|finger| finger.id == id);
+        let first = self.touches.first().map(|finger| finger.id);
         match (phase, held) {
             (TouchPhase::Start, None) => {
                 let window = self.window;
-                if !self
-                    .touches
-                    .iter()
-                    .any(|(touched, _, _)| *touched == window)
-                {
+                if !self.touches.iter().any(|finger| finger.touched == window) {
                     self.pointer.count_click(pos, window, now);
                 }
                 if self.touches.is_empty() {
@@ -404,24 +435,30 @@ impl InputState {
                     pointer.window = window;
                     pointer.from_touch = true;
                 }
-                self.touches.push((window, id, pos));
+                self.touches.push(Finger {
+                    id,
+                    touched: window,
+                    over: window,
+                    pos,
+                });
                 self.emit(
                     PointerId::Touch(id),
                     PointerPhase::Down(PointerButton::Primary),
                     pos,
                 );
             }
+            // Over another window than the one it touched, as a drag is, its place is in that one.
             (TouchPhase::Move, Some(index)) => {
-                let window = self.touches[index].0;
-                self.touches[index].2 = pos;
+                self.touches[index].over = self.window;
+                self.touches[index].pos = pos;
                 if first == Some(id) {
                     self.pointer.pos = Some(pos);
-                    self.pointer.window = window;
+                    self.pointer.window = self.window;
                 }
-                self.in_window(window, PointerId::Touch(id), PointerPhase::Move, pos);
+                self.emit(PointerId::Touch(id), PointerPhase::Move, pos);
             }
             (TouchPhase::End | TouchPhase::Cancel, Some(index)) => {
-                let (window, _, _) = self.touches.remove(index);
+                self.touches.remove(index);
                 if first == Some(id) {
                     self.pointer.pos = (phase != TouchPhase::Cancel).then_some(pos);
                 }
@@ -429,14 +466,13 @@ impl InputState {
                     TouchPhase::End => PointerPhase::Up(PointerButton::Primary),
                     _ => PointerPhase::Cancel,
                 };
-                self.in_window(window, PointerId::Touch(id), phase, pos);
+                self.emit(PointerId::Touch(id), phase, pos);
             }
             _ => {}
         }
     }
 
-    /// Emits a finger's event in the window it touched, which a platform's later
-    /// `PointerWindow` may have moved away from.
+    /// Emits an event at `pos` in `window`, whichever the pointer was last heard in.
     fn in_window(
         &mut self,
         window: beui_types::WindowId,

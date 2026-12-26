@@ -24,8 +24,12 @@ struct BlockNode
   11 tree_size
   12 owner_only
   13 changed
+  14 unplaced
 
 enum BlockParent
   1 Detached
   2 Root
   3 Block
+
+struct Unplaced
+  1 over

@@ -201,18 +201,18 @@ def _local_build() -> bool:
 
 LOCAL_BUILD = _local_build()
 
+# Whether this command's actions run on this machine, with the build server as their cache: it answers
+# what it holds, and is sent what runs here. ./scripts/buck and ./scripts/test ask for it on a builder's
+# machine (projects/monorepo/crates/be-tool-bootstrap/src/here.rs). Unlike a local build it changes no
+# action, so every build shares one cache.
+RUN_HERE = not LOCAL_BUILD and read_root_config("monorepo", "run_here", "false") == "true"
+
 # The priority of every action this build sends the build server, lower first. Buildbarn's scheduler shares free
 # slots between the buck2 commands with actions queued, each command's share weighed by 2^-0.01 for each step of its
 # priority: CI's builds send 1000 (projects/monorepo/crates/be-tool-bootstrap's server.rs writes monorepo.remote_priority into the generated
 # config), about a thousandth of an agent's or a person's share, so they are not stuck behind a merge queue's. buck2
 # puts it in the Execute request rather than the action, so it changes no cache key.
 REMOTE_PRIORITY = int(read_root_config("monorepo", "remote_priority", "0"))
-
-# The threads rustc's frontend runs on. The flag is on every first-party rustc
-# command line, so it is part of every cache key: on a build server it is eight
-# whoever asks, and monorepo.rustc_threads is read only when the build is local, where
-# nothing is shared.
-RUSTC_THREADS = "-Zthreads=" + (read_root_config("monorepo", "rustc_threads", "8") if LOCAL_BUILD else "8")
 
 # What a rust target takes on a local build. The prelude's rust rules name their
 # outputs by content, which lets a build server share them, and buck2 then writes

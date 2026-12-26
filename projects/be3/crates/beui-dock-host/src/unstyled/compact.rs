@@ -8,9 +8,9 @@ const GATHERED: u64 = 2;
 #[component]
 pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
     let state = dock.state;
-    let area = create_signal(Rect::ZERO);
+    let area = create_signal(Vec2::ZERO);
     let portrait = create_memo(move || {
-        let size = area.get().size();
+        let size = area.get();
         size.y > size.x
     });
     let stage = create_memo(move || state.with(|state| state.stage_of(tree)));
@@ -91,12 +91,7 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
             }</Dynamic>
         </List>
     };
-    let measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = measured.get() {
-            area.set(measured.rect);
-        }
-    });
+    report_size(built, area);
     built
 }
 
@@ -130,14 +125,14 @@ fn DockCompactSplitter(
     tree: Tree,
     direction: Direction,
     wanted: Memo<Option<f32>>,
-    area: ReadSignal<Rect>,
+    area: ReadSignal<Vec2>,
 ) -> NodeId {
     let hovered = create_signal(false);
     let active = create_signal(false);
     let focused = create_signal(false);
     let portrait = direction == Direction::Vertical;
     let thickness = dock.thickness;
-    let available = move || (direction.main(area.get_untracked().size()) - thickness).max(0.0);
+    let available = move || (direction.main(area.get_untracked()) - thickness).max(0.0);
     let length = move || compact_length(wanted.get_untracked(), available());
     let resize = move |next: f32| {
         let next = compact_length(Some(next), available());
@@ -145,7 +140,7 @@ fn DockCompactSplitter(
     };
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Splitter);
-        let available = (direction.main(area.get().size()) - thickness).max(0.0);
+        let available = (direction.main(area.get()) - thickness).max(0.0);
         node.set_numeric_value(f64::from(compact_length(wanted.get(), available)));
         node.set_min_numeric_value(0.0);
         node
@@ -273,7 +268,7 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
                 see_through={create_memo(|| false)}
                 shape={create_memo(|| DockPlateShape::WHOLE)}
             >
-                <DockShownBody dock leaf={None} shown />
+                <DockShownBody dock shown />
             </DockPlate>
         },
     };

@@ -125,6 +125,7 @@ fn home() -> &'static tokio::runtime::Runtime {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .thread_name("be-host-link")
+            .on_thread_start(be_wasm_thread_priority::normal)
             .enable_all()
             .build()
             .unwrap_or_else(|error| panic!("failed to start the connection runtime: {error}"))

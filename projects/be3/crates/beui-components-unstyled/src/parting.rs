@@ -78,8 +78,8 @@ fn along(direction: Direction, pos: Pos2) -> f32 {
 }
 
 fn resting(glide: GlideApi, inner: NodeId) -> Option<Rect> {
-    let rect = measure(inner).get_untracked()?.rect;
-    Some(rect.translate(-glide.displacement()))
+    let displaced = glide.displacement() * window_scale(inner);
+    Some(window_rect(inner)?.translate(-displaced))
 }
 
 impl<K> Parting<K>
@@ -119,6 +119,18 @@ where
                 }
                 Rc::new(places)
             })
+        });
+        // A row folded as it was carried off for good is no longer folded should it come back.
+        let folded = state.with(|state| state.folded);
+        create_effect(move || {
+            let gone = places.with(|places| {
+                folded.with_untracked(|folded| {
+                    (folded.as_ref()).is_some_and(|(key, _)| !places.contains_key(key))
+                })
+            });
+            if gone {
+                folded.set(None);
+            }
         });
         Parting {
             state,
@@ -178,7 +190,7 @@ where
     /// it is, and how much of the gap is open before it and after it.
     pub(crate) fn laid(&self) -> Vec<(usize, Rect, f32, f32)> {
         let length = |node: NodeId| {
-            let rect = measure(node).get_untracked()?.rect;
+            let rect = window_rect(node)?;
             Some(self.direction.get_untracked().main(rect.size()))
         };
         let before = self
@@ -237,11 +249,7 @@ where
         let mut spans: Vec<(f32, f32)> = self
             .shown_glides()
             .iter()
-            .filter_map(|(_, outer, ..)| {
-                measure(*outer)
-                    .get_untracked()
-                    .map(|measured| measured.rect)
-            })
+            .filter_map(|(_, outer, ..)| window_rect(*outer))
             .map(|rect| (along(direction, rect.min), along(direction, rect.max)))
             .collect();
         spans.sort_by(|left, right| left.0.total_cmp(&right.0));
@@ -473,7 +481,7 @@ where
         },
     });
     let inner = view! {
-        <Glide on={arm} within={Some(api)}>{children}</Glide>
+        <Glide on={arm}>{children}</Glide>
     };
     let row = view! {
         <Frame

@@ -800,13 +800,6 @@ pub mod types {
         pub height: u32,
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen)]
-    pub struct ScreenDamage {
-        pub screen: crate::ScreenId,
-        pub rect: SurfaceRect,
-    }
-
     /// `painted` is the placement each surface the frame painted was painted
     /// at: its size and raster are those of the texture now on that surface,
     /// which the host shows at that size whatever size the layout has asked for
@@ -816,7 +809,6 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct PresentedFrame {
         pub sequence: u64,
-        pub damage: Vec<ScreenDamage>,
         pub painted: Vec<ScreenPlacement>,
         /// The screens of `painted` whose view still waited for something it
         /// shows (its content, a child's picture) when painted: a host taking
@@ -1361,8 +1353,7 @@ pub mod types {
         pub title: String,
         pub glyph: String,
         pub closable: bool,
-        /// Whether Back closes the tab when it was opened from the tab Back
-        /// returns to. False for a tab whose closing can lose work, such as
+        /// Whether Back closes the tab it leaves. False for a tab whose closing can lose work, such as
         /// a program's window: Back then returns from it and leaves it open.
         pub back_closes: bool,
         /// What is unread in the tab's block, which the tab shows beside its
@@ -1501,6 +1492,10 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct DockDeclaration {
         pub tree: DockTree,
+        /// The tab every other is stacked over where the dock is too narrow
+        /// for panes and shows one tab at a time, which Back ends at. A child's
+        /// dock spliced into its parent's leaves the parent's as it is.
+        pub root: Option<DockTabPath>,
         pub tabs: Vec<DockTab>,
         pub dialogs: Vec<DockDialog>,
         pub bars: Vec<DockBar>,
@@ -3766,6 +3761,10 @@ pub mod app {
         /// one, says only what its editors say of themselves. So is one asked of
         /// an app given no screen, whose editors still say that.
         async fn draw(now_micros: u64, wall_micros: u64) -> PresentCommit;
+        /// Has the app take in what it was sent, as a `draw` would but painting nothing, and send
+        /// now what its editors hold back to send later of where they stand: its host goes to the
+        /// background, where it asks for no frame, or closes. It answers once it sent it all.
+        async fn put_away();
         /// Stops the app; it answers once it saved what it holds.
         async fn shutdown();
     }
@@ -5380,8 +5379,8 @@ pub use types::{
     Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
     HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
     OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
-    ScreenDamage, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat,
-    SurfaceRect, SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
+    ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat, SurfaceRect,
+    SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
     ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
 };
 pub use types::{

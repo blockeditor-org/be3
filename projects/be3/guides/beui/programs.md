@@ -109,10 +109,10 @@ is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/run
   returns, after the GPU is gone, and dropping GPU or reactive state there
   aborts the process. be-host's `Shell::exiting` takes down the compositor,
   app runtimes and displays this way.
-- `lifecycle` hears `Background` (occluded, Android `onPause`, a hidden tab),
-  `Foreground`, `Focused` and `NetworkChanged`. The process may be killed
-  without another frame after `Background`, so that is where unsaved work is
-  put somewhere durable, without blocking.
+- `lifecycle` hears `Background` (occluded, Android `onStop`, a hidden tab),
+  `Foreground`, `Focused` and `NetworkChanged`. Where `Background` says that the
+  process `may_end`, it may be killed as soon as `lifecycle` returns, so that is
+  where unsaved work is put somewhere durable, within a second or so.
 - `input(window, &Input)` takes the platform's input before beui makes the
   document's events of it: each `Input` in order, once, in its window's
   physical pixels, after the layers' (`Layer::input`) and drive's. What it takes (it

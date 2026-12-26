@@ -708,6 +708,8 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
             )
         })
     });
+    let back = Callback::new(|()| ask_core(CoreCommand::SwitchOrganization));
+    steps_back(true, back);
     view! {
         <Page narrow=true title={title}>
             <Show value={loading}>
@@ -799,10 +801,7 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                     @test_id={"sessions.keep"}
                     on_click={|| ask_core(CoreCommand::CloseSessions)}
                 />
-                <Button
-                    label="Back to organizations"
-                    on_click={|| ask_core(CoreCommand::SwitchOrganization)}
-                />
+                <Button label="Back to organizations" on_click={back} />
             </List>
         </Page>
     }
@@ -876,7 +875,7 @@ pub(super) enum Keeping {
 /// need, or a name for one on this device; then, while the host signs in, the code the
 /// browser's page asks for, with Open browser and Check now. It closes once an account it did
 /// not list when it opened (`known`) is added. `keep_storage` asks a browser to keep one made in
-/// it. Escape steps back to choosing where, or closes.
+/// it. Escape, back and a press on the scrim step back to choosing where, or close it.
 #[component]
 pub(super) fn AddAccountDialog(
     core: Signal<RootView>,
@@ -1021,29 +1020,19 @@ pub(super) fn AddAccountDialog(
             let _ = host::copy(vec![be_wasm_ops::encode(&item)]).await;
         });
     };
-    // Escape steps back to choosing where, or closes.
-    on_key(
-        KeyAt::Node(component_node()),
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let back = event
-                .press()
-                .is_some_and(|press| press.pressed && !press.repeat && press.key == Key::Escape)
-                && editing.get_untracked();
-            if back {
-                selection.set(None);
-            }
-            back
-        },
-    );
+    let choose = Callback::new(move |()| selection.set(None));
+    on_back(editing, move |gesture| {
+        if gesture == beui::BackGesture::Invoked {
+            choose.call(());
+        }
+    });
     view! {
         <Frame width=Length::FILL>
             <DialogBody
                 title={title}
                 id="account"
                 actions={vec![
-                    DialogAction::secondary("Back", move || selection.set(None))
+                    DialogAction::secondary("Back", choose)
                         .shown(editing)
                         .named("back"),
                     DialogAction::cancel("Cancel"),

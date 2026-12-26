@@ -38,6 +38,8 @@ fn a_note_restored_once_its_folder_may_be_edited_again_is_found_before_it_is_sen
     };
     note("quinces");
     finds("quinces", 1);
+    // Still waiting as the account loses access, the first note or the index would be set aside too.
+    flush_and_send();
 
     harness.relay().offline(true);
     wait_until("noticed it is offline", |held| !held.connected);

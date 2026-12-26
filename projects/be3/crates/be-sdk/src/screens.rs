@@ -167,17 +167,14 @@ impl Screens {
         self.laid_out.insert(instance);
     }
 
-    pub(crate) fn frame(
-        &mut self,
-        shown: &[(ScreenPlacement, u32)],
-    ) -> Vec<(ScreenPlacement, Frame)> {
+    pub(crate) fn frame(&mut self, shown: &[ScreenPlacement]) -> Vec<(ScreenPlacement, Frame)> {
         let mut begun = Vec::new();
-        for (placement, age) in shown {
+        for placement in shown {
             if self.is_anchored(placement.screen) {
                 continue;
             }
             if let Some(session) = self.sessions.get_mut(&placement.instance) {
-                begun.push((*placement, session.begin(placement.view, *age)));
+                begun.push((*placement, session.begin(placement.view)));
             }
         }
         let regions: Vec<ShownView> = begun.iter().map(|(_, region)| region.clone()).collect();
@@ -203,12 +200,24 @@ impl Screens {
         if refitted {
             self.relayout();
         }
-        let ages: HashMap<ScreenId, u32> = shown
-            .iter()
-            .map(|(placement, age)| (placement.screen, *age))
-            .collect();
-        framed.extend(self.frame_created(opened, anchored, &ages));
+        framed.extend(self.frame_created(opened, anchored));
         framed
+    }
+
+    /// Has the next `outbound` send the view state its editors hold that is due, and says how long it
+    /// is until the next is (`EditorCore::set_view_state`).
+    pub(crate) fn settle_view_state(&mut self) -> Option<std::time::Duration> {
+        let mut next: Option<std::time::Duration> = None;
+        for (instance, session) in &self.sessions {
+            if !session.host().holds_view_state() {
+                continue;
+            }
+            match session.settle_view_state() {
+                Some(left) => next = Some(next.map_or(left, |next| next.min(left))),
+                None => drop(self.reporting.insert(*instance)),
+            }
+        }
+        next
     }
 
     fn refit(&mut self, screen: ScreenId, fitted: Option<be_lib_geometry::Vec2>) -> bool {
@@ -317,7 +326,6 @@ impl Screens {
         &mut self,
         opened: Vec<ScreenRequest>,
         anchored: Vec<AnchoredScreen>,
-        ages: &HashMap<ScreenId, u32>,
     ) -> Vec<(ScreenPlacement, Frame)> {
         let mut created: Vec<ScreenId> = opened.iter().map(|request| request.screen).collect();
         created.extend(anchored.iter().map(|anchored| anchored.request.screen));
@@ -351,12 +359,8 @@ impl Screens {
                 (held.surface, held.width, held.height)
                     == (placement.surface, placement.width, placement.height)
             });
-            let age = match kept {
-                true => ages.get(&screen).copied().unwrap_or(0),
-                false => 0,
-            };
             if let Some(session) = self.sessions.get_mut(&placement.instance) {
-                begun.push((placement, kept, session.begin(placement.view, age)));
+                begun.push((placement, kept, session.begin(placement.view)));
             }
         }
         if begun.is_empty() {
@@ -638,7 +642,18 @@ impl Screens {
                     }
                     return true;
                 }
-                self.requests = screens;
+                let before = std::mem::replace(&mut self.requests, screens);
+                // An editor of no screen is laid out no more, which would send what it holds
+                // back once that is due (`settle_view_state`).
+                for request in &before {
+                    let of = |other: &ScreenRequest| other.instance == request.instance;
+                    if !self.requests.iter().any(of)
+                        && let Some(session) = self.sessions.get(&request.instance)
+                    {
+                        session.release();
+                        self.reporting.insert(request.instance);
+                    }
+                }
                 self.relayout();
             }
             Delivery::Input(batch) => {
@@ -668,7 +683,7 @@ impl Screens {
                 call(self);
                 return true;
             }
-            Delivery::Shutdown | Delivery::Paintings(_) => return false,
+            Delivery::Shutdown | Delivery::Paintings(_) | Delivery::PutAway(_) => return false,
         }
         self.touch_everything();
         true
@@ -795,6 +810,14 @@ impl Screens {
             session.set_block_types(Rc::clone(&self.block_types));
         }
         self.touch_everything();
+    }
+
+    /// Has the next `outbound` send all its editors hold back.
+    pub(crate) fn release(&mut self) {
+        for session in self.sessions.values() {
+            session.release();
+        }
+        self.reporting_everything = true;
     }
 
     /// Sends what its editors asked and told since the last call. Whether one says something

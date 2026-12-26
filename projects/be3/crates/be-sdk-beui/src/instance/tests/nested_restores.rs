@@ -82,6 +82,7 @@ pub(super) fn spliced() -> DockDeclaration {
             ],
             focus: None,
         },
+        root: None,
         tabs: vec![
             dock_tab(DockTabPath::own(5), "five"),
             dock_tab(DockTabPath::own(6), "six"),
@@ -137,6 +138,7 @@ pub(super) fn unspliced() -> DockDeclaration {
             items: vec![pane(0, "outer", false), tab(1, DockTabPath::own(5))],
             focus: None,
         },
+        root: None,
         tabs: vec![dock_tab(DockTabPath::own(5), "five")],
         dialogs: Vec::new(),
         bars: Vec::new(),

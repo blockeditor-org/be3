@@ -25,18 +25,10 @@ fn drag_up_from_below(make: fn() -> TextAreaState) {
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
     harness.frame(Vec::new());
     let state = held.get_untracked().expect("the text area was built");
-    let canvas = harness.rect(state.canvas().get()).min.to_vec2();
-    let caret = |byte: usize| {
-        state
-            .layout()
-            .get_untracked()
-            .caret_rect(byte)
-            .expect("the byte was laid out")
-            .translate(canvas)
-    };
+    let caret = |harness: &mut Harness, byte: usize| text_caret(harness, state, byte);
     let second = TEXT.find("second").expect("the text has a second line");
-    let last = caret(TEXT.len());
-    let target = caret(second + 2);
+    let last = caret(&mut harness, TEXT.len());
+    let target = caret(&mut harness, second + 2);
 
     harness.drag(
         pos2(last.min.x + 40.0, last.max.y + 60.0),

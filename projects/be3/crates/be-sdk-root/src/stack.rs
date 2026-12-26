@@ -8,7 +8,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     future::{Future, poll_fn},
-    pin::Pin,
+    pin::{Pin, pin},
     rc::{Rc, Weak},
     task::{Poll, Waker},
 };
@@ -623,30 +623,39 @@ pub async fn store_file(
         None => Err("the host cannot read it".to_owned()),
     };
     let _ = host::let_go_dropped(file.id).await;
-    stored.map(|(size, stored)| be_sdk_api::clipboard::StoredFile {
-        name: file.name.clone(),
-        size,
-        stored,
-    })
+    stored.map(
+        |(size, (picture, stored))| be_sdk_api::clipboard::StoredFile {
+            name: file.name.clone(),
+            size,
+            picture,
+            stored,
+        },
+    )
 }
 
+/// The size of the picture it is, if it is one, and its part.
 async fn stream_file(
     block: [u8; 16],
     writer: u64,
     file: u64,
     size: u64,
-) -> Result<Vec<u8>, String> {
+) -> Result<(Option<(u32, u32)>, Vec<u8>), String> {
     let mut offset = 0;
+    let mut picture = None;
     loop {
         let chunk = host::read_dropped(file, offset, STORED_CHUNK)
             .await
             .map_err(|error| error.to_string())??;
+        if offset == 0 {
+            picture = be_lib_picture_size::picture_size(&chunk);
+        }
         offset += chunk.len() as u64;
         let last = chunk.len() < STORED_CHUNK as usize || offset >= size;
         let written =
             reached(|stack| stack.store_dropped(block.into(), writer, chunk, last)).await??;
         if last {
-            return written.ok_or_else(|| "the stack answered no part".to_owned());
+            let part = written.ok_or_else(|| "the stack answered no part".to_owned())?;
+            return Ok((picture, part));
         }
     }
 }
@@ -947,6 +956,12 @@ impl Stack {
         self.ask(|connection| stack::editor_asks(connection, seen))
     }
 
+    /// Tells the stack that the root's apps put away what they held as it counted `leaves`
+    /// (`EditorAsks`), all of which it took in.
+    pub fn put_away(&self, leaves: u64) -> Answer<()> {
+        self.ask(|connection| stack::put_away(connection, leaves))
+    }
+
     /// The editors the stack wants run with no view, once they differ from the generation
     /// `seen`.
     pub fn headless(&self, seen: u64) -> Answer<be_wasm_stack_api::HeadlessEditors> {
@@ -1169,15 +1184,95 @@ async fn push(stack: &Stack, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root
 
 /// Relays what happened to the app (`host.lifecycle`: backgrounded, back in the foreground, a
 /// hurried frame) for the root's life, each to the stack the root reaches when it comes
-/// (`lifecycle`), as the host tells its own. Called once, at start.
+/// (`lifecycle`), as the host tells its own, and the apps as it goes to the background. Called
+/// once, at start.
 pub fn relay_lifecycle() {
     be_wasm_ops::guest::spawn(async move {
+        let away = Away::default();
         while let Ok(changes) = host::lifecycle().await {
             for change in changes {
-                let _ = told(change).await;
+                let told = told(change);
+                match change {
+                    be_wasm_host_types::Lifecycle::Background => {
+                        let mut apps = None;
+                        let more = async move || {
+                            let more = apps.get_or_insert_with(crate::children::leave).more();
+                            let more = more.await;
+                            if let Some(stack) = reach() {
+                                stack.taken_in().await;
+                            }
+                            more
+                        };
+                        let went = away.went(told, more, move || self::told(change));
+                        be_wasm_ops::guest::spawn(async move {
+                            if went.await {
+                                let _ = host::left().await;
+                            }
+                        });
+                    }
+                    be_wasm_host_types::Lifecycle::Foreground => {
+                        away.turn();
+                        let _ = told.await;
+                    }
+                    _ => {
+                        let _ = told.await;
+                    }
+                }
             }
         }
     });
+}
+
+/// Which time the app is away, counted as it goes to the background and as it comes back.
+#[derive(Default)]
+struct Away(Rc<Cell<u64>>);
+
+impl Away {
+    /// It went to the background or came back.
+    fn turn(&self) -> u64 {
+        self.0.set(self.0.get() + 1);
+        self.0.get()
+    }
+
+    /// Has the stack hear that the app went to the background (`told`), so it saves what it has
+    /// at once however long an app takes, and again (`tell`) each time more of the apps' last
+    /// edits reached it (`more`, until that says no more come), to save those too: not once the
+    /// app came back meanwhile, which the stack must not take for away. The apps are asked at
+    /// once too, however long the stack takes. Answers once it is all done, and whether the app
+    /// is still away.
+    fn went<T, M: AsyncFnMut() -> bool, F: Fn() -> Answer<T>>(
+        &self,
+        told: Answer<T>,
+        mut more: M,
+        tell: F,
+    ) -> impl Future<Output = bool> + use<T, M, F> {
+        let away = self.turn();
+        let now = Rc::clone(&self.0);
+        async move {
+            let mut told = Some(told);
+            let mut apps = pin!(async {
+                while more().await && now.get() == away {
+                    let _ = tell().await;
+                }
+            });
+            let mut asked = false;
+            poll_fn(|context| {
+                if told
+                    .as_mut()
+                    .is_some_and(|told| told.as_mut().poll(context).is_ready())
+                {
+                    told = None;
+                }
+                asked = asked || apps.as_mut().poll(context).is_ready();
+                match asked && told.is_none() {
+                    true => Poll::Ready(()),
+                    false => Poll::Pending,
+                }
+            })
+            .await;
+            now.get() == away
+        }
+    }
 }
 
 /// Tells the stack `change`.
@@ -1494,16 +1589,20 @@ pub fn relay_previewed_heads(wake: impl Fn() + 'static) {
 /// Does what the editors of the stack the root reaches asked to close (`Stack::editor_asks`), for
 /// the root's life: `session` each time the session's editor closed itself, which closes the
 /// host as the root's own Close does, and `let_go` for each editor the shell or a placer closed,
-/// whose place the root lets go of. It stops each app that broke the app protocol. It starts afresh
-/// as the root reaches another stack, whose count of the session's closes starts where it is.
+/// whose place the root lets go of. It stops each app that broke the app protocol, and has every
+/// app put away what it holds before the stack stops for another account or organization. It
+/// starts afresh as the root reaches another stack, whose count of the session's closes starts
+/// where it is.
 pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
     let mut session_closes = None;
+    let mut leaves = 0;
     follow(
         |reach, seen| Some(reach.editor_asks(seen)),
         |closing| closing.generation,
         move |heard| match heard {
             Heard::Reached(_) => {
                 session_closes = None;
+                leaves = 0;
                 // The stack reached afresh has said nothing of its shell's layout yet.
                 crate::embedded::set_phone(false);
             }
@@ -1513,6 +1612,17 @@ pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64)
                 }
                 session_closes = Some(closing.session_closes);
                 crate::embedded::set_phone(closing.phone_layout);
+                if closing.leaves > leaves {
+                    leaves = closing.leaves;
+                    let mut apps = crate::children::leaving();
+                    be_wasm_ops::guest::spawn(async move {
+                        while apps.more().await {}
+                        if let Some(stack) = reach() {
+                            stack.taken_in().await;
+                        }
+                        let _ = reached(|stack| stack.put_away(leaves)).await;
+                    });
+                }
                 for app in closing.broken {
                     crate::embedded::broke(app.instance, &app.why);
                 }

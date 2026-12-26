@@ -160,6 +160,9 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         set_style(frame, "outline", line);
         set_style(frame, "outline-offset", offset);
     });
+    if !matches!(translate, Prop::Static(Vec2::ZERO)) {
+        beui_core_html::measure::set_moves(frame);
+    }
     create_binding(move || {
         let (translate, rotate) = (translate.get(), rotate.get());
         let mut transform = Vec::new();

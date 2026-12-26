@@ -300,6 +300,8 @@ struct ReplicasReplicaChangeArgs
 
 struct ReplicasReplicaClaimArgs
 
+struct ReplicasReplicaCloseArgs
+
 struct ReplicasReplicaContentArgs
 
 struct ReplicasReplicaDetachArgs
@@ -509,3 +511,4 @@ interface replicas
   29 claims
   30 apply
   31 of_stored_file
+  32 replica.close

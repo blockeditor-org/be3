@@ -15,7 +15,7 @@ fn windows_that_closed_before_a_cancel_come_back_as_placeholders() {
         fixture.settle();
 
         assert_eq!(
-            kept_keys(&fixture),
+            kept_keys(&mut fixture),
             tabs.to_vec(),
             "cancelling, or a restart that failed, loses nothing: {end:?}"
         );
@@ -31,7 +31,7 @@ fn windows_that_closed_before_a_cancel_come_back_as_placeholders() {
 
         fixture.show_windows(&[]);
         assert_eq!(
-            kept_keys(&fixture),
+            kept_keys(&mut fixture),
             tabs[..2].to_vec(),
             "once the session goes on, closing a window is closing it"
         );

@@ -2,6 +2,7 @@
 //! it places after layout, paint and what it publishes, in that order (`show_content`).
 
 use super::*;
+use beui_types::{Key, KeyChord, Modifiers};
 
 impl Document {
     pub fn show_content(&mut self, ctx: &Context, rect: Rect) {
@@ -110,7 +111,15 @@ impl Document {
             }
         });
 
-        crate::current::run_in(self, |document| document.run_timers());
+        // A frame may come much later than its input: what was due before the first happens before
+        // it, and the rest once all of it is handled, unless that stopped it.
+        let first = ctx.input(|input| input.first_happened(self.now));
+        crate::current::run_in(self, |document| {
+            document.open_frame();
+            if let Some(first) = first {
+                document.fire_due_timers(first);
+            }
+        });
         self.hand_over_actions(ctx);
         self.deliver_file_dialogs(ctx);
 
@@ -122,11 +131,12 @@ impl Document {
                 }
             });
         }
+        crate::current::run_in(self, |document| document.fire_due_timers(document.now));
         if let Some(interacted) = self.interaction_done.clone() {
             crate::current::enter(self, || interacted());
         }
         self.dismiss_layers(ctx);
-        if self.wants_back {
+        if self.wants_back || self.dragging() {
             ctx.requests().handle_back();
         }
         if let Some(end) = self.tabbed_past.take() {
@@ -145,6 +155,11 @@ impl Document {
             .intercepted_keys
             .read_only()
             .with_untracked(|chords| ctx.intercept_keys(chords));
+        // What is carried is put down by Escape whatever has the keyboard: an editor shown over
+        // the document, too.
+        if self.dragging() {
+            ctx.intercept_keys(&[KeyChord::new(Key::Escape, Modifiers::NONE)]);
+        }
 
         self.requests.send_clipboard(ctx);
         ctx.requests().accept_pastes(&self.paste_formats());
@@ -164,7 +179,7 @@ impl Document {
         // leaving it to a frame that asks for no time and so, with the clock stopped,
         // to whatever else draws one.
         for _ in 0..LATE_TIMER_ROUNDS {
-            if !crate::current::run_in(self, |document| document.fire_due_timers()) {
+            if !crate::current::run_in(self, |document| document.fire_left_timers()) {
                 break;
             }
             passes += self.update_layout(ctx, rect);

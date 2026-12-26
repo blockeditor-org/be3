@@ -871,7 +871,13 @@ impl AnyDockingLayout {
         }
     }
 
-    fn spec(&self, nodes: &[Rc<DockNode>], focus: Option<&DockId>, found: &mut Found) -> DockSpec {
+    fn spec(
+        &self,
+        nodes: &[Rc<DockNode>],
+        focus: Option<&DockId>,
+        root: Option<&DockId>,
+        found: &mut Found,
+    ) -> DockSpec {
         let mut spec = DockSpec::default();
         found.staged = nodes.iter().any(|node| staged(node));
         for node in nodes {
@@ -944,6 +950,7 @@ impl AnyDockingLayout {
             Some(focus) => Some(self.mint(focus)),
             None => found.stage.as_ref().map(|(_, tab)| *tab),
         };
+        spec.root = root.map(|root| self.mint(root));
         spec.see_through = found
             .tabs
             .iter()
@@ -1564,11 +1571,14 @@ pub fn provide_dock_chrome(shown: ReadSignal<bool>) {
 
 /// `layout` is the caller's handle on the dock, for a caller that reads it, shows tabs by key or
 /// saves it; left out, the dock makes its own. The dock starts focused on `focus`, else on its
-/// stage, else on its first pane.
+/// stage, else on its first pane. `root` is the tab every other is stacked over where the dock is
+/// too narrow for panes and shows one tab at a time: back ends there, however either was reached. A
+/// dock joined into another has none there: only the outer one's own counts.
 #[component]
 pub fn Docking(
     layout: Option<AnyDockingLayout>,
     focus: Option<DockId>,
+    root: Option<DockId>,
     children: Children<DockNode>,
 ) -> NodeId {
     let layout = layout.unwrap_or_else(AnyDockingLayout::new);
@@ -1650,7 +1660,7 @@ pub fn Docking(
             chrome_shown: chrome.is_none_or(|chrome| chrome.0.get()),
             ..Found::default()
         };
-        let declared = layout.spec(&items, focus.as_ref(), &mut held);
+        let declared = layout.spec(&items, focus.as_ref(), root.as_ref(), &mut held);
         let dialogs = held.dialogs.clone();
         let hosts: Vec<TabId> = held.hosts.iter().map(|(host, _, _)| *host).collect();
         untrack(|| {

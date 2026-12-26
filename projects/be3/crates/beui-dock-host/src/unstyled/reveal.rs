@@ -126,8 +126,8 @@ impl State {
     pub(super) fn display_rect(&self, at: usize) -> Rect {
         if at == 0 {
             let pane = self.dock_pane.try_get();
-            let whole = pane.and_then(|pane| measure(pane).get());
-            return whole.map_or(self.rect.get(), |whole| whole.rect);
+            let whole = pane.and_then(follow_window_rect);
+            return whole.unwrap_or_else(|| self.rect.get());
         }
         self.displays.with(|displays| {
             displays
@@ -323,7 +323,7 @@ pub(super) fn DockEdgeBand(dock: State, display: usize, edge: DockEdge) -> NodeI
             let band = dock.bar_band.call(DockBarBandHandle { edge, body });
             let measured = measure(band);
             create_effect(move || {
-                let Some(thick) = measured.get().map(|measured| across(measured.rect.size())) else {
+                let Some(thick) = measured.get().map(|measured| across(measured.size())) else {
                     return;
                 };
                 let (held, band) = (reveal.thickness, (number.get(), edge));

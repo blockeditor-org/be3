@@ -15,16 +15,9 @@ fn adds_an_image_a_canvas_picks_through_the_root() {
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
     host.click("#infinite-canvas.canvas");
-    let before = cards(&mut host).len();
     // The canvas's Add an image (9) opens the host's file dialog, which drive answers.
     host.key("9");
-    host.run(&["upload", &path]);
-    host.run(&["settle"]);
-    assert_eq!(
-        cards(&mut host).len(),
-        before + 1,
-        "the image picked lands on the canvas as a card of its own"
-    );
+    adds_a_card_of_its_size(&mut host, &["upload", &path]);
     host.snapshot("be_root_adds_an_image_a_canvas_picks_through_the_root");
     host.close();
     let _ = std::fs::remove_dir_all(&folder);

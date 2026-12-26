@@ -8,7 +8,7 @@ use beui::PreferenceSource;
 use beui::Rect;
 use beui::{Input, WindowId};
 use beui_core::context::Context;
-use beui_core::program::{FrameTimes, Program};
+use beui_core::program::{FrameTimes, FrameTiming, Program};
 
 pub(crate) struct SavedPreferences<A> {
     program: A,
@@ -142,6 +142,14 @@ impl<A: Program> Program for SavedPreferences<A> {
 
     fn take_hit(&mut self) -> Option<String> {
         self.program.take_hit()
+    }
+
+    fn framed(&mut self, frame: &FrameTiming) {
+        self.program.framed(frame);
+    }
+
+    fn performance(&self) -> Option<String> {
+        self.program.performance()
     }
 
     fn other_frames(&mut self) -> Vec<(String, FrameTimes)> {

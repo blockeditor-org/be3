@@ -3,11 +3,13 @@
 //! the person asked of a window (fullscreen, close, raise).
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 
 use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{
-    CursorIcon, HostPlacement, Pos2, Rect, Sides, Vec2, WindowId, WindowReport, WindowRequest,
+    CursorIcon, Event, HostPlacement, Pos2, Rect, Sides, Vec2, WindowId, WindowReport,
+    WindowRequest,
 };
 
 use crate::display::Layer;
@@ -42,6 +44,8 @@ pub(crate) struct WindowsState {
     pub(crate) window_requests: RefCell<Vec<WindowRequest>>,
     pub(crate) known: RefCell<be_lib_stable_hash::HashMap<WindowId, KnownWindow>>,
     pub(crate) window_reports: RefCell<Vec<WindowReport>>,
+    /// The frame's `Event::WindowFocused` no document came to yet, oldest first.
+    pub(crate) unheard_focus: RefCell<VecDeque<(WindowId, bool)>>,
     pub(crate) shown_windows: RefCell<Vec<ShownWindow>>,
     pub(crate) drawing_into: Cell<WindowId>,
     pub(crate) keyboard_window: Cell<WindowId>,
@@ -114,6 +118,7 @@ impl WindowsState {
             window_requests: RefCell::new(Vec::new()),
             known: RefCell::new(be_lib_stable_hash::HashMap::default()),
             window_reports: RefCell::new(Vec::new()),
+            unheard_focus: RefCell::new(VecDeque::new()),
             shown_windows: RefCell::new(Vec::new()),
             drawing_into: Cell::new(WindowId::MAIN),
             keyboard_window: Cell::new(WindowId::MAIN),
@@ -238,6 +243,59 @@ impl WindowsState {
         };
         if changed {
             self.window_reports.borrow_mut().push(report);
+        }
+    }
+
+    /// Reports which windows the frame's `events` give the keyboard or take it from. What comes
+    /// before anything typed or pressed is reported at once, as the platform's other reports, and
+    /// taken out of `events`. The rest is left in as a document comes to it (`hear_focus`), since
+    /// what was typed was for the window that had the keyboard until then.
+    pub(crate) fn begin_focus(&self, events: &mut Vec<Event>) {
+        let mut acted = false;
+        events.retain(|event| {
+            match event {
+                Event::WindowFocused(window, focused) if acted => {
+                    let mut unheard = self.unheard_focus.borrow_mut();
+                    unheard.push_back((*window, *focused));
+                }
+                Event::WindowFocused(window, focused) => {
+                    self.report(WindowReport::Focused {
+                        window: *window,
+                        focused: *focused,
+                    });
+                    return false;
+                }
+                Event::Key { .. }
+                | Event::Text(_)
+                | Event::Paste(_)
+                | Event::Ime(_)
+                | Event::PointerButton { .. }
+                | Event::Touch { .. }
+                | Event::Pen { .. } => acted = true,
+                _ => {}
+            }
+            true
+        });
+    }
+
+    /// Reports `Event::WindowFocused(window, focused)` as a document comes to it among its input,
+    /// unless another document did before. Each document that takes input goes through all of the
+    /// frame's events, so the first of them comes to every change, in order.
+    pub(crate) fn hear_focus(&self, window: WindowId, focused: bool) {
+        let next = self
+            .unheard_focus
+            .borrow_mut()
+            .pop_front_if(|next| *next == (window, focused));
+        if next.is_some() {
+            self.report(WindowReport::Focused { window, focused });
+        }
+    }
+
+    /// Reports what no document came to in the frame, for the next that shows.
+    pub(crate) fn end_focus(&self) {
+        let unheard = std::mem::take(&mut *self.unheard_focus.borrow_mut());
+        for (window, focused) in unheard {
+            self.report(WindowReport::Focused { window, focused });
         }
     }
 

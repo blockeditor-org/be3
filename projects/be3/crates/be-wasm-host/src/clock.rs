@@ -324,7 +324,10 @@ impl be_wasm_capabilities_host::Timers for Clock {
             let clock = self.clone();
             timers.running = std::thread::Builder::new()
                 .name("wasm timers".to_owned())
-                .spawn(move || clock.run())
+                .spawn(move || {
+                    be_wasm_thread_priority::normal();
+                    clock.run();
+                })
                 .is_ok();
         }
         drop(timers);

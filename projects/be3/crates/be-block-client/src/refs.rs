@@ -516,6 +516,7 @@ pub struct Moving {
     pub parent: BlockParent,
     /// Where it was, so sending it can carry its databases' prefixes along (`follow_prefixes`).
     pub from: Option<BlockParent>,
+    pub unplaced: Option<be_block_graph::Unplaced>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -1281,6 +1282,27 @@ fn journal_entry_key(block: Uuid, sequence: u64) -> Vec<u8> {
 }
 
 impl State {
+    fn replaced(&self, commit: CommitId) -> CommitId {
+        let mut commit = commit;
+        for _ in 0..=self.replaced.len() {
+            match self.replaced.get(&commit) {
+                Some((_, after)) => commit = *after,
+                None => break,
+            }
+        }
+        commit
+    }
+
+    fn is_unsealed_here(&self, block: Uuid) -> bool {
+        let kept = self.open_edits.get(&block);
+        let origin = kept.map(|kept| kept.origin);
+        kept.is_some_and(|kept| !kept.edits.is_empty())
+            || self.journals.get(&block).is_some_and(|journal| {
+                let mut entries = journal.entries.values();
+                entries.any(|entry| entry.received.is_none() || Some(entry.origin) == origin)
+            })
+    }
+
     /// The commits of `block` that wait in the outbox, in order.
     fn waiting(&self, block: Uuid) -> Vec<CommitId> {
         self.outbox
@@ -1948,7 +1970,10 @@ impl Refs {
         let mut head = summary.head;
         for (_, op) in state.outbox.of(summary.id) {
             match op {
-                Op::Move(moving) => summary.parent = Some(moving.parent),
+                Op::Move(moving) => {
+                    summary.parent = Some(moving.parent);
+                    summary.unplaced = moving.unplaced;
+                }
                 Op::Define(defining) => summary.metadata = defining.metadata.clone(),
                 Op::Publish(pending) if pending.expected == head => {
                     head = Some(pending.commit);
@@ -2321,6 +2346,28 @@ impl Refs {
 
     pub fn summary(&self, block: Uuid) -> Option<BlockSummary> {
         self.state.lock().unwrap().summaries.get(&block).cloned()
+    }
+
+    /// Whether `block` was given a child since `head` that `references`, what it references now,
+    /// lacks: added and dropped again before a seal, say. Only a head after `head` says that the
+    /// child is deleted (`be_block_graph::Unplaced`), though it holds the same as `head`.
+    pub fn leaves_out_a_new_child(
+        &self,
+        block: Uuid,
+        head: Option<CommitId>,
+        references: &[Uuid],
+    ) -> bool {
+        let state = self.state.lock().unwrap();
+        let mut children = state
+            .placed
+            .get(&BlockParent::Block(block))
+            .into_iter()
+            .flatten();
+        children.any(|child| {
+            let unplaced = state.summaries.get(child).and_then(|child| child.unplaced);
+            unplaced.is_some_and(|unplaced| unplaced.over.map(|over| state.replaced(over)) == head)
+                && !references.contains(child)
+        })
     }
 
     pub fn summaries(&self) -> Vec<BlockSummary> {
@@ -3175,6 +3222,25 @@ impl Refs {
                 .is_some_and(|journal| !journal.entries.is_empty())
     }
 
+    /// The blocks holding edits this device made that no commit holds (`is_unsealed_here`).
+    pub(crate) fn unsealed_here(&self) -> Vec<Uuid> {
+        let state = self.state.lock().unwrap();
+        let blocks = state.open_edits.keys().chain(state.journals.keys());
+        let mut blocks: Vec<Uuid> = blocks
+            .filter(|block| state.is_unsealed_here(**block))
+            .copied()
+            .collect();
+        blocks.sort_unstable();
+        blocks.dedup();
+        blocks
+    }
+
+    /// Whether `block` holds edits this device made that no commit holds: kept and not in the
+    /// order yet, numbered here offline, or submitted under its origin and not sealed since.
+    pub(crate) fn is_unsealed_here(&self, block: Uuid) -> bool {
+        self.state.lock().unwrap().is_unsealed_here(block)
+    }
+
     /// Every block's kept edits set aside.
     pub fn set_aside_edits(&self) -> Vec<(Uuid, Vec<SetAside>)> {
         let state = self.state.lock().unwrap();
@@ -3474,15 +3540,7 @@ impl Refs {
     /// The commit sealed again in `commit`'s place, as often as it was, or `commit` itself
     /// (`replace_publishes`).
     pub fn replaced(&self, commit: CommitId) -> CommitId {
-        let state = self.state.lock().unwrap();
-        let mut commit = commit;
-        for _ in 0..=state.replaced.len() {
-            match state.replaced.get(&commit) {
-                Some((_, after)) => commit = *after,
-                None => break,
-            }
-        }
-        commit
+        self.state.lock().unwrap().replaced(commit)
     }
 
     /// The commits sealed again into `commit`, and into those, for a host whose replica kept

@@ -62,6 +62,7 @@ pub enum AppCall {
         request: be_sdk_api::accessibility::ActionRequest,
     },
     Paintings,
+    PutAway,
     /// What happened to an editor where the host shows it.
     Surface(EditorInstanceId, SurfaceEvent),
 }
@@ -96,7 +97,7 @@ impl Outbound {
 
 impl AppCall {
     /// Whether the app answers it with a frame that the host asks for (`Run::queue`), so the
-    /// app asks none of its own: input and an action. be-sdk's
+    /// app asks none of its own: input, an action and being put away. be-sdk's
     /// `Delivery::comes_with_frame` is the app's side of the same rule.
     pub fn comes_with_frame(&self) -> bool {
         // No wildcard: a call added to the protocol says here whether it comes with one.
@@ -111,6 +112,7 @@ impl AppCall {
             | Self::BlockTypes(_)
             | Self::DebugTemplates(_)
             | Self::Surface(..)
+            | Self::PutAway
             | Self::Paintings => false,
         }
     }
@@ -124,6 +126,8 @@ pub enum Heard {
     MissingCharacters(Vec<char>),
     LaidOut(Box<LayoutCommit>),
     Presented(be_sdk_api::PresentCommit),
+    /// It sent what its editors held back to send later.
+    PutAway,
     ShutDown,
     Unanswered(String),
     /// What an editor told the shell.

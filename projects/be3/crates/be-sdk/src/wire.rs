@@ -49,6 +49,8 @@ pub(crate) enum Delivery {
         now_micros: u64,
         wall_micros: u64,
     },
+    /// Has the editors send what they hold back to send later, answered once they sent it.
+    PutAway(Sender<()>),
     Shutdown,
     /// An editor the host opens, whose `Open` follows once what serves it says what it opens as.
     New(EditorInstanceId),
@@ -92,6 +94,7 @@ impl Delivery {
             Self::Configure(_) => "a configure",
             Self::Input(_) => "input",
             Self::Draw { .. } => "a draw request",
+            Self::PutAway(_) => "a put-away",
             Self::Shutdown => "a shutdown",
             Self::New(_) => "an editor instance",
             Self::Open(_) => "what an editor opens as",
@@ -309,6 +312,14 @@ impl Guest for Exports {
             }
         }
         Box::pin(std::future::ready(()))
+    }
+
+    fn put_away(&self) -> LocalFuture<()> {
+        let (sender, sent) = oneshot();
+        self.0.push(Delivery::PutAway(sender));
+        Box::pin(async move {
+            sent.await;
+        })
     }
 
     fn configure(&self, serial: u64) -> LocalFuture<()> {

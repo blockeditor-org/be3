@@ -51,14 +51,6 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let exporter = Exporter::new(editor);
     let inspecting = create_signal(None::<Inspection>);
     let inspected_from = NodeRef::new();
-    let focus = zoom.focus();
-    // The block zoomed into lists its children as it is arranged; the files above every
-    // workspace are always a tree.
-    let display = create_memo(move || {
-        focus
-            .with(|focus| focus.as_ref().and_then(|focus| focus.row.id))
-            .map_or(Display::Tree, |id| arrangements.of(id).display)
-    });
     let selection = create_signal(Vec::<RowKey>::new());
     let tools = RowTools {
         editor,
@@ -73,6 +65,110 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         arrangements,
         selection,
     };
+    let focused_block = editor.focused_block();
+    let focused = create_memo(move || focused_block.with(focused_key));
+
+    // A container has no editor, so opening one (from quick open, a card or its row) reveals
+    // it here, open, rather than in a tab: the shell reports it as the focus.
+    let container = create_memo(move || {
+        focused_block.with(|focused| {
+            let id = focused.block_id?;
+            let types = editor.block_types();
+            (types.press(focused.block_type) == Press::Zoom).then_some(id)
+        })
+    });
+    create_effect(move || {
+        let Some(id) = container.get() else {
+            return;
+        };
+        untrack(|| {
+            if let Some(key) = focused.get() {
+                reveal(editor, tree, zoom, &key);
+            }
+            tree.expand([id]);
+        });
+    });
+
+    let query = create_signal(String::new());
+    let content_node = NodeRef::new();
+    editor.content(&content_node);
+    let narrow = phone_layout();
+    let focus = zoom.focus();
+    // The folder a back gesture goes up from, until another is zoomed into.
+    let leaving = create_signal(None);
+    let stays = move || leaving.with(|leaving| leaving.is_none() || *leaving == zoom.folder());
+    view! {
+        <List spacing=Space::None>
+            <ListItem grow=1.0>
+                <BackSlide
+                    enabled={move || narrow.get() && focus.with(Option::is_some) && stays()}
+                    behind={move || {
+                        leaving.set(untrack(|| zoom.folder()));
+                        on_cleanup(move || leaving.set(None));
+                        let above = RowTools {
+                            zoom: zoom.above(),
+                            collection: ComponentRef::new(),
+                            selection: create_signal(Vec::new()),
+                            ..tools
+                        };
+                        view! {
+                            <FilesPage tools={above} query content_node={NodeRef::new()} />
+                        }
+                    }}
+                    on_back={move || {
+                        if untrack(stays) {
+                            zoom.up();
+                        }
+                    }}
+                >
+                    <FilesPage tools query content_node />
+                </BackSlide>
+            </ListItem>
+            <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
+        </List>
+    }
+}
+
+/// Shows the row of `key` in the files, open to it.
+fn reveal(editor: Editor, tree: FileTree, zoom: Zoom, key: &RowKey) {
+    let focused = editor.host().focused_block();
+    zoom.leave_for(key);
+    tree.show_orphans();
+    if focused
+        .block_id
+        .and_then(|id| editor.blocks().info(id))
+        .is_some_and(|info| info.parent == Some(BlockParent::Unfiled))
+    {
+        tree.show_unfiled();
+    }
+    tree.reveal_system(focused.via.last().copied().or(focused.block_id));
+    tree.expand(focused.via.iter().rev().copied());
+}
+
+/// The files zoomed to where `tools`' zoom says, under their toolbar: all of a phone's page, which
+/// back slides away over the one a level above.
+#[component]
+fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> NodeId {
+    let RowTools {
+        editor,
+        tree,
+        picker,
+        zoom,
+        renaming,
+        collection,
+        arrangements,
+        selection,
+        ..
+    } = tools;
+    let keys = zoom.keys();
+    let focus = zoom.focus();
+    // The block zoomed into lists its children as it is arranged; the files above every
+    // workspace are always a tree.
+    let display = create_memo(move || {
+        focus
+            .with(|focus| focus.as_ref().and_then(|focus| focus.row.id))
+            .map_or(Display::Tree, |id| arrangements.of(id).display)
+    });
     let focused_block = editor.focused_block();
     let focused = create_memo(move || focused_block.with(focused_key));
 
@@ -124,42 +220,6 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         }
     };
 
-    let reveal = move |key: RowKey| {
-        let focused = editor.host().focused_block();
-        zoom.leave_for(&key);
-        tree.show_orphans();
-        if focused
-            .block_id
-            .and_then(|id| editor.blocks().info(id))
-            .is_some_and(|info| info.parent == Some(BlockParent::Unfiled))
-        {
-            tree.show_unfiled();
-        }
-        tree.reveal_system(focused.via.last().copied().or(focused.block_id));
-        tree.expand(focused.via.iter().rev().copied());
-    };
-
-    // A container has no editor, so opening one (from quick open, a card or its row) reveals
-    // it here, open, rather than in a tab: the shell reports it as the focus.
-    let container = create_memo(move || {
-        focused_block.with(|focused| {
-            let id = focused.block_id?;
-            let types = editor.block_types();
-            (types.press(focused.block_type) == Press::Zoom).then_some(id)
-        })
-    });
-    create_effect(move || {
-        let Some(id) = container.get() else {
-            return;
-        };
-        untrack(|| {
-            if let Some(key) = focused.get() {
-                reveal(key);
-            }
-            tree.expand([id]);
-        });
-    });
-
     let drag: RowDrag<RowKey> = Func::new(move |keys: Vec<RowKey>| {
         let rows = each_once(topmost(tree, &keys));
         let named = match &rows[..] {
@@ -182,9 +242,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         Some(Carry::new(carried).leaves_as(vec![blocks.to_item()], named))
     });
 
-    let narrow = phone_layout();
     let chrome = editor.chrome_shown();
-    let query = create_signal(String::new());
     let filter = create_memo(move || query.get().trim().to_lowercase());
     let filtering = create_memo(move || !filter.with(String::is_empty));
     let found = create_memo(move || filter.with(|filter| filtered(tree, keys, filter)));
@@ -212,8 +270,6 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         query,
         arrangements,
     };
-    let content_node = NodeRef::new();
-    editor.content(&content_node);
     let answers = create_memo(move || {
         let named = found.with(|found| found.first.clone()).map(Answer::Row);
         content.with(|hits| {
@@ -267,88 +323,77 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                 <FilesToolbar adding shown={chrome} />
                 <ListItem grow=1.0>
                     <Frame @node_ref={&content_node}>
-                        <BackSlide
-                            enabled={move || narrow.get() && focus.with(Option::is_some)}
-                            on_back={move || zoom.up()}
-                        >
-                            <Frame fill=ColorRole::Background>
-                                <List spacing=Space::None>
-                                    <Show value={filtering}>
-                                        <Frame
-                                            padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
+                        <Frame fill=ColorRole::Background>
+                            <List spacing=Space::None>
+                                <Show value={filtering}>
+                                    <Frame
+                                        padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
+                                    >
+                                        <Text
+                                            style=TextStyle::CAPTION
+                                            @test_id={"file-tree.matches"}
                                         >
-                                            <Text
-                                                style=TextStyle::CAPTION
-                                                @test_id={"file-tree.matches"}
-                                            >
-                                                {count}
-                                            </Text>
-                                        </Frame>
-                                        <ContentHits editor hits={content} />
-                                    </Show>
-                                    <ListItem grow=1.0>
-                                        <PointerOver over={tree.under_pointer()}>
-                                            <Collection
-                                                api=collection
-                                                item={item}
-                                                current={focused}
-                                                highlighted
-                                                menu={move |key: RowKey| {
-                                                    has_menu(tree, &key).then(|| {
-                                                        ItemMenu::new(move || view! {
-                                                            <RowMenu tools key={key.clone()} />
-                                                        })
+                                            {count}
+                                        </Text>
+                                    </Frame>
+                                    <ContentHits editor hits={content} />
+                                </Show>
+                                <ListItem grow=1.0>
+                                    <PointerOver over={tree.under_pointer()}>
+                                        <Collection
+                                            api=collection
+                                            item={item}
+                                            current={focused}
+                                            highlighted
+                                            menu={move |key: RowKey| {
+                                                has_menu(tree, &key).then(|| {
+                                                    ItemMenu::new(move || view! {
+                                                        <RowMenu tools key={key.clone()} />
                                                     })
-                                                }}
-                                                editing={renaming.editing()}
-                                                drag={drag}
-                                                drops={row_drops(editor, tree)}
-                                                pastes={move |key: RowKey| {
-                                                    match tree.find(&key).is_some_and(|row| row.can_add) {
-                                                        true => vec![formats::BLOCKS.to_owned()],
-                                                        false => Vec::new(),
-                                                    }
-                                                }}
-                                                on_paste={move |(key, pasted): (RowKey, ClipItem)| {
-                                                    paste_into(editor, tree.find(&key), pasted)
-                                                }}
-                                                on_open={open}
-                                                on_select={selection}
-                                                on_edit={move |key: RowKey| renaming.start(key)}
-                                                on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
-                                                on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
-                                            >||
-                                                <Dynamic value={display}>|shown: Display| {
-                                                    let size = match shown {
-                                                        Display::Tree => return view! {
-                                                            <RowTree
-                                                                tools
-                                                                shown={shown_keys}
-                                                                filter
-                                                                on_reveal={reveal}
-                                                            />
-                                                        },
-                                                        Display::SmallIcons => TileSize::Small,
-                                                        Display::LargeIcons => TileSize::Large,
-                                                    };
-                                                    view! {
-                                                        <IconGrid
+                                                })
+                                            }}
+                                            editing={renaming.editing()}
+                                            drag={drag}
+                                            drops={row_drops(editor, tree)}
+                                            pastes={move |key: RowKey| {
+                                                match tree.find(&key).is_some_and(|row| row.can_add) {
+                                                    true => vec![formats::BLOCKS.to_owned()],
+                                                    false => Vec::new(),
+                                                }
+                                            }}
+                                            on_paste={move |(key, pasted): (RowKey, ClipItem)| {
+                                                paste_into(editor, tree.find(&key), pasted)
+                                            }}
+                                            on_open={open}
+                                            on_select={selection}
+                                            on_edit={move |key: RowKey| renaming.start(key)}
+                                            on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
+                                            on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
+                                        >||
+                                            <Dynamic value={display}>|shown: Display| {
+                                                let size = match shown {
+                                                    Display::Tree => return view! {
+                                                        <RowTree
                                                             tools
-                                                            size
-                                                            focus
                                                             shown={shown_keys}
+                                                            filter
+                                                            on_reveal={move |key: RowKey| reveal(editor, tree, zoom, &key)}
                                                         />
-                                                    }
-                                                }</Dynamic>
-                                            </Collection>
-                                        </PointerOver>
-                                    </ListItem>
-                                </List>
-                            </Frame>
-                        </BackSlide>
+                                                    },
+                                                    Display::SmallIcons => TileSize::Small,
+                                                    Display::LargeIcons => TileSize::Large,
+                                                };
+                                                view! {
+                                                    <IconGrid tools size focus shown={shown_keys} />
+                                                }
+                                            }</Dynamic>
+                                        </Collection>
+                                    </PointerOver>
+                                </ListItem>
+                            </List>
+                        </Frame>
                     </Frame>
                 </ListItem>
-                <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
             </List>
         </SearchResults>
     }
@@ -1182,7 +1227,8 @@ fn land(editor: Editor, tree: FileTree, Carried(carried): Carried, drop: RowDrop
 }
 
 fn row_rect(collection: CollectionApi<RowKey>, key: &RowKey) -> Option<Rect> {
-    Some(measure(collection.entry_node(key)?).get_untracked()?.rect)
+    let row = collection.entry_node(key)?;
+    window_rect(row)
 }
 
 #[derive(Clone, Copy)]

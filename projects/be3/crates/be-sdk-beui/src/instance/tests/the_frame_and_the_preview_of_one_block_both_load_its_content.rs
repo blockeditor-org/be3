@@ -82,7 +82,7 @@ fn the_frame_and_the_preview_of_one_block_both_load_its_content() {
     deck.apply(&edit);
     session.host().set_block_content(HostContent::of(&deck));
 
-    session.frame(&[(ViewId::MAIN, 0), (ViewId::PREVIEW, 0)]);
+    session.frame(&[ViewId::MAIN, ViewId::PREVIEW]);
 
     let seen: Vec<_> = SEEN.with(|held| {
         held.borrow()

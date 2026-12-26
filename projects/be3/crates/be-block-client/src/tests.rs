@@ -102,6 +102,7 @@ mod a_block_the_server_places_under_a_contacts_scope_is_wrapped_under_nothing_th
 mod a_block_the_server_refused_to_make_is_not_listed_offline;
 mod a_block_the_server_says_is_open_inside_is_sealed_to_no_contact;
 mod a_block_this_account_makes_on_another_device_after_a_discard_pins_its_root;
+mod a_block_this_account_may_not_view_has_no_head;
 mod a_block_whose_edit_was_set_aside_as_outdated_takes_the_next_one;
 mod a_block_whose_journal_does_not_open_leaves_the_others_read;
 mod a_block_whose_root_the_server_swaps_is_refused;
@@ -256,6 +257,7 @@ mod a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_a
 mod a_new_phrase_leaves_the_old_one_unable_to_read_the_accounts_next_commit;
 mod a_new_phrase_on_an_account_that_never_made_its_account_block_seals_that_blocks_key_too;
 mod a_new_phrase_too_large_for_one_write_goes_in_parts;
+mod a_note_made_again_as_it_was_sent_moves_to_another_workspace;
 mod a_note_made_offline_where_nothing_is_any_more_is_set_aside;
 mod a_note_moved_out_of_an_unsent_folder_is_made_where_it_is_now;
 mod a_notification_is_sealed_in_the_one_format;
@@ -308,6 +310,7 @@ mod a_save_keeps_defined_metadata_it_does_not_know_and_drops_stale_derived_metad
 mod a_save_under_an_epoch_the_log_outdates_rotates_first;
 mod a_saved_record_that_does_not_decode_leaves_the_rest_readable;
 mod a_seal_replaced_as_a_new_phrase_is_taken_is_never_put_back;
+mod a_seal_that_leaves_out_a_new_child_makes_a_head_though_it_changes_nothing;
 mod a_seal_whose_journal_base_the_server_never_takes_goes_without_it;
 mod a_sealer_seals_again_once_the_reader_ends_a_broken_chain_by_a_link_of_its_own;
 mod a_second_administrator_edits_the_organizations_settings;
@@ -324,6 +327,7 @@ mod a_signature_is_verified_by_a_contacts_key_pinned_from_the_server_or_refused;
 mod a_stale_card_does_not_make_a_replaced_signing_key_current;
 mod a_stale_save_is_rejected_with_the_head_to_merge_against;
 mod a_submission_reaches_every_participant_numbered_and_sealed;
+mod a_summary_read_before_a_blocks_first_publish_never_takes_its_head_away;
 mod a_summary_read_before_a_publish_never_brings_back_the_name_a_waiting_rename_changed;
 mod a_summary_read_before_a_publish_never_brings_back_the_old_head;
 mod a_summary_read_before_a_rotation_never_brings_back_the_old_key;
@@ -1024,6 +1028,7 @@ fn placed(id: u128, parent: BlockParent, changed: u64) -> be_block_protocol::Blo
         changed,
         entry: None,
         held: false,
+        unplaced: None,
         opens_inside: false,
         sets_access: false,
         size: 0,

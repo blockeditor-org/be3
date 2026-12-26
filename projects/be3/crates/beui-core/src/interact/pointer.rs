@@ -349,7 +349,8 @@ struct Hold {
 pub(crate) struct Frame<'a> {
     ctx: &'a Context,
     rects: &'a Rects,
-    now: Instant,
+    /// When the input being handled happened, else the frame's time.
+    pub(crate) at: Instant,
 }
 
 impl<'a> Frame<'a> {
@@ -357,8 +358,13 @@ impl<'a> Frame<'a> {
         Self {
             ctx,
             rects,
-            now: ctx.clock().now(),
+            at: ctx.clock().now(),
         }
+    }
+
+    /// The frame as it handles what happened at `at`.
+    pub(crate) fn at(&self, at: Instant) -> Self {
+        Self { at, ..*self }
     }
 }
 
@@ -393,7 +399,6 @@ pub(crate) fn begin(doc: &mut Document, frame: &Frame) {
         drags.set_outside(outside);
     }
     grab::frame(doc, frame.ctx);
-    long_presses(doc, frame)
 }
 
 pub(crate) fn event(
@@ -425,6 +430,11 @@ fn route_over(doc: &mut Document, frame: &Frame, index: usize, event: PointerEve
 }
 
 pub(crate) fn end_frame(doc: &mut Document, frame: &Frame) {
+    if let Some(due) = next_hold(doc) {
+        frame
+            .ctx
+            .request_repaint_after(due.saturating_duration_since(frame.at));
+    }
     doc.pointers.hits.clear();
     for after in std::mem::take(&mut doc.pointers.after_input) {
         after();
@@ -848,8 +858,7 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
     }
     session.pressed_focus = focused;
     if session.kind.settles {
-        session.long_press = Some(frame.now + LONG_PRESS_DELAY);
-        frame.ctx.request_repaint_after(LONG_PRESS_DELAY);
+        session.long_press = Some(frame.at + LONG_PRESS_DELAY);
     } else if doc.input().focused() == focused
         && let Some(target) = session.focus
     {
@@ -1184,6 +1193,8 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 // its field before the finger lifts.
                 && (focused == session.pressed_focus || Some(focused) == session.focus)
                 && let Some(target) = session.focus
+                // What it pressed may have gone since it went down.
+                && target.is_none_or(|target| doc.contains(target))
             {
                 doc.press_focus(target);
             }
@@ -1244,22 +1255,38 @@ fn is_primary(doc: &Document, pointer: PointerId) -> bool {
     })
 }
 
-fn long_presses(doc: &mut Document, frame: &Frame) {
+/// When the next finger held still has been held for the long-press delay.
+pub(crate) fn next_hold(doc: &Document) -> Option<Instant> {
+    let held = |session: &Session| session.long_press.filter(|_| !session.cancelled);
+    doc.pointers.sessions.iter().filter_map(held).min()
+}
+
+/// A finger that the frame's events still to come move far enough to drag is held no more, however
+/// long it was down: a frame hears only where it last moved, not when it set off.
+pub(crate) fn moves_off(doc: &mut Document, to_come: &[PointerEvent]) {
+    for session in &mut doc.pointers.sessions {
+        let mut moves = to_come
+            .iter()
+            .filter(|event| event.pointer == session.pointer)
+            .take_while(|event| event.phase == PointerPhase::Move);
+        if session.long_press.is_some() && moves.any(|event| past_threshold(session, event.pos)) {
+            session.long_press = None;
+        }
+    }
+}
+
+/// Holds the fingers held still past the long-press delay by the frame's `at`.
+pub(crate) fn long_presses(doc: &mut Document, frame: &Frame) {
     let mut fired = Vec::new();
     for (index, session) in doc.pointers.sessions.iter_mut().enumerate() {
-        let Some(due) = session.long_press else {
-            continue;
-        };
-        if session.cancelled {
+        if let Some(due) = session.long_press
+            && (session.cancelled || due <= frame.at)
+        {
             session.long_press = None;
-            continue;
+            if !session.cancelled {
+                fired.push(index);
+            }
         }
-        if frame.now < due {
-            frame.ctx.request_repaint_after(due - frame.now);
-            continue;
-        }
-        session.long_press = None;
-        fired.push(index);
     }
     for index in fired {
         hold(doc, frame, index);
@@ -1371,7 +1398,7 @@ fn finger_down(doc: &mut Document, frame: &Frame, id: TouchId, window: WindowId,
     if count == 1 {
         fingers.most = 0;
         fingers.moved = false;
-        fingers.since = Some(frame.now);
+        fingers.since = Some(frame.at);
     }
     fingers.most = fingers.most.max(count);
     let Some(primary) = primary_touch(doc, window)
@@ -1402,7 +1429,7 @@ fn cancel_primary(
             listeners: listeners(doc, &hit.path),
             pos,
         };
-        tell_hold(doc, frame.rects, &hold, PointerStage::Down, pos, frame.now);
+        tell_hold(doc, frame.rects, &hold, PointerStage::Down, pos, frame.at);
         doc.pointers.fingers(window).hold = Some(hold);
     }
     let owners = std::mem::take(&mut session.owners);
@@ -1482,7 +1509,7 @@ fn finger_moved(doc: &mut Document, frame: &Frame, id: TouchId, pos: Pos2) {
         .iter()
         .find(|(held, _)| *held == window);
     if moved && let Some(hold) = held.and_then(|(_, fingers)| fingers.hold.as_ref()) {
-        tell_hold(doc, frame.rects, hold, PointerStage::Move, pos, frame.now);
+        tell_hold(doc, frame.rects, hold, PointerStage::Move, pos, frame.at);
     }
     if let Some(hold) = dropped {
         tell_hold(
@@ -1491,7 +1518,7 @@ fn finger_moved(doc: &mut Document, frame: &Frame, id: TouchId, pos: Pos2) {
             &hold,
             PointerStage::Cancel,
             hold.pos,
-            frame.now,
+            frame.at,
         );
     }
 }
@@ -1505,7 +1532,6 @@ fn finger_lifted(
     cancelled: bool,
     primary: bool,
 ) {
-    let now = doc.now();
     let held = doc.pointers.touches(window).count();
     let fingers = doc.pointers.fingers(window);
     let mut tapped = None;
@@ -1513,7 +1539,7 @@ fn finger_lifted(
         let quick = fingers
             .since
             .take()
-            .is_some_and(|since| now.saturating_duration_since(since) <= FINGER_TAP_TIME);
+            .is_some_and(|since| frame.at.saturating_duration_since(since) <= FINGER_TAP_TIME);
         if !cancelled && quick && !fingers.moved && fingers.most >= 2 {
             tapped = Some(fingers.most);
         }
@@ -1533,7 +1559,7 @@ fn finger_lifted(
     match lifted && !cancelled {
         true => {
             let pos = pos.unwrap_or(hold.pos);
-            tell_hold(doc, frame.rects, &hold, PointerStage::Up, pos, frame.now);
+            tell_hold(doc, frame.rects, &hold, PointerStage::Up, pos, frame.at);
         }
         false => tell_hold(
             doc,
@@ -1541,7 +1567,7 @@ fn finger_lifted(
             &hold,
             PointerStage::Cancel,
             hold.pos,
-            frame.now,
+            frame.at,
         ),
     }
 }
@@ -1762,7 +1788,7 @@ fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
                     0,
                     frame.ctx.input(|input| input.modifiers),
                     false,
-                    frame.now,
+                    frame.at,
                 );
                 if pen.is_some() {
                     press.pen = pen;

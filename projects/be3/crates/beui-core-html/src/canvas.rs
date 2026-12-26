@@ -50,6 +50,7 @@ pub fn canvas(canvas: NodeId, view_node: NodeId, on_reveal: Callback<Vec2>) -> R
         held.insert(canvas, Rc::downgrade(&state));
         held.insert(view_node, Rc::downgrade(&state));
     });
+    crate::measure::set_moves(view_node);
     state.apply();
     let pass = Rc::clone(&state);
     crate::frame::on_layout(Rc::new(move || pass.lay_out()));
@@ -65,6 +66,10 @@ pub fn reveal_in(viewer: NodeId, node: NodeId) {
         canvas.revealing.set(Some(node));
     }
 }
+
+/// Set on a canvas's mover: how much larger it shows what it holds. A canvas inside another says it
+/// at 1 too, which it would otherwise take from that one.
+pub(crate) const SCALE: &str = "--beui-scale";
 
 pub fn scale_property(length: f32) -> String {
     format!("calc({} * var(--beui-scale, 1))", px(length))
@@ -137,11 +142,7 @@ impl Canvas {
             (shift != Vec2::ZERO).then(|| format!("translate({}, {})", px(shift.x), px(shift.y))),
         );
         let scale = self.scale();
-        set_style(
-            self.view_node,
-            "--beui-scale",
-            (scale != 1.0).then(|| crate::css::number(scale)),
-        );
+        set_style(self.view_node, SCALE, Some(crate::css::number(scale)));
     }
 
     fn count_unclipped(&self, change: isize) {

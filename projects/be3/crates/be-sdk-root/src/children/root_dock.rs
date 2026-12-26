@@ -20,12 +20,16 @@ pub struct RootBody {
     pub raster: f32,
     /// Where its view may anchor others.
     pub space: AnchorSpace,
+    /// It opened before (`Children::take_opened_docked`).
+    pub opened: bool,
 }
 
 #[derive(Default)]
 pub(super) struct RootDock {
     session: Option<(Embedded, EditorInstanceId)>,
     bodies: Vec<TabAsk>,
+    /// The bodies yet to open: nothing is looked at for the others.
+    opening: Vec<ChildId>,
     stacking: HashMap<ChildId, Stacked>,
     /// The screen of each body.
     tabs: Vec<TabScreen>,
@@ -106,6 +110,7 @@ impl Children {
         let root = &mut self.root_dock;
         root.session = Some((app.clone(), editor));
         root.bodies.clear();
+        root.opening.clear();
         root.stacking.clear();
         for tab in &mut root.tabs {
             tab.asked = false;
@@ -124,12 +129,16 @@ impl Children {
                 placement: body.placement,
                 raster: body.raster,
                 space: Some(body.space),
+                stands: false,
             };
             let stacked = Stacked {
                 at,
                 occluders: occluders_of(&placements, at),
             };
             root.stacking.insert(ask.body, stacked);
+            if !body.opened {
+                root.opening.push(ask.body);
+            }
             let screen = tab_screen_of(&mut root.tabs, &mut root.given, editor, ask.tab);
             app.note_bar(screen, self.docks.is_bar(editor, ask.tab));
             screens.push(ScreenRequest {
@@ -150,6 +159,43 @@ impl Children {
     /// What the docks have for the root's dock since this was last asked.
     pub fn take_dock_updates(&mut self) -> Vec<DockUpdate> {
         std::mem::take(&mut self.root_dock.updates)
+    }
+
+    /// The bodies of the root's dock that opened since they were placed as yet to
+    /// (`RootBody::opened`): laid out, and each child placed in one drawn once, or failed.
+    pub fn take_opened_docked(&mut self) -> Vec<ChildId> {
+        let opening = &self.root_dock.opening;
+        let Some((app, _)) = (self.root_dock.session.as_ref()).filter(|_| !opening.is_empty())
+        else {
+            return Vec::new();
+        };
+        let opens = |body: &&TabAsk| {
+            self.shown.iter().any(|child| {
+                child.placed
+                    && (child.placer, child.view) == (body.editor, ViewId(body.tab))
+                    && match &*child.editor.showing.borrow() {
+                        Showing::Opening => true,
+                        Showing::Shown { .. } => !child.shows_frame(),
+                        Showing::Label | Showing::Failed(_) => false,
+                    }
+            })
+        };
+        // A view that placed something was laid out before it is painted.
+        let laid = |body: &&TabAsk| {
+            self.placing.contains(&(body.editor, ViewId(body.tab)))
+                || (self.root_dock.screen(body))
+                    .is_some_and(|screen| app.painted_size(screen).is_some())
+        };
+        let bodies = self.root_dock.bodies.iter();
+        let opened: Vec<ChildId> = bodies
+            .filter(|body| opening.contains(&body.body))
+            .filter(laid)
+            .filter(|body| !opens(body))
+            .map(|body| body.body)
+            .collect();
+        let opening = &mut self.root_dock.opening;
+        opening.retain(|body| !opened.contains(body));
+        opened
     }
 
     /// What the windows in the root's dock's bodies asked of it since this was last asked.
@@ -196,13 +242,8 @@ impl Children {
     fn view_placing(&self, layer: LayerId) -> Option<ViewId> {
         let shows = |body: &&TabAsk| {
             self.owner(body.editor, &body.via).is_some_and(|owner| {
-                let tabs = owner.tabs.borrow();
-                let screen = tabs.iter().find(|tab| tab.tab == body.tab);
-                let own = owner
-                    .hosted()
-                    .zip(screen)
-                    .is_some_and(|((app, _), tab)| app.layer_id(tab.screen) == layer);
-                own || owner.nested.borrow().view_placing(layer) == Some(ViewId(body.tab))
+                self.body_layer(body) == Some(layer)
+                    || owner.nested.borrow().view_placing(layer) == Some(ViewId(body.tab))
             })
         };
         let body = self.bodies.iter().find(shows).map(|body| body.view);
@@ -233,9 +274,13 @@ impl Children {
             self.root_dock.ask = None;
             return None;
         }
-        // Who owns the tab of a joined dock it shows is known once the docks place it.
-        let mut unresolved = self.unresolved_bodies.iter();
-        if unresolved.any(|(editor, view, _)| (*editor, *view) == (body.editor, ViewId(body.tab))) {
+        // Who owns the tab of a joined dock it shows is known once the docks place it, or as soon
+        // as what it last showed stands in it again.
+        let unshown = self
+            .waiting_bodies()
+            .any(|(editor, view, _)| (editor, view) == (body.editor, ViewId(body.tab)));
+        let stands = |held: &TabAsk| self.body_layer(held).is_some_and(drawn);
+        if unshown && !self.bodies.iter().filter(shown).any(stands) {
             return None;
         }
         let layer = self.root_dock.layer(body).filter(|layer| drawn(*layer))?;

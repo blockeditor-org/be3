@@ -20,6 +20,7 @@ fn a_workspace_made_here_gets_its_index_once_the_peer_kept_its_creation() {
         head: None,
         locked: false,
         held: true,
+        unplaced: None,
         sets_access: false,
         size: 0,
         tree_size: 0,

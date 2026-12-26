@@ -9,7 +9,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_GRIP_HORIZONTAL, ICON_GRIP_VERTICAL};
-use beui_view::types::{Direction, PointerPress};
+use beui_view::types::{Direction, FingerClaim, PointerPress};
 
 use crate::{DockBarControl, use_dock_bar};
 
@@ -83,6 +83,8 @@ pub fn DockBarSurface(
     }
 }
 
+/// What a bar is carried by, a finger's drag of it too, which scrolls the bar anywhere else on it.
+/// A press opens the bar's menu.
 #[component]
 pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
     let Some(control) = control.or_else(use_dock_bar) else {
@@ -94,6 +96,8 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
     let moved = StoredCell::new(false);
     let menu = control.menu();
     let open = create_signal(false);
+    // A bar that empties in the hand takes its grip away, which then never hears the release.
+    on_cleanup(move || control.end_move(true));
     // A local bar lifts onto the drag board, so the dock's bands and the keys reach it; a
     // hosted one, or one the dock moves another way, goes on as `on_drag`.
     let drag = Func::new(move |press: PointerPress| {
@@ -121,11 +125,13 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
                     }
                     control.begin_move(press);
                 })
+                .on_drag_end(move |end: beui_components_unstyled::DragEnd| {
+                    control.end_move(end.cancelled);
+                })
                 .press(press.on_pressed_change(move |active: bool| {
                     if !active {
                         pressed.set(None);
                         moved.set(false);
-                        control.end_move();
                     }
                 })),
         )
@@ -136,7 +142,7 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
             presses={drag_source.presses()}
             every_sample={drag_source.every_sample()}
             on_pointer={drag_source.on_pointer()}
-            takes={drag_source.takes_none()}
+            takes={drag_source.takes(FingerClaim::all())}
             cursor=beui_view::types::CursorIcon::Grab
         >
             <beui_components_unstyled::CarryFace carried={drag_source.clone()}>

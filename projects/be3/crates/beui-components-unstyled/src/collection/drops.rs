@@ -185,7 +185,7 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
                 held.get().then(|| {
                     self.keys.track();
                     let list = self.list.try_get()?;
-                    measure(list).with(|laid| laid.map(|laid| laid.rect.size()))
+                    measure(list).with(|laid| laid.map(|laid| laid.size()))
                 })
             },
             move |now, before| {

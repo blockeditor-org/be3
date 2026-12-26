@@ -1,6 +1,6 @@
 use beui::Overflow;
 use beui::canvas::{Canvas, CanvasItem, Interactive, PanZoom, PanZoomHandle, PanZoomView};
-use beui::icons::{ICON_ARROW_LEFT, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT};
+use beui::icons::{ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{
@@ -117,8 +117,7 @@ fn Header(review: Review) -> NodeId {
         <Frame padding={Padding::all(PADDING).bottom(SPACING)}>
             <List spacing=SPACING>
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                    <Button
-                        glyph=ICON_ARROW_LEFT
+                    <BackButton
                         label="All paintings"
                         @test_id="paint_review.back"
                         on_click={move || review.close()}

@@ -19,6 +19,8 @@ fn an_idle_text_steps_the_root_once_a_frame() {
     host.wait("Notes");
     host.run(&["clock", "stop"]);
     host.run(&["settle"]);
+    // Where the editors stand is sent once it is still, which the stack answers in rounds.
+    host.pause(2_000);
     host.run(&["frames"]);
     // Its caret blinks: frames that serve the root nothing, which each step it once. A root's
     // frame that its apps answered before its deadline leaves the deadline it dropped to be

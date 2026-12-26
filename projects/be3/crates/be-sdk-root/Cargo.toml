@@ -25,6 +25,7 @@ be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
+be-lib-picture-size = { path = "../be-lib-picture-size" }
 uuid = { workspace = true, features = ["default"] }
 
 [lints]

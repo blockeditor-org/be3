@@ -11,7 +11,7 @@ fn resetting_an_unreadable_layout_starts_afresh_and_saves_it() {
         !fixture.test.shown("workspace.layout.reset"),
         "the notice closes"
     );
-    let layout = profile(&fixture)
+    let layout = profile(&mut fixture)
         .stored(SavedLayout::ID)
         .cloned()
         .expect("a layout is saved");
@@ -25,12 +25,12 @@ fn resetting_an_unreadable_layout_starts_afresh_and_saves_it() {
         "no tab's view is referenced"
     );
     assert!(
-        profile(&fixture).stored(FilesView::ID).is_some(),
+        profile(&mut fixture).stored(FilesView::ID).is_some(),
         "the files view is kept beside the layout"
     );
 
     show(&mut fixture, opened, None);
-    let (reopened, _) = profiled(profile(&fixture).stored(SavedLayout::ID).cloned());
+    let (reopened, _) = profiled(profile(&mut fixture).stored(SavedLayout::ID).cloned());
     assert!(
         !reopened.test.shown("workspace.layout.reset"),
         "the saved layout reads back"

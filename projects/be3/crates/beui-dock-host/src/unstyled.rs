@@ -37,8 +37,7 @@ use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
 use beui_components_unstyled::menu_popup::MenuPopup;
 use beui_components_unstyled::{
-    Reorder, ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove, carrying, drag_board,
-    use_drop_site,
+    Reorder, ReorderEntry, ReorderHandle, ReorderMove, carrying, drag_board, use_drop_site,
 };
 use beui_components_unstyled::{Scroll, ScrollHandle, ScrollViewport};
 use beui_view::components::root::Root;
@@ -79,8 +78,8 @@ use switch::DockSwitchView;
 use tab_menu::{AskedTabMenu, TabItems};
 
 use beui_dock::{
-    DockMenus, DockPaneControl, DockRequest, DockTabControl, DockTabDriver, DockTabMenu,
-    dock_menu_items,
+    DockMenus, DockOpenings, DockPaneControl, DockRequest, DockTabControl, DockTabDriver,
+    DockTabMenu, DockTabOpening, dock_menu_items,
 };
 use beui_dock_state::*;
 
@@ -315,6 +314,7 @@ struct State {
     menu: RenderFn<PopupHandle, NodeId>,
     drag_modifier: Memo<Option<Modifiers>>,
     menus: Signal<DockMenus>,
+    openings: Signal<DockOpenings>,
     notice: Func<TabId, Option<String>>,
     may_fullscreen: Func<TabId, bool>,
     may_hide: Func<TabId, bool>,
@@ -325,7 +325,7 @@ struct State {
     back_shade: Memo<Color>,
     icon_sidebar_width: f32,
     rect: ReadSignal<Rect>,
-    outer: ReadSignal<Rect>,
+    outer: ReadSignal<Vec2>,
     dock_body: NodeRef,
     dock_pane: NodeRef,
     opens: ReadSignal<bool>,
@@ -403,7 +403,8 @@ struct State {
     bar_panels: Stored<BarPanels>,
     /// Its `KeepAlive`, which a bar's panel lent to a host is shown from (`lent_bar`).
     keeping: Stored<RefCell<Option<KeepAliveHandle>>>,
-    bodies: Stored<RefCell<HashMap<LeafId, (NodeRef, NodeRef)>>>,
+    /// The panes that show bars, each with the tab it shows, its body and all of it.
+    bar_bodies: Stored<RefCell<Vec<(Memo<Option<TabId>>, NodeRef, NodeRef)>>>,
     bar_windows: Stored<RefCell<HashMap<String, WindowHandle>>>,
     bar_placements: Signal<HashMap<String, WindowPlacement>>,
     bar_key: Func<TabId, Option<String>>,
@@ -429,6 +430,13 @@ struct State {
     /// The floating window being dragged or resized, and where it is. The state hears of it once it
     /// is let go, so a drag moves the window and wakes nobody else.
     dragged_window: Signal<Option<(SurfaceId, Rect)>>,
+    /// How many of its parts are on their way somewhere (`counts_moving`): a tab or pane carried,
+    /// a bar whose tabs glide to their places, and each tree whose panes spring.
+    moving: Signal<usize>,
+    /// Whether a back gesture holds the stacked page (`DockHostLayout::holds_page`).
+    holding_page: Signal<bool>,
+    /// Whether any is.
+    in_motion: Memo<bool>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
 }
 
@@ -861,6 +869,10 @@ impl State {
             tab,
             menu: self.menus,
         });
+        provide_context(DockTabOpening {
+            tab,
+            openings: self.openings,
+        });
         provide_context(control);
         provide_kept_shown(self.shown);
         beui_components_unstyled::provide_frame_anchor(create_memo(move || control.anchor()));
@@ -884,6 +896,16 @@ impl State {
         panel
     }
 
+    /// Whether `tab`'s panel is yet to be built, or holds something yet to open (`dock_opening`).
+    fn unopened(&self, tab: TabId) -> bool {
+        self.panels.with(|panels| !panels.contains_key(&tab)) || self.opening(tab)
+    }
+
+    fn opening(&self, tab: TabId) -> bool {
+        self.openings
+            .with(|openings| openings.iter().any(|(held, _)| *held == tab))
+    }
+
     fn open_scope(&self) -> Scope {
         self.owner
             .with(|owner| owner.as_ref().and_then(ScopeContext::child))
@@ -891,8 +913,12 @@ impl State {
     }
 
     fn pane_rect(&self, tree: Tree) -> Option<Rect> {
-        let node = self.panes.value().borrow().get(&tree)?.try_get()?;
-        Some(measure(node).get_untracked()?.rect)
+        self.panes
+            .value()
+            .borrow()
+            .get(&tree)?
+            .try_get()
+            .and_then(window_rect)
     }
 
     fn raise_window(&self, window: NodeRef) {
@@ -946,7 +972,7 @@ impl State {
             .get(&surface)
             .and_then(NodeRef::try_get);
         match window {
-            Some(window) => Some(measure(window).get_untracked()?.rect),
+            Some(window) => window_rect(window),
             None => self.pane_rect(Tree::Surface(surface)),
         }
     }
@@ -965,7 +991,8 @@ impl State {
             .get(&surface)
             .and_then(NodeRef::try_get)
             .unwrap_or(pane);
-        let mut bar = HitRegion::rect(tracked_rect(window)?).without(tracked_rect(pane)?);
+        let mut bar =
+            HitRegion::rect(follow_window_rect(window)?).without(follow_window_rect(pane)?);
         for leaf in self.state.with(|state| state.leaves(surface)) {
             let tabs = self
                 .bars
@@ -974,7 +1001,7 @@ impl State {
                 .get(&leaf)
                 .and_then(|bar| bar.tabs.try_get());
             for tab in tabs.map(|tabs| tabs.children()).unwrap_or_default() {
-                if let Some(rect) = tracked_rect(drawn_child(tab).unwrap_or(tab)) {
+                if let Some(rect) = follow_window_rect(drawn_child(tab).unwrap_or(tab)) {
                     bar = bar.without(rect);
                 }
             }
@@ -996,13 +1023,7 @@ impl State {
         // rect, which then shows nothing.
         node.children()
             .into_iter()
-            .filter_map(|tab| {
-                Some(
-                    measure(drawn_child(tab).unwrap_or(tab))
-                        .get_untracked()?
-                        .rect,
-                )
-            })
+            .filter_map(|tab| window_rect(drawn_child(tab).unwrap_or(tab)))
             .collect()
     }
 
@@ -1021,8 +1042,13 @@ impl State {
     }
 
     fn bar_rect(&self, leaf: LeafId) -> Option<Rect> {
-        let node = self.bars.value().borrow().get(&leaf)?.strip.try_get()?;
-        Some(measure(node).get_untracked()?.rect)
+        self.bars
+            .value()
+            .borrow()
+            .get(&leaf)?
+            .strip
+            .try_get()
+            .and_then(window_rect)
     }
 
     fn toggle_vertical(&self, leaf: LeafId) {
@@ -1192,19 +1218,34 @@ impl State {
         self.edit(|state| state.show(tab));
     }
 
-    fn closes_going_back(&self, visit: DockVisit) -> bool {
-        visit.opened && self.closable.call(visit.to) && self.back_closes.call(visit.to)
+    /// The tab that going back closes, however it was shown, and the tabs in it
+    /// (`DockState::left_going_back`).
+    fn closed_going_back(&self, visit: DockVisit) -> Option<(TabId, Vec<TabId>)> {
+        let left = self.state.with(|state| state.left_going_back(visit));
+        let closes = self.closable.call(left.0) && self.back_closes.call(left.0);
+        closes.then_some(left)
     }
 
     fn go_back(&self) {
-        let Some(visit) = self.state.with_untracked(DockState::back) else {
+        if let Some(visit) = self.state.with_untracked(DockState::back) {
+            self.go_back_from(visit);
+        }
+    }
+
+    /// Goes back as `visit` says, which a press may have done already by showing another page: that
+    /// one then stays, and what going back closes closes all the same.
+    fn go_back_from(&self, visit: DockVisit) {
+        if !self.state.with_untracked(|state| state.contains(visit.to)) {
             return;
-        };
-        match self.closes_going_back(visit) {
-            true => self.close_tab(visit.to),
-            false => self.edit(|state| {
+        }
+        let closed = untrack(|| self.closed_going_back(visit));
+        self.edit(|state| {
+            if state.back() == Some(visit) {
                 state.go_back();
-            }),
+            }
+        });
+        if let Some((closed, _)) = closed {
+            self.close_tab(closed);
         }
     }
 
@@ -1487,6 +1528,24 @@ impl State {
             .filter(|carry| carry.dock == self.id)
             .map(|carry| carry.dragged)
             .find(|dragged| !matches!(dragged, DockDragged::Bar(_)))
+    }
+
+    /// Counts one more part on its way somewhere for as long as it last told what this returns
+    /// that it does.
+    fn counts_moving(&self) -> impl Fn(bool) + Copy + use<> {
+        let moving = self.moving;
+        let counted = StoredCell::new(false);
+        let count = move |moves: bool| {
+            if counted.get() != moves && moving.is_alive() {
+                counted.set(moves);
+                moving.update(|moving| match moves {
+                    true => *moving += 1,
+                    false => *moving -= 1,
+                });
+            }
+        };
+        on_cleanup(move || count(false));
+        count
     }
 
     /// Whether the board carries `dragged` of this dock; tracked.
@@ -1804,6 +1863,8 @@ pub(crate) struct DockConfig {
     pub(crate) works: Signal<HashMap<usize, Rect>>,
     pub(crate) areas: Memo<Vec<DockArea>>,
     pub(crate) dragged_window: Signal<Option<(SurfaceId, Rect)>>,
+    pub(crate) moving: Signal<usize>,
+    pub(crate) holding_page: Signal<bool>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_away: Memo<bool>,
     pub(crate) bars_lent: Option<BarsLent>,
@@ -1874,15 +1935,17 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         works,
         areas,
         dragged_window,
+        moving,
+        holding_page,
         bars_away,
         bars_lent,
         bar_key,
         tab_key,
     } = config;
     let dock_rect = dock_rect_held.read_only();
-    let outer = create_signal(Rect::ZERO);
+    let outer = create_signal(Vec2::ZERO);
     let mode = create_memo(move || {
-        let size = outer.get().size();
+        let size = outer.get();
         let short = size.y > 0.0 && size.y < short_below && size.x < short_narrower_than;
         let compact = size.x > 0.0 && (size.x < stack_below || short);
         if !compact {
@@ -1903,6 +1966,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     let given = create_signal((0, None));
     let forward = create_signal((0, None));
     let menus = create_signal(DockMenus::default());
+    let openings = create_signal(DockOpenings::default());
     let id = NEXT_DOCK.with(|next| next.replace(next.get() + 1));
     let carried_bar = create_memo(move || {
         carrying::<DockCarry>()
@@ -1952,6 +2016,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         menu,
         drag_modifier: create_memo(move || drag_modifier.get()),
         menus,
+        openings,
         notice,
         may_fullscreen,
         may_hide,
@@ -1980,7 +2045,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         keyboard: use_window_keyboard(move || dock_body.try_get()),
         bar_panels: store(RefCell::default()),
         keeping: store(RefCell::default()),
-        bodies: store(RefCell::default()),
+        bar_bodies: store(RefCell::default()),
         bar_windows: store(RefCell::default()),
         bar_placements: create_signal(HashMap::default()),
         bar_key,
@@ -1999,6 +2064,9 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
         lifting: Lifting::new(state, names, carried_bar),
         dragged_window,
+        moving,
+        holding_page,
+        in_motion: create_memo(move || moving.get() > 0),
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
         reach: splitter_reach,
@@ -2077,8 +2145,15 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         }),
     };
     dock.bring_forward_when_shown();
+    let carries = dock.counts_moving();
+    let carrying = create_memo(move || dock.carried().is_some());
+    create_effect_on(
+        move || carrying.get(),
+        move |&carrying, _| carries(carrying),
+    );
     dock.forget_content_keyboard_when_taken();
     api.fill(DockApi(dock));
+    dock.put_down_when_gone();
     let area = NodeRef::new();
     tab_actions(dock, tab_keys, area);
     let held = create_memo(move || {
@@ -2105,14 +2180,31 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         awake.extend(state.with(DockState::bars).into_iter().map(Held::Bar));
         awake
     });
+    let within = NodeRef::new();
+    // A carried tool bar lands in a slot of a band, or floats (`State::bar_spec`).
+    let bars = use_drop_site(
+        Func::new(move |carry: DockCarry| {
+            carry.dock == dock.id && matches!(carry.dragged, DockDragged::Bar(_))
+        }),
+        Func::new(move |carry: DockCarry| match carry.dragged {
+            DockDragged::Bar(bar) => dock.bar_spec(bar, within),
+            _ => beui_view::drag::floating(),
+        }),
+        Callback::new(move |(carry, place): (DockCarry, bars::BarPlace)| {
+            if let DockDragged::Bar(bar) = carry.dragged {
+                dock.commit_bar(bar, place);
+            }
+        }),
+    );
+    dock.lifting.over.set(Some(bars.over));
     let built = view! {
         <KeepAlive keep={held} awake={awake}>
             <WithinKeepAlive dock>
                 <List @node_ref=&area spacing=0.0>
                     <ListItem grow=1.0>
-                        <DockBarred dock leaf={None} holder={BarHolder::Display(0)}>
+                        <DockBarred dock holder={BarHolder::Display(0)}>
                             <Frame padding=inset>
-                                <List spacing=0.0>
+                                <List @node_ref=&within spacing=0.0>
                                     <Show
                                         value={stacks}
                                         fallback={move || view! {
@@ -2125,6 +2217,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
                                             <DockStack dock />
                                         </ListItem>
                                     </Show>
+                                    <DockBarLifted dock />
                                 </List>
                             </Frame>
                         </DockBarred>
@@ -2143,17 +2236,11 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
             </WithinKeepAlive>
         </KeepAlive>
     };
-    let outer_measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = outer_measured.get() {
-            outer.set(measured.rect);
-        }
-    });
+    report_size(built, outer);
     if let Some(body) = dock.dock_body.try_get() {
-        let body_measured = measure(body);
         create_effect(move || {
-            if let Some(measured) = body_measured.get() {
-                dock_rect_held.set(measured.rect);
+            if let Some(shown) = follow_window_rect(body) {
+                dock_rect_held.set(shown);
             }
         });
     }
@@ -2197,7 +2284,7 @@ fn DockFullscreenView(dock: State) -> NodeId {
     let parent = use_window().map_or(WindowId::MAIN, |window| window.id);
     let shown = create_memo(move || {
         area.get()
-            .unwrap_or_else(|| Rect::from_min_size(Pos2::ZERO, dock.outer.get().size()))
+            .unwrap_or_else(|| Rect::from_min_size(Pos2::ZERO, dock.outer.get()))
     });
     let window_size = create_memo(move || shown.get().size());
     let window_placement = create_memo(move || WindowPlacement::Over {
@@ -2294,6 +2381,12 @@ fn DockStack(dock: State) -> NodeId {
     let vacant = create_memo(move || shown.with(Option::is_none));
     let occupied = create_memo(move || shown.with(Option::is_some));
     let backward = create_memo(move || state.with(|state| state.back().is_some()));
+    // What the page sliding away goes back from. Its slide is over once another page is shown.
+    let leaving = create_signal(None::<DockVisit>);
+    let sliding = create_memo(move || {
+        let back = state.with(DockState::back);
+        back.is_some() && leaving.get().is_none_or(|leaving| back == Some(leaving))
+    });
     let switching = create_signal(false);
     let tabs = create_memo(move || {
         state.with(|state| one_per_document(state, state.switchable(state.recent_tabs())))
@@ -2311,11 +2404,28 @@ fn DockStack(dock: State) -> NodeId {
         occupied.get() && gone.with(Option::is_none) && staged.with(Option::is_none)
     });
     give_keyboard_once_shown(dock, panel, given);
-    view! {
+    // The page that back leads to is opened beneath the one shown, once that one opened, however
+    // the dock came to show it: a page kept (`DockState::all_tabs`) then stays open, unseen, so going
+    // back shows it at once.
+    let ahead = create_memo(move || {
+        let tab = state.with(DockState::back)?.from;
+        let kept = state.with(|state| state.all_tabs().contains(&tab));
+        let over = shown.get().is_some_and(|shown| dock.unopened(shown));
+        (kept && !over && leaving.with(Option::is_none) && dock.unopened(tab)).then_some(tab)
+    });
+    let holding = dock.holding_page;
+    on_cleanup(move || {
+        if holding.is_alive() {
+            holding.set(false);
+        }
+    });
+    let slide = view! {
         <BackSlide
-            enabled={backward}
+            enabled={sliding}
             behind={move |cover: ReadSignal<f32>| {
                 let dock = dock;
+                leaving.set(state.with_untracked(DockState::back));
+                on_cleanup(move || leaving.set(None));
                 view! {
                     <Layers>
                         <BackPreview dock switching />
@@ -2323,7 +2433,11 @@ fn DockStack(dock: State) -> NodeId {
                     </Layers>
                 }
             }}
-            on_back={move || dock.go_back()}
+            on_back={move || match leaving.get_untracked() {
+                Some(visit) => dock.go_back_from(visit),
+                None => dock.go_back(),
+            }}
+            on_hold={move |holds| holding.set(holds)}
         >
             <List spacing=0.0>
                 <Show value={barred}>
@@ -2336,11 +2450,7 @@ fn DockStack(dock: State) -> NodeId {
                 </Show>
                 <Show value={here}>
                     <ListItem grow=1.0>
-                        <DockBarred
-                            dock
-                            leaf={None}
-                            holder={BarHolder::Tab { tab: shown, stacked: true }}
-                        >
+                        <DockBarred dock holder={BarHolder::Tab(shown)}>
                             <DockPanel dock tab={panel} />
                         </DockBarred>
                     </ListItem>
@@ -2361,6 +2471,17 @@ fn DockStack(dock: State) -> NodeId {
                 {switcher}
             </List>
         </BackSlide>
+    };
+    view! {
+        <Layers>
+            <Dynamic value={ahead} fallback=()>|_: TabId| {
+                let dock = dock;
+                view! {
+                    <BackPreview dock switching />
+                }
+            }</Dynamic>
+            {slide}
+        </Layers>
     }
 }
 
@@ -2371,15 +2492,11 @@ fn BackPreview(dock: State, switching: Signal<bool>) -> NodeId {
             <Frame />
         };
     };
-    let closing = untrack(|| dock.closes_going_back(visit));
+    let closed = untrack(|| dock.closed_going_back(visit));
     let mut after = dock.state.get_untracked();
-    match closing {
-        true => {
-            after.close(visit.to);
-        }
-        false => {
-            after.go_back();
-        }
+    after.go_back();
+    for tab in closed.into_iter().flat_map(|(_, tabs)| tabs) {
+        after.close(tab);
     }
     let behind = visit.from;
     let shown = create_memo(move || Some(behind));
@@ -2569,22 +2686,6 @@ fn DockTiles(dock: State) -> NodeId {
         }),
     );
     dock.over.set(Some(site.over));
-    // A carried tool bar lands in a slot of a band, or floats (`State::bar_spec`).
-    let bars = use_drop_site(
-        Func::new(move |carry: DockCarry| {
-            carry.dock == dock.id && matches!(carry.dragged, DockDragged::Bar(_))
-        }),
-        Func::new(move |carry: DockCarry| match carry.dragged {
-            DockDragged::Bar(bar) => dock.bar_spec(bar, tiles),
-            _ => beui_view::drag::floating(),
-        }),
-        Callback::new(move |(carry, place): (DockCarry, bars::BarPlace)| {
-            if let DockDragged::Bar(bar) = carry.dragged {
-                dock.commit_bar(bar, place);
-            }
-        }),
-    );
-    dock.lifting.over.set(Some(bars.over));
     let built = view! {
         <List @node_ref=&tiles spacing=0.0>
             <Dynamic value={move || current.with(DockState::main)}>|surface: SurfaceId| {
@@ -2602,7 +2703,6 @@ fn DockTiles(dock: State) -> NodeId {
                 }
             }</ForEach>
             <DockBarWindows dock />
-            <DockBarLifted dock />
         </List>
     };
     built
@@ -2764,7 +2864,6 @@ fn DockTreeCanvas(
             }
         });
     });
-    let placement_held = create_signal(None::<Measured>);
     let thickness = dock.thickness;
     let reach = dock.reach;
     let state = dock.state;
@@ -2788,6 +2887,7 @@ fn DockTreeCanvas(
     // While a carried tab or pane is over a place, the panes are laid out as the drop there
     // would leave them, and spring between that and where they were drawn.
     let parting = fluid::Parting::new();
+    let moves = dock.counts_moving();
     let target = create_memo(move || {
         let after = dock.previewed()?;
         tree_shape(&after, tree)
@@ -2799,6 +2899,13 @@ fn DockTreeCanvas(
                 parting.part(shape.as_ref(), target.as_ref(), thickness, reach);
             }
         },
+    );
+    // Parted, it counts as moving until its panes have sprung back, with no moment between in
+    // which nothing would seem to move.
+    let springs = create_memo(move || !parting.moving().is_empty());
+    create_effect_on(
+        move || (target.with(Option::is_some), springs.get()),
+        move |&(parted, springs), _| moves(parted || springs),
     );
     let arrangement = create_memo(move || {
         let shape = shape.get()?;
@@ -2819,16 +2926,12 @@ fn DockTreeCanvas(
         Tree::Surface(surface) => Some(surface),
         Tree::Group(_) => None,
     };
-    let pane_origin = create_memo(move || {
-        placement_held
-            .get()
-            .map_or(Pos2::ZERO, |held| held.rect.min)
-    });
     let built = view! {
         <Canvas @node_ref=&canvas arrangement>
             <ForEach value={leaves}>|leaf: LeafId| {
                 let dock = dock;
                 let hoisted = hoisted == Some(leaf);
+                provide_context(fluid::Springing::new(parting, leaf));
                 view! {
                     <CanvasItem arranged={leaf_key(leaf)}>
                         <DockPanelView dock tree leaf hoisted />
@@ -2844,16 +2947,10 @@ fn DockTreeCanvas(
                 }
             }</ForEach>
             {marked_surface.map(|surface| view! {
-                <fluid::DockGhost dock={dock} surface origin={pane_origin} />
+                <fluid::DockGhost dock={dock} surface canvas />
             })}
         </Canvas>
     };
-    let placement_measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = placement_measured.get() {
-            placement_held.set(Some(measured));
-        }
-    });
     built
 }
 
@@ -3093,7 +3190,7 @@ fn DockTabBody(dock: State, leaf: LeafId) -> NodeId {
                     }}
                 >
                     <ListItem grow=1.0>
-                        <DockShownBody dock leaf={Some(leaf)} shown />
+                        <DockShownBody dock shown />
                     </ListItem>
                 </Show>
             </List>
@@ -3205,7 +3302,7 @@ fn give_keyboard_once_shown(
 }
 
 #[component]
-fn DockShownBody(dock: State, leaf: Option<LeafId>, shown: Memo<Option<TabId>>) -> NodeId {
+fn DockShownBody(dock: State, shown: Memo<Option<TabId>>) -> NodeId {
     let state = dock.state;
     let away = create_memo(move || state.with(DockState::fullscreen));
     let panel = create_signal(None);
@@ -3233,7 +3330,7 @@ fn DockShownBody(dock: State, leaf: Option<LeafId>, shown: Memo<Option<TabId>>) 
         <List spacing=0.0>
             <Show value={occupied}>
                 <ListItem grow=1.0>
-                    <DockBarred dock leaf holder={BarHolder::Tab { tab: shown, stacked: false }}>
+                    <DockBarred dock holder={BarHolder::Tab(shown)}>
                         <fluid::DockHeldSize dock>
                             <DockPanel dock tab={panel} />
                         </fluid::DockHeldSize>
@@ -3300,6 +3397,8 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                 tabs: tab_list,
             });
             dock.part_for_bar(leaf, reorder.gap);
+            let moves = dock.counts_moving();
+            create_effect_on(move || reorder.moving.get(), move |&moving, _| moves(moving));
             let order = reorder.order;
             let selected = create_memo(move || state.with(|state| state.active_entry(leaf)));
             let pick = Callback::new(move |entry: Entry| {
@@ -3369,7 +3468,7 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                                         false => 0.0,
                                     }}
                                 >
-                                    <ReorderEntry reorder item=entry>|_: ReorderEntryHandle|
+                                    <ReorderEntry reorder item=entry>|_|
                                         <ChoiceOption
                                             value=entry
                                             label={move || dock.entry_title(entry)}
@@ -3404,7 +3503,7 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
             // its first layout, whose reveal would also scroll a page the dock sits in. A reveal
             // leaves a tab already in view alone.
             let length = create_memo(move || {
-                laid.with(|laid| laid.map(|laid| direction.main(laid.size)))
+                laid.with(|laid| laid.map(|laid| direction.main(laid.size())))
             });
             let was = StoredCell::new(None);
             create_effect(move || {
@@ -4120,7 +4219,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             let window_bar = create_signal(Area::Nowhere);
             create_effect(move || {
                 let bar = catcher.try_get().and_then(|catcher| {
-                    let origin = tracked_rect(catcher)?.min.to_vec2();
+                    let origin = follow_window_rect(catcher)?.min.to_vec2();
                     Some(dock.window_bar(surface)?.translate(-origin))
                 });
                 window_bar.set(bar.map_or(Area::Nowhere, Area::Within));
@@ -4179,7 +4278,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     let banding = motion().animates();
                                                     let band = band.value();
                                                     let mut band = band.borrow_mut();
-                                                    band.stretch(origin, placed.min - origin, bounds, banding, beui_view::reactive::now().saturating_duration_since(started));
+                                                    band.stretch(origin, placed.min - origin, bounds, banding, press.time.saturating_duration_since(started));
                                                     overshoot.set(band.offset);
                                                     dock.drag_window(surface, Rect::from_min_size(origin, start.size()));
                                                 }).press(press.on_pressed_change(move |active: bool| {
@@ -4189,7 +4288,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     if active || handle.is_window() {
                                                         return;
                                                     }
-                                                    band.value().borrow_mut().release(beui_view::reactive::now().saturating_duration_since(started));
+                                                    band.value().borrow_mut().release(beui_view::reactive::input_time().saturating_duration_since(started));
                                                     bounce.start();
                                                 }));
             view! {
@@ -4375,13 +4474,10 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
 }
 
 fn grip_reach(frame: &NodeRef, grip: &NodeRef) -> f32 {
-    let (Some(frame), Some(grip)) = (frame.try_get(), grip.try_get()) else {
-        return 0.0;
-    };
     let reach = || {
         Some(
-            measure(grip).get_untracked()?.rect.bottom()
-                - measure(frame).get_untracked()?.rect.top(),
+            grip.try_get().and_then(window_rect)?.bottom()
+                - frame.try_get().and_then(window_rect)?.top(),
         )
     };
     reach().unwrap_or(0.0)
@@ -4405,10 +4501,6 @@ impl DockApi {
         let focus = self.0.dialog_focus;
         focus.is_alive().then(|| focus.get()).flatten()
     }
-}
-
-fn tracked_rect(node: NodeId) -> Option<Rect> {
-    Some(measure(node).get()?.rect)
 }
 
 /// The claims of a floating window or dialog of one of `tabs`: every press while the next is

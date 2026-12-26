@@ -912,6 +912,8 @@ impl be_host_stack::instance::Editors for StackEditors {
     fn editor_asks(&self) -> be_wasm_stack_api::EditorAsks {
         be_wasm_stack_api::EditorAsks {
             generation: 0,
+            // The core's to count.
+            leaves: 0,
             session_closes: self.session_closes,
             broken: self
                 .broken

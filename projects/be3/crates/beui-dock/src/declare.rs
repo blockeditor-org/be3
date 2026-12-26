@@ -438,7 +438,7 @@ where
 /// `Surface` fill, a `Scroll` filling it and padding inside that, around the content. `bare` opts
 /// out, for a body that fills the panel itself.
 ///
-/// `back_closes=false` keeps back from closing a tab it opened (a program's window, whose close ends
+/// `back_closes=false` keeps back from closing the tab as it leaves it (a program's window, whose close ends
 /// the program). `see_through` shows what is drawn under the dock, so nothing fills behind it and it
 /// never floats into a window. `group` names which tabs are one app's, for `next_of_group`.
 /// `unread` shows beside the title as a badge (`CountBadge`, "3 unread" to a pointer or a screen

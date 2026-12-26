@@ -76,6 +76,8 @@ struct State<K: 'static, P: 'static> {
     arrival: RefCell<Option<Arrival<K>>>,
     /// The node the rows sit in, which their places are relative to.
     area: NodeRef,
+    /// How many of its rows are held under a carry or gliding home.
+    gliding: Signal<usize>,
 }
 
 pub struct ReorderHandle<K: 'static, P: 'static> {
@@ -86,6 +88,9 @@ pub struct ReorderHandle<K: 'static, P: 'static> {
     pub rows: ForEachRef<K, NodeId>,
     pub dragging: Memo<Option<K>>,
     pub gap: Memo<Option<PartingGap<K>>>,
+    /// Whether a row of it is on its way somewhere: held under a carry, gliding home, or moved
+    /// by a gap that is open or closing.
+    pub moving: Memo<bool>,
     pub visited: Memo<bool>,
     pub direction: Prop<Direction>,
 }
@@ -123,12 +128,7 @@ fn can_drag<K: Clone, P>(state: &State<K, P>, key: &K) -> bool {
 /// Where a row held at `item` is drawn: along the list no further than its ends, as a row
 /// that has nowhere else to go never leaves its list.
 fn clamped<K, P>(state: &State<K, P>, item: Rect) -> Pos2 {
-    let Some(area) = state
-        .area
-        .try_get()
-        .and_then(|area| measure(area).get_untracked())
-        .map(|measured| measured.rect)
-    else {
+    let Some(area) = state.area.try_get().and_then(window_rect) else {
         return item.min;
     };
     let direction = state.direction.get_untracked();
@@ -229,10 +229,15 @@ where
         let near = closest(slots)
             .with_distance(state.parting.spacing())
             .following(direction);
-        match far {
-            Some(far) => near.when_far(far),
-            None => near,
-        }
+        // A row that stays in this list does so wherever it is carried.
+        let Some(far) = far else {
+            return near;
+        };
+        let (area, board) = (state.area, Rc::downgrade(&drag_board()));
+        near.when_far(far).open_where(move |point| {
+            let board = board.upgrade();
+            board.is_none_or(|board| !board.over_another_list(area, point))
+        })
     })
 }
 
@@ -397,6 +402,7 @@ where
     let visited = create_signal(false);
     let announcement = create_signal(String::new());
     let area = NodeRef::new();
+    drag_board().add_list(area);
     // The list's state, once built: the site's places and drops read it, which only a carry
     // asks for, after the list is built.
     let built = StoredCell::new(None::<Stored<State<K, P>>>);
@@ -439,6 +445,7 @@ where
         was.map_or(0, |was| was + 1)
     });
     let parting = Parting::new(order, Some(moved), direction);
+    let gliding = create_signal(0);
     let state = store(State {
         parting,
         keys,
@@ -459,6 +466,7 @@ where
         announcement,
         arrival: RefCell::new(None),
         area,
+        gliding,
     });
     built.set(Some(state));
     // This list's row's carry ends when the board no longer carries its payload: whatever
@@ -512,6 +520,7 @@ where
         rows: parting.rows,
         dragging: create_memo(move || carried.get()),
         gap: parting.gap,
+        moving: create_memo(move || parting.gap.with(Option::is_some) || gliding.get() > 0),
         visited: create_memo(move || visited.get()),
         direction,
     };
@@ -628,12 +637,12 @@ where
             from.set(Some(at));
         }
     });
+    let api = ComponentRef::<GlideApi>::new();
     let face = face.call(ReorderEntryHandle {
         lifted,
         raised,
         draggable,
     });
-    let api = ComponentRef::<GlideApi>::new();
     // While on a place here the row is held where the carry draws it; let go, it springs
     // to its slot.
     let holding = Cell::new(false);
@@ -676,7 +685,7 @@ where
             let length = row
                 .try_get()
                 .and_then(|row| measure(row).get_untracked())
-                .map_or(0.0, |measured| main.main(measured.rect.size()));
+                .map_or(0.0, |row| main.main(row.size()));
             // Carried off by the keyboard, it keeps the focus: it shrinks rather than
             // collapses.
             let spaced = *away && drag_board().carried_by(PointerId::Keyboard);
@@ -734,9 +743,22 @@ where
             <CarryFace carried={drag_source.clone()}>{face}</CarryFace>
         </Interactive>
     };
-    view! {
+    let entry = view! {
         <PartingEntry @node_ref={&row} parting item={key} api from={from} raised={raised}>
             {shown}
         </PartingEntry>
-    }
+    };
+    let glides = create_memo(move || api.get().gliding());
+    let gliding = state.with(|state| state.gliding);
+    create_effect(move || {
+        if glides.get() {
+            gliding.update(|gliding| *gliding += 1);
+            on_cleanup(move || {
+                if gliding.is_alive() {
+                    gliding.update(|gliding| *gliding -= 1);
+                }
+            });
+        }
+    });
+    entry
 }

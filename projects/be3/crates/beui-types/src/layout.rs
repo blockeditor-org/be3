@@ -595,22 +595,3 @@ impl std::fmt::Debug for CanvasArrangement {
 }
 
 pub use be_lib_geometry::CanvasView;
-
-/// `rect` is in window coordinates (the space of `PointerPress::pos`), through
-/// every space's scale; `size` is the node's size in its own units before any
-/// zoom, so content built from it answers the same at every zoom.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Measured {
-    pub rect: Rect,
-    pub size: Vec2,
-}
-
-impl Measured {
-    /// How much larger the node is shown than its own units: 1 where nothing zooms it.
-    pub fn scale(&self) -> f32 {
-        match self.size.x > 0.0 {
-            true => self.rect.width() / self.size.x,
-            false => 1.0,
-        }
-    }
-}

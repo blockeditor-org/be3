@@ -23,9 +23,8 @@ fn a_programs_modal_dialog_points_at_its_windows_tab_and_dims_it() {
     let header = fixture
         .test
         .rect_of(&format!("dock.dialog.{}.header", dialog_tab(2)));
-    let tab = fixture
-        .test
-        .rect_of(&format!("dock.tab.{}", fixture.tab_of(1)));
+    let key = fixture.tab_of(1);
+    let tab = fixture.test.rect_of(&format!("dock.tab.{key}"));
     assert!(
         header.top() > tab.bottom()
             && header.left() <= tab.center().x

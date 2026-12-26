@@ -9,9 +9,10 @@ fn a_hidden_window_shown_again_returns_where_it_was_moved() {
     fixture.show_windows(&[host_window(1, true)]);
     let opened = fixture.window_rect(1).expect("a shown window is drawn");
 
+    let key = fixture.tab_of(1);
     let grip = fixture
         .test
-        .rect_of(&format!("dock.window.grip.window.{}", fixture.tab_of(1)))
+        .rect_of(&format!("dock.window.grip.window.{key}"))
         .center();
     fixture.test.drag(grip, grip + vec2(120.0, 60.0));
     fixture.settle();

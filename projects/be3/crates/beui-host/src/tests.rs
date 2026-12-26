@@ -10,6 +10,8 @@ use crate::reactive::Painter;
 use crate::{CanvasView, FontId};
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
+mod a_back_button_on_a_sheet_is_what_back_does_and_a_press_outside_closes_the_sheet;
+mod a_back_gesture_closes_the_layer_it_began_on_though_one_beneath_closes_meanwhile;
 mod a_back_gesture_lowers_a_sheet_and_it_slides_away_from_there;
 mod a_back_gesture_slides_a_dialog_away_once_its_owner_closes_it;
 mod a_back_handler_goes_back_while_enabled_without_moving_its_content;
@@ -164,6 +166,7 @@ mod a_dock_dialog_is_never_a_tab;
 mod a_dock_dialog_over_a_hidden_tab_is_built_when_the_tab_is_shown;
 mod a_dock_document_opened_in_place_keeps_its_tab_and_rebuilds_only_for_another_document;
 mod a_dock_inside_a_dock_tab_joins_it_as_a_locked_group;
+mod a_dock_joined_into_another_gives_it_no_root;
 mod a_dock_kept_hidden_lets_its_tab_go_and_joins_again_when_shown;
 mod a_dock_of_a_stage_a_chrome_pane_and_titles_builds_what_its_long_form_does;
 mod a_dock_splitter_stays_above_the_embeds_beside_it;
@@ -236,8 +239,10 @@ mod a_finger_held_on_a_source_lifts_its_carry_and_drops_it_where_it_moves;
 mod a_finger_held_on_an_item_of_a_collection_selects_it_and_taps_put_in_others;
 mod a_finger_in_a_list_inside_a_swipe_row_goes_to_the_owner_of_its_axis;
 mod a_finger_landing_outside_a_narrowed_drawing_claim_is_lost_to_the_scroll_around_it;
+mod a_finger_lifts_from_a_control_that_went_as_it_was_held;
 mod a_finger_moves_a_window_up_and_down_by_its_bar;
 mod a_finger_on_a_hidden_scrollbar_scrolls_the_content_under_it;
+mod a_finger_over_a_forwarding_catcher_hovers_nothing;
 mod a_finger_press_that_moves_the_focus_keeps_it_when_the_finger_lifts;
 mod a_finger_pressed_while_the_mouse_carries_neither_moves_nor_drops_its_carry;
 mod a_finger_swiping_a_sheet_raises_it_before_scrolling_what_it_holds;
@@ -356,8 +361,10 @@ mod a_key_in_a_window_of_a_view_reaches_what_another_of_its_windows_registered;
 mod a_key_let_go_over_the_inspector_is_not_left_held;
 mod a_key_listener_gone_while_its_key_is_held_does_not_hear_the_release;
 mod a_key_pressed_in_a_held_select_search_shows_the_keyboard;
+mod a_key_swiped_on_the_software_keyboard_types_its_corner_however_late_the_frame;
 mod a_key_typed_before_a_click_in_one_frame_reaches_the_field_focused_before_it;
 mod a_keyboard_carry_drops_on_the_place_it_said_thrown_or_zoned;
+mod a_keyboard_carry_whose_item_changes_size_is_placed_again_at_once;
 mod a_keyboard_step_to_a_place_a_scroll_hides_scrolls_it_into_view;
 mod a_keyed_view_rebuilds_only_when_its_key_changes;
 mod a_latched_scroll_keeps_the_wheel_from_a_forwarding_catcher_it_carries_under_the_pointer;
@@ -412,6 +419,7 @@ mod a_modal_with_nothing_to_focus_hears_escape;
 mod a_modifier_drag_moves_a_floating_window_by_its_content_or_its_tab_bar;
 mod a_modifier_drag_on_a_docked_pane_moves_nothing_and_reaches_nothing;
 mod a_mouse_away_from_a_held_finger_still_moves_the_pointer;
+mod a_mouse_nears_a_scrolls_bar_over_its_own_width_in_a_zoomed_canvas;
 mod a_mouse_press_lifts_a_source_that_lifts_on_press_and_a_finger_lifts_past_its_threshold;
 mod a_multi_root_view_fills_a_children_prop_in_order;
 mod a_narrow_dock_gathers_the_panes_beside_its_stage_below_it;
@@ -436,9 +444,11 @@ mod a_node_whose_scope_is_disposed_leaves_the_parent_that_held_it;
 mod a_number_input_reports_what_was_typed_within_its_range;
 mod a_number_input_shows_its_value_to_the_decimals_asked;
 mod a_paced_host_goes_on_while_its_window_is_minimised;
+mod a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away;
 mod a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back;
 mod a_page_scrolls_under_what_covers_its_windows_edges;
 mod a_page_swiped_back_goes_on_at_the_speed_the_finger_has_as_it_lets_go;
+mod a_page_taken_by_a_back_gesture_on_its_way_back_goes_on_from_where_it_is;
 mod a_pager_wheels_and_keys_back_between_its_stops;
 mod a_palette_keeps_the_order_its_source_ranked_over_its_own_scoring;
 mod a_palette_says_nothing_matches_once_nothing_is_pending;
@@ -508,6 +518,7 @@ mod a_pressed_forwarding_catcher_keeps_the_pointer_until_it_is_released;
 mod a_preview_floats_in_the_window_its_source_was_pressed_in;
 mod a_program_reads_the_clipboard_outside_any_focus;
 mod a_program_takes_the_platforms_input_before_its_document_hears_it;
+mod a_program_that_closes_its_window_in_a_later_frame_answers_close_as_closed;
 mod a_program_that_inhibits_shortcuts_gets_every_chord_but_the_escape_hatch;
 mod a_program_that_takes_its_input_leaves_the_on_screen_keyboard_its_own;
 mod a_progress_reads_as_busy_until_it_has_a_value_and_then_holds_still;
@@ -614,6 +625,7 @@ mod a_sheet_opened_as_another_closes_takes_its_place_without_sliding;
 mod a_sheet_opened_from_inside_a_scroll_is_pulled_past_its_end_apart_from_it;
 mod a_sheet_pulled_past_its_top_stretches_and_springs_back;
 mod a_sheet_rises_as_it_opens_on_a_spring;
+mod a_shift_tapped_on_the_software_keyboard_lasts_one_key_however_late_the_frame;
 mod a_shifted_child_in_a_scrolled_view_still_paints;
 mod a_short_dock_without_a_stage_stacks_its_tabs;
 mod a_short_wide_dock_gathers_the_panes_beside_its_stage_to_its_right;
@@ -665,10 +677,14 @@ mod a_styled_scroll_lays_its_scrollbar_over_the_edge_of_its_content;
 mod a_styled_scroll_reaches_the_edges_of_the_surface_it_is_in_with_its_content_clear_of_them;
 mod a_submenu_escapes_as_a_layer_nested_in_its_menu;
 mod a_submenu_holding_the_chosen_radio_reads_as_chosen;
+mod a_swipe_a_key_comes_before_in_a_late_frame_is_no_hold;
+mod a_swipe_a_late_frame_brings_whole_is_no_hold;
 mod a_switcher_card_offers_its_tabs_menu_and_closes_when_an_item_runs;
+mod a_tab_carried_along_its_bar_stays_in_it_past_the_end_of_the_one_beside_it;
 mod a_tab_carried_by_the_keyboard_steps_into_a_panes_edge_keeping_its_focus;
 mod a_tab_carried_over_a_windows_bar_parts_it_where_it_would_land;
 mod a_tab_carried_to_a_panes_edge_parts_the_dock_when_measurement_comes_late;
+mod a_tab_carried_up_through_a_panes_edge_joins_the_bar_it_is_over;
 mod a_tab_clicked_within_one_frame_does_not_start_a_drag;
 mod a_tab_dragged_from_one_hosted_dock_window_onto_anothers_bar_joins_it;
 mod a_tab_dragged_from_one_window_onto_another_windows_bar_joins_it;
@@ -678,8 +694,10 @@ mod a_tab_dropped_where_windows_overlap_joins_the_one_on_top;
 mod a_tab_hidden_while_it_has_the_focus_hands_the_focus_to_the_tab_shown;
 mod a_tab_past_the_edge_of_a_narrow_inspectors_strip_scrolls_into_view_and_opens;
 mod a_tab_split_out_of_a_window_keeps_its_panel_on_screen;
+mod a_tab_whose_drag_is_cut_short_goes_back_and_one_let_go_has_the_focus;
 mod a_tag_can_take_a_node_ref_and_a_test_id_slot_at_once;
 mod a_taller_window_keeps_the_layout_and_paint_of_what_it_did_not_resize;
+mod a_tap_a_late_frame_brings_whole_is_a_tap_and_a_finger_still_down_then_is_held;
 mod a_tap_beside_a_flinging_scroll_reaches_the_control_it_lands_on;
 mod a_tap_during_a_fling_stops_it_without_clicking_a_row;
 mod a_tap_intercepted_for_a_document_runs_its_tap_action;
@@ -723,6 +741,7 @@ mod a_toolbar_leaves_the_focus_where_it_is_but_to_a_text_field_in_it;
 mod a_tooltip_appears_after_a_dwell_and_leaves_the_control_clickable;
 mod a_tooltip_escapes_its_region_and_takes_no_input;
 mod a_tooltip_shows_while_its_control_holds_the_keyboard_focus_and_describes_it;
+mod a_tooltip_the_pointer_left_before_it_was_due_never_shows_however_late_the_frame;
 mod a_touch_beside_a_control_reaches_the_nearest_one;
 mod a_touch_fling_glides_to_a_stop_and_stops_asking_for_frames;
 mod a_touch_fling_that_ends_without_moving_keeps_its_momentum;
@@ -794,6 +813,7 @@ mod a_window_whose_bar_and_field_load_after_it_has_the_keyboard_leaves_the_field
 mod a_window_whose_content_is_kept_needs_no_damage_where_it_painted_once_closed;
 mod a_window_with_a_bar_over_a_field_leaves_the_field_alone;
 mod a_window_with_tabs_in_a_sidebar_has_no_title_bar;
+mod a_windows_only_tab_carried_home_through_a_panes_edge_shows_in_the_bar;
 mod a_wrapper_provides_a_container_to_every_child_written_between_its_tags;
 mod a_wrapping_caption_grows_taller_than_the_single_line_it_would_be;
 mod a_wrapping_label_in_a_squeezed_row_wraps_inside_its_share;
@@ -1144,6 +1164,7 @@ mod plus_and_minus_zoom_a_focused_pan_zoom_and_zero_resets_the_scale;
 mod pointer_motion_only_reaches_what_lies_under_the_pointer;
 mod pointing_at_the_edge_of_a_scroll_brings_back_its_scrollbar_with_its_track;
 mod pointing_inside_the_autoscroll_dead_zone_leaves_the_scroll_still;
+mod presses_are_double_clicks_by_when_they_happened_not_by_when_their_frames_came;
 mod pressing_a_floating_windows_bar_gives_the_keyboard_to_what_it_shows;
 mod pressing_a_sliders_knob_keeps_its_value_until_it_is_dragged;
 mod pressing_enter_past_the_bottom_of_a_text_area_scrolls_the_caret_into_view;
@@ -1359,9 +1380,11 @@ mod web_codes_and_typed_characters_name_the_same_keys;
 mod what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement;
 mod what_a_frame_left_as_it_was_is_not_drawn_anew_at_another_scale;
 mod what_a_node_removed_during_layout_changes_is_laid_out_in_the_same_frame;
+mod what_an_invisible_frame_holds_is_no_overflow;
 mod what_grows_in_a_canvas_seen_small_is_painted_to_its_edge;
 mod what_is_paused_asks_for_no_frames_and_goes_on_after;
 mod what_moves_between_two_surfaces_is_always_told_as_if_told_whole;
+mod what_moves_what_it_holds_tells_only_who_follows_it;
 mod what_on_laid_out_changes_is_laid_out_before_the_frame_is_painted;
 mod with_a_second_window_open_each_windows_scroll_is_copied_in_that_window_alone;
 mod with_motion_reduced_a_dragged_dock_bar_moves_and_docks_at_once;
@@ -1583,6 +1606,22 @@ impl Harness {
 
     pub(crate) fn resize(&mut self, size: Vec2) {
         self.0.resize(size);
+    }
+
+    /// Pushes `inputs`, each as having happened that long from now, and draws their frame only
+    /// `late` from now.
+    pub(crate) fn late_frame(
+        &mut self,
+        late: Duration,
+        inputs: impl IntoIterator<Item = (Duration, Input)>,
+    ) {
+        let now = self.context().clock().now();
+        for (after, input) in inputs {
+            let incoming = Incoming::points(input).at(Some(now + after));
+            self.runner().push(incoming);
+        }
+        self.advance(late);
+        self.frame(Vec::new());
     }
 
     pub(crate) fn frames_to_settle(&mut self) -> usize {
@@ -2099,6 +2138,26 @@ fn key_event(key: Key, pressed: bool) -> Input {
         pressed,
         ..Default::default()
     })
+}
+
+/// Where the caret of a text area stands at `byte`, in the window.
+pub(crate) fn text_caret(
+    harness: &mut Harness,
+    state: crate::unstyled::TextAreaState,
+    byte: usize,
+) -> Rect {
+    let canvas = harness.rect(state.canvas().get());
+    let caret = crate::native::with_reactive_scope(harness.document_mut(), || {
+        state.layout().get_untracked().caret_rect(byte)
+    });
+    caret
+        .expect("the byte was laid out")
+        .translate(canvas.min.to_vec2())
+}
+
+pub(crate) fn text_handles(harness: &mut Harness, area: NodeId) -> Vec<Pos2> {
+    let area = harness.document().api::<crate::unstyled::TextAreaApi>(area);
+    crate::native::with_reactive_scope(harness.document_mut(), || area.handles())
 }
 
 pub(crate) fn with_installed<R>(document: &mut Document, f: impl FnOnce(&mut Document) -> R) -> R {

@@ -703,11 +703,7 @@ impl Pass<'_> {
             return;
         };
         let element = document.arena.get(id);
-        if element
-            .as_any()
-            .downcast_ref::<crate::base::frame::FrameNode>()
-            .is_some_and(|frame| frame.accessibility_hidden)
-        {
+        if document.hides_from_accessibility(id) {
             return;
         }
         let overlay = element.as_any().downcast_ref::<OverlayNode>();

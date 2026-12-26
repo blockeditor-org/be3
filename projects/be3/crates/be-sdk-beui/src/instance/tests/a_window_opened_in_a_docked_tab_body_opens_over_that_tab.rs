@@ -70,7 +70,7 @@ fn show_windowed(session: &mut EditorSession, screens: &[(View, u64)]) -> Vec<Wi
         })
         .unzip();
     session.place(&placements, &requests);
-    let framed: Vec<_> = screens.iter().map(|(shown, _)| (shown.id, 0)).collect();
+    let framed: Vec<_> = screens.iter().map(|(shown, _)| shown.id).collect();
     let mut asked = Vec::new();
     for _ in 0..2 {
         session.frame(&framed);

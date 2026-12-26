@@ -253,6 +253,7 @@ fn declaration() -> DockDeclaration {
             ],
             focus: Some(DockTabPath::own(2)),
         },
+        root: None,
         tabs: vec![
             declared(DockTabPath::own(1), "files"),
             declared(DockTabPath::own(2), "editor"),
@@ -269,6 +270,7 @@ fn child_declaration() -> DockDeclaration {
             items: vec![pane(0, "side", true), tab(1, DockTabPath::own(4))],
             focus: None,
         },
+        root: None,
         tabs: vec![declared(DockTabPath::own(4), "side-tab")],
         dialogs: Vec::new(),
         bars: Vec::new(),

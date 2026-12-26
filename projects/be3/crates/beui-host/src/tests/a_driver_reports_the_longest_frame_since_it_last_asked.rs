@@ -17,6 +17,7 @@ impl Program for Hosting {
             FrameTimes {
                 count: 1,
                 longest: Duration::from_millis(40),
+                painted: 5,
             },
         )]
     }
@@ -25,7 +26,8 @@ impl Program for Hosting {
 fn counted(line: &str) -> Option<(String, u64, f64)> {
     let (name, rest) = line.split_once(": ")?;
     let (count, rest) = rest.split_once(" frames, the longest ")?;
-    let longest = rest.strip_suffix(" ms")?;
+    let (longest, painted) = rest.split_once(" ms")?;
+    assert_eq!(painted.is_empty(), name == "window", "{line}");
     Some((name.to_owned(), count.parse().ok()?, longest.parse().ok()?))
 }
 

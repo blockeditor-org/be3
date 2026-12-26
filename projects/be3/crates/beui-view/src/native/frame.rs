@@ -7,7 +7,7 @@ use beui_core::base::frame::FrameStyle;
 use beui_core::current::with_document;
 use beui_core::document::Document;
 use beui_core::node::NodeOf;
-use beui_types::{InsetSides, NodeId};
+use beui_types::{InsetSides, NodeId, Vec2};
 
 fn bind<T: Clone + 'static>(
     frame: NodeOf<FrameNode>,
@@ -60,7 +60,9 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
     bind(frame, aspect_ratio, Document::set_frame_aspect_ratio);
     bind(frame, padding, Document::set_frame_padding);
     bind(frame, align, Document::set_frame_align);
-    bind(frame, translate, Document::set_frame_translate);
+    if !matches!(translate, Prop::Static(Vec2::ZERO)) {
+        bind(frame, translate, Document::set_frame_translate);
+    }
     bind(frame, rotate, Document::set_frame_rotate);
     bind(frame, opacity, Document::set_frame_opacity);
     bind(frame, fade_edges, Document::set_frame_fade_edges);

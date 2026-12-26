@@ -98,7 +98,7 @@ fn Artwork(
     image: Memo<Option<Image>>,
     thumbhash: Memo<Option<Thumbhash>>,
 ) -> NodeId {
-    let placed = create_signal(Rect::ZERO);
+    let room = create_signal(Vec2::ZERO);
     let world = editor.world();
     let placeholder = create_memo(move || thumbhash.get().map(|thumbhash| thumbhash.size()));
     let shape = create_memo(move || {
@@ -109,7 +109,7 @@ fn Artwork(
         else {
             return Rect::ZERO;
         };
-        let available = world.get().unwrap_or_else(|| placed.get().size());
+        let available = world.get().unwrap_or_else(|| room.get());
         fit_content(
             Rect::from_min_size(Pos2::ZERO, available.max(Vec2::new(1.0, 1.0))),
             size,
@@ -130,12 +130,7 @@ fn Artwork(
             </CanvasItem>
         </Canvas>
     };
-    let placed_measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = placed_measured.get() {
-            placed.set(measured.rect);
-        }
-    });
+    report_size(built, room);
     built
 }
 

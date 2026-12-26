@@ -36,6 +36,7 @@ fn offline_a_read_or_a_discard_works_out_its_blocks_reach_again_and_no_others() 
             head: None,
             locked: false,
             held: true,
+            unplaced: None,
             sets_access: false,
             size: 0,
             tree_size: 0,

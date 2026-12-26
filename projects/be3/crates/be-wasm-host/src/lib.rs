@@ -54,13 +54,15 @@ use wasi::Wasi;
 use be_wasm_dylink::LIBRARY_IMPORTS;
 pub use be_wasm_dylink::library_file_name;
 pub use be_wasm_gpu_host::Imports;
-pub use cache::{cache_code_in, persist, rest_cache};
+pub use cache::{CodeKept, cache_code_in, code_kept, persist, rest_cache};
 pub use clock::Clock;
 pub use display::Display;
 pub use engine::keep_compiled;
 pub use gauge::memories;
 pub use interrupt::Interrupter;
 pub use state::{Connect, State};
+pub use thread_time::{thread_core, thread_time};
+pub use wasi::{Disk, take_disk};
 
 const INTERRUPTED: &str = "the app was stopped while it ran";
 
@@ -947,6 +949,15 @@ impl App {
         )
     }
 
+    /// `Gpu::take_painted`.
+    pub fn take_painted(&mut self) -> u64 {
+        self.state_mut()
+            .device
+            .ready_mut()
+            .map(Gpu::take_painted)
+            .unwrap_or_default()
+    }
+
     /// The gpu errors the app raised since the last call that no error scope or listener of its
     /// caught, which its host writes to its log.
     pub fn take_logged(&mut self) -> Vec<String> {
@@ -1100,11 +1111,14 @@ impl Runnable for App {
 
     fn step(&mut self, frames: Vec<Vec<u8>>) -> Result<Produced<Infallible>, String> {
         self.take_wake();
-        let started = thread_time::thread_time();
+        let (started, began) = (thread_time(), std::time::Instant::now());
         self.deliver(frames);
         App::step(self)?;
         let took = StepTime {
-            step: thread_time::thread_time().saturating_sub(started),
+            step: thread_time().saturating_sub(started),
+            wall: began.elapsed(),
+            core: thread_core(),
+            thread: be_wasm_thread_priority::thread(),
             ..StepTime::default()
         };
         Ok(Produced::sent(self.take_outbound(), took))
@@ -1178,6 +1192,7 @@ impl Presenting {
             took: StepTime {
                 gpu,
                 submit,
+                painted: app.take_painted(),
                 ..sent.took
             },
         }

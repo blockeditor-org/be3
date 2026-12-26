@@ -25,7 +25,8 @@ use be_wasm_gpu_abi::{
 use be_wasm_gpu_convert::Convert;
 
 thread_local! {
-    static SURFACES: RefCell<HashMap<u32, web::GpuCanvasContext>> = RefCell::new(HashMap::new());
+    static SURFACES: RefCell<HashMap<u32, (web::GpuCanvasContext, Shown)>> =
+        RefCell::new(HashMap::new());
     static ADAPTER: RefCell<Option<web::GpuAdapter>> = const { RefCell::new(None) };
 }
 
@@ -124,12 +125,57 @@ pub fn wait() {
     objects::settle(true);
 }
 
-fn with_surface<R>(surface: u32, act: impl FnOnce(&web::GpuCanvasContext) -> R) -> R {
+/// What the texture a surface is drawn on next lacks of the one it shows.
+#[derive(Clone)]
+pub struct Behind {
+    pub shown: wgpu::Texture,
+    /// Where the two differ, as `[x, y, width, height]` in pixels.
+    pub lacks: Vec<[u32; 4]>,
+}
+
+/// What a surface shows, kept by who draws it: its host has it drawn on two textures in turn, so
+/// the next frame's may lack what the last one changed.
+#[derive(Default)]
+pub struct Shown(Option<Behind>);
+
+impl Shown {
+    /// What `next`, last presented `age` presents ago (`host::age`), lacks of what is shown. None
+    /// when it holds nothing to go on from and is drawn whole.
+    pub fn behind(&self, next: &wgpu::Texture, age: u32) -> Option<Behind> {
+        let shown = self.0.as_ref().filter(|shown| {
+            (shown.shown.width(), shown.shown.height()) == (next.width(), next.height())
+        })?;
+        match age {
+            1 => Some(Behind {
+                shown: shown.shown.clone(),
+                lacks: Vec::new(),
+            }),
+            2 => Some(shown.clone()),
+            _ => None,
+        }
+    }
+
+    /// Now `texture` is shown, which differs from what was where it `changed`, or anywhere.
+    pub fn presented(&mut self, texture: wgpu::Texture, changed: Option<&[[u32; 4]]>) {
+        let whole = [0, 0, texture.width(), texture.height()];
+        self.0 = Some(Behind {
+            shown: texture,
+            lacks: changed.map_or_else(|| vec![whole], <[_]>::to_vec),
+        });
+    }
+
+    pub fn clear(&mut self) {
+        self.0 = None;
+    }
+}
+
+fn with_surface<R>(surface: u32, act: impl FnOnce(&web::GpuCanvasContext, &mut Shown) -> R) -> R {
     SURFACES.with(|surfaces| {
         let mut surfaces = surfaces.borrow_mut();
-        act(surfaces
+        let (context, shown) = surfaces
             .entry(surface)
-            .or_insert_with(|| host::surface(surface)))
+            .or_insert_with(|| (host::surface(surface), Shown::default()));
+        act(context, shown)
     })
 }
 
@@ -155,7 +201,8 @@ pub fn configure_surface(
     let Some(device) = be_wasm_gpu_abi::app_device() else {
         return;
     };
-    with_surface(surface, |context| {
+    with_surface(surface, |context, shown| {
+        shown.clear();
         host::resize(context, width, height);
         context.configure(&web::GpuCanvasConfiguration {
             device: &device,
@@ -174,10 +221,14 @@ pub fn configure_surface(
     });
 }
 
-/// The texture of `surface`'s frame in progress, the same one until `present_surface`.
-pub fn acquire_surface_texture(surface: u32) -> Result<wgpu::Texture, String> {
-    let texture = with_surface(surface, web::GpuCanvasContext::get_current_texture);
-    described(texture)
+/// The texture of `surface`'s frame in progress, the same one until `present_surface`, with what
+/// it lacks of what the surface shows: none when it is to be drawn whole.
+pub fn acquire_surface_texture(surface: u32) -> Result<(wgpu::Texture, Option<Behind>), String> {
+    with_surface(surface, |context, shown| {
+        let texture = described(context.get_current_texture())?;
+        let behind = shown.behind(&texture, host::age(context));
+        Ok((texture, behind))
+    })
 }
 
 /// `texture`, from the guest bindings, as a wgpu texture to draw into.
@@ -216,15 +267,11 @@ fn described(texture: web::GpuTexture) -> Result<wgpu::Texture, String> {
     ))
 }
 
-pub fn surface_age(surface: u32) -> u32 {
-    with_surface(surface, |context| host::age(context))
-}
-
-/// Shows what was drawn into `surface`'s texture. `changed` is what of its canvas differs from
+/// Shows what was drawn into `texture`, which `surface` gave. `changed` is what of its canvas differs from
 /// what the last present showed, as `[x, y, width, height]` in its pixels, or None for all of
 /// it: its host redraws only that much of where it shows the surface.
-pub fn present_surface(surface: u32, changed: Option<&[[u32; 4]]>) {
-    let changed = changed.map(|rects| {
+pub fn present_surface(surface: u32, texture: wgpu::Texture, changed: Option<&[[u32; 4]]>) {
+    let rects = changed.map(|rects| {
         rects
             .iter()
             .map(|&[x, y, width, height]| host::CanvasRect {
@@ -235,8 +282,9 @@ pub fn present_surface(surface: u32, changed: Option<&[[u32; 4]]>) {
             })
             .collect::<Vec<_>>()
     });
-    with_surface(surface, |context| {
-        host::present(context, changed.as_deref())
+    with_surface(surface, |context, shown| {
+        host::present(context, rects.as_deref());
+        shown.presented(texture, changed);
     });
 }
 

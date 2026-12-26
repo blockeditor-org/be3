@@ -127,6 +127,10 @@ effect. The effects it wakes are queued and run in exactly these places:
   node builds its own subtree during layout;
 - when a zone with parked effects is entered (below).
 
+A binding or a memo runs for the first time as it is made. What that run changes
+of what it read, a signal or what a memo it read is computed from, wakes it
+again like any later write.
+
 `create_effect` and `create_binding` return an `Effect`, whose `dispose` stops
 it before its scope goes; most callers drop it. Creating an effect, reading a
 memo, disposing a scope and resuming one all leave effects queued. Effects queued outside any entry (a

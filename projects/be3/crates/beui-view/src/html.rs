@@ -12,7 +12,9 @@ pub(crate) mod interactive;
 pub(crate) mod layers;
 pub(crate) mod list;
 pub(crate) mod measure {
-    pub(crate) use beui_core_html::measure::{TextGeometry, measure, measure_text, scrolled_by};
+    pub(crate) use beui_core_html::measure::{
+        TextGeometry, follow_window_rect, measure, measure_text, window_rect,
+    };
 }
 pub(crate) mod nodes;
 pub(crate) mod offset;
@@ -77,8 +79,7 @@ fn bind<T: Clone + 'static>(prop: Prop<T>, apply: impl Fn(T) + 'static) {
 mod tests;
 
 use crate::reactive::{NodeId, ReadSignal};
-use crate::types::layout::Measured;
-use crate::types::{CaretHandle, Color, ScrollPosition, Vec2};
+use crate::types::{CaretHandle, Color, Rect, ScrollPosition};
 use std::hash::Hash;
 use std::ops::Range;
 
@@ -188,13 +189,16 @@ impl crate::contract::Backend for Html {
         beui_core_html::overlay::node_shown(node)
     }
 
-    fn measure(node: NodeId) -> ReadSignal<Option<Measured>> {
+    fn measure(node: NodeId) -> ReadSignal<Option<Rect>> {
         measure::measure(node)
     }
 
-    fn scrolled_by(node: NodeId) -> Vec2 {
-        // `measure` here is the module above re-exporting beui-core-html's, not `Self::measure`.
-        measure::scrolled_by(node)
+    fn window_rect(node: NodeId) -> Option<Rect> {
+        measure::window_rect(node)
+    }
+
+    fn follow_window_rect(node: NodeId) -> Option<Rect> {
+        measure::follow_window_rect(node)
     }
 
     fn node_exists(node: NodeId) -> bool {

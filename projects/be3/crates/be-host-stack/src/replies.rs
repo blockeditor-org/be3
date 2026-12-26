@@ -38,11 +38,16 @@ impl<T> Refusal for Result<T, String> {
     }
 }
 
-/// A child's change with no stack: not made.
-impl Refusal for bool {
+/// A child's change with no stack: nothing says what became of it.
+impl Refusal for Option<bool> {
     fn refused() -> Self {
-        false
+        None
     }
+}
+
+/// The device keeps all of nothing.
+impl Refusal for () {
+    fn refused() -> Self {}
 }
 
 /// A flush with no stack: nothing is unsaved.

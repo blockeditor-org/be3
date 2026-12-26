@@ -111,6 +111,7 @@ enum Command
   64 CreateBlockAgent
   65 BlockAgent
   66 Sync
+  67 Keep
 
 struct Command#AcceptOwnership
   1 block
@@ -492,6 +493,8 @@ struct GraphDelta
   13 placing
   14 organization_settings
   15 owner_offers
+  16 retired unsealed
+  17 let_go
 
 struct Handed
   1 update
@@ -614,6 +617,7 @@ struct Node
   14 changed
   15 entry
   16 unread
+  17 unplaced
 
 enum Notice
   1 Report

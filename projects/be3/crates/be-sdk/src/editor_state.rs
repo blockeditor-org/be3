@@ -18,6 +18,8 @@ mod artifacts;
 mod children;
 mod creation;
 mod fitting;
+#[cfg(test)]
+mod tests;
 
 pub use artifacts::ArtifactsCore;
 pub use children::{ChildState, PlacedChild};
@@ -397,6 +399,14 @@ impl EditorCore {
     }
 
     /// Keeps `value` as the `K` in the view block (none removes it), unless it is kept already.
+    /// It is what is kept from here on, and is sent, all written meanwhile folded into one edit,
+    /// once none was written for a moment, or some waited a few seconds
+    /// (`EditorHost::hold_view_state`), or the editor hides or closes, or its app is put away
+    /// (`Screens::release`): so what is sent is where an editor stands, not half of a change it
+    /// makes over several frames.
+    /// Each edit is written to the device, sent to the server and answered, which costs far more
+    /// than a frame of a scroll, and nobody hears of where an editor stands but the next to open
+    /// it.
     pub fn set_view_state<K: ViewStateKind>(&self, value: Option<&K>) {
         let Some(view) = self.view_content() else {
             return;
@@ -405,7 +415,10 @@ impl EditorCore {
         let now = now_milliseconds();
         let edit = view.read(|held| held.root().set_view_state(value, now, client));
         match edit {
-            Ok(Ok(Some(edit))) => view.operate_anyway(edit),
+            Ok(Ok(Some(edit))) => {
+                view.operate_anyway(edit);
+                self.0.host.hold_view_state(Rc::new(move || view.release()));
+            }
             Ok(Ok(None)) | Err(_) => {}
             // A kind that cannot be encoded is a bug in its type: what is kept stays.
             Ok(Err(error)) => debug_assert!(false, "a view state cannot be encoded: {error}"),

@@ -183,10 +183,9 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
             </Frame>
         </CanvasMenu>
     };
-    let placed_measured = measure(built);
     create_effect(move || {
-        if let Some(measured) = placed_measured.get() {
-            placed.set(measured.rect);
+        if let Some(shown) = follow_window_rect(built) {
+            placed.set(shown);
         }
     });
     built

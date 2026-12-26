@@ -7,7 +7,7 @@ use beui_tree::reactive::*;
 use beui_types::Vec2;
 
 pub(crate) use beui_core::timer::{
-    Timer, create_timer, now, pin_wall_clock, wall_clock, wall_clock_is_pinned,
+    Timer, create_timer, input_time, now, pin_wall_clock, wall_clock, wall_clock_is_pinned,
 };
 
 pub(crate) use beui_core::current::{

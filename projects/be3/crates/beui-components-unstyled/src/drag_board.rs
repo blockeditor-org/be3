@@ -5,7 +5,9 @@ use std::rc::Rc;
 use be_lib_stable_hash::HashMap;
 use beui_view::drag::{CarriedClip, CarryId, DragFrame};
 use beui_view::drag::{DragPoint, Driver, EdgeScroller, Order, Space};
-use beui_view::reactive::{Get, NodeId, OwnedSignal, OwnedTrigger, tree_local};
+use beui_view::reactive::{
+    Get, NodeId, NodeRef, OwnedSignal, OwnedTrigger, on_cleanup, tree_local,
+};
 
 mod sites;
 use beui_view::types::input::PointerId;
@@ -55,6 +57,10 @@ pub struct Board {
     scrolling: RefCell<Option<Scrolling>>,
     next: Cell<u64>,
     sites: RefCell<Vec<Site>>,
+    /// The node each list's rows are in (`over_another_list`).
+    lists: RefCell<Vec<(u64, NodeRef)>>,
+    /// The lists under the point being placed, found once for all that ask of it.
+    under: RefCell<Option<(DragPoint, Vec<NodeRef>)>>,
     /// The carries held, one per pointer, in the order they were lifted.
     placing: RefCell<Vec<sites::Placing>>,
     /// The item a lift is lifting, while the sites give their places for it.
@@ -85,6 +91,8 @@ impl Board {
             scrolling: RefCell::default(),
             next: Cell::default(),
             sites: RefCell::default(),
+            lists: RefCell::default(),
+            under: RefCell::default(),
             placing: RefCell::default(),
             lifting: Cell::default(),
             lifted: RefCell::default(),
@@ -130,6 +138,39 @@ impl Board {
             .borrow()
             .get(&node)
             .map(|(order, _)| order.clone())
+    }
+
+    /// Counts `area` among the lists whose rows are carried from one to another, for as long as the
+    /// current scope lives.
+    pub(crate) fn add_list(self: &Rc<Self>, area: NodeRef) {
+        let id = self.next.get();
+        self.next.set(id + 1);
+        self.lists.borrow_mut().push((id, area));
+        let board = Rc::clone(self);
+        on_cleanup(move || board.lists.borrow_mut().retain(|(list, _)| *list != id));
+    }
+
+    /// Whether `point` is over a list and not over the one in `area`, whose places near by are not
+    /// what the pointer is at.
+    pub(crate) fn over_another_list(&self, area: NodeRef, point: DragPoint) -> bool {
+        let mut under = self.under.borrow_mut();
+        let (_, under) = match &mut *under {
+            Some(found) if found.0 == point => found,
+            found => found.insert((point, self.lists_under(point))),
+        };
+        !under.is_empty() && !under.contains(&area)
+    }
+
+    fn lists_under(&self, point: DragPoint) -> Vec<NodeRef> {
+        let over = |list: &NodeRef| {
+            list.try_get().is_some_and(|list| {
+                let shown = self.space.visible(list);
+                self.window(list) == point.window
+                    && shown.is_some_and(|shown| shown.contains(point.pos))
+            })
+        };
+        let lists = self.lists.borrow();
+        lists.iter().map(|(_, list)| *list).filter(over).collect()
     }
 
     /// Whether anything is carried.
@@ -320,6 +361,11 @@ impl Driver for Board {
 
     fn cancel(&self) -> bool {
         Board::cancel(self)
+    }
+
+    fn forget(&self) {
+        // Dropped once the board is free again: what a payload's drop does may ask it.
+        drop((self.placing.take(), self.lifted.take()));
     }
 
     fn stop_edge(&self) {

@@ -49,6 +49,7 @@ fn an_unread_count_that_failed_offline_is_tried_again_on_reconnecting() {
                 head: Some(lacked),
                 locked: false,
                 held: true,
+                unplaced: None,
                 sets_access: false,
                 size: 0,
                 tree_size: 0,

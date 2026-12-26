@@ -463,8 +463,8 @@ pub fn Sheet(
             settle_on(Aim::Rest, None);
         }
     });
-    // Where a back gesture took it from, and how fast it lowers it, on the frame clock, so
-    // the settle once it is let go starts at that speed.
+    // Where a back gesture took it from, and how fast it lowers it, so the settle once
+    // it is let go starts at that speed.
     let backed = StoredCell::new(None::<f32>);
     let tracked = store(RefCell::new(None::<Velocity>));
     let released = move || {
@@ -472,7 +472,7 @@ pub fn Sheet(
             tracked
                 .borrow_mut()
                 .take()
-                .map_or(0.0, |tracked| tracked.at(now()).y)
+                .map_or(0.0, |tracked| tracked.at(input_time()).y)
         })
     };
     on_back(open, move |gesture: BackGesture| match gesture {
@@ -480,7 +480,7 @@ pub fn Sheet(
             let from = raised.get_untracked();
             backed.set(Some(from));
             tracked.with(|tracked| {
-                *tracked.borrow_mut() = Some(Velocity::new(now(), pos2(0.0, from)));
+                *tracked.borrow_mut() = Some(Velocity::new(input_time(), pos2(0.0, from)));
             });
         }
         BackGesture::Progressed(progress) => {
@@ -489,7 +489,7 @@ pub fn Sheet(
                 api.scroll_to(to);
                 tracked.with(|tracked| {
                     if let Some(tracked) = tracked.borrow_mut().as_mut() {
-                        tracked.sample(now(), pos2(0.0, to));
+                        tracked.sample(input_time(), pos2(0.0, to));
                     }
                 });
             }
@@ -630,7 +630,7 @@ pub fn SheetPanel(children: Child) -> NodeId {
     let measured = measure(children);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            height.set(measured.size.y);
+            height.set(measured.height());
         }
     });
     let press = crate::Press::new().on_click(move || close.call(()));
@@ -836,7 +836,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
     let measured = measure(built);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            extent.set(measured.size.y);
+            extent.set(measured.height());
         }
     });
     built
@@ -882,7 +882,7 @@ fn GripControl(face: Render<SheetGripHandle, NodeId>) -> NodeId {
     let measured = measure(children);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            grip.set(measured.size.y);
+            grip.set(measured.height());
         }
     });
     let steps = create_memo(move || placed.with(|placed| placed.stops.len() > 1));

@@ -2,7 +2,7 @@ use crate::actions::{
     Action, MenuNode, action_checked, action_disabled, action_glyph, action_label,
 };
 use crate::anchored::popup_area;
-use crate::layer_stack::Overlay;
+use crate::layer_stack::{Overlay, steps_back};
 use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
 use beui_view::types::Dismiss;
@@ -12,7 +12,7 @@ use beui_view::types::{Key, KeyPress, PointerPress, Pos2};
 
 use crate::roving::{CompositeEntry, CompositeEntryHandle, Roving, RovingFocus, RovingOptions};
 use crate::typeahead::Typeahead;
-use beui_view::measure::measure;
+use beui_view::measure::window_rect;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use std::cell::{Cell, RefCell};
@@ -586,6 +586,8 @@ fn MenuBackRow(
     title: Memo<String>,
     face: RenderFn<MenuRowHandle, NodeId>,
 ) -> NodeId {
+    let leave = Callback::new(move |()| state.parent.leave());
+    steps_back(true, leave);
     let pointed = Pointed::default();
     let watched = pointed.clone();
     let entry = move |handle: CompositeEntryHandle| {
@@ -605,7 +607,7 @@ fn MenuBackRow(
             item_key={Focus::Back}
             label={title}
             face={entry}
-            on_click={move || state.parent.leave()}
+            on_click={leave}
             on_hover_move={move |press: PointerPress| pointed.moved(state, Focus::Back, &press)}
             on_key={move |press: KeyPress| key(state, Focus::Back, press)}
             on_text={move |text: String| typeahead(state, Focus::Back, &text)}
@@ -973,7 +975,7 @@ fn pointer_at(state: MenuContentRoot, at: Focus, press: &PointerPress) {
         let away = intent.over.is_none()
             && intent
                 .left_at
-                .is_some_and(|left| now().duration_since(left) > SUBMENU_DELAY);
+                .is_some_and(|left| input_time().duration_since(left) > SUBMENU_DELAY);
         let from = intent.last.replace(press.pos).filter(|_| !away);
         intent.left_at = None;
         let entered = intent.over != Some(at);
@@ -1075,10 +1077,10 @@ fn heading_into(state: MenuContentRoot, open: usize, from: Pos2, press: &Pointer
     let Some(content) = content.filter(|content| window_of(*content) == press.window) else {
         return false;
     };
-    let Some(placed) = measure(content).get_untracked() else {
+    let Some(rect) = window_rect(content) else {
         return false;
     };
-    let (rect, to) = (placed.rect, press.pos);
+    let to = press.pos;
     let edge = match from.x {
         x if x <= rect.min.x => rect.min.x,
         x if x >= rect.max.x => rect.max.x,
@@ -1149,7 +1151,7 @@ fn leave(state: MenuContentRoot, at: Focus) {
         let mut intent = intent.borrow_mut();
         if intent.over == Some(at) {
             intent.over = None;
-            intent.left_at = Some(now());
+            intent.left_at = Some(input_time());
         }
         intent.pending == Some(at)
     };

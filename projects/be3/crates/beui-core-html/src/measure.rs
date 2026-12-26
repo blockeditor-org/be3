@@ -3,20 +3,34 @@ use std::cell::RefCell;
 
 use beui_reactive::{Get, OwnedSignal, ReadSignal, Set, Signal};
 use beui_types::text::LineBox;
-use beui_types::{Measured, Pos2, Rect};
+use beui_types::{Pos2, Rect, Vec2};
 
 use crate::node::NodeId;
 
+#[cfg(target_arch = "wasm32")]
+mod web;
+#[cfg(target_arch = "wasm32")]
+use web::Spaces;
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct TextGeometry {
-    bounds: Rect,
     node: NodeId,
+    size: Vec2,
     revision: u64,
 }
 
 impl TextGeometry {
+    /// It is asked of the page each time, so it is always the text as it is now.
+    pub fn now(&self) -> Option<&Self> {
+        Some(self)
+    }
+
+    pub fn size(&self) -> Vec2 {
+        self.size
+    }
+
     pub fn bounds(&self) -> Rect {
-        self.bounds
+        window_rect(self.node).map_or(Rect::ZERO, |rect| text_bounds(self.node, rect))
     }
 
     pub fn scale(&self) -> f32 {
@@ -65,7 +79,9 @@ impl TextGeometry {
 type Watched<T> = RefCell<HashMap<NodeId, OwnedSignal<Option<T>>>>;
 
 thread_local! {
-    static RECTS: Watched<Measured> = RefCell::default();
+    static RECTS: Watched<Rect> = RefCell::default();
+    /// Where the nodes `follow_window_rect` was read of are in the window.
+    static FOLLOWED: Watched<Rect> = RefCell::default();
     static TEXTS: Watched<TextGeometry> = RefCell::default();
 }
 
@@ -91,18 +107,39 @@ fn watch<T: 'static>(
     signal.read_only()
 }
 
-pub fn measure(node: NodeId) -> ReadSignal<Option<Measured>> {
-    watch(&RECTS, node, measured)
+pub fn measure(node: NodeId) -> ReadSignal<Option<Rect>> {
+    watch(&RECTS, node, |node| Spaces::default().own_rect(node))
 }
+
+pub fn follow_window_rect(node: NodeId) -> Option<Rect> {
+    match beui_reactive::tracking() {
+        true => watch(&FOLLOWED, node, window_rect).get(),
+        false => window_rect(node),
+    }
+}
+
+/// Marks `node` as one that moves what it holds: where that is laid out is told in it
+/// (`measure`).
+pub fn set_moves(node: NodeId) {
+    crate::document::set_attribute(node, MOVES, Some(String::new()));
+}
+
+/// Marks `node` as an item its canvas shows larger with what it holds, or as one it does not.
+pub fn set_scales(node: NodeId, scales: bool) {
+    crate::document::set_attribute(node, SCALES, scales.then(String::new));
+}
+
+const MOVES: &str = "data-beui-moves";
+const SCALES: &str = "data-beui-scales";
 
 pub fn measure_text(node: NodeId) -> ReadSignal<Option<TextGeometry>> {
     watch(&TEXTS, node, text_geometry)
 }
 
 fn text_geometry(node: NodeId) -> Option<TextGeometry> {
-    rect(node).map(|rect| TextGeometry {
-        bounds: text_bounds(node, rect),
+    window_rect(node).map(|rect| TextGeometry {
         node,
+        size: text_bounds(node, rect).size(),
         revision: crate::text::revision(node),
     })
 }
@@ -110,13 +147,14 @@ fn text_geometry(node: NodeId) -> Option<TextGeometry> {
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn watched() -> bool {
     RECTS.with(|held| !held.borrow().is_empty())
+        || FOLLOWED.with(|held| !held.borrow().is_empty())
         || TEXTS.with(|held| !held.borrow().is_empty())
         || crate::text::decorated()
 }
 
 fn publish<T: Clone + PartialEq + 'static>(
     store: &'static std::thread::LocalKey<Watched<T>>,
-    read: impl Fn(NodeId) -> Option<T>,
+    mut read: impl FnMut(NodeId) -> Option<T>,
 ) -> bool {
     let held: Vec<(NodeId, Signal<Option<T>>)> = store.with(|held| {
         held.borrow()
@@ -145,59 +183,33 @@ fn text_bounds(node: NodeId, rect: Rect) -> Rect {
     crate::text::bounds(node, rect)
 }
 
+/// A page rendered as strings lays nothing out.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+struct Spaces;
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Spaces {
+    fn own_rect(&mut self, _node: NodeId) -> Option<Rect> {
+        None
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn text_bounds(_node: NodeId, rect: Rect) -> Rect {
     rect
 }
 
 pub(crate) fn pass() -> bool {
-    let rects = publish(&RECTS, measured);
+    let mut spaces = Spaces::default();
+    let rects = publish(&RECTS, |node| spaces.own_rect(node));
+    let followed = publish(&FOLLOWED, window_rect);
     let texts = publish(&TEXTS, text_geometry);
-    rects | texts
+    rects | followed | texts
 }
 
 #[cfg(target_arch = "wasm32")]
-fn measured(node: NodeId) -> Option<Measured> {
-    use wasm_bindgen::JsCast;
-
-    let rect = rect(node)?;
-    let size = crate::dom::dom(crate::document::boxed(node)?)
-        .and_then(|dom| dom.dyn_into::<web_sys::HtmlElement>().ok())
-        .map_or(rect.size(), |element| {
-            beui_types::vec2(
-                element.offset_width() as f32,
-                element.offset_height() as f32,
-            )
-        });
-    Some(Measured { rect, size })
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn measured(_node: NodeId) -> Option<Measured> {
-    None
-}
-
-#[cfg(target_arch = "wasm32")]
-pub fn scrolled_by(node: NodeId) -> beui_types::Vec2 {
-    use wasm_bindgen::JsCast;
-
-    let mut by = beui_types::Vec2::ZERO;
-    let element = crate::dom::dom(node).and_then(|dom| dom.dyn_into::<web_sys::Element>().ok());
-    let mut ancestor = element.and_then(|element| element.parent_element());
-    while let Some(element) = ancestor {
-        by += beui_types::vec2(element.scroll_left() as f32, element.scroll_top() as f32);
-        ancestor = element.parent_element();
-    }
-    by
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-pub fn scrolled_by(_node: NodeId) -> beui_types::Vec2 {
-    beui_types::Vec2::ZERO
-}
-
-#[cfg(target_arch = "wasm32")]
-pub fn rect(node: NodeId) -> Option<Rect> {
+pub fn window_rect(node: NodeId) -> Option<Rect> {
     use wasm_bindgen::JsCast;
 
     let element: web_sys::Element = crate::dom::dom(crate::document::boxed(node)?)?
@@ -219,6 +231,6 @@ pub fn rect(node: NodeId) -> Option<Rect> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn rect(_node: NodeId) -> Option<Rect> {
+pub fn window_rect(_node: NodeId) -> Option<Rect> {
     None
 }

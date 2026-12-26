@@ -1,7 +1,7 @@
 load("@root//projects/be3/buck/program:defs.bzl", "app_data", "app_types", "program")
 load("@root//projects/be3/buck/wasm:libraries.bzl", "AppWorkersInfo", "WasmLibrariesInfo")
 load("@root//projects/monorepo/buck/dev:test.bzl", "be_test", "snapshot_attrs")
-load("@root//projects/monorepo/buck/platforms:profile.bzl", "PROFILE_REFS", "RUSTC_THREADS", "RUST_LOCAL", "SYMBOL_FLAGS", "keep_profile", "opt_flags")
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "PROFILE_REFS", "RUST_LOCAL", "SYMBOL_FLAGS", "keep_profile", "opt_flags")
 load(
     "@root//projects/monorepo/buck/rust:defs.bzl",
     "cargo_entry_library",
@@ -274,7 +274,7 @@ def type_module(module, test = True):
             })
         },
         preferred_linkage = "shared",
-        rustc_flags = [RUSTC_THREADS] + SYMBOL_FLAGS + _pure_guest_exports + opt_flags("pure_guest"),
+        rustc_flags = SYMBOL_FLAGS + _pure_guest_exports + opt_flags("pure_guest"),
         target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"] + facts.compatible,
         **RUST_LOCAL,
     )
