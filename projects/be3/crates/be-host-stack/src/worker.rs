@@ -994,9 +994,10 @@ pub struct Shared {
     #[cfg(test)]
     pub(crate) left_by_earlier_run: (usize, usize),
     /// The blocks whose replica is open and has joined its session (`Replicas::joined_blocks`),
-    /// as the last pass left them: what a test waits for before it takes the connection away.
-    #[cfg(test)]
-    pub(crate) joined: HashSet<Uuid>,
+    /// as the last pass left them: what a test waits for before it takes the connection away, or
+    /// undoes, as the replica that joins starts with no steps to undo.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub joined: HashSet<Uuid>,
     /// How many of the order's entries the replicas dropped as heard already
     /// (`Replicas::entries_dropped`), as the last pass left it.
     #[cfg(test)]
@@ -2173,17 +2174,21 @@ impl Session<'_> {
                     done.send(());
                 }
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let joined = self.replicas.joined_blocks();
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                if held.joined != joined {
+                    held.joined = joined;
+                    held.progressed += 1;
+                }
+            }
             #[cfg(test)]
             {
                 let not_yet = self.replicas.not_yet_blocks();
-                let joined = self.replicas.joined_blocks();
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 if held.not_yet != not_yet {
                     held.not_yet = not_yet;
-                    held.progressed += 1;
-                }
-                if held.joined != joined {
-                    held.joined = joined;
                     held.progressed += 1;
                 }
                 held.entries_dropped = self.replicas.entries_dropped();
