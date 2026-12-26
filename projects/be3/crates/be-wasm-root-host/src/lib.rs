@@ -1397,6 +1397,9 @@ impl<G: Inline> Core<G> {
         if let Some(failure) = &self.failure {
             return Err(failure.clone());
         }
+        // What came before the frame the root hears before it, so the frame asks an app that said
+        // it needs one, and not the next.
+        self.take_in();
         let ticket = frames::embed::frame(&mut self.connection, request);
         self.drawing = Some(Drawing {
             ticket,

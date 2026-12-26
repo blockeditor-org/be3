@@ -181,7 +181,8 @@ Every frame is compared, so keep recordings to the frames that say something.
   painting keeps the region and nothing inside it, so assert on the block instead.
 - A frame is tidied before it is kept (beui-paint-format's `Frame::tidy`): what paints no pixel
   (a shape under a later opaque rect or over its own colour, a clip that cuts nothing) is
-  dropped or made plain, so a change only those see leaves the painting's bytes alone. Tidying
+  dropped or made plain, so a change only those see leaves the painting's bytes alone. So what an
+  open menu or dialog covers is not in a painting of it: paint what lies under it without it. Tidying
   must never change a pixel `rasterize` (beui-paint-raster) paints.
 - A painting holds what beui drew as beui drew it: rects, glyphs, paths (`Content::Path`, placed
   in points, filled or stroked), groups and fades, and meshes only for what was drawn as
