@@ -8,7 +8,8 @@ fn across(host: &mut HostTest) -> (f32, f32) {
 
 /// The files, opened to a folder, go back too, to the files above. A text swiped back shows them
 /// beneath it, and still has the gesture to its end: it follows the finger, comes back once the
-/// gesture is cancelled, or the app left in the middle of it, and goes at the next, its tab with it.
+/// gesture is cancelled, or the app left in the middle of it, is caught by another begun on its way,
+/// and goes at the next, its tab with it.
 #[test]
 fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     let mut host = HostTest::start(Options::default());
@@ -38,6 +39,23 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     host.pause(1000);
     assert_eq!(host.place("Pane \"Text\"").0, 0.0, "the text is back whole");
     host.gone("#file-tree.filter");
+
+    // The next gesture takes hold of the text as it returns, not of the files it still uncovers.
+    host.run(&["back", "left"]);
+    host.run(&["back", "1"]);
+    host.pause(16);
+    host.run(&["back", "cancel"]);
+    host.pause(16);
+    let returning = across(&mut host).0;
+    assert!(returning > 10.0, "the text is on its way back: {returning}");
+    host.run(&["back", "left"]);
+    host.run(&["back", "1"]);
+    host.pause(16);
+    let held = across(&mut host).0;
+    assert!(held >= returning, "held again: {returning} then {held}");
+    host.run(&["back", "cancel"]);
+    host.pause(1000);
+    assert_eq!(host.place("Pane \"Text\"").0, 0.0, "the text is back again");
 
     host.run(&["back", "left"]);
     host.run(&["back", "0.6"]);
