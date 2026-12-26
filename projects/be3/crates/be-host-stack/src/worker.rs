@@ -1976,7 +1976,8 @@ impl Session<'_> {
                             }
                             command
                                 if seals_first(&command)
-                                    && (!after_order.is_empty() || order_pending(ran.replicas)) =>
+                                    && (!after_order.is_empty()
+                                        || order_pending(ran.replicas, ran.wanted)) =>
                             {
                                 after_order.push(command);
                             }
@@ -2009,7 +2010,7 @@ impl Session<'_> {
                     let mut applied = false;
                     let mut held = Vec::new();
                     for command in self.uploads.runnable() {
-                        if seals_first(&command) && order_pending(ran.replicas) {
+                        if seals_first(&command) && order_pending(ran.replicas, ran.wanted) {
                             held.push(command);
                         } else if let Some(command) = ran.served.defer(command) {
                             step(shared, Some(command.name()));
@@ -2106,7 +2107,7 @@ impl Session<'_> {
                     };
                     let mut held = Vec::new();
                     for command in runnable {
-                        if seals_first(&command) && order_pending(ran.replicas) {
+                        if seals_first(&command) && order_pending(ran.replicas, ran.wanted) {
                             held.push(command);
                             continue;
                         }
@@ -2230,7 +2231,8 @@ impl Session<'_> {
                 true => self.served.release(),
                 false => Vec::new(),
             };
-            if !after_order.is_empty() && !order_pending(self.replicas) {
+            // Judged before the changes that waited are let go of: a seal goes behind them.
+            if !after_order.is_empty() && !order_pending(self.replicas, &self.wanted) {
                 ready.append(&mut after_order);
             }
             ready.append(&mut self.wanted.closed(self.replicas));
@@ -3742,10 +3744,11 @@ fn seals_first(command: &Command) -> bool {
     )
 }
 
-/// Whether the server has yet to order an edit the open replicas submitted, or a module has yet
-/// to take an edit sent to it: a seal now would leave those out.
-fn order_pending(replicas: &Replicas) -> bool {
-    replicas.ordering() || !replicas.modules.settled()
+/// Whether the server has yet to order an edit the open replicas submitted, a module has yet to
+/// take an edit sent to it, or a change waits for its block to close (`Wanted::after_closing`): a
+/// seal now would leave those out.
+fn order_pending(replicas: &Replicas, wanted: &Wanted) -> bool {
+    replicas.ordering() || !replicas.modules.settled() || !wanted.after_closing.is_empty()
 }
 
 /// The command back when the loop may carry it out now: it waits (`Uploads::defer`) for the

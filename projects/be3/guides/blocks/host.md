@@ -232,7 +232,8 @@ so organization changes do too, because closing the connection would lose an
 edit on its way; `crash` does not. What a flush kept is sent as the outbox
 drains. Commands that seal the open blocks first (a version snapshot, the
 bookmark a restore keeps) wait the same way in the worker (`after_order`), and
-until the modules took every edit sent before them; then they pass the same
+until the modules took every edit sent before them and no change waits for its
+block to close; then they pass the same
 waits as every other command (`admit`: for their uploads, then their turn
 behind the server lane). One released from those waits while edits are again
 unordered goes back to `after_order`, since its seal must come after them. A
