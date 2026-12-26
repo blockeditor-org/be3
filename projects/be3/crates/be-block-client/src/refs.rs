@@ -4796,7 +4796,7 @@ fn local_thumbnail_gone(block: Uuid) -> [Row; 2] {
 
 /// Signed access log steps (`be_block_keys::Step`) as a kept log holds them in be-wasm-schema's
 /// format: each its own postcard bytes, the encoding its signature and hash are over
-/// (projects/be3/decisions/signed_bytes_keep_their_own_encodings.md).
+/// (until step 11 of projects/be3/plans/unified_serialization.md).
 #[derive(be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Signed<T>(T);

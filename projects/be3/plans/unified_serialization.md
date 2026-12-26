@@ -38,12 +38,10 @@ marker, with every rule an older build relies on already in place.
   including what `Unknown` and `Kept` copy of it and the input a borrowed decode read it from,
   and the frames and answers (`ZeroedBytes`) a secret travels in are zeroed as be-wasm-interface's
   docs say.
-- **Saved data.** Signed bytes keep their own encodings
-  (projects/be3/decisions/signed_bytes_keep_their_own_encodings.md); an imported log entry
-  (`ExportedEntry::sealed`) stays postcard, since its hash is what its importer signs.
-- **JSON-edited types** (decided): JSON stays for files people edit and tools' output. A type both
-  saved and edited as JSON is written by `projects/be3/crates/be-wasm-schema-json` from its descriptor,
-  not by a second derive.
+- **Saved and signed data** (decided): all of it is in the format, but for the exceptions
+  projects/be3/decisions/everything_saved_or_signed_uses_one_format.md lists. Steps 11 to 17 move what
+  is not.
+- **JSON** (decided) stays for source people write and tools' output, never for a type be3 saves.
 - **Ids of a frozen type can collide across branches** (decided: accepted): two branches that
   each add a field take the same id. projects/be3/guides/frozen_formats.md says so.
 - **Unfrozen types keep retired ids**, so their ids only grow (decided: expected).
@@ -94,6 +92,8 @@ examples.
       encoding;
     - fixed-width numbers against varints, measured on real documents and edit streams, with
       compression (projects/be3/plans/deferred/compression.md);
+    - values over 4 GiB: lengths are 32-bit, so a large file's payload (step 13) needs a wire type with
+      a 64-bit length, of the four spare;
     - `MAX_DEPTH`, measured against how deep a wasm guest's stack can go (a list, a map entry
       and an `Option` each cost a level);
     - which frozen structs must keep unknown fields: required for stored and collaborative
@@ -122,3 +122,42 @@ examples.
 
     Then a handshake that negotiates versions in place of the build-id check, and
     projects/be3/guides/frozen_formats.md and AGENTS.md's principle updated.
+
+Steps 11 to 17 each change bytes, so what an earlier build saved is deleted. Steps 11 to 14 come before
+any storage is frozen (projects/be3/plans/freezing_block_types.md); 15 to 17 may come at any time.
+
+11. **Signed data.** The one enum of all an account's key signs, checked as
+    projects/be3/decisions/everything_saved_or_signed_uses_one_format.md says, in place of:
+    - postcard: access log entries, what of them is signed and the steps a server serves, and the
+      level an opened link's endorsement holds (be-block-keys' access.rs); `NameCard` (its lib.rs);
+      `ExportedEntry::sealed` (be-block-client's peer/log.rs);
+    - bytes joined by hand: escrow epochs, authorship, log heads, log entries (be-block-protocol), and
+      the retirement, invitation and share link endorsements. The app id `by_app` frames becomes a
+      field.
+
+    Then drop the postcard dependency.
+12. **Block files.** be-block-client's transfer.rs writes a `.block` file by hand and refuses any
+    version but its own. After its magic, make it one message of `SavedBlock`s, which already derives
+    `Schema`.
+13. **Files and the search index.** Both are a length, a header in the format, then the raw payload
+    (be-block-content's blob.rs, be-block-search-index), so a reader finds the payload without loading
+    it. Make each an ordinary struct whose last field is the payload. be-wasm-schema gains reading a
+    message's first fields from a prefix of it, saying where the next one's contents start, and
+    writing all but the last field's contents. The payload stays a part of its own, so changing the
+    header still uploads only the header.
+    Depends on: step 10's 64-bit length.
+14. **Row keys of the refs database.** One key type a table, encoded, in place of UUIDs joined to
+    big-endian numbers and `encode_raw` with a UUID after it.
+15. **Document parts.** be-block-model's parts.rs writes and reads the headers of values and lists by
+    hand, in the layout be-wasm-schema gives them. Have it call be-wasm-schema, so the layout is
+    defined once. The bytes stay the same.
+16. **No JSON for saved types.** Delete be-wasm-schema-json, once neither user is left:
+    - a standalone beui program's `preferences.json` (beui-host-window) becomes a file in the format;
+    - app manifests are compiled. `ManifestDocument` (the source) gets serde types of its own for the
+      six fields that borrow the app protocol's, `AppManifest` (what the host uses) derives `Schema`,
+      and be-tool-package's stage converts one to the other, so a bad manifest fails the build. The
+      staged index is in the format too, and an app embeds the compiled bytes rather than the text.
+
+    `be sync`'s index (be-block-sync's index.rs), which is JSON by serde, moves as well.
+17. **Paintings.** beui-paint-format's types become `Schema` types, unfrozen, in place of CBOR, and
+    be-lib-cbor goes. Every painting is written again; compare their total size before and after.

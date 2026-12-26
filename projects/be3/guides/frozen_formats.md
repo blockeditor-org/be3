@@ -15,15 +15,15 @@ type is unfrozen.
 Every type be3 saves is a `Schema` type (`projects/be3/crates/be-wasm-schema`),
 each `#[schema(frozen)]` or `#[schema(unfrozen)]`, its ids kept in its crate's
 checked-in `schema.lock`; every one is unfrozen. The tools to freeze a format
-stay, so freezing later is a matter of marking types and adding data. Only signed
-records are encoded otherwise (projects/be3/decisions/signed_bytes_keep_their_own_encodings.md).
+stay, so freezing later is a matter of marking types and adding data. What is to be
+frozen first, and what comes before it, is in projects/be3/plans/freezing_block_types.md.
 
-A file people edit is JSON, and nothing else be3 saves is. `projects/be3/crates/be-wasm-schema-json`
-reads and writes a `Schema` type as JSON from its descriptor (`from_text`, `Text::to_text`), and
-`within` puts one in a file whose own types are serde's (an app's `manifest.json`), so a type
-never derives serde for the sake of JSON. It has a form for the shapes edited types use and
-refuses any other. A reader chooses what to do with an outermost field its build does not have:
-refuse the file (`Text::exact`), or write it back when it saves (`Text::to_text`).
+Everything saved or signed is to use that one format
+(projects/be3/decisions/everything_saved_or_signed_uses_one_format.md, which lists the exceptions).
+Write nothing new any other way. Some signed records, `.block` files and a few smaller things still
+do: projects/be3/plans/unified_serialization.md, steps 11 to 17, moves them. Until its step 16,
+`projects/be3/crates/be-wasm-schema-json` reads and writes a `Schema` type as JSON from its descriptor
+for app manifests and a standalone beui program's preferences; give it no new users.
 
 ## Freezing a format later
 

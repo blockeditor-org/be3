@@ -1,9 +1,8 @@
 //! One encoding for everything be3 saves or sends, defined once, by the Rust type.
 //!
-//! What it leaves out: signed records, which keep encodings of their own
-//! (projects/be3/decisions/signed_bytes_keep_their_own_encodings.md), and JSON, which people and
-//! others' services read. No type is frozen yet; projects/be3/plans/unified_serialization.md says
-//! what comes before the first is.
+//! What it leaves out, and why, is in
+//! projects/be3/decisions/everything_saved_or_signed_uses_one_format.md. No type is
+//! frozen yet; projects/be3/plans/freezing_block_types.md says what comes before the first is.
 //!
 //! `#[derive(Schema)]` on a struct or enum implements `Encode` and `Decode`. Every type says
 //! whether it is `#[schema(frozen)]` (no breaking changes: older builds must keep reading what
