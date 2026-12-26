@@ -246,6 +246,14 @@ impl FrameTimes {
     }
 }
 
+/// The most keys a frame hears. What a tool types at once, or what piled up behind a slow frame,
+/// can be thousands, each of which costs what an edit costs: heard in one frame, nothing would show
+/// until the last of them, and an app's host would take it for hung.
+const KEYS_A_FRAME: usize = 64;
+
+/// Takes from `pending` what the next frame hears, and leaves the rest to the frames after it: it
+/// ends before a press that follows typing, so what was typed is laid out by the time it is
+/// pressed, and after `KEYS_A_FRAME` keys.
 pub fn next_batch(pending: &mut Vec<Event>) -> Vec<Event> {
     let typed = pending.iter().position(|event| match event {
         Event::Key { press, .. } => !press.key.is_modifier(),
@@ -271,7 +279,17 @@ pub fn next_batch(pending: &mut Vec<Event>) -> Vec<Event> {
             })
             .map(|offset| start + offset)
     });
-    match press {
+    let beyond = pending
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| match event {
+            Event::Key { press, .. } => press.pressed && !press.key.is_modifier(),
+            Event::Ime(_) => true,
+            _ => false,
+        })
+        .nth(KEYS_A_FRAME)
+        .map(|(at, _)| at);
+    match press.into_iter().chain(beyond).min() {
         Some(at) => {
             let rest = pending.split_off(at);
             std::mem::replace(pending, rest)

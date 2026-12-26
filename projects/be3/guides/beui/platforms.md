@@ -177,6 +177,10 @@ moves keeps both, so a click lands where it was made. An `Interactive` with
 press that turns it on are still merged: a component that must keep those asks
 before the press.
 
+A frame hears at most 64 keys, and no press that follows typing (`next_batch`): the rest waits
+for the frames after it, so what a tool types at once shows as it goes and no frame, nor an app's
+step, grows with it.
+
 Each pointer is named by a `PointerId`: `Mouse`, each `Touch` finger (an XR controller's
 laser is a touch, `is_controller`), `Pen`, and two the platforms never report: `Keyboard`, a
 keyboard carrying a dragged item, and `Relayed`, a carry whose points another program or

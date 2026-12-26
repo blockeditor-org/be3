@@ -1127,8 +1127,9 @@ impl Regions for ModuleRunner {
                 false => frame.wait(),
             },
             animating: frame.animating,
-            // Input released after the runner's frame is taken in by the next one.
-            input_waiting: released,
+            // Input released after the runner's frame, or that the frame left to those after it, is
+            // taken in by the next one.
+            input_waiting: released || self.runner.has_events(),
         })
     }
 
