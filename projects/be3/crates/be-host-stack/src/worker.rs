@@ -3155,8 +3155,8 @@ pub(super) fn write_now(peer: &Peer<Store>, shared: &Mutex<Shared>) -> bool {
         .map(|error| format!("could not write what you changed to this device: {error}"));
     let wrote = error.is_none();
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if wrote && std::mem::take(&mut held.unwritten) > 0 {
-        held.saves += 1;
+    if wrote {
+        held.unwritten = 0;
     }
     if held.write_error != error {
         held.write_error = error;
