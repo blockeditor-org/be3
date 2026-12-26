@@ -57,7 +57,7 @@ pub(super) struct RootDock {
     pieces: Vec<Piece>,
     /// The screens its bodies ask for as its last frame placed them, and the session's app and
     /// editor.
-    asks: Option<(u64, EditorInstanceId, Vec<be_sdk_api::ScreenRequest>)>,
+    asks: Option<(u64, EditorInstanceId, Rc<[be_sdk_api::ScreenRequest]>)>,
 }
 
 #[derive(Default)]
@@ -546,10 +546,10 @@ impl Root {
         hosted: &Hosted,
         children: &mut be_sdk_root::Children,
         shown: &[DisplayShown],
-    ) -> Vec<be_sdk_api::ScreenRequest> {
+    ) -> Rc<[be_sdk_api::ScreenRequest]> {
         let mut dock = self.dock.borrow_mut();
         let Some(dock) = &mut *dock else {
-            return children.place_docked(hosted, Vec::new(), Vec::new());
+            return children.place_docked(hosted, Vec::new(), Vec::new()).into();
         };
         let around = self.around(hosted, shown);
         dock.show_on(shown, around, self.screen_input.borrow().as_ref());
@@ -572,12 +572,12 @@ impl Root {
             && still
             && (*of, *by) == (app, editor)
         {
-            return asks.clone();
+            return Rc::clone(asks);
         }
         be_sdk_root::changed();
         let (bodies, occluders) = dock.bodies(shown);
-        let asks = children.place_docked(hosted, bodies, occluders);
-        dock.asks = Some((app, editor, asks.clone()));
+        let asks: Rc<[_]> = children.place_docked(hosted, bodies, occluders).into();
+        dock.asks = Some((app, editor, Rc::clone(&asks)));
         asks
     }
 

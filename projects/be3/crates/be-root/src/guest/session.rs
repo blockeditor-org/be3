@@ -62,6 +62,8 @@ pub(super) struct Session {
     /// they stand.
     pub(super) panels: Kept<(Vec<PanelPlace>, Vec<(Embedded, ScreenId, LayerId)>)>,
     pub(super) layers: Kept<Vec<Layer>>,
+    /// That its editor is asked for the screens it shows on, its dock's bodies among them.
+    asked: Kept<()>,
     /// Whether its children were last handed a panel, which they are to hear went
     /// (`Children::show_panels`).
     pub(super) shows_panels: bool,
@@ -224,6 +226,7 @@ impl Root {
                     children: Children::default(),
                     panels: Kept::default(),
                     layers: Kept::default(),
+                    asked: Kept::default(),
                     shows_panels: false,
                 });
                 be_wasm_ops::guest::spawn(self.clone().load_session(block, round, time, draws));
@@ -233,6 +236,7 @@ impl Root {
             block,
             state: state @ Showing::Running(_),
             children,
+            asked,
             ..
         }) = &mut *session
             && let Showing::Running(hosted) = &*state
@@ -265,9 +269,9 @@ impl Root {
                 }
                 None => {
                     let shown = displays_of(hosted, &self.windows.borrow());
-                    let views = views(hosted, &shown);
                     // An editor that presents is asked for its main view at the window's metrics.
-                    be_sdk_root::set_window(views[0].metrics, shown[0].clear().min);
+                    let main = screen(hosted.editor, &shown[0], hosted.hosts_windows);
+                    be_sdk_root::set_window(main.metrics, shown[0].clear().min);
                     // The windows its apps open are kept on the displays of a desktop the session
                     // shows (its editor hosts windows), else in the host's window.
                     embedding.set_window_room(match hosted.hosts_windows {
@@ -284,10 +288,12 @@ impl Root {
                             // then placed in the frame that shows them.
                             for _ in 0..2 {
                                 let docked = self.place_dock(hosted, children, &shown);
-                                let mut screens: Vec<_> =
-                                    views.iter().cloned().chain(docked).collect();
-                                children.withdraw_chrome(&hosted.app, &mut screens);
-                                hosted.app.show_editor(hosted.editor, screens);
+                                asked.get(|| {
+                                    let mut screens = views(hosted, &shown);
+                                    screens.extend(docked.iter().cloned());
+                                    children.withdraw_chrome(&hosted.app, &mut screens);
+                                    hosted.app.show_editor(hosted.editor, screens);
+                                });
                                 children.settle(
                                     &hosted.app,
                                     hosted.editor,

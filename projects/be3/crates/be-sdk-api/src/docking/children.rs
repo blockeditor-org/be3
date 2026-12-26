@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
@@ -33,6 +33,8 @@ pub struct ChildDocks {
     requests: Vec<(ChildId, DockRequest)>,
     hosting: HashMap<ChildId, DockHold>,
     sent: HashMap<ChildId, (DockHold, u64)>,
+    /// The children whose hold or whose own tree changed since `take_messages`, in order.
+    unsent: BTreeSet<ChildId>,
     edits: Vec<(ChildId, u64, crate::DockEdit)>,
     closing: Vec<(ChildId, DockTabPath)>,
 }
@@ -44,6 +46,7 @@ impl ChildDocks {
             DockUpdate::Child(child) => self.hear_child(child),
             DockUpdate::Joined(joined) => {
                 self.edited(joined.child);
+                self.unsent.insert(joined.child);
                 let tree = HeldTree::default();
                 self.trees.insert(joined.tree, ChildTree { joined, tree });
             }
@@ -62,6 +65,7 @@ impl ChildDocks {
             DockUpdate::Left(DockLeft { child, tree }) => {
                 self.trees.remove(&tree);
                 self.edited(child);
+                self.unsent.insert(child);
             }
             DockUpdate::ChildRequest(DockChildRequest { child, request }) => {
                 self.requests.push((child, request));
@@ -144,6 +148,7 @@ impl ChildDocks {
             self.requests.retain(|request| request.0 != child);
         }
         self.hosting.insert(child, hold);
+        self.unsent.insert(child);
         true
     }
 
@@ -172,17 +177,12 @@ impl ChildDocks {
         let mut messages = Vec::new();
         // Each hold goes with the child's tree, and goes again when either changes: a dock heard
         // of is answered, placing it unless the instance said otherwise.
-        let mut children: Vec<ChildId> = self
-            .hosting
-            .keys()
-            .copied()
-            .chain(self.trees.values().map(|held| held.joined.child))
-            .collect();
-        children.sort();
-        children.dedup();
-        for child in children {
+        for child in std::mem::take(&mut self.unsent) {
             let hold = self.hosting.get(&child).cloned();
-            let hold = hold.unwrap_or(DockHold::Placing);
+            let joined = || self.trees.values().any(|held| held.joined.child == child);
+            let Some(hold) = hold.or_else(|| joined().then_some(DockHold::Placing)) else {
+                continue;
+            };
             let tree = self.own_tree(child);
             let sent = self.sent.get(&child);
             if sent.is_some_and(|(held, at)| *held == hold && *at == tree)
