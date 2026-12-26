@@ -2,13 +2,16 @@
 // What stands behind something else. From every picture or two a small one of its depths is kept, about fifty points across, each the
 // furthest that was seen there. It comes back from the graphics card two or three pictures later, without anybody waiting for it, and
 // whatever would lie behind it everywhere is not even sent. Because the eye has moved on by then, each point also stands for those around it.
-const HIDDEN = { w: 0, h: 0, rt: null, q: [], free: [], maps: [], at: null, tick: 0, use: true, left: 0 };
+const HIDDEN = { w: 0, h: 0, rt: null, q: [], free: [], maps: [], at: null, tick: 0, use: true, left: 0, asked: 0 };
 const HIDE_FS = `precision highp float; precision highp int; uniform highp sampler2D uZ; uniform vec3 uNF; uniform float uS; out vec4 o;
 void main(){ivec2 a=ivec2(floor((gl_FragCoord.xy-.5)*uS)),b=min(ivec2(ceil((gl_FragCoord.xy+.5)*uS)),textureSize(uZ,0));float m=0.;bool open=a.x>=b.x||a.y>=b.y;
   for(int y=a.y;y<b.y;y++)for(int x=a.x;x<b.x;x++){float d=texelFetch(uZ,ivec2(x,y),0).r;if(d<.05||d>=1.)open=true;else m=max(m,d);}
   bool far=m>=.5;vec2 r=far?vec2(40.,uNF.z):uNF.xy;float k=r.x*r.y/(r.y-(far?m*2.-1.:(m-.05)/.45)*(r.y-r.x));
   float v=open?1.:clamp(log2(max(k,1.))/12.,0.,.9999);v=ceil(v*65535.);o=vec4(floor(v/256.),mod(v,256.),0.,255.)/255.;}`;
 const hidePass = { src: HIDE_FS };
+/** Some browsers (Chrome 159 for one) wait for the graphics card in getBufferSubData even when what is asked for has long been there, which costs far more
+ *  than is won by leaving out what is hidden. Whoever waits twice as long as it is worth, over a few pictures, does without from then on. */
+function waits(d) { const H = HIDDEN; H.cost = (H.cost || 0) * .9 + Math.min(d, 8) * .1; if (++H.asked < 4 || H.cost < .35) return false; H.use = false; H.at = null; jot(`reading depths back holds the picture up by ${d.toFixed(1)} ms: hidden things are drawn from now on`); return true; }
 /** After the city has been drawn, with the eye as it was drawn from. */
 function hiddenAsk(rt, c, now = false) {
   const H = HIDDEN, gl = renderer.getContext(); if (!H.use || !now && (!game.brisk && ++H.tick % 2 || H.q.length > 2)) return; const s = Math.max(6, Math.round(Math.min(rt.width, rt.height) / 56)), w = Math.ceil(rt.width / s), h = Math.ceil(rt.height / s);
@@ -20,7 +23,7 @@ function hiddenAsk(rt, c, now = false) {
 /** Before the next picture: the newest that has come back is the one to go by, unless the eye has jumped since. */
 function hiddenTake() {
   const H = HIDDEN, gl = renderer.getContext(), V = VIEW9; let got = null; while (H.q.length && gl.getSyncParameter(H.q[0].s, gl.SYNC_STATUS) === gl.SIGNALED) { const f = H.q.shift(); gl.deleteSync(f.s); f.s = null; if (got) H.free.push(got); got = f; }
-  if (got) { const t = bench && performance.now(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, got.b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, H.px); if (t) took('of it: fetching the depths', performance.now() - t); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); hiddenMap(got); H.free.push(got); }
+  if (got) { const t = performance.now(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, got.b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, H.px); const d = performance.now() - t; if (bench) took('of it: fetching the depths', d); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); H.free.push(got); if (waits(d)) return; hiddenMap(got); }
   const a = H.at; if (!a) return; if (!H.use || performance.now() - a.t > 400 || (a.x - V.x) ** 2 + (a.y - V.y) ** 2 + (a.z - V.z) ** 2 > a.gone ** 2) { H.at = null; return; } a.still = a.e[8] * V.e[8] + a.e[9] * V.e[9] + a.e[10] * V.e[10] > .99999;
 }
 /** Metres from the bytes, each point the furthest of the 25 around it, and then coarser and coarser ones. */

@@ -312,7 +312,8 @@ function crowdStep(dt, who0, cx, cy, cz, away = null) {
     const s = q.s, pl = s.pl, now9 = rarely(s.x, s.y, s.z); s.occ = now9; s.by = c; const off = d => { nap(d); s.occ = WAKE[at9]; }; let room = s.room; if (pl.out || pl.roof) { if ((s.x - cx) ** 2 + (s.z - cz) ** 2 > far2) { off(off9(s.x, s.z, 75)); return; } room = pl.roof ? 0 : s.room; } else { if (!placeOn(pl)) { off(awayFrom(pl, cx, cz)); return; } if (pl.ch) room = pl.ch.spots[s.i]?.room || 0; if (pl.occ && q.act !== 'asleep') { pl.occ[s.u] = Math.max(pl.occ[s.u] || 0, now9); pl.occ['r' + room] = Math.max(pl.occ['r' + room] || 0, now9); } }
     stayPose(c, q, s, t, tm, room, who); N.seen.push(c, s.x, s.y, s.z); if (s.pose !== 2) STILL.push(s.x, s.pose === 1 ? s.y - .1 : s.y, s.z, c);
   };
-  for (let i = 0, n = awake(jump ? Infinity : tick); i < n; i++) { at9 = DUE[i]; WAKE[at9] = 0; try { one(PEOPLE[at9]); } catch (e) { mishap(e); nap(); } }
+  const calmly = jump && game.brisk && !game.eager && lapse <= 1; if (calmly) for (let i = 0; i < PEOPLE.length; i++) if (WAKE[i] > tick) WAKE[i] = tick + 1 + (i & 3); /* somewhere else all of a sudden: whoever was due anyway is there at once, the others over the next four times, so that no picture has to wait for everybody */
+  for (let i = 0, n = awake(jump && !calmly ? Infinity : tick); i < n; i++) { at9 = DUE[i]; WAKE[at9] = 0; try { one(PEOPLE[at9]); } catch (e) { mishap(e); nap(); } }
   steer(dt, (m, x, y, z, yaw, ph, amp) => { try { me = m.c; hold = m.hold; who(x, y, z, yaw, ph, amp, m.room); N.seen.push(m.c, x, y, z); } catch (e) { mishap(e); } });
 }
 /** Whose turn it is again at which tick: one number for each of PEOPLE. */

@@ -101,11 +101,11 @@ function* roomsFloor(b, f, ty, low) {
     const mine = o.units.filter(u => u.r === r), S = sideOf(b, f, r);
     for (const w of o.ways) if (w.r === r) { if (b.poly) { for (let z = w.z0 + 1.6; z < w.z1 - .5; z += 3) { const x = (w.x0 + w.x1) / 2; box(x - .35, top - .02, z - .35, x + .35, top, z + .35, li, 6, 0, 59); } } else { const E9 = side(E, r); finish(w.x0 === E9.x0 ? w.x0 + .3 : w.x0, w.z0 === BACK0 ? BACK0 : 1.05, w.x1 === E9.x1 ? w.x1 - .3 : w.x1, w.z1, hallC, hallM, glow9, .85); } R = hall; }
     for (const l of o.lines) if (l.r === r) partZ(l.z0, S.deep(l.x) + (b.poly ? .08 : 0), l.x, l.hole ? [{ c: l.hole, w: 1 }] : [], wall);
-    for (const u of mine) {
+    yield; for (const u of mine) {
       const ui = o.units.indexOf(u); UN = ui; Object.assign(u, { wall, fc, fm, li, hall, back0: 0 }); u.bare = vacant(b, f, ui); RN = rng(b.seed + f * 977 + ui * 131 + 1); R = hall; u.sg = u.dx + 1.25 < u.x1 ? .85 : -.85; if (!('balcony' in u)) u.balcony = hasBalcony(b, f) && u.n > 1 && roomOut(b, f, u) && !openings(b, f).some(q => q.r === u.r && q.i === u.i1 - 1) ? side(E, r).x0 + (u.i1 - .5) * M : undefined;
       const xa = b.poly && u.ends[0] ? edge(S.A, u.x0, 1.1, -1) : u.ends[0] ? u.x0 : u.xa - (r || u.xa !== CR ? .05 : -.05), xb = b.poly && u.ends[1] ? edge(S.A, u.x1, 1.1, 1) : u.ends[1] ? u.x1 : u.xb + (r || u.xb !== -CW ? .05 : -.05);
       if (shops) { u.trade = tradeAt(b, f, ui); shopFront(b, f, u, ui); } else { partX(xa, xb, 1.1, [{ c: u.dx, w: 1 }], wall); lockLast(b, f, ui, u.sg); at(u.dx + u.sg, 1.6, 1.04, 2, () => { sign(typeof HOME !== 'undefined' && HOME && isHomeUnit(b, f, ui) ? HOME.sign : flo(f, b) + u.letter, 0, 0, 0, .2, { bg: '#0d5456' }); if (u.bare) sign('To let', 0, .24, 0, .2, TO_LET); }); }
-      NEST = 0; roomIn(u, b.poly && u.ends[0] ? -99 : u.x0, u.z0, b.poly && u.ends[1] ? 99 : u.x1, u.z1, fc, fm, li, .95, true); NEST = 1; furnish(t, u); NEST = 0; UN = -1; R = hall; yield;
+      NEST = 0; roomIn(u, b.poly && u.ends[0] ? -99 : u.x0, u.z0, b.poly && u.ends[1] ? 99 : u.x1, u.z1, fc, fm, li, .95, true); yield; NEST = 1; furnish(t, u); NEST = 0; UN = -1; R = hall; yield;
     }
   });
   if (!b.poly) for (const s of [-1, 1]) if (!(b.doors[f] || []).some(d => d.ang * s > 1)) F.plant(s > 0 ? E[2] - .7 : E[0] + .7, .6, 1.2);

@@ -42,6 +42,8 @@ function chamber(u, o, { s, w, za = u.z0, zb = 0, c, fc = u.fc, fm = u.fm, li = 
 const looIn = (q, door) => { q.gap = .15; q.put(.62, .72, .7, BATH9[0][3], { far: door, side: q.x1 - q.x0 > 1.9 ? .6 : 0 }) || q.put(.62, .72, .45, BATH9[0][3], { far: door }); q.put(.68, .54, .45, BATH9[1][3], { far: door }) || q.put(.44, .32, .4, stood(0, (x, z, r) => F.handBasin(x, z, r)), {}); };
 /** Put as many as fit, up to n: fn() puts one and tells whether it did. */
 const many = (n, fn) => { let k = 0; while (k < n && fn(k)) k++; return k; };
+/** The same with a pause after each, for whoever furnishes a storey a bit at a time. */
+function* manyBits(n, fn) { let k = 0; while (k < n && fn(k)) { k++; yield; } return k; }
 const runOf = (o, kind, d, opt = {}) => [2.6, 2, 1.4, 1].some(w => o.put(w + .06, d, .7, kind(w), { tall: 1, ...opt }));
 const shelvesIn = (o, n, opt) => many(n, () => runOf(o, w => stood(.265, (x, z, r) => F.shelf(x, z, r, w, 2)), .54, opt)), booksIn = (o, n, opt) => many(n, () => runOf(o, w => stood(.175, (x, z, r) => F.books(x, z, r, w, 2)), .36, opt));
 const boardIn = (o, w, opt, dark = 0) => o.put(w + .1, .08, .4, stood(-.02, (x, z, r) => F.whiteboard(x, z, r, w, dark)), { tall: 1, ...opt });
