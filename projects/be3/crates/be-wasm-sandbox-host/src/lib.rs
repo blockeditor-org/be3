@@ -251,6 +251,9 @@ pub struct Server {
     /// (`hear_out`).
     #[cfg(not(target_arch = "wasm32"))]
     hears_out: bool,
+    /// Whether anyone waits for that now (`tell_who_waits`).
+    #[cfg(not(target_arch = "wasm32"))]
+    waited_for: Arc<std::sync::atomic::AtomicBool>,
     /// What came of the pictures the guest had offered between its instances and read back, until
     /// they are taken (`take_offered`, `take_read`).
     offered: Vec<(u64, Option<[u32; 2]>)>,
@@ -359,6 +362,8 @@ impl Server {
             holding: false,
             #[cfg(not(target_arch = "wasm32"))]
             hears_out: true,
+            #[cfg(not(target_arch = "wasm32"))]
+            waited_for: Arc::new(true.into()),
             offered: Vec::new(),
             read: Vec::new(),
             #[cfg(target_arch = "wasm32")]
@@ -398,6 +403,8 @@ impl Server {
         let mut served = self.instances.values();
         let hears = self.hears_out
             || served.any(|served| !(served.settling.is_empty() && served.taking.is_empty()));
+        self.waited_for
+            .store(hears, std::sync::atomic::Ordering::SeqCst);
         for served in self.instances.values() {
             if let Ok(instance) = &served.instance {
                 instance.hear_out(hears);
@@ -958,7 +965,7 @@ impl Server {
                 ));
             }
         }
-        let (holds, serves, piped) = pipe(&self.wake)?;
+        let (holds, serves, piped) = pipe(&self.pipe_wake())?;
         self.tell_sibling(server, &sibling.name, Role::Serves, Change::Given(serves));
         self.tell_sibling(holder, &sibling.name, Role::Holds, Change::Given(holds));
         self.siblings.push(Sibling {
@@ -968,6 +975,24 @@ impl Server {
             piped,
         });
         Ok(())
+    }
+
+    /// What a pipe between two instances calls as either is done with some of what crossed it: the
+    /// guest hears of none of that, so it is `wake` only while someone waits for the instances to
+    /// be done (`tell_who_waits`).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pipe_wake(&self) -> Wake {
+        let (wake, waited_for) = (Arc::clone(&self.wake), Arc::clone(&self.waited_for));
+        Arc::new(move || {
+            if waited_for.load(std::sync::atomic::Ordering::SeqCst) {
+                wake();
+            }
+        })
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn pipe_wake(&self) -> Wake {
+        Arc::clone(&self.wake)
     }
 
     /// Takes back at both ends what `parts` picks of what its instances serve each other.
@@ -1165,7 +1190,7 @@ impl Server {
                 if let Some(served) = self.instances.get_mut(&this.op()) {
                     served.sending.extend(frames);
                 }
-                return true;
+                return false;
             }
             Call::InstanceStarted { this, reply } => match self.instances.get_mut(&this.op()) {
                 Some(served) => {

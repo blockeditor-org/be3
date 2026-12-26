@@ -60,6 +60,10 @@ The test host steps guests in rounds (be-sim, be-wasm-guest-host's `thread::Pace
 3. Once every step returned, the scheduler delivers what was held in a fixed order (by instance,
    then by the order each sent it).
 
+A step an instance woke itself for is one it has ready like any other, run in a later round even
+while what an earlier one sent is still held back (a hold, a seed). Holds kept within the frame
+(drive's `holds within-frame`) are released once no instance but those held back has one.
+
 A step depends only on its instance's state and what it was handed as the step began, so which
 thread finished first changes nothing, as long as nothing a guest reaches during a step is shared
 and changes: what it calls into must be its own (its memory, its directory, its seeded

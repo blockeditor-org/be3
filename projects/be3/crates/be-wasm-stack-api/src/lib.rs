@@ -75,7 +75,8 @@ pub mod types {
         /// How many changes deleting this device's copy of the blocks would
         /// lose: those not saved to it and those kept but not sent.
         pub losing: u32,
-        /// How the block stack's sync with its server stands.
+        /// How the block stack's sync with its server stands: `Syncing` once it has gone on for a
+        /// moment, `Saved` until then.
         pub sync: SyncState,
     }
 
