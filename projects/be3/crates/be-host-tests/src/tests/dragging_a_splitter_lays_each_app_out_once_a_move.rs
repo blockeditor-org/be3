@@ -25,12 +25,17 @@ fn dragging_a_splitter_lays_each_app_out_once_a_move() {
     host.run(&["down", &to(0)]);
     host.run(&["move", &to(1)]);
     for moved in [2, 4, 6] {
-        let (_, passes, _) = frames_until_settled(&mut host, |host| host.run(&["move", &to(moved)]));
+        let (_, passes, _) =
+            frames_until_settled(&mut host, |host| host.run(&["move", &to(moved)]));
         assert_eq!(passes, 1, "the root's frames of move {moved}");
         host.run(&["move", &to(moved + 1)]);
         let frames = host.run(&["frames"]);
         for app in ["be3.text", "be3.workspace-ui"] {
-            assert_eq!(counted(&frames, app), 2, "{app} on the move after {moved}:\n{frames}");
+            assert_eq!(
+                counted(&frames, app),
+                2,
+                "{app} on the move after {moved}:\n{frames}"
+            );
         }
     }
     host.run(&["up"]);
