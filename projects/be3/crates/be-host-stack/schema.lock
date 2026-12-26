@@ -214,6 +214,7 @@ struct Command#HearHost
 struct Command#History
   1 block
   2 redo
+  3 reply
 
 struct Command#Leave
   1 block

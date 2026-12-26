@@ -24,6 +24,19 @@ enum Change
   3 Replace
   4 Undo
   5 Redo
+  6 Move
+
+struct Change#Move
+  1 of
+  2 step
+  3 into
+  4 made
+
+enum Changed
+  1 Not
+  2 Made
+  3 Moved
+  4 Moves
 
 struct Description
   1 derived

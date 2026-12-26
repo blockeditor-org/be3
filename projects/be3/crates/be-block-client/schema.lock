@@ -105,26 +105,26 @@ struct KeptCarried
   2 operation
 
 enum KeptChange
-  1 AddChild
-  2 DeleteChild
-  3 ReplaceChild
-  4 ReorderChild
+  1 retired AddChild
+  2 retired DeleteChild
+  3 retired ReplaceChild
+  4 retired ReorderChild
   5 FromFile
   6 Replace
   7 Undo
   8 Redo
+  9 Child
+  10 Move
 
 struct KeptChange#FromFile
   1 name
   2 bytes
 
-struct KeptChange#ReorderChild
-  1 block
-  2 after
-
-struct KeptChange#ReplaceChild
-  1 old
-  2 new
+struct KeptChange#Move
+  1 of
+  2 step
+  3 into
+  4 made
 
 enum KeptContact
   1 Record

@@ -107,6 +107,7 @@ enum Gesture
   2 BeginTentative
   3 Commit
   4 Cancel
+  5 BeginMove
 
 struct Lacked
   1 id

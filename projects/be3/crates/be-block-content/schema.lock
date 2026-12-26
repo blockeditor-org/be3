@@ -25,6 +25,12 @@ struct BlockMetadata
   1 defined
   2 derived
 
+struct BlockMove
+  1 id
+  2 blocks
+  3 from
+  4 to
+
 enum ChildChange
   1 Add
   2 Delete
@@ -110,6 +116,15 @@ struct LogPage
 struct LogSearch
   1 place
   2 text
+
+enum MoveStep
+  1 Made
+  2 Undone
+  3 Redone
+
+struct MovedBlock
+  1 block
+  2 parent
 
 enum PresenceColor
   1 Red
