@@ -241,6 +241,8 @@ pub struct Seen, delta SeenDelta {
     /// (`Replicas::unwritten`): not unsaved, as they are written within a moment, but for a
     /// `write_error`.
     pub unwritten: usize,
+    /// Whether this device has yet to write an edit made here, the server holding it or not.
+    pub writing: bool,
     /// Why this device could not write what it keeps, until it can.
     pub write_error: Option<String>,
     pub connected: bool,

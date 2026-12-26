@@ -1743,6 +1743,13 @@ impl Refs {
         self.backend.until_any_waits().await;
     }
 
+    /// Whether what this device keeps of any block's local edits waits to be written, the server
+    /// holding them or not (`write_waiting`).
+    pub fn any_edits_wait(&self) -> bool {
+        let tables = [Table::OpenEdits, Table::OpenEdit];
+        self.backend.waits(&self.scope, &tables, &[])
+    }
+
     /// Whether what this device keeps of `block`'s local edits, or of the order it numbers them
     /// in, waits to be written (`write_waiting`).
     pub fn edits_wait(&self, block: Uuid) -> bool {

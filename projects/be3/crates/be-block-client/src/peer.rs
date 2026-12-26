@@ -1183,6 +1183,12 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.until_any_waits().await;
     }
 
+    /// Whether this device has yet to write some of what it keeps of the local edits, the server
+    /// holding them or not (`write_waiting`).
+    pub fn any_edits_wait(&self) -> bool {
+        self.refs.any_edits_wait()
+    }
+
     /// Whether this device has yet to write some of what it keeps of `block`'s local edits
     /// (`write_waiting`).
     pub fn edits_wait(&self, block: Uuid) -> bool {

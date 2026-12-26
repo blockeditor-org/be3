@@ -117,6 +117,7 @@ pub trait Host: Sized + 'static {
         _owing: Vec<Owing>,
         _undurable: Vec<Owing>,
         _unwritten: usize,
+        _writing: bool,
     ) {
     }
 

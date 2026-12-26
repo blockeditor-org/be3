@@ -1075,9 +1075,9 @@ pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
         return be_wasm_stack_api::StackStopped::default();
     };
     let (done, sealed) = tokio::sync::oneshot::channel();
-    send(Command::Flush(replies::expect(move |unsaved: u64| {
+    send_flush(move |unsaved| {
         let _ = done.send(unsaved);
-    })));
+    });
     let sent = async {
         let _ = sealed.await;
         loop {
@@ -1149,10 +1149,29 @@ const FLUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 pub fn flush() -> usize {
     let unsaved = status().unsaved;
     let (done, sealed) = std::sync::mpsc::channel();
-    send(Command::Flush(replies::expect(move |unsaved: u64| {
+    send_flush(move |unsaved| {
         let _ = done.send(unsaved as usize);
-    })));
+    });
     platform::await_flush(sealed).unwrap_or(unsaved)
+}
+
+/// Has the worker flush, answering `flushed` with what ending now would lose (`flush`). What this
+/// device keeps is written here first: the worker may wait on a server gone silent until whoever
+/// flushes has ended.
+fn send_flush(flushed: impl FnOnce(u64) + Send + 'static) {
+    let running = with_stack(|stack| {
+        let shared = Arc::clone(&stack.shared);
+        let peer = shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .peer
+            .clone();
+        Some((peer?, shared))
+    });
+    if let Some((peer, shared)) = running.flatten() {
+        worker::write_now(&peer, &shared);
+    }
+    send(Command::Flush(replies::expect(flushed)));
 }
 
 /// Keeps `block`'s replica open with no editor on it, until `close`: what a host does for a
@@ -2161,8 +2180,10 @@ pub fn busy(hurried: bool) -> Vec<String> {
 }
 
 /// Whether the block stack could end now without losing anything or ending its own work midway,
-/// which be-host-core's clean mark keeps (`stack_settled`): nothing unsaved or not yet in the
-/// device's journal, and no command, upload or graph load under way. A type module's step, a
+/// which be-host-core's clean mark keeps (`stack_settled`): nothing unsaved, no edit made here
+/// yet to be written, and no command, upload or graph load under way. The mark is a commit of its
+/// own, so it stands from the first edit until they are written together, not for each, though the
+/// server holds them long before. A type module's step, a
 /// request that only waits on the server and a command that changes nothing the person made (a
 /// flush, sent as the app goes to the background, as a closed browser tab does before it ends)
 /// are none: each comes and goes all the time, and what any could lose is counted as unsaved.
@@ -2174,7 +2195,7 @@ pub fn could_end_now() -> bool {
             && view.uploading == 0
             && !view.graph.loading()
             && view.undurable == 0
-            && view.unwritten == 0
+            && !view.writing
     })
     .unwrap_or(true)
         && status().unsaved == 0
@@ -2333,7 +2354,7 @@ static LIFECYCLE_HEARD: [std::sync::atomic::AtomicU64; 4] =
 pub fn backgrounded(kept: impl FnOnce() + Send + 'static) {
     LIFECYCLE_HEARD[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     // The flush seals as it is carried out, which `Keep`, behind it, is answered after.
-    send(Command::Flush(replies::expect(|_: u64| {})));
+    send_flush(|_| {});
     send(Command::Keep(replies::expect(|()| kept())));
 }
 

@@ -9070,10 +9070,12 @@ impl<H: Host> Replicas<H> {
         edits.filter(|open| peer.edits_wait(open.block)).count()
     }
 
-    /// Tells the host how many replicas hold what (`counts`, `unwritten`).
+    /// Tells the host how many replicas hold what (`counts`, `unwritten`), and whether this device
+    /// has yet to write any local edit (`Peer::any_edits_wait`).
     pub fn counted(&self, (peer, shared): Ctx<'_, H>) {
         let (unsealed, owing, undurable) = self.counts();
-        H::counted(shared, unsealed, owing, undurable, self.unwritten(peer));
+        let (unwritten, writing) = (self.unwritten(peer), peer.any_edits_wait());
+        H::counted(shared, unsealed, owing, undurable, unwritten, writing);
     }
 }
 
