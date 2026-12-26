@@ -234,6 +234,7 @@ APPS = {
     "on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage": ["example-pan-zoom"],
     "on_a_phone_back_from_a_document_with_tabs_of_its_own_closes_it": ["example-beui-gallery"],
     "on_a_phone_back_leaves_each_document_opened_from_the_files": ["text"],
+    "on_a_phone_no_app_steps_as_a_page_slides_back": ["text"],
     "on_a_phone_renaming_a_canvas_opens_a_sheet": ["infinite-canvas"],
     "on_a_phone_tapping_a_blocks_name_renames_it_in_a_sheet": ["text"],
     "on_a_phone_the_files_are_under_whatever_the_app_opens_on": ["text"],

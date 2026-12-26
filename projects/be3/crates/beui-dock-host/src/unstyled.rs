@@ -2371,6 +2371,7 @@ fn DockStack(dock: State) -> NodeId {
         (kept && !covered.get() && leaving.with(Option::is_none) && dock.unopened(tab))
             .then_some(tab)
     });
+    let moves = dock.counts_moving();
     let holding = dock.holding_page;
     on_cleanup(move || {
         if holding.is_alive() {
@@ -2397,6 +2398,7 @@ fn DockStack(dock: State) -> NodeId {
                 None => dock.go_back(),
             }}
             on_hold={move |holds| holding.set(holds)}
+            on_move={move |moving| moves(moving)}
         >
             <List spacing=0.0>
                 <Show value={barred}>
