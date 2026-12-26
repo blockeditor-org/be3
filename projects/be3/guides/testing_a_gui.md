@@ -320,7 +320,9 @@ its parent's frame, a dialog over a child pane taking the press, a tab closing i
 in the root and the app host, and is tested in projects/be3/crates/be-host-tests against be-host
 itself: headless, with the dev workspace open as `:dev` has it, in a data directory of its own,
 driven with `drive`'s commands (projects/be3/guides/running/drive.md), painting the whole window with every
-app in it. A test fails unless the host exits cleanly at `close()`.
+app in it. A test fails unless the host exits cleanly at `close()`. Settled then, the root is also
+made to make its layers anew, and the test fails where they differ from those it showed: something
+changed that they go by without marking it (projects/be3/guides/apps/runtime.md, The layer list).
 
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");

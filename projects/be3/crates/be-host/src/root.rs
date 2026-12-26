@@ -253,7 +253,7 @@ const SIM_ROUNDS: usize = 10_000;
 impl Sim {
     /// Runs rounds until none is left to run, as natively the root's instances run on their
     /// threads between its passes: what they produced reaches the root as it steps next.
-    fn run_rounds(&self) -> Result<(), String> {
+    pub(crate) fn run_rounds(&self) -> Result<(), String> {
         for _ in 0..SIM_ROUNDS {
             if !self.pacer.step_round()? {
                 return Ok(());
@@ -304,7 +304,7 @@ pub struct RootShell {
     app: String,
     /// What runs it under `sim`, in a test.
     #[cfg(not(target_arch = "wasm32"))]
-    sim: Option<Sim>,
+    pub(crate) sim: Option<Sim>,
     /// Whether it runs the root without a UI (`host.background`): Android's push receiver.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) background: bool,
@@ -312,7 +312,7 @@ pub struct RootShell {
     push: PushRelay,
     /// The platform, which is all the host keeps.
     pub(crate) core: Platform,
-    document: beui::native::Document,
+    pub(crate) document: beui::native::Document,
     /// What the window shows of the root's frames.
     surfaces: Surfaces,
     /// What happened to the windows the root opened, for its next frame
@@ -326,7 +326,7 @@ pub struct RootShell {
     /// when the platform sampled it, if it said, and the files dragged over the window from
     /// outside it, in order.
     input: Vec<Taken>,
-    root: Option<Root>,
+    pub(crate) root: Option<Root>,
     /// The background of the host's own window it keeps for its next start (`Kept::Background`).
     background_kept: Option<[u8; 4]>,
     /// The root the window shows over it, which shows its windows in space, if any.
@@ -337,7 +337,7 @@ pub struct RootShell {
     #[cfg(not(target_arch = "wasm32"))]
     display: be_wasm_host::Display,
     /// Where the frame clock's time the root is asked for starts.
-    time_origin: Option<Instant>,
+    pub(crate) time_origin: Option<Instant>,
     /// Where the real time the frame deadlines are kept in starts.
     origin: Option<Instant>,
     /// When the root wants its next frame, in its time, as its last frame said.
@@ -1549,7 +1549,7 @@ impl RootShell {
     }
 
     /// The root's next frame, at `time`.
-    fn request(
+    pub(crate) fn request(
         &mut self,
         context: &beui::native::Context,
         time: Duration,
@@ -1600,7 +1600,7 @@ impl RootShell {
 
     /// Serves what the root's frame `done` asked of the host, and answers what it asks of the
     /// window (`show_window`), or None once the root stopped.
-    fn served(
+    pub(crate) fn served(
         &mut self,
         context: &beui::native::Context,
         time: Duration,
@@ -1941,7 +1941,7 @@ fn safe_area(sides: beui::Sides) -> be_wasm_root_api::SafeArea {
 
 /// What a root's frame asks of the window (`frame-done`'s `ime` and `layers`), shown after its
 /// host frame's last pass.
-struct RootWindow {
+pub(crate) struct RootWindow {
     /// The input method's area, in the window holding the keyboard, and how that window's points
     /// map to the host's.
     ime: Option<Vec<u8>>,

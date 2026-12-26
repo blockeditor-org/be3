@@ -12,7 +12,7 @@ use std::{
     path::PathBuf,
     rc::Rc,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub use be_lib_window_system::window::WindowSize;
@@ -118,6 +118,15 @@ impl InProcess {
         // The keyboard goes with the first of what follows.
         shell.input(beui::WindowId::MAIN, &beui::Input::Focus(false), 1.0, None);
         shell.lifecycle(be_lib_window_system::app::Lifecycle::Background { may_end: true });
+    }
+
+    /// Fails if the root, at rest, shows what it would not show if it made it anew: something
+    /// changed that its layers go by without marking it (be-sdk-root's `changed`). Told of a popup
+    /// of a program window no root places, it makes all of it anew; the frame that does is held
+    /// against the one before it, at the same time.
+    pub fn check_marked(&mut self) -> Result<(), String> {
+        let context = self.stepped.context().clone();
+        self.stepped.program_mut().check_marked(&context)
     }
 
     /// Locks the session with it, as logind does: its next frame shows the lock.
@@ -271,4 +280,48 @@ fn start(
         stopped,
         _gone: gone,
     })
+}
+
+impl RootShell {
+    fn check_marked(&mut self, context: &beui::native::Context) -> Result<(), String> {
+        let now = context.clock().now();
+        let time = now.saturating_duration_since(self.time_origin.unwrap_or(now));
+        let area = self.document.viewport_rect();
+        let mut request = self.request(context, time, area);
+        let kept = self.pass(context, time, &request)?;
+        request.reports.clear();
+        request.host_popups.push(be_wasm_root_api::HostPopup {
+            surface: u64::MAX,
+            x: 0.0,
+            y: 0.0,
+            width: 1.0,
+            height: 1.0,
+        });
+        let anew = self.pass(context, time, &request)?;
+        match kept == anew {
+            true => Ok(()),
+            false => Err(format!(
+                "the root shows layers that changed without being marked (be-sdk-root's \
+                 `changed`): it shows\n{kept:#?}\nand made anew they are\n{anew:#?}"
+            )),
+        }
+    }
+
+    /// The layers a frame of the root for `request` shows, once its instances did what it had
+    /// them do.
+    fn pass(
+        &mut self,
+        context: &beui::native::Context,
+        time: Duration,
+        request: &be_wasm_root_api::FrameRequest,
+    ) -> Result<be_lib_layers::LayerList, String> {
+        if let Some(sim) = &self.sim {
+            sim.run_rounds()?;
+        }
+        let root = self.root.as_mut().ok_or("its root stopped")?;
+        let done = root.frame(request.clone(), Instant::now())?;
+        let layers = done.layers.clone().unwrap_or_default();
+        self.served(context, time, done).ok_or("its root stopped")?;
+        be_lib_layers::LayerList::decode(&layers)
+    }
 }
