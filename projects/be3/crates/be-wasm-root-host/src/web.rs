@@ -400,20 +400,19 @@ impl Root {
         self.shared.core.borrow_mut().ask_paintings()
     }
 
-    /// Asks the root how what it runs stands (`status.in-step`)
-    /// once it differs from the generation `seen`, which it answers as it steps
-    /// (`take_in_step`), unless an ask waits for its answer. A root that stopped says why.
-    pub fn ask_in_step(&self, seen: u64) -> Result<(), String> {
-        self.shared.core.borrow_mut().ask_in_step(seen)
+    /// Watches how what the root runs stands (`status.in-step`), each answer taken with
+    /// `take_in_step`, until `let_go_in_step`, unless it does. A root that stopped says why.
+    pub fn watch_in_step(&self) -> Result<(), String> {
+        self.shared.core.borrow_mut().watch_in_step()
     }
 
-    /// Lets go of what `ask_in_step` asked, answered or not: what the root runs then steps it
+    /// Ends `watch_in_step`: what the root runs then steps it
     /// for none of it.
     pub fn let_go_in_step(&self) {
         self.shared.core.borrow_mut().let_go_in_step();
     }
 
-    /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
+    /// What `watch_in_step` last heard since this was called, or why it could not be read.
     pub fn take_in_step(&self) -> Option<Result<be_wasm_host_types::InStep, String>> {
         self.shared.core.borrow_mut().take_in_step()
     }
