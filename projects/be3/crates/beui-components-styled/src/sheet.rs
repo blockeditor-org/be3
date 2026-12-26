@@ -108,8 +108,10 @@ pub(crate) fn AnchoredSheet(
 }
 
 /// The parts of an `unstyled::Sheet`: its surface, with its grip over what it holds, and its bar.
-/// Pulled past its end the whole of it gives, its grip with it, and its surface reaches its foot
-/// still.
+/// Its surface lies beneath what fades at its foot too, one opaque colour to fade into, which a
+/// renderer draws without a layer; pulled past its end, what it holds gives, its grip with it, and
+/// that stays. The panel has a surface of its own as a browser scrolls it ahead of the frame that
+/// moves the one beneath.
 #[component]
 fn SheetFace(scroll: ScrollHandle, children: Child) -> NodeId {
     let ScrollHandle {
@@ -120,16 +122,21 @@ fn SheetFace(scroll: ScrollHandle, children: Child) -> NodeId {
     // The grip sticks at the top, so only the bottom fades.
     let faded = fade_edges(direction, position);
     let edges = create_memo(move || faded.get().top(0.0));
+    // As far down as the sheet is short of its viewport's top, so on its foot still once it is up.
+    let below = create_memo(move || {
+        let position = position.get();
+        vec2(0.0, (position.viewport - position.offset).max(0.0))
+    });
     view! {
-        <Frame fade_edges={edges}>
-            <Layers>
-                <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
-                    let band = band(overscroll, position);
-                    view! {
-                        <Layers>
-                            <Show value={move || band.get() > 0.0}>
-                                <Frame fill=ColorRole::Surface />
-                            </Show>
+        <Layers>
+            <primitives::Frame translate={below}>
+                <Frame fill=ColorRole::Surface />
+            </primitives::Frame>
+            <Frame fade_edges={edges}>
+                <Layers>
+                    <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
+                        let band = band(overscroll, position);
+                        view! {
                             <primitives::Frame translate={move || vec2(0.0, -band.get())}>
                                 <unstyled::SheetPanel>
                                     <Frame fill=ColorRole::Surface>
@@ -144,13 +151,13 @@ fn SheetFace(scroll: ScrollHandle, children: Child) -> NodeId {
                                     </Frame>
                                 </unstyled::SheetPanel>
                             </primitives::Frame>
-                        </Layers>
-                    }
-                }</unstyled::ScrollOverscroll>
-                <ScrollbarLane direction />
-                <AutoscrollMarker direction />
-            </Layers>
-        </Frame>
+                        }
+                    }</unstyled::ScrollOverscroll>
+                    <ScrollbarLane direction />
+                    <AutoscrollMarker direction />
+                </Layers>
+            </Frame>
+        </Layers>
     }
 }
 
