@@ -1440,30 +1440,25 @@ struct Open {
     /// What its submissions name it (`opening.origin`), kept across its reopenings, so one
     /// opened again finds its own edits in the order.
     origin: u64,
-    /// How many local edits sent its module were dropped from `replay` since it was first
-    /// opened (`opening.taken-before`): one opened again counts its edits on from there.
-    given_up: u64,
+    /// What the local edits of `replay` are numbered (`opening.numbering`): one opened again goes
+    /// on from it.
+    numbering: be_block_session::Numbering,
     /// The last local edit submitted to the server online, which it may hold though the
     /// replica never heard so (`refs::OpenEdits::submitted_through`).
     submitted_through: u64,
-    /// How far `submitted_through` reached when this device last kept the replica's edits: a
-    /// submission past it waits until they are kept again (`Call::Submit`).
+    /// The last local edit this device keeps, and up to where it keeps them as submitted: one
+    /// kept as not submitted is kept again before it goes (`Open::owes_keep`).
+    kept_last: u64,
     kept_submitted_through: u64,
-    /// The operations it submitted online or carried over a restart of the order, which may not
-    /// have gone yet (`went`), oldest first, while they hold edits of `replay`
-    /// (`refs::OpenEdits::submissions`): one opened again submits them as they were.
-    ///
-    /// One comes in as it is submitted online (`Replicas::submit`), as its replica carries it over
-    /// a restart (`Call::KeepCarried`), or from the device as the block opens. It goes once its
-    /// edits are in what the replica opens on (`given_up`), or as the order restarts past it, when
-    /// its replica carries what it held (`restarts`); never for how it was answered.
-    submissions: Vec<be_block_client::KeptSubmission>,
-    /// Whether one of `submissions` is not kept on the device yet: the next submission writes
-    /// them ahead even if it submits no edit past those kept.
-    unkept_submissions: bool,
+    /// Whether this device keeps the run its edits are numbered in (`Numbering::next_run`):
+    /// until it does none goes anywhere, as a crash would have the next opening number others so.
+    run_kept: bool,
+    /// What its replica's local edits became as it carried them over a restart of the order, oldest
+    /// first, while `replay` holds them (`opening.carried`).
+    carried: Vec<be_block_client::KeptCarried>,
     /// The most restarts of the order this device has seen of the block: those its edits were
-    /// kept under, or a replica reported since. `submissions` were made under it, and a restart
-    /// past it passes them over. It only grows, though a replica reports none before it loads,
+    /// kept under, or a replica reported since. `carried` were made under it, and a restart past it
+    /// drops them. It only grows, though a replica reports none before it loads,
     /// so the edits are kept under it (`OpenEdits::restarts`), not under `status`.
     restarts: u64,
     /// Why keeping its edits last failed, until they are kept (`Owing::keep_error`).
@@ -1520,7 +1515,7 @@ struct Keeping {
     added: Vec<(u64, be_block_client::KeptEdit)>,
     gone: Vec<u64>,
     replace: bool,
-    submissions: Vec<be_block_client::KeptSubmission>,
+    carried: Vec<be_block_client::KeptCarried>,
     /// The seqs kept once it is written.
     now: std::collections::BTreeSet<u64>,
 }
@@ -1599,10 +1594,10 @@ impl Open {
 
     /// What keeping its edits now writes: those the device does not keep yet, and those it
     /// keeps that are gone, or all of them for the first keep since it opened. Only the edits
-    /// written are copied.
-    fn keeping(&self) -> Keeping {
+    /// written are copied. `online`, each counts as submitted, as it is before long.
+    fn keeping(&self, online: bool) -> Keeping {
         let held = self.kept_seqs.as_ref();
-        let (kept, added, now, submissions) = kept_edits(self, held);
+        let (kept, added, now, carried) = kept_edits(self, held, online);
         let (gone, replace) = match held {
             None => (Vec::new(), true),
             Some(held) => (held.difference(&now).copied().collect(), false),
@@ -1612,7 +1607,7 @@ impl Open {
             added,
             gone,
             replace,
-            submissions,
+            carried,
             now,
         }
     }
@@ -1645,37 +1640,47 @@ impl Open {
             added,
             gone,
             replace,
-            submissions,
+            carried,
             now,
-        } = self.keeping();
+        } = self.keeping(!self.made_up && peer.is_attached());
         let through = kept.submitted_through;
+        let last = kept.numbering.number(now.len() as u64);
         let written = added.len();
-        peer.keep_open_edits(self.block, kept, added, gone, replace, submissions)
+        peer.keep_open_edits(self.block, kept, added, gone, replace, carried)
             .await?;
         self.kept_seqs = Some(now);
+        self.kept_last = last;
         self.kept_submitted_through = through;
-        self.unkept_submissions = false;
+        self.run_kept = true;
         Ok(written)
     }
-    /// The submissions holding edits it would give a replica opened again
-    /// (`opening.kept-submissions`).
-    fn kept_submissions(&self) -> Vec<be_sdk_type_api::KeptSubmission> {
-        self.submissions
-            .iter()
-            .filter(|submission| submission.through > self.given_up)
-            .map(|submission| be_sdk_type_api::KeptSubmission {
-                counter: submission.counter,
-                through: submission.through,
-                payload: submission.payload.clone(),
+
+    /// Whether its edits are to be kept before one through `through` goes to the server: this
+    /// device keeps some of them as edits the server cannot hold, or not the run they are of.
+    fn owes_keep(&self, through: u64) -> bool {
+        !self.run_kept || self.kept_submitted_through < self.kept_last.min(through)
+    }
+
+    /// Those of `carried` it would give a replica opened again (`opening.carried`).
+    fn carried(&self) -> Vec<be_sdk_type_api::CarriedEdit> {
+        self.still_carried()
+            .map(|carried| be_sdk_type_api::CarriedEdit {
+                through: carried.through,
+                operation: carried.operation.clone(),
             })
             .collect()
     }
 
-    /// Whether an operation holding the local edits through `through` went to the server, under
-    /// this counter or another: the server may hold them, though it may have refused them, so
-    /// this device numbers them in no order of its own, and the join, which says, has them given
-    /// again. `submissions` does not say so, as it holds edits carried over a restart before
-    /// they go anywhere.
+    fn still_carried(&self) -> impl Iterator<Item = &be_block_client::KeptCarried> {
+        let gone = self.numbering.number(0);
+        self.carried
+            .iter()
+            .filter(move |carried| carried.through > gone)
+    }
+
+    /// Whether an operation holding the local edits through `through` went to the server, which
+    /// may hold them, though it may have refused them: this device numbers them in no order of its
+    /// own, and the join, which says, has them given again.
     fn went(&self, through: u64) -> bool {
         through <= self.submitted_through
     }
@@ -1718,7 +1723,7 @@ impl Open {
         // What is kept changes only if something is dropped.
         self.edits_changed |= covered > 0 && local > 0;
         if covered >= local {
-            self.given_up += local;
+            self.numbering.give_up(local);
             // What tentative gestures hold stays, where it arrived, until they end, and so does
             // a replacement waiting for the join.
             self.replay
@@ -1728,7 +1733,7 @@ impl Open {
             }
             return;
         }
-        self.given_up += covered;
+        self.numbering.give_up(covered);
         let mut seen = 0;
         let cut = match covered {
             0 => 0,
@@ -1894,11 +1899,6 @@ fn unjournaled(held: &be_sdk_type_api::Unjournaled, now: u64) -> String {
     }
     if held.merge_failures > 0 {
         what.push(format!("{} merge failure(s)", held.merge_failures));
-    }
-    if let Some(through) = held.resubmits_through {
-        what.push(format!(
-            "an earlier opening's submission waits for the local edits through {through}"
-        ));
     }
     let mut said = format!("out of the journal: {}", what.join(", "));
     // What the replica heard while its submission waited (`Unjournaled::recent`), a line each.
@@ -2088,9 +2088,9 @@ pub struct Replicas<H: Host> {
     /// (`ClientError::Locked` from `Peer::seal`), so a test can make a seal really fail.
     #[cfg(test)]
     pub(crate) failing_seals: usize,
-    /// What the next write ahead of a submission fails as, if it does.
+    /// What the next submission fails as before it is sent, if it does.
     #[cfg(test)]
-    pub(crate) failing_keep: Option<ClientError>,
+    pub(crate) failing_submit: Option<ClientError>,
     /// What every join, first or again, fails as while it is set, once the connection is in the
     /// block's session: as one whose journal does not open does.
     #[cfg(test)]
@@ -2224,7 +2224,7 @@ impl<H: Host> Replicas<H> {
             #[cfg(test)]
             failing_seals: 0,
             #[cfg(test)]
-            failing_keep: None,
+            failing_submit: None,
             #[cfg(test)]
             failing_joins: None,
             #[cfg(test)]
@@ -2710,6 +2710,10 @@ impl<H: Host> Replicas<H> {
             if answers.is_empty() && heard.is_empty() {
                 // A restart settles the replicas it reopened (`settling`).
                 self.release_held(ctx);
+                #[cfg(test)]
+                if self.hold_kept_edits {
+                    return self.counted(ctx.1);
+                }
                 self.keep_edits(ctx.0).await;
                 // What is not yet kept, and why, as keeping left it.
                 self.counted(ctx.1);
@@ -3527,10 +3531,8 @@ impl<H: Host> Replicas<H> {
         // Local edits no journal held when the host last stopped: given again under the same
         // origin, so those the server's order holds are found there. Before joining, those it
         // may hold only show (`opening.doubtful-through`).
-        let (recovered, recovered_edits, submissions) = match peer.open_edits(block) {
-            Some((recovered, Ok((edits, submissions)))) => {
-                (Some(recovered), Some(edits), submissions)
-            }
+        let (recovered, recovered_edits, carried) = match peer.open_edits(block) {
+            Some((recovered, Ok((edits, carried)))) => (Some(recovered), Some(edits), carried),
             // They stopped opening since `open` looked: it opens again once they do.
             Some((_, Err(_))) => return None,
             None => (None, None, Vec::new()),
@@ -3540,7 +3542,6 @@ impl<H: Host> Replicas<H> {
             || Uuid::new_v4().as_u64_pair().0,
             |recovered| recovered.origin,
         );
-        let given_up = recovered.as_ref().map_or(0, |recovered| recovered.given_up);
         let submitted_through = recovered
             .as_ref()
             .map_or(0, |recovered| recovered.submitted_through);
@@ -3600,6 +3601,11 @@ impl<H: Host> Replicas<H> {
                 _ => None,
             })
             .collect();
+        let sent = replay.len() as u64;
+        let numbering = recovered.map_or_else(Default::default, |recovered| {
+            recovered.numbering.next_run(sent)
+        });
+        let kept_through = numbering.number(sent);
         let opening = Opening {
             block,
             content_type,
@@ -3608,20 +3614,19 @@ impl<H: Host> Replicas<H> {
             client,
             tag,
             origin,
-            taken_before: given_up,
+            numbering: numbering.clone(),
             doubtful_through: match before_join {
                 true => submitted_through,
                 false => 0,
             },
             kept_restart,
-            kept_through: given_up + replay.len() as u64,
+            kept_through,
             kept_submitted: submitted_through,
-            kept_submissions: submissions
+            carried: carried
                 .iter()
-                .map(|submission| be_sdk_type_api::KeptSubmission {
-                    counter: submission.counter,
-                    through: submission.through,
-                    payload: submission.payload.clone(),
+                .map(|carried| be_sdk_type_api::CarriedEdit {
+                    through: carried.through,
+                    operation: carried.operation.clone(),
                 })
                 .collect(),
             head,
@@ -3639,8 +3644,6 @@ impl<H: Host> Replicas<H> {
             restart_limit: self.restart_limits.of(block),
         };
         let mut replay = replay;
-        let sent = replay.len() as u64;
-        let replay_count = sent;
         let (replies, pending) = (&mut self.replies, &mut self.asked);
         #[cfg(test)]
         note_opening(&mut self.openings, &opening);
@@ -3716,14 +3719,16 @@ impl<H: Host> Replicas<H> {
                 sent,
                 journaled_taken: 0,
                 origin,
-                given_up,
+                numbering,
                 submitted_through,
+                kept_last: kept_through,
                 kept_submitted_through: submitted_through,
-                submissions,
-                unkept_submissions: false,
+                // None before the first were in one.
+                run_kept: !recovered_any,
+                carried,
                 restarts: kept_restart,
                 keep_error: None,
-                kept_through: given_up + replay_count,
+                kept_through,
                 heard_through: journal_through(opening_journal.as_ref()),
                 log_through: None,
                 log_retry: be_sdk_type_guest::Retry::default(),
@@ -3772,11 +3777,13 @@ impl<H: Host> Replicas<H> {
         self.open.values().any(|open| open.joining)
     }
 
-    /// The restarts of the order `block`'s kept edits would be kept under now.
+    /// The restarts of the order `block`'s edits would be kept under now, and the last local edit
+    /// each of those carried over it holds.
     #[cfg(test)]
-    pub(crate) fn kept_restarts_of(&self, block: Uuid) -> Option<u64> {
+    pub(crate) fn carried_of(&self, block: Uuid) -> Option<(u64, Vec<u64>)> {
         let open = self.open.get(self.blocks.get(&block)?)?;
-        Some(kept_edits(open, None).0.restarts)
+        let carried = open.carried().into_iter().map(|carried| carried.through);
+        Some((open.restarts, carried.collect()))
     }
 
     /// Holds every join's answer from here on, until `hold_rejoins(false)` lets them go on the
@@ -3849,17 +3856,14 @@ impl<H: Host> Replicas<H> {
     }
 
     /// Of `block`'s open replica: how many of its submissions are unanswered, the restarts of
-    /// the order it reported, and the `through` of each submission it keeps (`Open::submissions`).
+    /// the order it reported, and the last local edit it submitted online.
     #[cfg(test)]
-    pub(crate) fn submissions_of(&self, block: Uuid) -> Option<(usize, u64, Vec<u64>)> {
+    pub(crate) fn submissions_of(&self, block: Uuid) -> Option<(usize, u64, u64)> {
         let open = self.open.get(self.blocks.get(&block)?)?;
         Some((
             open.submitting,
             open.status.restarts,
-            open.submissions
-                .iter()
-                .map(|submission| submission.through)
-                .collect(),
+            open.submitted_through,
         ))
     }
 
@@ -4098,12 +4102,12 @@ impl<H: Host> Replicas<H> {
             client,
             tag,
             origin: open.origin,
-            taken_before: open.given_up,
+            numbering: open.numbering.clone(),
             doubtful_through: 0,
             kept_restart: open.restarts,
             kept_through: open.kept_through,
             kept_submitted: open.submitted_through,
-            kept_submissions: open.kept_submissions(),
+            carried: open.carried(),
             head,
             session,
             journal,
@@ -4954,11 +4958,7 @@ impl<H: Host> Replicas<H> {
 
     /// Keeps on the device each open block's local edits no journal holds yet, as they changed,
     /// so a replica opened after the host stops is given them again (`refs::OpenEdits`).
-    async fn keep_edits(&mut self, peer: &Arc<Peer<H::Store>>) {
-        #[cfg(test)]
-        if self.hold_kept_edits {
-            return;
-        }
+    pub(crate) async fn keep_edits(&mut self, peer: &Arc<Peer<H::Store>>) {
         for open in self.open.values_mut() {
             if !std::mem::take(&mut open.edits_changed) {
                 continue;
@@ -7443,7 +7443,7 @@ impl<H: Host> Replicas<H> {
                 client: open.client,
                 tag,
                 origin: open.origin,
-                taken_before: open.given_up,
+                numbering: open.numbering.clone(),
                 // Offline, what it submitted online may be in the order: it only shows.
                 doubtful_through: match !open.made_up && !open.joining {
                     true => 0,
@@ -7452,7 +7452,7 @@ impl<H: Host> Replicas<H> {
                 kept_restart: open.restarts,
                 kept_through: open.kept_through,
                 kept_submitted: open.submitted_through,
-                kept_submissions: open.kept_submissions(),
+                carried: open.carried(),
                 head,
                 session: open.session.clone(),
                 // A module restarted offline replays this device's journal, nothing lost.
@@ -7572,14 +7572,12 @@ impl<H: Host> Replicas<H> {
             open.reported_clean(status.sealed_taken);
         }
         open.journaled_taken = status.journaled_taken;
-        // The order started over since the submissions kept were made: they are passed over,
-        // and the edits go again as new submissions, which hold them otherwise. A replica
-        // reports a restart before it submits again (`Replica::flush`), so those are kept from
-        // here. One that reports fewer restarts has not loaded yet.
+        // What was carried over an earlier restart is not what comes of it over this one, which the
+        // replica gives (`Call::KeepCarried`). One that reports fewer restarts has not loaded yet.
         if status.restarts > open.restarts {
             open.restarts = status.restarts;
-            if !open.submissions.is_empty() {
-                open.submissions.clear();
+            if !open.carried.is_empty() {
+                open.carried.clear();
                 open.edits_changed = true;
             }
         }
@@ -8054,24 +8052,12 @@ impl<H: Host> Replicas<H> {
             .open
             .get(&replica)
             .map_or(0, |open| open.submitted_through);
-        if online && let Some(open) = self.open.get_mut(&replica) {
-            if through > open.submitted_through {
-                open.submitted_through = through;
-                open.edits_changed = true;
-            }
-            // An operation is kept as it went, so a replica opened again submits its edits
-            // under the same id; given again, it is kept already.
-            let counter = submission.id.counter;
-            if operation && !open.submissions.iter().any(|kept| kept.counter == counter) {
-                open.submissions.retain(|kept| kept.through > open.given_up);
-                open.submissions.push(be_block_client::KeptSubmission {
-                    counter,
-                    through,
-                    payload: submission.payload.clone(),
-                });
-                open.edits_changed = true;
-                open.unkept_submissions = true;
-            }
+        if online
+            && let Some(open) = self.open.get_mut(&replica)
+            && through > open.submitted_through
+        {
+            open.submitted_through = through;
+            open.edits_changed |= through > open.kept_submitted_through;
         }
         if !online
             && operation
@@ -8087,20 +8073,16 @@ impl<H: Host> Replicas<H> {
                 .call(module, |connection| reply.send(connection, &unanswered));
             return;
         }
-        // Written ahead: once the server may hold an edit, a crash must not lose that it was
-        // submitted, or under what id, or the edits given again would be numbered anew.
         let mut kept = Ok(());
         if let Some(open) = self.open.get_mut(&replica)
-            && (open.unkept_submissions || open.submitted_through > open.kept_submitted_through)
+            && open.owes_keep(through)
         {
             kept = open.keep(peer).await.map(|_| ());
-            #[cfg(test)]
-            if let Some(failing) = self.failing_keep.take() {
-                kept = Err(failing);
-            }
-            if kept.is_ok() {
-                open.edits_changed = false;
-            }
+            open.edits_changed &= kept.is_err();
+        }
+        #[cfg(test)]
+        if let Some(failing) = self.failing_submit.take() {
+            kept = Err(failing);
         }
         let submitted = match kept {
             Ok(()) => peer.submit(block, tag, submission.clone(), online).await,
@@ -8318,38 +8300,24 @@ impl<H: Host> Replicas<H> {
                 reply,
                 epoch,
                 restarts,
-                submissions,
+                carried,
             } => {
-                // Kept as those submitted are, but not as sent: `submitted_through` stays. Kept
-                // under the restart they were carried over, as a status reporting it would
-                // (`report`), whatever reaches the disk between: those of an earlier one go.
-                // Carried by an earlier opening, they are let go with its submissions (`Submit`):
-                // the opening after it carries what it holds itself.
+                // Under the restart they were carried over, as a status reporting it would keep
+                // them (`report`), whichever comes first. The opening after this one carries
+                // what it holds itself.
                 if let Some(open) = self.open.get_mut(&replica)
                     && open.epoch == epoch
                     && restarts >= open.restarts
                 {
-                    if restarts > open.restarts {
-                        open.restarts = restarts;
-                        open.submissions.clear();
-                        open.edits_changed = true;
-                    }
-                    open.submissions.retain(|kept| kept.through > open.given_up);
-                    for submission in submissions {
-                        if !open
-                            .submissions
-                            .iter()
-                            .any(|kept| kept.counter == submission.counter)
-                        {
-                            open.submissions.push(be_block_client::KeptSubmission {
-                                counter: submission.counter,
-                                through: submission.through,
-                                payload: submission.payload,
-                            });
-                            open.edits_changed = true;
-                            open.unkept_submissions = true;
-                        }
-                    }
+                    open.restarts = restarts;
+                    open.carried = carried
+                        .into_iter()
+                        .map(|carried| be_block_client::KeptCarried {
+                            through: carried.through,
+                            operation: carried.operation,
+                        })
+                        .collect();
+                    open.edits_changed = true;
                 }
                 self.acknowledge(module, reply);
                 false
@@ -9719,16 +9687,17 @@ fn journal_through(journal: Option<&be_block_protocol::Journal>) -> Option<u64> 
 }
 
 /// What the device keeps of `open`'s local edits no journal holds yet (`refs::OpenEdits`): each,
-/// in the order given, so one opened again numbers them as this one did, with the submissions
-/// holding them.
+/// in the order given, so one opened again numbers them as this one did, and what those carried
+/// over a restart became.
 fn kept_edits(
     open: &Open,
     held: Option<&std::collections::BTreeSet<u64>>,
+    online: bool,
 ) -> (
     be_block_client::OpenEdits,
     Vec<(u64, be_block_client::KeptEdit)>,
     std::collections::BTreeSet<u64>,
-    Vec<be_block_client::KeptSubmission>,
+    Vec<be_block_client::KeptCarried>,
 ) {
     let mut now = std::collections::BTreeSet::new();
     let edits = open
@@ -9770,19 +9739,17 @@ fn kept_edits(
         .collect();
     let kept = be_block_client::OpenEdits {
         origin: open.origin,
-        given_up: open.given_up,
-        submitted_through: open.submitted_through,
+        numbering: open.numbering.clone(),
+        submitted_through: match online {
+            true => open.numbering.number(now.len() as u64),
+            false => open.submitted_through,
+        },
         restarts: open.restarts,
         edits: Default::default(),
-        submissions: Vec::new(),
+        carried: Vec::new(),
     };
-    let submissions = open
-        .submissions
-        .iter()
-        .filter(|submission| submission.through > open.given_up)
-        .cloned()
-        .collect();
-    (kept, edits, now, submissions)
+    let carried = open.still_carried().cloned().collect();
+    (kept, edits, now, carried)
 }
 
 fn kept_change(change: &Change) -> be_block_client::KeptChange {
@@ -9983,9 +9950,9 @@ fn note_opening(openings: &mut Vec<(Uuid, u64, Vec<u64>)>, opening: &Opening) {
         opening.block,
         opening.kept_restart,
         opening
-            .kept_submissions
+            .carried
             .iter()
-            .map(|submission| submission.through)
+            .map(|carried| carried.through)
             .collect(),
     ));
 }

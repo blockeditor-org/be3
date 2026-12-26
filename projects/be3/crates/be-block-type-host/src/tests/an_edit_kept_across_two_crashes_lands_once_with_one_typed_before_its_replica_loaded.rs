@@ -1,13 +1,12 @@
 use super::*;
 
 /// Type, keep, crash, reopen, crash again, counting exactly what was made. The first process
-/// submits "add 1", writing it and its submission ahead, and crashes while the relay holds that
+/// submits "add 1", keeping it, and crashes while the relay holds that
 /// submission on its way to the server. The second opens the block again, and before its replica
 /// loads its editor adds 2, which the host keeps; it crashes there too. The third opens the block
 /// on a fresh connection, and while its replica waits to load, the first process's submission
 /// reaches the server late, from the connection the crash left behind, and is numbered. Given
-/// both edits again once it loads, the replica finds "add 1" in the order under the id it was
-/// kept with, and submits "add 2" alone: the tally counts 3, each edit once.
+/// both edits again once it loads, the replica finds "add 1" in the order under its number, and submits "add 2" alone: the tally counts 3, each edit once.
 #[test]
 fn an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_loaded() {
     use be_block_content::LiveEdit;
@@ -33,7 +32,7 @@ fn an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_
         let mut mirror = attach_mirror::<Tally>(&peer, &shared, &mut replicas, block, editor).await;
 
         // Type and keep: what this connection sends from now on waits at the relay, so the
-        // server never answers the submission, which the host wrote ahead.
+        // server never answers the submission.
         relay.hold_requests(true);
         let heard = relay.heard();
         operate(&mut replicas, block, editor, &mut mirror, TallyOp::Add(1));
@@ -45,17 +44,12 @@ fn an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_
             |replicas| {
                 replicas
                     .submissions_of(block)
-                    .is_some_and(|(submitting, _, kept)| submitting == 1 && kept.len() == 1)
+                    .is_some_and(|(submitting, ..)| submitting == 1)
             },
         )
         .await;
         relay.heard_beyond(heard).await;
-        let first = kept_of(&peer, block);
-        assert_eq!(
-            (first.0, first.1.len()),
-            (1, 1),
-            "add 1 is kept with the submission that holds it"
-        );
+        assert_eq!(kept_of(&peer, block), 1, "add 1 is kept");
 
         // Crash: only what the device wrote survives, and the submission lingers at the relay.
         drop(replicas);
@@ -84,7 +78,7 @@ fn an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_
             std::time::Instant::now(),
         );
         pump_until(&peer, &shared, &mut replicas, "kept add 2", |_| {
-            kept_of(&peer, block).0 == 2
+            kept_of(&peer, block) == 2
         })
         .await;
         assert!(
@@ -92,11 +86,6 @@ fn an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_
                 .status(block)
                 .is_none_or(|status| status.undo.is_none()),
             "the replica has not loaded"
-        );
-        assert_eq!(
-            kept_of(&peer, block).1,
-            first.1,
-            "the submission of add 1 is kept as it went"
         );
 
         // Crash again, before the replica loaded.
@@ -134,7 +123,7 @@ fn an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_
                 replicas.status(block).is_some_and(|status| {
                     status.undo.is_some()
                         && status.journaled
-                        && status.taken >= 2
+                        && status.taken > 0
                         && status.journaled_taken == status.taken
                 }) && replicas
                     .submissions_of(block)
@@ -153,12 +142,10 @@ fn an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_
     });
 }
 
-/// How many local edits the host keeps of `block`, and the submissions it keeps.
-fn kept_of(peer: &Peer<MemoryStore>, block: Uuid) -> (usize, Vec<be_block_client::KeptSubmission>) {
-    match peer.open_edits(block) {
-        Some((_, Ok((edits, submissions)))) => (edits.len(), submissions),
-        _ => (0, Vec::new()),
-    }
+/// How many local edits the host keeps of `block`.
+fn kept_of(peer: &Peer<MemoryStore>, block: Uuid) -> usize {
+    peer.open_edits(block)
+        .map_or(0, |(kept, _)| kept.edits.len())
 }
 
 /// The device as a process started after a crash finds it: connected anew through the relay,

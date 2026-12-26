@@ -29,12 +29,11 @@ fn heard_entries(peer: &Peer<MemoryStore>, block: Uuid) -> usize {
         .map_or(0, |journal| journal.entries.len())
 }
 
-/// The host crashes after the server numbered two edits and before an idle pass kept anything
-/// since: that they were submitted was written ahead of each submission, so opened again the
-/// host gives them again under their numbers, which the order holds, and the next edit typed
-/// takes the number after rather than one the order holds already, which would drop it.
+/// The host crashes after the server numbered two edits and before an idle pass kept either:
+/// opened again, it numbers the next edit typed in a run of its own, rather than as one the order
+/// holds already, which would drop it.
 #[test]
-fn an_edit_submitted_before_its_edits_were_kept_by_an_idle_pass_is_known_after_a_crash() {
+fn an_edit_typed_after_a_crash_lost_two_the_order_holds_lands() {
     let clock = be_block_client::Clock::manual();
     let modules_clock = clock.clone();
     with_test_types_on(clock, |peer, shared, mut replicas| async move {
@@ -66,7 +65,7 @@ fn an_edit_submitted_before_its_edits_were_kept_by_an_idle_pass_is_known_after_a
                 heard_entries(peer, block) >= 1
                     && peer
                         .open_edits(block)
-                        .is_some_and(|(kept, _)| kept.given_up >= 1)
+                        .is_some_and(|(kept, _)| kept.numbering.number(0) >= 1)
             },
         )
         .await;

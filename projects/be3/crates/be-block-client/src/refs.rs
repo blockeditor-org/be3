@@ -1104,9 +1104,11 @@ struct JournalHead {
 pub struct OpenEdits {
     /// The replica's origin, which its submissions name.
     pub origin: u64,
-    /// How many local edits came before the first of `edits` (`opening.taken-before`).
-    pub given_up: u64,
-    /// The last of them submitted to the server, which may hold it.
+    /// What `edits` are numbered (`opening.numbering`): opened after the host stopped, the
+    /// replica goes on in its next run.
+    pub numbering: be_block_session::Numbering,
+    /// The last edit the server may hold: while connected the last of `edits`, as each is
+    /// submitted before or after it is kept.
     pub submitted_through: u64,
     /// How many times the session had started over for the replica that made them
     /// (`status.restarts`).
@@ -1115,11 +1117,9 @@ pub struct OpenEdits {
     /// `Replayed` numbers them), in the order given. Kept one row each (`Table::OpenEdit`), not
     /// in the block's `OpenEdits` row, which holds none.
     pub edits: std::collections::BTreeMap<u64, Vec<u8>>,
-    /// Each operation submitted online, or carried over a restart to be submitted
-    /// (`submitted_through` says which went), that holds some of `edits`, a `KeptSubmission` sealed
-    /// with the block's key, oldest first: a replica opened again submits each as it was, so the
-    /// server, holding its id already, answers it held rather than number it again.
-    pub submissions: Vec<Vec<u8>>,
+    /// What those of `edits` carried over a restart became, a `KeptCarried` each, sealed with the
+    /// block's key, oldest first: a replica opened again submits these, not the edits as typed.
+    pub carried: Vec<Vec<u8>>,
 }
 
 /// What `Refs::keep_open_edits` did.
@@ -1133,15 +1133,14 @@ pub enum OpenEditsKept {
     NothingKept,
 }
 
-/// A submission the server may hold, or that is yet to be sent (`OpenEdits::submissions`): its
-/// counter under the replica's origin, the last local edit it holds, and its payload as the
-/// module wrote it.
+/// What the local edits through `through`, from the last one carried before them, became as
+/// their replica carried them over a restart of the order (`OpenEdits::carried`): an operation of
+/// the block's type, or nothing.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
-pub struct KeptSubmission {
-    pub counter: u64,
+pub struct KeptCarried {
     pub through: u64,
-    pub payload: Vec<u8>,
+    pub operation: Option<Vec<u8>>,
 }
 
 /// Kept edits of a block that could not be read when it opened (`Refs::set_aside`): never
@@ -3148,20 +3147,13 @@ impl Refs {
                 now.edits.insert(sequence, sealed);
             }
         }
-        let rest_was = OpenEdits {
-            edits: Default::default(),
-            submissions: std::mem::take(&mut now.submissions),
-            ..*now
-        };
-        if created || rest_was != rest {
+        let edits = std::mem::take(&mut now.edits);
+        if created || *now != rest {
             changed = true;
             rows.push(row(Table::OpenEdits, block.as_bytes().to_vec(), &rest));
+            *now = rest;
         }
-        now.submissions = rest.submissions;
-        now.origin = rest.origin;
-        now.given_up = rest.given_up;
-        now.submitted_through = rest.submitted_through;
-        now.restarts = rest.restarts;
+        now.edits = edits;
         if changed {
             state.unsent_changed(block);
         }
@@ -3211,7 +3203,7 @@ impl Refs {
         state
             .open_edits
             .get(&block)
-            .is_some_and(|kept| !kept.edits.is_empty() || !kept.submissions.is_empty())
+            .is_some_and(|kept| !kept.edits.is_empty() || !kept.carried.is_empty())
             || state
                 .set_aside
                 .get(&block)
