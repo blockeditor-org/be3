@@ -1,3 +1,28 @@
 use super::*;
 
-mod a_sync_is_told_of_once_it_has_gone_on_for_a_moment;
+mod saved_is_told_once_all_has_stayed_saved_for_a_moment;
+mod saving_is_slow_once_no_save_finished_for_a_while;
+
+const fn at(milliseconds: u64) -> Duration {
+    Duration::from_millis(milliseconds)
+}
+
+fn saved() -> SavingState {
+    SavingState {
+        generation: 0,
+        unsaved: false,
+        slow: false,
+        unsent: 0,
+        losing: 0,
+        sync: SyncState::Saved,
+    }
+}
+
+fn typed() -> SavingState {
+    SavingState {
+        unsaved: true,
+        losing: 1,
+        sync: SyncState::Syncing,
+        ..saved()
+    }
+}
