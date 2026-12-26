@@ -1,5 +1,6 @@
 //! How be-host hears that the system stops it, with no way to say no: SIGTERM, as a shutdown or a
-//! service manager sends it, or the end of the Windows session. The window then closes as a
+//! service manager sends it, SIGHUP, as its terminal closes, Ctrl-C there, or the end of the Windows
+//! session. The window then closes as a
 //! person's Close anyway closes it, after waiting `WAIT` at most on the apps and the stack
 //! (`RootShell::stopped_by_the_system`).
 
@@ -34,7 +35,7 @@ fn hear(stop: impl FnOnce()) -> io::Result<()> {
         .enable_io()
         .build()?
         .block_on(async {
-            terminations()?.recv().await;
+            stops()?.await;
             io::Result::Ok(())
         })?;
     stop();
@@ -42,8 +43,22 @@ fn hear(stop: impl FnOnce()) -> io::Result<()> {
 }
 
 #[cfg(unix)]
-fn terminations() -> io::Result<tokio::signal::unix::Signal> {
-    tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+fn stops() -> io::Result<impl Future> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut heard = [
+        signal(SignalKind::terminate())?,
+        signal(SignalKind::hangup())?,
+        signal(SignalKind::interrupt())?,
+    ];
+    Ok(std::future::poll_fn(move |context| {
+        match heard
+            .iter_mut()
+            .any(|signal| signal.poll_recv(context).is_ready())
+        {
+            true => std::task::Poll::Ready(()),
+            false => std::task::Poll::Pending,
+        }
+    }))
 }
 
 #[cfg(windows)]

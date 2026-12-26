@@ -1209,7 +1209,7 @@ impl Root {
 
     /// Closes the host once the person no longer needs asking: at once if every app took in its
     /// input (`be_sdk_root::input_taken`), every change is saved to the stack the root reaches
-    /// (`saving`) and on the disk, and every editor closed before finished closing
+    /// (`saving`) and every editor closed before finished closing
     /// (`be_sdk_root::closes_answered`), else once they discard the rest (`close_discards`), or,
     /// while the system stops it (`stopping`), once the rest is saved.
     ///
@@ -1239,11 +1239,12 @@ impl Root {
             let answer = stops.unless_closed(async {
                 be_sdk_root::input_taken().await;
                 let closed = be_sdk_root::closes_answered().await;
-                let mut kept = None;
+                let mut told = None;
                 if let Some(stack) = be_sdk_root::stack::reach() {
                     stack.taken_in().await;
-                    // Its device writes now what it would write within a moment.
-                    kept = Some(stack.lifecycle(be_wasm_host_types::Lifecycle::Background));
+                    // Its device writes now what it would write within a moment. The answer may
+                    // wait on a server, what is saved does not.
+                    told = Some(stack.lifecycle(be_wasm_host_types::Lifecycle::Background));
                 }
                 let mut seen = 0;
                 while let Ok(saving) = be_sdk_root::stack::reached(|stack| stack.saving(seen)).await
@@ -1253,10 +1254,7 @@ impl Root {
                     unsaved.set((!stopping).then_some(true));
                     redraw.ask();
                 }
-                // A stack that stopped has nothing left to write.
-                if let Some(kept) = kept {
-                    let _ = kept.await;
-                }
+                drop(told);
                 !stopping && !closed
             });
             if let Some(answer) = answer.await {

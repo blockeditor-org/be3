@@ -354,7 +354,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   saved. After a second (`CLOSE_WAIT`) it asks the person to discard what is not: it closes the
   host all the same, as its menu's Close does, or says the person stays
   (`host-command.stay-open`), which ends what the host closed for, such as a restart. Where the
-  system stops the host (SIGTERM, the end of the Windows session; be-host's `stopping`), nobody is
+  system stops the host (SIGTERM, SIGHUP, Ctrl-C, the end of the Windows session; be-host's `stopping`), nobody is
   left to answer: the root, told so (`close-asked.stopping`), closes the host once everything is
   saved, and the host closes by itself after `stopping::WAIT`, whatever is still unsaved. `saving.losing` counts what deleting this
   device's copy of the blocks would lose, which the root's failure card says. `host.open-page` opens a
