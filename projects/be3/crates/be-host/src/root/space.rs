@@ -610,7 +610,9 @@ impl RootShell {
                 handles_back: drawn.asked.handles_back,
                 ..self.requests
             };
-            let mut windows = drawn.layers.windows.iter();
+            let mut layers = drawn.layers;
+            self.surfaces.move_under(&mut layers);
+            let mut windows = layers.windows.iter();
             if context.drive().automated()
                 && let Some(main) = windows.find(|window| window.window.is_none())
             {
@@ -623,7 +625,7 @@ impl RootShell {
                 _ => None,
             };
             self.surfaces
-                .show(false, texture, drawn.layers, &mut self.document);
+                .show(false, texture, layers, &mut self.document);
         }
         if taken.asked.is_empty() {
             return;

@@ -103,6 +103,9 @@ pub struct Options {
     pub space: Option<&'static str>,
     /// Records its guests ([`HostTest::recordings`]). In process only.
     pub recording: bool,
+    /// Records for bug reports, as one whose person turned that on before it started: with the
+    /// strip over its root. In process only.
+    pub reports: bool,
 }
 
 /// What a host joined to a test's [`Server`] keeps: its account. Its own network to the

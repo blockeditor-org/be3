@@ -291,6 +291,7 @@ fn run(options: &mut Options) -> Result<(), String> {
             let name = format!("be-host-{platform}.{}", extension.unwrap_or("zip"));
             let bytes = std::fs::read(file)
                 .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+            without_recorder(&bytes).map_err(|why| format!("{}: {why}", file.display()))?;
             let bytes = match platform.as_str() {
                 "android" => bytes,
                 _ => archive_with_release(&bytes, &release)?,
@@ -532,6 +533,30 @@ fn with_release(json: &[u8], release: &Release) -> Result<Vec<u8>, String> {
 
 /// A download's zip with every `build-info.json` in it naming where this build's `be` and apps
 /// are; every other entry is copied as it is.
+/// Refuses an archive with a be-host that can record what its guests are given, or with the root
+/// that shows such a host's reports.
+fn without_recorder(archive: &[u8]) -> Result<(), String> {
+    let told = |error: zip::result::ZipError| error.to_string();
+    let mut read = zip::ZipArchive::new(std::io::Cursor::new(archive)).map_err(told)?;
+    let marker = be_lib_build_id::RECORDER.as_bytes();
+    for index in 0..read.len() {
+        let mut entry = read.by_index(index).map_err(told)?;
+        let mut bytes = Vec::new();
+        entry
+            .read_to_end(&mut bytes)
+            .map_err(|error| format!("{}: {error}", entry.name()))?;
+        if entry.name().ends_with("be_reports.wasm")
+            || bytes.windows(marker.len()).any(|part| part == marker)
+        {
+            return Err(format!(
+                "{} is of a be-host that records, which is never deployed: build :native-release",
+                entry.name()
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn archive_with_release(archive: &[u8], release: &Release) -> Result<Vec<u8>, String> {
     use std::io::{Cursor, Write};
     use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};

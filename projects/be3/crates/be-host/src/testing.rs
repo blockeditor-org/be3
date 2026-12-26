@@ -56,6 +56,8 @@ pub struct Seams {
     pub arguments: be_host_root::Arguments,
     /// What records the root and its apps, if anything does.
     pub recorder: Option<Arc<dyn be_wasm_host::tape::Recorder>>,
+    /// What keeps reports, if anything does.
+    pub keeper: Option<Arc<dyn be_host_root::keeper::Keeper>>,
 }
 
 /// be-host stepped in process (`root`), which drive's commands reach (`Stepped::drive`).
@@ -245,6 +247,7 @@ fn start(
     let mut shell = RootShell::new(seams.app, core, Rc::clone(&stopped));
     shell.arguments = seams.arguments;
     shell.recorder = seams.recorder;
+    shell.keeps(seams.keeper);
     if let Some(over) = &seams.over {
         shell.show_in(over);
     }

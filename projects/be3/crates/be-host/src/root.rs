@@ -72,6 +72,8 @@ mod platform;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod push;
 #[cfg(not(target_arch = "wasm32"))]
+mod reports;
+#[cfg(not(target_arch = "wasm32"))]
 mod space;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
@@ -271,6 +273,8 @@ pub(crate) async fn run(
     shell.arguments = arguments;
     shell.opened_links.extend(opened_link);
     #[cfg(not(target_arch = "wasm32"))]
+    shell.keeps(be_host_root::keeper::open(&shell.core.data_dir));
+    #[cfg(not(target_arch = "wasm32"))]
     let options = beui_host_window::RunOptions {
         shows_space: true,
         ..options
@@ -303,6 +307,9 @@ pub struct RootShell {
     /// What records the root and its apps, if anything does.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) recorder: Option<std::sync::Arc<dyn be_wasm_host::tape::Recorder>>,
+    /// What it shows of the reports a person marks, in a host that can record.
+    #[cfg(not(target_arch = "wasm32"))]
+    reports: Option<reports::Reports>,
     /// What the host's platform asks of the root for this device's pushes.
     push: PushRelay,
     /// The platform, which is all the host keeps.
@@ -725,6 +732,8 @@ impl RootShell {
             background: false,
             #[cfg(not(target_arch = "wasm32"))]
             recorder: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            reports: None,
             push: PushRelay::default(),
             core,
             document,
@@ -913,6 +922,9 @@ impl RootShell {
     /// its apps saved what they hold as this returns, or `LEAVING` passed.
     #[cfg(not(target_arch = "wasm32"))]
     fn leave(&mut self) {
+        if let Some(reports) = &self.reports {
+            reports.finish();
+        }
         // What came since the last frame.
         if let Some(origin) = self.time_origin {
             self.deliver_input(origin);
@@ -955,6 +967,7 @@ impl RootShell {
     #[cfg(not(target_arch = "wasm32"))]
     fn start_root(&mut self) {
         let device = self.device();
+        let heard_by = self.reports.as_ref().and_then(reports::Reports::recorder);
         match window::start(
             &self.app,
             self.core.data_dir.join(be_host_root::GRANTED_FILES),
@@ -964,9 +977,12 @@ impl RootShell {
             self.core.host_state.kept(Kept::Root).unwrap_or_default(),
             self.sim.as_ref(),
             self.background,
-            self.recorder.clone(),
+            self.recorder.clone().or(heard_by),
         ) {
-            Ok((root, display)) => {
+            Ok((mut root, display)) => {
+                if let Some(reports) = &self.reports {
+                    reports.tell(&mut root);
+                }
                 self.root = Some(root);
                 self.report.draws_on(display.clone());
                 self.display = display;
@@ -974,6 +990,9 @@ impl RootShell {
                 self.core.tell_again();
             }
             Err(why) => self.stopped(&format!("it did not start: {why}")),
+        }
+        if let Some(reports) = &mut self.reports {
+            reports.start(device.clone(), self.sim.as_ref());
         }
         if let Some(over) = &mut self.over
             && let Err(why) = over.start(device, self.sim.as_ref())
@@ -1000,11 +1019,18 @@ impl RootShell {
         if let Some(over) = &mut self.over {
             over.connect(setup, &self.display, simulated);
         }
+        if let Some(reports) = &mut self.reports {
+            reports.connect(setup, &self.display, simulated);
+        }
     }
 
     /// The root stopped, or never started, for `why`: it draws nothing again, and be-host exits
     /// saying so once the window closes, which it asks for at the end of the frame.
     fn stopped(&mut self, why: &str) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(reports) = &mut self.reports {
+            reports.stopped(&self.app, why);
+        }
         let why = format!("the root {} stopped: {why}", self.app);
         eprintln!("be-host: {why}");
         self.stopped.borrow_mut().get_or_insert(why);
@@ -1104,6 +1130,32 @@ impl RootShell {
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     pub(crate) fn simulated(&mut self, sim: Sim) {
         self.sim = Some(sim);
+    }
+
+    /// Has it show the strip and the reports `keeper` keeps, if any does: before the root starts.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn keeps(
+        &mut self,
+        keeper: Option<std::sync::Arc<dyn be_host_root::keeper::Keeper>>,
+    ) {
+        self.reports = keeper.map(reports::Reports::new);
+    }
+
+    /// Whether the list of reports has the window.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn covered(&self) -> bool {
+        self.reports.as_ref().is_some_and(reports::Reports::covers)
+    }
+
+    /// What the window is asked: what the root asks of it, but for what is be-reports'.
+    fn asks_window(&self) -> Requests {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(reports) = &self.reports
+            && let Some(asked) = reports.requests(self.requests)
+        {
+            return asked;
+        }
+        self.requests
     }
 
     /// The input of the host's window, which the root shown in it takes.
@@ -1484,7 +1536,10 @@ impl RootShell {
                 height: area.height(),
                 pixels_per_point: context.pixels_per_point(),
             },
-            safe_area: safe_area(context.windows().safe_area()),
+            safe_area: safe_area(beui::Sides {
+                top: (context.windows().safe_area().top - area.min.y).max(0.0),
+                ..context.windows().safe_area()
+            }),
         }]
     }
 
@@ -1515,24 +1570,30 @@ impl RootShell {
         let main = self.host_window(context, area).remove(0);
         let mut windows = self.surfaces.windows(main);
         for shown in &mut windows {
-            let whole = beui::Rect::from_min_size(
-                beui::Pos2::ZERO,
-                beui::vec2(shown.size.width, shown.size.height),
-            );
+            let whole = match shown.window {
+                None => area,
+                Some(_) => beui::Rect::from_min_size(
+                    beui::Pos2::ZERO,
+                    beui::vec2(shown.size.width, shown.size.height),
+                ),
+            };
             // The keyboard is in the document's windows, whose ids are not the root's.
             let Some(window) = self.surfaces.alone_in(shown.window) else {
                 continue;
             };
             // It shows in what the platform keeps clear of the host's window.
             let clear = match shown.window {
-                None => context.windows().safe_area().inside(whole),
+                None => {
+                    let window = beui::Rect::from_min_max(beui::Pos2::ZERO, area.max);
+                    context.windows().safe_area().inside(window).intersect(area)
+                }
                 Some(_) => whole,
             };
             let room = context
                 .software_keyboard()
                 .room(&self.document, window, clear);
             if room != clear {
-                shown.size.height = room.bottom();
+                shown.size.height = room.bottom() - whole.top();
                 shown.safe_area.bottom = 0.0;
             }
         }
@@ -1593,13 +1654,18 @@ impl RootShell {
     /// While its frame is held back there are none: a tree says what the session shows.
     #[cfg(not(target_arch = "wasm32"))]
     fn publish_trees(&mut self, context: &beui::native::Context, area: beui::Rect) {
-        if self.platform.holds_back(&self.core) {
+        // Nor of what the list of reports covers.
+        if self.platform.holds_back(&self.core) || self.covered() {
             return;
         }
         let own = std::iter::once((&WindowId::MAIN, &mut self.tree));
         for (window, tree) in own.chain(&mut self.window_trees) {
             let shown = match &self.over {
-                Some(over) => over.shown(*window),
+                Some(over) => over.shown(*window).map(|(shown, transform)| {
+                    let by = beui::vec2(0.0, area.min.y);
+                    let y = transform.y + by.y;
+                    (shown.translate(by), Affine { y, ..transform })
+                }),
                 None if window.is_main() => Some((area, whole(area))),
                 None => self
                     .surfaces
@@ -1751,12 +1817,18 @@ impl RootShell {
                 .surfaces
                 .overlay(focus)
                 .filter(|_| !focus.is_main())
-                .map_or(Affine::IDENTITY, whole),
+                .map_or(
+                    Affine {
+                        y: self.surfaces.top,
+                        ..Affine::IDENTITY
+                    },
+                    whole,
+                ),
         };
         #[cfg(target_arch = "wasm32")]
         let ime_in = Affine::IDENTITY;
         let root = self.root.as_mut()?;
-        clipboard(context, root, &self.pasted);
+        Clipped::take(root).serve(context, &self.pasted);
         // What the root asked of the host itself in this frame, done at once, before it is shown
         // the host as it now stands: a restart's failure gone, the theme a cycle chose.
         if let Some(why) = serve_host(&mut self.core, root, context) {
@@ -1863,7 +1935,11 @@ impl RootShell {
     /// Has the platform's input method, or the on-screen keyboard, follow what the root's focused
     /// surface edits, and answers whether the root still runs.
     fn edits(&mut self, context: &beui::native::Context, window: &RootWindow) -> bool {
-        if self.platform.holds_back(&self.core) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let covered = self.covered();
+        #[cfg(target_arch = "wasm32")]
+        let covered = false;
+        if self.platform.holds_back(&self.core) || covered {
             return true;
         }
         let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
@@ -1890,7 +1966,8 @@ impl RootShell {
         let Some(root) = &mut self.root else {
             return;
         };
-        let list = match LayerList::decode(&window.layers) {
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+        let mut list = match LayerList::decode(&window.layers) {
             Ok(list) => list,
             Err(why) => return self.stopped(&format!("its layer list cannot be read: {why}")),
         };
@@ -1898,6 +1975,8 @@ impl RootShell {
         if self.over.is_some() {
             return self.show_pictures(list, window.asked);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.surfaces.move_under(&mut list);
         // The host has one window, which the list names as none.
         if context.drive().automated()
             && let Some(main) = list.windows.iter().find(|window| window.window.is_none())
@@ -2060,6 +2139,10 @@ impl RootShell {
         {
             busy.push(format!("the root {} has a frame to draw", over.app));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(why) = self.reports.as_ref().and_then(reports::Reports::busy) {
+            busy.push(why.to_owned());
+        }
         for why in &self.owes {
             busy.push(format!("the root {} owes a frame: {why}", self.app));
         }
@@ -2125,6 +2208,13 @@ impl beui::native::Program for RootShell {
             self.let_go_of_root();
             self.start_root();
             self.connect_root(setup);
+        } else if self.reports.is_some() {
+            let (device, simulated) = (self.device(), self.sim.is_some());
+            if let Some(reports) = &mut self.reports {
+                reports.let_go(simulated);
+                reports.start(device, self.sim.as_ref());
+                reports.connect(setup, &Default::default(), simulated);
+            }
         }
     }
 
@@ -2194,9 +2284,16 @@ impl beui::native::Program for RootShell {
         // What the host did in this frame reaches whoever waits on it.
         beui::native::enter(&mut self.document, be_host_base::host::deliver);
         self.deliver_input(origin);
-        self.frame(context, time, rect);
         #[cfg(not(target_arch = "wasm32"))]
-        self.frame_over(context, time, rect);
+        let area = self.area_under(context, rect);
+        #[cfg(target_arch = "wasm32")]
+        let area = rect;
+        self.frame(context, time, area);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.frame_over(context, time, area);
+            self.frame_reports(context, time, rect);
+        }
         self.note_steps(context);
         // What the root asked of its host in its frame starts with this host frame: the file
         // dialogs open as its end opens them (`be_host_base::host::finish`), and the reads start
@@ -2218,7 +2315,7 @@ impl beui::native::Program for RootShell {
             every_sample,
             handles_back,
             fullscreen,
-        } = self.requests;
+        } = self.asks_window();
         // Over a program window, the cursor its program asks for.
         let (cursor, image) = match cursor_window.filter(|_| self.core.desktop) {
             Some(window) => program_cursor(window),
@@ -2261,12 +2358,23 @@ impl beui::native::Program for RootShell {
         if output.raise {
             context.windows().raise();
         }
-        if self.stopped.borrow().is_some() || output.close && self.close_requested() {
+        let ended = self.stopped.borrow().is_some();
+        #[cfg(not(target_arch = "wasm32"))]
+        let ended = ended
+            && !self
+                .reports
+                .as_ref()
+                .is_some_and(reports::Reports::outlives);
+        if ended || output.close && self.close_requested() {
             context.windows().close();
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        let next = [self.next, self.over.as_ref().and_then(space::Over::next)];
+        let next = [
+            self.next,
+            self.over.as_ref().and_then(space::Over::next),
+            self.reports.as_ref().and_then(reports::Reports::next),
+        ];
         #[cfg(target_arch = "wasm32")]
         let next = [self.next];
         match next.into_iter().flatten().min() {
@@ -2307,7 +2415,18 @@ impl beui::native::Program for RootShell {
         // Natively the root's own windows show in the document too: what lands in one is that
         // window's, in its pixels.
         #[cfg(not(target_arch = "wasm32"))]
-        let (window, input) = self.surfaces.retarget(window, input.clone(), scale);
+        let (window, input) = {
+            let shown = (scale, self.surfaces.top);
+            let locked = self.requests.pointer_locked;
+            let input = match &mut self.reports {
+                Some(reports) => reports.hear(window, input, shown, time, locked),
+                None => Some(input.clone()),
+            };
+            let Some(input) = input else {
+                return true;
+            };
+            self.surfaces.retarget(window, input, scale)
+        };
         #[cfg(target_arch = "wasm32")]
         let input = input.clone();
         self.window_input()
@@ -2325,6 +2444,10 @@ impl beui::native::Program for RootShell {
         drag: &be_lib_window_system::event::FileDrag,
     ) -> bool {
         use be_wasm_root_api::input::FileDrag;
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.covered() {
+            return true;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         let window = self.surfaces.dragged_over(window);
         let drag = match drag {
@@ -2404,6 +2527,13 @@ impl beui::native::Program for RootShell {
     /// Asks the root which of its layers a press at `at` reaches, as its router routes it: its
     /// answer comes with a later frame (`take_hit`).
     fn ask_hit(&mut self, at: beui::Pos2) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.covered() || at.y < self.surfaces.top {
+            self.hit = Some("be-reports\n".to_owned());
+            return true;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let at = at - beui::vec2(0.0, self.surfaces.top);
         if self.root.is_none() {
             return false;
         }
@@ -2486,13 +2616,39 @@ impl beui::native::Program for RootShell {
     /// the next frame, which this wakes the window for.
     fn request_painting(&mut self) {
         self.painting = true;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(reports) = &mut self.reports {
+            reports.ask_painting();
+        }
         if let Some(waker) = &self.waker {
             waker.wake();
         }
     }
 
     fn painting_pending(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self
+            .reports
+            .as_ref()
+            .is_some_and(|reports| reports.painting)
+        {
+            return true;
+        }
         self.painting && self.root.is_some()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn wants_capture(&self) -> bool {
+        self.reports
+            .as_ref()
+            .is_some_and(reports::Reports::wants_shot)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn captured(&mut self, capture: Option<beui::native::Capture>) {
+        if let Some(reports) = &mut self.reports {
+            reports.shot(capture);
+        }
     }
 
     /// What a program `drive exec` starts is given to reach the desktop host's compositor:
@@ -2566,6 +2722,10 @@ impl beui::native::Program for RootShell {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(over) = &mut self.over {
             over.space = None;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(reports) = self.reports.take() {
+            reports.finish();
         }
         if self.core.desktop {
             Host::exiting();

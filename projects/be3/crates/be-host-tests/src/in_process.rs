@@ -199,9 +199,16 @@ impl InProcess {
         options: &Options,
     ) -> Result<Self, String> {
         let recorder = options.recording.then(Arc::default);
+        let data_dir = world.directory();
+        if options.reports {
+            let reports = be_host_recorder::Reports::open(&data_dir);
+            reports.record(true);
+            reports.finish();
+        }
         let opening = Opening {
             recorder: recorder.clone(),
-            data_dir: world.directory(),
+            reports: options.reports,
+            data_dir,
             net,
             pacer: world.seams.pacer(),
             advance: Arc::new(Mutex::new(Box::new(world.seams.advance()))),
@@ -379,6 +386,8 @@ struct Opening {
     data_dir: PathBuf,
     net: be_lib_net::Native,
     recorder: Option<Arc<be_host_recorder::Recorder>>,
+    /// Whether it can record (`Options::reports`).
+    reports: bool,
     pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
     advance: Arc<Mutex<Box<dyn FnMut(Duration) + Send>>>,
     /// The module the root is.
@@ -407,6 +416,9 @@ impl Opening {
             data_dir: self.data_dir.clone(),
             net: self.net.clone(),
             recorder: self.recorder.clone().map(|recorder| recorder as _),
+            keeper: self
+                .reports
+                .then(|| be_host_recorder::Reports::open(&self.data_dir)),
             pacer: Arc::clone(&self.pacer),
             advance: Box::new(move |to| {
                 // Commit times in this process follow the host's pinned wall clock: the server

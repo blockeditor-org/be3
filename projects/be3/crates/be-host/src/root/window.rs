@@ -34,8 +34,15 @@ use super::{SHOWN, WindowRoot};
 /// What the windows show of the root's frames: the surfaces of the last, drawn into the
 /// document as one drawing per window, the host's own and each the root opened.
 pub(super) struct Surfaces {
-    /// What the host's own window shows.
+    /// What the host's own window shows: the root's layers, then those over them.
     main: Composited,
+    /// The two, be-reports' last.
+    shown: [Resolved; 2],
+    /// How far down the host's own window the root's starts, in points: under the strip
+    /// (`super::reports`).
+    pub(super) top: f32,
+    /// Whether the list of reports covers the window, and with it the windows shown in it.
+    covered: Signal<bool>,
     /// The colour under the host's own window's layers.
     background: Signal<Option<[u8; 4]>>,
     /// The windows the root opened (`frame-done.window-requests`), each a `Window` of the
@@ -62,6 +69,12 @@ pub(super) struct Surfaces {
     /// What the root draws on, whose driver's cache the windows' own pipeline is made from.
     display: be_wasm_host::Display,
 }
+
+/// A window's layers, bottom first, each with what it shows.
+pub(super) type Resolved = Vec<(Layer, Shown)>;
+
+/// Tells a painting of be-reports' surface from one of the root's (`Surfaces::paintings`).
+const REPORTS_PAINTED: u32 = u32::MAX;
 
 /// One window's drawing of the root's layers for it.
 struct Composited {
@@ -119,7 +132,8 @@ impl Surfaces {
             let drawing = create_signal(None::<GpuDrawing>);
             let windows = create_signal(Vec::<Opened>::new());
             let background = create_signal(background);
-            shown = Some((drawing, windows, background));
+            let covered = create_signal(false);
+            shown = Some((drawing, windows, background, covered));
             view! {
                 <WindowRoot title="be-host" background>
                     <Layers>
@@ -130,16 +144,19 @@ impl Surfaces {
                             value={windows}
                             key={|opened: &Opened| opened.id}
                         >|opened: ReadSignal<Opened>|
-                            <OpenedWindow opened={opened.get_untracked()} />
+                            <OpenedWindow opened={opened.get_untracked()} covered />
                         </ForEach>
                     </Layers>
                 </WindowRoot>
             }
         });
-        let (shown, opened, background) =
+        let (shown, opened, background, covered) =
             shown.expect("the drawing's signals are made while the document is built");
         let surfaces = Self {
             main: Composited::new(shown),
+            shown: Default::default(),
+            top: 0.0,
+            covered,
             background,
             opened,
             displays: None,
@@ -253,7 +270,9 @@ impl Surfaces {
         };
         match placement {
             WindowPlacement::AtPointer => self.pointer,
-            WindowPlacement::Over { window, at } if window.is_main() => *at,
+            WindowPlacement::Over { window, at } if window.is_main() => {
+                *at + beui::vec2(0.0, self.top)
+            }
             WindowPlacement::Over { window, at } => self
                 .opened
                 .with_untracked(|opened| {
@@ -335,11 +354,8 @@ impl Surfaces {
                 .find(|opened| opened.id == over)
                 .map(|opened| opened.at.get_untracked())
         });
-        let input = match origin {
-            Some(origin) => input.translated(-(origin.to_vec2() * scale)),
-            None => input,
-        };
-        (over, input)
+        let origin = origin.map_or(beui::vec2(0.0, self.top), beui::Pos2::to_vec2);
+        (over, input.translated(-(origin * scale)))
     }
 
     /// The root's window files dragged over the document's `window` are over, by its id for it:
@@ -527,6 +543,14 @@ impl Surfaces {
                     pixels_per_point: display.scale,
                 },
             })
+            .enumerate()
+            .map(|(index, mut display)| {
+                if index == 0 {
+                    display.y += self.top;
+                    display.size.height -= self.top;
+                }
+                display
+            })
             .collect()
     }
 
@@ -598,7 +622,56 @@ impl Surfaces {
     /// Keeps what the root's surfaces painted, as drive asked (`take_paintings`), for the
     /// window's paintings.
     pub(super) fn painted(&mut self, app: &str, painted: Vec<u8>) {
-        *self.paintings.borrow_mut() = beui_root_painting::decode(app, &painted);
+        let mut paintings = self.paintings.borrow_mut();
+        paintings.retain(|surface, _| *surface == u64::from(REPORTS_PAINTED));
+        paintings.extend(beui_root_painting::decode(app, &painted));
+    }
+
+    /// Keeps what be-reports' one surface painted.
+    pub(super) fn painted_reports(&mut self, painted: BTreeMap<u64, Painting>) {
+        let painted = painted.into_values().next();
+        self.paintings
+            .borrow_mut()
+            .extend(painted.map(|painted| (u64::from(REPORTS_PAINTED), painted)));
+    }
+
+    /// Shows `layers` over the root's in the host's own window: those of be-reports, or none.
+    pub(super) fn show_reports(
+        &mut self,
+        layers: Option<Resolved>,
+        document: &mut beui::native::Document,
+    ) {
+        let mut layers = layers.unwrap_or_default();
+        for (layer, _) in &mut layers {
+            layer.surface = Surface::Root(REPORTS_PAINTED);
+        }
+        self.shown[1] = layers;
+        self.show_main(document);
+    }
+
+    /// Hides the windows shown in the host's own while the list of reports covers it.
+    pub(super) fn cover(&self, covered: bool, document: &mut beui::native::Document) {
+        let shown = self.covered;
+        beui::native::enter(document, || shown.set(covered));
+    }
+
+    /// Moves what `list` shows in the host's own window under the strip.
+    pub(super) fn move_under(&self, list: &mut LayerList) {
+        let mut windows = list.windows.iter_mut();
+        if let Some(main) = windows.find(|window| window.window.is_none()) {
+            for layer in &mut main.layers {
+                layer.transform.y += self.top;
+            }
+        }
+    }
+
+    fn show_main(&mut self, document: &mut beui::native::Document) {
+        self.main.show(
+            self.shown.concat(),
+            &self.paintings,
+            &self.display,
+            document,
+        );
     }
 
     /// Shows the layers of `list` in its windows: each texture the root or an app it embeds
@@ -615,9 +688,8 @@ impl Surfaces {
             None => Some(self.origin(None).unwrap_or_default()),
             opened => self.origin(opened),
         });
-        let main = shown.remove(&WindowId::MAIN).unwrap_or_default();
-        self.main
-            .show(main, &self.paintings, &self.display, document);
+        self.shown[0] = shown.remove(&WindowId::MAIN).unwrap_or_default();
+        self.show_main(document);
         for opened in self.opened.get_untracked() {
             let layers = shown.remove(&opened.id).unwrap_or_default();
             opened
@@ -858,7 +930,7 @@ impl Opened {
 /// The document's window showing `opened`: where the root asked it, at its size, drawing its
 /// layers, and telling the root what happened to it in the root's id for it.
 #[component]
-fn OpenedWindow(opened: Opened) -> NodeId {
+fn OpenedWindow(opened: Opened, covered: Signal<bool>) -> NodeId {
     let WindowRequest::Open {
         placement,
         role,
@@ -935,7 +1007,7 @@ fn OpenedWindow(opened: Opened) -> NodeId {
             contains_focus=false
             window={spec}
             on_report={on_report}
-            open=true
+            open={move || hosted.get() || !covered.get()}
             on_escape={Callback::new(|()| false)}
             on_press_outside={Callback::empty()}
             on_closed_with_parent={Callback::empty()}
