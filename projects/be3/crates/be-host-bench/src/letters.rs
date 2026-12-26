@@ -66,7 +66,7 @@ impl Host {
         Ok(())
     }
 
-    fn letters(&mut self, text: &str) -> Result<(), String> {
+    pub(crate) fn letters(&mut self, text: &str) -> Result<(), String> {
         let started = Instant::now();
         for (index, letter) in text.chars().enumerate() {
             let due = EACH * index as u32;

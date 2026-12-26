@@ -14,6 +14,7 @@ mod board;
 mod cores;
 mod documents;
 mod drags;
+mod drawn;
 mod gestures;
 mod letters;
 mod measured;
@@ -62,6 +63,7 @@ fn main() -> ExitCode {
                     .map_err(|error| error.to_string())
             }),
         [] => run(LATENCY, documents_and_devices),
+        [drawn] if drawn == "drawn" => run(LATENCY, drawn::measure),
         [drags] if drags == "drags" => run(LATENCY, drags::measure),
         [gestures] if gestures == "gestures" => run(LATENCY, gestures::measure),
         [gestures, latency] if gestures == "gestures" => run(latency, gestures::measure),
@@ -404,6 +406,7 @@ impl Host {
             size: size.to_owned(),
             libraries: settings.libraries.clone(),
             environment,
+            render: std::env::var_os("DRAWS").is_some(),
             ..be_tool_drive::Start::default()
         })?;
         Ok(Self {

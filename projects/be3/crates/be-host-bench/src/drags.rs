@@ -202,7 +202,7 @@ impl Onto {
 
 impl Host {
     /// Lets the tabs of the pane blocks open in, `tab` one of them, leave it.
-    fn unlock(&mut self, tab: &str) -> Result<(), String> {
+    pub(crate) fn unlock(&mut self, tab: &str) -> Result<(), String> {
         let grip = self.pane_grip(tab)?;
         self.run(&["click", &grip, "right"])?;
         self.click("MenuItemCheckBox \"Locked\"")?;
@@ -210,7 +210,7 @@ impl Host {
     }
 
     /// The grip of the pane whose bar `tab` is in.
-    fn pane_grip(&mut self, tab: &str) -> Result<String, String> {
+    pub(crate) fn pane_grip(&mut self, tab: &str) -> Result<String, String> {
         let tab = self.place(tab)?;
         let ids = self.run(&["ids"])?;
         let mut best: Option<(f32, String)> = None;
