@@ -1,4 +1,5 @@
 use super::*;
+use crate::native::testing::Stepped;
 
 /// Keeps whether each frame was drawn with a driver waiting for it (`Drive::waits`), and takes a
 /// few frames to be done with a key.
@@ -32,8 +33,7 @@ impl Program for Asked {
 fn a_program_hears_that_a_driver_waits_for_it_only_while_a_command_does() {
     let _root = crate::reactive::RootScope::new();
     let mut driven = headless(Asked::default());
-    let mut frames = |driven: &mut _, words: &[&str], working| {
-        let driven: &mut Driven<Asked> = driven;
+    let frames = |driven: &mut Stepped<Asked>, words: &[&str], working| {
         let program = driven.program_mut();
         program.waited.clear();
         program.working = working;
