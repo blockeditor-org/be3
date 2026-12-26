@@ -319,6 +319,7 @@ impl Element for InteractiveNode {
                     (focus.yields_tab_stop, "yields tab stop"),
                     (self.press_focus, "press"),
                     (focus.ime, "ime"),
+                    (focus.masked, "masked"),
                     (
                         focus.keyboard != beui_types::input::SoftKeyboard::OnPress,
                         "keyboard",

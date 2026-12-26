@@ -11,6 +11,7 @@ fn a_held_field_turns_on_no_input_method_until_it_is_tapped() {
                 rect: Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 20.0)),
                 cursor: Rect::from_min_max(pos2(4.0, 2.0), pos2(5.0, 18.0)),
                 text: None,
+                masked: false,
                 keyboard,
             }),
             ..WindowRequests::default()

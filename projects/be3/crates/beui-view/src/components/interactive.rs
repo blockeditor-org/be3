@@ -29,6 +29,10 @@ pub fn Interactive(
     #[prop(default = true)] press_focus: Prop<bool>,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = false)] ime: Prop<bool>,
+    /// What it types stays hidden, as a password: an input method neither suggests words for it
+    /// nor keeps any of it.
+    #[prop(default = false)]
+    masked: Prop<bool>,
     #[prop(default = SoftKeyboard::OnFocus)] keyboard: Prop<SoftKeyboard>,
     #[prop(default = None)] ime_cursor: Prop<Option<ImeCursor>>,
     #[prop(default = None)] ime_text: Prop<Option<ImeText>>,
@@ -104,6 +108,7 @@ pub fn Interactive(
         press_focus,
         focused,
         ime,
+        masked,
         keyboard,
         ime_cursor,
         ime_text,
@@ -150,6 +155,7 @@ pub(crate) struct InteractiveProps {
     pub(crate) press_focus: Prop<bool>,
     pub(crate) focused: Prop<bool>,
     pub(crate) ime: Prop<bool>,
+    pub(crate) masked: Prop<bool>,
     pub(crate) keyboard: Prop<SoftKeyboard>,
     pub(crate) ime_cursor: Prop<Option<ImeCursor>>,
     pub(crate) ime_text: Prop<Option<ImeText>>,

@@ -12,6 +12,7 @@ fn a_views_keyboard_reaches_the_host_with_its_asks() {
                 rect: Rect::from_min_size(pos2(4.0, 4.0), vec2(20.0, 10.0)),
                 cursor: Rect::from_min_size(pos2(6.0, 4.0), vec2(1.0, 10.0)),
                 text: None,
+                masked: false,
                 keyboard: Keyboard::Shown { asks: asked.get() },
             }));
         }),

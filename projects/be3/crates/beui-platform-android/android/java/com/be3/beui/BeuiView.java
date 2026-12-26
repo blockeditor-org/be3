@@ -53,6 +53,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
 
     private final InputMethodManager input;
     private boolean keyboard;
+    // Whether what is typed stays hidden: a password.
+    private boolean masked;
     // Whether the soft keyboard is on screen, and whether it was when the window
     // last lost focus, as it does when the phone locks.
     private boolean keyboardVisible;
@@ -387,12 +389,15 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     @Override
     public InputConnection onCreateInputConnection(EditorInfo info) {
         if (!keyboard) return null;
-        info.inputType = EditorInfo.TYPE_CLASS_TEXT
-                | EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE
-                | EditorInfo.TYPE_TEXT_FLAG_AUTO_CORRECT;
+        info.inputType = EditorInfo.TYPE_CLASS_TEXT | (masked
+                ? EditorInfo.TYPE_TEXT_VARIATION_PASSWORD
+                        | EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                : EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE
+                        | EditorInfo.TYPE_TEXT_FLAG_AUTO_CORRECT);
         info.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN
                 | EditorInfo.IME_FLAG_NO_EXTRACT_UI
-                | EditorInfo.IME_ACTION_NONE;
+                | EditorInfo.IME_ACTION_NONE
+                | (masked ? EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING : 0);
         info.initialSelStart = ime.index(ime.selectionStart);
         info.initialSelEnd = ime.index(ime.selectionEnd);
         connection = new BeuiInputConnection(this, ime);
@@ -453,8 +458,9 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         input.updateSelection(this, start, end, composingStart, composingEnd);
     }
 
-    public void setKeyboard(boolean shown) {
+    public void setKeyboard(boolean shown, boolean masked) {
         post(() -> {
+            this.masked = masked;
             if (connection != null) {
                 connection.close();
                 connection = null;

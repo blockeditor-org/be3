@@ -19,6 +19,8 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         press_focus,
         focused,
         ime,
+        // A password is an `<input>` of its own there (`unstyled::TextInput`).
+        masked: _,
         keyboard,
         ime_cursor,
         ime_text,

@@ -468,6 +468,7 @@ fn asks(windows: Windows, info: &be_host_wayland::WindowInfo) -> be_sdk_api::Win
             rect: field,
             cursor: field,
             text: None,
+            masked: false,
             keyboard: beui::Keyboard::Shown {
                 asks: u32::try_from(asks).unwrap_or(u32::MAX),
             },

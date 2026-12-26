@@ -1913,6 +1913,7 @@ fn Editing(field: Field) -> NodeId {
             focused
             tab_stop
             ime={move || !locked.get()}
+            masked={cx.masked}
             keyboard={match keyboard_on_focus {
                 true => SoftKeyboard::OnFocus,
                 false => SoftKeyboard::OnPress,

@@ -49,6 +49,7 @@ fn typing_in(context: &Context, field: Rect) -> WindowOutput {
         rect: field,
         cursor: Rect::from_min_size(field.min, vec2(2.0, field.height())),
         text: None,
+        masked: false,
         keyboard: Keyboard::Shown { asks: 1 },
     });
     main

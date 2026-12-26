@@ -375,16 +375,18 @@ impl PlatformHandle for AndroidPlatform {
             self.set_back_handled(window.requests.handles_back);
         }
         self.sync_ime(window.requests.ime.as_ref());
-        let asked = shown.requests.ime.as_ref().map(|area| area.keyboard);
-        let wanted = window.requests.ime.as_ref().map(|area| area.keyboard);
-        match wanted {
-            Some(Keyboard::Shown { .. }) if wanted != asked => self.set_keyboard(true),
-            Some(Keyboard::Shown { .. }) => {}
-            _ if asked.is_some_and(Keyboard::shown) => self.set_keyboard(false),
-            _ => {}
+        let ime = window.requests.ime.as_ref();
+        // What it is asked for: again once another field, or the same one unmasked, asks.
+        let asks = |ime: Option<&ImeArea>| {
+            ime.filter(|area| area.keyboard.shown())
+                .map(|area| (area.keyboard, area.masked))
+        };
+        let (wanted, asked) = (asks(ime), asks(shown.requests.ime.as_ref()));
+        if wanted != asked {
+            self.set_keyboard(wanted.is_some(), ime);
         }
         if window.requests.keyboard_toggles != shown.requests.keyboard_toggles {
-            self.set_keyboard(!self.keyboard_shown.get());
+            self.set_keyboard(!self.keyboard_shown.get(), ime);
         }
     }
 
@@ -444,7 +446,8 @@ impl AndroidPlatform {
         });
     }
 
-    fn set_keyboard(&self, shown: bool) {
+    /// Shows the keyboard for what `ime` edits, or puts it away.
+    fn set_keyboard(&self, shown: bool, ime: Option<&ImeArea>) {
         self.keyboard_shown.set(shown);
         let Some(view) = &self.view else {
             return;
@@ -453,8 +456,11 @@ impl AndroidPlatform {
             env.call_method(
                 view.as_obj(),
                 jni_str!("setKeyboard"),
-                jni_sig!("(Z)V"),
-                &[JValue::Bool(shown)],
+                jni_sig!("(ZZ)V"),
+                &[
+                    JValue::Bool(shown),
+                    JValue::Bool(ime.is_some_and(|area| area.masked)),
+                ],
             )?;
             Ok(())
         });
@@ -759,14 +765,10 @@ impl Runner {
                 platform.sent_ime = None;
                 platform.light_bars = None;
                 let window = &self.app.windows()[0].state;
-                platform.sync_ime(window.requests.ime.as_ref());
-                if window
-                    .requests
-                    .ime
-                    .as_ref()
-                    .is_some_and(|area| area.keyboard.shown())
-                {
-                    platform.set_keyboard(true);
+                let ime = window.requests.ime.as_ref();
+                platform.sync_ime(ime);
+                if ime.is_some_and(|area| area.keyboard.shown()) {
+                    platform.set_keyboard(true, ime);
                 }
                 if window.requests.handles_back {
                     platform.set_back_handled(true);
