@@ -3,6 +3,10 @@
 /// (`beui_types::WHEEL_LATCH_SLOP`) and the input router's both use it.
 pub const WHEEL_LATCH_SLOP: f32 = 2.0;
 
+/// How far, in points, a finger moves from where it went down before it drags; until then its
+/// release is a tap. beui (`beui_types::TOUCH_DRAG_THRESHOLD`) and the input router both use it.
+pub const TOUCH_DRAG_THRESHOLD: f32 = 8.0;
+
 pub use crate::types::{
     BackEdge, BackGesture, CursorIcon, ImeEvent, ImeText, Input, Keyboard, Keystroke, Pen,
     PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,

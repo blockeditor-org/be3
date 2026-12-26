@@ -23,7 +23,7 @@ use be_lib_ui_types::input::{
     ScrollDelta, TouchId, TouchPhase,
 };
 
-pub use be_lib_ui_types::input::WHEEL_LATCH_SLOP;
+pub use be_lib_ui_types::input::{TOUCH_DRAG_THRESHOLD, WHEEL_LATCH_SLOP};
 
 /// What the router asks of the surfaces of one window, however they are found.
 pub trait HitTest {
@@ -146,6 +146,8 @@ struct Press<T> {
     /// Where it went down, and where its pointer is.
     began: Pos2,
     at: Pos2,
+    /// Where on `target` a finger went down, until it moves `TOUCH_DRAG_THRESHOLD` in the window.
+    landed: Option<Pos2>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -353,6 +355,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             target,
             began: at,
             at,
+            landed: None,
         });
         target
     }
@@ -375,6 +378,9 @@ impl<T: Copy + Eq + Debug> Router<T> {
         for press in &mut self.presses {
             if press.pointer == pointer {
                 press.at = at;
+                if press.began.distance(at) >= TOUCH_DRAG_THRESHOLD {
+                    press.landed = None;
+                }
             }
         }
         match self.pressing(pointer) {
@@ -860,6 +866,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 continue;
             }
             press.target = Some(to);
+            press.landed = None;
             let (began, at) = (press.began, press.at);
             let (down, moved) = match press.pointer {
                 Pointer::Mouse => (
@@ -919,6 +926,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
         for press in &mut self.presses {
             if press.target == Some(from) {
                 press.target = Some(to);
+                press.landed = None;
             }
         }
         out
@@ -1115,6 +1123,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     target: None,
                     began: at,
                     at,
+                    landed: None,
                 });
                 return;
             }
@@ -1238,6 +1247,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                         && press.target != Some(target)
                     {
                         press.target = Some(target);
+                        press.landed = press.landed.and_then(|_| test.local(target, press.began));
                         let start = Input::Touch {
                             id,
                             phase: TouchPhase::Start,
@@ -1257,6 +1267,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     target: Some(target),
                     began: at,
                     at,
+                    landed: test.local(target, at),
                 });
                 deliver(test, target, input, at, out);
             }
@@ -1264,16 +1275,43 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 if self.pressing(finger)
                     && let Some(target) = self.moved(test, finger, at)
                 {
-                    deliver(test, target, input, at, out);
+                    self.deliver_finger(test, target, input, finger, at, out);
                 }
             }
             TouchPhase::End | TouchPhase::Cancel => {
-                if self.pressing(finger)
-                    && let Some(target) = self.cancel(finger)
-                {
-                    deliver(test, target, input, at, out);
+                if self.pressing(finger) {
+                    if let Some(target) = self.moved(test, finger, at) {
+                        self.deliver_finger(test, target, input, finger, at, out);
+                    }
+                    self.cancel(finger);
                 }
             }
+        }
+    }
+
+    /// `deliver`, for a finger that holds `target`. Until it moves in the window it stays where it
+    /// went down on `target`, however `target` moves under it (a page still sliding in), so a tap
+    /// is one there too.
+    fn deliver_finger<H: HitTest<Target = T>>(
+        &self,
+        test: &H,
+        target: T,
+        input: Input,
+        finger: Pointer,
+        at: Pos2,
+        out: &mut Vec<Routed<T>>,
+    ) {
+        let press = self.presses.iter().find(|press| press.pointer == finger);
+        let still = press.and_then(|press| {
+            let moved = test.local(target, at)? - test.local(target, press.began)?;
+            Some(press.landed? + moved)
+        });
+        match still {
+            Some(local) => out.push(Routed::Input {
+                target,
+                input: placed(input, local),
+            }),
+            None => deliver(test, target, input, at, out),
         }
     }
 
