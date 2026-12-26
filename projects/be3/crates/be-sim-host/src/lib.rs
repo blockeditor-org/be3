@@ -306,6 +306,7 @@ impl SimHost {
                     net: Arc::new(seams.net.clone()),
                     audio: Arc::new(be_wasm_host::capabilities::NoOutput),
                     platform: setup.platform,
+                    recorder: None,
                     device: be_wasm_root_api::Device::default(),
                     arguments: be_host_root::Arguments {
                         given: setup.arguments,

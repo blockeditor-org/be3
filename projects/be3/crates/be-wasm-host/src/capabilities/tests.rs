@@ -25,6 +25,8 @@ impl Runnable for Quiet {
 
     fn on_wake(&self, _: Wake) {}
 
+    fn stop_recording(&mut self) {}
+
     fn stop(&mut self) {}
 }
 
