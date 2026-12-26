@@ -20,8 +20,7 @@ use be_wasm_gpu_host::SharedPipelines;
 use crate::cache;
 
 /// The most an entry holds. A session whose pipelines come to more leaves the one before it: it is
-/// read and hashed as the host opens its window, 6 ms a megabyte on a CPU without SHA
-/// instructions.
+/// read as the host opens its window.
 const MOST: usize = 4 << 20;
 
 const EXTENSION: &str = "pipelines";
@@ -88,7 +87,7 @@ pub(crate) struct KeptPipelines {
     shared: SharedPipelines,
     entry: Arc<Entry>,
     path: PathBuf,
-    /// The identity of what is at `path`, or aside from it.
+    /// The checksum of what is at `path`, or aside from it.
     written: String,
     /// How many pipelines were made as of the last `write`.
     seen: u32,
@@ -149,7 +148,7 @@ impl KeptPipelines {
                 now: AtomicUsize::new(0),
             }),
             path,
-            written: be_wasm_dylink::identity(before),
+            written: cache::checksum(before),
             seen: 0,
         })
     }
@@ -180,10 +179,10 @@ impl KeptPipelines {
         );
         let aside = self.path.with_extension(ASIDE);
         // By what it holds and not its size: another driver's version may give as many bytes.
-        let identity = be_wasm_dylink::identity(&data);
-        let changed = identity != self.written && !data.is_empty() && data.len() <= MOST;
+        let checksum = cache::checksum(&data);
+        let changed = checksum != self.written && !data.is_empty() && data.len() <= MOST;
         if changed && cache::write(&self.path, &data).is_ok() {
-            self.written = identity;
+            self.written = checksum;
             let _ = std::fs::remove_file(aside);
         } else {
             let _ = std::fs::rename(aside, &self.path);

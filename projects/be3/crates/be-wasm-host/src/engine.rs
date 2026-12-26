@@ -466,9 +466,15 @@ pub(crate) struct Compiled {
 
 pub(crate) type Module = Arc<Compiled>;
 
-pub(crate) fn compile(scope: &mut v8::PinScope<'_, '_>, bytes: &[u8]) -> Result<Module, String> {
+/// Compiles `bytes`, through the code cache if there is one. `made_of` says what they were made of
+/// if a guest had a say in it, as in a library's kept names, for `cache::entry`.
+pub(crate) fn compile(
+    scope: &mut v8::PinScope<'_, '_>,
+    bytes: &[u8],
+    made_of: &str,
+) -> Result<Module, String> {
     let Some(kept) = KEPT.get() else {
-        return compile_with_cache(scope, bytes, crate::cache::entry(bytes));
+        return compile_with_cache(scope, bytes, crate::cache::entry(bytes, made_of));
     };
     let lock = || kept.lock().unwrap_or_else(|held| held.into_inner());
     // Each kept module's bytes are V8's own (its wire bytes), held for it anyway.

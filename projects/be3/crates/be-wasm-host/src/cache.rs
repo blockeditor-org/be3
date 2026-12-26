@@ -4,10 +4,14 @@
 //! V8 serializes only optimised (TurboFan) code, and takes back only what was serialized under
 //! the same V8 and the same flags, so an entry is what a session tiered up, written as it runs
 //! (every `PERSIST_EVERY` but while the host rests, and on `persist`), and found under the V8 version, a hash of the
-//! process's flags and the module's SHA-256. A missing, stale or corrupt entry costs nothing but
+//! process's flags and a checksum of the module. A missing, stale or corrupt entry costs nothing but
 //! the compile it would have saved: `read` refuses one that is not whole or not the module's (V8
 //! trusts what it is handed past its header), and V8 one from another V8, flags or CPU. Entries
 //! are written to a temporary file, synced and renamed, so a reader never sees half of one.
+//!
+//! Every module a start loads is checksummed, 75 MB of libraries among them, so the checksum is one
+//! made to be fast (`checksum`): it tells a damaged file from a whole one, and one build's module
+//! from another's. A name a guest had a say in has a SHA-256 of that beside it (`entry`).
 //!
 //! Each write also gives back the memory compiling and serializing freed.
 //!
@@ -257,15 +261,50 @@ fn fresh_budgets(bytes: &mut [u8], functions: usize) {
     }
 }
 
-/// What starts an entry: then the module's SHA-256 and the payload's, in hex, then the payload V8
+/// What starts an entry: then the name of its file and the payload's checksum, then the payload V8
 /// serialized. V8 checks only its own header and reads the rest unchecked (it trusts the
 /// embedder), so a truncated, corrupt or misnamed entry is refused here, before V8 sees it. The
 /// cache trusts whoever can write to its directory, as a browser's code cache does: the
 /// directory is the user's own (made 0700), never one a guest names.
 const MAGIC: &[u8; 8] = b"be3-v8c\0";
-const HEADER: usize = MAGIC.len() + 64 + 64;
+const HEADER: usize = MAGIC.len() + 64 + CHECKSUM;
 
-/// The module identity an entry's path names: its file stem.
+/// The bytes of a `checksum`.
+const CHECKSUM: usize = 32;
+
+/// What tells `bytes` from damaged or other ones, in hex: not from ones made to have the same.
+pub(crate) fn checksum(bytes: &[u8]) -> String {
+    format!("{:032x}", xxhash_rust::xxh3::xxh3_128(bytes))
+}
+
+/// Refuses the library `identity` whose bytes are not the ones it is named by.
+pub(crate) fn check_library(bytes: &[u8], identity: &str) -> Result<(), String> {
+    match CACHE.get() {
+        Some(cache) => check_library_in(&cache.directory.join(version()), bytes, identity),
+        None => be_wasm_dylink::check_library(bytes, identity),
+    }
+}
+
+/// `check_library` with a cache in `directory`. The library is hashed at the first start that
+/// reads it, and its checksum kept for each later one to know it by: a file shipped with the host
+/// is changed by damage or by whoever could change the host itself.
+pub(crate) fn check_library_in(
+    directory: &Path,
+    bytes: &[u8],
+    identity: &str,
+) -> Result<(), String> {
+    let known = directory.join(format!("{identity}.library"));
+    let found = checksum(bytes);
+    if read(&known).as_deref() == Some(found.as_bytes()) {
+        return Ok(());
+    }
+    be_wasm_dylink::check_library(bytes, identity)?;
+    // Unwritten, the next start hashes it as this one did.
+    let _ = write(&known, found.as_bytes());
+    Ok(())
+}
+
+/// What an entry's path names: its file stem.
 fn named(path: &Path) -> Option<&str> {
     path.file_stem()?.to_str()
 }
@@ -281,7 +320,7 @@ pub(crate) fn write(path: &Path, payload: &[u8]) -> std::io::Result<()> {
         let mut file = std::fs::File::create(&temporary)?;
         file.write_all(MAGIC)?;
         file.write_all(module.as_bytes())?;
-        file.write_all(be_wasm_dylink::identity(payload).as_bytes())?;
+        file.write_all(checksum(payload).as_bytes())?;
         file.write_all(payload)?;
         // Durable before it is named, so a crash leaves the old entry or the whole new one.
         file.sync_all()
@@ -311,7 +350,7 @@ pub(crate) fn read(path: &Path) -> Option<Vec<u8>> {
     let (named_module, payload_hash) = hashes.split_at(64);
     (magic == MAGIC
         && named_module == module.as_bytes()
-        && payload_hash == be_wasm_dylink::identity(payload).as_bytes())
+        && payload_hash == checksum(payload).as_bytes())
     .then(|| payload.to_vec())
 }
 
@@ -333,15 +372,15 @@ fn version() -> String {
     format!("{}-{}", v8::V8::get_version(), crate::engine::flags_hash())
 }
 
-/// Where the entry for a module with these bytes lives, when there is a cache.
-pub(crate) fn entry(bytes: &[u8]) -> Option<PathBuf> {
+/// Where the entry for a module with these bytes lives, when there is a cache. `made_of` is what a
+/// guest had a say in of how they were made, whose choice could else be made to have another
+/// module's checksum.
+pub(crate) fn entry(bytes: &[u8], made_of: &str) -> Option<PathBuf> {
     let cache = CACHE.get()?;
-    Some(
-        cache
-            .directory
-            .join(version())
-            .join(format!("{}.v8", be_wasm_dylink::identity(bytes))),
-    )
+    Some(cache.directory.join(version()).join(format!(
+        "{}.v8",
+        be_wasm_dylink::identity(format!("{made_of} {}", checksum(bytes)).as_bytes())
+    )))
 }
 
 /// Keeps the pipelines `made` keeps in the cache's directory, written with its modules; none
