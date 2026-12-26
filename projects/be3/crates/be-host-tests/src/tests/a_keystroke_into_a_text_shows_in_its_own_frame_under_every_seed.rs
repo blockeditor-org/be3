@@ -1,10 +1,10 @@
 use super::*;
 
-/// The times one key's frame passes the root: the text draws the key and sends its edit; the edit
+/// The times one key's frame passes the root: the text draws the key and sends its edit, which
 /// reaches the block's store, whose new name goes to those that watch the block; and the files and
 /// the session draw it. Where the text's caret and the session's tabs stand is sent once they are
 /// still.
-const PASSES: u32 = 3;
+const PASSES: u32 = 2;
 
 /// Each key renames the block, which the files and the tab show, in the frame that hears it, every
 /// run and under every seed: in process, what an app answers lands in the rounds of the frame
