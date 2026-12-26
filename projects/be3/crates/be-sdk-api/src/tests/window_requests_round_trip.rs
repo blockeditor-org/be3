@@ -22,6 +22,7 @@ fn window_requests_round_trip() {
                     clipboard_keys: true,
                     keyboard_toggles: 3,
                     every_sample: true,
+                    keeps_finger: true,
                     every_key: true,
                     tabbed_past: Some(be_lib_ui_types::window::TabEnd::Last),
                     unheard_keys: vec![KeyChord::new(Key::P, Modifiers::default())],
