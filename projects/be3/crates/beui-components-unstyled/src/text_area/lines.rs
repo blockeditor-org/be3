@@ -21,8 +21,8 @@ use super::hooks::{
     TextWidgetHandle,
 };
 use super::rows::{
-    Inline, InlineItem, Lettering, Row, RowInputs, RowKey, RowOptions, SpanKind, TableColumns,
-    TextTone, build_row, line_range, row_key, table_columns,
+    Inline, InlineItem, Lettering, PlacedRow, Row, RowInputs, RowKey, RowOptions, SpanKind,
+    TableColumns, TextTone, build_row, line_range, row_key, table_columns,
 };
 use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry};
 use beui_view::types::{Align2, Extent};
@@ -131,7 +131,7 @@ pub(super) fn scale_of(held: &Stored<Held>) -> f32 {
 #[component]
 pub(super) fn SingleLine(cx: Context) -> NodeId {
     let canvas = cx.state.canvas();
-    let model = row_model(cx, || 0);
+    let model = row_model(cx, create_memo(|| 0));
     let laid = create_signal(Vec2::ZERO);
     let geometry = GeometryCell::default();
     let text = create_memo(move || {
@@ -185,25 +185,18 @@ pub(super) fn SingleLine(cx: Context) -> NodeId {
 
 #[component]
 fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
-    let model = row_model(cx, move || line.get());
+    let line = create_memo(move || line.get());
+    let model = row_model(cx, line);
     let gutter = create_memo(move || Some(cx.gutter.get()));
-    let look = create_memo(move || model.get().look.clone());
+    let look = create_memo(move || model.row.get().look.clone());
     let padding = create_memo(move || cx.padding.get());
-    let block = create_memo(move || model.get().block);
+    let block = create_memo(move || model.row.get().block);
     let renders = cx.block.is_some();
     let block_ref = NodeRef::new();
     let row = NodeRef::new();
     let text = GeometryCell::default();
     let fold = NodeRef::new();
-    register_row(
-        &cx,
-        move || line.get(),
-        &row,
-        &text,
-        &block_ref,
-        &fold,
-        model,
-    );
+    register_row(&cx, &row, &text, &block_ref, &fold, model);
     let id = cx.held.with(|held| {
         let id = held.registered.get() + 1;
         held.registered.set(id);
@@ -235,18 +228,18 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     };
     let line = TextLineHandle {
         state: cx.state,
-        line: create_memo(move || model.get().line),
-        start: create_memo(move || model.get().start),
+        model,
+        line: model.line,
         look,
         padding,
         size: cx.font_size,
         document: cx.document,
         margin: cx.margin,
-        outdent: create_memo(move || model.get().outdent),
-        space: create_memo(move || model.get().space),
-        table: create_memo(move || model.get().table.clone()),
-        rule_short: create_memo(move || model.get().rule_short),
-        rule_start: create_memo(move || model.get().rule_start),
+        outdent: create_memo(move || model.row.get().outdent),
+        space: create_memo(move || model.row.get().space),
+        table: create_memo(move || model.row.get().table.clone()),
+        rule_short: create_memo(move || model.row.get().rule_short),
+        rule_start: create_memo(move || model.row.get().rule_start),
         text: lines,
     };
     // How far right the row's text reaches from the area's left, in the area's own units: its
@@ -281,16 +274,10 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
 }
 
 #[component]
-fn AreaText(
-    cx: Context,
-    model: Memo<Rc<Row>>,
-    geometry: GeometryCell,
-    laid: Signal<Vec2>,
-) -> NodeId {
+fn AreaText(cx: Context, model: RowModel, geometry: GeometryCell, laid: Signal<Vec2>) -> NodeId {
     let row = NodeRef::new();
     register_row(
         &cx,
-        || 0,
         &row,
         &geometry,
         &NodeRef::new(),
@@ -312,17 +299,16 @@ fn AreaText(
 
 fn register_row(
     cx: &Context,
-    line: impl Fn() -> usize + 'static,
     row: &NodeRef,
     geometry: &GeometryCell,
     block: &NodeRef,
     fold: &NodeRef,
-    model: Memo<Rc<Row>>,
+    model: RowModel,
 ) {
     let held = cx.held;
     let (row, geometry, block, fold) = (*row, geometry.clone(), *block, *fold);
     create_binding(move || {
-        let line = line();
+        let line = model.line.get();
         let id = held.with(|held| {
             let id = held.registered.get() + 1;
             held.registered.set(id);
@@ -364,15 +350,16 @@ impl RowCursors {
     }
 }
 
-fn row_cursors(cx: Context, model: Memo<Rc<Row>>) -> Memo<RowCursors> {
-    let span = create_memo(move || {
-        let row = model.get();
-        (row.start, row.end)
-    });
+/// The cursors in the row, their bytes counted from its start, as its own are.
+fn row_cursors(cx: Context, model: RowModel) -> Memo<RowCursors> {
     create_memo(move || {
+        if !cx.caret_lines.is_selected(&model.line.get()) && !cx.selects.get() {
+            return RowCursors::default();
+        }
         cx.state.cursors().track();
-        let (start, end) = span.get();
-        let contains = |byte: &usize| *byte >= start && *byte <= end;
+        let row = model.placed();
+        let (start, end) = (row.start, row.end());
+        let own = |byte: usize| row.holds(byte).then(|| byte - start);
         let carets = cx.state.caret_indices();
         let touch = cx.state.touch_mode().get();
         let handles = match touch {
@@ -381,7 +368,7 @@ fn row_cursors(cx: Context, model: Memo<Rc<Row>>) -> Memo<RowCursors> {
                 cx.shift.track();
                 untrack(|| cx.handles())
                     .into_iter()
-                    .filter(|(_, byte)| contains(byte))
+                    .filter_map(|(handle, byte)| Some((handle, own(byte)?)))
                     .collect()
             }
             false => Vec::new(),
@@ -392,10 +379,10 @@ fn row_cursors(cx: Context, model: Memo<Rc<Row>>) -> Memo<RowCursors> {
                 .selection_ranges()
                 .into_iter()
                 .filter(|range| range.start < range.end && range.start <= end && range.end > start)
-                .map(|range| range.start.max(start)..range.end.min(end + 1))
+                .map(|range| range.start.max(start) - start..range.end.min(end + 1) - start)
                 .collect(),
-            anchor: carets.first().copied().filter(contains),
-            carets: carets.into_iter().filter(contains).collect(),
+            anchor: carets.first().copied().and_then(own),
+            carets: carets.into_iter().filter_map(own).collect(),
             handles,
         }
     })
@@ -481,16 +468,40 @@ fn bytes_hash(bytes: &[u8]) -> u64 {
     foldhash::fast::FixedState::with_seed(0).hash_one(bytes)
 }
 
-fn row_model(cx: Context, line: impl Fn() -> usize + 'static) -> Memo<Rc<Row>> {
+/// The row of a line: `row` as its text has it, wherever the line is.
+#[derive(Clone, Copy)]
+pub(super) struct RowModel {
+    pub row: Memo<Rc<Row>>,
+    pub line: Memo<usize>,
+    starts: Memo<Rc<Vec<usize>>>,
+}
+
+impl RowModel {
+    /// Where its line starts in the document, which every edit above it moves.
+    pub fn start(&self) -> usize {
+        let line = self.line.get();
+        self.starts
+            .with(|starts| starts.get(line).copied().unwrap_or(0))
+    }
+
+    pub fn placed(&self) -> PlacedRow {
+        PlacedRow {
+            row: self.row.get(),
+            start: self.start(),
+        }
+    }
+}
+
+fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
     let content = cx.state.content();
     let code_padding = create_memo(move || {
         cx.margin
             .get()
             .code_padding(cx.font_size.get(), &cx.document.get())
     });
-    create_memo(move || {
+    let row = create_memo(move || {
         content.track();
-        let line = line();
+        let line = line.get();
         let starts = cx.starts.get();
         let widgets = cx.widgets.get();
         let composition = cx.composition.get();
@@ -515,9 +526,7 @@ fn row_model(cx: Context, line: impl Fn() -> usize + 'static) -> Memo<Rc<Row>> {
                 .then_some(placeholder.as_str());
             if !snapshot.loaded || snapshot.highlight.is_none() {
                 return Rc::new(Row {
-                    line,
-                    start,
-                    end,
+                    len: end - start,
                     ..Row::default()
                 });
             }
@@ -541,23 +550,25 @@ fn row_model(cx: Context, line: impl Fn() -> usize + 'static) -> Memo<Rc<Row>> {
             }
             let key = row_key(&inputs, start, end, newline);
             if let Some(row) = held.row_cache.borrow_mut().find(&env, &key) {
-                return match row.line == line && row.start == start {
-                    true => row,
-                    false => Rc::new(row.moved(line, start)),
-                };
+                return row;
             }
             cx.state.count_row_built();
-            let row = Rc::new(build_row(&inputs, line, start, end, newline));
+            let row = Rc::new(build_row(&inputs, start, end, newline));
             held.row_cache.borrow_mut().remember(key, Rc::clone(&row));
             row
         })
-    })
+    });
+    RowModel {
+        row,
+        line,
+        starts: cx.starts,
+    }
 }
 
 #[component]
 fn RowText(
     cx: Context,
-    model: Memo<Rc<Row>>,
+    model: RowModel,
     text: GeometryCell,
     wrap: bool,
     on_laid: Callback<Vec2>,
@@ -576,10 +587,10 @@ fn RowText(
         }),
         align: create_memo(move || cx.prose.get().map(|prose| prose.align)),
         line_padding: create_memo(move || cx.line_padding()),
-        hang: create_memo(move || model.get().hang),
-        selections: create_memo(move || selections(cx, &model.get(), &cursors.get())),
+        hang: create_memo(move || model.row.get().hang),
+        selections: create_memo(move || selections(cx, model, &cursors.get())),
         invisibles: create_memo(move || {
-            let row = model.get();
+            let row = model.row.get();
             let cursors = cursors.get();
             row.invisibles
                 .iter()
@@ -591,11 +602,11 @@ fn RowText(
                 })
                 .collect::<Vec<_>>()
         }),
-        carets: create_memo(move || carets(cx, &model.get(), &cursors.get())),
+        carets: create_memo(move || carets(cx, model, &cursors.get())),
         cx,
         model,
         anchor: create_memo(move || {
-            let row = model.get();
+            let row = model.row.get();
             cx.focused.track();
             cursors.get().anchor.map(|byte| row.to_display(byte))
         }),
@@ -612,7 +623,8 @@ fn RowText(
     shown
 }
 
-fn selections(cx: Context, row: &Row, cursors: &RowCursors) -> Vec<TextSelection> {
+fn selections(cx: Context, model: RowModel, cursors: &RowCursors) -> Vec<TextSelection> {
+    let row = model.row.get();
     let own = cursors.selection.iter().map(|range| TextSelection {
         range: row.display_range(range),
         remote: None,
@@ -620,21 +632,30 @@ fn selections(cx: Context, row: &Row, cursors: &RowCursors) -> Vec<TextSelection
     let remote = cx.remote_cursors.get();
     let others = remote
         .iter()
-        .filter(|remote| {
+        .filter(|remote| remote.selection.start < remote.selection.end)
+        .filter_map(|remote| {
+            // Where the line stands matters only while someone selects.
+            let start = model.start();
             let range = &remote.selection;
-            range.start < range.end && range.start <= row.end && range.end > row.start
-        })
-        .map(|remote| TextSelection {
-            range: row.display_range(&remote.selection),
-            remote: Some(remote.color),
+            let range = (range.start <= start + row.len && range.end > start)
+                .then(|| range.start.saturating_sub(start)..range.end - start)?;
+            Some(TextSelection {
+                range: row.display_range(&range),
+                remote: Some(remote.color),
+            })
         });
     own.chain(others).collect()
 }
 
 /// A row's carets, each drawn over the ones before it.
-fn carets(cx: Context, row: &Row, cursors: &RowCursors) -> Vec<RowCaret> {
+fn carets(cx: Context, model: RowModel, cursors: &RowCursors) -> Vec<RowCaret> {
+    let row = model.row.get();
     let width = cx.geometry.get().caret_width;
-    let contains = |byte: usize| byte >= row.start && byte <= row.end;
+    // Where the line stands matters only while there is one that is told by the document's bytes.
+    let own_byte = |byte: usize| {
+        let start = model.start();
+        (byte >= start && byte <= start + row.len).then(|| byte - start)
+    };
     let typing = cx.focused.get() && cx.keyboard.get();
     let handles = cursors
         .handles
@@ -643,8 +664,11 @@ fn carets(cx: Context, row: &Row, cursors: &RowCursors) -> Vec<RowCaret> {
     let remote = cx.remote_cursors.get();
     let others = remote
         .iter()
-        .map(|remote| (remote.caret, CaretKind::Remote(remote.color)));
-    let dropped = cx.drop_caret.get().map(|byte| (byte, CaretKind::Drop));
+        .filter_map(|remote| Some((own_byte(remote.caret)?, CaretKind::Remote(remote.color))));
+    let dropped = cx
+        .drop_caret
+        .get()
+        .and_then(|byte| Some((own_byte(byte)?, CaretKind::Drop)));
     let own = cursors
         .carets
         .iter()
@@ -654,7 +678,6 @@ fn carets(cx: Context, row: &Row, cursors: &RowCursors) -> Vec<RowCaret> {
         .chain(others)
         .chain(dropped)
         .chain(own)
-        .filter(|(byte, _)| contains(*byte))
         .map(|(byte, kind)| RowCaret {
             at: row.to_display(byte),
             width,
@@ -766,7 +789,7 @@ pub fn TextRuns(
     item: Option<RenderFn<TextInlineHandle, NodeId>>,
 ) -> DynamicSegment<TextChild> {
     let keys = create_memo(move || {
-        let mut keys = piece_keys(&row.model.get());
+        let mut keys = piece_keys(&row.model.row.get());
         keys.extend(row.anchor.with(Option::is_some).then_some(PieceKey::Anchor));
         keys
     });
@@ -837,9 +860,9 @@ fn RowPiece(
     piece
 }
 
-fn inline_text(model: Memo<Rc<Row>>, item: usize) -> Memo<Option<Rc<str>>> {
+fn inline_text(model: RowModel, item: usize) -> Memo<Option<Rc<str>>> {
     create_memo(move || {
-        let row = model.get();
+        let row = model.row.get();
         row.spans
             .iter()
             .find(|span| span.kind == SpanKind::Inline(item))
@@ -851,12 +874,12 @@ fn inline_text(model: Memo<Rc<Row>>, item: usize) -> Memo<Option<Rc<str>>> {
 #[component]
 fn InlineView(
     cx: Context,
-    model: Memo<Rc<Row>>,
+    model: RowModel,
     index: usize,
     kind: InlineKind,
     item: Option<RenderFn<TextInlineHandle, NodeId>>,
 ) -> NodeId {
-    let shown = create_memo(move || model.get().inline.get(index).cloned());
+    let shown = create_memo(move || model.row.get().inline.get(index).cloned());
     let Some(face) = item else {
         return view! {
             <Frame />
@@ -886,7 +909,7 @@ fn style_of(cx: Context, item: Memo<Option<InlineItem>>) -> Memo<Lettering> {
     })
 }
 
-fn marker(cx: Context, model: Memo<Rc<Row>>, item: Memo<Option<InlineItem>>) -> TextMarkerHandle {
+fn marker(cx: Context, model: RowModel, item: Memo<Option<InlineItem>>) -> TextMarkerHandle {
     let kind = create_memo(move || match item.get() {
         Some(InlineItem {
             inline: Inline::Marker(list),
@@ -898,15 +921,15 @@ fn marker(cx: Context, model: Memo<Rc<Row>>, item: Memo<Option<InlineItem>>) -> 
     let style = style_of(cx, item);
     let shown = create_memo(move || kind.get() == MarkerKind::Check(true));
     let checked = Binding::new(shown, move |_: bool| {
-        let start = model.get_untracked().start;
+        let start = untrack(|| model.start());
         cx.state.set_checked(start, !shown.get_untracked());
     });
     TextMarkerHandle {
         state: cx.state,
-        line: model.get_untracked().line,
+        line: model.line.get_untracked(),
         kind,
         label: label_of(item),
-        depth: create_memo(move || model.get().look.depth),
+        depth: create_memo(move || model.row.get().look.depth),
         font: create_memo(move || style.get().font),
         document: cx.document,
         checked,
@@ -977,20 +1000,15 @@ fn BlockSlot(render: RenderFn<usize, NodeId>, index: usize, size: Vec2) -> NodeI
     }
 }
 
-fn gutter_handle(cx: Context, model: Memo<Rc<Row>>, fold: NodeRef) -> TextGutterHandle {
+fn gutter_handle(cx: Context, model: RowModel, fold: NodeRef) -> TextGutterHandle {
     TextGutterHandle {
-        number: create_memo(move || gutter_number(model.get().line + 1)),
+        number: create_memo(move || gutter_number(model.line.get() + 1)),
         font: create_memo(move || FontId::monospace(cx.font_size.get())),
-        above: create_memo(move || model.get().space.0),
-        height: create_memo(move || model.get().line_height),
+        above: create_memo(move || model.row.get().space.0),
+        height: create_memo(move || model.row.get().line_height),
         folded: create_memo(move || {
-            cx.state.content().track();
-            let start = model.get().start;
-            cx.state
-                .sections()
-                .iter()
-                .find(|section| section.line_start == start)
-                .map(|section| section.collapsed || section.revealed)
+            let line = model.line.get();
+            cx.folds.with(|folds| folds.get(&line).copied())
         }),
         fold,
     }
