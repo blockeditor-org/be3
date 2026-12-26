@@ -89,13 +89,12 @@ impl Root {
     fn lift_item(&self, beui: &BeuiRoot, label: String, at: Pos2) -> Option<Item> {
         let raster = self.window.get().pixels_per_point;
         let pixels = SIZE * raster;
-        let waker = self.waker.clone();
         let surface = BeuiSurface::new(
             beui,
             CARRIED_SURFACE,
             (pixels.x as u32, pixels.y as u32),
             raster,
-            move || waker.wake(),
+            self.redraw.heeds(),
             move || {
                 view! {
                     <Root clear_color=ColorRole::None>

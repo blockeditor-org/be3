@@ -713,6 +713,16 @@ fn colors_of_halves(host: &mut HostTest) -> [usize; 2] {
     })
 }
 
+/// The count drive's `frames` gives for `name` (`window`, or a program's own line).
+fn counted(frames: &str, name: &str) -> u64 {
+    frames
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{name}: ")))
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|count| count.parse().ok())
+        .unwrap_or_else(|| panic!("drive counts {name}'s frames:\n{frames}"))
+}
+
 /// The frames the program ran for `act`, the passes of the root in them, until it settled, and how
 /// many frames after its input the last change of what shows came, with
 /// the clock stopped. Under `step on` each frame runs only once what the last asked of the apps

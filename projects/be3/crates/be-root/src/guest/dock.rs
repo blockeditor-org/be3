@@ -475,7 +475,7 @@ impl Root {
         let on = pointer.and_then(|at| windows.iter().find(|shown| shown.area().contains(at)));
         let pointed = on.map(|shown| shown.display);
         if self.pointed.replace(pointed) != pointed {
-            self.waker.wake();
+            self.redraw.ask();
         }
     }
 
@@ -500,7 +500,6 @@ impl Root {
         shown: &[DisplayShown],
     ) -> Result<RootDock, String> {
         let around = self.around(hosted, shown);
-        let waker = self.waker.clone();
         let held = Rc::new(Held::default());
         let whole = span(shown);
         let made = Rc::new(Cell::new(None));
@@ -509,7 +508,7 @@ impl Root {
             beui,
             DOCK_SURFACE,
             canvas(shown, whole),
-            move || waker.wake(),
+            self.redraw.heeds(),
             move || {
                 let heard = create_trigger();
                 let around = create_signal(around);

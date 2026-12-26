@@ -253,8 +253,12 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   none) and what it owes now, in words (`owes`: a child starting, a frame
   due or in flight, or a present held for its next frame; not an animation
   or a frame wanted later), which be-host's busy list shows, and natively
-  `Root::on_wake` tells the host whenever the bell rings, so a host that
+  `Root::on_wake` tells the host whenever the bell rings but while a frame is
+  drawn, whose end rings for what is left to step the root for, so a host that
   draws on demand draws for both and counts as busy only while one is owed.
+  What be-root's own state wants of a frame it asks for with `Redraw::ask`,
+  which during a frame makes that frame's `next` at once: most of it is read
+  only as a frame begins.
   A frame also says what the root asks of each of its windows
   (`frame-done.windows`, the host's own first): its input
   method's area (`ime`), the cursor shape by its CSS name (`cursor`), the
@@ -585,7 +589,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   while one is due or it animates, or when its pacing says; one with no
   surface or that closed wants and owes nothing. A `FrameNeeded` heard later
   in the same step, after the frame was done, is not in `frame-done`: be-root
-  compares `Embedding::wants` after every step with what its apps wanted when
+  compares `Embedding::wants` after every step but those of a frame it draws with what its apps wanted when
   its last frame was done, and wakes its host when they want a frame sooner or
   owe one (`Root::stepped`), else the host sleeps with the frame owed. The wake
   asks for a frame at once, even when the sooner frame is due later. be-root
