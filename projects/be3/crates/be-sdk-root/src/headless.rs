@@ -99,6 +99,17 @@ impl<A: Clone> Headless<A> {
         self.running.values().cloned().collect()
     }
 
+    /// Whether `reconcile` has something to do: what the stack lists changed since, or an app
+    /// failed.
+    pub(crate) fn unsettled(&self, apps: &impl Apps<App = A>) -> bool {
+        let listed = |key: &u64| self.wanted.iter().any(|editor| editor.key == *key);
+        let runs = |key: &u64| self.running.contains_key(key) || self.failed.contains(key);
+        self.running
+            .iter()
+            .any(|(key, app)| !listed(key) || apps.failure(app).is_some())
+            || self.wanted.iter().any(|editor| !runs(&editor.key))
+    }
+
     pub(crate) fn apps(&self) -> Vec<A> {
         self.running.values().cloned().collect()
     }
@@ -220,10 +231,20 @@ pub async fn shut_down() {
     crate::children::All(ended).await;
 }
 
-/// When the apps running headless editors next want a frame (`frame`), on the frame clock, for a
-/// root that draws nothing itself.
+/// When the headless editors next want a frame of the root (`frame`), on the frame clock: at once
+/// while one is to be spawned, started or let go of, as only a frame does those, and what the
+/// root heard while it drew one came too late for that one.
 pub fn next() -> Option<Duration> {
-    apps().iter().filter_map(|app| app.wants().next).min()
+    HEADLESS.with_borrow(|headless| {
+        let now = headless.unsettled(&Embedding) || headless.running.values().any(Embedded::starts);
+        match now {
+            true => Some(Duration::ZERO),
+            false => {
+                let apps = headless.running.values();
+                apps.filter_map(|app| app.wants().next).min()
+            }
+        }
+    })
 }
 
 /// The apps running headless editors, which the root's Running Apps panel lists with the rest.
