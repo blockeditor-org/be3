@@ -713,10 +713,14 @@ impl Serving {
         self.inbox.step();
     }
 
-    /// What its calls answered since, for the guest's next step, with what arrived taken in.
-    pub fn take_answers(&mut self) -> Vec<Vec<u8>> {
+    /// What its calls answered since, for the guest's next step, with what arrived taken in. The
+    /// acknowledgements of calls it canceled alone wait on for a step it `steps` anyway.
+    pub fn take_answers(&mut self, steps: bool) -> Vec<Vec<u8>> {
         self.take_arrived();
         self.ready.extend(self.connection.take_outbound());
+        if !steps && !self.has_answers() {
+            return Vec::new();
+        }
         self.forgotten.clear();
         self.told.clear();
         let ended = self
