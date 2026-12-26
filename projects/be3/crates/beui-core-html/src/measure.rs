@@ -207,10 +207,23 @@ fn own_rect(node: NodeId) -> Option<Rect> {
     };
     let bounds = mover.get_bounding_client_rect();
     let at = element.get_bounding_client_rect();
-    let scale = match laid_size(&mover) {
-        Some(laid) if laid.x > 0.0 && bounds.width() > 0.0 => bounds.width() as f32 / laid.x,
-        _ => 1.0,
-    };
+    // What shows the mover larger, read where something has a width: a canvas's own mover, which
+    // has none, is shown as the canvas is, and places what it holds by a zoom of its own.
+    let mut sized = Some(mover.clone());
+    let mut around = 1.0;
+    while let Some(element) = sized {
+        let shown = element.get_bounding_client_rect().width() as f32;
+        if let Some(laid) = laid_size(&element).filter(|laid| laid.x > 0.0 && shown > 0.0) {
+            around = shown / laid.x;
+            break;
+        }
+        sized = element.parent_element();
+    }
+    let zoom = mover.dyn_ref::<web_sys::HtmlElement>().and_then(|mover| {
+        let zoom = mover.style().get_property_value(crate::canvas::SCALE);
+        zoom.ok()?.trim().parse::<f32>().ok()
+    });
+    let scale = around * zoom.unwrap_or(1.0);
     Some(Rect::from_min_size(
         pos2(
             (at.left() - bounds.left()) as f32 / scale + mover.scroll_left() as f32,
