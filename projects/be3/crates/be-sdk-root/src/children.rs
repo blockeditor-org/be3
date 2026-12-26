@@ -5008,19 +5008,24 @@ pub async fn frame_rounds(
 /// after it is taken in as any answer between frames is, and drawn in the next.
 async fn frames(apps: Vec<Embedded>, now: Duration, mut deadline: Pin<&mut impl Future>) -> bool {
     let frames = apps
-        .into_iter()
+        .iter()
+        .cloned()
         .map(|app| -> Pin<Box<dyn Future<Output = ()>>> {
             Box::pin(async move { app.frame(now).await })
         });
     let opened: Pin<Box<dyn Future<Output = ()>>> = Box::pin(Opening::none_left());
     let mut all = All(frames.chain([opened]).collect());
-    std::future::poll_fn(|context| {
+    let in_time = std::future::poll_fn(|context| {
         if Pin::new(&mut all).poll(context).is_ready() {
             return Poll::Ready(true);
         }
         deadline.as_mut().poll(context).map(|_| false)
     })
-    .await
+    .await;
+    if !in_time {
+        apps.iter().for_each(Embedded::missed);
+    }
+    in_time
 }
 
 /// Every one of a list of futures, polled together until each finished.
