@@ -198,6 +198,7 @@ pub fn frame(now: Duration) -> impl Future<Output = ()> + use<> {
         .with_borrow_mut(|headless| headless.reconcile(&mut Embedding, now))
         .into_iter()
         .map(|app| -> Pin<Box<dyn Future<Output = ()>>> {
+            app.unshown();
             Box::pin(async move { app.frame(now).await })
         })
         .collect();
