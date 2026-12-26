@@ -262,6 +262,16 @@ struct Sibling {
     holder: OpId,
     server: OpId,
     piped: Piped,
+    /// `Piped::quiet` as the last `poll` began, before it took what the instances reported.
+    quiet: Option<[u32; 2]>,
+}
+
+impl Sibling {
+    /// Whether one of the two may have yet to take in what the other sent, or its spawner what
+    /// it did on that.
+    fn crosses(&self) -> bool {
+        self.quiet.is_none() || self.quiet != self.piped.quiet()
+    }
 }
 
 struct Served {
@@ -937,6 +947,7 @@ impl Server {
             holder,
             server,
             piped,
+            quiet: None,
         });
         Ok(())
     }
@@ -1404,7 +1415,7 @@ impl Server {
         if !self.asked.is_empty() {
             return Some("an app has yet to answer a picture of it");
         }
-        if self.siblings.iter().any(|sibling| sibling.piped.waits()) {
+        if self.siblings.iter().any(Sibling::crosses) {
             return Some("frames wait between two of its instances");
         }
         if self.holds_back() {
@@ -1543,6 +1554,9 @@ impl Server {
             answered = true;
         }
         self.compiling = compiling;
+        for sibling in &mut self.siblings {
+            sibling.quiet = sibling.piped.quiet();
+        }
         for served in self.instances.values_mut() {
             if let Ok(instance) = &mut served.instance {
                 match instance.receive() {
@@ -1583,9 +1597,9 @@ impl Server {
                 connection.complete(op, outcome);
                 answered = true;
             }
-            let busy = siblings.iter().any(|sibling| {
-                [sibling.holder, sibling.server].contains(op) && sibling.piped.waits()
-            });
+            let busy = siblings
+                .iter()
+                .any(|sibling| [sibling.holder, sibling.server].contains(op) && sibling.crosses());
             if served.settling.is_empty() || busy || !served.settled() {
                 continue;
             }
