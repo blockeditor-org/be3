@@ -51,7 +51,9 @@ instance inside a checkout (`Serving`, over the `BlockIds` of what
 crosses, in `be-sdk-app-host/src/calls.rs`; a clip item's ids are its `refs`
 whatever its format, projects/be3/guides/beui/platforms.md), and the peer resolves published
 references the same way (`Peer::set_resolver`), so neither content nor editors
-know about checkouts. Resolution looks in the instance's checkout first and
+know about checkouts. A child change or a part of a move the host asks of a container's
+type names the blocks by their local ids (`Graph::localize`), as do the moves its
+history keeps, whose real blocks an undo there answers (`Graph::globalize`). Resolution looks in the instance's checkout first and
 falls back to the block with that id, so references out of the tree work.
 
 ## Operations

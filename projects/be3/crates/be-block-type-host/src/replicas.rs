@@ -1480,6 +1480,10 @@ struct Open {
     /// Whether `replay`'s local edits or the counts beside them changed since they were kept
     /// on the device (`Replicas::keep_edits`).
     edits_changed: bool,
+    /// What it did for moves, told once a keep wrote it (`Replicas::keep_what_moved`).
+    told_once_kept: Vec<(Waiting, Outcome)>,
+    #[cfg(test)]
+    failing_keep: bool,
     /// The last `Replayed::seq` given (`numbered`).
     next_seq: u64,
     /// The seqs of the local edits the device keeps for it, after the first keep since it
@@ -1621,6 +1625,12 @@ impl Open {
         &mut self,
         peer: &Peer<S>,
     ) -> Result<usize, ClientError> {
+        #[cfg(test)]
+        if self.failing_keep {
+            return Err(ClientError::Store(be_block_store::StoreError::Io(
+                std::io::Error::other("a test"),
+            )));
+        }
         let mut kept = self.keep_once(peer).await;
         if matches!(kept, Err(ClientError::NothingKept(_))) {
             self.kept_seqs = None;
@@ -1657,6 +1667,9 @@ impl Open {
         self.kept_last = last;
         self.kept_submitted_through = through;
         self.run_kept = true;
+        for (answer, outcome) in self.told_once_kept.drain(..) {
+            let _ = answer.send(outcome);
+        }
         Ok(written)
     }
 
@@ -3741,6 +3754,9 @@ impl<H: Host> Replicas<H> {
                 trace: std::collections::VecDeque::new(),
                 // A block opened for the first time on this device keeps its origin at once.
                 edits_changed: !recovered_any,
+                told_once_kept: Vec::new(),
+                #[cfg(test)]
+                failing_keep: false,
                 next_seq,
                 kept_seqs: None,
                 // Opened while a flush waits on commands sent before it (`flush_waits`), as an
@@ -4843,6 +4859,13 @@ impl<H: Host> Replicas<H> {
     /// command line, a restore) fails at once rather than read default content or wait.
     pub fn not_yet(&self, block: Uuid) -> bool {
         self.not_yet.contains_key(&block)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_keeps(&mut self, block: Uuid, failing: bool) {
+        let (replica, _) = self.replica_of(block).expect("the block is open");
+        let open = self.open.get_mut(&replica);
+        open.expect("it is open").failing_keep = failing;
     }
 
     /// How many of the order's entries its replicas dropped as heard already, each numbered at
@@ -7769,8 +7792,8 @@ impl<H: Host> Replicas<H> {
         peer: &Peer<H::Store>,
         module: usize,
         op: OpId,
-        outcome: &Outcome,
-    ) {
+        (answer, outcome): (Waiting, Outcome),
+    ) -> Option<(Waiting, Outcome)> {
         let open = self.open.values_mut().find_map(|open| {
             if open.module != module {
                 return None;
@@ -7784,7 +7807,7 @@ impl<H: Host> Replicas<H> {
                 } if *asked == op => Some((made, *seq)),
                 _ => None,
             })?;
-            let Outcome::Ok(bytes) = outcome else {
+            let Outcome::Ok(bytes) = &outcome else {
                 return None;
             };
             let Ok(Changed::Moved(operations)) = be_wasm_schema::decode(bytes) else {
@@ -7797,9 +7820,13 @@ impl<H: Host> Replicas<H> {
             }
             Some(open)
         });
-        if let Some(open) = open {
-            open.edits_changed = open.keep(peer).await.is_err();
-        }
+        let Some(open) = open else {
+            return Some((answer, outcome));
+        };
+        open.told_once_kept.push((answer, outcome));
+        // One that fails is tried again at the next pass (`keep_edits`).
+        open.edits_changed = open.keep(peer).await.is_err();
+        None
     }
 
     async fn completed(
@@ -7814,10 +7841,13 @@ impl<H: Host> Replicas<H> {
         if let Some((replica, Asked::Seal(_))) = self.asked.remove(&(module, op)) {
             self.seal_flushed(replica);
         }
-        if self.replies.contains_key(&(module, op)) {
-            self.keep_what_moved(peer, module, op, &outcome).await;
-        }
         if let Some(answer) = self.replies.remove(&(module, op)) {
+            let told = self
+                .keep_what_moved(peer, module, op, (answer, outcome))
+                .await;
+            let Some((answer, outcome)) = told else {
+                return false;
+            };
             // Its asker takes the scope back, unless it stopped waiting.
             if answer.send(outcome).is_err() {
                 self.scopes.remove(&(module, op));

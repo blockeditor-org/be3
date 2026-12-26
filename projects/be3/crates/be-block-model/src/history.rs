@@ -1,3 +1,5 @@
+use uuid::Uuid;
+
 use crate::{Change, Document, Edit, Kind, Model, ObjectId, SeqOp, Tree};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -17,12 +19,14 @@ impl Step {
 
     /// `undo`, or `redo` unless `undone`, of a step that is a container's part of a move, whose
     /// objects the other container has: what it takes out goes only while it is as the step left
-    /// it, or is one of `whole`. One edited since stays as it is.
+    /// it, or is one of `whole` and holds none of the document's `references` the step did not
+    /// bring, which nothing else would hold. One edited since stays as it is.
     pub fn of_a_move<R: Model>(
         &self,
         document: &Document<R>,
         undone: bool,
         whole: &[ObjectId],
+        references: impl Fn(&Document<R>) -> Vec<Uuid>,
     ) -> Edit {
         let (edit, made) = match undone {
             true => (self.undo(), self.redo()),
@@ -44,12 +48,28 @@ impl Step {
         for change in &made.0 {
             left.apply(R::kind, change);
         }
+        let referred = |tree: Tree| references(&Document::from_tree(tree));
+        let brought = referred(left.clone());
+        let mut added = references(document);
+        added.retain(|block| !brought.contains(block));
+        let holds_added = |object: ObjectId| {
+            if added.is_empty() {
+                return false;
+            }
+            let mut alone = tree.clone();
+            for top in tops.iter().filter(|top| **top != object) {
+                alone.remove(*top);
+            }
+            referred(alone).iter().any(|block| added.contains(block))
+        };
         let inside: std::collections::HashSet<ObjectId> =
             tops.iter().flat_map(|top| tree.subtree_ids(*top)).collect();
         edit.0
             .into_iter()
             .filter_map(|change| match taken(&change) {
-                Some(object) if whole.contains(&object) => Some(Change::Remove { object }),
+                Some(object) if whole.contains(&object) => {
+                    (!holds_added(object)).then_some(Change::Remove { object })
+                }
                 // Someone else's edit may come before it in the order yet.
                 Some(object) if tree.same_subtree(&left, object) => Some(Change::RemoveIf {
                     object,

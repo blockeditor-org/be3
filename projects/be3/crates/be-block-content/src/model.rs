@@ -332,7 +332,7 @@ impl<R: Root> Undo for Document<R> {
                 _ => None,
             })
             .collect();
-        vec![step.of_a_move(self, undone, &standing)]
+        vec![step.of_a_move(self, undone, &standing, BlockContent::references)]
     }
 }
 
