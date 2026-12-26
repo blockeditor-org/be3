@@ -33,9 +33,9 @@ Every save stamps the derived `SCHEMA` metadata with `schema_fingerprint::<C>()`
 `BlockContent::schema()`: the be-wasm-schema descriptor of its root, or of a blob's header, which
 begins with the encoding's own version). `be_host_stack::staleness` calls an unfrozen block (every
 block, for now) stale when its replica could not read it (`Status::unreadable`) or its stamp is
-another schema's; no stamp is not stale. A stale block's frame shows `StaleNotice`
-(`surfaces::StaleBlock`) with Reset (`be_host_stack::reset`, the type's default content), Delete,
-and Try anyway (`try_anyway`, for the session). A block the host holds itself is reset without
+another schema's; no stamp is not stale. `be_host_stack::reset` gives a stale block its type's
+default content and `try_anyway` opens it as it is for the session, but no screen offers either yet
+(projects/be3/plans/freezing_block_types.md). A block the host holds itself is reset without
 asking, with a notice, but never for a commit gone for good (below). Only content that was had and
 does not read is unreadable (`load-error.unreadable`). A load whose objects are not to be had now
 answers `load-error.not-yet`: the commit is a head another device replaced, which the server drops
