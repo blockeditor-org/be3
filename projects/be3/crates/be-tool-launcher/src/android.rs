@@ -20,9 +20,8 @@ static TASKS: OnceLock<Tasks> = OnceLock::new();
 // unsafe(ffi)
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
-    let files = app.internal_data_path().unwrap_or_default();
     let options = beui_host_window::RunOptions::default();
-    let launcher = match LauncherProgram::new(files) {
+    let launcher = match LauncherProgram::new(app.files().to_owned()) {
         Ok(launcher) => launcher,
         Err(error) => {
             eprintln!("The launcher did not start: {error}");
