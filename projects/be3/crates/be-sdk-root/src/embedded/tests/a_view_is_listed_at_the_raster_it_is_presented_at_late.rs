@@ -18,7 +18,7 @@ fn a_view_is_listed_at_the_raster_it_is_presented_at_late() {
         // The person zooms the window: the app lays out at twice the raster in the same pixels
         // and the same surface, and its present is taken in with the root's next frame.
         let mut state = app.state.quietly();
-        let sent = drawing(&state, Vec::new(), 2000);
+        let sent = drawing(&state, Vec::new(), 2.0);
         state.take_in(sent, true);
         drop(state);
         assert_eq!(listed().as_ref(), Some(&before));

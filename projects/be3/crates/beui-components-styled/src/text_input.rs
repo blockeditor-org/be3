@@ -176,7 +176,7 @@ pub(crate) fn TextInputFrame(
 }
 
 /// What a field of one line lays its text out in.
-pub(crate) fn field_geometry() -> TextAreaGeometry {
+pub(crate) fn field_geometry() -> Memo<TextAreaGeometry> {
     text_area_geometry(TextSize::Base, Padding::horizontal(PADDING_HORIZONTAL))
 }
 

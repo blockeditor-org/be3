@@ -125,6 +125,7 @@ impl DisplaySettings {
             theme: self.theme,
             motion: self.motion,
             canvas_touch: self.canvas_touch,
+            text_scale: None,
         }
     }
 

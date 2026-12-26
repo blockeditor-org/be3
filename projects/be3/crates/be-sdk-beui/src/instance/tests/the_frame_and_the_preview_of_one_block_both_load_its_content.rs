@@ -43,8 +43,8 @@ fn screen(shown: View, screen: u32) -> (ScreenPlacement, ScreenRequest) {
         surface: screen + 1,
         width: 400,
         height: 300,
-        scale_factor_millis: 1000,
-        raster_millis: 1000,
+        scale_factor: 1.0,
+        raster: 1.0,
     };
     let request = ScreenRequest {
         screen: ScreenId(screen.into()),

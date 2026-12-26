@@ -84,6 +84,7 @@ pub mod types {
         pub theme: ThemeKind,
         pub motion: Motion,
         pub canvas_touch: CanvasTouch,
+        pub text_scale: crate::text_scale::TextScale,
     }
 
     /// Read with every field defaulted, as a settings block saved it.
@@ -93,12 +94,14 @@ pub mod types {
         pub theme: Option<ThemeKind>,
         pub motion: Option<Motion>,
         pub canvas_touch: Option<CanvasTouch>,
+        pub text_scale: Option<crate::text_scale::TextScale>,
     }
 }
 
 pub mod display;
 pub mod pointer;
 pub mod preferences;
+pub mod text_scale;
 
 pub use display::{
     DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT, DisplayMode, DisplayUse,
@@ -109,3 +112,4 @@ pub use pointer::{
     PointerSpeed,
 };
 pub use preferences::{CanvasTouch, Motion, PreferenceLayer, Preferences, ThemeKind};
+pub use text_scale::TextScale;

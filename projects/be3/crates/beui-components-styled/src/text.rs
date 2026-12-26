@@ -5,11 +5,11 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Color;
 use beui_view::types::{FontFamily, FontId, Overflow, TextAlign};
-use beui_view::types::{TextCaret, TextMark};
+use beui_view::types::{TextCaret, TextMark, TextScale};
 
 use crate::frame::ColorRole;
 use crate::theme::{ThemeStore, use_theme};
-use crate::tokens::Space;
+use crate::tokens::{Size, Space};
 use beui_view::types::SpanBackground;
 use beui_view::types::Vec2;
 
@@ -57,6 +57,16 @@ impl TextSize {
 
     pub const fn icon_px(self) -> f32 {
         self.px() * ICON_SCALE
+    }
+
+    /// What it is drawn at where the person has text shown `scale` times as large
+    /// (`use_text_scale`). A `Custom` size says itself what it is drawn at, as text in a zoomed
+    /// world does.
+    pub fn at(self, scale: TextScale) -> f32 {
+        match self {
+            TextSize::Custom(px) => px,
+            named => named.px() * scale.get(),
+        }
     }
 
     pub const fn name(self) -> &'static str {
@@ -266,14 +276,30 @@ impl TextStyle {
         }
     }
 
-    pub fn font(self) -> FontId {
+    /// The font it is drawn in where the person has text shown `scale` times as large
+    /// (`use_text_scale`).
+    pub fn font(self, scale: TextScale) -> FontId {
         FontId::new(
-            self.size.unwrap_or(TextSize::Base).px(),
+            self.size.unwrap_or(TextSize::Base).at(scale),
             self.family.unwrap_or(Family::Sans).font(),
         )
         .bold(self.weight == Some(Weight::Bold))
         .italic(self.italic.unwrap_or(false))
     }
+}
+
+/// `size`, a height that holds text, as tall as the person's larger text needs
+/// (`use_text_scale`).
+pub fn use_text_room(size: impl IntoProp<Size>) -> Memo<Size> {
+    let size = size.into_prop();
+    let scale = use_text_scale();
+    create_memo(move || {
+        let scale = scale.get();
+        match scale > TextScale::default() {
+            true => Size::Custom(size.get().px() * scale.get()),
+            false => size.get(),
+        }
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -363,7 +389,8 @@ pub fn Text(
             None => accesskit::Node::new(accesskit::Role::Label),
         }));
     }
-    let font = create_memo(move || style.get().font());
+    let scale = use_text_scale();
+    let font = create_memo(move || style.get().font(scale.get()));
     let color = create_memo(move || {
         style
             .get()
@@ -385,6 +412,19 @@ pub fn Text(
         >
             {children}
         </primitives::Text>
+    }
+}
+
+fn scaled_part(
+    size: Option<Prop<TextSize>>,
+    at: fn(TextSize, TextScale) -> f32,
+) -> Prop<Option<f32>> {
+    match size {
+        None => Prop::Static(None),
+        Some(size) => {
+            let scale = use_text_scale();
+            Prop::dynamic(move || Some(at(size.get(), scale.get())))
+        }
     }
 }
 
@@ -433,7 +473,7 @@ pub fn Span(
     children: Children<SpanText>,
 ) -> primitives::Span {
     let theme = use_theme();
-    let size = part(size, TextSize::px);
+    let size = scaled_part(size, TextSize::at);
     let bold = part(weight, |weight| weight == Weight::Bold);
     let family = part(family, Family::font);
     let italic = part(italic, |italic| italic);
@@ -473,7 +513,7 @@ pub fn Icon(
     color: Option<Prop<TextColor>>,
 ) -> primitives::Span {
     let theme = use_theme();
-    let size = part(size, TextSize::icon_px);
+    let size = scaled_part(size, |size, scale| size.at(scale) * ICON_SCALE);
     let color = color_part(color, theme);
     view! {
         <primitives::Icon glyph size color scale=ICON_SCALE spacing_em=ICON_SPACING_EM />

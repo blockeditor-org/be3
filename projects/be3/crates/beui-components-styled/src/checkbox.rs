@@ -45,7 +45,8 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
         label,
         ..
     } = handle;
-    let scale = create_memo(move || size.get().px() / TextSize::Base.px());
+    let text_scale = use_text_scale();
+    let scale = create_memo(move || size.get().at(text_scale.get()) / TextSize::Base.px());
     let side = create_memo(move || Size::Custom(BOX_SIZE * scale.get()));
     let mark = create_memo(move || Size::Custom(MARK_SIZE * scale.get()));
     let fill_color = create_memo(move || box_fill(disabled.get(), checked.get(), hovered.get()));

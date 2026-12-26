@@ -1,0 +1,61 @@
+use super::*;
+use crate::reactive::*;
+use crate::styled::*;
+use crate::styled::{List, Text};
+use crate::{PreferenceLayer, PreferenceSource, TextScale};
+
+/// Every text in one of the named sizes is as many times larger as the person has their system
+/// show text, a row that holds it as much taller, and one drawn at a size of its own (text in a
+/// zoomed world) stays as it is.
+#[test]
+fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
+    let _root = crate::reactive::RootScope::new();
+    let (named, own) = (NodeRef::new(), NodeRef::new());
+    let document = build_node(move || {
+        view! {
+            <List spacing=Space::None>
+                <Text @node_ref=&named>"A line of text"</Text>
+                <Text @node_ref=&own size=TextSize::Custom(14.0)>"A line of text"</Text>
+                <ListItem grow=1.0>
+                    <Collection
+                        item={|key: usize| CollectionItem {
+                            label: format!("row {key}"),
+                            ..CollectionItem::default()
+                        }}
+                    >||
+                        <CollectionTree
+                            keys={create_signal(vec![0usize, 1])}
+                            entry_test_id={|key: usize| format!("tree.{key}")}
+                        >|row: CollectionEntryHandle<usize>|
+                            <Text>{format!("row {}", row.key)}</Text>
+                        </CollectionTree>
+                    </Collection>
+                </ListItem>
+            </List>
+        }
+    });
+    let mut harness = Harness::new(document);
+    let mut heights = |scale: f32| {
+        harness.context().preferences().set_layer(
+            PreferenceSource::System,
+            PreferenceLayer {
+                text_scale: Some(TextScale::new(scale)),
+                ..PreferenceLayer::EMPTY
+            },
+        );
+        harness.settle();
+        let row = harness.find("tree.0.row");
+        [named.get(), own.get(), row].map(|node| harness.rect(node).height())
+    };
+
+    let [text, own, row] = heights(1.0);
+    assert_eq!(text, own, "14 is the size text has by itself");
+    let [larger, unmoved, taller] = heights(2.0);
+    assert!(
+        (larger - 2.0 * text).abs() <= 1.0,
+        "twice as large: {text} to {larger}"
+    );
+    assert_eq!(unmoved, own, "a size of its own");
+    assert_eq!(taller, 2.0 * row, "a row holds its text");
+    assert_eq!(heights(1.0), [text, own, row], "and back");
+}
