@@ -9,7 +9,9 @@ fn a_view_of_a_dock_that_closed_is_let_go_of_and_one_only_hidden_is_not() {
     let files = tab_screen_of(&mut tabs, &mut given, editor, 4);
     let text = tab_screen_of(&mut tabs, &mut given, editor, 6);
     let closed = |screen, tabs: &[TabScreen], declared: &[u64]| {
-        closed(screen, tabs, &given, editor, |view| declared.contains(&view))
+        closed(screen, tabs, &given, editor, |view| {
+            declared.contains(&view)
+        })
     };
     assert!(!closed(text, &tabs, &[4]), "closed, it still slides away");
     tabs.retain(|tab| tab.tab != 6);

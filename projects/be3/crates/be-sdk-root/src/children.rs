@@ -841,7 +841,9 @@ impl Editor {
         let (tabs, given) = (self.tabs.borrow(), self.given.borrow());
         if let Some((app, editor)) = self.hosted().filter(|_| !given.is_empty()) {
             app.let_go_closed(|screen| {
-                closed(screen, &tabs, &given, editor, |view| docks.declares(editor, view))
+                closed(screen, &tabs, &given, editor, |view| {
+                    docks.declares(editor, view)
+                })
             });
         }
     }

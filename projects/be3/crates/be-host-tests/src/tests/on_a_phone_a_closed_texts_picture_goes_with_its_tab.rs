@@ -35,7 +35,9 @@ fn on_a_phone_a_closed_texts_picture_goes_with_its_tab() {
 /// The bytes of the pictures be-host keeps of its apps' views (drive's `memory`).
 fn pictures(host: &mut HostTest) -> u64 {
     let memory = host.run(&["memory"]);
-    let line = memory.lines().find_map(|line| line.strip_prefix("pictures "));
+    let line = memory
+        .lines()
+        .find_map(|line| line.strip_prefix("pictures "));
     line.and_then(|bytes| bytes.parse().ok())
         .unwrap_or_else(|| panic!("no pictures in {memory}"))
 }

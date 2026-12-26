@@ -17,7 +17,13 @@ fn on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it() {
 
     let swipe: &[&[&str]] = &[&["back", "left"], &["back", "1"], &["back", "commit"]];
     let press: &[&[&str]] = &[&["back"]];
-    for (backs, between) in [(swipe, 0), (swipe, 16), (swipe, 100), (press, 0), (press, 16)] {
+    for (backs, between) in [
+        (swipe, 0),
+        (swipe, 16),
+        (swipe, 100),
+        (press, 0),
+        (press, 16),
+    ] {
         for _ in 0..2 {
             for step in backs {
                 host.run(step);
