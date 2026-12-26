@@ -6360,6 +6360,12 @@ impl Tasks {
         });
     }
 
+    /// Has the loop make another pass, as a finished task does: what one pass leaves for the next
+    /// waits for nothing else.
+    pub(super) fn next_pass(&self) {
+        let _ = self.finished.send(());
+    }
+
     /// Runs `task` beside the worker's loop. It counts in `Shared::starting` until it first runs
     /// or is dropped unrun.
     pub(super) fn spawn(&self, task: impl Future<Output = ()> + 'static) {
