@@ -377,7 +377,7 @@ fn pick_block(state: State) {
             };
             let block_type = uuid::Uuid::from_bytes(block.block_type);
             state.embed(block.id(), block_type, &name);
-            state.text.focus();
+            state.text.type_on();
         },
     );
 }
