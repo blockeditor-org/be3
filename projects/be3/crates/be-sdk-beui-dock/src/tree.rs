@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api as api;
 use be_sdk_api::{
-    ChildId, ChildTree, DockArea, DockFree, DockLength, DockNodeId, DockNodeKind, DockNodePlace, DockParent,
-    DockSide, DockStack, DockTabHold, DockTabPath, DockTreeNode,
+    ChildId, ChildTree, DockArea, DockFree, DockLength, DockNodeId, DockNodeKind, DockNodePlace,
+    DockParent, DockSide, DockStack, DockTabHold, DockTabPath, DockTreeNode,
 };
 use beui::dock::{
     DockLock, DockOutside, DockOutsidePlace, DockSpec, DockSpecEntry, DockSpecNode, DockSpecPane,
