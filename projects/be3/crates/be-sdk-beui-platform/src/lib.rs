@@ -6,8 +6,6 @@ mod surface;
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::error::Error;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::window::WindowState;
@@ -99,13 +97,7 @@ fn launch(
         fonts: None,
     };
     let woken = waker.clone();
-    let preparing = Arc::new(AtomicBool::new(false));
-    let prepares = Arc::clone(&preparing);
-    let mut setup = Setup::new(Waker::new(move || {
-        if !prepares.load(Ordering::Relaxed) {
-            waker.wake();
-        }
-    }));
+    let mut setup = Setup::new(Waker::new(move || waker.wake()));
     setup.provide(views.clone());
     runner.start(loaded, setup)?;
     let mut handler = ModuleRunner {
@@ -121,7 +113,6 @@ fn launch(
         focused: HashSet::default(),
         focus_told: HashMap::default(),
         waker: woken,
-        preparing,
         unlisted: HashSet::default(),
         listed: HashSet::default(),
         toggles: HashMap::default(),
@@ -164,9 +155,6 @@ struct ModuleRunner {
     focus_told: HashMap<ViewRef, WindowId>,
     /// Wakes the app to step again, which asks the host for a frame (`frame-needed`).
     waker: be_sdk::Waker,
-    /// Set while the frame about to be drawn is handed what it shows: a write to it wakes no
-    /// app, as that frame draws it.
-    preparing: Arc<AtomicBool>,
     /// The views in `focused` the last frame did not list yet.
     unlisted: HashSet<ViewRef>,
     /// The views the last frame listed.
@@ -1095,7 +1083,6 @@ impl Regions for ModuleRunner {
         self.runner.windows()[0]
             .reports
             .system_preferences(be_sdk::host_preferences().into());
-        self.preparing.store(true, Ordering::Relaxed);
         let ratio = self.ratio(regions);
         self.ratio = ratio;
         let hosting = match regions.iter().any(|region| region.windows) {
@@ -1105,7 +1092,8 @@ impl Regions for ModuleRunner {
         if self.runner.context().windows().window_hosting() != hosting {
             self.runner.context().windows().set_window_hosting(hosting);
         }
-        self.show(regions, ratio);
+        let context = self.runner.context().clone();
+        context.prepare(|| self.show(regions, ratio));
         self.runner
             .set_occluded(regions.iter().all(|region| region.hidden));
         if let Some(now) = be_sdk::frame_time() {
@@ -1113,7 +1101,6 @@ impl Regions for ModuleRunner {
             beui_core::timer::pin_wall_clock(Some((now, be_sdk::wall_clock())));
         }
         self.describe_views(regions);
-        self.preparing.store(false, Ordering::Relaxed);
         let Some(frame) = self
             .runner
             .frame(&mut HostPlatform(services), SafeArea::default())

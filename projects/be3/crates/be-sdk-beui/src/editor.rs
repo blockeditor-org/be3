@@ -1313,7 +1313,7 @@ impl Editor {
         if let Some((_, rect)) = laid
             && state.core.place_canvas(rect)
         {
-            state.shown.canvas.set(state.core.canvas());
+            state.shown.canvas.set(state.core.shown().canvas);
             state.shown.canvas_rect.set(rect);
         }
     }

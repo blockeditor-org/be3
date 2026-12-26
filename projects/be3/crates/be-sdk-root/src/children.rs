@@ -614,14 +614,26 @@ impl Editor {
         }
     }
 
-    /// The size of the largest view of its dock's that shows, of those that are no bar.
-    fn largest_tab(&self, docks: &Docks, editor: EditorInstanceId) -> Option<ViewportMetrics> {
+    /// The size of what the views its dock shows take up together, bars aside: those in one window
+    /// or on one display with the largest of them.
+    fn docked_size(&self, docks: &Docks, editor: EditorInstanceId) -> Option<ViewportMetrics> {
         let asks = self.tab_asks.borrow();
         let shown = asks.iter().filter(|ask| !ask.stands);
         let shown = shown.filter(|ask| !docks.is_bar(editor, ask.tab));
         let area = |ask: &&TabAsk| ask.placement.rect.width() * ask.placement.rect.height();
-        let largest = shown.max_by(|one, other| area(one).total_cmp(&area(other)))?;
-        Some(child_screen(&largest.placement, editor, largest.raster, 1.0).metrics)
+        let largest = shown
+            .clone()
+            .max_by(|one, other| area(one).total_cmp(&area(other)))?;
+        let mut whole = largest.placement.clone();
+        if let Some(space) = largest.space {
+            let on_host = |ask: &TabAsk| {
+                let space = ask.space.filter(|own| own.bounds == space.bounds)?;
+                Some(space.to_host.rect(ask.placement.rect))
+            };
+            let together = shown.filter_map(on_host).reduce(|one, other| one.union(other));
+            whole.rect = space.to_host.inverse_rect(together?);
+        }
+        Some(child_screen(&whole, editor, largest.raster, 1.0).metrics)
     }
 
     /// Asks its app for the screens its place asked for in the settle just made, once it is
@@ -687,11 +699,11 @@ impl Editor {
                 Some(main)
             }
             // A docked child no place shows stays open, its main view with it: what it says of
-            // its dock is in there. Its size is that of the largest view its dock shows, which
-            // is what a person sees of it: an app chooses its tool bars by it.
+            // its dock is in there. Its size is that of what its dock shows of it, which is what a
+            // person sees: an app chooses its tool bars by it.
             None if docked => {
                 let mut main = self.main.borrow().clone();
-                if let Some((main, size)) = main.as_mut().zip(self.largest_tab(docks, editor)) {
+                if let Some((main, size)) = main.as_mut().zip(self.docked_size(docks, editor)) {
                     main.metrics = size;
                 }
                 main

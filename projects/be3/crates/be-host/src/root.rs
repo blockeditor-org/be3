@@ -202,12 +202,13 @@ pub(crate) const SHOWN: &str = "root";
 /// serving it left the root answers to take in, so an app that answers every answer with another
 /// call cannot hold the frame.
 ///
-/// As many as the longest chain of answers one input starts, a block made from the add menu's
-/// picker: the picker takes the press; the session starts the block's app; the app connects to its
-/// host and hears what it opens; it makes its block; the session hears of the block and opens its
-/// tab; its store keeps the tab, and those that watch the block hear its name; the files list it;
-/// and the stores take what the files and the session wrote for that.
-const ROOT_PASSES: usize = 8;
+/// As many as the longest chain of answers one input starts, a canvas opened from the files: the
+/// files take the press; what they keep and what they ask of the session is answered, one by one;
+/// the session opens a tab and starts the canvas in it; the canvas connects to its host and hears
+/// what it opens; it shows its frame, whose menu the session puts on the tab; it hears its block
+/// and declares its dock, which joins the session's; and the session hears that it joined, whose
+/// own tabs have that menu, and takes it off the tab.
+const ROOT_PASSES: usize = 9;
 
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
 /// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end before

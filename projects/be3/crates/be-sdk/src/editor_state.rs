@@ -544,10 +544,21 @@ impl EditorCore {
     /// A move does not go through `begin_frame`'s `on_shown`: `shown.placed` is set here, in the
     /// layout that moved it, by the caller (`Editor::follow_content`, which sets the signal
     /// itself), and `begin_frame` then finds nothing changed. So is a canvas's
-    /// (`place_canvas`).
+    /// (`place_canvas`). Where an editor with a camera is first is heard in the next frame, as
+    /// the host sets the camera by it: until then the editor would load what it never shows.
     pub fn place_content(&self, rect: Rect) -> bool {
         self.0.content_rect.set(rect);
-        std::mem::replace(&mut self.0.shown.borrow_mut().placed, rect) != rect
+        let placed = self.0.shown.borrow().placed;
+        if placed == rect {
+            return false;
+        }
+        let host = &self.0.host;
+        if !placed.is_positive() && host.capabilities().pan_and_zoom {
+            host.request_frame_in(std::time::Duration::ZERO);
+            return false;
+        }
+        self.0.shown.borrow_mut().placed = rect;
+        true
     }
 
     /// Reports where the editor's canvas was laid out, in the frame's points: `canvas()` is
@@ -556,7 +567,9 @@ impl EditorCore {
         if self.0.canvas_rect.replace(Some(rect)) == Some(rect) {
             return false;
         }
-        let canvas = self.canvas();
+        // A preview is drawn through no camera, which only its frame knows it is (`begin_frame`).
+        let framed = self.0.shown.borrow().world.is_some();
+        let canvas = self.canvas().filter(|_| framed);
         self.0.shown.borrow_mut().canvas = canvas;
         true
     }
@@ -657,6 +670,7 @@ impl EditorCore {
             run();
         }
         let mut shown = inner.shown.borrow().clone();
+        shown.placed = inner.content_rect.get();
         let host = &inner.host;
         if pushed {
             shown.chrome = host.chrome_shown();
