@@ -589,10 +589,11 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   while one is due or it animates, or when its pacing says; one with no
   surface or that closed wants and owes nothing. A `FrameNeeded` heard later
   in the same step, after the frame was done, is not in `frame-done`: be-root
-  compares `Embedding::wants` after every step but those of a frame it draws with what its apps wanted when
-  its last frame was done, and wakes its host when they want a frame sooner or
-  owe one (`Root::stepped`), else the host sleeps with the frame owed. The wake
-  asks for a frame at once, even when the sooner frame is due later. be-root
+  compares `Embedding::wants` after every step but those of a frame it draws
+  with what its apps wanted when its last frame was done, and wakes its host
+  when they want a frame sooner or owe one (`Root::stepped`), else the host
+  sleeps with the frame owed. The wake asks for a frame at once, even when the
+  sooner frame is due later. be-root
   (projects/be3/decisions/the_real_root_is_its_own_crate_not_the_testing_root.md) is the root be-host
   runs by default, filling
   the window it is told of: the lock card and the host's panels its session places (the

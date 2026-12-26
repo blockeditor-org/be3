@@ -1315,9 +1315,12 @@ impl Server {
     }
 
     /// An op the guest canceled: an instance it dropped stops, and a `next` it no longer waits for
-    /// is answered as canceled. Answers whether the op was the sandbox's.
+    /// is answered as canceled. Answers whether the op was the sandbox's. An instance that stops
+    /// is handed what the guest sent it first; any other op leaves that waiting (`deliver`).
     pub fn canceled(&mut self, op: OpId, connection: &mut Connection) -> bool {
-        self.deliver();
+        if self.instances.contains_key(&op) {
+            self.deliver();
+        }
         if let Some(served) = self.instances.remove(&op) {
             if let Some((next, _)) = served.next {
                 connection.complete(next, Outcome::Err(OpError::Canceled));

@@ -2805,8 +2805,16 @@ impl frames::exports::Guest for Root {
                 .expect("the root draws its dialog with beui");
             // The headless editors the stack wants run (host components) are paced by the
             // root's frames too, which do not wait on them, as they draw nothing: each frame's
-            // ends by that frame's deadline at the latest.
-            be_wasm_ops::guest::spawn(be_sdk_root::headless::frame(time));
+            // ends by that frame's deadline at the latest. Polled once here, it asks them before
+            // this frame's end says when they want the next (`headless::next`).
+            let mut headless = Box::pin(be_sdk_root::headless::frame(time));
+            if std::future::poll_fn(|context| {
+                Poll::Ready(headless.as_mut().poll(context).is_pending())
+            })
+            .await
+            {
+                be_wasm_ops::guest::spawn(headless);
+            }
             // What a frame draws may tell its apps something: the keyboard goes back to the session's
             // editor as what covered it goes, which passes it on to the child it was in, or another
             // app's layer comes under a mouse at rest. They answer it in this frame while it has
@@ -2966,6 +2974,7 @@ impl frames::exports::Guest for Root {
                 .chain(root.close_wait_next())
                 .chain(lock)
                 .chain(accounts)
+                .chain(be_sdk_root::headless::next())
                 .chain((menu || again).then_some(Duration::ZERO))
                 .min();
             // The input method is where the focused surface edits: an app's screen, or the

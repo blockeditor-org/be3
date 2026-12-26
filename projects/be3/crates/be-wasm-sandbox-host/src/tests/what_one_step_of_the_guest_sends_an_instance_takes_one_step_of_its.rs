@@ -1,7 +1,7 @@
 use super::*;
 
 /// An app told its new size and then asked to draw at it, in one step of its spawner's, takes
-/// both in together.
+/// both in together, whatever else its spawner let go of between them.
 #[test]
 fn what_one_step_of_the_guest_sends_an_instance_takes_one_step_of_its() {
     let mut pump = Pump::new();
@@ -18,10 +18,18 @@ fn what_one_step_of_the_guest_sends_an_instance_takes_one_step_of_its() {
         instance
     });
     pump.server.each_steps(|_, _| {});
+    let (instance, waits) = pump.run(async move {
+        let waits = instance.next();
+        // Its call goes out with this step, so that dropping it below is a step's cancel.
+        instance.send(Vec::new()).await.unwrap();
+        (instance, waits)
+    });
     pump.run(async move {
-        for size in [1, 2, 3] {
+        for size in [1, 2] {
             instance.send(vec![vec![size]]).detach();
         }
+        drop(waits);
+        instance.send(vec![vec![3]]).detach();
         instance.send(vec![b"draw".to_vec()]).detach();
         let mut echoed = Vec::new();
         while echoed.len() < 4 {

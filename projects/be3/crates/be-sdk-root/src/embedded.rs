@@ -1666,6 +1666,15 @@ impl Embedded {
         }
     }
 
+    /// Whether its module loaded and its next frame starts its session (`frame`).
+    pub(crate) fn starts(&self) -> bool {
+        let state = self.state.borrow();
+        state.loaded
+            && state.failure.is_none()
+            && !state.held()
+            && *state.run.session.state() == SessionState::Idle
+    }
+
     /// What the app owes the root now, each in words, as be-host words what its own apps owe
     /// it (drive's `state`): empty when `wants` owes nothing.
     pub fn owes(&self) -> Vec<&'static str> {
