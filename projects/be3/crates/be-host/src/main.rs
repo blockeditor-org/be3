@@ -361,21 +361,6 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     root::run(platform, arguments, opened_link, options).await
 }
 
-/// Ends the process, which is done with whatever it kept. Android's threads (the activity's, the
-/// GPU driver's) still run in it, so there nothing is torn down under them: its `exit` destroys
-/// what they hold, and they abort.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn leave(code: i32) -> ! {
-    // SAFETY: ends the process at once.
-    // unsafe(ffi)
-    #[cfg(target_os = "android")]
-    unsafe {
-        libc::_exit(code)
-    };
-    #[cfg(not(target_os = "android"))]
-    std::process::exit(code)
-}
-
 // unsafe(ffi)
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
@@ -413,7 +398,11 @@ fn android_main(android: beui_host_window::AndroidApp) {
         }
     };
 
-    leave(exit_code);
+    // Android's threads (the activity's, the GPU driver's) still run in the process, so nothing is
+    // torn down under them: its `exit` destroys what they hold, and they abort.
+    // SAFETY: ends the process at once.
+    // unsafe(ffi)
+    unsafe { libc::_exit(exit_code) };
 }
 
 /// The name the host gives the device it runs on, as the root is told it (`host.device`): its

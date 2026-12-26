@@ -627,8 +627,7 @@ impl Stack {
             on_server,
             unsynced: crate::unsynced(),
             connected: crate::status().connected,
-            // What is yet to be written too: a page closing cannot wait for it.
-            unsaved: crate::status().unsaved + crate::status().unwritten > 0,
+            unsaved: crate::status().unsaved > 0,
             running: editors.running(),
         }
     }

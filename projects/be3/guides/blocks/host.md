@@ -532,11 +532,11 @@ the connection a stopping stack closed.
 
 `be_host_stack::status()` reports `connected`, `syncing`, `waiting` (outbox
 operations), `unsent`, `conflicts`/`conflicted`, `kept`, `connecting` and
-`unsaved` (edits this device does not keep yet, `Replicas::counts`' third
-number: neither a journal holds them nor its kept edits; plus every command sent and not yet carried out
+`unsaved` (blocks with edits not on this device's disk: `Replicas::counts`' third
+number, neither in a journal nor in its kept edits, and those kept and yet to be written,
+`Replicas::unwritten`; plus every command sent and not yet carried out
 that may change what the person made, not a held clock, a flush or a seal
-(`Command::changes_nothing`), and imports; an edit kept and yet to be written
-counts only while the device cannot write it, `write_error`; one the
+(`Command::changes_nothing`), and imports; an edit the
 server does not hold yet, or no commit, is not counted, and nothing settled
 waits on a server that does not answer). The "Saving changes" toast follows `unsaved`.
 
@@ -549,8 +549,7 @@ close still closes. On a timeout, and on the web, which cannot wait, it returns
 `unsaved` as read before the flush.
 
 Not built yet: a closing web tab cannot wait for `flush()`, so it asks first
-(`beforeunload`) while anything is unsaved (`Replicas::counts`) or yet to be
-written (`Replicas::unwritten`).
+(`beforeunload`) while anything is unsaved.
 
 **Edits reach the disk in groups**
 (projects/be3/decisions/edits_reach_the_disk_in_groups.md). A write to the refs
@@ -561,13 +560,25 @@ writes the map in one commit two seconds (`WRITTEN_AFTER`) after its first row,
 and is not woken while it is empty: the loop itself may wait long for a server
 gone silent. A row that may not wait (a seal, a key, a creation, the outbox) is
 written at once, and the map with it, so the disk always holds a state the
-device was in. The map is written at once too when the app asks for a flush, goes
-to the background (Android's `onStop`, a covered window, a hidden page), closes (the
-root tells its stack as if it went to the background, `Root::ask_close`) or stops:
-before the worker is asked anything (`send_flush`), and again once it has kept
-the last edits. A computer going to sleep is told as none of these: the map
-stays in its memory, and a crash or an empty battery before it wakes takes it.
-`Peer::write_waiting` asks for the write; nothing else chooses.
+device was in. A flush and a stop write it before the worker is asked anything
+(`send_flush`), so no server is waited for, and again once the worker has kept the
+last edits. `Peer::write_waiting` asks for the write; nothing else chooses.
+
+Every way the app ends comes to one of the two:
+- the background (Android's `onStop`, a covered window, a hidden page): `Lifecycle::Background`,
+  a flush;
+- closing the window, logging out of a login session, SIGTERM, SIGHUP, Ctrl-C and the end of a
+  Windows session: `Root::ask_close`, which tells the stack `Background` and waits until nothing is
+  unsaved;
+- anything else that ends the window (the display server went, a panic in a frame): be-host has
+  the root leave as for the background first (`RootShell::exiting`);
+- signing out, another account or organization: `be_host_stack::stop`;
+- a closed browser tab: it asks first, as nothing can be waited for there.
+
+What none reaches loses what the map held, at most two seconds of it, less what the server
+already has: a process killed, a power cut, a computer that sleeps and never wakes, and the
+instance of the stack or the root stopping on a trap or crashed from Running Apps, whose memory
+goes with it.
 
 A commit that fails leaves the rows in the map. They are tried again every two
 seconds, the sync state shows why, and the edits count as unsaved until it

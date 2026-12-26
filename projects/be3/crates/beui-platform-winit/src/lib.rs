@@ -18,6 +18,11 @@ mod timer_resolution;
 mod touchpad;
 mod wheel;
 #[cfg(all(
+    unix,
+    not(any(target_os = "android", target_os = "macos", target_os = "ios"))
+))]
+mod x_server;
+#[cfg(all(
     test,
     unix,
     not(any(target_os = "android", target_os = "macos", target_os = "ios"))
@@ -48,7 +53,7 @@ use winit::event_loop::{
 };
 use winit::keyboard::{NativeKeyCode, PhysicalKey};
 use winit::monitor::Fullscreen;
-use winit::raw_window_handle::HasWindowHandle as _;
+use winit::raw_window_handle::{HasDisplayHandle as _, HasWindowHandle as _};
 use winit::window::{
     CursorGrabMode, ImeCapabilities, ImeEnableRequest, ImeRequest, ImeRequestData, Window,
     WindowAttributes, WindowId,
@@ -143,6 +148,11 @@ fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dy
         preferences: SystemPreferences::default(),
         proxy: event_loop.create_proxy(),
         outcome: outcome.clone(),
+        #[cfg(all(
+            unix,
+            not(any(target_os = "android", target_os = "macos", target_os = "ios"))
+        ))]
+        x_server: None,
     };
     event_loop.run_app(runner)?;
     let finished = outcome.borrow_mut().take();
@@ -180,6 +190,11 @@ struct Runner {
     preferences: SystemPreferences,
     proxy: EventLoopProxy,
     outcome: Outcome,
+    #[cfg(all(
+        unix,
+        not(any(target_os = "android", target_os = "macos", target_os = "ios"))
+    ))]
+    x_server: Option<x_server::Server>,
 }
 
 impl Drop for Runner {
@@ -632,6 +647,17 @@ impl Runner {
 
 impl ApplicationHandler for Runner {
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        #[cfg(all(
+            unix,
+            not(any(target_os = "android", target_os = "macos", target_os = "ios"))
+        ))]
+        if self
+            .x_server
+            .as_ref()
+            .is_some_and(x_server::Server::is_gone)
+        {
+            return self.fail(event_loop, "the X server is gone");
+        }
         let now = Instant::now();
         let due = self.app.has_events() || self.next_update.is_some_and(|deadline| deadline <= now);
         // A frame run ahead whose redraw has not come holds this one back: the redraw runs it,
@@ -713,7 +739,12 @@ impl ApplicationHandler for Runner {
             unix,
             not(any(target_os = "android", target_os = "macos", target_os = "ios"))
         ))]
-        backdrop::fresh(&*window);
+        {
+            backdrop::fresh(&*window);
+            if let Ok(display) = event_loop.owned_display_handle().display_handle() {
+                self.x_server = x_server::Server::outlive(display.as_raw());
+            }
+        }
         self.surface = Some(Surface {
             window,
             touch_cursor,
