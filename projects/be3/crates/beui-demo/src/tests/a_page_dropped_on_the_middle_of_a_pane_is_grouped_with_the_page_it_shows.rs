@@ -48,7 +48,7 @@ fn a_page_dropped_on_the_middle_of_a_pane_is_grouped_with_the_page_it_shows() {
 
     let root = test.document().root().expect("the demo built a root");
     assert_eq!(
-        showing(test.document(), root, "Text, Docking"),
+        showing(test.document(), root, "Docking +1"),
         1,
         "the two pages share one tab of a group"
     );

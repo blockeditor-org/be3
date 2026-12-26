@@ -60,6 +60,7 @@ mod a_tab_hosting_one_bare_pane_stays_locked_in_its_area;
 mod a_tab_never_holds_another_tab;
 mod a_tab_of_an_unlocked_area_lands_where_it_is_dropped_and_is_held_where_it_locks;
 mod a_tab_opened_beside_a_joined_dock_just_restored_is_shown;
+mod a_tab_shown_another_way_starts_a_new_walk;
 mod a_tab_whose_pane_is_gone_joins_the_nearest_open_tab;
 mod a_tab_with_no_open_neighbour_floats_in_a_window;
 mod a_window_declared_hidden_opens_hidden_and_unfocused_until_shown;
@@ -77,10 +78,13 @@ mod emptying_a_pane_gives_its_room_to_the_pane_it_was_split_from;
 mod focusing_a_window_puts_it_on_top_and_the_order_is_kept_with_the_layout;
 mod going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there;
 mod going_back_undoes_the_last_visit_whether_it_opened_the_tab_or_switched_to_it;
+mod next_tab_walks_the_panes_split_beside_but_not_another_area;
+mod next_tab_walks_the_tabs_newest_first_until_it_ends;
 mod showing_a_tab_inside_a_group_selects_the_group;
 mod splitting_a_tab_with_the_next_makes_a_group_holding_a_split_view;
 mod splitting_off_a_pane_keeps_its_tabs_and_its_sidebar;
 mod switching_walks_the_tabs_from_the_one_shown_last;
+mod tabs_passed_over_do_not_count_as_shown;
 mod the_pane_holding_a_joined_dock_has_the_focus_as_the_tab_it_joined;
 mod the_recent_tabs_begin_with_the_one_shown_last;
 mod two_tabs_of_an_unlocked_group_can_be_grouped_outside_it;
@@ -201,4 +205,15 @@ fn beside_a_pinned_group(tabs: &[u64]) -> (DockState, LeafId, GroupId) {
     let leaf = leaf_of(&state, 1);
     let group = state.find_group("nested").expect("the group is open");
     (state, leaf, group)
+}
+
+/// Documents 2 and 3 in one tab among 1 and 4, last shown in the order 4, 1, 3.
+fn walked() -> (DockState, LeafId) {
+    let mut state = DockState::new((1..=4).map(TabId::new));
+    let leaf = state.leaves(state.main())[0];
+    state.group_with_next(leaf, 1);
+    for tab in [2, 3, 1, 4] {
+        state.show(TabId::new(tab));
+    }
+    (state, leaf)
 }

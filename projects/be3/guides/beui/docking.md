@@ -82,18 +82,18 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
   has none.
 
 **Reconciling.** The declared tabs are the whole set: a tab the code stops declaring is closed, one
-it starts declaring is placed (beside the tab declared before it, else the nearest open declared
-tab, else a declared window, else a window of its own) and shown, since it was just opened. Tabs a
-restored layout lacks are placed behind instead: a pane goes on showing what it did, and one that
-showed nothing shows its first declared tab (or `active`). `DockingLayout::show` of a tab not
-declared yet waits for it, until the person goes to another. Closing is a request:
-`on_close` gives the tab a close button (the tab's only pointing-hand cursor), a pane or window whose every tab has one
-gets a close button on its bar too, even with a single tab, and the tab goes only when the caller
-stops declaring it. A tab's `unread` shows beside its title as a `CountBadge`, labelled "N unread",
-when it is not zero (what is unread in a block tab's block), and `notice` stands in for the title
-while there is one. `group` names the tabs whose windows are stepped through together, and
-`may_fullscreen` puts Full screen in the tab's menu. All of it travels across apps with the title
-(`dock-tab`). Two traps follow:
+it starts declaring is placed (beside the tab declared before it, or the tab of several that is in,
+else the nearest open declared tab, else a declared window, else a window of its own) and shown,
+since it was just opened. Tabs a restored layout lacks are placed behind instead: a pane goes on
+showing what it did, and one that showed nothing shows its first declared tab (or `active`).
+`DockingLayout::show` of a tab not declared yet waits for it, until the person goes to another.
+Closing is a request: `on_close` gives the tab a close button (the tab's only pointing-hand cursor),
+a pane or window whose every tab has one gets a close button on its bar too, even with a single tab,
+and the tab goes only when the caller stops declaring it. A tab's `unread` shows beside its title as
+a `CountBadge`, labelled "N unread", when it is not zero (what is unread in a block tab's block),
+and `notice` stands in for the title while there is one. `group` names the tabs whose windows are
+stepped through together, and `may_fullscreen` puts Full screen in the tab's menu. All of it travels
+across apps with the title (`dock-tab`). Two traps follow:
 
 - A tab whose declaration disappears for a moment (a `Show` that flips, a `ForEach` rebuilt from new
   keys) is closed and loses its place, history and panel. Keep each tab's declaration in one stable
@@ -141,35 +141,41 @@ Pressing a pane's chrome (bar, tab, grip) gives the keyboard to the tab it shows
 `Interactive` with `press_focus=false` (projects/be3/guides/beui_keyboard.md) and
 `beui-dock-host/src/unstyled/keyboard.rs` puts the focus back where that tab last had it, or on its
 first focusable. Content whose keyboard lives in another document (a program's window, a child
-block) follows `DockTabControl::keyboard` and `brought_forward` and asks its host for the
-keyboard in its placement (`keyboard-ask`, projects/be3/guides/apps/children.md, Focus). The other way, when such content takes the focus
-there it shows its tab (`DockTabControl::content_focused`) or, in an empty pane's view, focuses
-that pane (`DockPaneControl::focus`), which brings the window in front. `content_focused` also
-records that the tab's content has the keyboard, until this document or an empty pane takes it,
-so a dock that stops showing the tab hands the keyboard to the tab shown in its place, as it does
-for focus inside its own panels. A pane switching between joined editors' groups builds the shown
-group's body anew, which hands on nothing, so the switch hands it on itself: Next and Previous tab
-from the entry that held the keyboard to the tab the newly shown entry shows (`State::cycle`), and
-a press on a group's tab to the tab that group shows (`chrome_pressed`). A focused empty pane in a joined
-group has no tab, so `DockState::focused_or_host` stands the group's host tab in for it: that is
-what `DockingLayout::focused` and `DockHosted::focused` report.
+block) follows `DockTabControl::keyboard` and `brought_forward` and asks its host for the keyboard
+in its placement (`keyboard-ask`, projects/be3/guides/apps/children.md, Focus). The other way, when
+such content takes the focus there it shows its tab (`DockTabControl::content_focused`) or, in an
+empty pane's view, focuses that pane (`DockPaneControl::focus`), which brings the window in front.
+`content_focused` also records that the tab's content has the keyboard, until this document or an
+empty pane takes it, so a dock that stops showing the tab hands the keyboard to the tab shown in its
+place, as it does for focus inside its own panels. A pane switching between joined editors' groups
+builds the shown group's body anew, which hands on nothing, so the switch hands it on itself: Next
+and Previous tab and document from the entry that held the keyboard to the tab the newly shown entry
+shows (`State::hand_on`), and a press on a group's tab to the tab that group shows
+(`chrome_pressed`). A focused empty pane in a joined group has no tab, so
+`DockState::focused_or_host` stands the group's host tab in for it: that is what
+`DockingLayout::focused` and `DockHosted::focused` report.
 
 The dock's tab commands are actions (`tab_actions` in `beui-dock-host/src/unstyled.rs`), so a
-command palette lists them: Next tab and Previous tab walk the focused pane's tabs (for a joined
-editor's stage, the tabs of the pane its group stands in, `DockState::standing_leaf`), and Split
-right, Split down and Close tab act on the tab the focused pane shows. Next and Previous are bound
-to `DockHost`'s `tab_keys` (`DockTabKeys::CTRL`, Ctrl+Tab and Ctrl+Shift+Tab, by default; the
-root passes Super+Tab over programs, which keep Ctrl+Tab) at `KeyAt::Window` with `.capture()`: they
-work from inside a text input and, as intercepted keys (projects/be3/guides/beui_keyboard.md), over an
+command palette lists them. Next tab and Previous tab walk the tabs of the focused pane and those
+split beside it in the same area, from the one shown last (`DockState::walk_tabs`): the first press
+fixes the order, and letting go of Ctrl, Alt and Super ends the walk, so tabs passed over do not
+count as shown. A tab shown another way meanwhile (a click, one just opened) starts a new walk at
+the next press. Next document and Previous document walk the documents of the focused pane inside a
+tab of several, in the order of its bar. Split right, Split down and Close tab act on what the
+focused pane shows. For a joined editor's stage that pane is the one its group stands in
+(`DockState::standing_leaf`). The four are bound to `DockHost`'s `tab_keys` (`DockTabKeys::CTRL`,
+Ctrl+Tab and Ctrl+PageDown, back with Ctrl+Shift+Tab and Ctrl+PageUp, by default; the root passes
+Super's over programs, which keep Ctrl's) at `KeyAt::Window` with `.capture()`: they work from
+inside a text input and, as intercepted keys (projects/be3/guides/beui_keyboard.md), over an
 embedded editor's view, which is how workspace-ui walks its tabs while an editor has the keyboard.
 They are enabled only while the focus is in the dock: in its area (a `DockDialog` included), in one
-of its floating windows, or on no node of its document, as when an app's view or a program's
-window holds the keyboard. So a `Dialog`, sheet or menu outside the dock keeps them from switching
-the tab under it, and of several docks in one document the one holding the focus takes the key.
-A dock in another document (an editor whose dock stands alone, not joined) hears them only when
-the shell's dock does not take them first: while the shell's focused pane has several tabs, the
-shell walks those.
-The dock binds no other key: the switcher and window actions are actions whoever hosts it binds.
+of its floating windows, or on no node of its document, as when an app's view or a program's window
+holds the keyboard. So a `Dialog`, sheet or menu outside the dock keeps them from switching the tab
+under it, and of several docks in one document the one holding the focus takes the key. A dock in
+another document (an editor whose dock stands alone, not joined) hears them only when the shell's
+dock does not take them first: while the shell's focused pane has several tabs, the shell walks
+those. The dock binds no other key: the switcher and window actions are actions whoever hosts it
+binds.
 
 ## Modes
 
@@ -274,30 +280,49 @@ primary drag anywhere in a floating window moves it, a secondary drag resizes it
 nearest split on a docked pane). Each window and pane claims those presses, so content never sees
 them (`unstyled/modifier_drag.rs`; the root sets Super).
 
+## Tabs that hold documents
+
+A tab holds documents: one, which is then the tab, or several, in a group the person made
+(`Entry::Group`), whose panes each have a bar of their own under the bar the tab is in and split as
+any do. There are two levels and no more: `DockState::normalize` lays a group inside such a group
+into its bar, and turns one left with a single document back into it; a group alone in its pane
+stays. A group is part of the one dock's tree, so a document moves in and out of it with its panel.
+A document whose dock is joined is a pinned group (below), which counts as one document: a tab
+dropped on its middle groups with it rather than entering its dock, and its own panes are part of it
+and no level.
+
+`DockState::documents` lists a tab's, `shown_document` is the one it shows or showed last, which its
+title is made from ("Trip plan +2"; the person cannot name it) and which has the focus when the tab
+is shown again (`show_entry`), and its icons are its first three documents'. Closing a tab closes
+them all. The menu of a tab says "tab" for the tab (Add next tab to this tab, Close tab) and that of
+one inside a tab "document" (Close document), and Separate documents makes each a tab. A tab the
+code starts to declare is never put in a group: it is a tab of its own after the one its neighbour
+is in.
+
 ## Dragging, groups and locks
 
 Dropping a tab on a tab bar inserts it where the bar parts for it (each bar is a `Reorder`), on a
-pane's middle groups it with the tab the pane shows (`DockDrop::Group`; the carried tab names that
-tab unless tidying would only fold it into the pane), on an edge splits it; Alt while dropping floats it. Dragging a pane's grip carries the pane.
-Tabs and panes are carries on the drag board (projects/be3/guides/beui/components.md, Drag and drop): a bar's
-row lifts its tab, the grip a `DragSource`, and `DockTiles` is a drop site
-(`unstyled/fluid.rs`). At the lift, `State::spec` offers every drop the state admits as a
-place (`DockPlace`), so a locked place is no place: for each pane laid out now, a split on each
-edge, chosen in a band along it (`EDGE_ZONE` of the pane, each corner split along its diagonal by `Candidate::nearest_edge`; a pane hosting a group gives its edges
-only `OUTER_EDGE`, then its group's places), and grouping in its middle, each zone leaving the pane's tab bar to the bar.
-Each place carries the `DockState` its drop leaves and where the carried item rests in it.
-A surface's places are reached only where it is the topmost of the dock's surfaces under the
-pointer and nothing but the dock's own layers covers it (`open_where`, `State::topmost`), so a menu
-over the dock, a tool-bar band or another dock in the window takes no tab; a dock dialog, modal
-or not, covers no place (`modal` blocks only its parent panel's input). Over no surface of the
-home window, or one that offers no place (the window a lone tab is carried from), a `custom`
-place floats the tab in a window of its own at the pointer, which moves that lone window; with
-Alt held that is the only place. A window the host opens is not the home window: a lone tab
-carried inside its own host-opened window has no place there and goes home, as the host moves
-such a window by its bar. A carry's payload is a
-`DockCarry`, the dragged tab or pane with its dock's id, so another dock in the document, whose tab ids
-may coincide, neither takes it nor hides a tab for it. Tool bars are carries of the same board,
-with a drop site of their own (Dialogs, tool bars, fullscreen).
+pane's middle puts it in one tab with the tab the pane shows (`DockDrop::Group`, which the carried
+tab names; in a pane of a tab of several, after the document shown), on an edge splits it; Alt while
+dropping floats it. Dragging a pane's grip carries the pane. Tabs and panes are carries on the drag
+board (projects/be3/guides/beui/components.md, Drag and drop): a bar's row lifts its tab, the grip a
+`DragSource`, and `DockTiles` is a drop site (`unstyled/fluid.rs`). At the lift, `State::spec`
+offers every drop the state admits as a place (`DockPlace`), so a locked place is no place: for each
+pane laid out now, a split on each edge, chosen in a band along it (`EDGE_ZONE` of the pane, each
+corner split along its diagonal by `Candidate::nearest_edge`; a pane hosting a group gives its edges
+only `OUTER_EDGE`, then its group's places), and grouping in its middle, each zone leaving the
+pane's tab bar to the bar. Each place carries the `DockState` its drop leaves and where the carried
+item rests in it. A surface's places are reached only where it is the topmost of the dock's surfaces
+under the pointer and nothing but the dock's own layers covers it (`open_where`, `State::topmost`),
+so a menu over the dock, a tool-bar band or another dock in the window takes no tab; a dock dialog,
+modal or not, covers no place (`modal` blocks only its parent panel's input). Over no surface of the
+home window, or one that offers no place (the window a lone tab is carried from), a `custom` place
+floats the tab in a window of its own at the pointer, which moves that lone window; with Alt held
+that is the only place. A window the host opens is not the home window: a lone tab carried inside
+its own host-opened window has no place there and goes home, as the host moves such a window by its
+bar. A carry's payload is a `DockCarry`, the dragged tab or pane with its dock's id, so another dock
+in the document, whose tab ids may coincide, neither takes it nor hides a tab for it. Tool bars are
+carries of the same board, with a drop site of their own (Dialogs, tool bars, fullscreen).
 
 **From the keyboard.** A tab's row is a drag source whose tab button holds the focus, so a
 focused tab moves with the carry keys (projects/be3/guides/beui_keyboard.md): Ctrl+Shift and an arrow move it

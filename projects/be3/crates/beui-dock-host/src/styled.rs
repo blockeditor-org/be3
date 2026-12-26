@@ -16,9 +16,8 @@ pub use crate::unstyled::{
 };
 use crate::unstyled::{
     DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCurves,
-    DockDialogHandle, DockDialogSheetHandle, DockDragged, DockGripHandle, DockPreviewHandle,
-    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
-    DockTabHandle,
+    DockDialogHandle, DockDialogSheetHandle, DockGripHandle, DockPreviewHandle, DockSplitterHandle,
+    DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
 };
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
@@ -54,8 +53,7 @@ use beui_view::types::Image;
 use beui_view::types::Modifiers;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{
-    ICON_APP_WINDOW, ICON_CHEVRON_DOWN, ICON_GRIP_VERTICAL, ICON_LOCK, ICON_MAXIMIZE,
-    ICON_MINIMIZE, ICON_X,
+    ICON_CHEVRON_DOWN, ICON_GRIP_VERTICAL, ICON_LOCK, ICON_MAXIMIZE, ICON_MINIMIZE, ICON_X,
 };
 use stack::{DockStackBar, DockSwitcher};
 use switch::DockSwitchPanel;
@@ -194,14 +192,13 @@ pub fn DockHost(
                 <DockBarBandFace handle />
             }}
             preview={move |handle: DockPreviewHandle| {
-                let DockPreviewHandle { dragged, title, icon, opening, group_with } = handle;
-                let grouped = !matches!(dragged, DockDragged::Entry(Entry::Tab(_)));
+                let DockPreviewHandle { title, icons, opening, group_with, .. } = handle;
                 match opening {
                     true => view! {
-                        <DockOpening title icon grouped group_with />
+                        <DockOpening title icons group_with />
                     },
                     false => view! {
-                        <DockDragPreview title icon grouped />
+                        <DockDragPreview title icons />
                     },
                 }
             }}
@@ -241,7 +238,7 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
     let DockTabHandle {
         entry,
         title,
-        icon,
+        icons,
         picture,
         unread,
         selected,
@@ -253,10 +250,10 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
         waiting,
         notice,
         close,
+        close_label,
         vertical,
         icons_only,
         test_key,
-        grouped,
         ..
     } = handle;
     let noticed = create_memo(move || notice.with(Option::is_some));
@@ -268,10 +265,9 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                 fallback={move || view! {
                     <DockTabChrome
                         title
-                        icon
+                        icons
                         picture
                         unread
-                        grouped
                         vertical
                         selected
                         hovered
@@ -284,14 +280,14 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                         waiting_test_id={waiting_test_id(entry, test_key.as_deref())}
                         close_test_id={close_test_id(test_key.as_deref())}
                         close={close}
+                        close_label
                     />
                 }}
             >
                 <DockIconTab
                     title
-                    icon
+                    icons
                     picture
-                    grouped
                     selected
                     hovered
                     active
@@ -326,9 +322,8 @@ fn tab_fill(
 #[component]
 fn DockIconTab(
     title: Memo<String>,
-    icon: Memo<Option<Glyph>>,
+    icons: Memo<Vec<Glyph>>,
     picture: Memo<Option<Image>>,
-    grouped: bool,
     selected: Memo<bool>,
     hovered: ReadSignal<bool>,
     active: ReadSignal<bool>,
@@ -345,10 +340,7 @@ fn DockIconTab(
             (false, false) => TextColor::Muted,
         },
     );
-    let glyph = create_memo(move || match grouped {
-        true => Some(ICON_APP_WINDOW),
-        false => icon.get(),
-    });
+    let glyph = create_memo(move || icons.with(|icons| icons.first().copied()));
     let initial = create_memo(move || {
         title
             .with(|title| {
@@ -372,7 +364,7 @@ fn DockIconTab(
             >
                 <List align=Align::Center spacing=Space::None>
                     <Show
-                        value={move || !grouped && picture.with(Option::is_some)}
+                        value={move || picture.with(Option::is_some)}
                         fallback={move || view! {
                             <Show
                                 value={move || glyph.with(Option::is_some)}
@@ -394,13 +386,31 @@ fn DockIconTab(
     }
 }
 
+/// The icons of a tab's documents, side by side.
+#[component]
+fn TabIcons(
+    icons: Memo<Vec<Glyph>>,
+    color: Prop<TextColor>,
+    #[prop(default = TextSize::Base)] size: TextSize,
+) -> NodeId {
+    let placed = create_memo(move || icons.get().into_iter().enumerate().collect::<Vec<_>>());
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs2>
+            <ForEach value={placed}>|(_, glyph): (usize, Glyph)|
+                <Text color={color.clone()} size={size} align=TextAlign::Center>
+                    <Icon glyph />
+                </Text>
+            </ForEach>
+        </List>
+    }
+}
+
 #[component]
 fn DockTabChrome(
     title: Prop<String>,
-    icon: Memo<Option<Glyph>>,
+    icons: Memo<Vec<Glyph>>,
     picture: Memo<Option<Image>>,
     unread: Memo<u32>,
-    grouped: bool,
     vertical: bool,
     selected: Memo<bool>,
     hovered: ReadSignal<bool>,
@@ -413,6 +423,7 @@ fn DockTabChrome(
     waiting_test_id: String,
     close_test_id: String,
     close: Callback<()>,
+    close_label: &'static str,
 ) -> NodeId {
     let fill = tab_fill(selected, hovered, active, dragged, noticed);
     let label = create_memo(move || match (noticed.get(), selected.get()) {
@@ -420,7 +431,7 @@ fn DockTabChrome(
         (false, true) => TextColor::Default,
         (false, false) => TextColor::Muted,
     });
-    let shows_picture = create_memo(move || !grouped && picture.with(Option::is_some));
+    let shows_picture = create_memo(move || picture.with(Option::is_some));
     let (title_grow, title_shrink) = match vertical {
         true => (1.0, 0.0),
         false => (0.0, 1.0),
@@ -434,17 +445,8 @@ fn DockTabChrome(
             focus={focused}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=TAB_SPACING>
-                {grouped.then(|| view! {
-                    <Text color={label} align=TextAlign::Center>
-                        <Icon glyph=ICON_APP_WINDOW />
-                    </Text>
-                })}
-                <Show
-                    value={move || !grouped && !shows_picture.get() && icon.with(Option::is_some)}
-                >
-                    <Text color={label} align=TextAlign::Center>
-                        <Icon glyph={icon} />
-                    </Text>
+                <Show value={move || !shows_picture.get() && !icons.with(Vec::is_empty)}>
+                    <TabIcons icons color={label} />
                 </Show>
                 <Show value={shows_picture}>
                     <TabPicture picture={picture} />
@@ -469,7 +471,7 @@ fn DockTabChrome(
                 <Show value={closable}>
                     <CloseButton
                         named={close_test_id.clone()}
-                        label="Close tab"
+                        label={close_label}
                         place=Place::Row
                         on_click={close}
                     />
@@ -1094,8 +1096,7 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
 #[component]
 fn DockOpening(
     title: Memo<String>,
-    icon: Memo<Option<Glyph>>,
-    grouped: bool,
+    icons: Memo<Vec<Glyph>>,
     group_with: Memo<Option<String>>,
 ) -> NodeId {
     view! {
@@ -1103,7 +1104,7 @@ fn DockOpening(
             <Frame fill=ColorRole::Accent radius=Radius::Md opacity=DROP_OPACITY />
             <Frame @test_id={"dock.drop"} border={Border::FOCUS} radius=Radius::Md>
                 <Frame align=Align2::START padding=DROP_LABEL_MARGIN>
-                    <DockDragPreview title icon grouped />
+                    <DockDragPreview title icons />
                 </Frame>
             </Frame>
             <Show value={group_with}>|title: ReadSignal<String>| {
@@ -1128,8 +1129,7 @@ fn DockOpening(
 }
 
 #[component]
-fn DockDragPreview(title: Prop<String>, icon: Memo<Option<Glyph>>, grouped: bool) -> NodeId {
-    let pictured_color = TextColor::Default;
+fn DockDragPreview(title: Prop<String>, icons: Memo<Vec<Glyph>>) -> NodeId {
     view! {
         <Frame
             @test_id={"dock.preview"}
@@ -1141,15 +1141,8 @@ fn DockDragPreview(title: Prop<String>, icon: Memo<Option<Glyph>>, grouped: bool
             padding={Padding::horizontal(PREVIEW_PADDING)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=TAB_SPACING>
-                {grouped.then(|| view! {
-                    <Text size=TextSize::Sm align=TextAlign::Center>
-                        <Icon glyph=ICON_APP_WINDOW />
-                    </Text>
-                })}
-                <Show value={move || !grouped && icon.with(Option::is_some)}>
-                    <Text size=TextSize::Sm color={pictured_color} align=TextAlign::Center>
-                        <Icon glyph={icon} />
-                    </Text>
+                <Show value={move || !icons.with(Vec::is_empty)}>
+                    <TabIcons icons color=TextColor::Default size=TextSize::Sm />
                 </Show>
                 <Text overflow=Overflow::Ellipsis>{title}</Text>
             </List>
