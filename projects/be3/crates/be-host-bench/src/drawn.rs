@@ -41,6 +41,32 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     host.run(&["click", TEXT])?;
     host.letters("warm up the letters ")?;
     host.costs("type", 47, |host| host.letters("call the office about the keys, then buy bread."))?;
+    host.within(LONG, &["settle"])?;
+    host.costs("caret", 10, |_| {
+        std::thread::sleep(Duration::from_secs(10));
+        Ok(())
+    })?;
+    for name in [None, Some("menu")] {
+        let menus = |host: &mut Host| {
+            for _ in 0..10 {
+                host.run(&["click", "Tab \"Long\"", "right"])?;
+                host.run(&["key", "Escape"])?;
+            }
+            Ok(())
+        };
+        match name {
+            Some(name) => host.costs(name, 10, menus)?,
+            None => menus(&mut host)?,
+        }
+    }
+    let sizes = |step: usize| {
+        let far = (step as f32 / 90.0 * std::f32::consts::TAU).sin() * 100.0;
+        vec!["resize".to_owned(), format!("{}x{}", 1280 + far as i32, 800 + far as i32 / 2)]
+    };
+    host.moves(None, sizes)?;
+    host.moves(Some("resize"), sizes)?;
+    host.run(&["resize", "1280x800"])?;
+    host.within(LONG, &["settle"])?;
     let (x, y, w, h) = host.place("#dock.splitter")?;
     let at = (x + w / 2.0, y + h / 2.0);
     let side = move |step: usize| {
@@ -84,6 +110,10 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     host.moves(None, in_window("30"))?;
     host.moves(Some("scroll-in-window"), in_window("30"))?;
     host.moves(None, in_window("-30"))?;
+    let memory = host.within(LONG, &["--no-settle", "memory"])?;
+    for line in memory.lines().filter(|line| line.starts_with("glass") || line.contains("picture")) {
+        eprintln!("{line}");
+    }
     host.run(&["blur"])?;
     host.within(LONG, &["settle"])?;
     std::thread::sleep(Duration::from_secs(2));
