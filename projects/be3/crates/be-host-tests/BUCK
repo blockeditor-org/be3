@@ -333,6 +333,7 @@ APPS = {
     "unlinking_a_reference_in_a_text_puts_a_copy_in_its_place": ["text"],
     "warns_of_a_member_no_invitation_signed_in": [],
     "warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase": [],
+    "what_a_host_records_of_its_guests_replays_in_a_process_of_its_own": ["text"],
     "what_a_keystroke_sends_across_does_not_grow_with_the_texts_length": ["text"],
     "what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times": ["example-counter"],
     "what_arrives_together_reaches_an_app_together": ["text"],
@@ -342,6 +343,8 @@ APPS = {
 # `./scripts/verify --thorough` (projects/monorepo/guides/buck2.md, Thorough tests), with what one
 # run costs.
 THOROUGH = [
+    # Reads every function of every module staged: about 25 CPU s.
+    "a_shipped_module_changes_nothing_but_its_memory_and_does_no_relaxed_simd",
     # Drops a file of 32 MiB, sealed and read a chunk at a time: about 25 CPU s.
     "a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones",
     # Each does everything one of the tests above does on the e-paper tablet, under each of 3
