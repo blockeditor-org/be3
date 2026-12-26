@@ -2168,6 +2168,17 @@ impl Embedded {
         std::mem::take(&mut self.state.borrow_mut().view_changes)
     }
 
+    /// Lets go of the last frames it keeps (`State::keeps`) of the screens `closed` says showed
+    /// views that closed: nothing shows them again.
+    pub(crate) fn let_go_closed(&self, closed: impl Fn(ScreenId) -> bool) {
+        let mut state = self.state.borrow_mut();
+        let kept = state.run.shown.kept_placements();
+        for kept in kept.iter().filter(|kept| closed(kept.screen)) {
+            state.run.shown.let_go(kept.screen);
+            state.forget_left_out();
+        }
+    }
+
     /// Notes whether its screen `screen` shows a bar of a joined dock (`Docks::is_bar`), as be-host
     /// tells a bar from a tab's body: its tree is named no pane.
     pub(crate) fn note_bar(&self, screen: ScreenId, bar: bool) {
@@ -2670,6 +2681,15 @@ impl State {
         release_frames_kept(&mut self.run, &mut self.painted);
     }
 
+    /// Forgets what the views its layout left out placed, once their last frames are kept no more.
+    fn forget_left_out(&mut self) {
+        let kept = self.run.shown.kept_placements();
+        self.left_out.retain(|left| {
+            let mut kept = kept.iter();
+            kept.any(|at| (at.instance, at.view) == (left.instance, left.view))
+        });
+    }
+
     /// Asks the app for the screens the root asks for and the windows it floats, unless it was
     /// asked for those already, each window kept within the work areas anew: for a change to its
     /// windows, their openers or the work areas.
@@ -3080,11 +3100,7 @@ impl State {
                     .lay_out(layout, |placement| keeps.get(&placement.screen).copied());
                 self.release_kept();
                 self.left_out.extend(gone);
-                let kept = self.run.shown.kept_placements();
-                self.left_out.retain(|left| {
-                    let mut kept = kept.iter();
-                    kept.any(|at| (at.instance, at.view) == (left.instance, left.view))
-                });
+                self.forget_left_out();
                 self.show_left_out();
                 if unfloated {
                     self.ask_screens();

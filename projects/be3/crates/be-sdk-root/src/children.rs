@@ -330,6 +330,19 @@ fn tab_screen_of(
     screen
 }
 
+/// Whether `screen` of `editor` was `given` to a view of its dock that closed, rather than hid: the
+/// dock neither places it (`tabs`) nor `declares` it any more.
+fn closed(
+    screen: ScreenId,
+    tabs: &[TabScreen],
+    given: &GivenScreens,
+    editor: EditorInstanceId,
+    declares: impl Fn(u64) -> bool,
+) -> bool {
+    let view = given.iter().find(|(_, n)| screen_of(editor, *n) == screen);
+    view.is_some_and(|(view, _)| tabs.iter().all(|held| held.tab != *view) && !declares(*view))
+}
+
 /// What a `settle` hands the children of every level.
 struct Settling<'a> {
     embedding: &'a mut Embedding,
@@ -821,6 +834,16 @@ impl Editor {
         app.show_editor(editor, screens);
         *self.main.borrow_mut() = main;
         *self.preview.borrow_mut() = preview;
+    }
+
+    /// Has its app let go of the last frames of the views of its dock that closed.
+    fn let_go_closed(&self, docks: &Docks) {
+        let (tabs, given) = (self.tabs.borrow(), self.given.borrow());
+        if let Some((app, editor)) = self.hosted().filter(|_| !given.is_empty()) {
+            app.let_go_closed(|screen| {
+                closed(screen, &tabs, &given, editor, |view| docks.declares(editor, view))
+            });
+        }
     }
 
     /// What shows of its place while it takes its placer's frame, as it was last asked for it:
@@ -1825,6 +1848,10 @@ impl Children {
         self.tell_all(&docks);
         self.tell_docks(parent, &mut docks);
         self.root_dock.updates.extend(docks.take_outermost());
+        self.root_dock.let_go_closed(&docks);
+        for editor in &settled {
+            editor.let_go_closed(&docks);
+        }
         self.docks = docks;
         let _ = sweep_apps(embedding);
     }

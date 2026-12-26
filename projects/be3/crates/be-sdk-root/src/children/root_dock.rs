@@ -41,6 +41,16 @@ pub(super) struct RootDock {
     pub(super) asks: Vec<DockAsk>,
 }
 
+impl RootDock {
+    /// `Editor::let_go_closed`, of the session's editor.
+    pub(super) fn let_go_closed(&self, docks: &Docks) {
+        if let Some((app, editor)) = &self.session {
+            let declares = |view| docks.declares(*editor, view);
+            app.let_go_closed(|screen| closed(screen, &self.tabs, &self.given, *editor, declares));
+        }
+    }
+}
+
 /// What a program window in a body of the root's dock asked of the dock, a menu's point in the
 /// points of the root's window. A press it carries by is the dock's once it is handed to it
 /// (`Embedding::hand_over`).

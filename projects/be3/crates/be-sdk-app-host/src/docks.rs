@@ -649,6 +649,14 @@ impl Docks {
         declared.is_some_and(|declared| declared.bar(&DockTabPath::own(view)).is_some())
     }
 
+    /// Whether the instance's dock declares its view `view`, as a tab, a dialog, a bar or what an
+    /// empty pane shows: one it no longer does has closed.
+    pub fn declares(&self, instance: EditorInstanceId, view: u64) -> bool {
+        let declared = self.declared.get(&instance);
+        let view = DockTabPath::own(view);
+        declared.is_some_and(|declared| declared.tab(&view).is_some() || declared.shows_body(&view))
+    }
+
     fn owns(&self, app: &str, instance: EditorInstanceId) -> bool {
         self.apps.get(&instance).is_some_and(|held| held == app)
     }
