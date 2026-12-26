@@ -5,7 +5,7 @@ use std::time::Duration;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{BackEdge, BackGesture};
+use beui_view::types::{AboveEmbeds, BackEdge, BackGesture};
 use beui_view::types::{Vec2, Velocity, pos2, vec2};
 
 use crate::settle::{Settle, use_settle};
@@ -48,6 +48,8 @@ struct Slide {
     viewport: Memo<Vec2>,
     cover: Signal<f32>,
     revealing: Signal<bool>,
+    /// Whether back may still be called off.
+    undecided: Signal<bool>,
     behind: bool,
     on_back: Callback<()>,
 }
@@ -118,6 +120,7 @@ impl Slide {
         self.revealing.set(
             self.behind && matches!(phase, Phase::Dragging | Phase::Returning | Phase::Leaving),
         );
+        self.undecided.set(phase != Phase::Leaving);
     }
 
     fn gesture(&self, gesture: BackGesture) {
@@ -256,7 +259,8 @@ impl Slide {
 /// carries it off from rest. Each moves as `provide_settle` says.
 /// `behind` builds the page back goes to under the moving one for the
 /// gesture's length, handed how much of it that one still covers (1 to 0), so
-/// `on_back` swaps in what was already showing; the moving page needs an opaque
+/// `on_back` swaps in what was already showing: it takes no presses until the
+/// gesture is let go to go back. The moving page needs an opaque
 /// background, and a page that must keep its state is built once and handed to a
 /// `Portal` in both places.
 #[component]
@@ -270,6 +274,7 @@ pub fn BackSlide(
     let behind_shift = create_signal(Vec2::ZERO);
     let cover = create_signal(1.0_f32);
     let revealing = create_signal(false);
+    let undecided = create_signal(true);
     let slide = store(Slide {
         settle: use_settle(),
         state: RefCell::new(State {
@@ -287,6 +292,7 @@ pub fn BackSlide(
         viewport: use_viewport_size(),
         cover,
         revealing,
+        undecided,
         behind: behind.is_some(),
         on_back,
     });
@@ -316,9 +322,30 @@ pub fn BackSlide(
     view! {
         <Layers>
             <Show value={revealing}>||
-                <Frame translate={behind_shift}>{behind.call(cover.read_only())}</Frame>
+                <Frame translate={behind_shift}>
+                    <Layers>
+                        {behind.call(cover.read_only())}
+                        <Show value={undecided}>
+                            <Unpressable />
+                        </Show>
+                    </Layers>
+                </Frame>
             </Show>
             {page}
         </Layers>
     }
+}
+
+/// Lies over the page behind while back may still be called off, and takes its presses, those of
+/// what other apps place in it too, and leaves the focus where it is: a finger that comes down
+/// there for the next gesture is not its.
+#[component]
+fn Unpressable() -> NodeId {
+    let node = view! {
+        <Interactive press_focus=false>
+            <Frame />
+        </Interactive>
+    };
+    above_embeds(node, Some(AboveEmbeds::Reaches));
+    node
 }
