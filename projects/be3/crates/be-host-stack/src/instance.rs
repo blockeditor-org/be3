@@ -30,6 +30,8 @@ use uuid::Uuid;
 
 use crate::Device;
 
+mod saving;
+
 /// Where the instance keeps what the device keeps beside its blocks: its accounts, and the
 /// organizations each last listed.
 pub const DATA: &str = "/data";
@@ -293,6 +295,8 @@ struct Served {
     paging: RefCell<Vec<oneshot::Sender<Vec<String>>>>,
     /// Whether the person's changes are saved (`saving`).
     saving: Watch<SavingState>,
+    /// The sync under way that `saving` does not tell of yet.
+    syncing: saving::Syncing,
     /// What the Block Stack State panel shows (`state`), counted only while it is watched.
     state: Watch<StackStateShown>,
     /// What drive waits on of the stack (`in-step`).
@@ -576,6 +580,7 @@ impl Stack {
             pages: RefCell::default(),
             paging: RefCell::default(),
             saving: Watch::default(),
+            syncing: saving::Syncing::default(),
             state: Watch::default(),
             in_step: Watch::default(),
             editor_asks: Watch::default(),
@@ -676,10 +681,7 @@ impl Stack {
         if self.0.hurried.get() {
             crate::seal_owed();
         }
-        let saved = self
-            .0
-            .saving
-            .count(saving_now(self.0.editors.borrow().transfers()));
+        let saved = self.count_saving(executor);
         let stated = self.0.state.wanted() && self.0.state.count(state_now());
         let stepped = self.0.in_step.wanted() && self.0.in_step.count(self.in_step_now());
         let core = self.0.core_state.borrow();
@@ -751,6 +753,21 @@ impl Stack {
             || headless
             || handed
             || paged
+    }
+
+    /// Counts whether the person's changes are saved, a sync only once it has gone on for a
+    /// moment (`saving::Syncing`). Whether it answered any.
+    fn count_saving(&self, executor: &Executor) -> bool {
+        let now = saving_now(self.0.editors.borrow().transfers());
+        let Some(clock) = crate::running_clock() else {
+            return self.0.saving.count(now);
+        };
+        let last = self.0.saving.value.borrow().clone();
+        let (told, due) = self.0.syncing.told(now, last.as_ref(), clock.now());
+        if let Some(due) = due {
+            executor.enter(|| self.0.syncing.wait(&clock, due));
+        }
+        self.0.saving.count(told)
     }
 
     /// Steps the settings the device itself takes. Whether it answered any.
