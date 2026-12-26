@@ -115,7 +115,8 @@ pub trait Interface {
     fn call(&mut self, started: Started, connection: &mut Connection);
     /// The guest canceled `op`, which it serves.
     fn canceled(&mut self, op: OpId, connection: &mut Connection);
-    /// Answers what finished since, onto `connection`.
+    /// Answers what finished since, onto `connection`: also called once all that a step of the
+    /// instance's asked is served.
     fn poll(&mut self, connection: &mut Connection);
     /// Why it has work left that the instance's spawner waits on to call the instance settled
     /// (be-wasm-host's `Instance::unsettled`), as of its latest `poll`: a type module's step.
@@ -908,6 +909,9 @@ impl Serving {
                 | Incoming::Completed { .. }
                 | Incoming::Credited { .. } => {}
             }
+        }
+        for (_, interface) in &mut self.interfaces {
+            interface.poll(&mut self.connection);
         }
         self.ready.extend(self.connection.take_outbound());
     }

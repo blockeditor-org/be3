@@ -186,6 +186,7 @@ mod closing_the_window_with_a_change_unsaved_asks_and_discard_exits;
 mod creates_an_agent_in_a_personal_organization;
 mod ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown;
 mod ctrl_tab_walks_the_workspace_tabs_while_an_editor_has_the_keyboard;
+mod dragging_a_splitter_lays_each_app_out_once_a_move;
 mod dragging_the_workspace_splitter_draws_the_files_at_their_new_width_in_the_same_frame;
 mod draws_a_host_panel_the_workspace_places;
 mod draws_the_running_apps_and_block_stack_state_panels;
@@ -714,9 +715,9 @@ fn colors_of_halves(host: &mut HostTest) -> [usize; 2] {
 
 /// The frames the program ran for `act`, the passes of the root in them, until it settled, and how
 /// many frames after its input the last change of what shows came, with
-/// the clock stopped and `step on`, so each frame runs only once what the last asked of the apps
-/// and the block store is done. Under `step on`, drive runs one frame of its own for `frames`,
-/// which is not the act's.
+/// the clock stopped. Under `step on` each frame runs only once what the last asked of the apps
+/// and the block store is done. Drive runs one frame of its own for `frames`, which is not the
+/// act's: under `step on` one the act left asked for runs as that and is not counted.
 fn frames_until_settled(
     host: &mut HostTest,
     act: impl FnOnce(&mut HostTest) -> String,

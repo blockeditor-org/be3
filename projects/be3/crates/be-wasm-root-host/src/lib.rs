@@ -97,6 +97,8 @@ trait Inline {
     fn take_outbound(&mut self) -> Vec<Vec<u8>>;
     /// Whether the root woke itself since the last call.
     fn take_wake(&mut self) -> bool;
+    /// Whether it did, without taking that.
+    fn woken(&self) -> bool;
     /// Answers `reply` with the file shipped with the host at `path`, a path checked already
     /// (`host.read-file`).
     fn read_file(core: &mut Core<Self>, path: &str, reply: FileReply)
@@ -1329,10 +1331,16 @@ impl<G: Inline> Core<G> {
         self.sandbox.unsettled()
     }
 
-    /// Whether what its apps or its host sent waits for the root to be stepped with it: the
-    /// frame that just ended stepped it before the last of that arrived.
+    /// Takes in what its instances and compiles have for the root, for its next step.
+    fn take_in(&mut self) {
+        self.unstepped |= self.sandbox.poll(&mut self.connection);
+    }
+
+    /// Whether what its apps or its host sent, or what it woke itself for, waits for the root to be
+    /// stepped with it: the frame that just ended stepped it before the last of that came, or
+    /// leaves it to the next (`Server::holds_back`).
     fn owes_step(&self) -> bool {
-        self.unstepped
+        self.unstepped || self.guest.woken() || self.sandbox.holds_back()
     }
 
     /// How many frames wait to go to the root: what the host sent it since it was last stepped

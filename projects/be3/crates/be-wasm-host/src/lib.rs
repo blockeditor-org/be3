@@ -885,6 +885,11 @@ impl App {
         self.wake.take()
     }
 
+    /// Whether it woke itself since the last `take_wake`.
+    pub fn woken(&self) -> bool {
+        self.wake.woken()
+    }
+
     pub(crate) fn state(&self) -> &State {
         self.running.state()
     }

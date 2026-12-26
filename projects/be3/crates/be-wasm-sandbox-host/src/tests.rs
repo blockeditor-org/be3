@@ -46,6 +46,7 @@ mod the_sandbox_of_a_root_an_app_and_an_apps_child_passes_every_check;
 mod the_watches_an_instance_and_its_spawner_keep_are_standing;
 mod what_an_instance_serving_between_passes_sends_during_a_pass_waits_for_the_next;
 mod what_one_instance_serves_another_crosses_alike_in_rounds;
+mod what_one_step_of_the_guest_sends_an_instance_takes_one_step_of_its;
 mod what_waits_on_a_socket_is_bounded;
 
 const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));
@@ -467,6 +468,7 @@ fn stopped_served(received: Vec<Vec<u8>>, asked: bool) -> Served {
         pure: false,
         holds: Holds::nothing(holds().host),
         between_passes: false,
+        sending: Vec::new(),
         received,
         next: asked.then(|| -> (OpId, Answer<Frames>) {
             (
