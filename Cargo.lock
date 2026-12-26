@@ -1714,7 +1714,6 @@ dependencies = [
  "be-host-staged",
  "be-host-testing",
  "be-lib-geometry",
- "be-lib-rank",
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",

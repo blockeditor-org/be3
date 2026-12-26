@@ -683,6 +683,12 @@ impl Deletions<'_> {
         None
     }
 
+    /// Whether `block`'s parent holds it (`holds`), None for one the mirror does not hold.
+    pub fn held(&mut self, block: Uuid) -> Option<bool> {
+        let node = self.graph.nodes.get(&block)?;
+        Some(self.holds(node))
+    }
+
     /// Whether `node`'s parent holds it: the parent's content references it, or was last
     /// published before the block was its child, unless it let go of it since (`let_go`); or,
     /// while the parent's content is not read, as the server says (`held`).
@@ -1559,8 +1565,7 @@ impl Graph {
             .collect()
     }
 
-    /// The entry points followed, for a test.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The entry points whose trees it follows.
     pub fn followed_entries(&self) -> Vec<Uuid> {
         self.follows.keys().copied().collect()
     }

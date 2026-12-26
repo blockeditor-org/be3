@@ -11,14 +11,11 @@
 //! is told of each block that left, and of no other. The sequence survives restarts.
 
 use be_block_graph::BlockGraph;
+use be_block_protocol::DEPARTURES_KEPT;
 use rusqlite::{Connection, params};
 use uuid::Uuid;
 
 use crate::ServerError;
-
-/// How long a departure is remembered, in milliseconds (a day, as the search index keeps its
-/// own history).
-const DEPARTURES_KEPT: i64 = 24 * 60 * 60 * 1000;
 
 /// The next sequence of the organization.
 fn next(database: &Connection, organization: &str) -> Result<i64, ServerError> {

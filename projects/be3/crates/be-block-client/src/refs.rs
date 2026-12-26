@@ -44,6 +44,17 @@ impl Scope {
     }
 }
 
+/// How far this device knows every change to a tree (`Peer::listed_through`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct ListedThrough {
+    /// The organization's change sequence.
+    pub sequence: u64,
+    /// When that was so, in milliseconds by this device's clock: the server remembers what left
+    /// a tree only so long.
+    pub at: i64,
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) enum Table {
     Session,
@@ -121,10 +132,13 @@ pub(crate) enum Table {
     /// Each block's kept local edits (`OpenEdits::edits`), one row each keyed by the block and
     /// the edit's sequence, so keeping an edit writes it alone; `OpenEdits` keeps the rest.
     OpenEdit,
+    /// The sequence through which this device keeps every summary of a tree, by its entry point
+    /// (`Refs::listed_through`).
+    ListedThrough,
 }
 
 impl Table {
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::Session,
         Self::Head,
         Self::Remote,
@@ -164,6 +178,7 @@ impl Table {
         Self::LocalThumbnail,
         Self::LocalThumbnailPicture,
         Self::OpenEdit,
+        Self::ListedThrough,
     ];
 
     pub fn code(self) -> u8 {
@@ -207,6 +222,7 @@ impl Table {
             Self::LocalThumbnail => 37,
             Self::LocalThumbnailPicture => 38,
             Self::OpenEdit => 39,
+            Self::ListedThrough => 40,
         }
     }
 
@@ -222,6 +238,7 @@ impl Table {
                 | Self::JournalBase
                 | Self::JournalEntry
                 | Self::Summary
+                | Self::ListedThrough
                 | Self::Listing
                 | Self::ListingEntry
                 | Self::ContactNames
@@ -925,6 +942,11 @@ struct State {
     listed_at: HashMap<Listing, u64>,
     /// The blocks each parent holds, as their summaries place them.
     placed: HashMap<BlockParent, HashSet<Uuid>>,
+    /// The blocks whose summary was kept or dropped since `take_touched` last took them.
+    touched: HashSet<Uuid>,
+    /// By entry point, the sequence through which every summary of its tree is kept
+    /// (`Table::ListedThrough`).
+    listed_through: HashMap<Uuid, ListedThrough>,
     keys: HashMap<Uuid, KeyRow>,
     wraps: HashMap<(Uuid, WrappedBy), (u64, WrappedKey)>,
     contacts: Vec<(Uuid, crate::contacts::OwnContact)>,
@@ -1381,6 +1403,7 @@ impl State {
                 state.placed.entry(parent).or_default().insert(summary.id);
             }
         }
+        state.touched = state.summaries.keys().copied().collect();
         state
     }
 
@@ -1446,6 +1469,7 @@ impl State {
     /// Keeps `summary` as its block's, moving it in `placed` from its old parent to its new one.
     fn keep(&mut self, summary: BlockSummary, rows: &mut Vec<Row>) {
         let id = summary.id;
+        self.touched.insert(id);
         rows.push(row(Table::Summary, id.as_bytes().to_vec(), &summary));
         let parent = summary.parent;
         let (access, metadata) = (summary.access, summary.metadata.clone());
@@ -1480,6 +1504,7 @@ impl State {
         let Some(old) = self.summaries.remove(&block) else {
             return false;
         };
+        self.touched.insert(block);
         self.unsent_changed(block);
         if let Some(parent) = old.parent {
             self.unplace(parent, block);
@@ -1602,6 +1627,10 @@ impl State {
             }
             Table::LetGo => {
                 self.let_go.insert(uuid_key(&row.key)?, decode(value)?);
+            }
+            Table::ListedThrough => {
+                self.listed_through
+                    .insert(uuid_key(&row.key)?, decode(value)?);
             }
             Table::LocalThumbnail => {
                 let kept: LocalThumbnail = decode(value)?;
@@ -2373,6 +2402,67 @@ impl Refs {
 
     pub fn summary(&self, block: Uuid) -> Option<BlockSummary> {
         self.state.lock().unwrap().summaries.get(&block).cloned()
+    }
+
+    /// At most `most` of the blocks whose summary was kept or dropped since they were last
+    /// taken: every block with a summary, as these refs open.
+    pub fn take_touched(&self, most: usize) -> Vec<Uuid> {
+        let mut state = self.state.lock().unwrap();
+        let taken: Vec<Uuid> = state.touched.iter().take(most).copied().collect();
+        for block in &taken {
+            state.touched.remove(block);
+        }
+        taken
+    }
+
+    pub fn has_touched(&self) -> bool {
+        !self.state.lock().unwrap().touched.is_empty()
+    }
+
+    /// How far this device keeps the summary of every block in the tree of `entry` it may view,
+    /// None while it never listed the tree.
+
+    pub fn listed_through(&self, entry: Uuid) -> Option<ListedThrough> {
+        self.state
+            .lock()
+            .unwrap()
+            .listed_through
+            .get(&entry)
+            .copied()
+    }
+
+    /// The entry points `set_listed_through` keeps a sequence of.
+    pub fn listed_entries(&self) -> Vec<Uuid> {
+        let state = self.state.lock().unwrap();
+        state.listed_through.keys().copied().collect()
+    }
+
+    /// Keeps `through` as `listed_through` of `entry`, or with None forgets the tree. Written
+    /// with the summaries kept before it, or after them, never first.
+    pub fn set_listed_through(
+        &self,
+        entry: Uuid,
+        through: Option<ListedThrough>,
+    ) -> Result<(), StoreError> {
+        {
+            let mut state = self.state.lock().unwrap();
+            let before = match through {
+                Some(through) => state.listed_through.insert(entry, through),
+                None => state.listed_through.remove(&entry),
+            };
+            if before == through {
+                return Ok(());
+            }
+        }
+        let key = entry.as_bytes().to_vec();
+        self.write(vec![match through {
+            Some(through) => row(Table::ListedThrough, key, &through),
+            None => Row {
+                table: Table::ListedThrough,
+                key,
+                value: None,
+            },
+        }])
     }
 
     /// Whether `block` was given a child since `head` that `references`, what it references now,

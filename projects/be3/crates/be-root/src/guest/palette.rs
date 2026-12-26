@@ -577,7 +577,7 @@ impl Root {
                 // Stopped, the find is dropped, which cancels it; a host that stopped answering
                 // stops the root too.
                 if let Some(Ok(answer)) = answer {
-                    *found.borrow_mut() = Some(answer);
+                    *found.borrow_mut() = Some(answer.blocks);
                     redraw.ask();
                 }
             });

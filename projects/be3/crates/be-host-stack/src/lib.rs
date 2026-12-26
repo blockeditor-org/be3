@@ -26,6 +26,7 @@ pub mod invite_link;
 mod joining;
 pub mod keys;
 pub mod link;
+mod names;
 mod nudge;
 pub mod offline_choice;
 mod replicas;
@@ -58,6 +59,7 @@ pub use platform::{Request, spawn_request};
 pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
+pub use names::{FoundNames, NamedBlock};
 pub use search::{SearchAsk, SearchHit, Searched};
 pub use seen::{EVENTS_KEPT, Frame, Part, Seen};
 pub use worker::{
@@ -2852,6 +2854,16 @@ pub fn want_searches(owner: Owner, searches: Vec<SearchAsk>) {
     if changed {
         send(Command::WantSearches { owner, searches });
     }
+}
+
+/// Finds the blocks whose names, or the names of the blocks they lie in, hold a word starting
+/// with each word of `text`, among all this account may view
+/// (projects/be3/guides/blocks/host.md, "The table of names").
+pub fn find_names(text: String, reply: impl FnOnce(FoundNames) + Send + 'static) {
+    send(Command::FindNames {
+        text,
+        reply: replies::expect(reply),
+    });
 }
 
 pub fn searched(search: &SearchAsk) -> Option<Searched> {

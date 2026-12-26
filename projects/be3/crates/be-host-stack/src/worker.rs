@@ -167,6 +167,11 @@ pub(super) enum Command {
         owner: Owner,
         searches: Vec<crate::SearchAsk>,
     },
+    /// Finds blocks by name (`crate::find_names`).
+    FindNames {
+        text: String,
+        reply: Reply<crate::FoundNames>,
+    },
     /// The page's changes to what it reads, numbered (`seen::Edit`): applied as the worker
     /// takes the command, before any later one.
     Edit {
@@ -500,6 +505,7 @@ impl Command {
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
             Command::WantSearches { .. } => "want searches",
+            Command::FindNames { .. } => "find names",
             Command::Edit { .. } => "edit",
             Command::Operate { .. } => "operate",
             Command::ChangeChild { .. } => "change child",
@@ -642,6 +648,7 @@ impl Command {
                 | Command::SealOwed
                 | Command::Storage(_)
                 | Command::WantSearches { .. }
+                | Command::FindNames { .. }
                 | Command::Edit { .. }
                 | Command::WatchVersion(_)
                 | Command::UnwatchVersion(_)
@@ -663,7 +670,11 @@ impl Command {
     pub(super) fn changes_nothing(&self) -> bool {
         matches!(
             self,
-            Command::HoldClock(_) | Command::Flush(_) | Command::Keep(_) | Command::SealOwed
+            Command::HoldClock(_)
+                | Command::Flush(_)
+                | Command::Keep(_)
+                | Command::SealOwed
+                | Command::FindNames { .. }
         )
     }
 
@@ -680,6 +691,7 @@ impl Command {
                 | Command::Open { .. }
                 | Command::Edit { .. }
                 | Command::WantSearches { .. }
+                | Command::FindNames { .. }
         )
     }
 
@@ -763,6 +775,7 @@ impl Command {
             | Command::Sync
             | Command::Storage(_)
             | Command::WantSearches { .. }
+            | Command::FindNames { .. }
             | Command::Edit { .. }
             | Command::HoldClock(_)
             | Command::OfflineChoices(_)
@@ -1101,6 +1114,7 @@ pub struct Shared {
     pub discarded: Vec<Uuid>,
     pub wall: Wall,
     pub search: super::search::Searching,
+    pub(crate) names: super::names::Names,
     /// The account's reads and the unread counts made with them (`crate::unread`).
     pub(crate) counting: crate::unread::Counting,
     /// The `Searching::shown_revision` that `Seen::searched` was made at.
@@ -1780,7 +1794,12 @@ impl Session<'_> {
             let unfiled = be_block::unfiled(peer.organization(), peer.account());
             held.graph.want(
                 Owner::Host,
-                vec![Query::Roots, Query::Block(my_files), Query::Block(unfiled)],
+                vec![
+                    Query::Roots,
+                    Query::Shared,
+                    Query::Block(my_files),
+                    Query::Block(unfiled),
+                ],
             );
         }
         match open {
@@ -1963,6 +1982,10 @@ impl Session<'_> {
                                     .unwrap_or_else(PoisonError::into_inner)
                                     .search
                                     .want(owner, searches);
+                                ran.done(false);
+                            }
+                            Command::FindNames { text, reply } => {
+                                reply.send(super::names::find(peer, shared, &text));
                                 ran.done(false);
                             }
                             Command::Import(blocks) => {
@@ -2218,6 +2241,9 @@ impl Session<'_> {
                 &self.config.clock,
             )
             .await;
+            step(shared, Some("the table of names"));
+            let open = self.wanted.blocks().keys().copied().collect();
+            super::names::step(peer, shared, &self.tasks.0, open);
             step(shared, Some("unread counts"));
             moved |= crate::unread::step(peer, shared, self.replicas, &self.tasks.0).await;
             spawn_listings(peer, shared, &self.tasks.0);
@@ -4724,6 +4750,7 @@ async fn apply(
         | Command::Push(_)
         | Command::Storage(_)
         | Command::WantSearches { .. }
+        | Command::FindNames { .. }
         | Command::Edit { .. } => false,
         // Also starts a drain of what waits in the outbox, which otherwise waits for the
         // loop's retry.
@@ -5654,6 +5681,11 @@ async fn heard(
                 .unwrap_or_else(PoisonError::into_inner)
                 .graph
                 .keys_changed();
+            shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .names
+                .keys_changed();
             tasks.relearn_locked(peer, shared);
             spawn_listings(peer, shared, tasks);
         }
@@ -5675,7 +5707,15 @@ async fn heard(
             tasks.spawn(async move { tend(&peer, &shared).await });
         }
         Some(_) => {}
-        None => relist(shared),
+        // Events were missed: keys may have arrived among them.
+        None => {
+            relist(shared);
+            shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .names
+                .keys_changed();
+        }
     }
 }
 
@@ -5959,7 +5999,7 @@ async fn read_trees(
                 .map(|(entry, cursor)| peer.changed_since(*entry, *cursor, true)),
         );
         let (_, answers) = futures_util::future::join(unfollows, reads).await;
-        for ((entry, _), answer) in trees.into_iter().zip(answers) {
+        for ((entry, since), answer) in trees.into_iter().zip(answers) {
             let (summaries, removed, sequence) = match answer {
                 Ok(read) => read,
                 Err(error) => {
@@ -5999,18 +6039,19 @@ async fn read_trees(
                 if opens_inside {
                     held.graph.relist_open_settings();
                 }
+                crate::names::followed(peer, &mut held, entry, since, sequence);
                 held.graph.followed(entry, nodes, &removed, sequence)
             };
-            if departed.is_empty() {
+            // Where they went, or that they are gone for this account: those the mirror held,
+            // and any this device knew of.
+            let mut left = peer.viewed(&removed);
+            left.extend(departed.iter().filter(|block| !left.contains(block)).copied().collect::<Vec<_>>());
+            if left.is_empty() {
                 continue;
             }
-            // Where they went, or that they are gone for this account.
-            let Ok(found) = peer.read_summaries(&departed).await else {
+            let Ok(found) = peer.follow_out(&left).await else {
                 continue;
             };
-            if let Err(error) = peer.learn(&found).await {
-                record(shared, error);
-            }
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             for block in departed {
                 match found.iter().find(|summary| summary.id == block) {

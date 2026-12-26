@@ -1,5 +1,5 @@
-//! Quick open's blocks, as a host finds them for what a person types: those the graph holds
-//! that an editor shows, ranked by name (be-lib-rank's fuzzy score), then the search index's
+//! Quick open's blocks, as a host finds them for what a person types: those the stack's table
+//! of names finds (`named`), or with nothing typed those the graph holds, then the search index's
 //! hits (projects/be3/guides/blocks/host.md, "Search"). The stack's instance, which answers a root's
 //! `find-blocks`, finds them here. A block type's name comes from whoever asks (`type_name`),
 //! which knows the apps' block types.
@@ -12,8 +12,8 @@ pub struct OpenableBlock {
     pub id: Uuid,
     pub block_type: Uuid,
     pub name: String,
-    /// What the row says under the name: where the block is (the name of the block holding
-    /// it), or a search hit's matched text.
+    /// What the row says under the name: where the block is (the names of the blocks it
+    /// lies in), or a search hit's matched text.
     pub detail: String,
     /// Where in the block its search hit is, which opening it shows.
     pub at: Option<be_sdk_api::SearchLocation>,
@@ -28,42 +28,15 @@ pub fn search_ask(typed: &str) -> Option<be_host_stack::SearchAsk> {
     })
 }
 
-/// Whether quick open can answer what is `typed` now, as `quick_open` would: at once for
-/// nothing typed, else once the search index answered it.
-pub fn ready(typed: &str) -> bool {
-    search_ask(typed).is_none_or(|ask| be_host_stack::searched(&ask).is_some())
-}
-
-/// Quick open's blocks for what is `typed`, for an ask that cannot watch them: those of
-/// `blocks` whose names match (`named`), then the search index's hits once it answered
-/// (`ready`).
-pub fn quick_open(
-    blocks: &[OpenableBlock],
-    typed: &str,
-    type_name: impl Fn(Uuid) -> Option<String>,
-) -> Vec<OpenableBlock> {
-    let named = named(blocks, typed);
-    match search_ask(typed).and_then(|ask| be_host_stack::searched(&ask)) {
-        Some(found) => with_hits(named, found.hits, type_name),
-        None => named,
+/// A block found by its name (`be_host_stack::find_names`), as quick open offers it.
+pub fn named(block: be_host_stack::NamedBlock) -> OpenableBlock {
+    OpenableBlock {
+        id: block.id,
+        block_type: block.content_type,
+        name: block.name,
+        detail: block.folders.join(" / "),
+        at: None,
     }
-}
-
-/// `blocks` fuzzily matched against what is `typed`, the best first; all of them, in order, for
-/// nothing typed.
-pub fn named(blocks: &[OpenableBlock], typed: &str) -> Vec<OpenableBlock> {
-    if typed.trim().is_empty() {
-        return blocks.to_vec();
-    }
-    let mut scored: Vec<(u32, &OpenableBlock)> = blocks
-        .iter()
-        .filter_map(|block| {
-            let score = be_lib_rank::fuzzy_score(&block.name, &[], &block.detail, typed)?;
-            Some((score, block))
-        })
-        .collect();
-    scored.sort_by(|(a, _), (b, _)| b.cmp(a));
-    scored.into_iter().map(|(_, block)| block.clone()).collect()
 }
 
 /// `blocks`, then the search index's `hits` that are not among them, in the index's order, each
@@ -97,7 +70,7 @@ pub fn with_hits(
     blocks
 }
 
-/// The blocks the graph holds that quick open offers by name: those in a folder or at the top
+/// The blocks the graph holds that quick open offers for nothing typed: those in a folder or at the top
 /// (not detached) that may be viewed and whose type an editor shows (`type_name`), named after
 /// themselves, else their type, those `open` in an editor first.
 pub fn graph_blocks(
