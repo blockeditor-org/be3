@@ -108,6 +108,11 @@ mod an_instance_numbers_its_own_generations_alike_however_others_run;
 mod an_object_of_one_webgpu_device_is_refused_on_another;
 mod an_uncaptured_webgpu_error_reaches_the_listener_or_the_log;
 mod an_unknown_pass_handle_is_reported;
+mod apps_of_one_device_share_equal_pipelines_and_bind_their_own_groups;
+mod a_pipeline_that_differs_in_anything_it_is_made_of_is_its_own;
+mod a_pipeline_no_app_holds_any_more_is_let_go_of;
+mod a_pipeline_that_fails_is_refused_to_each_app_that_asks;
+mod a_pipeline_whose_maker_panics_is_made_by_the_one_waiting_for_it;
 mod destroying_the_apps_device_leaves_the_hosts_device_working;
 mod each_ticket_takes_and_answers_what_its_async_function_does;
 mod every_webgpu_limit_of_the_device_is_forwarded;
@@ -476,4 +481,124 @@ mod looking {
         b: 0.2,
         a: 0.5,
     };
+}
+
+/// Two apps drawing on one device, and pipelines as they would ask for them.
+mod sharing {
+    use super::Gpu;
+    use super::web::*;
+    use crate::SharedPipelines;
+
+    pub(super) const SHADER: &str = "
+        @group(0) @binding(0) var<uniform> tint: vec4f;
+        override scale: f32 = 1;
+        @vertex fn vertex() -> @builtin(position) vec4f { return vec4f(0, 0, 0, scale); }
+        @fragment fn fragment() -> @location(0) vec4f { return tint; }
+        @fragment fn dimmed() -> @location(0) vec4f { return tint * 0.5; }
+        @compute @workgroup_size(1) fn compute() { _ = tint; }
+    ";
+
+    pub(super) fn apps() -> ([(Gpu, GpuDevice); 2], SharedPipelines) {
+        let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
+        let shared = SharedPipelines::default();
+        let apps = [(); 2].map(|()| {
+            let mut gpu =
+                Gpu::new(device.clone(), queue.clone()).sharing_pipelines(shared.clone());
+            let device = super::web::device(&mut gpu, Vec::new()).unwrap();
+            (gpu, device)
+        });
+        (apps, shared)
+    }
+
+    pub(super) fn group_layout(
+        gpu: &mut Gpu,
+        device: GpuDevice,
+        visibility: GpuShaderStage,
+    ) -> GpuBindGroupLayout {
+        gpu.gpu_device_create_bind_group_layout(
+            device,
+            GpuBindGroupLayoutDescriptor {
+                entries: vec![GpuBindGroupLayoutEntry {
+                    binding: 0,
+                    visibility,
+                    buffer: Some(GpuBufferBindingLayout {
+                        type_: Some(GpuBufferBindingType::Uniform),
+                        has_dynamic_offset: None,
+                        min_binding_size: None,
+                    }),
+                    sampler: None,
+                    texture: None,
+                    storage_texture: None,
+                }],
+                label: None,
+            },
+        )
+    }
+
+    pub(super) fn layout(
+        gpu: &mut Gpu,
+        device: GpuDevice,
+        group: GpuBindGroupLayout,
+    ) -> GpuLayoutMode {
+        GpuLayoutMode::Specific(gpu.gpu_device_create_pipeline_layout(
+            device,
+            GpuPipelineLayoutDescriptor {
+                bind_group_layouts: vec![Some(group)],
+                immediate_size: None,
+                label: None,
+            },
+        ))
+    }
+
+    pub(super) fn render(
+        module: GpuShaderModule,
+        layout: GpuLayoutMode,
+    ) -> GpuRenderPipelineDescriptor {
+        GpuRenderPipelineDescriptor {
+            vertex: GpuVertexState {
+                buffers: None,
+                module,
+                entry_point: Some("vertex".to_owned()),
+                constants: None,
+            },
+            primitive: None,
+            depth_stencil: None,
+            multisample: None,
+            fragment: Some(GpuFragmentState {
+                targets: vec![Some(GpuColorTargetState {
+                    format: GpuTextureFormat::Rgba8unorm,
+                    blend: None,
+                    write_mask: None,
+                })],
+                module,
+                entry_point: Some("fragment".to_owned()),
+                constants: None,
+            }),
+            layout,
+            label: Some("shared".to_owned()),
+        }
+    }
+
+    pub(super) fn compute(
+        module: GpuShaderModule,
+        layout: GpuLayoutMode,
+    ) -> GpuComputePipelineDescriptor {
+        GpuComputePipelineDescriptor {
+            compute: GpuProgrammableStage {
+                module,
+                entry_point: Some("compute".to_owned()),
+                constants: None,
+            },
+            layout,
+            label: None,
+        }
+    }
+
+    pub(super) fn wgpu_render(gpu: &Gpu, pipeline: GpuRenderPipeline) -> wgpu::RenderPipeline {
+        gpu.pipelines
+            .get(pipeline.0, "pipeline")
+            .unwrap()
+            .pipeline
+            .clone()
+    }
 }

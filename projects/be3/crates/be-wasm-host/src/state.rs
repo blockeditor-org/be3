@@ -7,13 +7,15 @@ use std::{
 
 use be_wasm_canonical::{Budget, Handles, Owed};
 use be_wasm_gpu_host::{Gpu, Imports};
+
+use crate::display::Drawn;
 use be_wasm_guest_host::canonical::host;
 
 use crate::engine;
 use crate::interrupt::Interrupt;
 use crate::wake::Wake;
 
-pub type Connect = Arc<dyn Fn() -> Result<(wgpu::Device, wgpu::Queue), String> + Send + Sync>;
+pub(crate) type Connect = Arc<dyn Fn() -> Result<Drawn, String> + Send + Sync>;
 
 pub(crate) enum Device {
     Ready(Box<Gpu>),
@@ -209,10 +211,8 @@ impl State {
     pub(crate) fn gpu(&mut self) -> Result<&mut Gpu, String> {
         if let Device::Unconnected { connect, wakes } = &self.device {
             self.device = match connect() {
-                Ok((device, queue)) => {
-                    let mut gpu = Gpu::new(device, queue)
-                        .sharing(Arc::clone(&self.imports))
-                        .growing();
+                Ok(drawn) => {
+                    let mut gpu = drawn.gpu(&self.imports);
                     let wake = Arc::clone(&self.wake);
                     // Paced, the app's next step comes from its spawner, never a gpu wake.
                     if self.paced {

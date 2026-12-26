@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::canonical::tickets::{self, Answer, Settled};
 use crate::canonical::webgpu::{self as web, Host};
@@ -6,7 +7,8 @@ use be_wasm_gpu_convert::allowed::Allowed;
 use be_wasm_gpu_convert::{Convert, TryConvert, webgpu as convert};
 
 use super::pipelines::{ComputeParts, Job, RenderParts};
-use super::{Failure, Kind, limits};
+use super::shared::LayoutKey;
+use super::{Failure, GroupLayout, Held, Kind, Module, PipelineLayout, limits};
 use crate::Gpu;
 use crate::queries::QuerySet;
 use crate::tables::Table;
@@ -230,7 +232,7 @@ impl Gpu {
     fn pipeline_layout(
         &self,
         layout: &web::GpuLayoutMode,
-    ) -> Result<Option<wgpu::PipelineLayout>, Failure> {
+    ) -> Result<Option<PipelineLayout>, Failure> {
         match layout {
             web::GpuLayoutMode::Auto => Ok(None),
             web::GpuLayoutMode::Specific(layout) => self
@@ -307,8 +309,9 @@ impl Gpu {
         &mut self,
         device: u32,
         descriptor: &web::GpuRenderPipelineDescriptor,
-    ) -> Result<wgpu::RenderPipeline, Failure> {
-        self.render_parts(device, descriptor)?.make(&self.device)
+    ) -> Result<Held<wgpu::RenderPipeline>, Failure> {
+        self.render_parts(device, descriptor)?
+            .make(&self.device, &self.shared)
     }
 
     /// What a compute pipeline is made of, as `render_parts`.
@@ -334,8 +337,9 @@ impl Gpu {
     pub(super) fn try_compute_pipeline(
         &mut self,
         descriptor: &web::GpuComputePipelineDescriptor,
-    ) -> Result<wgpu::ComputePipeline, Failure> {
-        self.compute_parts(descriptor)?.make(&self.device)
+    ) -> Result<Held<wgpu::ComputePipeline>, Failure> {
+        self.compute_parts(descriptor)?
+            .make(&self.device, &self.shared)
     }
 
     fn try_bind_group(
@@ -349,6 +353,7 @@ impl Gpu {
                 descriptor.layout.0,
                 "bind group layout",
             )?
+            .layout
             .clone();
         enum Held {
             Buffer(wgpu::Buffer, u64, Option<u64>),
@@ -863,7 +868,10 @@ impl Host for Gpu {
                 if let Some((_, limits)) = gpu.device_has(this.0) {
                     limits::group_layout(&limits, &entries)?;
                 }
-                Ok(gpu.device.create_bind_group_layout(&wgpu_descriptor))
+                Ok(GroupLayout {
+                    layout: gpu.device.create_bind_group_layout(&wgpu_descriptor),
+                    entries: Some(entries.into()),
+                })
             },
         );
         web::GpuBindGroupLayout(handle)
@@ -904,19 +912,37 @@ impl Host for Gpu {
                                     layout.0,
                                     "bind group layout",
                                 )
-                                .cloned()
                             })
                             .transpose()
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                let borrowed: Vec<_> = layouts.iter().map(Option::as_ref).collect();
-                Ok(gpu
-                    .device
-                    .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                        label: descriptor.label.as_deref(),
-                        bind_group_layouts: &borrowed,
-                        immediate_size: descriptor.immediate_size.unwrap_or(0),
-                    }))
+                let borrowed: Vec<_> = layouts
+                    .iter()
+                    .map(|layout| layout.map(|layout| &layout.layout))
+                    .collect();
+                let immediate_size = descriptor.immediate_size.unwrap_or(0);
+                let groups = layouts
+                    .iter()
+                    .map(|layout| match layout {
+                        None => Some(None),
+                        Some(layout) => layout.entries.clone().map(Some),
+                    })
+                    .collect::<Option<Vec<_>>>();
+                Ok(PipelineLayout {
+                    layout: gpu
+                        .device
+                        .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                            label: descriptor.label.as_deref(),
+                            bind_group_layouts: &borrowed,
+                            immediate_size,
+                        }),
+                    key: groups.map(|groups| {
+                        Arc::new(LayoutKey {
+                            groups,
+                            immediate_size,
+                        })
+                    }),
+                })
             },
         );
         web::GpuPipelineLayout(handle)
@@ -953,12 +979,15 @@ impl Host for Gpu {
                 if let Err(message) = allowed.shader(&descriptor.code) {
                     gpu.raise(Some(this.0), Failure::validation(message));
                 }
-                Ok(gpu
-                    .device
-                    .create_shader_module(wgpu::ShaderModuleDescriptor {
-                        label: descriptor.label.as_deref(),
-                        source: wgpu::ShaderSource::Wgsl(descriptor.code.as_str().into()),
-                    }))
+                Ok(Module {
+                    module: gpu
+                        .device
+                        .create_shader_module(wgpu::ShaderModuleDescriptor {
+                            label: descriptor.label.as_deref(),
+                            source: wgpu::ShaderSource::Wgsl(descriptor.code.as_str().into()),
+                        }),
+                    source: descriptor.code.as_str().into(),
+                })
             },
         );
         web::GpuShaderModule(handle)
@@ -1394,14 +1423,16 @@ impl Host for Gpu {
             None,
             |gpu| &mut gpu.group_layouts,
             |gpu| {
-                Ok(gpu
-                    .held(
-                        &gpu.pipelines,
-                        Kind::RenderPipeline,
-                        this.0,
-                        "render pipeline",
-                    )?
-                    .get_bind_group_layout(index))
+                let held = gpu.held(
+                    &gpu.pipelines,
+                    Kind::RenderPipeline,
+                    this.0,
+                    "render pipeline",
+                )?;
+                Ok(GroupLayout {
+                    layout: held.pipeline.get_bind_group_layout(index),
+                    entries: None,
+                })
             },
         );
         web::GpuBindGroupLayout(handle)
@@ -1419,14 +1450,16 @@ impl Host for Gpu {
             None,
             |gpu| &mut gpu.group_layouts,
             |gpu| {
-                Ok(gpu
-                    .held(
-                        &gpu.compute_pipelines,
-                        Kind::ComputePipeline,
-                        this.0,
-                        "compute pipeline",
-                    )?
-                    .get_bind_group_layout(index))
+                let held = gpu.held(
+                    &gpu.compute_pipelines,
+                    Kind::ComputePipeline,
+                    this.0,
+                    "compute pipeline",
+                )?;
+                Ok(GroupLayout {
+                    layout: held.pipeline.get_bind_group_layout(index),
+                    entries: None,
+                })
             },
         );
         web::GpuBindGroupLayout(handle)
@@ -1740,12 +1773,13 @@ impl Host for Gpu {
         pipeline: web::GpuComputePipeline,
     ) {
         self.compute(this.0, |gpu, pass| {
-            pass.set_pipeline(gpu.held(
+            let held = gpu.held(
                 &gpu.compute_pipelines,
                 Kind::ComputePipeline,
                 pipeline.0,
                 "compute pipeline",
-            )?);
+            )?;
+            pass.set_pipeline(&held.pipeline);
             Ok(())
         });
     }
@@ -2071,6 +2105,7 @@ impl Host for Gpu {
                     pipeline.0,
                     "render pipeline",
                 )?
+                .pipeline
                 .clone();
             pass.set_pipeline(&pipeline);
             Ok(())
@@ -2298,6 +2333,7 @@ impl Host for Gpu {
                     pipeline.0,
                     "render pipeline",
                 )?
+                .pipeline
                 .clone(),
             ))
         });
@@ -2880,7 +2916,7 @@ impl tickets::Host for Gpu {
         let ticket = self.web.ticket();
         match self.modules.get(this.0, "shader module") {
             Ok(module) => {
-                let compiling: super::Compiling = Box::pin(module.get_compilation_info());
+                let compiling: super::Compiling = Box::pin(module.module.get_compilation_info());
                 self.web.compiling.push((compiling, ticket));
             }
             Err(_) => {
