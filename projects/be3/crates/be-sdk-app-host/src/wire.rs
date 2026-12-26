@@ -113,15 +113,20 @@ impl Wire {
         }
     }
 
+    /// Input waits for the next call, or for the frames to be taken (`take_outbound`), so what is
+    /// sent of it in between reaches the app together, in order with everything else.
     fn call(&mut self, call: AppCall) {
         let connection = &mut self.connection;
+        if !matches!(call, AppCall::Input(_)) {
+            self.input.tell(connection);
+        }
         match call {
             AppCall::Preferences(preferences) => {
                 self.preferences.change(connection, |_| preferences);
             }
             AppCall::UtcOffset(seconds) => self.utc_offset.change(connection, |_| seconds),
             AppCall::Fonts(fonts) => self.fonts.change(connection, |held| merged(held, fonts)),
-            AppCall::Input(batch) => self.input.change(connection, |held| {
+            AppCall::Input(batch) => self.input.hold(|held| {
                 let mut batches = held.unwrap_or_default();
                 InputBatch::queue(&mut batches, batch);
                 batches
@@ -164,15 +169,17 @@ impl Wire {
     }
 
     pub fn take_outbound(&mut self) -> Vec<Vec<u8>> {
+        self.input.tell(&mut self.connection);
         self.connection.take_outbound()
     }
 
+    /// Whether input waits for the app to have taken in what it was sent before.
     pub fn holds_input(&self) -> bool {
-        self.input.holding()
+        self.input.holding() && !self.input.waiting()
     }
 
     pub fn has_outbound(&self) -> bool {
-        self.connection.has_outbound()
+        self.connection.has_outbound() || (self.input.holding() && self.input.waiting())
     }
 
     /// Takes a frame the app sent. The app protocol's interfaces carry no secret (none takes a

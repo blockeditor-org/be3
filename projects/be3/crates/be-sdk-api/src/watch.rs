@@ -73,7 +73,18 @@ impl<T> Watch<T> {
 /// A watched value, answered in be-wasm-schema's format, as its interface's `next` answers.
 impl<T: be_wasm_schema::Encode> Watch<T> {
     pub fn change(&mut self, connection: &mut Connection, change: impl FnOnce(Option<T>) -> T) {
+        self.hold(change);
+        self.tell(connection);
+    }
+
+    /// Changes the value without answering with it, which `tell` does: what changes several times
+    /// at once is answered once.
+    pub fn hold(&mut self, change: impl FnOnce(Option<T>) -> T) {
         self.held = Some(change(self.held.take()));
+    }
+
+    /// Answers with what is held, if it is waited for.
+    pub fn tell(&mut self, connection: &mut Connection) {
         self.answer(connection, |value| Outcome::Ok(encode::<T>(&value).into()));
     }
 

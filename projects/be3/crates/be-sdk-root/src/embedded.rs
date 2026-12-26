@@ -2091,6 +2091,7 @@ impl Embedded {
         ] {
             self.input(surface, input, None, None);
         }
+        self.send_input();
     }
 
     /// Of the tree its screen showing on `surface` described (`grafted`), the screen and an
@@ -2315,6 +2316,8 @@ impl Embedded {
     /// shows another text's screen), has it. `over` is another of its surfaces the pointer is
     /// over while a press made on `surface` holds it, whose pixels `input`'s position is in:
     /// the screen showing it is named as the input's `over`, in whose points it is then.
+    ///
+    /// It leaves with whatever is sent to the app next, or with `send_input`.
     pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>, over: Option<u32>) {
         let mut state = self.state.quietly();
         // An app that does not run yet hears only where the keyboard is, state it is told once it
@@ -2393,7 +2396,12 @@ impl Embedded {
         });
         let send = state.run.send_for_frame(vec![AppCall::Input(batch)]);
         state.wire.send(send);
-        state.flush();
+    }
+
+    /// Sends the app the input it was given (`input`), all of it at once: each send it takes in by
+    /// itself is a step of its own.
+    pub(crate) fn send_input(&self) {
+        self.state.quietly().flush();
     }
 }
 

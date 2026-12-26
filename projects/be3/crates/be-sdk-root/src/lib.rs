@@ -2250,6 +2250,9 @@ impl Embedding {
                 }
             }
         }
+        for app in &self.apps {
+            app.send_input();
+        }
         Routed { own, pressed }
     }
 }

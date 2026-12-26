@@ -720,7 +720,9 @@ draws in this frame is held until the placer's layout commit lands, so it is ask
 new place; `pacing::held_behind` breaks a cycle of two apps placing each other. Input the host
 routes always brings a request: whatever the app answers with a frame (input, an action, a
 change it shows) goes through `Run::send_for_frame`, which asks for one if it sends anything,
-and the rest through `Run::queue`; both hold it until the session runs. Input and an action
+and the rest through `Run::queue`; both hold it until the session runs. The input of one delivery
+leaves together (`Embedded::send_input`), as each send an app takes in by itself is a step of its
+own: two fingers' moves, or a mouse's move and its wheel. Input and an action
 (`run-action`, `node-action`) come with a frame however a host sends them: `Run::queue` asks for
 one for them too (`Outbound::comes_with_frame`), so an app asks for none of its own for them
 (be-sdk's `Delivery::comes_with_frame`, in `Runtime::step`). For what it reads from a watch, an

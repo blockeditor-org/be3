@@ -362,6 +362,7 @@ mod warns_of_a_member_no_invitation_signed_in;
 mod warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase;
 mod what_a_keystroke_sends_across_does_not_grow_with_the_texts_length;
 mod what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times;
+mod what_arrives_together_reaches_an_app_together;
 mod what_opens_and_closes_under_a_resting_mouse_is_hovered_as_if_it_had_moved;
 
 /// The link the open share dialog made (`#share.links.make`), read from its field.

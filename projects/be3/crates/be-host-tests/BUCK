@@ -335,6 +335,7 @@ APPS = {
     "warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase": [],
     "what_a_keystroke_sends_across_does_not_grow_with_the_texts_length": ["text"],
     "what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times": ["example-counter"],
+    "what_arrives_together_reaches_an_app_together": ["text"],
 }
 
 # The host tests that stay costly however they are written, which run under
