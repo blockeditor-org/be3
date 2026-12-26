@@ -1,0 +1,14 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "app_module")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
+
+cargo_package()
+
+# The root a recording be-host runs beside be-root (projects/be3/guides/apps/runtime.md, Reports),
+# linked against the app libraries as be-root is: :module is be_reports.wasm. be-host-tests runs
+# it.
+app_module(
+    name = "module",
+    module = "be_reports",
+)
+
+cargo_library()
