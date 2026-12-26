@@ -197,10 +197,10 @@ pub struct Status {
     /// Open blocks with edits this device does not keep yet (neither a journal holds them nor
     /// its kept edits, `refs::OpenEdits`), those `unwritten`, plus commands sent and not yet carried out that may
     /// change what the person made (not a held clock or a flush, `Command::changes_nothing`), and
-    /// unfinished imports. A kept edit survives a restart and is not counted, though the server
+    /// unfinished imports. An edit written survives a restart and is not counted, though the server
     /// may not hold it yet (projects/be3/guides/blocks/host.md).
     pub unsaved: usize,
-    /// Open blocks with edits this device writes within a moment, which the server does not hold
+    /// Of `unsaved`, the open blocks with edits this device keeps and has yet to write
     /// (`Seen::unwritten`).
     pub unwritten: usize,
     /// Why this device could not write what it keeps, until it can.

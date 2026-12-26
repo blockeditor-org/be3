@@ -238,8 +238,7 @@ pub struct Seen, delta SeenDelta {
     /// Open replicas with edits this device does not keep yet.
     pub undurable: usize,
     /// Those with edits it keeps and has yet to write, which the server does not hold
-    /// (`Replicas::unwritten`): not unsaved, as they are written within a moment, but for a
-    /// `write_error`.
+    /// (`Replicas::unwritten`).
     pub unwritten: usize,
     /// Why this device could not write what it keeps, until it can.
     pub write_error: Option<String>,

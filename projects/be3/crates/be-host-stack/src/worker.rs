@@ -1468,7 +1468,6 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         let run = std::pin::pin!(session.run(open));
         let writes = std::pin::pin!(write_as_due(&peer, &shared, &config.clock));
         select(run, writes).await;
-        forget_what_is_not_kept(&peer);
     }
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     held.peer = None;
@@ -1817,6 +1816,7 @@ impl Session<'_> {
             }
             if stopping && (self.uploads.is_empty() || !self.line.is_up()) {
                 self.replicas.keep_all((peer, shared)).await;
+                forget_what_is_not_kept(peer);
                 self.write_now();
                 report(peer, shared);
                 return;
@@ -3155,15 +3155,16 @@ pub(super) fn write_now(peer: &Peer<Store>, shared: &Mutex<Shared>) -> bool {
         .map(|error| format!("could not write what you changed to this device: {error}"));
     let wrote = error.is_none();
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if wrote {
-        held.unwritten = 0;
-    }
-    if held.write_error != error {
+    let landed = wrote && std::mem::take(&mut held.unwritten) > 0;
+    let told = held.write_error != error;
+    if told {
         held.write_error = error;
         held.progressed += 1;
     }
     drop(held);
-    crate::changes::wake();
+    if landed || told {
+        crate::changes::wake();
+    }
     wrote
 }
 
