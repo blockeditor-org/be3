@@ -305,9 +305,13 @@ export function runtime(post) {
         if (!running || !capabilities) return;
         try {
             const started = performance.now();
-            for (const frame of capabilities.answers()) inbox.push(frame);
-            run("step");
-            checkMemory();
+            // One that brings the guest nothing (an instance it spawned is done with what it was
+            // sent) only reports what its interfaces are doing.
+            for (const frame of capabilities.answers(false)) inbox.push(frame);
+            if (inbox.length > 0) {
+                run("step");
+                checkMemory();
+            }
             report("ran", performance.now() - started);
         } catch (error) {
             fail(error);
@@ -448,7 +452,7 @@ export function runtime(post) {
                 } else if (data.kind === "step") {
                     if (!running) return;
                     const started = performance.now();
-                    if (capabilities) for (const frame of capabilities.answers()) inbox.push(frame);
+                    if (capabilities) for (const frame of capabilities.answers(true)) inbox.push(frame);
                     for (const frame of data.frames) inbox.push(new Uint8Array(frame));
                     run("step");
                     checkMemory();

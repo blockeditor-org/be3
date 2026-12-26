@@ -2,7 +2,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use be_wasm_stack_api::{SavingState, SyncState};
 
-/// How long everything stays saved before `saving` says so. A letter is with the server a few
+/// How long changes stay further on their way (`left`) before `saving` says so. A letter is with the server a few
 /// milliseconds after it was typed: told of each, whoever shows it would go back and forth with
 /// every letter, and the root be woken twice for each.
 pub(super) const SETTLED: Duration = Duration::from_millis(500);
@@ -10,16 +10,25 @@ pub(super) const SETTLED: Duration = Duration::from_millis(500);
 /// How long changes stay unsaved before saving is slow (`SavingState::slow`).
 pub(super) const SLOW: Duration = Duration::from_secs(4);
 
-/// What `saving` tells of how saving goes: that changes are on their way at once, and that all are
-/// saved once they have been for a moment (`SETTLED`), or at once to a host that is closing.
+/// How much of saving is left to do: this device's part and the server's, the server's, or none.
+fn left(state: &SavingState) -> u8 {
+    match state.sync {
+        _ if state.unsaved => 2,
+        SyncState::Syncing => 1,
+        _ => 0,
+    }
+}
+
+/// What `saving` tells of how saving goes: that more is left to do at once, and that less is once
+/// it has been for a moment (`SETTLED`), or at once to a host that is closing.
 #[derive(Default)]
 pub(super) struct Telling {
-    /// Since when all is saved that was last told as on its way, on the stack's clock.
+    /// Since when less is left than was last told, on the stack's clock.
     settled: Cell<Option<Duration>>,
     /// Since when changes are unsaved with no save finished, and how many had by then.
     unsaved: Cell<Option<(Duration, u64)>>,
     slow: Cell<bool>,
-    /// Whether that all is saved is told at once (`Self::at_once`).
+    /// Whether that less is left is told at once (`Self::at_once`).
     at_once: Cell<bool>,
     /// When a step is asked for to look again (`Self::wait`).
     waits: Rc<Cell<Option<Duration>>>,
@@ -46,11 +55,13 @@ impl Telling {
             slow: self.slow.get(),
             ..now
         };
-        let saved = !now.unsaved && now.sync == SyncState::Saved;
+        let syncs = |state: &SavingState| {
+            let sync = &state.sync;
+            matches!(sync, SyncState::Saved | SyncState::Syncing)
+        };
         let Some(last) = last.filter(|last| {
-            let under_way = last.unsaved || last.sync == SyncState::Syncing;
-            let syncs = matches!(last.sync, SyncState::Saved | SyncState::Syncing);
-            saved && under_way && syncs && !last.slow && !self.at_once.get()
+            let less = left(&now) < left(last) && syncs(&now) && syncs(last);
+            less && !last.slow && !self.at_once.get()
         }) else {
             self.settled.set(None);
             return (now, slow_at);
@@ -58,7 +69,10 @@ impl Telling {
         let since = self.settled.get().unwrap_or(at);
         self.settled.set(Some(since));
         match at >= since + SETTLED {
-            true => (now, None),
+            true => {
+                self.settled.set(None);
+                (now, slow_at)
+            }
             false => (last.clone(), Some(since + SETTLED)),
         }
     }

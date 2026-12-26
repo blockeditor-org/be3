@@ -205,9 +205,10 @@ impl<R: Runnable> Runnable for Capable<R> {
     fn step(&mut self, frames: Vec<Vec<u8>>) -> Result<Produced<R::Presented>, String> {
         self.take_regrants();
         let sent = frames.len() as u64;
+        let runs = self.woken.swap(false, Ordering::AcqRel) || !frames.is_empty();
         let frames = match &mut self.serving {
             Some(serving) => {
-                let mut answered = serving.take_answers();
+                let mut answered = serving.take_answers(runs);
                 answered.extend(frames);
                 answered
             }
@@ -216,8 +217,7 @@ impl<R: Runnable> Runnable for Capable<R> {
         // Its interfaces ask for a step as anything of theirs moves on, which is often nothing the
         // guest takes in (an instance it spawned is done with what it was sent): what they are
         // doing is said without running it.
-        let woken = self.woken.swap(false, Ordering::AcqRel);
-        let produced = match frames.is_empty() && !woken {
+        let produced = match frames.is_empty() && !runs {
             true => Produced::sent(Vec::new(), StepTime::default()),
             false => self.guest.step(frames)?,
         };

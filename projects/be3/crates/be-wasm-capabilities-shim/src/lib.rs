@@ -215,13 +215,14 @@ pub fn stop() {
     }
 }
 
-/// What the instance's capability calls answered since, for its next step.
+/// What the instance's capability calls answered since, for its next step: unless it `steps`
+/// anyway, nothing while that is only that the calls it canceled ended.
 #[wasm_bindgen]
-pub fn answers() -> Array {
+pub fn answers(steps: bool) -> Array {
     to_array(SERVING.with_borrow_mut(|serving| {
         serving
             .as_mut()
-            .map(Serving::take_answers)
+            .map(|serving| serving.take_answers(steps))
             .unwrap_or_default()
     }))
 }
