@@ -61,7 +61,8 @@ pub(crate) fn use_window_keyboard(node: impl Fn() -> Option<NodeId> + 'static) -
     create_memo(move || {
         keyboard.track();
         window.track();
-        try_with_document(|document| match node() {
+        let node = node();
+        try_with_document(|document| match node {
             Some(node) => document.window_has_keyboard(document.window_of(node)),
             None => document.input().has_keyboard(),
         })

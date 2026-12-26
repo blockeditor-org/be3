@@ -100,7 +100,7 @@ impl Document {
             self.detach_subtree(child, removed);
         }
         let mut element = self.arena.take(id);
-        element.detached();
+        element.detached(self);
         self.arena.put_back(id, element);
         removed.extend(self.arena.remove(id));
         self.forget_layer(id);

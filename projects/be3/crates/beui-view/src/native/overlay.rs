@@ -41,8 +41,9 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
         open,
         content,
     } = props;
+    let first = anchor.get_untracked();
     let overlay = with_document(|document| {
-        let overlay = document.create_overlay(anchor.get_untracked(), Placement::BELOW_START);
+        let overlay = document.create_overlay(first, Placement::BELOW_START);
         document.set_overlay_pointer(overlay, pointer);
         document.set_overlay_on_report(overlay, on_report);
         document.set_overlay_on_escape(overlay, on_escape);

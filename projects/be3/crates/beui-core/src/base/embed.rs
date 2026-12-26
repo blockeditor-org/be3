@@ -161,9 +161,9 @@ pub struct EmbedNode {
 }
 
 impl EmbedNode {
-    fn forget(&self) {
+    fn forget(&self, doc: &mut Document) {
         if self.own.is_some() && self.state.node.get() == self.own {
-            self.state.place(None);
+            doc.lend(|| self.state.place(None));
         }
     }
 }
@@ -245,11 +245,11 @@ impl Element for EmbedNode {
         if self.state.placed_in.get() == doc.layout_pass() {
             return;
         }
-        self.forget();
+        self.forget(doc);
     }
 
-    fn detached(&mut self) {
-        self.forget();
+    fn detached(&mut self, doc: &mut Document) {
+        self.forget(doc);
     }
 
     fn children(&self) -> Vec<NodeId> {

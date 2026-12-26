@@ -2,7 +2,7 @@
 //! input method hold, and where the pointer last was. The code that moves it is in `focus.rs`,
 //! `input.rs` and `interact`; this is only what they keep between frames.
 
-use beui_reactive::{Get, Set};
+use beui_reactive::Get;
 use beui_types::{Key, KeyChord, Modifiers, NodeId, Pos2};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -110,11 +110,6 @@ impl DocumentInput {
     /// The keys the document intercepts before the platform acts on them.
     pub fn intercepted_keys(&self) -> Vec<KeyChord> {
         self.intercepted_keys.get_untracked()
-    }
-
-    /// Sets the modifier keys held, as a driver or a host that took the keys itself does.
-    pub fn set_modifiers(&self, modifiers: Modifiers) {
-        self.modifiers.set(modifiers);
     }
 
     /// Makes Tab hand on at the ends of the document's base layer rather than wrap, for a

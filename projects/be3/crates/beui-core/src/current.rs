@@ -30,7 +30,7 @@ impl Drop for Restore {
 }
 
 /// Holds the document it lends mutably, so that only what `with_document` gives reaches it.
-pub struct DocumentGuard<'a> {
+pub(crate) struct DocumentGuard<'a> {
     _outer: Restore,
     zone: Option<::beui_reactive::ZoneGuard>,
     _document: PhantomData<&'a mut Document>,
@@ -46,7 +46,7 @@ impl DocumentGuard<'_> {
 /// Lends `document` to `with_document` until the guard goes, where it lies: moving it into place
 /// and back for each of a frame's calls cost more than what most of them do. What a caller of
 /// `with_document` holds is lent on the same way, before anything that may call it again.
-pub fn install(document: &mut Document) -> DocumentGuard<'_> {
+pub(crate) fn install(document: &mut Document) -> DocumentGuard<'_> {
     let zone = document.zone();
     let lent = Lent {
         document,
@@ -106,7 +106,8 @@ pub fn try_with_document<R>(f: impl FnOnce(&mut Document) -> R) -> Option<R> {
     if lent.document.is_null() {
         return None;
     }
-    debug_assert!(
+    // Two of them at once would be undefined behaviour, so every build checks.
+    assert!(
         !lent.held,
         "with_document called while a caller of it holds the document; what it runs of others is \
          run in Document::lend"

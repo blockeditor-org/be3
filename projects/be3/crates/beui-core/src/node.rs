@@ -165,7 +165,7 @@ pub trait Element: Any {
     /// may remove its own children; `layout` runs again if it is placed again.
     fn unplaced(&mut self, _doc: &mut Document) {}
 
-    fn detached(&mut self) {}
+    fn detached(&mut self, _doc: &mut Document) {}
 
     fn paints(&self) -> bool {
         true

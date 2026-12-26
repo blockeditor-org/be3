@@ -14,7 +14,8 @@ pub(crate) fn list(props: ListProps) -> NodeId {
         spacing,
         children,
     } = props;
-    let list = with_document(|document| document.create_list(direction.get_untracked(), 0.0));
+    let first = direction.get_untracked();
+    let list = with_document(|document| document.create_list(first, 0.0));
     create_binding(move || {
         let direction = direction.get();
         with_document(|document| document.set_list_direction(list, direction))
