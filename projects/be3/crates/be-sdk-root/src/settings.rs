@@ -114,6 +114,7 @@ pub fn preferences(sources: &[u8]) -> Preferences {
         let telling = told(be_wasm_host_types::Lifecycle::Preferences {
             system: sources.system,
             developer: sources.developer,
+            draws_effects: sources.draws_effects,
         });
         be_wasm_ops::guest::spawn(async move {
             let _ = telling.await;

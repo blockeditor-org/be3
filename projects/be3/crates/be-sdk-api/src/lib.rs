@@ -4242,6 +4242,9 @@ pub mod account {
     pub struct HostPreferenceSources {
         pub system: PreferenceLayer,
         pub developer: PreferenceLayer,
+        /// Whether the host draws effects such as glass under its windows, so that a setting of
+        /// theirs does something here.
+        pub draws_effects: bool,
     }
 
     /// What the account is in the organization open: an administrator of a

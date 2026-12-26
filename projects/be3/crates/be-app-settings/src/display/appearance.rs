@@ -29,6 +29,13 @@ pub(super) fn AppearanceSection(
     let motion_row = settings.row(&motion);
     let set_theme = settings.setter(&theme);
     let set_motion = settings.setter(&motion);
+    // Only where it does something: this host may draw no glass, and the E-paper theme has none.
+    let has_glass = create_memo(move || {
+        let sources = sources.get();
+        let theme = chosen_theme.get().or(below_theme.get());
+        let theme = theme.unwrap_or(sources.system.resolve().theme);
+        sources.draws_effects && theme != ThemeKind::EPaper
+    });
     let glass = DisplaySettings::glass_setting();
     let chosen_glass = settings.value(&glass);
     let below_glass = settings.fallback(&glass);
@@ -104,23 +111,25 @@ pub(super) fn AppearanceSection(
                     />
                 </ListItem>
             </LayeredSettingsRow>
-            <LayeredSettingsRow
-                setting={glass_row}
-                label="Glass"
-                description="Draws window frames and tabs as glass. Automatic turns it off where only software would draw it."
-                locked={read_only}
-                id={"display.glass".to_owned()}
-            >||
-                <ListItem grow=1.0>
-                    <GlassSelect
-                        chosen={chosen_glass}
-                        inherited={move || below_glass.get().unwrap_or_default()}
-                        on_change={set_glass}
-                        disabled={read_only}
-                        @test_id={"display.glass"}
-                    />
-                </ListItem>
-            </LayeredSettingsRow>
+            <Show value={has_glass}>
+                <LayeredSettingsRow
+                    setting={glass_row}
+                    label="Glass"
+                    description="Draws window frames and tabs as glass. Automatic turns it off where only software would draw it."
+                    locked={read_only}
+                    id={"display.glass".to_owned()}
+                >||
+                    <ListItem grow=1.0>
+                        <GlassSelect
+                            chosen={chosen_glass}
+                            inherited={move || below_glass.get().unwrap_or_default()}
+                            on_change={set_glass}
+                            disabled={read_only}
+                            @test_id={"display.glass"}
+                        />
+                    </ListItem>
+                </LayeredSettingsRow>
+            </Show>
             <LayeredSettingsRow
                 setting={scale_row}
                 label="Scale"

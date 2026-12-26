@@ -62,7 +62,7 @@ use switch::DockSwitchPanel;
 
 const TAB_PADDING_HORIZONTAL: Space = Space::Md;
 /// How high a row of tabs is, which is a window's title bar.
-const ROW: Size = Size::Custom(28.0);
+const ROW: Size = Size::TitleBar;
 /// How far apart the pieces of a row are.
 const GAP: Space = Space::Custom(0.5);
 /// How far inside its plate content lies, clear of the plate's rounded edges: whole at every scale.

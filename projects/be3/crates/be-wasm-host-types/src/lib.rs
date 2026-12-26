@@ -66,6 +66,8 @@ pub enum Lifecycle {
     Preferences {
         system: PreferenceLayer,
         developer: PreferenceLayer,
+        /// Whether the host draws effects such as glass under its windows.
+        draws_effects: bool,
     },
     /// Whether the device's storage is held, as a slow disk holds it (drive's `store hold`, a
     /// test's fault): while it is, what the person changes waits unsaved until it is released.

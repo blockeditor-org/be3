@@ -80,8 +80,9 @@ materials: `PLATE` Plate, `CLEAR` Clear, `FROST` Chrome, `ACTIVE` Active, `FAINT
 - **Content is never on curved glass.** It is clipped where the flat face ends and the bevel
   begins, which gives a small inset by itself. There is no fixed inset, and content shows its exact
   colours, with no reflection over them (OLED black stays black).
-- **Components don't ask.** Nothing above the base primitive checks whether glass is on, and layout
-  is the same either way.
+- **Components don't ask.** Nothing above the base primitive checks whether glass is on. The setting only changes how
+  a surface is painted, glass or an opaque fill with a border: every rect, inset and radius is the same either way, on
+  hosts that offer none too.
 
 ## The design
 
@@ -131,8 +132,8 @@ whole window. Its bars float over it, and it scrolls under them, clear of them a
 - The compact dock and the tiled dock on a wide phone or tablet are laid out as a tiled window.
 
 A page needs the room its bars cover. The dock places the tab's child over the whole body and tells it that room
-(`ChildPlacement.insets`, which the root hands on as `ScreenRequest.insets`), and the app's window offers it on as the insets of
-projects/be3/plans/beui_insets.md, joined to the safe area and the keyboard. A scroll takes them; a canvas fits what
+(`ChildPlacement.insets`, which the root hands on as `ScreenRequest.insets`), and the app's window offers it on as beui's insets
+(projects/be3/guides/beui/core.md), joined to the safe area and the keyboard. A scroll takes them; a canvas fits what
 it fits inside them and draws edge to edge; and content that takes none is placed inside them, so an app that does
 nothing has its bars over its own background, clear of its content. Insets are for bars that take a whole edge, the
 stacked bar and any bar drawn over the page in place of a band. A small bar floated over a part of an edge is
@@ -260,8 +261,7 @@ theme's `Background`, as today.
    Done when: paintings in every theme of a page at rest at its top and bottom and scrolled half way, of the files, of a canvas, of a
    sheet, and of the format bar over the keyboard; a test finds an app that takes no insets laid out clear
    of the bars, and one that focusing a field or finding text under a bar scrolls it clear. projects/be3/guides/apps/editor.md
-   (Phones) and projects/be3/guides/beui/docking.md (Modes) describe it. Depends on:
-   projects/be3/plans/beui_insets.md steps 3 and 5, and the user's design of the phone. Crates: be-sdk-api, be-sdk-app-host, be-sdk-root, be-sdk-beui-platform-api,
+   (Phones) and projects/be3/guides/beui/docking.md (Modes) describe it. Depends on: projects/be3/plans/a_smaller_app_protocol.md, and the user's design of the phone. Crates: be-sdk-api, be-sdk-app-host, be-sdk-root, be-sdk-beui-platform-api,
    be-sdk-beui-platform, be-sdk-beui, beui-dock-host, beui-dock, beui-components-unstyled, beui-components-styled, be-app-workspace,
    beui-dock-state, be-app-chat, be-app-file-tree, be-app-text, be-app-infinite-canvas.
 5. **Glass on the phone.** The dock marks the stacked bar as over the children (`AboveEmbeds`), the

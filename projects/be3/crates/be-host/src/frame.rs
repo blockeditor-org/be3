@@ -58,14 +58,16 @@ pub(crate) fn begin(context: &beui::native::Context) {
 }
 
 /// The preferences the platform has, and those its inspector sets, which the root puts the
-/// person's between.
+/// person's between, and whether the host draws effects (`Device::effects`).
 pub(crate) fn preference_sources(
     context: &beui::native::Context,
+    draws_effects: bool,
 ) -> be_sdk_api::HostPreferenceSources {
     let layers = context.preferences().layers();
     be_sdk_api::HostPreferenceSources {
         system: layers.layer(beui::PreferenceSource::System),
         developer: layers.layer(beui::PreferenceSource::Developer),
+        draws_effects,
     }
 }
 

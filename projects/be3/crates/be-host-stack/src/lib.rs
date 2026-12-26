@@ -2384,9 +2384,17 @@ pub fn lifecycle(change: be_wasm_host_types::Lifecycle) {
         // which hear it from the root's host.
         Lifecycle::PushDevice(state) => return be_host_base::push_device::set_state(state),
         // Published to the editors that watch them (`PreferenceSourcesWatch`).
-        Lifecycle::Preferences { system, developer } => {
+        Lifecycle::Preferences {
+            system,
+            developer,
+            draws_effects,
+        } => {
             return be_host_base::watches::publish::<be_sdk_api::PreferenceSourcesWatch>(
-                &be_sdk_api::HostPreferenceSources { system, developer },
+                &be_sdk_api::HostPreferenceSources {
+                    system,
+                    developer,
+                    draws_effects,
+                },
             );
         }
         Lifecycle::SavesHeld(held) => return worker::hold_saves(held),

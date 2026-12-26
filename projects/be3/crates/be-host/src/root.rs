@@ -708,6 +708,16 @@ fn program_cursor(window: u64) -> (CursorIcon, Option<beui::CursorImage>) {
     Host::cursor(HostWindowId(window))
 }
 
+/// The effects this host draws in its layers, by name. On the page each layer is a canvas of its
+/// own, with nothing to draw an effect over, and a phone's design has no glass yet
+/// (projects/be3/plans/glass.md).
+fn effects() -> &'static [&'static str] {
+    match cfg!(any(target_arch = "wasm32", target_os = "android")) {
+        true => &[],
+        false => &[be_lib_glass::NAME],
+    }
+}
+
 impl RootShell {
     pub(crate) fn new(app: String, core: Platform, stopped: Rc<RefCell<Option<String>>>) -> Self {
         let background = core.host_state.kept(Kept::Background);
@@ -1047,12 +1057,7 @@ impl RootShell {
             class,
             name: crate::device_name(class).to_owned(),
             desktop: self.core.desktop,
-            // On the page each layer is a canvas of its own, with nothing to draw an effect over,
-            // and a phone's design has no glass yet (projects/be3/plans/glass.md).
-            #[cfg(any(target_arch = "wasm32", target_os = "android"))]
-            effects: Vec::new(),
-            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-            effects: vec![be_lib_glass::NAME.to_owned()],
+            effects: effects().iter().map(|&name| name.to_owned()).collect(),
             #[cfg(target_arch = "wasm32")]
             origin: web_sys::window().and_then(|window| window.location().origin().ok()),
             #[cfg(not(target_arch = "wasm32"))]
@@ -1550,7 +1555,10 @@ impl RootShell {
             time: nanos(time),
             wall_clock: nanos(beui::reactive::wall_clock()),
             utc_offset: self.utc_offset(),
-            preferences: be_sdk_api::ops::encode(&crate::frame::preference_sources(context)),
+            preferences: be_sdk_api::ops::encode(&crate::frame::preference_sources(
+                context,
+                !effects().is_empty(),
+            )),
             windows,
             reports: Vec::new(),
             // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,

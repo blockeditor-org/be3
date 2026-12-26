@@ -13,6 +13,7 @@ fn the_stack_publishes_the_platforms_preferences_as_told() {
     crate::lifecycle(Lifecycle::Preferences {
         system,
         developer: Default::default(),
+        draws_effects: true,
     });
     let published = be_host_base::watches::published();
     let bytes = published
