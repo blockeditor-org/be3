@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api as api;
 use be_sdk_api::{
-    ChildTree, DockArea, DockFree, DockLength, DockNodeId, DockNodeKind, DockNodePlace, DockParent,
+    ChildId, ChildTree, DockArea, DockFree, DockLength, DockNodeId, DockNodeKind, DockNodePlace, DockParent,
     DockSide, DockStack, DockTabHold, DockTabPath, DockTreeNode,
 };
 use beui::dock::{
@@ -82,6 +82,8 @@ trait Named {
 
 struct Building<'a> {
     layers: &'a [Layer<'a>],
+    /// The tree of the dock joined in place of each tab.
+    hosts: HashMap<TabId, usize>,
     children: HashMap<(usize, &'a DockNodeId), Vec<(usize, &'a DockTreeNode)>>,
     named: &'a mut dyn Named,
     /// What each pane shows now, for one showing another owner's tab, which no tree says.
@@ -170,8 +172,11 @@ impl<'a> Building<'a> {
         let panes = current.into_iter().flat_map(crate::convert::spec_panes);
         let shown = panes
             .filter_map(|pane| Some((pane.key.clone(), pane.entries.get(pane.active)?.clone())));
+        let hosts = layers.iter().enumerate();
+        let hosts = hosts.filter_map(|(layer, held)| Some((held.joined?.1, layer)));
         Self {
             layers,
+            hosts: hosts.collect(),
             children,
             named,
             shown: shown.collect(),
@@ -293,13 +298,7 @@ impl<'a> Building<'a> {
             Some(tab) => joined_key(tab),
             None => self.named.key(layer, Part::Group, &node.id),
         };
-        let mut joined = self.layers.iter();
-        let joined = joined.position(|held| {
-            held.joined
-                .map(|(_, host)| host)
-                .is_some_and(|host| Some(host) == tab)
-        });
-        let root = match joined {
+        let root = match tab.and_then(|tab| self.hosts.get(&tab).copied()) {
             Some(joined) => self.dock(joined),
             None => self.body(layer, &node.id),
         };
@@ -925,6 +924,11 @@ struct Joined<'a> {
 /// The trees of the docks a root shows as one, outermost first.
 pub(crate) struct Trees<'a> {
     joined: Vec<Joined<'a>>,
+    /// Where in `joined` the tree of each number is, and that of the dock each path leads to.
+    numbers: HashMap<u64, usize>,
+    paths: HashMap<&'a [ChildId], usize>,
+    /// That of the dock joined in place of each tab.
+    hosts: HashMap<TabId, usize>,
     owners: HashMap<TabId, (usize, DockNodeId)>,
     names: &'a mut Names,
 }
@@ -938,16 +942,16 @@ impl<'a> Trees<'a> {
         names: &'a mut Names,
     ) -> Self {
         let mut joined: Vec<Joined<'_>> = Vec::new();
+        let mut numbers = HashMap::default();
+        let mut hosts = HashMap::default();
+        let mut at_path: HashMap<&[ChildId], usize> = HashMap::default();
         for held in trees {
             let owner = &held.joined.owner;
             let outer = match owner.split_last() {
                 None if joined.is_empty() => None,
                 None => continue,
                 Some((_, around)) => {
-                    let at = joined
-                        .iter()
-                        .position(|held| held.held.joined.owner == around);
-                    let Some(at) = at else {
+                    let Some(at) = at_path.get(around).copied() else {
                         continue;
                     };
                     let host = DockTabPath {
@@ -957,6 +961,9 @@ impl<'a> Trees<'a> {
                     Some((at, paths.tab(&host)))
                 }
             };
+            hosts.extend(outer.map(|(_, host)| (host, joined.len())));
+            numbers.insert(held.joined.tree, joined.len());
+            at_path.insert(owner, joined.len());
             joined.push(Joined {
                 held,
                 outer,
@@ -965,18 +972,17 @@ impl<'a> Trees<'a> {
         }
         let mut owners = HashMap::default();
         for tab in &looks.tabs {
-            let of = joined
-                .iter_mut()
-                .enumerate()
-                .find(|(_, held)| held.held.joined.owner == tab.tab.via);
-            if let Some((at, held)) = of {
+            if let Some(at) = at_path.get(&*tab.tab.via).copied() {
                 let id = paths.tab(&tab.tab);
-                held.tabs.insert(tab.node.clone(), id);
+                joined[at].tabs.insert(tab.node.clone(), id);
                 owners.insert(id, (at, tab.node.clone()));
             }
         }
         Self {
             joined,
+            numbers,
+            paths: at_path,
+            hosts,
             owners,
             names,
         }
@@ -1004,9 +1010,7 @@ impl<'a> Trees<'a> {
     pub(crate) fn belongs(&mut self, looks: &api::DockDeclaration) -> Vec<(TabId, String)> {
         let mut belongs = Vec::new();
         for tab in &looks.tabs {
-            let mut layers = self.joined.iter();
-            let at = layers.position(|held| held.held.joined.owner == tab.tab.via);
-            let Some(at) = at else {
+            let Some(at) = self.paths.get(&*tab.tab.via).copied() else {
                 continue;
             };
             let Some(id) = self.joined[at].tabs.get(&tab.node).copied() else {
@@ -1033,24 +1037,11 @@ impl<'a> Trees<'a> {
     pub(crate) fn titles(&mut self, looks: &api::DockDeclaration) -> Vec<(String, String)> {
         let mut titles = Vec::new();
         for group in &looks.groups {
-            let mut layers = self.joined.iter();
-            if let Some(at) = layers.position(|held| held.held.joined.owner == group.via) {
+            if let Some(at) = self.paths.get(&*group.via).copied() {
                 titles.push((self.group(at, &group.node), group.title.clone()));
             }
         }
         titles
-    }
-
-    /// Whether `node` of the tree `tree` is a tab with a view, which only its owner takes away.
-    fn is_tab(&self, tree: u64, node: &DockNodeId) -> bool {
-        let mut joined = self.joined.iter();
-        let held = joined.find(|joined| joined.held.joined.tree == tree);
-        held.is_some_and(|held| {
-            let view = |node: &&DockTreeNode| matches!(node.kind, DockNodeKind::View(_));
-            let mut views = held.held.tree.nodes().filter(view);
-            held.tabs.contains_key(node)
-                || views.any(|view| view.id == *node || own_parent(view) == Some(node))
-        })
     }
 
     /// The changes that make each tree what `now` has, where the dock `was` as that said: all of
@@ -1075,25 +1066,28 @@ impl<'a> Trees<'a> {
             let same = |node: &&DockTreeNode| there.get(&node.id) == Some(node);
             let put: Vec<DockTreeNode> = nodes.iter().filter(|node| !same(node)).cloned().collect();
             let kept: HashSet<&DockNodeId> = nodes.iter().map(|node| &node.id).collect();
+            // A tab with a view only its owner takes away.
+            let views = joined.held.tree.nodes();
+            let views = views.filter(|node| matches!(node.kind, DockNodeKind::View(_)));
+            let views = views.flat_map(|view| [Some(&view.id), own_parent(view)]);
+            let owners: HashSet<&DockNodeId> = views.flatten().chain(joined.tabs.keys()).collect();
             let gone = held.iter().map(|node| &node.id);
-            let mut gone: HashSet<DockNodeId> = gone
-                .filter(|id| !kept.contains(id) && !self.is_tab(tree, id))
-                .cloned()
+            let mut gone: HashSet<&DockNodeId> = gone
+                .filter(|id| !kept.contains(id) && !owners.contains(id))
                 .collect();
             // What still holds something its owner has yet to take away stays till then.
-            loop {
-                let stays: Vec<DockNodeId> = (joined.held.tree.nodes())
-                    .filter(|node| !gone.contains(&node.id))
-                    .filter(|node| put.iter().all(|put| put.id != node.id))
-                    .filter_map(|node| own_parent(node).filter(|id| gone.contains(id)).cloned())
-                    .collect();
-                if stays.is_empty() {
-                    break;
+            let moved: HashSet<&DockNodeId> = put.iter().map(|node| &node.id).collect();
+            let stay = joined.held.tree.nodes();
+            let stay = stay.filter(|node| !gone.contains(&node.id) && !moved.contains(&node.id));
+            for node in Vec::from_iter(stay) {
+                let mut within = own_parent(node);
+                while let Some(id) = within.filter(|id| gone.remove(id)) {
+                    within = joined.held.tree.node(id).and_then(own_parent);
                 }
-                stays.iter().for_each(|id| _ = gone.remove(id));
             }
             if !put.is_empty() || !gone.is_empty() {
-                changes.push((tree, put, gone.into_iter().collect()));
+                let gone = gone.into_iter().cloned().collect();
+                changes.push((tree, put, gone));
             }
         }
         changes
@@ -1151,15 +1145,13 @@ impl<'a> Trees<'a> {
                 held.push(node);
             }
         }
-        let joined = &self.joined;
+        let put: HashSet<(u64, &DockNodeId)> = (split.iter())
+            .flat_map(|(tree, nodes)| nodes.iter().map(|node| (*tree, &node.id)))
+            .collect();
         let gone: Vec<(Part, String)> = (self.names.ids.iter())
             .filter(|(_, (tree, id))| {
-                let mut held = joined.iter().map(|joined| joined.held);
-                let held = held.find(|held| held.joined.tree == *tree);
-                let put = split
-                    .get(tree)
-                    .is_some_and(|put| put.iter().any(|node| node.id == *id));
-                !put && held.is_none_or(|held| held.tree.node(id).is_none())
+                let held = self.numbers.get(tree).map(|at| self.joined[*at].held);
+                !put.contains(&(*tree, id)) && held.is_none_or(|held| held.tree.node(id).is_none())
             })
             .map(|(key, _)| key.clone())
             .collect();
@@ -1199,8 +1191,7 @@ impl Named for Trees<'_> {
 impl Owners for Trees<'_> {
     fn layer(&self, part: Part, key: &str) -> Option<usize> {
         let (tree, _) = self.names.ids.get(&(part, key.to_owned()))?;
-        let mut joined = self.joined.iter();
-        joined.position(|joined| joined.held.joined.tree == *tree)
+        self.numbers.get(tree).copied()
     }
 
     fn id(&mut self, layer: usize, part: Part, key: &str) -> DockNodeId {
@@ -1234,8 +1225,7 @@ impl Owners for Trees<'_> {
     }
 
     fn joined(&self, host: TabId) -> Option<usize> {
-        let mut joined = self.joined.iter();
-        joined.position(|joined| joined.outer.is_some_and(|(_, tab)| tab == host))
+        self.hosts.get(&host).copied()
     }
 
     fn outer(&self, layer: usize) -> Option<usize> {
