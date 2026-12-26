@@ -74,6 +74,16 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     if let Ok(out) = std::env::var("SHOT") {
         host.run(&["shot", &format!("{out}.window.png")])?;
     }
+    // The text in the floating window, scrolled under the pointer over the middle of it.
+    let (x, y, w, h) = host.place(TEXT)?;
+    let over = format!("{},{}", x + w / 2.0, y + h / 2.0);
+    let in_window = |by: &'static str| {
+        let over = over.clone();
+        move |_: usize| vec!["scroll".to_owned(), over.clone(), by.to_owned()]
+    };
+    host.moves(None, in_window("30"))?;
+    host.moves(Some("scroll-in-window"), in_window("30"))?;
+    host.moves(None, in_window("-30"))?;
     host.run(&["blur"])?;
     host.within(LONG, &["settle"])?;
     std::thread::sleep(Duration::from_secs(2));
