@@ -42,6 +42,7 @@ fn a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place() {
         opacity: 1.0,
         fill: None,
         shown: true,
+        keeps_finger: false,
         input: LayerInput::default(),
     };
     let mut layers = Vec::new();

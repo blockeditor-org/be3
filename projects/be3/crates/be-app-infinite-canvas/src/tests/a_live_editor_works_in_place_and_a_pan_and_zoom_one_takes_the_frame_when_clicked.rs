@@ -1,5 +1,6 @@
 use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::beui::{Key, Modifiers, TouchPhase};
 use be_sdk_beui::{ChildMode, InteractionMode, ResizeMode};
 use be_type_example_counter::CounterContent;
 
@@ -44,13 +45,25 @@ fn a_live_editor_works_in_place_and_a_pan_and_zoom_one_takes_the_frame_when_clic
     live(&mut editor, true);
     live(&mut editor, true);
     assert_eq!(mode(&editor), ChildMode::Passive);
-    let rect = editor.children()[0].rect;
-    editor.click(rect.center());
+    let at = editor.children()[0].rect.center();
+    editor.click(at);
     live(&mut editor, true);
 
     assert_eq!(
         mode(&editor),
         ChildMode::Active,
         "clicking an editor with a camera hands it the frame"
+    );
+
+    editor.key(Key::Escape, Modifiers::NONE);
+    live(&mut editor, true);
+    assert_eq!(mode(&editor), ChildMode::Passive);
+    editor.fingers(TouchPhase::Start, &[(1, at)]);
+    editor.fingers(TouchPhase::Cancel, &[(1, at)]);
+    live(&mut editor, true);
+    assert_eq!(
+        mode(&editor),
+        ChildMode::Active,
+        "the press goes on in the editor it gave the frame to, which takes nothing back"
     );
 }

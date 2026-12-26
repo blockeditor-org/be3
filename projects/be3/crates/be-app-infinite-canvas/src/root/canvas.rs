@@ -263,12 +263,13 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             None => (state.pen_draws() && state.pen_near.get()) || inks(state.tool.get()),
         })
     });
-    // What the select tools drag keeps its finger; a second one calls off what a finger draws, and
-    // the two move the canvas.
-    let keeps = create_memo(move || {
-        state
+    // What a finger drags with the select tools keeps it (`FingerClaim::keeps_finger`); a second
+    // one calls off what a finger draws, and the two move the canvas.
+    let selecting = create_memo(move || {
+        let selects = state
             .gesture
-            .with(|gesture| gesture.as_ref().is_some_and(Gesture::selects))
+            .with(|gesture| gesture.as_ref().is_some_and(Gesture::selects));
+        selects && state.touching()
     });
     // Move in the palette only while the keyboard could lift a selection (`lift_move`): the
     // tool selects, nothing is being written in, and something selected is not locked.
@@ -315,9 +316,10 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
             presses={drag_source.presses()}
             every_sample={drag_source.every_sample()}
             on_pointer={drag_source.on_pointer()}
-            takes={drag_source.takes(move || match interactive {
-                true => FingerClaim::drawing().keeping(keeps.get()),
-                false => FingerClaim::none(),
+            takes={drag_source.takes(move || match (interactive, selecting.get()) {
+                (true, true) => FingerClaim::all(),
+                (true, false) => FingerClaim::drawing(),
+                (false, _) => FingerClaim::none(),
             })}
             on_key={drag_source.on_key(move |press: KeyPress| state.key(press))}
             focusable=true

@@ -32,6 +32,7 @@ fn a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own() {
             opacity: 1.0,
             fill: None,
             shown: true,
+            keeps_finger: false,
             input: LayerInput {
                 hit: given.clone(),
                 ..LayerInput::default()

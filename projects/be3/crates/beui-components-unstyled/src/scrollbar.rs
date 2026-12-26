@@ -8,7 +8,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::Painter;
 use beui_view::reactive::*;
 use beui_view::types::PointerPress;
-use beui_view::types::{Direction, ScrollPosition, Sides, WheelInput};
+use beui_view::types::{Direction, FingerClaim, ScrollPosition, Sides, WheelInput};
 use beui_view::types::{Rect, pos2};
 
 use crate::scroll::ScrollRoot;
@@ -325,7 +325,7 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
             presses={drag_source.presses()}
             every_sample={drag_source.every_sample()}
             on_pointer={drag_source.on_pointer()}
-            takes={drag_source.takes_none()}
+            takes={drag_source.takes(move || FingerClaim::along(direction.get()))}
             on_hover_move={move |press: PointerPress| {
                 let position = position.get_untracked();
                 let at = along(&direction, press);

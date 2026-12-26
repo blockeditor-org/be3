@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use accesskit::{Node, Role};
 
-use beui_view::types::{CursorIcon, Key, KeyPress, PointerPress};
+use beui_view::types::{CursorIcon, Direction, FingerClaim, Key, KeyPress, PointerPress};
 
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -191,7 +191,7 @@ pub fn Slider(
             presses={drag_source.presses()}
             every_sample={drag_source.every_sample()}
             on_pointer={drag_source.on_pointer()}
-            takes={drag_source.takes_none()}
+            takes={drag_source.takes(FingerClaim::along(Direction::Horizontal))}
             on_key={drag_source.on_key(move |press: KeyPress| {
                 if press.modifiers.ctrl || press.modifiers.alt {
                     return false;

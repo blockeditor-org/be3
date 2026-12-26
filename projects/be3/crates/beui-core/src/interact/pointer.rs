@@ -623,10 +623,14 @@ fn down(
         let stale = doc.pointers.sessions.remove(index);
         end(doc, frame, stale, true);
     }
+    let kind = Kind::of(event.pointer);
+    // A host's router gives such a finger to no surface at all (`WindowRequests::keeps_finger`).
+    if kind.finger && finger_kept_in(doc) == Some(event.window) {
+        return None;
+    }
     doc.set_touched(event.pointer != PointerId::Mouse);
     doc.input.finger_pressed = event.pointer.is_touch();
     doc.input.keys_at_hand = event.pointer == PointerId::Mouse;
-    let kind = Kind::of(event.pointer);
     let role = match button {
         _ if kind.finger && primary_touch(doc, event.window).is_some() => Role::Finger,
         PointerButton::Primary => Role::Press,
@@ -1392,12 +1396,14 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
 }
 
 /// The window a finger's drag began in, while what it drags keeps the finger
-/// (`FingerClaim::keeps`).
+/// (`FingerClaim::keeps_finger`).
 pub(crate) fn finger_kept_in(doc: &Document) -> Option<WindowId> {
     let mut sessions = doc.pointers.sessions.iter();
     let kept = sessions.find(|session| {
         let taker = session.drag_target.filter(|_| session.kind.finger);
-        taker.is_some_and(|taker| interactive(doc, taker).is_some_and(|node| node.takes.keeps))
+        taker.is_some_and(|taker| {
+            interactive(doc, taker).is_some_and(|node| node.takes.keeps_finger())
+        })
     });
     kept.map(|session| session.origin_window)
 }

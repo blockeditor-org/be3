@@ -1204,10 +1204,13 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
             return;
         }
-        // The fingers of a gesture: one that carries something is on its own.
+        // The fingers of a gesture: one that carries something is on its own, and one that landed
+        // beside a drag that kept its finger is of none until it lifts.
         let carrying = self.carry.map(|carry| carry.pointer);
         let gestures = |press: &Press<T>| {
-            matches!(press.pointer, Pointer::Touch(_)) && Some(press.pointer) != carrying
+            matches!(press.pointer, Pointer::Touch(_))
+                && Some(press.pointer) != carrying
+                && press.target.is_some()
         };
         let fingers = |router: &Self| -> Vec<Press<T>> {
             router
@@ -1227,6 +1230,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     press.landed.is_none()
                         && press.target.is_some_and(|target| test.keeps_finger(target))
                 };
+                self.presses.retain(|press| press.pointer != finger);
                 if earlier.iter().any(drags) {
                     self.presses.push(Press {
                         pointer: finger,
@@ -1282,7 +1286,6 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 if earlier.is_empty() {
                     self.press_focus(test, target, at, out);
                 }
-                self.presses.retain(|press| press.pointer != finger);
                 self.presses.push(Press {
                     pointer: finger,
                     button: PointerButton::Primary,
