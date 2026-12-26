@@ -388,7 +388,8 @@ revokes the surface's `SurfaceLease`, which waits only for a draw in progress,
 never for a frame, and the renderer touches that surface no more. `BeuiView`
 is a `SurfaceHolder.Callback2`, and runs `surfaceRedrawNeededAsync`'s
 `drawingFinished` once a frame is presented on the new surface, so Android never
-shows it blank or stale. `surfaceDestroyed` first waits up to 100 ms for the
+shows it blank or stale. The renderer keeps the frame it last drew, so that first one paints only what
+changed since. `surfaceDestroyed` first waits up to 100 ms for the
 runner to detach, so the swapchain goes before the surface (as EGL wants)
 unless a long frame is running. The program goes on when its activity is closed, as
 Back does, until Android ends the process; an activity opened again shows it where it was.
