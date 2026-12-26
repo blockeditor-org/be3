@@ -207,6 +207,12 @@ both suites first, then alternate them:
 `compare` swaps which suite goes first every round and prints how much the change's fastest
 differs. A suite copies everything it runs, so a later checkout does not change it.
 
+What no suite measures (a profile's split of a frame, a scenario driven by hand) is compared the
+same way and no other: keep both builds' hosts and staged apps, alternate runs of them, and compare
+only runs of one alternation, half its pairs starting with one build and half with the other: the
+second of a pair often runs warmer. The machine's speed can swing by half within an hour, so a
+figure from an earlier session is no baseline. `perf stat` counts no instructions on these VMs.
+
 - A page's fastest warm open is the steadiest figure; one run's median moves with the drift.
 - Allocation counts don't drift (the same build gives the same count within one or two), so a
   change meant to allocate less shows there even when its time is lost in noise. Fewer
