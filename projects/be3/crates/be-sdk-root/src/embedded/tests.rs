@@ -7,6 +7,7 @@ use super::*;
 
 mod a_carry_let_go_as_it_is_placed_tells_the_places_it_held;
 mod a_hidden_views_last_frame_costs_the_frames_after_it_nothing;
+mod a_popovers_layer_says_its_drag_keeps_its_finger;
 mod a_view_is_listed_at_the_raster_it_is_presented_at_late;
 mod a_view_is_named_to_its_host_from_its_layout_until_its_last_frame_is_kept;
 mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;

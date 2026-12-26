@@ -101,12 +101,14 @@ editor reports as `drawing` while canvas touch is off pans nothing
 
 **A second finger pinches only while the first drags nothing.** The first's press is then
 cancelled in the editor, which leaves everything as it was before the press (a canvas its
-selection). Once the first has begun a drag it keeps it: the second does nothing until it
-lifts. A drag has begun once a claim takes the finger past the threshold, unless the claim
-lets go of it for a second (`FingerClaim::keeps`: a drawing surface's does, and a canvas's
-says which by its gesture); beui says so of its window (`window-requests.keeps-finger`), the
-root notes it on the layer, and the router gives the second finger to no surface
-(`HitTest::keeps_finger`), so it holds for an editor, a card on it and a list that scrolls. A
+selection). Once the first has begun a drag it keeps it: every finger that lands meanwhile, anywhere in
+the window, does nothing until it lifts, even once the drag ends. A drag has begun once a claim
+takes the finger past the threshold, unless the claim is of a surface a finger draws on or
+pinches (`FingerClaim::keeps_finger`; a canvas claims as a drawing surface but while a select
+tool's gesture is under way); beui says so of its window (`window-requests.keeps-finger`), the
+root notes it on the layer (`Layer::keeps_finger`), and the router gives the second finger to
+no surface, so it holds for an editor, a card on it and a list that scrolls. Where no router is,
+as in the demo, beui's core does the same. A
 finger that carries something between surfaces leaves the others to themselves instead.
 
 **Two fingers hold the zoom they began at**, so a pan stays at it however they

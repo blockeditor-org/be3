@@ -162,6 +162,7 @@ impl OwnSurface {
             opacity: 1.0,
             fill: None,
             shown: true,
+            keeps_finger: false,
             input: LayerInput::default(),
         }
     }

@@ -46,6 +46,7 @@ fn shown_at(origin: (f32, f32), raster: f32) -> Layer {
         opacity: 1.0,
         fill: None,
         shown: true,
+        keeps_finger: false,
         input: LayerInput::default(),
     }
 }

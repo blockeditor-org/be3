@@ -733,6 +733,7 @@ fn layer(id: LayerId, surface: Surface, size: (u32, u32)) -> Layer {
         opacity: 1.0,
         fill: None,
         shown: true,
+        keeps_finger: false,
         input: LayerInput::default(),
     }
 }

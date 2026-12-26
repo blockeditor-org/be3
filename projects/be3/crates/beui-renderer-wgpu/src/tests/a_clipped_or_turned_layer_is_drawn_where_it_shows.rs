@@ -21,6 +21,7 @@ fn a_clipped_or_turned_layer_is_drawn_where_it_shows() {
         opacity: 0.5,
         fill: None,
         shown: true,
+        keeps_finger: false,
         input: LayerInput::default(),
     };
     let drawn = quad(&clipped, 2.0, [0.0; 2]);

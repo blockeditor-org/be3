@@ -42,6 +42,7 @@ fn children_stack_in_the_order_they_were_placed_whatever_they_show() {
             opacity: 1.0,
             fill: None,
             shown: true,
+            keeps_finger: false,
             input: LayerInput::default(),
         };
         let mut layers = Vec::new();

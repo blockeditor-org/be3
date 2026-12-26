@@ -19,6 +19,7 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
         opacity: 1.0,
         fill: None,
         shown: true,
+        keeps_finger: false,
         input: LayerInput::default(),
     };
     let hole_of = |rect: Rect, occluders: Vec<Rect>| {

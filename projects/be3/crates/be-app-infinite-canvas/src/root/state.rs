@@ -217,11 +217,12 @@ pub(crate) enum CanvasCommand {
     Paste,
 }
 
-/// What the canvas had chosen (`CanvasState::keep_chosen`).
-struct Chosen {
+/// What the canvas has chosen (`CanvasState::chosen`).
+#[derive(Clone, PartialEq)]
+pub(crate) struct Chosen {
     selection: HashSet<Uuid>,
     group: Option<Uuid>,
-    editor: Option<Uuid>,
+    pub(crate) editor: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -573,8 +574,8 @@ struct CanvasCells {
     touch: Cell<bool>,
     pen_seen: Cell<bool>,
     retapped: Cell<Option<(Uuid, Pos2)>>,
-    /// What was chosen when the pointer went down (`choose_again`).
-    chosen_before: Cell<Option<Chosen>>,
+    /// What was chosen before the press under way and what the press chose (`choose_again`).
+    pressed_choice: Cell<Option<(Chosen, Chosen)>>,
     text_entry: Cell<Option<TextEntry>>,
     client: u64,
     surface: NodeRef,
@@ -792,7 +793,7 @@ impl CanvasState {
             touch: Cell::new(false),
             pen_seen: Cell::new(false),
             retapped: Cell::new(None),
-            chosen_before: Cell::new(None),
+            pressed_choice: Cell::new(None),
             text_entry: Cell::new(None),
             client: Uuid::new_v4().as_u64_pair().0 | 1 << 63,
             surface: NodeRef::new(),
@@ -1752,11 +1753,8 @@ impl CanvasState {
 
     pub(crate) fn focus_editor(&self, entity: Option<Uuid>) {
         self.focused_editor.set(entity);
-        match entity {
-            // The press that gave it the frame is handed on to it, which ends it here as one
-            // called off does: that takes nothing back.
-            Some(_) => self.cells.value().chosen_before.set(None),
-            None => self.cells.value().confirmed_editor.set(None),
+        if entity.is_none() {
+            self.cells.value().confirmed_editor.set(None);
         }
     }
 
@@ -1927,18 +1925,29 @@ impl CanvasState {
         self.cells.value().pen_seen.get()
     }
 
-    /// Notes what is chosen as a pointer goes down, for `choose_again`.
-    pub(crate) fn keep_chosen(&self) {
-        self.cells.value().chosen_before.set(Some(Chosen {
+    pub(crate) fn chosen(&self) -> Chosen {
+        Chosen {
             selection: self.selection.get_untracked(),
             group: self.entered_group.get_untracked(),
             editor: self.focused_editor.get_untracked(),
-        }));
+        }
     }
 
-    /// Chooses again what was chosen before the press that was called off.
+    /// Notes what was chosen before the press under way and after it, for `choose_again`.
+    pub(crate) fn note_choice(&self, choice: Option<(Chosen, Chosen)>) {
+        self.cells.value().pressed_choice.set(choice);
+    }
+
+    /// Chooses again what was chosen before the press that was called off, unless something else
+    /// was chosen since.
     pub(crate) fn choose_again(&self) {
-        let Some(before) = self.cells.value().chosen_before.take() else {
+        let Some((before, _)) = self
+            .cells
+            .value()
+            .pressed_choice
+            .take()
+            .filter(|(_, made)| *made == self.chosen())
+        else {
             return;
         };
         if self.selection.get_untracked() != before.selection {

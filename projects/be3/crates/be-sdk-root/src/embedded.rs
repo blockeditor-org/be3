@@ -1939,6 +1939,7 @@ impl Embedded {
                     // A press on it leaves the keyboard where it is: with the screen of the view
                     // it hangs from, which hands its keys on, or a child placed in it
                     // (`Embedding::key_anchored`).
+                    keeps_finger: state.keeps_finger(*screen),
                     input: LayerInput {
                         hit,
                         focuses: false,
@@ -2679,6 +2680,13 @@ impl State {
         false
     }
 
+    /// Whether a drag under way in its screen `screen` keeps its finger, as it last said.
+    fn keeps_finger(&self, screen: ScreenId) -> bool {
+        self.windows
+            .get(&screen)
+            .is_some_and(|asked| asked.keeps_finger)
+    }
+
     /// The layer showing `screen` of the app `instance` with its top left at `origin`
     /// (`Embedded::layer`): the last frame kept of it while the app draws it anew, else what the
     /// app last painted of it.
@@ -2715,10 +2723,10 @@ impl State {
             opacity: 1.0,
             fill: None,
             shown: true,
+            keeps_finger: self.keeps_finger(screen),
             input: LayerInput {
                 claims,
                 keeps_focus,
-                keeps_finger: (self.windows.get(&screen)).is_some_and(|asked| asked.keeps_finger),
                 ..LayerInput::default()
             },
         })

@@ -87,7 +87,16 @@ impl CanvasState {
             return;
         };
         self.note_pointer(world, press.pointer);
-        self.keep_chosen();
+        let before = self.chosen();
+        self.press_at(press, world);
+        let made = self.chosen();
+        // The press that gives a child the frame is handed on to it, which ends it here as one
+        // called off does: that takes nothing back.
+        let hands_on = made.editor.is_some() && made.editor != before.editor;
+        self.note_choice((!hands_on).then_some((before, made)));
+    }
+
+    fn press_at(&self, press: PointerPress, world: CanvasPoint) {
         if let Some(child) = self.live_child_at(world) {
             if self.takes_frame(child) {
                 self.focus_editor(Some(child));
@@ -515,6 +524,7 @@ impl CanvasState {
             self.pointer.set(None);
         }
         self.hold_pointer(false);
+        self.note_choice(None);
         let retapped = self.take_retap();
         // The board drops or puts down a move it carries.
         if self.carries() {

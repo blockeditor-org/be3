@@ -31,6 +31,7 @@ fn a_layer_paints_at_its_opacity() {
         opacity,
         fill: None,
         shown: true,
+        keeps_finger: false,
         input: Default::default(),
     };
     let composed = |opacity| {

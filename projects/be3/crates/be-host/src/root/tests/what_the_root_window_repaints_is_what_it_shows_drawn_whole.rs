@@ -157,6 +157,7 @@ fn layer(index: u32, surface: &Presents, at: Pos2, scale: f32) -> Layer {
         opacity: 1.0,
         fill: None,
         shown: true,
+        keeps_finger: false,
         input: LayerInput::default(),
     }
 }

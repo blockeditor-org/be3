@@ -550,6 +550,7 @@ impl Root {
                     opacity: 1.0,
                     fill: Some(self.backdrop_of(shown.display)),
                     shown: true,
+                    keeps_finger: false,
                     input: LayerInput {
                         hit: Area::Nowhere,
                         focuses: false,

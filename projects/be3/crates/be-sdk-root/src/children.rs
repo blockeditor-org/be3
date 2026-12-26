@@ -3799,6 +3799,7 @@ impl Children {
                     opacity: 1.0,
                     fill: Some(backdrop.or(stack.layer.fill)?),
                     shown: true,
+                    keeps_finger: false,
                     input: LayerInput {
                         hit: Area::Nowhere,
                         focuses: false,
@@ -3987,6 +3988,7 @@ impl Children {
                 opacity: stack.layer.opacity * placement.opacity.clamp(0.0, 1.0),
                 fill: None,
                 shown: true,
+                keeps_finger: false,
                 input: LayerInput {
                     hit: match active {
                         true => Area::Whole,
