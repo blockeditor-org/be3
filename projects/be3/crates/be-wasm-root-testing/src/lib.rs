@@ -646,15 +646,15 @@ impl Frames {
     async fn exchange(&self, time: u64) -> bool {
         let child = self.child();
         if time == HANGS_CHILD {
-            child.send(vec![HANG.to_vec()]);
+            child.send(be_wasm_ops::Frames(vec![HANG.to_vec()]));
         }
         let asked = time.to_le_bytes().to_vec();
         let mut sending = std::mem::take(&mut *self.routed.borrow_mut());
         sending.push(asked.clone());
-        child.send(sending);
+        child.send(be_wasm_ops::Frames(sending));
         loop {
             match child.next().await {
-                Ok(Ok(frames)) => {
+                Ok(Ok(be_wasm_ops::Frames(frames))) => {
                     for frame in &frames {
                         self.heard(frame);
                     }
@@ -686,7 +686,7 @@ impl Frames {
                 },
             ))
         }));
-        painter.send(vec![vec![0]]);
+        painter.send(be_wasm_ops::Frames(vec![vec![0]]));
         match painter.next().await {
             Ok(Ok(_)) => Some(painter.op()),
             stopped => {

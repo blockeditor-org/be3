@@ -1,6 +1,6 @@
 [package]
 name = "be-wasm-password"
-description = "A password as typed, its bytes zeroed when it is dropped and never printed: what a root guest hands its host to check and the host checks against the platform"
+description = "A password as typed, its bytes zeroed when it is dropped and never printed: what a root guest hands its host to check and the host checks against the platform, and whether a view shows a field one is typed in"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

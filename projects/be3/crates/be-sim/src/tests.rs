@@ -32,7 +32,7 @@ impl Caller {
             method: METHOD,
             kind: be_wasm_ops::OpKind::Awaited,
         }
-        .frame(&[]);
+        .frame(&be_wasm_ops::Carried::default());
         Produced::sent(vec![frame], StepTime::default())
     }
 }

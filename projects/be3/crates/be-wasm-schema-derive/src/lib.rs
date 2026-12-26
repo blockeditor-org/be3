@@ -13,7 +13,7 @@
 
 use be_wasm_schema_lock::{
     Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered, read_beside,
-    schema_default, schema_with,
+    schema_default, schema_secret, schema_with,
 };
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
@@ -105,6 +105,15 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
     let name = &input.ident;
     let type_name = name.to_string();
     let frozen = entries[0].0.frozen;
+    let newtype = matches!(
+        &input.data,
+        Data::Struct(data) if matches!(data.fields, Fields::Unnamed(_))
+    );
+    if schema_secret(&input.attrs).is_some() && !newtype {
+        return Err(vec![format!(
+            "{type_name}: only a newtype says it is a secret (`#[schema(secret = ...)]`)"
+        )]);
+    }
     let generics = Generics::of(input);
     let de = &generics.de;
     let (encode_impl, _, encode_where) = generics.encode.split_for_impl();
@@ -179,12 +188,21 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
             }
             Fields::Unnamed(fields) => {
                 let inner = &fields.unnamed[0].ty;
+                // Says of `value` whether it is a secret.
+                let marks = schema_secret(&input.attrs).map(|secret| {
+                    quote! {
+                        let secret: fn(&Self) -> bool = #secret;
+                        let mut marks = |value: &Self| if secret(value) { w.secret() };
+                    }
+                });
+                let mark = marks.as_ref().map(|marks| quote!(#marks marks(self);));
+                let mark_each = marks.map(|marks| quote!(#marks items.iter().for_each(marks);));
                 if frozen {
                     checks.frozen(inner, &type_name);
                 }
                 Body {
                     wire: quote!(<#inner as #s::Encode>::WIRE),
-                    encode: quote!(#s::Encode::encode(&self.0, w)),
+                    encode: quote!(#mark #s::Encode::encode(&self.0, w)),
                     extra_encode: quote! {
                         const LIST: #s::ListForm = <#inner as #s::Encode>::LIST;
                         fn is_absent(&self) -> bool { #s::Encode::is_absent(&self.0) }
@@ -192,6 +210,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                             items: &[Self],
                             w: &mut #s::Writer,
                         ) -> ::std::result::Result<(), #s::Error> {
+                            #mark_each
                             #s::encode_items(items.iter().map(|item| &item.0), w)
                         }
                         fn encode_field(
@@ -199,6 +218,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                             key: #s::Key,
                             w: &mut #s::Writer,
                         ) -> ::std::result::Result<(), #s::Error> {
+                            #mark
                             #s::Encode::encode_field(&self.0, key, w)
                         }
                     },

@@ -292,7 +292,7 @@ impl Stack {
         if frames.is_empty() {
             return;
         }
-        self.0.instance.send(frames);
+        self.0.instance.send(be_wasm_ops::Frames(frames));
     }
 
     /// Hears what it sends until it stops or is let go of: the answers to the root's calls.
@@ -321,7 +321,7 @@ impl Stack {
 
     /// Takes in what it sent: the answers to the root's calls, and what the connection says
     /// back of its own (a credit), which goes out with the next call.
-    fn heard(&self, frames: Vec<Vec<u8>>) {
+    fn heard(&self, be_wasm_ops::Frames(frames): be_wasm_ops::Frames) {
         let mut connection = self.0.connection.borrow_mut();
         for frame in frames {
             if let Err(error) = connection.receive(&frame) {

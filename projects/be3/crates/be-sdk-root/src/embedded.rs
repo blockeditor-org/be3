@@ -3848,7 +3848,7 @@ impl State {
     fn flush(&mut self) {
         let frames = self.wire.take_outbound();
         if !frames.is_empty() {
-            self.instance.send(frames);
+            self.instance.send(be_wasm_ops::Frames(frames));
         }
     }
 
@@ -4065,7 +4065,7 @@ async fn hear(state: Weak<Marked<State>>, instance: Rc<Instance>, stop: Rc<Stop>
         };
         let mut state = state.quietly();
         match next {
-            Ok(Ok(frames)) => state.receive(frames),
+            Ok(Ok(frames)) => state.receive(frames.0),
             Ok(Err(failure)) => {
                 state.fail(failure);
                 return;

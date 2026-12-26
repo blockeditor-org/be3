@@ -310,7 +310,7 @@ pub struct Connection {
 }
 
 impl Caller for Connection {
-    fn start(&self, parent: Option<OpId>, method: Method, args: Vec<u8>) -> OpId {
+    fn start(&self, parent: Option<OpId>, method: Method, args: be_wasm_ops::Carried) -> OpId {
         let op = self.peer.start(parent, method, args);
         if !OUT_OF_STEP.get() {
             self.awaited().insert(op, method.id);
