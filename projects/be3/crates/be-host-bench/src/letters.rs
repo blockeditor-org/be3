@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use crate::documents::{NOTES, PARAGRAPH, notes_of};
-use crate::measured::metric;
+use crate::measured::{drawn, metric, steps};
 use crate::{Host, LONG, SIZE, Settings, longest, longest_app, server};
 
 const SENTENCE: &str = "call the office about the keys, then buy bread. ";
@@ -57,6 +57,9 @@ impl Host {
             be_tool_bench::time(&format!("{name}.{of}"), spent / typed.len() as u32);
         }
         let frames = self.run(&["frames"])?;
+        steps(&name, &frames);
+        let drawn = drawn(&frames)? as f64 / typed.len() as f64;
+        be_tool_bench::record(&format!("{name}.frames"), drawn, "");
         be_tool_bench::time(&format!("{name}.longest-app-step"), longest_app(&frames));
         let longest = longest(&frames, "window")?;
         be_tool_bench::time(&format!("{name}.longest-frame"), longest);

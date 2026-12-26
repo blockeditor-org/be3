@@ -85,7 +85,7 @@ canvas does that was open. Look at its CPU time as well as its wall time: V8's t
 app, and on a phone they take the cores it draws with.
 
 The suite's `app-letters` (`host-bench letters`) types a sentence at ten letters a second in a note of
-1 KB, of 100 KB and of 1 MB, and says the CPU time a letter costs the host's thread, the text app and be3.stack (without
+1 KB, of 100 KB and of 1 MB, and says the CPU time and frames a letter costs, by the host's thread, the text app and be3.stack (without
 drawing). What grows with the note is a cost by its length.
 
 The suite's `app-board` (`host-bench board [LATENCY]`) does what a person does on one canvas that

@@ -130,7 +130,7 @@ impl Host {
 }
 
 /// Prints who took a step for `name`, and how many, when asked (`HOST_BENCH_STEPS`).
-fn steps(name: &str, frames: &str) {
+pub fn steps(name: &str, frames: &str) {
     if std::env::var_os("HOST_BENCH_STEPS").is_some() {
         eprintln!("{name}:\n{frames}");
     }
@@ -141,7 +141,7 @@ pub fn metric(name: &str) -> String {
 }
 
 /// How many frames the window drew, as `drive frames` says.
-fn drawn(frames: &str) -> Result<u64, String> {
+pub fn drawn(frames: &str) -> Result<u64, String> {
     frames
         .lines()
         .find_map(|line| {
