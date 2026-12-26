@@ -3,15 +3,21 @@
 //!
 //! V8 serializes only optimised (TurboFan) code, and takes back only what was serialized under
 //! the same V8 and the same flags, so an entry is what a session tiered up, written as it runs
-//! (every `PERSIST_EVERY` but while the host rests, and on `persist`), and found under the V8 version, a hash of the
-//! process's flags and a checksum of the module. A missing, stale or corrupt entry costs nothing but
-//! the compile it would have saved: `read` refuses one that is not whole or not the module's (V8
-//! trusts what it is handed past its header), and V8 one from another V8, flags or CPU. Entries
-//! are written to a temporary file, synced and renamed, so a reader never sees half of one.
+//! (every `PERSIST_EVERY` but while the host rests, and on `persist`), and found under the V8
+//! version, a hash of the process's flags, the host's build and a checksum of the module. A
+//! missing, stale or corrupt entry costs nothing but the compile it would have saved: `read`
+//! refuses one that is not whole or not the module's (V8 trusts what it is handed past its
+//! header), and V8 one from another V8, flags or CPU. Entries are written to a temporary file,
+//! synced and renamed, so a reader never sees half of one.
 //!
 //! Every module a start loads is checksummed, 75 MB of libraries among them, so the checksum is one
 //! made to be fast (`checksum`): it tells a damaged file from a whole one, and one build's module
 //! from another's. A name a guest had a say in has a SHA-256 of that beside it (`entry`).
+//!
+//! Each build of the host has a directory of its own, as the next one's modules are mostly others.
+//! What a new build starts with it takes from the one before it, the code of the modules that did
+//! not change, and then removes that one's directory (`place`, `prune`). An app not opened by then
+//! starts without its code, as which entries are its is known only by reading its modules.
 //!
 //! Each write also gives back the memory compiling and serializing freed.
 //!
@@ -76,8 +82,8 @@ pub fn code_kept() -> Vec<CodeKept> {
 }
 
 struct Cache {
+    /// Holds a directory of entries (`entries`) for each build that has not been pruned.
     directory: PathBuf,
-    /// The build this process is of: another's pipelines are not looked for.
     build: String,
     /// Each module compiled since the process started, once by its entry's path.
     modules: Mutex<Vec<Kept>>,
@@ -88,6 +94,18 @@ struct Cache {
     pipelines: Mutex<Option<KeptPipelines>>,
     asked: Mutex<Asked>,
     changed: Condvar,
+}
+
+impl Cache {
+    /// The directory of entries this build reads, under this V8 with these flags.
+    fn entries(&self) -> PathBuf {
+        self.directory.join(format!(
+            "{}-{}-{}",
+            v8::V8::get_version(),
+            crate::engine::flags_hash(),
+            &be_wasm_dylink::identity(self.build.as_bytes())[..16]
+        ))
+    }
 }
 
 /// What is asked of the cache's thread.
@@ -125,12 +143,13 @@ pub fn cache_code_in(directory: PathBuf, build: &str) {
 /// made before V8 started (perhaps the one exiting) faults on the first read of its code.
 fn start_writing(cache: &'static Cache) {
     WRITING.call_once(|| {
-        prune(&cache.directory, &cache.directory.join(version()));
         std::thread::Builder::new()
             .name("wasm code cache".to_owned())
             .spawn(move || {
                 be_wasm_thread_priority::background();
                 let mut done = 0;
+                let mut pruned = false;
+                let mut ran = false;
                 loop {
                     let mut asked = lock(&cache.asked);
                     while asked.writes == done {
@@ -143,12 +162,17 @@ fn start_writing(cache: &'static Cache) {
                             .unwrap_or_else(|held| held.into_inner());
                         asked = held;
                         if waited.timed_out() {
+                            ran = true;
                             break;
                         }
                     }
                     let writes = asked.writes;
                     drop(asked);
                     write_all(cache);
+                    // Not before it ran for a while, by when what was open at the start is again.
+                    if ran && !std::mem::replace(&mut pruned, true) {
+                        prune(&cache.directory, &cache.entries());
+                    }
                     done = writes;
                     lock(&cache.asked).done = done;
                     cache.changed.notify_all();
@@ -280,7 +304,7 @@ pub(crate) fn checksum(bytes: &[u8]) -> String {
 /// Refuses the library `identity` whose bytes are not the ones it is named by.
 pub(crate) fn check_library(bytes: &[u8], identity: &str) -> Result<(), String> {
     match CACHE.get() {
-        Some(cache) => check_library_in(&cache.directory.join(version()), bytes, identity),
+        Some(cache) => check_library_in(&cache.entries(), bytes, identity),
         None => be_wasm_dylink::check_library(bytes, identity),
     }
 }
@@ -293,7 +317,7 @@ pub(crate) fn check_library_in(
     bytes: &[u8],
     identity: &str,
 ) -> Result<(), String> {
-    let known = directory.join(format!("{identity}.library"));
+    let known = place(directory, &format!("{identity}.library"));
     let found = checksum(bytes);
     if read(&known).as_deref() == Some(found.as_bytes()) {
         return Ok(());
@@ -354,8 +378,32 @@ pub(crate) fn read(path: &Path) -> Option<Vec<u8>> {
     .then(|| payload.to_vec())
 }
 
-/// Removes what earlier V8 versions or flags left beside `current`, which no start reads again.
-fn prune(directory: &Path, current: &Path) {
+/// Where the entry `name` lives in `current`. One that is not there yet is taken from another
+/// build's directory beside it, of the same V8 and flags, whose names differ only at the end.
+pub(crate) fn place(current: &Path, name: &str) -> PathBuf {
+    let path = current.join(name);
+    let of_this_v8 = (current.file_name())
+        .and_then(|name| name.to_str()?.rsplit_once('-'))
+        .map(|(of, _)| format!("{of}-"));
+    let (Some(of_this_v8), Some(directory), false) = (of_this_v8, current.parent(), path.exists())
+    else {
+        return path;
+    };
+    for other in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        let theirs = other.path().join(name);
+        if other.file_name().to_string_lossy().starts_with(&of_this_v8)
+            && theirs.exists()
+            && create_private(current).is_ok()
+            && std::fs::rename(theirs, &path).is_ok()
+        {
+            break;
+        }
+    }
+    path
+}
+
+/// Removes what other builds, V8 versions or flags left beside `current`.
+pub(crate) fn prune(directory: &Path, current: &Path) {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return;
     };
@@ -367,29 +415,22 @@ fn prune(directory: &Path, current: &Path) {
     }
 }
 
-/// The directory of entries this V8 with these flags reads.
-fn version() -> String {
-    format!("{}-{}", v8::V8::get_version(), crate::engine::flags_hash())
-}
-
 /// Where the entry for a module with these bytes lives, when there is a cache. `made_of` is what a
 /// guest had a say in of how they were made, whose choice could else be made to have another
 /// module's checksum.
 pub(crate) fn entry(bytes: &[u8], made_of: &str) -> Option<PathBuf> {
     let cache = CACHE.get()?;
-    Some(cache.directory.join(version()).join(format!(
-        "{}.v8",
-        be_wasm_dylink::identity(format!("{made_of} {}", checksum(bytes)).as_bytes())
-    )))
+    let module = be_wasm_dylink::identity(format!("{made_of} {}", checksum(bytes)).as_bytes());
+    Some(place(&cache.entries(), &format!("{module}.v8")))
 }
 
 /// Keeps the pipelines `made` keeps in the cache's directory, written with its modules; none
 /// without a cache.
 pub(crate) fn keep_pipelines(
-    made: impl FnOnce(&Path, &str) -> Option<KeptPipelines>,
+    made: impl FnOnce(&Path) -> Option<KeptPipelines>,
 ) -> Option<Pipelines> {
     let cache = CACHE.get()?;
-    let kept = made(&cache.directory.join(version()), &cache.build)?;
+    let kept = made(&cache.entries())?;
     let pipelines = kept.pipelines();
     *lock(&cache.pipelines) = Some(kept);
     Some(pipelines)
