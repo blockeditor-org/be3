@@ -5,6 +5,7 @@ use be_sdk_app_host::pacing::{Ask, Asking};
 
 use super::*;
 
+mod a_frame_waits_only_for_an_app_whose_picture_it_could_show;
 mod a_carry_let_go_as_it_is_placed_tells_the_places_it_held;
 mod a_hidden_views_last_frame_costs_the_frames_after_it_nothing;
 mod a_popovers_layer_says_its_drag_keeps_its_finger;

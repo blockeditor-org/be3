@@ -283,6 +283,8 @@ struct State {
     pass: u64,
     /// What each screen showed when the app last painted it.
     painted: HashMap<ScreenId, ScreenPlacement>,
+    /// Whether a frame went out without the first picture the app has yet to present.
+    missed: bool,
     /// The anchor space each screen was asked with, with the raster it was laid out at, by the
     /// `configure` serial that went with it, as be-host keeps them: a view the app anchored is
     /// moved by how far its view's space moved since the layout that placed it
@@ -591,6 +593,7 @@ impl Embedded {
             now,
             pass: 0,
             painted: HashMap::default(),
+            missed: false,
             spaces: HashMap::default(),
             configured: 0,
             laid_serial: 0,
@@ -1545,7 +1548,8 @@ impl Embedded {
 
     /// Asks the app for a frame for the frame clock's `now`, if its pacing says one is due, and
     /// answers once it presented, or at once when none is due. A frame asked for earlier and not
-    /// yet presented is waited for instead. Before the app says hello it waits for that first.
+    /// yet presented is waited for instead. An app whose picture the frame could not show is not
+    /// waited for (`awaited`): its hello, or its first picture, brings a frame of its own.
     /// The root races it against its deadline: dropped, the frame asked for is still taken in
     /// when the app presents it.
     pub async fn frame(&self, now: Duration) {
@@ -1589,21 +1593,16 @@ impl Embedded {
             if state.failure.is_some() {
                 return Poll::Ready(());
             }
-            if state.run.session.running() {
-                if matches!(asked, None | Some(Ask::AfterInput)) {
-                    asked = Some(state.ask());
-                }
-                // Held back, or its present kept for the next frame, it is not waited for.
-                if state.held() || !state.late.is_empty() {
-                    state.deferred.answered(clock_stopped());
-                    return Poll::Ready(());
-                }
-                // The pacing says whether a frame is in flight, this one's or an earlier one's
-                // (asked again past `FRAME_TIMEOUT`).
-                if asked != Some(Ask::AfterInput) && !state.run.pacing.in_flight() {
-                    state.deferred.answered(clock_stopped());
-                    return Poll::Ready(());
-                }
+            if state.run.session.running() && matches!(asked, None | Some(Ask::AfterInput)) {
+                asked = Some(state.ask());
+            }
+            // Held back, or its present kept for the next frame, it is not waited for either. The
+            // pacing says whether a frame is in flight, this one's or an earlier one's (asked again
+            // past `FRAME_TIMEOUT`).
+            let answered = asked != Some(Ask::AfterInput) && !state.run.pacing.in_flight();
+            if state.held() || !state.late.is_empty() || !state.awaited() || answered {
+                state.deferred.answered(clock_stopped());
+                return Poll::Ready(());
             }
             if !state
                 .waiting
@@ -1615,6 +1614,17 @@ impl Embedded {
             Poll::Pending
         })
         .await;
+    }
+
+    /// Whether a frame of the root waits for the app (`State::awaited`).
+    pub fn awaited(&self) -> bool {
+        self.state.borrow().awaited()
+    }
+
+    /// A frame of the root went out at its deadline, without what it waited for.
+    pub(crate) fn missed(&self) {
+        let mut state = self.state.quietly();
+        state.missed = state.run.session.running() && state.painted.is_empty();
     }
 
     /// Whether the root told it something its last frame was laid out without: another frame asked
@@ -2653,7 +2663,22 @@ pub(crate) fn wants(
     }
 }
 
+/// Whether a frame of the root waits for an app in `session`: one whose picture the frame could
+/// show. Not one that has yet to say hello, nor one that shows nothing so far (`shows`) once a frame
+/// went out without its first picture (`missed`).
+pub(crate) fn awaited(session: &SessionState, shows: bool, missed: bool) -> bool {
+    *session == SessionState::Running && (shows || !missed)
+}
+
 impl State {
+    fn awaited(&self) -> bool {
+        awaited(
+            self.run.session.state(),
+            !self.painted.is_empty(),
+            self.missed,
+        )
+    }
+
     /// Whether `screen` has the keyboard, as the root's router last said: a view it anchored
     /// has it while the view it hangs from does, since the app's one focus may be in either.
     fn has_keyboard(&self, screen: ScreenId) -> bool {
@@ -3384,6 +3409,7 @@ impl State {
                         self.present_serial += 1;
                         self.presents.insert(placement.screen, self.present_serial);
                         self.painted.insert(placement.screen, placement);
+                        self.missed = false;
                     }
                     if told {
                         changed();
