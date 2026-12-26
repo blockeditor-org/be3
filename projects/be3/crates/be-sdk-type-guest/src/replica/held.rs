@@ -341,9 +341,9 @@ where
             .filter_map(|sent| sent.operation.clone())
             .collect();
         self.in_flight = local.len() as u64;
-        for (pending, _, weight, ..) in &mut self.unsent {
-            local.push(pending.clone());
-            *weight = 1;
+        for unsent in &mut self.unsent {
+            local.push(unsent.operation.clone());
+            unsent.weight = 1;
         }
         local.extend(self.layer_edits());
         local

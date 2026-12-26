@@ -42,7 +42,7 @@ fn an_edit_made_offline_after_joining_a_session_another_device_numbered_is_taken
         // Numbered by the server once its submission is answered.
         while laptops
             .submissions_of(block)
-            .is_none_or(|(submitting, _, kept)| submitting > 0 || kept.is_empty())
+            .is_none_or(|(submitting, _, submitted)| submitting > 0 || submitted == 0)
         {
             laptops.woken().await;
             laptops.pump((&laptop, &laptop_shared)).await;

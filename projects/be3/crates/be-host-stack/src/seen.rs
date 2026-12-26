@@ -235,8 +235,14 @@ pub struct Seen, delta SeenDelta {
     pub seals_owed: u64,
     /// What the worker waits on the type modules for (`Host::asking`), for `busy` to name.
     pub asking: Vec<String>,
-    /// Open replicas with edits that are not in the device's journal yet.
+    /// Open replicas with edits this device does not keep yet.
     pub undurable: usize,
+    /// Those with edits it keeps and has yet to write, which the server does not hold
+    /// (`Replicas::unwritten`): not unsaved, as they are written within a moment, but for a
+    /// `write_error`.
+    pub unwritten: usize,
+    /// Why this device could not write what it keeps, until it can.
+    pub write_error: Option<String>,
     pub connected: bool,
     /// Offline, the blocks this device holds no version of whole, so it can neither open nor
     /// change them (`BlockInfo::out_of_reach`); empty while connected.

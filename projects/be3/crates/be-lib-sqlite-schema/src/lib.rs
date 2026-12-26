@@ -124,11 +124,13 @@ pub struct WriteTransaction<'connection> {
 
 impl WriteTransaction<'_> {
     pub fn commit(mut self) -> rusqlite::Result<()> {
-        self.finished = true;
-        self.connection.execute_batch(match self.nested {
+        let committed = self.connection.execute_batch(match self.nested {
             true => "RELEASE be_write",
             false => "COMMIT",
-        })
+        });
+        // One that failed (a full disk) may have left it open, for the next to end up in.
+        self.finished = committed.is_ok();
+        committed
     }
 }
 

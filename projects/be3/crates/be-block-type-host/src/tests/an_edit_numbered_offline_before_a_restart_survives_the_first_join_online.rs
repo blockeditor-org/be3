@@ -54,7 +54,7 @@ fn an_edit_numbered_offline_before_a_restart_survives_the_first_join_online() {
         laptops.pump((&laptop, &laptop_shared)).await;
         while laptops
             .submissions_of(block)
-            .is_none_or(|(submitting, _, kept)| submitting > 0 || kept.is_empty())
+            .is_none_or(|(submitting, _, submitted)| submitting > 0 || submitted == 0)
         {
             laptops.woken().await;
             laptops.pump((&laptop, &laptop_shared)).await;

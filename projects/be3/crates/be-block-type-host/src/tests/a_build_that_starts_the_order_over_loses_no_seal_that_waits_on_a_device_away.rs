@@ -18,7 +18,7 @@ fn a_build_that_starts_the_order_over_loses_no_seal_that_waits_on_a_device_away(
     fleet.advance(DUE);
     fleet.tell(1, Told::Add(10));
     fleet.settle();
-    fleet.crash(0);
+    fleet.stop(0);
     fleet.offline(1, true);
     fleet.advance(DUE);
     assert_eq!(fleet.on_the_server(), 1, "{}", fleet.statuses());

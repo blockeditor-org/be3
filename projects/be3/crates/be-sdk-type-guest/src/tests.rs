@@ -182,10 +182,10 @@ mod an_edit_a_full_journal_refused_lands_once_a_merge_trims_it;
 mod an_edit_a_full_journal_refused_lands_though_a_stash_was_refused_after_it;
 mod an_edit_a_full_journal_refused_lands_though_the_refusal_came_after_the_seal;
 mod an_edit_a_peers_replacement_dropped_unsent_stays_dropped_after_a_crash;
-mod an_edit_by_its_part_given_again_with_the_submission_that_held_it_lands_once;
-mod an_edit_carried_over_a_restart_given_again_as_typed_goes_under_its_kept_id;
+mod an_edit_by_its_part_given_again_lands_once_though_its_first_copy_comes_late;
+mod an_edit_carried_over_a_restart_given_again_as_typed_goes_as_it_was_carried;
 mod an_edit_carried_over_a_restart_live_sends_its_editor_no_snapshot;
-mod an_edit_given_again_with_the_submission_that_held_it_lands_once_when_both_reach_the_server;
+mod an_edit_given_again_lands_once_though_its_first_copy_comes_late;
 mod an_edit_held_behind_one_whose_order_came_during_a_seal_goes_once_the_seal_lands;
 mod an_edit_is_lacking_until_the_server_holds_it;
 mod an_edit_kept_across_a_stop_made_before_a_restart_since_is_told_not_sent;
@@ -222,16 +222,17 @@ mod closing_seals_and_releases;
 mod concurrent_edits_converge;
 mod edits_after_an_own_entry_the_journal_holds_are_sent_again_though_the_base_names_no_longer_their_origin;
 mod edits_are_committed_once_they_rest_for_the_quiet_interval;
-mod edits_given_again_with_a_submission_that_holds_other_edits_go_anew;
 mod edits_on_their_way_when_another_head_lands_land_on_it;
 mod edits_peer_ops_and_a_close_during_a_pending_merge_wait_behind_it_and_land_on_its_result;
 mod edits_waiting_behind_a_merge_undo_as_made_not_as_handled;
 mod frames_a_drag_sends_after_an_undo_cancelled_it_write_nothing;
+mod of_two_edits_one_submission_held_each_lands_once_whenever_it_comes;
 mod one_editors_two_drags_end_on_their_own;
 mod peer_messages_reach_one_peer_or_all_of_them;
 mod peers_keep_what_the_holder_typed_while_its_seal_was_out;
 mod presence_reaches_late_joiners_and_leaves_with_its_client;
 mod replay_outside_a_session_refuses_a_journal_holding_a_restart;
+mod seeded_stops_and_late_copies_land_each_edit_once;
 mod status_cuts_count_a_held_drag_once_it_commits;
 mod tentative;
 mod the_next_editor_holds_the_lease_once_its_holder_leaves;
@@ -239,8 +240,7 @@ mod the_places_missing_between_a_logs_entries_are_told_in_order;
 mod two_drags_in_one_block_commit_as_one_step_when_the_second_ends;
 mod two_editors_of_one_block_on_one_device_each_land_what_they_type_unheard;
 mod two_editors_typing_at_once_keep_their_own_undo_steps;
-mod two_edits_carried_over_a_restart_each_go_again_with_the_edits_they_hold;
-mod two_edits_one_submission_held_go_again_as_it_once_both_are_given_again;
+mod two_edits_carried_over_a_restart_each_go_again_as_they_were_carried;
 mod two_oversized_edits_in_a_row_land_in_order;
 mod two_peers_dragging_at_once_each_see_their_own_drag_on_top;
 mod two_replicas_append_to_one_log_and_fold_it_in_one_order;
@@ -632,12 +632,12 @@ fn opening(
         client,
         tag: TAG,
         origin: client,
-        taken_before: 0,
+        numbering: Default::default(),
         doubtful_through: 0,
         kept_restart: 0,
         kept_through: 0,
         kept_submitted: 0,
-        kept_submissions: Vec::new(),
+        carried: Vec::new(),
         head,
         session,
         journal: None,
@@ -660,9 +660,12 @@ struct Device {
     client: ClientId,
     /// What its replica's submissions name it, kept across reopenings, new for each opening.
     origin: u64,
-    /// How many local edits earlier openings of its replica took (`opening.taken-before`):
-    /// the simulated host gives none of them again.
-    taken_before: u64,
+    /// How its local edits are numbered across the openings of its replica
+    /// (`opening.numbering`): the simulated host gives none of those the order held again.
+    numbering: be_block_session::Numbering,
+    /// The edits its editors sent that the order did not hold as its replica last opened, given
+    /// again at each opening once `keeps_edits`.
+    kept: Vec<(EditorId, FromEditor)>,
     /// Whether its account may edit the block; a viewer's is not, which the server holds it to.
     may_edit: bool,
     module: Option<Module>,
@@ -740,9 +743,13 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// What the next `reopen` is told the host submitted for the device's origin
     /// (`opening.kept-submitted`).
     kept_submitted: u64,
-    /// What the next `reopen` is told earlier openings submitted of the edits given again
-    /// (`opening.kept-submissions`).
-    kept_submissions: Vec<be_sdk_type_api::KeptSubmission>,
+    /// What the next `reopen` is told the edits given again became over a restart
+    /// (`opening.carried`).
+    carried: Vec<be_sdk_type_api::CarriedEdit>,
+    /// What each device's replica last had kept of that (`host.keep-carried`).
+    kept_carried: BTreeMap<usize, Vec<be_sdk_type_api::CarriedEdit>>,
+    /// Every opening is given again the edits the order lacks, as a host gives them.
+    keeps_edits: bool,
     /// What the next `reopen` gives each editor's replica again of what it sent before, as the
     /// host does between attaching the editor and `resent`.
     given_again: Vec<(EditorId, FromEditor)>,
@@ -817,7 +824,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 .map(|index| Device {
                     client: index as ClientId + 1,
                     origin: 0,
-                    taken_before: 0,
+                    numbering: Default::default(),
+                    kept: Vec::new(),
                     may_edit: true,
                     module: None,
                     executor: None,
@@ -866,7 +874,9 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             base_parts: Vec::new(),
             kept_opening: None,
             kept_submitted: 0,
-            kept_submissions: Vec::new(),
+            carried: Vec::new(),
+            kept_carried: BTreeMap::new(),
+            keeps_edits: false,
             given_again: Vec::new(),
             offline_submits: false,
             order: Sequencer::starting(0),
@@ -1007,7 +1017,11 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         if held.origin == 0 {
             held.origin = (client << 32) + 1;
         } else {
-            held.taken_before += held.status.journaled_taken;
+            self.give_up_held(device);
+            let held = &mut self.devices[device];
+            // Those kept are given again first.
+            let given = std::mem::take(&mut held.kept).len() as u64;
+            held.numbering = std::mem::take(&mut held.numbering).next_run(given);
         }
         let may_edit = self.devices[device].may_edit;
         let tag = Hash::from_bytes(self.devices[device].tag.0);
@@ -1053,6 +1067,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             content_type: C::CONTENT_TYPE,
             tag: self.devices[device].tag,
             origin: self.devices[device].origin,
+            numbering: self.devices[device].numbering.clone(),
             journal,
             starts_over,
             sealed_head,
@@ -1082,7 +1097,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             "the replica was released"
         );
         held.released = false;
-        held.taken_before += held.status.journaled_taken;
+        held.numbering.give_up(held.status.journaled_taken);
         let may_edit = self.devices[device].may_edit;
         let tag = Hash::from_bytes(self.devices[device].tag.0);
         self.lease.write(
@@ -1095,7 +1110,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             content_type: C::CONTENT_TYPE,
             tag: self.devices[device].tag,
             origin: self.devices[device].origin,
-            taken_before: self.devices[device].taken_before,
+            numbering: self.devices[device].numbering.clone(),
             journal,
             sealed_head,
             ..opening(client, local, self.lease.clone())
@@ -1109,18 +1124,44 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     /// Starts the device's replica over on the head and the journal on it, as a host does after
     /// it reconnects, and attaches its editors again.
     fn reopen(&mut self, device: usize) {
+        self.give_up_held(device);
+        if self.keeps_edits {
+            self.given_again = self.devices[device].kept.clone();
+        }
+        self.start_over(device);
+    }
+
+    /// Opens the device's replica as after a stop that lost the last `lost` of its edits: the
+    /// rest are given again, and those typed since are numbered in a run of their own.
+    fn reopen_after_stop(&mut self, device: usize, lost: usize) {
+        self.give_up_held(device);
+        let held = &mut self.devices[device];
+        held.kept.truncate(held.kept.len().saturating_sub(lost));
+        let given = held.kept.len() as u64;
+        held.numbering = std::mem::take(&mut held.numbering).next_run(given);
+        self.given_again = held.kept.clone();
+        self.start_over(device);
+    }
+
+    /// Lets go of the device's edits the order holds, which are given no more.
+    fn give_up_held(&mut self, device: usize) {
+        let held = &mut self.devices[device];
+        let journaled = held.status.journaled_taken;
+        held.numbering.give_up(journaled);
+        held.kept.drain(..held.kept.len().min(journaled as usize));
+        held.status.journaled_taken = 0;
+    }
+
+    fn start_over(&mut self, device: usize) {
         let client = self.devices[device].client;
         let (journal, head, sealed_head) = self.journal_on(self.head);
-        let held = &mut self.devices[device];
-        // The simulated host gives again none of what the order holds of its edits.
-        held.taken_before += held.status.journaled_taken;
         let opening = Opening {
             content_type: C::CONTENT_TYPE,
             tag: self.devices[device].tag,
             origin: self.devices[device].origin,
-            taken_before: self.devices[device].taken_before,
+            numbering: self.devices[device].numbering.clone(),
             kept_submitted: std::mem::take(&mut self.kept_submitted),
-            kept_submissions: std::mem::take(&mut self.kept_submissions),
+            carried: std::mem::take(&mut self.carried),
             kept_restart: self.kept_opening.map_or(0, |(restart, _)| restart),
             kept_through: self.kept_opening.take().map_or(0, |(_, through)| through),
             journal,
@@ -1259,6 +1300,9 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             .entry((device, editor))
             .or_default()
             .push(message.clone());
+        if matches!(message, FromEditor::Operate { .. }) {
+            self.devices[device].kept.push((editor, message.clone()));
+        }
         let now = self.now;
         self.with_replica(device, |replica, host| {
             replica.message(host, Endpoint::Editor(editor), message.encode(), now)
@@ -1973,7 +2017,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 self.log_item(item);
             }
             Call::LetGoRefused { reply, .. } => self.to(device, |host| reply.send(host, &())),
-            Call::KeepCarried { reply, .. } => self.to(device, |host| reply.send(host, &())),
+            Call::KeepCarried { reply, carried, .. } => {
+                self.kept_carried.insert(device, carried);
+                self.to(device, |host| reply.send(host, &()))
+            }
             Call::ReadLog { reply, from, limit } => {
                 let page = be_block_content::LogPage {
                     size: Some(self.log.len() as u64),

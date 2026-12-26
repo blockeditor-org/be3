@@ -167,7 +167,7 @@ impl<S: ObjectStore> Peer<S> {
         added: Vec<(u64, crate::KeptEdit)>,
         gone: Vec<u64>,
         replace: bool,
-        submissions: Vec<crate::KeptSubmission>,
+        carried: Vec<crate::KeptCarried>,
     ) -> Result<(), ClientError> {
         // Refused before anything is sealed, which may ask the server for the block's key.
         if self.refs.discarded(block) {
@@ -177,24 +177,24 @@ impl<S: ObjectStore> Peer<S> {
             return Err(ClientError::NothingKept(block));
         }
         let mut sealed = Vec::with_capacity(added.len());
-        let mut sealed_submissions = Vec::with_capacity(submissions.len());
-        if !added.is_empty() || !submissions.is_empty() {
+        let mut sealed_carried = Vec::with_capacity(carried.len());
+        if !added.is_empty() || !carried.is_empty() {
             let key = self.key_to_edit(block).await?;
             for (sequence, edit) in &added {
                 let encoded = be_wasm_schema::encode(edit)
                     .map_err(|error| ClientError::Encoding(error.to_string()))?;
                 sealed.push((*sequence, self.commits.vault().seal(key, &encoded)?));
             }
-            for submission in &submissions {
-                let encoded = be_wasm_schema::encode(submission)
+            for carried in &carried {
+                let encoded = be_wasm_schema::encode(carried)
                     .map_err(|error| ClientError::Encoding(error.to_string()))?;
-                sealed_submissions.push(self.commits.vault().seal(key, &encoded)?);
+                sealed_carried.push(self.commits.vault().seal(key, &encoded)?);
             }
         }
         let kept = self.refs.keep_open_edits(
             block,
             crate::OpenEdits {
-                submissions: sealed_submissions,
+                carried: sealed_carried,
                 ..kept
             },
             sealed,
@@ -209,7 +209,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// What the host kept of `block`'s replica before it last stopped: its origin and counts,
-    /// and its local edits and the submissions holding them, opened. They fail to open while
+    /// and its local edits and what became of those carried over a restart, opened. They fail to open while
     /// their key is not on this device (`ClientError::Locked`), and stay kept as they are.
     #[allow(clippy::type_complexity)]
     pub fn open_edits(
@@ -217,13 +217,13 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
     ) -> Option<(
         crate::OpenEdits,
-        Result<(Vec<crate::KeptEdit>, Vec<crate::KeptSubmission>), ClientError>,
+        Result<(Vec<crate::KeptEdit>, Vec<crate::KeptCarried>), ClientError>,
     )> {
         let kept = self.refs.open_edits(block)?;
         let sealed: Vec<Vec<u8>> = kept.edits.values().cloned().collect();
         let opened = self
             .open_kept_edits(block, &sealed)
-            .and_then(|edits| Ok((edits, self.open_kept(block, &kept.submissions)?)));
+            .and_then(|edits| Ok((edits, self.open_kept(block, &kept.carried)?)));
         Some((kept, opened))
     }
 
@@ -276,9 +276,7 @@ impl<S: ObjectStore> Peer<S> {
                 };
                 let opened = self
                     .open_kept_edits(block, &kept.edits.values().cloned().collect::<Vec<_>>())
-                    .and_then(|_| {
-                        self.open_kept::<crate::KeptSubmission>(block, &kept.submissions)
-                    });
+                    .and_then(|_| self.open_kept::<crate::KeptCarried>(block, &kept.carried));
                 if opened.is_ok() && self.refs.tombstone_set_aside(block, entry.id).is_ok() {
                     recovered.push((block, entry.count));
                 }

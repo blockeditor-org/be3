@@ -189,11 +189,11 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             count: 2,
             kept: some.then(|| OpenEdits {
                 origin: 1,
-                given_up: 2,
+                numbering: be_block_session::Numbering::default().next_run(2),
                 submitted_through: 3,
                 restarts: 4,
                 edits: std::collections::BTreeMap::from([(1, vec![5])]),
-                submissions: vec![vec![6]],
+                carried: vec![vec![6]],
             }),
         }]);
         reads_back(&Unsent {
