@@ -446,6 +446,7 @@ struct SessionSettings
   4 lock_after
   5 scale
   6 keyboard_height
+  7 glass
 
 struct SessionsArea
   1 loaded
