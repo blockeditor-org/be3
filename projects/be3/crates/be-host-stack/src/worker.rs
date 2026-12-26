@@ -21,7 +21,7 @@ use uuid::Uuid;
 use super::graph::{Answer, Listing, Node, Owner, Query};
 use super::replicas::Replicas;
 use super::types::{self, Modules};
-use super::version::{Context, LoopCall, LoopCalls, Reach, Versions};
+use super::version::{Context, LoopCall, LoopCalls, Reach, Versions, with_graph};
 use super::{Config, platform};
 use crate::replies::Reply;
 
@@ -2306,6 +2306,7 @@ impl Session<'_> {
                 self.replicas.stop_keeping(block);
                 set_marked(shared, block, peer.discarded(block));
             }
+            self.close_changed();
             self.close_sealed();
             self.open_unsealed().await;
             #[cfg(test)]
@@ -2401,6 +2402,27 @@ impl Session<'_> {
             let sealing = sealing.find(|sealing| sealing.block == block)?;
             Some(sealing.content_type)
         })
+    }
+
+    /// Closes the blocks that were open only for a change now answered (`Wanted::change`).
+    fn close_changed(&mut self) {
+        let mut answered = Vec::new();
+        self.wanted.changing.retain(|block, (_, held)| {
+            let waited_for = held.strong_count() > 0;
+            if !waited_for {
+                answered.push(*block);
+            }
+            waited_for
+        });
+        if answered.is_empty() {
+            return;
+        }
+        want_open(self.shared, &self.wanted.blocks());
+        for block in answered {
+            if !self.wanted.wanted(block) {
+                self.replicas.close(block);
+            }
+        }
     }
 
     fn close_sealed(&mut self) {
@@ -3251,15 +3273,17 @@ pub(super) struct Wanted {
     pub(super) open: HashMap<Uuid, Uuid>,
     pub(super) readers: HashSet<Uuid>,
     pub(super) editing: HashMap<Uuid, (Uuid, BTreeMap<EditorId, bool>)>,
+    /// Those open for a change of the host's, until every one asked of them is answered.
+    changing: HashMap<Uuid, (Uuid, std::rc::Weak<()>)>,
 }
 
 impl Wanted {
     fn content_type(&self, block: Uuid) -> Option<Uuid> {
-        self.open.get(&block).copied().or_else(|| {
-            self.editing
-                .get(&block)
-                .map(|(content_type, _)| *content_type)
-        })
+        self.open
+            .get(&block)
+            .or_else(|| Some(&self.editing.get(&block)?.0))
+            .or_else(|| Some(&self.changing.get(&block)?.0))
+            .copied()
     }
 
     fn wanted(&self, block: Uuid) -> bool {
@@ -3268,6 +3292,19 @@ impl Wanted {
                 .editing
                 .get(&block)
                 .is_some_and(|(_, editors)| !editors.is_empty())
+            || self.changing.contains_key(&block)
+    }
+
+    /// Wants `block` open until what it answers is dropped.
+    fn change(&mut self, block: Uuid, content_type: Uuid) -> std::rc::Rc<()> {
+        let held = self.changing.get(&block);
+        held.and_then(|(_, held)| held.upgrade())
+            .unwrap_or_else(|| {
+                let hold = std::rc::Rc::default();
+                let held = std::rc::Rc::downgrade(&hold);
+                self.changing.insert(block, (content_type, held));
+                hold
+            })
     }
 
     fn blocks(&self) -> HashMap<Uuid, Uuid> {
@@ -3277,14 +3314,12 @@ impl Wanted {
                 blocks.entry(*block).or_insert(*content_type);
             }
         }
+        for (block, (content_type, _)) in &self.changing {
+            blocks.entry(*block).or_insert(*content_type);
+        }
         blocks
     }
 }
-
-/// Whether every block fails to open for now, as one whose join fails with nothing of it here.
-#[cfg(test)]
-pub(crate) static OPENS_NOTHING: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
 
 /// Opens `block`'s replica for what wants it, attaching its editors once it opens. `beside`, one
 /// that joins its session opens beside the worker's commands (`Replicas::open_beside`), so a join
@@ -3304,10 +3339,6 @@ async fn open_wanted(
     let tested = cfg!(test) || crate::testing::in_process().is_some();
     #[cfg(target_arch = "wasm32")]
     let tested = cfg!(test);
-    #[cfg(test)]
-    if OPENS_NOTHING.load(std::sync::atomic::Ordering::SeqCst) {
-        return;
-    }
     let reader = tested || wanted.readers.contains(&block);
     let opened = match beside {
         true => {
@@ -5032,12 +5063,12 @@ async fn apply(
         Command::ChangeChild {
             block,
             content_type,
-            change,
+            mut change,
             copying,
             reply,
         } => {
+            let hold = wanted.change(block, content_type);
             if !replicas.is_open(block) {
-                wanted.open.entry(block).or_insert(content_type);
                 want_open(shared, &wanted.blocks());
                 open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
             }
@@ -5048,8 +5079,10 @@ async fn apply(
                 }
                 _ => None,
             };
+            with_graph(shared, |graph| graph.localize(block, &mut change));
             match replicas.change_answered(block, change) {
                 Some(made) => tasks.spawn(async move {
+                    let _hold = hold;
                     let made = made.await;
                     reply.send(made.map(|made| {
                         made != Changed::Not
@@ -5156,12 +5189,18 @@ async fn apply(
                 true => Change::Redo,
             };
             match replicas.change_answered(block, change) {
-                Some(changed) => tasks.spawn(async move {
-                    reply.send(match changed.await {
-                        Some(Changed::Moves(moved)) => Some(moved),
-                        _ => None,
+                Some(changed) => {
+                    let shared = Arc::clone(shared);
+                    tasks.spawn(async move {
+                        reply.send(match changed.await {
+                            Some(Changed::Moves(mut moved)) => {
+                                with_graph(&shared, |graph| graph.globalize(block, &mut moved));
+                                Some(moved)
+                            }
+                            _ => None,
+                        });
                     });
-                }),
+                }
                 None => reply.send(None),
             }
             false

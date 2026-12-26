@@ -5513,8 +5513,8 @@ where
         let operations = match made {
             Some(made) => made
                 .iter()
-                .filter_map(|operation| C::decode_operation(operation).ok())
-                .collect(),
+                .map(|operation| C::decode_operation(operation).ok())
+                .collect::<Option<_>>()?,
             None => {
                 let mut after = self.visible.clone();
                 let mut operations = Vec::new();

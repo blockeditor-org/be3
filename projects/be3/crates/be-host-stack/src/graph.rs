@@ -2364,6 +2364,30 @@ impl Graph {
         }
     }
 
+    /// Names the blocks of `change` as the content of `container` does: in a checkout, by their
+    /// local ids (projects/be3/guides/blocks/version_control.md).
+    pub(crate) fn localize(&self, container: Uuid, change: &mut be_sdk_type_api::Change) {
+        use be_sdk_type_api::Change;
+        let Some(scope) = self.scope_of(container) else {
+            return;
+        };
+        let local = |id: &mut Uuid| *id = self.to_local(scope, *id);
+        match change {
+            Change::Child(change) => change.block_ids().for_each(local),
+            Change::Move { of, .. } => of.block_ids().for_each(local),
+            _ => {}
+        }
+    }
+
+    /// Names the real blocks of a move that the history of `container` keeps by their local ids.
+    pub(crate) fn globalize(&self, container: Uuid, of: &mut be_block_content::BlockMove) {
+        if let Some(scope) = self.scope_of(container) {
+            for id in of.block_ids() {
+                *id = self.to_real(scope, *id, BlockIdRole::Existing);
+            }
+        }
+    }
+
     pub fn subtree(&self, root: Uuid) -> Vec<Uuid> {
         let mut found = Vec::new();
         if !self.nodes.contains_key(&root) {

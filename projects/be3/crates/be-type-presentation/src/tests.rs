@@ -1,8 +1,9 @@
 use be_block_commit::MergeResult;
-use be_block_content::{BlockContent, LiveEdit, Merge, ObjectId};
+use be_block_content::{BlockContent, Edit, LiveEdit, Merge, ObjectId, Undo};
 use uuid::Uuid;
 
 mod a_presentation_moves_slides_by_index_and_follows_its_children;
+mod a_slide_given_notes_since_its_move_stays_where_it_went;
 mod a_slides_notes_are_held_and_follow_its_children;
 mod slides_moved_by_two_peers_at_once_both_move;
 mod slides_moved_on_both_sides_merge_to_both_moves;

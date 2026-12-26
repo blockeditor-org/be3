@@ -2030,7 +2030,7 @@ fn content_of<R: Root + Model>(shared: &Shared, block: Uuid) -> Option<R> {
         .map(|document| document.root())
 }
 
-fn with_graph<T>(shared: &Arc<Mutex<Shared>>, read: impl FnOnce(&Graph) -> T) -> T {
+pub(super) fn with_graph<T>(shared: &Arc<Mutex<Shared>>, read: impl FnOnce(&Graph) -> T) -> T {
     read(&shared.lock().unwrap_or_else(PoisonError::into_inner).graph)
 }
 
@@ -2281,7 +2281,8 @@ async fn relist(
         graph.get(parent).map(|node| node.content_type)
     })
     .ok_or("Version control can only put a block somewhere it knows.")?;
-    let change = be_sdk_type_api::Change::Child(change);
+    let mut change = be_sdk_type_api::Change::Child(change);
+    with_graph(context.shared, |graph| graph.localize(parent, &mut change));
     let ctx = (context.peer, context.shared);
     for _ in 0..8 {
         let head = head_here(context.peer, parent).await?;

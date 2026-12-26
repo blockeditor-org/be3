@@ -189,3 +189,16 @@ Each fails a whole `./scripts/verify` when it flakes.
   6 s after it, nor in some 60 kills and restarts on Linux, and a layout kept after any of the first
   eight frames is whole. If one turns up, keep the app's files before starting it again. Done when:
   what writes a layout before the workspace's panels are in it is found and fixed.
+
+## 88. Moves taken back
+
+Read in the code, not seen.
+
+- **An undo of a move can wait without end or a word.** While a block of the move is also in a move
+  queued for a container out of reach, `Transfers::process_step`
+  (projects/be3/crates/be-host-blocks/src/transfers.rs) keeps the undo waiting, and every undo and
+  redo pressed there after it, and runs them all at once when the device is online again. Done when:
+  such a press is refused at once, the person told why.
+- **A slide dragged out of a presentation loses its notes from sight.** The slide goes and only its
+  block moves, so nothing lists the block of its speaker notes. Done when: the notes go with the
+  slide, or the person can find them.
