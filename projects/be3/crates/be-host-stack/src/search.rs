@@ -1664,6 +1664,9 @@ async fn index(
     make_indexes(peer, shared, tasks, roots);
     // The batch's task wakes the loop for the next block when it finishes.
     let moved = batches.is_some() || more;
+    if batches.is_none() && more {
+        tasks.next_pass();
+    }
     if let Some((index, blocks)) = batches {
         // What the index holds now, read once a round: each block's entries say which documents
         // it answered before and which parts' text is held. An index that cannot be loaded
@@ -1747,11 +1750,13 @@ async fn index(
             held.search.dirty.extend(blocks);
             if gathered.blocks.is_empty() {
                 held.search.writing.remove(&index);
+                tasks.next_pass();
                 return true;
             }
             if !(last || again || gathered.full()) {
                 held.search.gathered.insert(index, gathered);
                 held.search.writing.remove(&index);
+                tasks.next_pass();
                 return true;
             }
             held.search.merge_bytes()
