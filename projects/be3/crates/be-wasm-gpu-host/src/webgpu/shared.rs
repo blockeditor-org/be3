@@ -1,7 +1,7 @@
 //! The pipelines the apps of one device share: apps drawn by the same renderer ask for the same
 //! ones, and making one takes the driver tens of milliseconds. One is made once, by the first to
-//! ask, and is let go of with the last that holds it, so what an app asks for costs nothing once
-//! it is gone.
+//! ask, and is let go of with the last that holds it. What it was made of, its shader's source
+//! included, stays until the next new pipeline is made.
 //!
 //! In a browser each app draws on a device of its own worker's, so there is nothing to share.
 
@@ -194,13 +194,13 @@ impl ComputeKey {
 type Making<P> = OnceLock<Option<P>>;
 
 /// A pipeline an app holds.
-pub(crate) struct Held<P> {
+pub(crate) struct AppPipeline<P> {
     pub(crate) pipeline: P,
     /// What keeps it there for others to share.
     _shared: Option<Arc<Making<P>>>,
 }
 
-impl<P> Held<P> {
+impl<P> AppPipeline<P> {
     fn alone(pipeline: P) -> Self {
         Self {
             pipeline,
@@ -210,20 +210,19 @@ impl<P> Held<P> {
 }
 
 /// The pipelines of one kind that apps hold, by what they are made of.
-pub(crate) struct Kinds<K, P>(Mutex<HashMap<K, Weak<Making<P>>>>);
+pub(crate) struct Pool<K, P>(Mutex<HashMap<K, Weak<Making<P>>>>);
 
-impl<K, P> Default for Kinds<K, P> {
+impl<K, P> Default for Pool<K, P> {
     fn default() -> Self {
         Self(Mutex::default())
     }
 }
 
-impl<K: Hash + Eq, P: Clone> Kinds<K, P> {
+impl<K: Hash + Eq, P: Clone> Pool<K, P> {
     #[cfg(test)]
-    fn count(&self) -> usize {
-        let kinds = self.0.lock().unwrap();
-        kinds
-            .values()
+    fn live(&self) -> usize {
+        let held = self.0.lock().unwrap();
+        held.values()
             .filter(|making| making.strong_count() > 0)
             .count()
     }
@@ -231,35 +230,35 @@ impl<K: Hash + Eq, P: Clone> Kinds<K, P> {
     /// The pipeline of `key`: another app's, one it is making, which this waits for, or else
     /// what `make` makes. If making it panics, the next that waits makes it. One that raises an
     /// error is each asker's own, made again so that the error is raised where it was asked for.
-    pub(crate) fn held(
+    pub(crate) fn get_or_make(
         &self,
         device: &wgpu::Device,
-        key: Option<K>,
+        key: impl FnOnce() -> Option<K>,
         make: impl Fn() -> P,
-    ) -> Held<P> {
+    ) -> AppPipeline<P> {
         // A browser answers an error scope only later, and shares nothing anyway.
-        let key = key.filter(|_| cfg!(not(target_arch = "wasm32")));
-        let Some(key) = key else {
-            return Held::alone(make());
+        let shares = cfg!(not(target_arch = "wasm32"));
+        let Some(key) = shares.then(key).flatten() else {
+            return AppPipeline::alone(make());
         };
         let making = {
-            let mut kinds = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-            match kinds.get(&key).and_then(Weak::upgrade) {
+            let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            match held.get(&key).and_then(Weak::upgrade) {
                 Some(making) => making,
                 None => {
-                    kinds.retain(|_, making| making.strong_count() > 0);
+                    held.retain(|_, making| making.strong_count() > 0);
                     let making = Arc::default();
-                    kinds.insert(key, Arc::downgrade(&making));
+                    held.insert(key, Arc::downgrade(&making));
                     making
                 }
             }
         };
         match making.get_or_init(|| without_error(device, &make)) {
-            Some(pipeline) => Held {
+            Some(pipeline) => AppPipeline {
                 pipeline: pipeline.clone(),
                 _shared: Some(making),
             },
-            None => Held::alone(make()),
+            None => AppPipeline::alone(make()),
         }
     }
 }
@@ -288,22 +287,22 @@ pub struct SharedPipelines(Arc<Shared>);
 
 #[derive(Default)]
 struct Shared {
-    render: Kinds<RenderKey, wgpu::RenderPipeline>,
-    compute: Kinds<ComputeKey, wgpu::ComputePipeline>,
+    render: Pool<RenderKey, wgpu::RenderPipeline>,
+    compute: Pool<ComputeKey, wgpu::ComputePipeline>,
 }
 
 impl SharedPipelines {
     /// How many pipelines apps hold through it.
     #[cfg(test)]
-    pub(crate) fn held(&self) -> usize {
-        self.0.render.count() + self.0.compute.count()
+    pub(crate) fn live(&self) -> usize {
+        self.0.render.live() + self.0.compute.live()
     }
 
-    pub(super) fn render(&self) -> &Kinds<RenderKey, wgpu::RenderPipeline> {
+    pub(super) fn render(&self) -> &Pool<RenderKey, wgpu::RenderPipeline> {
         &self.0.render
     }
 
-    pub(super) fn compute(&self) -> &Kinds<ComputeKey, wgpu::ComputePipeline> {
+    pub(super) fn compute(&self) -> &Pool<ComputeKey, wgpu::ComputePipeline> {
         &self.0.compute
     }
 }

@@ -18,6 +18,6 @@ fn a_pipeline_that_fails_is_refused_to_each_app_that_asks() {
             "each hears why in its own scope"
         );
         assert_eq!(gpu.take_logged(), Vec::<String>::new());
-        assert_eq!(shared.held(), 0);
+        assert_eq!(shared.live(), 0);
     }
 }

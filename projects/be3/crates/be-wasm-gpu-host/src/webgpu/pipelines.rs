@@ -10,7 +10,7 @@ use be_wasm_gpu_convert::Convert;
 use be_wasm_gpu_convert::allowed::Allowed;
 
 use super::shared::{ComputeKey, RenderKey};
-use super::{Failure, Held, Kind, Module, PipelineLayout, SharedPipelines, limits};
+use super::{AppPipeline, Failure, Kind, Module, PipelineLayout, SharedPipelines, limits};
 use crate::Gpu;
 
 /// What a render pipeline is made of, owned, so that it can be made on another thread.
@@ -30,7 +30,7 @@ impl RenderParts {
         self,
         device: &wgpu::Device,
         shared: &SharedPipelines,
-    ) -> Result<Held<wgpu::RenderPipeline>, Failure> {
+    ) -> Result<AppPipeline<wgpu::RenderPipeline>, Failure> {
         let layouts = self.descriptor.vertex.buffers.clone().unwrap_or_default();
         let attributes: Vec<Vec<wgpu::VertexAttribute>> = layouts
             .iter()
@@ -185,13 +185,15 @@ impl RenderParts {
         self.allowed
             .render_pipeline(&wgpu_descriptor)
             .map_err(Failure::validation)?;
-        let key = RenderKey::of(
-            &wgpu_descriptor,
-            self.layout.as_ref(),
-            &self.vertex_module,
-            self.fragment_module.as_ref(),
-        );
-        Ok(shared.render().held(device, key, || {
+        let key = || {
+            RenderKey::of(
+                &wgpu_descriptor,
+                self.layout.as_ref(),
+                &self.vertex_module,
+                self.fragment_module.as_ref(),
+            )
+        };
+        Ok(shared.render().get_or_make(device, key, || {
             device.create_render_pipeline(&wgpu_descriptor)
         }))
     }
@@ -210,7 +212,7 @@ impl ComputeParts {
         self,
         device: &wgpu::Device,
         shared: &SharedPipelines,
-    ) -> Result<Held<wgpu::ComputePipeline>, Failure> {
+    ) -> Result<AppPipeline<wgpu::ComputePipeline>, Failure> {
         let constants: Vec<(&str, f64)> = self
             .constants
             .iter()
@@ -227,8 +229,8 @@ impl ComputeParts {
             },
             cache: None,
         };
-        let key = ComputeKey::of(&wgpu_descriptor, self.layout.as_ref(), &self.module);
-        Ok(shared.compute().held(device, key, || {
+        let key = || ComputeKey::of(&wgpu_descriptor, self.layout.as_ref(), &self.module);
+        Ok(shared.compute().get_or_make(device, key, || {
             device.create_compute_pipeline(&wgpu_descriptor)
         }))
     }
@@ -241,8 +243,8 @@ pub(crate) enum Job {
 }
 
 enum Made {
-    Render(Held<wgpu::RenderPipeline>),
-    Compute(Held<wgpu::ComputePipeline>),
+    Render(AppPipeline<wgpu::RenderPipeline>),
+    Compute(AppPipeline<wgpu::ComputePipeline>),
 }
 
 type Answer = Result<Made, (web::GpuPipelineErrorReason, String)>;
