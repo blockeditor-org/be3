@@ -31,21 +31,34 @@ roots = [
     "//projects/be3/crates/be-host-stack-instance:module",
 ]
 
+# What a build made for finding faults runs and stages: be-host with the recorder in it, and the
+# root that shows its reports (projects/be3/guides/apps/runtime.md, Reports). Nothing deployed does.
+recording = "//projects/be3/crates/be-host-recording"
+
+recording_roots = roots + ["//projects/be3/crates/be-reports:module"]
+
 # be-host with every app beside it, and be-root: `./scripts/buck run
-# //projects/be3/crates/be-host:native` runs it. projects/be3/buck/program says how it is laid out.
-program(
-    name = "native",
-    app_types = ["//{}:types".format(package) for package in app_packages()],
-    binary = ":bin",
-    data = ["//{}:data".format(package) for package in app_packages()],
-    executable_name = "be-host",
-    files = ["//projects/be3/buck/program:build-info.json"],
-    index = True,
-    linked = roots,
-    manifests = ["//{}:manifest".format(package) for package in app_packages()],
-    modules = ["//{}:module".format(package) for package in app_packages()],
-    visibility = ["//projects/be3/crates/be-tool-local:"],
-)
+# //projects/be3/crates/be-host:native` runs it, :native-release is what a deploy ships.
+# projects/be3/buck/program says how it is laid out.
+[
+    program(
+        name = name,
+        app_types = ["//{}:types".format(package) for package in app_packages()],
+        binary = binary,
+        data = ["//{}:data".format(package) for package in app_packages()],
+        executable_name = "be-host",
+        files = ["//projects/be3/buck/program:build-info.json"],
+        index = True,
+        linked = linked,
+        manifests = ["//{}:manifest".format(package) for package in app_packages()],
+        modules = ["//{}:module".format(package) for package in app_packages()],
+        visibility = ["//projects/be3/crates/be-tool-local:"],
+    )
+    for name, binary, linked in [
+        ("native", recording + ":bin", recording_roots),
+        ("native-release", ":bin", roots),
+    ]
+]
 
 # The apps alone: every editor's manifest and module, and the roots, for CI to
 # ship once beside every platform's be-host.
@@ -177,15 +190,21 @@ export_file(
 # build rather than colliding with it: sharing the package name, it would
 # either overwrite a local install signed with the same key or fail to install
 # over one signed with another.
-program(
-    name = "android-assets",
-    app_types = ["//{}:types".format(package) for package in app_packages()],
-    data = ["//{}:data".format(package) for package in app_packages()],
-    index = True,
-    linked = roots,
-    manifests = ["//{}:manifest".format(package) for package in app_packages()],
-    modules = ["//{}:module".format(package) for package in app_packages()],
-)
+[
+    program(
+        name = name,
+        app_types = ["//{}:types".format(package) for package in app_packages()],
+        data = ["//{}:data".format(package) for package in app_packages()],
+        index = True,
+        linked = linked,
+        manifests = ["//{}:manifest".format(package) for package in app_packages()],
+        modules = ["//{}:module".format(package) for package in app_packages()],
+    )
+    for name, linked in [
+        ("android-assets", recording_roots),
+        ("android-release-assets", roots),
+    ]
+]
 
 # The build helper finalizes :android-dist with CI's key; deploy finalizes :android-release
 # locally. Buck outputs are unsigned templates without build metadata.
@@ -197,10 +216,10 @@ program(
         name = name,
         activity = "com.be3.host.MainActivity",
         application_id = application_id,
-        assets = ":android-assets",
+        assets = assets,
         java = glob(["android/java/**/*.java"]) + ["//projects/be3/crates/beui-platform-android:android-java"],
         label = label,
-        library = ":be-host",
+        library = library,
         manifest = "android/AndroidManifest.xml",
         min_sdk = 28,
         package = "com.be3.host",
@@ -211,14 +230,16 @@ program(
         version_name = "0.1.0",
         visibility = ["//projects/be3/crates/be-tool-local:"],
     )
-    for name, application_id, label, signing in [
-        ("android", "com.be3.host.dev", "be-host (Dev)", "dev"),
-        ("android-dist", "com.be3.host.ci", "be-host (CI)", "ci"),
+    for name, application_id, label, signing, library, assets in [
+        ("android", "com.be3.host.dev", "be-host (Dev)", "dev", recording + ":be-host-recording", ":android-assets"),
+        ("android-dist", "com.be3.host.ci", "be-host (CI)", "ci", recording + ":be-host-recording", ":android-assets"),
         (
             "android-release",
             read_config("be3", "android_id", "com.be3.host"),
             read_config("be3", "android_label", "be-host"),
             "release",
+            ":be-host",
+            ":android-release-assets",
         ),
     ]
 ]
@@ -270,12 +291,12 @@ bench_apps = selected_apps or ["chat", "database", "desktop", "deterministic-gam
     program(
         name = name,
         app_types = ["//{}:types".format(package) for package in packages],
-        binary = ":bin",
+        binary = recording + ":bin",
         data = ["//{}:data".format(package) for package in packages],
         executable_name = "be-host",
         files = ["//projects/be3/buck/program:build-info.json"],
         index = True,
-        linked = roots,
+        linked = recording_roots,
         manifests = ["//{}:manifest".format(package) for package in packages],
         modules = ["//{}:module".format(package) for package in packages],
     )
