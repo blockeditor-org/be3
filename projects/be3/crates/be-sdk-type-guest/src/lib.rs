@@ -1057,8 +1057,9 @@ impl Module {
                 epoch,
                 restarts,
                 carried,
-            } => ops::with_parent(replica, || host::keep_carried(epoch, restarts, carried))
-                .detach(),
+            } => {
+                ops::with_parent(replica, || host::keep_carried(epoch, restarts, carried)).detach()
+            }
             Effect::Rebase {
                 replica,
                 epoch,

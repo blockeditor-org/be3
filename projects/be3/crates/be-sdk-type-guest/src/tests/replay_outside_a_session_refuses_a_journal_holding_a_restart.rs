@@ -9,6 +9,7 @@ use super::*;
 fn replay_outside_a_session_refuses_a_journal_holding_a_restart() {
     let replayed = |sealed_through: u64| {
         let restart = crate::wire::Submitted {
+            first: 1,
             through: 0,
             entry: crate::wire::Entry::Reload {
                 commit: CommitId::from_hash(Hash::of(b"the seal")),

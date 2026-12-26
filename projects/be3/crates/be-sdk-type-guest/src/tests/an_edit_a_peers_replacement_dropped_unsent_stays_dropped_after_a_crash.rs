@@ -39,6 +39,7 @@ fn an_edit_a_peers_replacement_dropped_unsent_stays_dropped_after_a_crash() {
     // The edit's first copy never reaches the server.
     sim.crash(1);
     drop(held);
+    sim.devices[1].status.journaled_taken = given as u64;
     sim.open(1);
     sim.attach(1, 1, true);
     for by in [1].into_iter().skip(given) {

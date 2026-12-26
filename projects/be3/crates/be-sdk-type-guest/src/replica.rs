@@ -2526,9 +2526,7 @@ where
         }
         while self
             .carried
-            .pop_front_if(|carried| {
-                carried.through < number || carried.through <= self.own_through
-            })
+            .pop_front_if(|carried| carried.through < number || carried.through <= self.own_through)
             .is_some()
         {}
         let carried = self.carried.pop_front()?;
@@ -4954,11 +4952,7 @@ where
         self.in_flight
             + self.tentative.len() as u64
             + self.peer_edits() as u64
-            + self
-                .unsent
-                .iter()
-                .map(|unsent| unsent.weight)
-                .sum::<u64>()
+            + self.unsent.iter().map(|unsent| unsent.weight).sum::<u64>()
     }
 
     fn cover_if_settled(&mut self) {
@@ -5185,8 +5179,11 @@ where
         };
         self.in_flight = weight;
         let entry = Entry::Operation(payload.clone());
-        // With those before it that came to nothing, or were lost as the device stopped.
-        let first = self.own_through.max(self.numbering.number(0)) + 1;
+        // With those before it that came to nothing, or were lost as the device stopped, but not
+        // those an entry on its way counts already.
+        let counted = self.pending.iter().map(|sent| sent.through).max();
+        let held = self.own_through.max(self.numbering.number(0));
+        let first = held.max(counted.unwrap_or_default()) + 1;
         let submission = self.submission(first, through, entry.clone(), false);
         self.lacking.submitted(submission.id.counter, weight);
         self.pending.push_back(Sent {

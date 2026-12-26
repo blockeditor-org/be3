@@ -17,7 +17,8 @@ fn a_part_longer_than_any_edit_is_not_read() {
     sim.submit_as(
         0,
         Submitted {
-            through: 0,
+            first: 1,
+            through: 1,
             entry: Entry::Operation(be_block_session::Payload::Part(part)),
         }
         .encode(),

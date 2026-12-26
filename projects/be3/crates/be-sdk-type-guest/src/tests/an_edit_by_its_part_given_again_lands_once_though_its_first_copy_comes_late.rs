@@ -1,11 +1,9 @@
 use super::*;
 
-/// As `an_edit_given_again_with_the_submission_that_held_it_lands_once_when_both_reach_the_server`
-/// for an edit too large to relay, which goes by the part it was put as: given again, it is put
-/// again, the same bytes under the same key make the same part, and it goes as the kept
-/// submission under its id, so the first copy reaching the server late lands nothing more.
+/// As `an_edit_given_again_lands_once_though_its_first_copy_comes_late` for an edit too large to
+/// relay, which goes by the part it was put as.
 #[test]
-fn an_edit_by_its_part_given_again_with_the_submission_that_held_it_lands_once() {
+fn an_edit_by_its_part_given_again_lands_once_though_its_first_copy_comes_late() {
     crate::replica::LARGEST_INLINE.with(|largest| largest.set(1));
     let mut sim = Sim::<CounterContent>::new(2, counter_module);
     for device in 0..2 {
@@ -35,11 +33,6 @@ fn an_edit_by_its_part_given_again_with_the_submission_that_held_it_lands_once()
         .expect("the part was put");
     assert_eq!(typed, CounterContent::encode_operation(&Counter::add(10)));
     sim.kept_submitted = through;
-    sim.kept_submissions = vec![be_sdk_type_api::KeptSubmission {
-        counter: submission.counter,
-        through,
-        payload: submission.payload.clone(),
-    }];
     sim.reopen(1);
     sim.send_from_editor(
         1,
