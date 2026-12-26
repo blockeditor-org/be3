@@ -329,8 +329,8 @@ impl Root {
         self.heard(&grabbed);
         // Once a frame, after the session's children were told: the previews' pictures, which
         // go once nothing names them, as those of a session that ended.
-        let waker = self.waker.clone();
-        let wake: Rc<dyn Fn()> = Rc::new(move || waker.wake());
+        let redraw = self.redraw.clone();
+        let wake: Rc<dyn Fn()> = Rc::new(move || redraw.ask());
         be_sdk_root::settle_pictures(&wake);
         if let (Some(surface), Some(shown)) = (
             &mut *self.session_notice.borrow_mut(),
@@ -359,7 +359,7 @@ impl Root {
         self.let_go_panels();
         be_sdk_root::let_go_of_apps(&mut embedding);
         drop(embedding);
-        self.waker.wake();
+        self.redraw.ask();
     }
 
     /// Stops the app the Running Apps panel names, `app`, as be-host's panel stops one of its
@@ -373,7 +373,7 @@ impl Root {
                     false => "It was killed.".to_owned(),
                 });
             }
-            self.waker.wake();
+            self.redraw.ask();
             return;
         }
         let apps: Vec<Embedded> = self
@@ -392,7 +392,7 @@ impl Root {
                 false => embedded.end(),
             }
         }
-        self.waker.wake();
+        self.redraw.ask();
     }
 
     /// The instance running the session's editor, while it runs.
@@ -431,9 +431,9 @@ impl Root {
     /// What the apps of the children the session's editor places are spawned with: the surface
     /// and fonts its own app is, and a frame asked for once one opened.
     fn spawning(&self, draws: bool) -> Spawning {
-        let waker = self.waker.clone();
+        let redraw = self.redraw.clone();
         let fonts = self.fonts.borrow().clone().unwrap_or_default();
-        Spawning::new(session_surface(draws), fonts, move || waker.wake())
+        Spawning::new(session_surface(draws), fonts, move || redraw.ask())
     }
 
     /// Starts the apps its host says were in use last time (`host.warm-apps`) ahead of their
@@ -495,7 +495,7 @@ impl Root {
             }),
         };
         drop(held);
-        self.waker.wake();
+        self.redraw.ask();
     }
 
     /// The layer under everything in the host's own window, which takes the input nothing over it
@@ -800,7 +800,7 @@ impl Root {
         });
         drop(embedding);
         match let_go {
-            Some(true) => self.waker.wake(),
+            Some(true) => self.redraw.ask(),
             _ => eprintln!(
                 "be-root: no place the session shows holds editor {editor} of instance {instance}, \
                  which its stack closed"
@@ -839,7 +839,7 @@ impl Root {
             return;
         }
         self.with_children(|children| children.revoke(pressed));
-        self.waker.wake();
+        self.redraw.ask();
     }
 
     /// Moves the keyboard where the session's editor's children ask it to go

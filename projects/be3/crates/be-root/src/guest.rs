@@ -69,6 +69,7 @@ mod notices;
 mod onboarding;
 mod palette;
 mod panels;
+mod redraw;
 mod session;
 mod stack_panel;
 mod statistics;
@@ -85,6 +86,7 @@ use notices::*;
 use onboarding::*;
 use palette::*;
 use panels::*;
+use redraw::Redraw;
 use session::*;
 use statistics::*;
 
@@ -247,9 +249,6 @@ struct Root {
     /// Whether what its Running Apps panels list changed since its last frame
     /// (`be_sdk_root::when_apps_change`), which `settle_apps` reads.
     apps_changed: Rc<Cell<bool>>,
-    /// Whether it draws a frame, whose end settles what its apps change meanwhile: only what they
-    /// change after needs another, which it wakes itself for.
-    framing: Rc<Cell<bool>>,
     /// Its own toasts, which say an app it runs stopped, beside its host's notices.
     own_toasts: OwnToasts,
     /// How many performance panels watch the host's statistics: the host keeps them while any
@@ -293,8 +292,8 @@ struct Root {
     dock: Rc<RefCell<Option<dock::RootDock>>>,
     /// What that notice shows, which `settle_session` sets.
     session_notice_shown: Rc<Cell<Option<Signal<Option<SessionShown>>>>>,
-    /// Wakes the root, and so its host, for a frame its beui document wants.
-    waker: Waker,
+    /// Asks its host for another frame.
+    redraw: Redraw,
     /// What its apps wanted (`Embedding::wants`) when its last frame was done, against
     /// which what they want after a step is read (`Root::stepped`).
     told: Rc<Cell<Wants>>,
@@ -514,14 +513,11 @@ enum Asked {
 impl Root {
     fn new(waker: Waker) -> Self {
         let apps_changed = Rc::new(Cell::new(true));
-        let framing = Rc::new(Cell::new(false));
-        let (changed, frames, wakes) =
-            (Rc::clone(&apps_changed), Rc::clone(&framing), waker.clone());
+        let (changed, redraw) = (Rc::clone(&apps_changed), Redraw::new(waker));
+        let heeded = redraw.clone();
         be_sdk_root::when_apps_change(move || {
             changed.set(true);
-            if !frames.get() {
-                wakes.wake();
-            }
+            heeded.heed();
         });
         Self {
             background: Rc::default(),
@@ -584,7 +580,6 @@ impl Root {
             panel_asked: Rc::default(),
             apps_asked: Rc::default(),
             apps_changed,
-            framing,
             own_toasts: Rc::default(),
             palette: Rc::default(),
             picked: Rc::default(),
@@ -611,7 +606,7 @@ impl Root {
             session_notice: Rc::default(),
             dock: Rc::default(),
             session_notice_shown: Rc::default(),
-            waker,
+            redraw,
             told: Rc::default(),
         }
     }
@@ -622,7 +617,7 @@ impl Root {
     /// asks for a frame its own app needs (`host::request_repaint`).
     fn stepped(&self) {
         // The frame it draws tells its host as it ends.
-        if self.framing.get() {
+        if self.redraw.framing() {
             return;
         }
         let wants = self.embedding.borrow().wants();
@@ -633,7 +628,7 @@ impl Root {
         };
         if sooner || (wants.owed && !told.owed) {
             self.told.set(wants);
-            self.waker.wake();
+            self.redraw.ask();
         }
     }
 
@@ -683,11 +678,11 @@ impl Root {
     /// Moves the person's theme on (`be_sdk_root::settings::cycle_theme`).
     fn cycle_theme(&self) {
         let guest = self.clone();
-        self.waker.wake();
+        self.redraw.ask();
         be_wasm_ops::guest::spawn(async move {
             if let Err(why) = be_sdk_root::settings::cycle_theme().await {
                 // The theme before it, drawn again.
-                guest.waker.wake();
+                guest.redraw.ask();
                 guest.toast_failure(NOT_SAVED, &why);
             }
         });
@@ -711,7 +706,6 @@ impl Root {
         self.embedding.borrow_mut().set_paste_shortcut(delivers);
         // A host that cannot answer has no share sheet: no document offers Share.
         beui.set_share_sheet(host::share_sheet().await.unwrap_or(false));
-        let waker = self.waker.clone();
         let shown = Rc::clone(&self.shown);
         let saved = Rc::clone(&self.saving);
         let clock_shown = Rc::clone(&self.clock_ahead);
@@ -726,7 +720,7 @@ impl Root {
             TOAST_SURFACE,
             window.whole(),
             window.pixels_per_point,
-            move || waker.wake(),
+            self.redraw.heeds(),
             move || {
                 let toasts = create_signal(Vec::<Notice>::new());
                 shown.set(Some(toasts));
@@ -757,14 +751,13 @@ impl Root {
             },
         )?;
         window.fill(&mut toasts);
-        let waker = self.waker.clone();
         let parts = self.menu_parts(MENU_SURFACE);
         let mut menu = BeuiSurface::new(
             &beui,
             MENU_SURFACE,
             window.whole(),
             window.pixels_per_point,
-            move || waker.wake(),
+            self.redraw.heeds(),
             move || {
                 view! {
                     <Root clear_color=ColorRole::None>{parts.view(MenuShape::Button)}</Root>
@@ -776,7 +769,6 @@ impl Root {
         menu.hand_tab_on();
         window.fill(&mut menu);
         *self.menu.borrow_mut() = Some(menu);
-        let waker = self.waker.clone();
         let notice_shown = Rc::clone(&self.session_notice_shown);
         let reload = Rc::clone(&self.session_reload);
         let mut notice = BeuiSurface::new(
@@ -784,7 +776,7 @@ impl Root {
             SESSION_NOTICE_SURFACE,
             window.whole(),
             window.pixels_per_point,
-            move || waker.wake(),
+            self.redraw.heeds(),
             move || {
                 let notice = create_signal(None::<SessionShown>);
                 notice_shown.set(Some(notice));
@@ -849,12 +841,12 @@ impl Root {
                 move || closes.ask_close(false),
                 move |instance, editor| lets_go.let_go_of_editor(instance, editor),
             );
-            let waker = self.waker.clone();
-            be_sdk_root::stack::relay_previewed_heads(move || waker.wake());
-            let waker = self.waker.clone();
+            let redraw = self.redraw.clone();
+            be_sdk_root::stack::relay_previewed_heads(move || redraw.ask());
+            let redraw = self.redraw.clone();
             let guest = self.clone();
             be_sdk_root::settings::relay(
-                move || waker.wake(),
+                move || redraw.ask(),
                 move |why| guest.toast_failure(NOT_SAVED, &why),
             );
         }
@@ -894,7 +886,7 @@ impl Root {
         while let Ok(pressure) = host::memory_pressure(seen).await {
             seen = pressure.generation;
             be_sdk_root::set_memory_pressure(pressure.pressed);
-            self.waker.wake();
+            self.redraw.ask();
         }
     }
 
@@ -1125,7 +1117,7 @@ impl Root {
             }
         }
         be_sdk_root::Embedding::deliver_dropped(dropped, stored);
-        self.waker.wake();
+        self.redraw.ask();
     }
 
     /// Shows its host's notices as toasts as each change of them comes, until the host stops
@@ -1240,7 +1232,7 @@ impl Root {
         };
         let (stops, unsaved) = (waits.stops.clone(), Rc::clone(&waits.unsaved));
         *self.close_waits.borrow_mut() = Some(waits);
-        let waker = self.waker.clone();
+        let redraw = self.redraw.clone();
         be_wasm_ops::guest::spawn(async move {
             // The stack takes the editors' last edits before it counts what is unsaved, those of
             // the ones being closed too.
@@ -1256,16 +1248,16 @@ impl Root {
                 {
                     seen = saving.generation;
                     unsaved.set((!stopping).then_some(true));
-                    waker.wake();
+                    redraw.ask();
                 }
                 !stopping && !closed
             });
             if let Some(answer) = answer.await {
                 unsaved.set(Some(answer));
-                waker.wake();
+                redraw.ask();
             }
         });
-        self.waker.wake();
+        self.redraw.ask();
     }
 
     /// Whether closing the host has waited for a while (`CLOSE_WAIT`).
@@ -1303,7 +1295,7 @@ impl Root {
         while let Ok(displays) = host::displays(seen).await {
             seen = displays.generation;
             *self.keep_asking.borrow_mut() = displays.asking;
-            self.waker.wake();
+            self.redraw.ask();
         }
     }
 
@@ -1314,7 +1306,7 @@ impl Root {
         while let Ok(input) = host::screen_input(seen).await {
             seen = input.generation;
             *self.screen_input.borrow_mut() = Some(input.state);
-            self.waker.wake();
+            self.redraw.ask();
         }
     }
 
@@ -1410,7 +1402,7 @@ impl Root {
             dialog.surface.enter(|| shown.set(view));
         }
         // Whether the accounts show is the next frame's.
-        self.waker.wake();
+        self.redraw.ask();
     }
 
     /// Keeps the session's screen lock as each change of it comes, for the next frame to show,
@@ -1421,7 +1413,7 @@ impl Root {
             seen = lock.generation;
             self.lockable.set(lock.available && !lock.locked);
             *self.lock_state.borrow_mut() = Some(lock);
-            self.waker.wake();
+            self.redraw.ask();
         }
     }
 
@@ -1462,9 +1454,8 @@ impl Root {
         let losing_shown = Rc::clone(&self.onboarding_losing);
         let losing_now = self.saving_now.borrow().losing;
         let wanted = Rc::clone(&self.wanted);
-        let waker = self.waker.clone();
-        let wakes = self.waker.clone();
-        let asks_wake = self.waker.clone();
+        let wakes = self.redraw.clone();
+        let asks_wake = self.redraw.clone();
         let secret_shown = Rc::clone(&self.onboarding_secret);
         let answered = Rc::clone(&self.onboarding_answer);
         let closing = Closing::default();
@@ -1474,7 +1465,7 @@ impl Root {
             ONBOARDING_SURFACE,
             self.window.get().whole(),
             self.window.get().pixels_per_point,
-            move || waker.wake(),
+            self.redraw.heeds(),
             move || {
                 let core = create_signal(core);
                 shown.set(Some(core));
@@ -1482,7 +1473,7 @@ impl Root {
                 losing_shown.set(Some(losing));
                 let want = Callback::new(move |asking: Asking| {
                     *wanted.borrow_mut() = Some(asking);
-                    wakes.wake();
+                    wakes.ask();
                 });
                 let (secret, pending, ask) =
                     secret_asker(&secret_shown, &answered, &asks_wake, &closes);
@@ -1580,7 +1571,6 @@ impl Root {
     ) -> Result<LockScreen, String> {
         let shown = Rc::new(Cell::new(None));
         let made = Rc::clone(&shown);
-        let waker = self.waker.clone();
         let utc_offset = self.utc_offset.get();
         let state = state.clone();
         let mut surface = BeuiSurface::new(
@@ -1588,7 +1578,7 @@ impl Root {
             lock_surface(window.window),
             window.size.whole(),
             window.size.pixels_per_point,
-            move || waker.wake(),
+            self.redraw.heeds(),
             move || {
                 let state = create_signal(state);
                 let shown_at = create_signal(at);
@@ -2033,7 +2023,7 @@ impl Root {
         // Members' Invite member opens the invite in its place, unless a question took it.
         if matches!(closed, Some(Closed::Invite)) && opening.is_none() && !locked {
             *self.wanted.borrow_mut() = Some(Asking::Invite);
-            self.waker.wake();
+            self.redraw.ask();
         }
         match opening {
             Some(opening) => self.open_dialog(opening),
@@ -2072,7 +2062,6 @@ impl Root {
         let closing = Rc::clone(&closed);
         // The host's frame time it opens at, from which a question counts down to its host's.
         let shown_at = beui.time();
-        let waker = self.waker.clone();
         let keep = match &opening {
             Asking::KeepDisplay(asked) => Some(asked.round),
             Asking::Unsent
@@ -2109,7 +2098,7 @@ impl Root {
         let rings = Closing::default();
         let closes = rings.clone();
         let answered = Rc::clone(&self.secret);
-        let wakes = self.waker.clone();
+        let wakes = self.redraw.clone();
         let signs_in = matches!(opening, Asking::AddAccount { .. });
         // Adding an account starts afresh, unless resumed: whatever was being added, and why it
         // failed, goes.
@@ -2127,7 +2116,7 @@ impl Root {
             DIALOG_SURFACE,
             self.window.get().whole(),
             self.window.get().pixels_per_point,
-            move || waker.wake(),
+            self.redraw.heeds(),
             move || {
                 let done = Callback::new(move |how: Closed| {
                     *closing.borrow_mut() = Some(how);
@@ -2418,7 +2407,7 @@ impl Held {
 fn secret_asker(
     shown: &Rc<Cell<Option<(Signal<Option<Held>>, Signal<bool>)>>>,
     answered: &Rc<RefCell<Option<Option<CoreSecret>>>>,
-    wakes: &Waker,
+    wakes: &Redraw,
     closing: &Closing,
 ) -> (Signal<Option<Held>>, Signal<bool>, Callback<SecretCommand>) {
     let closing = closing.clone();
@@ -2438,7 +2427,7 @@ fn secret_asker(
             let answer = closing.unless_closed(made).await;
             if let Some(Ok(secret)) = answer {
                 *answered.borrow_mut() = Some(secret);
-                wakes.wake();
+                wakes.ask();
             }
         });
     });
@@ -2713,6 +2702,7 @@ impl frames::exports::Guest for Root {
     fn frame(&self, request: FrameRequest) -> LocalFuture<FrameDone> {
         let root = self.clone();
         Box::pin(async move {
+            root.redraw.begin();
             let time = Duration::from_nanos(request.time);
             let shown = root.displays.borrow_mut().follow(&request);
             root.resize(shown[0].size);
@@ -2759,9 +2749,9 @@ impl frames::exports::Guest for Root {
                 be_sdk_root::headless::frame(time).await;
                 let awaited = root.embedding.borrow().wants().next;
                 let next = [awaited, be_sdk_root::headless::next()];
-                return background_frame(next.into_iter().flatten().min());
+                let again = root.redraw.end().then_some(Duration::ZERO);
+                return background_frame(next.into_iter().flatten().chain(again).min());
             }
-            root.framing.set(true);
             root.own(time, Duration::from_nanos(request.wall_clock))
                 .await
                 .expect("the root's host gives it fonts and a device to draw its own surface on");
@@ -2889,7 +2879,7 @@ impl frames::exports::Guest for Root {
                     break;
                 }
             }
-            root.framing.set(false);
+            let again = root.redraw.end();
             root.settle_apps();
             let mut embedding = root.embedding.borrow_mut();
             let wants = embedding.wants();
@@ -2976,7 +2966,7 @@ impl frames::exports::Guest for Root {
                 .chain(root.close_wait_next())
                 .chain(lock)
                 .chain(accounts)
-                .chain(menu.then_some(Duration::ZERO))
+                .chain((menu || again).then_some(Duration::ZERO))
                 .min();
             // The input method is where the focused surface edits: an app's screen, or the
             // field of its dialog.
@@ -3104,7 +3094,7 @@ impl input::exports::Guest for Root {
         let carries =
             self.carried.borrow().is_some() || self.embedding.borrow().carried().is_some();
         if carries || self.asked.get().is_some() {
-            self.waker.wake();
+            self.redraw.ask();
         }
         Box::pin(async {})
     }
@@ -3130,7 +3120,7 @@ impl input::exports::Guest for Root {
             });
             be_wasm_ops::guest::spawn(self.clone().store_dropped(dropped, block));
         }
-        self.waker.wake();
+        self.redraw.ask();
         Box::pin(async {})
     }
     /// An assistive technology's action on a node of its tree, done where the node is
@@ -3162,7 +3152,7 @@ impl input::exports::Guest for Root {
             }
             be_sdk_root::Acted::Nothing => {}
         }
-        self.waker.wake();
+        self.redraw.ask();
         Box::pin(async {})
     }
 }
