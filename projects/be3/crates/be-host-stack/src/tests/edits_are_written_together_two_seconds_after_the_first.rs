@@ -2,8 +2,8 @@ use super::*;
 
 /// Typing on, the device writes none of its edits until two seconds after the first it kept,
 /// online or not, and then all at once: what it commits meanwhile is for something else (a key it
-/// heard of), and does not grow with the edits. Till then it says that it could not end now, which
-/// the app writes down as it changes (be-host-core's `keep_clean_mark`): once, not for each edit.
+/// heard of), and does not grow with the edits. An edit that waits is no work under way, which the
+/// app would write down in a commit of its own (be-host-core's `keep_clean_mark`).
 #[test]
 fn edits_are_written_together_two_seconds_after_the_first() {
     let harness = Harness::relayed().on_manual_clock();
@@ -26,19 +26,17 @@ fn edits_are_written_together_two_seconds_after_the_first() {
             add(block, 1);
             wait_for_count(block, count);
             wait_until("kept the edit", |shared| shared.undurable == 0);
-            assert!(!could_end_now(), "it would say so for each edit");
             let before = std::mem::replace(&mut commits, disk.commits());
             others += usize::from(commits != before);
         }
         assert!(others <= 2, "offline {offline}: {others} for 20 edits");
-        assert_eq!(status().unsaved, 0, "it is kept all the same");
+        wait_until("did all it was asked", |shared| shared.pending() == 0);
+        assert!(could_end_now(), "it is kept all the same");
         written_down(&harness);
         assert_ne!(
             disk.commits(),
             commits,
             "offline {offline}: they are written"
         );
-        wait_until("nothing is yet to be written", |shared| !shared.writing);
-        assert!(could_end_now(), "nothing would be lost");
     }
 }

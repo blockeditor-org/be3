@@ -21,14 +21,14 @@ fn a_stop_from_the_background_behind_a_silent_server_loses_nothing_made_since() 
     add(block, 2);
     wait_for_count(block, 3);
     wait_until("kept the edit", |shared| shared.undurable == 0);
-    assert!(peer.any_edits_wait());
+    assert!(peer.edits_wait(block));
     let _kept = background();
-    assert!(!peer.any_edits_wait(), "written as it goes");
+    assert!(!peer.edits_wait(block), "written as it goes");
 
     add(block, 4);
     wait_for_count(block, 7);
     wait_until("kept the edit", |shared| shared.undurable == 0);
-    assert!(peer.any_edits_wait());
+    assert!(peer.edits_wait(block));
     runtime().block_on(async {
         let mut stopping = std::pin::pin!(crate::stop_and_tell());
         let waits = std::future::poll_fn(|context| {
