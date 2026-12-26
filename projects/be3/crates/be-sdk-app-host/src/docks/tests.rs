@@ -126,11 +126,15 @@ fn path(via: &[ChildId], tab: u64) -> DockTabPath {
     }
 }
 
+fn of(instance: EditorInstanceId, child: ChildId) -> DockChild {
+    DockChild { instance, child }
+}
+
 fn nested() -> Docks {
     let mut docks = Docks::default();
-    docks.register(ROOT, "shell", Some(Uuid::from_u128(1)));
-    docks.register(OUTER, "outer", Some(OUTER_BLOCK));
-    docks.register(INNER, "inner", Some(INNER_BLOCK));
+    docks.register(ROOT, "shell", None);
+    docks.register(OUTER, "outer", Some(of(ROOT, OUTER_CHILD)));
+    docks.register(INNER, "inner", Some(of(OUTER, INNER_CHILD)));
     docks.placed(
         ROOT,
         &[DockedChild {
@@ -242,7 +246,7 @@ fn host_heard(docks: &mut Docks, hold: DockHold, tree: u64) {
     );
 }
 
-mod a_block_in_two_tabs_has_its_dock_in_one_of_them;
+mod a_block_in_two_tabs_has_a_dock_in_each;
 mod a_body_in_a_tab_the_root_shows_is_about_to_show_until_its_placer_says_so;
 mod a_child_in_a_hidden_tab_stays_open_until_its_placer_lets_the_tab_go;
 mod a_child_of_the_outermost_that_withdraws_its_dock_stays_until_it_is_placed;
