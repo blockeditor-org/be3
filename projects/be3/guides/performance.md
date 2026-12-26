@@ -86,7 +86,9 @@ app, and on a phone they take the cores it draws with.
 
 The suite's `app-letters` (`host-bench letters`) types a sentence at ten letters a second in a note of
 1 KB, of 100 KB and of 1 MB, and says the CPU time and frames a letter costs, by the host's thread, the text app and be3.stack (without
-drawing). What grows with the note is a cost by its length.
+drawing). What grows with the note is a cost by its length. A letter costs the window a frame for
+each step of the root's, so `frames` says how often it was woken: to find by whom, trace what rings
+its bell (`Bell::ring`, projects/be3/guides/apps/runtime.md) and the calls each step started.
 
 The suite's `app-board` (`host-bench board [LATENCY]`) does what a person does on one canvas that
 only grows, of 100, 10,000 and 100,000 things (`documents::board`: shapes, strokes and texts, with
@@ -265,6 +267,10 @@ for this (`release` in the open bench, `lift` for the canvas bench's pen lift).
   splits by app and `--comms 'app be3.data'` keeps one. The block store is `be-host-be`, and
   `:dev`'s server runs on `tokio-rt-worker`. Without a GPU, llvmpipe's threads take most of a
   scroll's samples; leave them out.
+- To see where a move's or a letter's time goes, record the scheduler (`perf record -a -e
+  sched:sched_switch,sched:sched_wakeup`) beside the times each input came and each frame began and
+  ended. Count from the refresh a frame was drawn for, not from the input: an input waits up to a
+  whole refresh for its frame, which is no work, and hides what is.
 - Time waits as well as work: an action that uses little CPU but takes long is waiting on round
   trips to the server. Run `drive hurry off` first, or sealing happens at once and anything shown
   only after a seal looks faster than in a window.
