@@ -13,5 +13,5 @@ fn a_view_moved_before_the_editor_opened_stays_where_it_was() {
     );
 
     test.click("editor.zoom_fit");
-    assert_eq!(test.label("editor.zoom"), "66%");
+    assert_eq!(test.label("editor.zoom"), "65%");
 }

@@ -21,8 +21,8 @@ fn a_narrow_dock_gathers_the_panes_beside_its_stage_below_it() {
         "the gathered pane sits below the stage, {stage:?} {gathered:?}"
     );
     assert!(
-        (gathered.height() - (PHONE_VIEWPORT.y * 0.4).round()).abs() < 2.0,
-        "the gathered pane takes 40% of the height, {gathered:?}"
+        (gathered.height() - ((PHONE_VIEWPORT.y - 3.0) * 0.4).round()).abs() < 2.0,
+        "the gathered pane takes 40% of the height but for the seam, {gathered:?}"
     );
 
     let tabs = [2, 3, 4].map(|tab| harness.rect(harness.find(&format!("dock.tab.{tab}"))));

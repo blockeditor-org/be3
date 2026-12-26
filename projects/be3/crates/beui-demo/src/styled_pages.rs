@@ -5313,12 +5313,46 @@ pub(crate) fn ThemesPage() -> NodeId {
             >
                 <ThemedSamples />
             </Sample>
+            <Sample title="Materials" code={vec![MaterialSample::SOURCE, MaterialPane::SOURCE]}>
+                <MaterialSample />
+            </Sample>
             {windowed.then(|| view! {
                 <Sample title="Window" code={vec![WindowSample::SOURCE]}>
                     <WindowSample />
                 </Sample>
             })}
         </ScrollPage>
+    }
+}
+
+#[sample]
+#[component]
+fn MaterialSample() -> NodeId {
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Text color=TextColor::Muted>
+                "A pane of a window's frame is made of a material."
+            </Text>
+            <Frame fill=ColorRole::Border radius=Radius::Md border={Border::DEFAULT}>
+                <List direction=Direction::Horizontal spacing={Space::Custom(1.0)}>
+                    <ForEach value={Material::ALL.to_vec()}>|material: Material|
+                        <ListItem grow=1.0>
+                            <MaterialPane material />
+                        </ListItem>
+                    </ForEach>
+                </List>
+            </Frame>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn MaterialPane(material: Material) -> NodeId {
+    view! {
+        <Pane material padding=ROW_SPACING>
+            <Text>{material.name().to_owned()}</Text>
+        </Pane>
     }
 }
 

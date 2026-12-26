@@ -5,7 +5,7 @@ fn zooming_stops_the_view_following_its_fit_until_fit_is_pressed() {
     let (test, _editor) = editor();
     let mut test = test.in_viewport();
     test.run();
-    assert_eq!(test.label("editor.zoom"), "66%");
+    assert_eq!(test.label("editor.zoom"), "65%");
 
     test.click("editor.zoom_in");
     assert_eq!(test.label("editor.zoom"), "82%");

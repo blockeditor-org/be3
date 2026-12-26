@@ -154,6 +154,7 @@ pub enum Size {
     Xl2,
     Xl3,
     Row,
+    TitleBar,
     Toolbar,
     Field,
     TouchRow,
@@ -164,7 +165,7 @@ pub enum Size {
 }
 
 impl Size {
-    pub const ALL: [Size; 15] = [
+    pub const ALL: [Size; 16] = [
         Size::Track,
         Size::Xs,
         Size::Sm,
@@ -174,6 +175,7 @@ impl Size {
         Size::Xl2,
         Size::Xl3,
         Size::Row,
+        Size::TitleBar,
         Size::Toolbar,
         Size::Field,
         Size::TouchRow,
@@ -193,6 +195,7 @@ impl Size {
             Size::Xl2 => 48.0,
             Size::Xl3 => 64.0,
             Size::Row => 22.0,
+            Size::TitleBar => 28.0,
             Size::Toolbar => 30.0,
             Size::Field => 34.0,
             Size::TouchRow => 52.0,
@@ -214,6 +217,7 @@ impl Size {
             Size::Xl2 => "2xl",
             Size::Xl3 => "3xl",
             Size::Row => "row",
+            Size::TitleBar => "title-bar",
             Size::Toolbar => "toolbar",
             Size::Field => "field",
             Size::TouchRow => "touch row",
