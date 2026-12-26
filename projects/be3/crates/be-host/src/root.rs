@@ -143,6 +143,8 @@ pub(crate) fn run_background(
     asks: Vec<be_wasm_root_api::PushAskKind>,
 ) -> Vec<(u64, be_wasm_root_api::PushAnswer)> {
     use beui::native::Program;
+    // The process stays when this root is done, and nothing should wake it then.
+    be_wasm_host::rest_cache(true);
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(be_host_root::BE_ROOT.to_owned(), core, Rc::clone(&stopped));
     shell.background = true;

@@ -97,24 +97,22 @@ pub(crate) struct KeptPipelines {
 /// code cache where there is one.
 pub(crate) fn on(device: &wgpu::Device) -> Pipelines {
     cfg!(target_os = "android")
-        .then(|| {
-            cache::keep_pipelines(|directory, build| KeptPipelines::on(device, directory, build))
-        })
+        .then(|| cache::keep_pipelines(|directory| KeptPipelines::on(device, directory)))
         .flatten()
         .unwrap_or_default()
 }
 
 impl KeptPipelines {
-    /// Those of `device` in `directory`, under `build` and the driver; none on a device that
-    /// has no such cache. What another build or driver left there is removed.
-    pub(crate) fn on(device: &wgpu::Device, directory: &Path, build: &str) -> Option<Self> {
+    /// Those of `device` in `directory`, under its driver; none on a device that has no such
+    /// cache. What another driver left there is removed.
+    pub(crate) fn on(device: &wgpu::Device, directory: &Path) -> Option<Self> {
         if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
             return None;
         }
         let adapter = device.adapter_info();
         let name = be_wasm_dylink::identity(
             format!(
-                "{build} {} {} {} {} {}",
+                "{} {} {} {} {}",
                 adapter.vendor, adapter.device, adapter.name, adapter.driver, adapter.driver_info,
             )
             .as_bytes(),

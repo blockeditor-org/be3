@@ -388,6 +388,8 @@ fn android_main(android: beui_host_window::AndroidApp) {
         .and_then(|data_dir| host_platform::Platform::open(data_dir).map_err(|e| e.to_string()))
         .map_err(|error| error.to_string())
         .and_then(|core| {
+            // A push's root may have run in this process before.
+            be_wasm_host::rest_cache(false);
             beui_host_window::block_on(root::run(core, Default::default(), None, run_options()))
                 .map_err(|error| error.to_string())
         }) {
