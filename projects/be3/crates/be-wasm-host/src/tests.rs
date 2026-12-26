@@ -244,6 +244,7 @@ mod every_wasi_call_a_pure_guest_is_answered_is_defined;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod kept_on_lavapipe;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod pipelines_past_the_most_that_is_kept_leave_the_last_that_fit;
 mod the_pipelines_a_driver_compiled_are_kept_for_the_next_start;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod the_words_an_app_relocates_are_listed_as_data;

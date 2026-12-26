@@ -324,7 +324,7 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
   library is compiled once per process and shared by every app that links it. Tests run on
   Liftoff alone (`BE3_V8_FLAGS=--liftoff-only`, `TEST_V8_FLAGS` in projects/be3/buck/wasm/defs.bzl): a host test lives a few
   seconds, and TurboFan's background compiles were a fifth of its CPU.
-- On Android the pipelines the GPU's driver compiled are kept beside that code (be-wasm-host's
+- On Android the pipelines the GPU's driver compiled are kept too, through updates (be-wasm-host's
   `kept_pipelines.rs`), since drivers there leave it to the app; desktop drivers keep their own.
   Each time it looks at them it logs how many pipelines were made, in how long and from how large a
   cache (logcat, `RustStdoutStderr`). The driver is handed them moved aside, and they are back once
