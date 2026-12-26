@@ -144,7 +144,8 @@ the Java is `projects/be3/crates/be-host/android/java/com/be3/host/`, the Rust `
   beside this device's RFC 8291 keys (`push_receiver`, made once,
   `be_host_stack::device_push::keys`) and registers it as `PushService::WebPush`.
 - *Showing.* `MESSAGE` carries the raw encrypted body. `PushReceiver` may run with no activity:
-  it loads `libbe_host` itself and, on a thread while the broadcast is held (`goAsync`), calls
+  it loads `libbe_host` itself, gives it the APK's assets, which hold be-root and the modules it
+  runs, and, on a thread while the broadcast is held (`goAsync`), calls
   `nativeMessage`, which hands the instance the body (`ReceivedPush::Sealed`): it decrypts it
   (`device_push::unseal`), drops a push already shown (`shown_pushes`, by a hash of the sealed
   bytes, for `MAX_NOTIFICATION_AGE_MILLISECONDS`; one that does not decrypt is dropped too, as a

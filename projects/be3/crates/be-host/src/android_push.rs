@@ -9,7 +9,6 @@
 //! opens what the distributor hands over.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Duration;
@@ -17,7 +16,7 @@ use std::time::Duration;
 use be_host_base::push_device::{PushDevice, set_state};
 use be_wasm_host_types::ReceivedPush;
 use be_wasm_root_api::{PushAnswer, PushAskKind};
-use beui_host_window::on_activity;
+use beui_host_window::{AndroidApp, on_activity};
 use jni::errors::{Error as JniError, LogErrorAndDefault};
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::jobjectArray;
@@ -62,8 +61,8 @@ fn ask_root(ask: PushAskKind, answering: Answering) {
 }
 
 /// Asks the root `ask` and waits for its answer: the activity's root while it runs, else by
-/// running one without a UI on the files directory `files`.
-fn ask(files: PathBuf, ask: PushAskKind) -> Option<PushAnswer> {
+/// running one without a UI on `android`'s files.
+fn ask(android: AndroidApp, ask: PushAskKind) -> Option<PushAnswer> {
     if FOREGROUND.load(Ordering::SeqCst) {
         let (answer, answered) = mpsc::channel();
         ask_root(
@@ -74,7 +73,8 @@ fn ask(files: PathBuf, ask: PushAskKind) -> Option<PushAnswer> {
         );
         return answered.recv_timeout(FOREGROUND_PATIENCE).ok();
     }
-    let platform = crate::host_platform::Platform::open(files)
+    crate::read_assets(&android);
+    let platform = crate::host_platform::Platform::open(android.files().to_owned())
         .map_err(|error| eprintln!("be-host: the host did not open for a push: {error}"))
         .ok()?;
     crate::root::run_background(platform, vec![ask])
@@ -199,13 +199,15 @@ fn base64url(bytes: &[u8]) -> String {
 pub extern "system" fn Java_com_be3_host_PushReceiver_nativeNewEndpoint<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
+    assets: JObject<'local>,
     files: JString<'local>,
     endpoint: JString<'local>,
 ) {
     env.with_env(|env| -> Result<(), JniError> {
-        let files = PathBuf::from(files.try_to_string(env)?);
+        let android = AndroidApp::from_java(env, &assets, &files)?;
         let endpoint = endpoint.try_to_string(env)?;
-        if let Some(PushAnswer::Done(Err(error))) = ask(files, PushAskKind::Address(Some(endpoint)))
+        if let Some(PushAnswer::Done(Err(error))) =
+            ask(android, PushAskKind::Address(Some(endpoint)))
         {
             eprintln!("be-host: the push endpoint was not registered: {error}");
         }
@@ -220,11 +222,12 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeNewEndpoint<'local>(
 pub extern "system" fn Java_com_be3_host_PushReceiver_nativeUnregistered<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
+    assets: JObject<'local>,
     files: JString<'local>,
 ) {
     env.with_env(|env| -> Result<(), JniError> {
-        let files = PathBuf::from(files.try_to_string(env)?);
-        if let Some(PushAnswer::Done(Err(error))) = ask(files, PushAskKind::Address(None)) {
+        let android = AndroidApp::from_java(env, &assets, &files)?;
+        if let Some(PushAnswer::Done(Err(error))) = ask(android, PushAskKind::Address(None)) {
             eprintln!("be-host: the push endpoint was not forgotten: {error}");
         }
         note_changed();
@@ -241,14 +244,15 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeUnregistered<'local>
 pub extern "system" fn Java_com_be3_host_PushReceiver_nativeMessage<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
+    assets: JObject<'local>,
     files: JString<'local>,
     body: JByteArray<'local>,
 ) -> jobjectArray {
     env.with_env(|env| -> Result<jobjectArray, JniError> {
-        let files = PathBuf::from(files.try_to_string(env)?);
+        let android = AndroidApp::from_java(env, &assets, &files)?;
         let body = env.convert_byte_array(&body)?;
         let Some(PushAnswer::Shown(Some(shown))) =
-            ask(files, PushAskKind::Open(ReceivedPush::Sealed(body)))
+            ask(android, PushAskKind::Open(ReceivedPush::Sealed(body)))
         else {
             return Ok(std::ptr::null_mut());
         };
