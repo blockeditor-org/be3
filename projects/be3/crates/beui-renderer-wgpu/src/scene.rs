@@ -71,6 +71,8 @@ pub(crate) enum Item {
         style: Painted,
         /// From the path's points to the space's pixels.
         transform: Affine,
+        /// Where it paints in the space, stroke and all.
+        reach: [f32; 4],
         clip: [f32; 4],
         color: [u8; 4],
         /// Whether the fill meets the fills beside it on seams (`PathPaint::seamed`): those
@@ -98,27 +100,27 @@ impl Item {
         }
     }
 
-    /// Where it paints in its space, with a pixel to spare, where that is known at a glance.
-    fn area(&self) -> Option<[f32; 4]> {
-        match self {
+    /// Where it may paint in its space: its bounds, with a pixel to spare, within its clip.
+    fn reach(&self) -> [f32; 4] {
+        let bounds = match self {
             Self::Rect { rect, turn, .. }
             | Self::Glyph { rect, turn, .. }
             | Self::Image { rect, turn, .. }
-                if *turn == Turn::NONE =>
-            {
-                let [left, top, right, bottom] = rect;
-                Some([left - 1.0, top - 1.0, right + 1.0, bottom + 1.0])
+            | Self::Punch { rect, turn, .. } => turn.swept(*rect),
+            Self::Line { segment, width, .. } => {
+                let [x, y, end_x, end_y] = *segment;
+                [
+                    x.min(end_x) - width,
+                    y.min(end_y) - width,
+                    x.max(end_x) + width,
+                    y.max(end_y) + width,
+                ]
             }
-            _ => None,
-        }
-    }
-
-    /// Where it may paint in its space.
-    fn reach(&self) -> [f32; 4] {
-        match self.area() {
-            Some(area) => crate::overlap(area, self.clip()),
-            None => self.clip(),
-        }
+            Self::Path { reach, .. } => *reach,
+        };
+        let [left, top, right, bottom] = bounds;
+        let bounds = [left - 1.0, top - 1.0, right + 1.0, bottom + 1.0];
+        crate::overlap(bounds, self.clip())
     }
 
     pub(crate) fn picture(&self) -> Option<(&Image, u32)> {
@@ -484,7 +486,8 @@ pub(crate) fn fill(canvas: &mut Gpu<'_>, pixels: &[[u32; 4]], holes: &[[u32; 4]]
 
 /// How many rects are each drawn by itself: as many as damage of a few rects
 /// (`be_lib_geometry::Region` keeps four) and a hole beside them come to. Each costs a look at
-/// every shape of the run, where a path clip costs each shape its strips.
+/// every shape of the run, where a path clip costs each shape its strips. More, as where four
+/// rects of damage cross or several holes lie near a run, draw right too, by the path.
 const APART: usize = 8;
 
 /// Has `draw` draw what lies in `extent` of `pixels`, but for `holes`: in the rects it is given,
@@ -499,23 +502,28 @@ fn clipped(
     apart: usize,
     draw: impl FnOnce(&mut Gpu<'_>, &[[f32; 4]]),
 ) {
-    let edges = |[left, top, width, height]: &[u32; 4]| {
-        [*left, *top, left + width, top + height].map(|edge| edge as f32)
+    let [left, top, right, bottom] = extent.map(|edge| edge as u32);
+    let extent = [left, top, right - left, bottom - top];
+    let near = |rects: &[[u32; 4]]| -> Vec<[u32; 4]> {
+        rects
+            .iter()
+            .map(|rect| crate::intersected(extent, *rect))
+            .filter(|[_, _, width, height]| *width > 0 && *height > 0)
+            .collect()
     };
-    let pixels: Vec<_> = pixels.iter().map(edges).collect();
-    let mut drawn: Vec<_> = within(extent, &pixels).collect();
-    for hole in holes.iter().map(edges) {
-        if !crate::overlaps(hole, extent) {
-            continue;
-        }
+    let mut drawn = near(pixels);
+    for hole in near(holes) {
         drawn = drawn
             .into_iter()
-            .flat_map(|part| match crate::overlaps(part, hole) {
-                true => split(part, hole).1,
-                false => vec![part],
-            })
+            .flat_map(|part| crate::around(part, hole))
             .collect();
     }
+    let drawn: Vec<[f32; 4]> = drawn
+        .into_iter()
+        .map(|[left, top, width, height]| {
+            [left, top, left + width, top + height].map(|edge| edge as f32)
+        })
+        .collect();
     let Some(around) = drawn.iter().copied().reduce(joined) else {
         return;
     };
@@ -529,6 +537,8 @@ fn clipped(
     }
     canvas.set_transform(Affine::IDENTITY);
     canvas.push_clip_path(&path);
+    #[cfg(test)]
+    crate::tests::PATH_CLIPS.set(crate::tests::PATH_CLIPS.get() + 1);
     draw(canvas, &[around]);
     canvas.pop_clip();
 }
@@ -655,12 +665,10 @@ fn placed_in(
             .take_while(|next| seamed_together(item, next))
             .count();
         let clip = shifted(item.clip(), shift);
-        // One item is passed over where it does not reach.
-        let area = match item.area() {
-            Some(area) if joined == 0 => crate::overlap(shifted(area, shift), clip),
-            _ => clip,
-        };
-        if !crate::overlaps(area, bound) {
+        let reaches = items[at..=at + joined]
+            .iter()
+            .any(|item| crate::overlaps(shifted(item.reach(), shift), bound));
+        if !reaches {
             at += 1 + joined;
             continue;
         }

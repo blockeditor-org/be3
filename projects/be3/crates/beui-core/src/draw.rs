@@ -92,7 +92,8 @@ impl Turn {
         ]
     }
 
-    fn swept(self, rect: [f32; 4]) -> [f32; 4] {
+    /// The rect around `rect` turned.
+    pub fn swept(self, rect: [f32; 4]) -> [f32; 4] {
         if self == Self::NONE {
             return rect;
         }

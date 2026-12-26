@@ -48,6 +48,7 @@ mod a_device_lost_before_wgpu_reports_it_draws_nothing_rather_than_panicking;
 mod a_drawing_paints_between_the_shapes_around_it;
 mod a_drawing_repaints_only_within_each_damaged_region;
 mod a_drawn_surface_blends_over_the_ui_beneath_it_and_fades_with_its_group;
+mod a_fade_beside_a_hole_takes_no_layer_and_one_over_it_does;
 mod a_fade_draws_on_a_layer_only_where_it_ramps;
 mod a_fade_that_ended_leaves_no_layers_behind;
 mod a_fade_that_lasts_keeps_its_layers_through_frames_beside_it;
@@ -99,6 +100,7 @@ mod copying_a_faded_scroll_paints_what_a_full_repaint_would;
 mod copying_a_scroll_under_an_overlay_paints_what_a_full_repaint_would;
 mod copying_a_scrolled_region_paints_what_a_full_repaint_would;
 mod damage_that_overlaps_draws_what_is_see_through_once;
+mod many_drawings_among_many_holes_clip_to_no_path;
 mod nested_faded_frames_paint_as_the_painting_does_through_partial_repaints;
 mod overlapping_shapes_in_a_faded_frame_do_not_show_through_each_other;
 mod reducing_contrast_pulls_the_filtered_region_toward_grey;
@@ -115,6 +117,7 @@ mod two_filters_each_change_the_region_they_cover;
 mod two_regions_repainted_under_a_blur_match_a_full_repaint;
 mod two_renderers_on_one_set_of_resources_make_their_pipelines_once;
 mod two_renderers_on_one_set_of_resources_share_their_glyphs_and_images;
+mod what_lies_around_many_holes_is_clipped_to_one_path;
 mod zoomed_text_stretches_the_glyphs_it_was_rasterised_at;
 
 use std::cell::RefCell;
@@ -133,6 +136,8 @@ const SIZE: u32 = 64;
 thread_local! {
     /// How many layers the renderers of this test's thread have drawn a hole or a fade on.
     pub(crate) static LAYERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many paths they have clipped to, around what is drawn.
+    pub(crate) static PATH_CLIPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn disc(painter: &Painter, center: Pos2, radius: f32, color: Color32) {
@@ -145,6 +150,13 @@ fn layers(draw: impl FnOnce()) -> usize {
     let before = LAYERS.get();
     draw();
     LAYERS.get() - before
+}
+
+/// How many paths `draw` clips to.
+fn path_clips(draw: impl FnOnce()) -> usize {
+    let before = PATH_CLIPS.get();
+    draw();
+    PATH_CLIPS.get() - before
 }
 
 /// A device for a picture handed over (`present::Target::take_drawn`).

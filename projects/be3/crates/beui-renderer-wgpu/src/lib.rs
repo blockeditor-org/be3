@@ -1342,6 +1342,7 @@ impl Renderer {
                 path: Rc::new(outline),
                 style,
                 transform,
+                reach: pixel_bounds(reach, factor),
                 clip,
                 color,
                 seamed,
@@ -1670,7 +1671,7 @@ impl Renderer {
             && let Some(color) = onto.clear
             && color[3] > 0
         {
-            scene::fill(&mut canvas, onto.pixels(), onto.holes(), color);
+            scene::fill(&mut canvas, onto.pixels(), &onto.holes, color);
         }
         onto.drawn = false;
     }
@@ -1813,7 +1814,7 @@ impl Renderer {
                                     })
                                 {
                                     let (textures, before) = (&self.textures, &rest[..at]);
-                                    let pixels = (onto.pixels(), onto.holes());
+                                    let pixels = (onto.pixels(), &onto.holes[..]);
                                     scene::run(
                                         canvas, &space, before, origin, textures, pixels, beneath,
                                     );
@@ -1821,7 +1822,7 @@ impl Renderer {
                                     rest = &rest[at + 1..];
                                 }
                                 let (textures, pixels) =
-                                    (&self.textures, (onto.pixels(), onto.holes()));
+                                    (&self.textures, (onto.pixels(), &onto.holes[..]));
                                 scene::run(canvas, &space, rest, origin, textures, pixels, beneath);
                                 onto.drawn = true;
                             }
@@ -2291,11 +2292,6 @@ impl<'a> Onto<'a> {
     /// The pixels drawn.
     fn pixels(&self) -> &[[u32; 4]] {
         self.clip.as_deref().unwrap_or(&self.whole)
-    }
-
-    /// The holes to come.
-    fn holes(&self) -> &[[u32; 4]] {
-        &self.holes
     }
 }
 
