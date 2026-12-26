@@ -84,12 +84,17 @@ fn folder(name: &str) -> Uuid {
     container(FolderContent::CONTENT_TYPE, name)
 }
 
-/// Makes a presentation, which keeps steps to undo, as `folder` does.
+/// Makes a presentation, which keeps steps to undo, as `folder` does, and joins its session: the
+/// replica that joins starts with none.
 fn presentation(name: &str) -> Uuid {
-    container(
+    let presentation = container(
         be_type_presentation::PresentationContent::CONTENT_TYPE,
         name,
-    )
+    );
+    be_host_stack::wait_until("joined the presentation's session", |held| {
+        held.joined.contains(&presentation).then_some(())
+    });
+    presentation
 }
 
 fn container(content_type: Uuid, name: &str) -> Uuid {
