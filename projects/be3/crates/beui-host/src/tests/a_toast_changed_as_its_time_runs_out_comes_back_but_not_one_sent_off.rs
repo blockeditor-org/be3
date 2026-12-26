@@ -30,7 +30,10 @@ fn a_toast_changed_as_its_time_runs_out_comes_back_but_not_one_sent_off() {
     let rests = harness.next_rect("toast.1");
     let slides = |harness: &mut Harness| {
         harness.advance(Duration::from_millis(30));
-        let sliding = harness.next_rect("toast.1");
+        harness.frame(Vec::new());
+        let document = harness.document();
+        let sliding = document.find_test_id("toast.1");
+        let sliding = sliding.and_then(|toast| document.node_rect(toast));
         assert!(sliding.is_some());
         assert_ne!(sliding, rests, "it is on its way off");
     };
