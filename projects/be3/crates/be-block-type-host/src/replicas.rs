@@ -2381,6 +2381,15 @@ impl<H: Host> Replicas<H> {
         self.replica_of(block).is_some_and(|(_, open)| open.closing)
     }
 
+    /// Whether `block`'s replica was told to close and is on its way out: it takes no change more,
+    /// and a block opened meanwhile opens only once it went. One whose module stopped for good
+    /// never goes, and refuses what it is asked.
+    pub fn is_going(&self, block: Uuid) -> bool {
+        self.replica_of(block).is_some_and(|(_, open)| {
+            open.closing && !open.joining && !self.modules.has_stopped(open.module)
+        })
+    }
+
     /// Whether `block` has a replica or is opening one. The connection is in a block's session
     /// once, whichever join took it there, so one answered for a replica that went leaves the
     /// session only where no other needs it.
@@ -4818,12 +4827,7 @@ impl<H: Host> Replicas<H> {
         })
     }
 
-    pub fn change_later(&mut self, block: Uuid, change: Change) {
-        self.change_now(block, change);
-    }
-
-    /// Sends `change` as `change_later` does, and answers what it came to once the
-    /// replica says (`Changed`), which the pump delivers: a caller that awaits it holds up
+    /// Sends `change` to `block`'s replica, and answers what it came to once the replica says (`Changed`), which the pump delivers: a caller that awaits it holds up
     /// nothing else. None when the block has no replica to send it to; a replica whose module
     /// restarts is sent it again and answers then.
     pub fn change_answered(
@@ -7191,10 +7195,17 @@ impl<H: Host> Replicas<H> {
         // it, so asking again for it would never end. A join whose seal `reconnect` asked as it
         // began (`sealed_before_joining`) waits alike while that seal failed and backs off.
         //
+        // Without the lease (`joining_session`) it seals nothing of what this device numbered.
+        if open.session.has(JOINING_OWNER) && numbered_here(peer, block) {
+            self.make_up_session(replica);
+        }
         // Nor does it join while an edit this device numbered is in its journal alone, which its
         // module may not have said yet: the server's order numbers from its own, so the replica
         // would pass over what that numbers next, this device's and others' (`numbered_here`,
         // as in `joined`). It is sealed first, and joins once a drain sent the seal.
+        let Some(open) = self.open.get_mut(&replica) else {
+            return;
+        };
         let numbered =
             open.made_up && (!open.status.clean || open.unreported()) && numbered_here(peer, block);
         let unsealed = numbered && open.status.owes_seal

@@ -814,6 +814,7 @@ impl Modules {
     #[cfg(test)]
     pub(crate) fn restart_type(&mut self, content_type: Uuid) {
         if let Some(module) = self.module_of(content_type) {
+            self.modules[module].worker = None;
             self.restart(module);
         }
     }
@@ -839,6 +840,11 @@ impl Modules {
 
     pub fn take_restarted(&mut self) -> Vec<usize> {
         std::mem::take(&mut self.restarted)
+    }
+
+    /// Whether `module` stopped for good, or never started.
+    pub fn has_stopped(&self, module: usize) -> bool {
+        self.modules[module].launched && self.modules[module].worker.is_none()
     }
 
     /// Why each module that stopped for good since this was last asked stopped.

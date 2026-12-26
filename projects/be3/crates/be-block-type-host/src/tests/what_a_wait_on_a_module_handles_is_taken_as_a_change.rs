@@ -22,7 +22,7 @@ fn what_a_wait_on_a_module_handles_is_taken_as_a_change() {
         let before = replicas.status(block).map(|status| status.taken);
         let mut edited = base();
         edited.set(2, "deux");
-        replicas.change_later(block, Change::Replace(edited.encode()));
+        let _answered = replicas.change_answered(block, Change::Replace(edited.encode()));
         // The replica answers this after the status the change makes it report, so the wait
         // for that answer is what handles the status.
         replicas

@@ -1021,8 +1021,9 @@ pub struct Shared {
     /// (`report`).
     pub(crate) unsent_revision: Option<u64>,
     /// Commands the worker took and holds for the server: a seal behind the server's order
-    /// (`after_order`), one behind an upload or the lane (`Uploads::defer`, `Served::defer`),
-    /// and one waiting for the outbox to drain (`Tasks::sent`). A stopped clock's frame does not
+    /// (`after_order`), a change behind a closing replica that waits for it too
+    /// (`Wanted::after_closing`), one behind an upload or the lane (`Uploads::defer`,
+    /// `Served::defer`), and one waiting for the outbox to drain (`Tasks::sent`). A stopped clock's frame does not
     /// wait for these (`finish_commands`); while one waits for the outbox, the worker runs nothing
     /// else, so neither does it wait for the commands behind it (`outbox_wait`).
     pub held_for_server: usize,
@@ -2232,6 +2233,7 @@ impl Session<'_> {
             if !after_order.is_empty() && !order_pending(self.replicas) {
                 ready.append(&mut after_order);
             }
+            ready.append(&mut self.wanted.closed(self.replicas));
             if !ready.is_empty() {
                 let mut ran = Ran {
                     peer,
@@ -2259,6 +2261,7 @@ impl Session<'_> {
                 && (self.uploads.is_empty() || !self.line.is_up())
                 && !flushes.is_empty()
                 && !self.replicas.ordering()
+                && self.wanted.after_closing.is_empty()
             {
                 if !std::mem::replace(&mut kept_for_flushes, true) {
                     step(shared, Some("keeping the open blocks for a flush"));
@@ -2338,6 +2341,7 @@ impl Session<'_> {
                 .flatten();
                 held.typing = typing;
                 held.held_for_server = after_order.len()
+                    + self.wanted.after_closing.len()
                     + self.uploads.deferred()
                     + self.served.deferred()
                     + self.served.held();
@@ -3277,6 +3281,10 @@ pub(super) struct Wanted {
     pub(super) editing: HashMap<Uuid, (Uuid, BTreeMap<EditorId, bool>)>,
     /// Those open for a change of the host's, until every one asked of them is answered and sealed.
     changing: HashMap<Uuid, (Uuid, std::rc::Weak<()>)>,
+    /// Changes of blocks whose replica is on its way out (`Replicas::is_going`), in the order they
+    /// were asked: each is made once it went, by one opened in its place, and holds up no other
+    /// command meanwhile.
+    after_closing: Vec<Command>,
 }
 
 impl Wanted {
@@ -3295,6 +3303,29 @@ impl Wanted {
                 .get(&block)
                 .is_some_and(|(_, editors)| !editors.is_empty())
             || self.changing.contains_key(&block)
+    }
+
+    /// The command back when it may be carried out now, kept in `after_closing` otherwise.
+    fn defer(&mut self, replicas: &Replicas, command: Command) -> Option<Command> {
+        let (Command::ChangeChild { block, .. } | Command::FromFile { block, .. }) = &command
+        else {
+            return Some(command);
+        };
+        let kept = |held: &Command| held.subject() == Some(*block);
+        if !replicas.is_going(*block) && !self.after_closing.iter().any(kept) {
+            return Some(command);
+        }
+        self.after_closing.push(command);
+        None
+    }
+
+    /// Those of `after_closing` whose replica went.
+    fn closed(&mut self, replicas: &Replicas) -> Vec<Command> {
+        let gone = |command: &mut Command| {
+            let block = command.subject();
+            !block.is_some_and(|block| replicas.is_going(block))
+        };
+        self.after_closing.extract_if(.., gone).collect()
     }
 
     /// Wants `block` open until what it answers is dropped.
@@ -3376,6 +3407,23 @@ async fn open_wanted(
             }
         }
     }
+}
+
+/// Opens `block` for a change of the host's unless it is open: it stays open until what this
+/// answers is dropped and the change is sealed (`Session::close_changed`).
+async fn open_to_change(
+    (peer, shared): (&Arc<Peer<Store>>, &Arc<Mutex<Shared>>),
+    wanted: &mut Wanted,
+    replicas: &mut Replicas,
+    block: Uuid,
+    content_type: Uuid,
+) -> std::rc::Rc<()> {
+    let hold = wanted.change(block, content_type);
+    if !replicas.is_open(block) || replicas.is_closing(block) {
+        want_open(shared, &wanted.blocks());
+        open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
+    }
+    hold
 }
 
 fn rekey_changed(
@@ -3714,6 +3762,9 @@ impl Ran<'_> {
     /// Hands a command that needs only the server to the lane while the device is attached
     /// (`Served`), and carries out any other.
     async fn carry_out(&mut self, command: Command) -> bool {
+        let Some(command) = self.wanted.defer(self.replicas, command) else {
+            return false;
+        };
         if command.served() && self.peer.is_attached() {
             self.served
                 .start(self.peer, self.shared, self.tasks, command);
@@ -5069,11 +5120,7 @@ async fn apply(
             copying,
             reply,
         } => {
-            let hold = wanted.change(block, content_type);
-            if !replicas.is_open(block) {
-                want_open(shared, &wanted.blocks());
-                open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
-            }
+            let hold = open_to_change((peer, shared), wanted, replicas, block, content_type).await;
             // The type's answer is awaited beside the loop, which goes on with other commands.
             let copy = match (&change, copying) {
                 (Change::Child(ChildChange::Replace { new, .. }), Some(source)) => {
@@ -5103,13 +5150,14 @@ async fn apply(
             name,
             bytes,
         } => {
-            if !replicas.is_open(block) {
-                wanted.open.entry(block).or_insert(content_type);
-                want_open(shared, &wanted.blocks());
-                open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
-            }
+            let hold = open_to_change((peer, shared), wanted, replicas, block, content_type).await;
             let change = Change::FromFile(be_sdk_type_api::FileChange { name, bytes });
-            replicas.change_later(block, change);
+            if let Some(made) = replicas.change_answered(block, change) {
+                tasks.spawn(async move {
+                    let _hold = hold;
+                    made.await;
+                });
+            }
             false
         }
         Command::Operate {
