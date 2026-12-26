@@ -49,9 +49,22 @@ fn block(name: &str, parent: BlockParent) -> Uuid {
     block_of(Uuid::from_u128(0xa), name, parent)
 }
 
+thread_local! {
+    /// The blocks the test made, asked for (`ask`).
+    static MADE: std::cell::RefCell<Vec<be_host_stack::Query>> = Default::default();
+}
+
+/// Asks for the blocks the test made, as whatever shows them would: one nothing asks for leaves
+/// the graph once it is made.
+fn ask() {
+    be_host_stack::want(be_host_stack::Owner::Host, MADE.with_borrow(Vec::clone));
+}
+
 /// Makes a listed block of `content_type` as `block` does.
 fn block_of(content_type: Uuid, name: &str, parent: BlockParent) -> Uuid {
     let block = Uuid::new_v4();
+    MADE.with_borrow_mut(|made| made.push(be_host_stack::Query::Block(block)));
+    ask();
     be_host_stack::create(
         block,
         content_type,

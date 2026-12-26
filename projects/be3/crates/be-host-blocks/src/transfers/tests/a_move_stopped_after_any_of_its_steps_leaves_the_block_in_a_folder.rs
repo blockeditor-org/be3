@@ -1,5 +1,3 @@
-use be_host_stack::{Owner, Query};
-
 use super::*;
 
 /// The app is killed as the move asks its destination, as it asks its source, and once it is
@@ -13,8 +11,6 @@ fn a_move_stopped_after_any_of_its_steps_leaves_the_block_in_a_folder() {
         let (from, to) = (folder("From"), folder("To"));
         let (mut transfers, mut host) = (Transfers::default(), Typed::default());
         let note = note_in(from, &mut transfers, &mut host);
-        let shown = [from, to, note].map(Query::Block).to_vec();
-        be_host_stack::want(Owner::Host, shown.clone());
         be_host_stack::flush_and_send();
 
         let source = SidebarDragSource::Block(from);
@@ -26,7 +22,7 @@ fn a_move_stopped_after_any_of_its_steps_leaves_the_block_in_a_folder() {
         be_host_stack::stop_and_wait();
 
         harness.connect();
-        be_host_stack::want(Owner::Host, shown);
+        ask();
         for folder in [from, to] {
             be_host_stack::hold(folder, FolderContent::CONTENT_TYPE);
         }
