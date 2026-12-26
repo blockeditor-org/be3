@@ -62,6 +62,7 @@ impl Hosting {
                 net: Arc::new(be_lib_net::Native::default()),
                 audio: Arc::new(be_wasm_host::capabilities::NoOutput),
                 platform: Arc::new(|_, _, _| None),
+                recorder: None,
                 device: be_wasm_root_api::Device {
                     name: "be".to_owned(),
                     ..Default::default()

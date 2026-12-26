@@ -87,6 +87,7 @@ fn holds() -> Holds {
     let host = Host {
         shipped: Arc::new(shipped),
         platform: Arc::new(|_, _, _| None),
+        recorder: None,
     };
     Holds {
         modules: Modules::Shipped,
