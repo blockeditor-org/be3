@@ -11,7 +11,7 @@ export default async (p, ok) => {
         for (const s of LADDER) { layerOn(s); step(); const a = look(); let lit = 0, differ = 0, clear = 0; for (let i = 0; i < a.length; i += 4) { if (a[i] + a[i + 1] + a[i + 2] > 24) lit++; if (a[i + 3] < 250) clear++; if (last && Math.abs(a[i] - last[i]) + Math.abs(a[i + 1] - last[i + 1]) + Math.abs(a[i + 2] - last[i + 2]) > 3) differ++; } const n = a.length / 4; seen.push({ name: s.name, lit: lit / n, differ: differ / n, clear: clear / n, error: gl.getError() }); last = a; }
         stopBench(); console.error = tell; const wrong = before.filter(([o, m]) => o.material !== m).length; return { seen, broken, wrong, worn: before.length, plain: !!post.plain, full: SET.full === was.full && post.q === was.q };
     });
-    ok("every layer can be drawn", !r.broken.length && r.seen.every((s) => !s.error), r.broken);
+    ok("every layer can be drawn", !r.broken.length && r.seen.every((s) => !s.error), [r.broken, r.seen.filter((s) => s.error)]);
     for (const s of r.seen) ok(`something shows, and one cannot look through the page: ${s.name}`, s.lit > 0.2 && !s.clear, s);
     for (const s of r.seen.filter((s) => /shapes|light and sun|textures|windows|signs|surfaces|haze/.test(s.name))) ok(`it makes a difference: ${s.name}`, s.differ > 0.002, s);
     ok("afterwards everything is as it was", !r.wrong && !r.plain && r.full, { ...r, seen: 0 });
