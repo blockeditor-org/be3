@@ -34,7 +34,7 @@ pub(crate) fn drawing(props: DrawingProps) -> NodeId {
     let measured = super::measure::measure(drawing);
     let area = create_memo(move || {
         let size = size.get();
-        let room = measured.get().map(|measured| measured.size).or(size)?;
+        let room = measured.get().map(|measured| measured.size()).or(size)?;
         (room.x > 0.0 && room.y > 0.0).then_some((room, size.is_some()))
     });
     let ids = format!("beui-drawing{}-{}-", drawing.index(), drawing.generation());

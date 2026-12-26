@@ -13,7 +13,7 @@ fn a_dock_window_lays_its_tab_out_at_the_windows_size_from_the_first_layout() {
         let measured = measure(content);
         create_effect(move || {
             if let Some(measured) = measured.get() {
-                widths.update(|widths| widths.push(measured.size.x));
+                widths.update(|widths| widths.push(measured.width()));
             }
         });
         view! {

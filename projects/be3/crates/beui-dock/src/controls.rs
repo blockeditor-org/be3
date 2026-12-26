@@ -118,7 +118,7 @@ impl DockTabControl {
         if self.fullscreen() {
             return None;
         }
-        measure(self.handle()?).get().map(|measured| measured.rect)
+        window_rect(self.handle()?)
     }
 
     pub fn fullscreen(&self) -> bool {

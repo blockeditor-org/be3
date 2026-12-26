@@ -12,6 +12,10 @@ pub(crate) fn embed(inner: &Inner, _child: Child) -> Node {
     match *inner {}
 }
 
+pub(crate) fn moves(inner: &Inner) {
+    match *inner {}
+}
+
 pub(crate) fn style(inner: &Inner, _property: &'static str, _value: Prop<Option<String>>) {
     match *inner {}
 }

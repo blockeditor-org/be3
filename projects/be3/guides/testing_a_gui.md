@@ -619,7 +619,7 @@ it `measure`s in a `Text` (`wait 'Inner 50x20 at 140,50'`). To cross a timeout, 
 - Natively, `./scripts/test //projects/be3/crates/beui-tests:test` runs each script against `:bin` with no
   GPU, once as is and once with every measurement a frame late (`--delay-measurement`), so a
   screen that relies on synchronous measurement fails.
-- In a browser, `./scripts/test //projects/be3/crates/beui-tests:web-test [NAME]` serves the screens built
+- In a browser, `./scripts/test //projects/be3/crates/beui-tests:web-test` serves the screens built
   for `wasi_html` and runs every script in Chromium through Playwright (projects/be3/buck/program/web-test.mjs,
   `web_drive_test` in projects/be3/buck/program/drive.bzl); it is a thorough test, so `./scripts/verify
   --thorough` runs it, as `:web-test[run]`. Reading

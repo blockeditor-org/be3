@@ -15,7 +15,7 @@ fn a_tab_split_out_of_a_window_keeps_its_panel_on_screen() {
         pos2(WIDE_VIEWPORT.x / 2.0, WIDE_VIEWPORT.y / 2.0),
         Modifiers::ALT,
     );
-    harness.frame(Vec::new());
+    harness.settle();
     let state = harness.document().api::<DockApi>(dock).state();
     let window = state.windows()[0];
     let rect = state.window_rect(window).expect("the window has a rect");

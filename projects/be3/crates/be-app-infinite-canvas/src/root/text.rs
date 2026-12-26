@@ -407,10 +407,11 @@ fn enter(area: TextAreaState, field: NodeRef, entry: TextEntry) {
             return;
         }
         TextEntry::At(at) => {
-            let at = with_document(|document| {
+            let text = with_document(|document| {
                 let surface = document.api::<TextAreaSurfaceApi>(node).surface();
-                document.api::<TextAreaApi>(surface).index_at(document, at)
+                document.api::<TextAreaApi>(surface)
             });
+            let at = text.index_at(at);
             at..at
         }
     };

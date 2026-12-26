@@ -8,7 +8,7 @@ use accesskit::{Node, Role};
 use beui_text_editor_core::{EditorCommand, TextBuffer, TextLanguage};
 
 use beui_view::types::PickedFile;
-use beui_view::types::{CursorIcon, FontId, Pos2, Rect};
+use beui_view::types::{CursorIcon, FontId, Rect};
 
 use crate::ContextMenuApi;
 use crate::MenuContentApi;
@@ -467,12 +467,9 @@ impl TextInputApi {
         tree.api::<TextAreaApi>(self.0.area.get()).shown()
     }
 
-    pub fn index_at(&self, tree: &impl Inspect, pos: Pos2) -> usize {
-        if self.0.browser {
-            return 0;
-        }
-        tree.api::<TextAreaApi>(self.0.area.get())
-            .index_at(tree, pos)
+    /// The text area within, where the input is not the browser's own.
+    pub fn area(&self) -> NodeId {
+        self.0.area.get()
     }
 
     pub fn value(&self) -> String {
@@ -580,14 +577,6 @@ impl TextInputApi {
     pub fn toolbar(&self, tree: &impl Inspect) -> Option<NodeId> {
         let menu = self.0.menu.try_get()?;
         tree.api::<ContextMenuApi>(menu).toolbar(tree)
-    }
-
-    pub fn handles(&self, tree: &impl Inspect) -> Vec<Pos2> {
-        if self.0.browser {
-            return Vec::new();
-        }
-        tree.api::<crate::TextAreaApi>(self.0.area.get())
-            .handles(tree)
     }
 }
 

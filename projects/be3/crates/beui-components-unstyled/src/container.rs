@@ -13,7 +13,7 @@ pub fn Container(#[prop(children)] content: Render<ReadSignal<Vec2>, NodeId>) ->
     let measured = measure(node);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            size.set(measured.size);
+            size.set(measured.size());
         }
     });
     node

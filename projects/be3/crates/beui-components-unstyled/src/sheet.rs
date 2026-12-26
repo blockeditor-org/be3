@@ -630,7 +630,7 @@ pub fn SheetPanel(children: Child) -> NodeId {
     let measured = measure(children);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            height.set(measured.size.y);
+            height.set(measured.height());
         }
     });
     let press = crate::Press::new().on_click(move || close.call(()));
@@ -836,7 +836,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
     let measured = measure(built);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            extent.set(measured.size.y);
+            extent.set(measured.height());
         }
     });
     built
@@ -882,7 +882,7 @@ fn GripControl(face: Render<SheetGripHandle, NodeId>) -> NodeId {
     let measured = measure(children);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            grip.set(measured.size.y);
+            grip.set(measured.height());
         }
     });
     let steps = create_memo(move || placed.with(|placed| placed.stops.len() > 1));

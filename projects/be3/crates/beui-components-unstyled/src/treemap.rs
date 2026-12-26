@@ -299,7 +299,7 @@ where
             return;
         };
         let first = laid_out.get_untracked().is_none();
-        laid_out.set(Some(at.size));
+        laid_out.set(Some(at.size()));
         let wanted = untrack(|| state.roving.focused()).as_ref() == Some(&placed_key);
         if first && wanted && !item.focus_is_within() {
             item.focus();
