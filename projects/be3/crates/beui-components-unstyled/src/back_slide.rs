@@ -128,10 +128,16 @@ impl Slide {
             .call(matches!(phase, Phase::Dragging | Phase::Returning));
     }
 
-    fn gesture(&self, gesture: BackGesture) {
+    /// Takes the gesture, unless the page is leaving: the next back is the next page's, so one
+    /// ends this slide at once and is not taken.
+    fn gesture(&self, gesture: BackGesture) -> bool {
         let phase = self.state.borrow().phase;
         if phase == Phase::Leaving {
-            return;
+            let next = matches!(gesture, BackGesture::Started { .. } | BackGesture::Invoked);
+            if next {
+                self.gone();
+            }
+            return !next;
         }
         match gesture {
             BackGesture::Started { edge } => {
@@ -177,6 +183,7 @@ impl Slide {
                 self.start(Phase::Leaving, velocity);
             }
         }
+        true
     }
 
     fn reset(&self) {
@@ -290,7 +297,8 @@ impl Slide {
 /// Held, the page follows the finger; let go, it carries on off the edge at
 /// the speed it was let go at, before `on_back` runs, and the next page comes in
 /// at that speed; a cancelled gesture brings it back; a back with no gesture
-/// carries it off from rest. Each moves as `provide_settle` says.
+/// carries it off from rest. Each moves as `provide_settle` says. Another back while the page
+/// slides off ends that slide at once, and goes to whatever takes back then.
 /// Turned off, it calls a gesture off, but one already let go to go back goes
 /// back at once, a press held behind it or not: `on_back` runs for each.
 /// `behind` builds the page back goes to under the moving one for the
@@ -372,7 +380,7 @@ pub fn BackSlide(
     let page = view! {
         <Frame translate={shift}>{children}</Frame>
     };
-    crate::layer_stack::on_back(enabled, move |gesture| slide.value().gesture(gesture));
+    crate::layer_stack::goes_back(enabled, move |gesture| slide.value().gesture(gesture));
     let Some(behind) = behind else {
         return page;
     };

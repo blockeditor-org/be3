@@ -8,7 +8,9 @@
 //! dismisses nothing.
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
+use std::time::Duration;
 
 use beui_view::layers;
 use beui_view::reactive::*;
@@ -41,7 +43,8 @@ struct Handler {
     enabled: Cell<bool>,
     /// Whether it goes a step back within its layer (`steps_back`), so only back reaches it.
     step: bool,
-    on_back: Callback<BackGesture>,
+    /// Answers whether the gesture was its own, not the next page's (`goes_back`).
+    on_back: Callback<BackGesture, bool>,
 }
 
 /// What a dismissal reaches: a `Target` by what it is, not where it was, which another layer
@@ -68,6 +71,10 @@ struct Inner {
     next: Cell<u64>,
     /// Where a back gesture under way goes, from its start to its end.
     gesture: Cell<Option<Aim>>,
+    /// Back given up by what it went to, which had yet to finish going back, and all that came
+    /// since: given again once the frame shows what is left.
+    waiting: RefCell<VecDeque<BackGesture>>,
+    again: Cell<Option<Timer>>,
     /// Whether whether back is taken is to be worked out again after the next input pass.
     refreshing: Cell<bool>,
 }
@@ -88,6 +95,9 @@ fn stack() -> LayerStack {
             revision.get();
             untrack(|| followed.refresh_now_and_soon());
         });
+        let waited = stack.clone();
+        let again = create_timer(move || waited.give_waiting().then_some(Duration::ZERO));
+        stack.0.again.set(Some(again));
         stack
     })
 }
@@ -171,7 +181,7 @@ impl LayerStack {
             Aim::Handler(id) => {
                 let on_back = self.on_back(id);
                 if let Some(on_back) = on_back {
-                    on_back.call(BackGesture::Invoked);
+                    let _ = on_back.call(BackGesture::Invoked);
                 }
             }
             // One closed since it was aimed at has nothing left to close.
@@ -184,7 +194,7 @@ impl LayerStack {
         }
     }
 
-    fn on_back(&self, id: u64) -> Option<Callback<BackGesture>> {
+    fn on_back(&self, id: u64) -> Option<Callback<BackGesture, bool>> {
         let handlers = self.0.handlers.borrow();
         handlers
             .iter()
@@ -293,6 +303,31 @@ impl LayerStack {
     }
 
     fn back(&self, gesture: BackGesture) {
+        if !self.0.waiting.borrow().is_empty() {
+            self.0.waiting.borrow_mut().push_back(gesture);
+        } else if !self.give(gesture) {
+            self.0.waiting.borrow_mut().push_back(gesture);
+            if let Some(again) = self.0.again.get() {
+                again.start(Duration::ZERO);
+            }
+        }
+    }
+
+    /// Gives back what waited. Whether some waits again.
+    fn give_waiting(&self) -> bool {
+        loop {
+            let Some(gesture) = self.0.waiting.borrow().front().copied() else {
+                return false;
+            };
+            if !self.give(gesture) {
+                return true;
+            }
+            self.0.waiting.borrow_mut().pop_front();
+        }
+    }
+
+    /// Gives `gesture` to what takes it. Whether that kept it.
+    fn give(&self, gesture: BackGesture) -> bool {
         let (facts, overlays) = self.facts();
         let under_way = self.0.gesture.get();
         let aim = match (gesture, under_way) {
@@ -305,17 +340,18 @@ impl LayerStack {
         if let (BackGesture::Started { .. }, Some(Aim::Handler(id))) = (gesture, under_way)
             && let Some(on_back) = self.on_back(id)
         {
-            on_back.call(BackGesture::Cancelled);
+            let _ = on_back.call(BackGesture::Cancelled);
         }
         self.0.gesture.set(match gesture {
             BackGesture::Started { .. } => aim,
             BackGesture::Progressed(_) => self.0.gesture.get(),
             BackGesture::Cancelled | BackGesture::Invoked => None,
         });
+        let mut kept = true;
         match aim {
             Some(Aim::Handler(id)) => {
                 if let Some(on_back) = self.on_back(id) {
-                    on_back.call(match gesture {
+                    kept = on_back.call(match gesture {
                         BackGesture::Progressed(progress) => {
                             BackGesture::Progressed(progress.clamp(0.0, 1.0))
                         }
@@ -328,7 +364,11 @@ impl LayerStack {
             }
             _ => {}
         }
+        if !kept {
+            self.0.gesture.set(None);
+        }
         self.refresh();
+        kept
     }
 
     /// Tells the document whether back is taken now, and again once the frame's input has run:
@@ -423,7 +463,17 @@ pub fn on_back<M1>(
     enabled: impl beui_view::reactive::IntoPropValue<Prop<bool>, M1>,
     handler: impl Fn(BackGesture) + 'static,
 ) {
-    listen(enabled.into_prop_value(), false, handler);
+    goes_back(enabled.into_prop_value(), move |gesture| {
+        handler(gesture);
+        true
+    });
+}
+
+/// `on_back` for what takes a while to go back. `handler` answers whether the gesture was its own.
+/// One it ends its going back for instead is the next page's, and is given again, with all that
+/// follows it, to whatever takes back once that page shows.
+pub(crate) fn goes_back(enabled: Prop<bool>, handler: impl Fn(BackGesture) -> bool + 'static) {
+    listen(enabled, false, handler);
 }
 
 /// Goes a step back within the layer on back while `enabled`, as a back button does, which says
@@ -437,10 +487,11 @@ pub fn steps_back<M1>(
         if gesture == BackGesture::Invoked {
             step.call(());
         }
+        true
     });
 }
 
-fn listen(enabled: Prop<bool>, step: bool, handler: impl Fn(BackGesture) + 'static) {
+fn listen(enabled: Prop<bool>, step: bool, handler: impl Fn(BackGesture) -> bool + 'static) {
     let stack = stack();
     let at = try_current_component().map(|_| component_node());
     let handler = Rc::new(Handler {
