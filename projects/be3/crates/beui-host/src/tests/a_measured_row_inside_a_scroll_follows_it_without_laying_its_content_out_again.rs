@@ -50,12 +50,9 @@ fn Row(watched: bool, seen: Signal<Rect>) -> NodeId {
     let row = view! {
         <Frame height=40.0 fill=Color32::WHITE radius=0.0 />
     };
-    let measured = measure(row);
     create_effect(move || {
-        if let Some(placed) = measured.get()
-            && watched
-        {
-            seen.set(placed.rect);
+        if watched && let Some(placed) = window_rect(row) {
+            seen.set(placed);
         }
     });
     row

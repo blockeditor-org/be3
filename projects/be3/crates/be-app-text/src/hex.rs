@@ -546,7 +546,7 @@ pub(crate) fn HexView(state: State) -> NodeId {
     let size_measured = measure(built);
     create_effect(move || {
         if let Some(measured) = size_measured.get() {
-            size.set(measured.size);
+            size.set(measured.size());
         }
     });
     built

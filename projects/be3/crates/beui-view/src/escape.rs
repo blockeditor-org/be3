@@ -18,6 +18,11 @@ impl Escape {
         crate::core::escape::style(&self.0, property, value.into_prop_value());
     }
 
+    /// The element moves what it holds, as a scroller does (`beui_view::measure::measure`).
+    pub fn moves(&self) {
+        crate::core::escape::moves(&self.0);
+    }
+
     pub fn color(color: Color) -> String {
         crate::core::escape::color(color)
     }

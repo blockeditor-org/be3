@@ -145,7 +145,7 @@ Names say what a part is, and the styled component made of the parts has the roo
 Put it in `projects/be3/crates/beui-components-unstyled/src/<name>.rs`, re-export it from `lib.rs`, and usually: user-changed state as a `Binding<T>` prop with no copy kept in sync (see `Toggle`); one focusable `Interactive`; the role and state through `component_accessibility`; a `Render<Handle, NodeId>` or `RenderFn<Handle, NodeId>` of reactive state for the face; and return the root base node directly.
 
 - **Handles.** State callers or tests read is a `Copy` type (`SelectApi`) in an `api: ComponentRef<..>` prop filled with `api.fill(..)`; a test with only a `NodeId` reads `document.api::<SelectApi>(node)`.
-- **Reaching the tree.** These crates do not name `Document`, `with_document` or `NodeOf` outside tests, so they build on any core; `be-tool-fix-rust-source` reports it. Use `beui::reactive` (`beui-view/src/nodes.rs`): `TreeNode` methods on `NodeId`, `measure`, `measure_text`, `focused_node`, `tree_local` and the rest. Add what is missing there.
+- **Reaching the tree.** These crates do not name `Document`, `with_document` or `NodeOf` outside tests, so they build on any core; `be-tool-fix-rust-source` reports it. Use `beui::reactive` (`beui-view/src/nodes.rs`): `TreeNode` methods on `NodeId`, `measure`, `window_rect`, `measure_text`, `focused_node`, `tree_local` and the rest. Add what is missing there.
 
 ### Pointer input
 

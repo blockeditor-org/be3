@@ -141,16 +141,11 @@ pub(crate) fn use_move_site(state: CanvasState, surface: NodeRef) {
     let site = use_drop_site(
         Func::new(move |carried: CanvasMove| carried.block == block),
         Func::new(move |carried: CanvasMove| {
-            let Some(placed) = surface
+            let placed = surface
                 .try_get()
-                .and_then(|node| measure(node).get_untracked())
-            else {
+                .and_then(|node| untrack(|| Some((window_rect(node)?.min, window_scale(node)))));
+            let Some((origin, scale)) = placed else {
                 return drag::floating();
-            };
-            let origin = placed.rect.min;
-            let scale = match placed.size.x > 0.0 {
-                true => placed.rect.width() / placed.size.x,
-                false => 1.0,
             };
             drag::free(surface, move |rect: Rect| {
                 let pointer = origin + rect.min.to_vec2() * scale - carried.grab;

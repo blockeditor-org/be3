@@ -9,16 +9,6 @@ use std::sync::Arc;
 const TEXT: &str = "- [ ] buy milk\nplain line";
 const HALF_CHECKBOX: f32 = 9.0;
 
-fn caret_at(harness: &Harness, state: &TextAreaState, byte: usize) -> Rect {
-    let canvas = harness.rect(state.canvas().get());
-    state
-        .layout()
-        .get_untracked()
-        .caret_rect(byte)
-        .expect("the byte was laid out")
-        .translate(canvas.min.to_vec2())
-}
-
 fn text(state: &TextAreaState) -> String {
     String::from_utf8_lossy(&state.bytes()).into_owned()
 }
@@ -52,14 +42,14 @@ fn clicking_a_markdown_checkbox_in_a_text_area_toggles_it_without_moving_the_car
     let plain = TEXT.find("plain").expect("the text has a plain line") + 3;
     let marker = TEXT.find('[').expect("the text has a checkbox");
 
-    let caret = caret_at(&harness, &state, plain);
+    let caret = text_caret(&mut harness, state, plain);
     harness.click(pos2(caret.min.x + 0.25, caret.center().y));
     assert_eq!(state.caret_indices(), vec![plain]);
     let focused = harness.document().input().focused();
     assert!(focused.is_some(), "the text area took the focus");
     assert_eq!(checkbox_toggled(&harness), vec![Some(Toggled::False)]);
 
-    let checkbox = caret_at(&harness, &state, marker);
+    let checkbox = text_caret(&mut harness, state, marker);
     let checkbox = pos2(checkbox.min.x + HALF_CHECKBOX, checkbox.center().y);
     harness.click(checkbox);
     harness.frame(Vec::new());

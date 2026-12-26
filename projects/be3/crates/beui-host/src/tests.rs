@@ -361,6 +361,7 @@ mod a_key_pressed_in_a_held_select_search_shows_the_keyboard;
 mod a_key_swiped_on_the_software_keyboard_types_its_corner_however_late_the_frame;
 mod a_key_typed_before_a_click_in_one_frame_reaches_the_field_focused_before_it;
 mod a_keyboard_carry_drops_on_the_place_it_said_thrown_or_zoned;
+mod a_keyboard_carry_whose_item_changes_size_is_placed_again_at_once;
 mod a_keyboard_step_to_a_place_a_scroll_hides_scrolls_it_into_view;
 mod a_keyed_view_rebuilds_only_when_its_key_changes;
 mod a_latched_scroll_keeps_the_wheel_from_a_forwarding_catcher_it_carries_under_the_pointer;
@@ -1377,6 +1378,7 @@ mod what_an_invisible_frame_holds_is_no_overflow;
 mod what_grows_in_a_canvas_seen_small_is_painted_to_its_edge;
 mod what_is_paused_asks_for_no_frames_and_goes_on_after;
 mod what_moves_between_two_surfaces_is_always_told_as_if_told_whole;
+mod what_moves_what_it_holds_tells_only_who_follows_it;
 mod what_on_laid_out_changes_is_laid_out_before_the_frame_is_painted;
 mod with_a_second_window_open_each_windows_scroll_is_copied_in_that_window_alone;
 mod with_motion_reduced_a_dragged_dock_bar_moves_and_docks_at_once;
@@ -2130,6 +2132,26 @@ fn key_event(key: Key, pressed: bool) -> Input {
         pressed,
         ..Default::default()
     })
+}
+
+/// Where the caret of a text area stands at `byte`, in the window.
+pub(crate) fn text_caret(
+    harness: &mut Harness,
+    state: crate::unstyled::TextAreaState,
+    byte: usize,
+) -> Rect {
+    let canvas = harness.rect(state.canvas().get());
+    let caret = crate::native::with_reactive_scope(harness.document_mut(), || {
+        state.layout().get_untracked().caret_rect(byte)
+    });
+    caret
+        .expect("the byte was laid out")
+        .translate(canvas.min.to_vec2())
+}
+
+pub(crate) fn text_handles(harness: &mut Harness, area: NodeId) -> Vec<Pos2> {
+    let area = harness.document().api::<crate::unstyled::TextAreaApi>(area);
+    crate::native::with_reactive_scope(harness.document_mut(), || area.handles())
 }
 
 pub(crate) fn with_installed<R>(document: &mut Document, f: impl FnOnce(&mut Document) -> R) -> R {

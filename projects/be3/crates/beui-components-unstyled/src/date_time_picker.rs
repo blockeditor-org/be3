@@ -228,7 +228,7 @@ pub fn DateTimePicker(
     let placed = measure(anchor.get());
     create_effect(move || {
         if let Some(placed) = placed.get() {
-            field_width.set(placed.size.x);
+            field_width.set(placed.width());
         }
     });
     built

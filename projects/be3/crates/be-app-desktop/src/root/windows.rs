@@ -244,7 +244,7 @@ pub(crate) fn WindowChips(
     };
     let measured = measure(row.get());
     create_effect(move || {
-        let width = measured.with(|measured| measured.map(|measured| measured.size.x));
+        let width = measured.with(|measured| measured.map(|measured| measured.width()));
         room.set(width);
     });
     view! {

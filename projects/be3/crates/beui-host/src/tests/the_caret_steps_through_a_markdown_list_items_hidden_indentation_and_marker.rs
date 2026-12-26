@@ -27,17 +27,10 @@ fn the_caret_steps_through_a_markdown_list_items_hidden_indentation_and_marker()
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
     harness.frame(Vec::new());
     let state = held.get_untracked().expect("the text area was built");
-    let canvas = harness.rect(state.canvas().get());
-    let layout = state.layout().get_untracked();
-    let caret = |byte: usize| {
-        layout
-            .caret_rect(byte)
-            .expect("the byte was laid out")
-            .translate(canvas.min.to_vec2())
-    };
+    let caret = |harness: &mut Harness, byte: usize| text_caret(harness, state, byte);
 
     let xs: Vec<f32> = (NESTED..=TEXT_START)
-        .map(|byte| caret(byte).min.x)
+        .map(|byte| caret(&mut harness, byte).min.x)
         .collect();
     let step = (xs[xs.len() - 1] - xs[0]) / (xs.len() - 1) as f32;
     assert!(
@@ -53,11 +46,11 @@ fn the_caret_steps_through_a_markdown_list_items_hidden_indentation_and_marker()
         );
     }
     assert!(
-        caret(TEXT_START).min.x > caret(2).min.x,
+        caret(&mut harness, TEXT_START).min.x > caret(&mut harness, 2).min.x,
         "the nested item's text is indented past its parent's"
     );
 
-    let end = caret(LINE_END);
+    let end = caret(&mut harness, LINE_END);
     harness.click(pos2(end.min.x + 0.25, end.center().y));
     assert_eq!(state.caret_indices(), vec![LINE_END]);
     harness.key(Key::ArrowRight, Modifiers::NONE);
@@ -67,12 +60,15 @@ fn the_caret_steps_through_a_markdown_list_items_hidden_indentation_and_marker()
         "Right moves to the nested line's start"
     );
     let mut visited = Vec::new();
-    let mut x = caret(NESTED).min.x;
+    let mut x = caret(&mut harness, NESTED).min.x;
     while state.caret_indices() != vec![TEXT_START] && visited.len() < TEXT.len() {
         harness.key(Key::ArrowRight, Modifiers::NONE);
         let at = state.caret_indices()[0];
-        assert!(caret(at).min.x > x, "the caret moves right at byte {at}");
-        x = caret(at).min.x;
+        assert!(
+            caret(&mut harness, at).min.x > x,
+            "the caret moves right at byte {at}"
+        );
+        x = caret(&mut harness, at).min.x;
         visited.push(at);
     }
     assert_eq!(

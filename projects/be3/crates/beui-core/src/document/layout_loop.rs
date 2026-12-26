@@ -14,10 +14,8 @@ impl Document {
         self.settle_insets();
         let reports = std::mem::take(&mut self.reports);
         match delaying_measurement() {
-            true => self.measure_pending |= self.measurements_differ(),
-            false => {
-                self.publish_measurements();
-            }
+            true => self.measure_pending |= self.measures.pending(),
+            false => self.publish_measurements(),
         }
         if reports.is_empty() {
             return;

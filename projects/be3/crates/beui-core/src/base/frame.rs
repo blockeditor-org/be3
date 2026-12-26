@@ -40,6 +40,8 @@ pub struct FrameNode {
     pub align: Align2,
     pub style: FrameStyle,
     pub translate: Vec2,
+    /// Whether it was given a translation, so that it moves its child, by none too.
+    moves: bool,
     /// The translation its child was last laid out by.
     laid_by: Vec2,
     /// How far in its padding put its child when it was laid out.
@@ -220,6 +222,7 @@ impl Default for FrameNode {
             align: Align2::STRETCH,
             style: FrameStyle::default(),
             translate: Vec2::ZERO,
+            moves: false,
             laid_by: Vec2::ZERO,
             laid_inset: Vec2::ZERO,
             rotate: 0.0,
@@ -358,13 +361,16 @@ impl Element for FrameNode {
             let padding = self.padding(grid);
             self.laid_inset = padding.start();
             self.laid_by = self.moved(grid);
-            let outer = self.box_rect(grid, rect).translate(self.laid_by);
+            let outer = self.box_rect(grid, rect);
             let inner = Rect::from_min_max(
                 outer.min + padding.start(),
                 outer.max - vec2(padding.right, padding.bottom),
             );
             let content = self.content_rect(doc, painter, child, inner);
-            crate::layout::layout(doc, painter, child, content, out);
+            if self.moves {
+                doc.hold_child(child, content.min);
+            }
+            crate::layout::layout(doc, painter, child, content.translate(self.laid_by), out);
         }
     }
 
@@ -650,13 +656,15 @@ impl Document {
     }
 
     pub fn set_frame_translate(&mut self, frame: NodeOf<FrameNode>, translate: Vec2) {
-        if self.arena.get_as::<FrameNode>(frame).translate != translate {
+        let held = self.arena.get_as::<FrameNode>(frame);
+        if !held.moves || held.translate != translate {
             // A translate moves the frame's child within the frame's own rect, so a frame laid
             // out already lays out again alone; one not yet placed has no rect to do it in.
             let node = match self.arena.unplaced(frame.id()) {
                 true => self.arena.get_mut_as::<FrameNode>(frame),
                 false => self.arena.relayout_alone_mut_as::<FrameNode>(frame),
             };
+            node.moves = true;
             node.translate = translate;
         }
     }

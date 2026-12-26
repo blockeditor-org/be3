@@ -1,4 +1,5 @@
 use super::*;
+use be_sdk_beui::beui::native::with_reactive_scope;
 use be_sdk_beui::beui::styled::{TextAreaApi, TextAreaSurfaceApi};
 use be_sdk_beui::beui::{Key, Modifiers, Pos2, Rect, pos2};
 use be_type_infinite_canvas::CanvasTextStyle;
@@ -14,16 +15,15 @@ fn zoom_to(editor: &mut BeuiTest<CanvasRoot>, label: &str) {
     assert_eq!(editor.label("editor.zoom"), label);
 }
 
-fn index_at(editor: &BeuiTest<CanvasRoot>, field: &str, at: Pos2) -> usize {
-    let document = editor.document();
+fn index_at(editor: &mut BeuiTest<CanvasRoot>, field: &str, at: Pos2) -> usize {
+    let mut document = editor.document_mut();
     let node = document.find_test_id(field).expect("the text is drawn");
     let surface = document.api::<TextAreaSurfaceApi>(node).surface();
-    document
-        .api::<TextAreaApi>(surface)
-        .index_at(&*document, at)
+    let text = document.api::<TextAreaApi>(surface);
+    with_reactive_scope(&mut document, || text.index_at(at))
 }
 
-fn layout(editor: &BeuiTest<CanvasRoot>, field: &str) -> Vec<usize> {
+fn layout(editor: &mut BeuiTest<CanvasRoot>, field: &str) -> Vec<usize> {
     let rect = editor.rect_of(field);
     let (columns, rows) = (7, 12);
     (0..rows)
@@ -53,7 +53,7 @@ fn zoomed_text_wraps_the_same_while_edited_and_takes_typing_where_pressed() {
     zoom_to(&mut editor, "125%");
 
     let resting = editor.rect_of(&field);
-    let shown = layout(&editor, &field);
+    let shown = layout(&mut editor, &field);
     let starts = (0..12)
         .map(|row| shown[row * 7])
         .collect::<HashSet<_>>()
@@ -66,7 +66,7 @@ fn zoomed_text_wraps_the_same_while_edited_and_takes_typing_where_pressed() {
         "the text stays put to edit"
     );
     assert_eq!(
-        layout(&editor, &field),
+        layout(&mut editor, &field),
         shown,
         "the text wraps the same while it is edited"
     );
@@ -81,7 +81,7 @@ fn zoomed_text_wraps_the_same_while_edited_and_takes_typing_where_pressed() {
     assert_eq!(editor.label("editor.zoom"), "200%");
     let resting = editor.rect_of(&field);
     let pressed = pos2(resting.center().x, resting.center().y);
-    let at = index_at(&editor, &field, pressed);
+    let at = index_at(&mut editor, &field, pressed);
     assert!(0 < at && at < text.len(), "the press lands inside the text");
     editor.double_click(pressed);
     editor.type_text("!");

@@ -174,14 +174,9 @@ pub(crate) fn Stage(
         Func::new(move |Carried(from): Carried| {
             let placed = stage
                 .try_get()
-                .and_then(|node| measure(node).get_untracked());
-            let (Some(placed), Some(size)) = (placed, lifted_size(from)) else {
+                .and_then(|node| untrack(|| Some((window_rect(node)?, window_scale(node)))));
+            let (Some((origin, scale)), Some(size)) = (placed, lifted_size(from)) else {
                 return drag::floating();
-            };
-            let origin = placed.rect;
-            let scale = match placed.size.y > 0.0 {
-                true => origin.height() / placed.size.y,
-                false => 1.0,
             };
             let local = |rect: Rect| {
                 Rect::from_min_size(

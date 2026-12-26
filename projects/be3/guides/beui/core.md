@@ -344,7 +344,23 @@ one once each. A container of a new kind says what its children are offered in
 ## Measurement
 
 `measure(node)`, `measure_text(node)` and `lay_out_text` are in
-`beui-view/src/measure.rs`. The first call for a node answers where it is now,
+`beui-view/src/measure.rs`. `measure` answers a node's own size and its place in
+the nearest thing that moves what it holds (a scroll, a canvas, a `Frame` given a
+`translate`, so a `Glide`), or in the window where none does. Moving what holds
+a node therefore tells it nothing, on either core. Where it is in the window is
+`window_rect(node)`: read under `untrack` it is where the node is now, and read
+in a memo or an effect it wakes that at each move, so only what is placed by it
+(a popup's anchor, a caret, a drag's places) reads it, and only while that is open.
+Two rects are compared only when both came from the same one of these. `measure_text` changes only with the
+text's layout; the places it answers are looked up as they are asked for.
+
+Natively layout says which nodes it placed anew and which spaces moved, and only
+those with something measured in them are looked at (`beui-core/src/document/measure.rs`;
+`FrameWork::told_nodes` counts them): a frame costs nothing for what is measured
+elsewhere. The browser says neither, so the HTML core compares what is measured
+each frame.
+
+The first call for a node answers where it is now,
 on every core, so a handler that reads it at event time (a lift) needs no
 `measure` call at build. Changes after may arrive a frame late: the HTML core
 publishes them after the browser lays out. Native answers in the same frame, which virtual scrolling and scroll anchoring
@@ -597,7 +613,7 @@ The base nodes are a typed contract, `Backend` in
 `projects/be3/crates/beui-view/src/contract.rs`. It has a method per base node taking that
 node's props struct and returning what the node's component returns (a `NodeId`
 for most, a `TextItem`, `CanvasItem` or `Root` for those), plus the services
-both cores give: `measure` and `scrolled_by`, what `TreeNode` asks of a node
+both cores give: `measure` and `window_rect`, what `TreeNode` asks of a node
 (focus, overlays, reveal, offsets, text; `node_*`), and
 `sort_in_document_order`, which unstyled parts that register with a root use to
 order their items. Its supertrait `ActionsHost` is what unstyled's action

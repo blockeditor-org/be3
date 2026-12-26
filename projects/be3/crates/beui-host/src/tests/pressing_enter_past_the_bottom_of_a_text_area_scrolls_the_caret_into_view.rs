@@ -34,17 +34,11 @@ fn pressing_enter_past_the_bottom_of_a_text_area_scrolls_the_caret_into_view() {
     harness.type_text("bottom");
     harness.frame(Vec::new());
 
-    let canvas = harness.rect(state.canvas().get());
     let caret = *state
         .caret_indices()
         .first()
         .expect("the text area has a caret");
-    let rect = state
-        .layout()
-        .get_untracked()
-        .caret_rect(caret)
-        .expect("the caret was laid out")
-        .translate(canvas.min.to_vec2());
+    let rect = text_caret(&mut harness, state, caret);
     assert!(
         visible.contains_rect(rect),
         "the caret {rect:?} is inside the text area {visible:?}"

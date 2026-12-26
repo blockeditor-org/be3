@@ -510,7 +510,7 @@ fn TextBlanks() -> NodeId {
         <Text color={theme.text} overflow={Overflow::Visible}>{BLANKED}</Text>
     };
     let measured = measure(alone);
-    let width = move || Extent::px(measured.get().map_or(0.0, |measured| measured.rect.width()));
+    let width = move || Extent::px(measured.get().map_or(0.0, |measured| measured.width()));
     let mark = move || {
         vec![beui::TextMark::new(
             BLANKED.len()..BLANKED.len() + 1,
@@ -599,7 +599,7 @@ fn ColumnsForWidth() -> NodeId {
     let measured = measure(columns);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            width.set(measured.size.x);
+            width.set(measured.width());
         }
     });
     columns

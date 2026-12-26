@@ -94,7 +94,7 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
     let measured = measure(built);
     create_effect(move || {
         if let Some(measured) = measured.get() {
-            area.set(measured.rect);
+            area.set(measured);
         }
     });
     built

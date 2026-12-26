@@ -63,6 +63,7 @@ pub fn scroller(node: NodeId, child: NodeId, on_change: Callback<ScrollPosition>
         held.retain(|_, scroller| scroller.strong_count() > 0);
         held.insert(node, Rc::downgrade(&scroller));
     });
+    crate::measure::set_moves(node);
     let pass = Rc::clone(&scroller);
     crate::frame::on_layout(Rc::new(move || pass.lay_out()));
     scroller

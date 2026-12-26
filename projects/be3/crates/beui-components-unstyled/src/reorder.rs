@@ -131,8 +131,7 @@ fn clamped<K, P>(state: &State<K, P>, item: Rect) -> Pos2 {
     let Some(area) = state
         .area
         .try_get()
-        .and_then(|area| measure(area).get_untracked())
-        .map(|measured| measured.rect)
+        .and_then(|area| untrack(|| window_rect(area)))
     else {
         return item.min;
     };
@@ -690,7 +689,7 @@ where
             let length = row
                 .try_get()
                 .and_then(|row| measure(row).get_untracked())
-                .map_or(0.0, |measured| main.main(measured.rect.size()));
+                .map_or(0.0, |row| main.main(row.size()));
             // Carried off by the keyboard, it keeps the focus: it shrinks rather than
             // collapses.
             let spaced = *away && drag_board().carried_by(PointerId::Keyboard);

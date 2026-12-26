@@ -524,7 +524,7 @@ impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
         }
         let list = self.virtual_list.try_get()?;
         let along = self.along.get();
-        let length = along.main(measure(list).get()?.rect.size());
+        let length = along.main(measure(list).get()?.size());
         // Up to the row after it, or the end. A list not laid out with its keys yet is shorter.
         let start = list.row_offset(key).filter(|start| *start < length)?;
         let next = self.roving.keys().with(|keys| {
@@ -545,9 +545,8 @@ impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
     /// Where the entry of `key` is, or about where one that a `VirtualList` has not built is. Read
     /// tracked.
     fn rect(&self, key: &K) -> Option<Rect> {
-        measure(self.list.try_get()?).track();
         let (node, part) = self.part(key)?;
-        let whole = measure(node).get()?.rect;
+        let whole = window_rect(node)?;
         let at = |at: Pos2| whole.min + Vec2::new(at.x * whole.width(), at.y * whole.height());
         Some(Rect::from_min_max(at(part.min), at(part.max)))
     }

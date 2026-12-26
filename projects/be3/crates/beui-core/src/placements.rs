@@ -48,6 +48,11 @@ impl Placements {
         self.children.contains_key(&id)
     }
 
+    /// The children `id` placed in the layout that last reached it.
+    pub(crate) fn children(&self, id: NodeId) -> &[NodeId] {
+        self.children.get(&id).map_or(&[], Vec::as_slice)
+    }
+
     /// Forgets which children `id` placed.
     pub(crate) fn forget_children(&mut self, id: NodeId) {
         self.children.remove(&id);
