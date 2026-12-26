@@ -643,6 +643,17 @@ web each layer shows in a canvas of its own (projects/be3/guides/running/web.md,
 window's input goes to the root, which routes it between surfaces over the list's hit test
 (be-sdk-root's `Windows`; projects/be3/guides/beui_keyboard.md, One input path).
 
+A frame of the root costs by what changed, not by how many apps it shows. `Children::settle`,
+the session's layers and the encoded list are made again only once something they go by was
+marked (be-sdk-root's `changes`: `changed()`, and `Kept<T>` for what is made from it). Whatever
+newly changes a placement, a screen, a dock, a camera, a window or anything else a settle or a
+layer reads must mark it; what they never read (a picture, an app asking for a frame) must not.
+An app's cell marks on `borrow_mut`, and `quietly` borrows it for what marks by itself or changes
+nothing they read. An accessibility tree says which surface it describes (`changes::described`), and
+`Embedding::describe` looks at that one alone while the layers stand.
+`a_new_picture_of_one_app_has_the_root_look_at_no_other` holds the visits, with 2 apps and 20.
+Asking each app in use for its frame, and what it wants of the next, still goes over them all.
+
 ## Frames and pacing
 
 An app draws only when the host asks for a frame. When something changes what

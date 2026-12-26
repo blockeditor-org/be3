@@ -111,8 +111,18 @@ pub(crate) fn draws(app: &Embedded, children: Vec<ChildPlacements>) {
     }));
 }
 
-/// What `screen` says of a frame that only looks different.
+/// What `screen` says of a frame that looks different, and so reads so.
 fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
+    let root = be_sdk_api::accesskit::NodeId(1);
+    let tree = be_sdk_api::accesskit::TreeUpdate {
+        nodes: vec![(
+            root,
+            be_sdk_api::accesskit::Node::new(be_sdk_api::accesskit::Role::Window),
+        )],
+        tree: Some(be_sdk_api::accesskit::Tree::new(root)),
+        tree_id: be_sdk_api::accesskit::TreeId::ROOT,
+        focus: root,
+    };
     be_sdk_api::FrameReport {
         screen,
         content: None,
@@ -125,7 +135,10 @@ fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
         drawing: Vec::new(),
         claims: Vec::new(),
         keeps_focus: Vec::new(),
-        description: None,
+        description: Some(be_sdk_api::accessibility::Description {
+            kept: Vec::new(),
+            tree: (&tree).into(),
+        }),
         anchored: None,
         backdrop: None,
         laid_view: None,
