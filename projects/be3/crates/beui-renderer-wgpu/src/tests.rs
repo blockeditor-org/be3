@@ -76,6 +76,8 @@ mod a_rounded_texture_quad_leaves_its_corners_uncovered;
 mod a_scroll_changes_a_picture_where_it_landed_too;
 mod a_scrolled_document_moves_the_rows_it_already_encoded;
 mod a_shape_painted_after_a_group_holding_a_drawing_reaches_past_the_group;
+mod a_square_hole_is_cut_without_a_layer_as_with_one;
+mod a_square_hole_that_moves_and_goes_leaves_nothing_behind;
 mod a_stroked_path_joins_caps_and_dashes_its_line;
 mod a_texture_drawing_fills_its_rect_and_nothing_else;
 mod a_translucent_texture_quad_is_blended_once_over_what_is_behind_it;
@@ -122,6 +124,23 @@ use beui_types::FontId;
 use beui_types::{Image, Pos2, Rect, pos2, vec2};
 
 const SIZE: u32 = 64;
+
+thread_local! {
+    /// How many layers the renderers of this test's thread have drawn a hole or a fade on.
+    pub(crate) static LAYERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn disc(painter: &Painter, center: Pos2, radius: f32, color: Color32) {
+    let rect = Rect::from_center_size(center, vec2(radius, radius) * 2.0);
+    painter.rect_filled(rect, radius, color);
+}
+
+/// How many layers `draw` draws holes and fades on.
+fn layers(draw: impl FnOnce()) -> usize {
+    let before = LAYERS.get();
+    draw();
+    LAYERS.get() - before
+}
 
 /// A device for a picture handed over (`present::Target::take_drawn`).
 fn offscreen_gpu() -> present::Gpu {

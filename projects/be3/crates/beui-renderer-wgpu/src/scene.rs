@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use beui_core::draw::Turn;
-use beui_types::{Image, ImageId};
+use beui_types::{Image, ImageId, Vec2};
 use beui_vello::vello_common::kurbo::{Affine, BezPath, Rect, Shape, Stroke};
 use beui_vello::vello_common::paint::{ImageSource, PaintType, TextureRegion, Tint};
 use beui_vello::vello_common::peniko::{BlendMode, Fill};
@@ -95,6 +95,21 @@ impl Item {
             | Self::Line { clip, .. }
             | Self::Punch { clip, .. }
             | Self::Path { clip, .. } => *clip,
+        }
+    }
+
+    /// Where it paints in its space, with a pixel to spare, where that is known at a glance.
+    fn area(&self) -> Option<[f32; 4]> {
+        match self {
+            Self::Rect { rect, turn, .. }
+            | Self::Glyph { rect, turn, .. }
+            | Self::Image { rect, turn, .. }
+                if *turn == Turn::NONE =>
+            {
+                let [left, top, right, bottom] = rect;
+                Some([left - 1.0, top - 1.0, right + 1.0, bottom + 1.0])
+            }
+            _ => None,
         }
     }
 
@@ -231,6 +246,8 @@ impl Canvas for Gpu<'_> {
         self.0.pop_clip();
     }
     fn push_layer(&mut self, blend: Option<BlendMode>, opacity: Option<f32>) {
+        #[cfg(test)]
+        crate::tests::LAYERS.set(crate::tests::LAYERS.get() + 1);
         self.0.push_layer(None, blend, opacity, None, None);
     }
     fn pop_layer(&mut self) {
@@ -240,6 +257,64 @@ impl Canvas for Gpu<'_> {
 
 fn shifted(rect: [f32; 4], [x, y]: [f32; 2]) -> [f32; 4] {
     [rect[0] + x, rect[1] + y, rect[2] + x, rect[3] + y]
+}
+
+/// The target's pixels a punch erases whole, or none for one that needs a layer: rounded, turned,
+/// at less than full strength, off the pixels, or within a fade.
+pub(crate) fn hole(space: &Space, item: &Item, origin: Vec2, size: (u32, u32)) -> Option<[u32; 4]> {
+    let Item::Punch {
+        rect,
+        clip,
+        radius,
+        turn,
+    } = item
+    else {
+        return None;
+    };
+    let fades = space.widths.iter().any(|width| *width > 0.0);
+    if fades || space.opacity < 1.0 || *radius > 0.0 || *turn != Turn::NONE {
+        return None;
+    }
+    let shift = [
+        space.translation[0] - origin.x,
+        space.translation[1] - origin.y,
+    ];
+    let shape = crate::overlap(shifted(*rect, shift), shifted(*clip, shift));
+    let bounds = shifted(space.clip, [-origin.x, -origin.y]);
+    let bounds = crate::overlap(bounds, [0.0, 0.0, size.0 as f32, size.1 as f32]);
+    let [left, top, right, bottom] = crate::overlap(shape, bounds);
+    let whole = [left, top, right, bottom]
+        .iter()
+        .all(|edge| edge.fract() == 0.0);
+    whole.then(|| {
+        [
+            left as u32,
+            top as u32,
+            (right - left).max(0.0) as u32,
+            (bottom - top).max(0.0) as u32,
+        ]
+    })
+}
+
+/// Whether any of `items`, placed in `space`, may draw in `pixels` of the target.
+pub(crate) fn draws_in(
+    space: &Space,
+    items: &[Item],
+    origin: [f32; 2],
+    [left, top, width, height]: [u32; 4],
+) -> bool {
+    let area = [left, top, left + width, top + height].map(|edge| edge as f32);
+    // As the items' space holds it.
+    let area = shifted(area, origin);
+    let area = crate::overlap(area, space.clip);
+    let area = shifted(area, [-space.translation[0], -space.translation[1]]);
+    items.iter().any(|item| {
+        let reach = match item.area() {
+            Some(reach) => crate::overlap(reach, item.clip()),
+            None => item.clip(),
+        };
+        crate::overlaps(area, reach)
+    })
 }
 
 fn turned(base: Affine, turn: Turn) -> Affine {

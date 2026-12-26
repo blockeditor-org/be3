@@ -1,4 +1,5 @@
 use be_lib_stable_hash::HashMap;
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use beui_core::display::{Display, Group, Layer, Part, bounds_of};
@@ -1610,7 +1611,7 @@ impl Renderer {
         let clip = self.scissors.clone();
         let held = std::mem::take(&mut self.steps);
         let mut onto = Onto::new(target, size, clear, clip);
-        self.begin_scene(&onto);
+        self.begin_scene(&mut onto, &[], &held);
         self.paint_steps(device, queue, encoder, &mut onto, &held, 0);
         self.flush(device, queue, encoder, &mut onto);
         self.steps = held;
@@ -1618,9 +1619,35 @@ impl Renderer {
         self.views.0.clear();
     }
 
-    /// Starts the scene for `onto`: clipped to what it draws, and over its background when it
-    /// is cleared whole.
-    fn begin_scene(&mut self, onto: &Onto<'_>) {
+    /// The square holes the scene that draws `runs` and then `steps` comes to, in order, before
+    /// something that isn't drawn in it.
+    fn holes(&self, runs: &[Run], steps: &[Step], size: (u32, u32)) -> VecDeque<[u32; 4]> {
+        let mut holes = VecDeque::new();
+        let runs = std::iter::once(runs).chain(steps.iter().map_while(|step| match step {
+            Step::Runs(runs) => Some(&runs[..]),
+            // Drawn in the scene, on a layer of its own that its holes stay in.
+            Step::Group { steps, .. } if !Step::splits(steps) => Some(&[][..]),
+            Step::Group { .. } | Step::Filter { .. } => None,
+        }));
+        for run in runs.flatten() {
+            let Run::Items { space, items } = run else {
+                break;
+            };
+            let space = &self.spaces[*space as usize];
+            holes.extend(
+                items
+                    .iter()
+                    .filter_map(|item| scene::hole(space, item, self.origin, size)),
+            );
+        }
+        holes
+    }
+
+    /// Starts the scene for `onto`, which draws `runs` and then `steps`: clipped to what it draws,
+    /// and over its background when it is cleared whole.
+    fn begin_scene(&mut self, onto: &mut Onto<'_>, runs: &[Run], steps: &[Step]) {
+        onto.holes = self.holes(runs, steps, onto.size);
+        onto.passed.clear();
         let (width, height) = onto.size;
         let (width, height) = (
             width.clamp(1, u32::from(u16::MAX)) as u16,
@@ -1631,23 +1658,7 @@ impl Renderer {
             .get_or_insert_with(|| Vello::scene_only(width, height));
         vello.scene.reset_and_resize(width, height);
         let mut canvas = scene::Gpu(&mut vello.scene);
-        use beui_vello::Canvas;
-        canvas.set_transform(Affine::IDENTITY);
-        if let Some(clip) = &onto.clip {
-            let mut path = beui_vello::vello_common::kurbo::BezPath::new();
-            for [left, top, width, height] in clip {
-                let rect = beui_vello::rect([
-                    *left as f32,
-                    *top as f32,
-                    (*left + *width) as f32,
-                    (*top + *height) as f32,
-                ]);
-                path.extend(beui_vello::vello_common::kurbo::Shape::path_elements(
-                    &rect, 0.1,
-                ));
-            }
-            canvas.push_clip_path(&path);
-        }
+        onto.clip_scene(&mut canvas);
         if onto.first
             && let Some(color) = onto.clear
             && color[3] > 0
@@ -1661,7 +1672,7 @@ impl Renderer {
                 Affine::IDENTITY,
             );
         }
-        onto.drawn.set(false);
+        onto.drawn = false;
     }
 
     /// Renders the scene built for `onto`. What draws on starts the next (`begin_scene`).
@@ -1676,11 +1687,11 @@ impl Renderer {
         let Some(vello) = &mut self.vello else {
             return;
         };
-        if onto.clip.is_some() {
+        if std::mem::take(&mut onto.clipped) {
             vello.scene.pop_clip();
         }
         // Checked at each render: a submit before it may have found the device lost.
-        let wanted = (onto.first || onto.drawn.get()) && !self.resources.lost();
+        let wanted = (onto.first || onto.drawn) && !self.resources.lost();
         if wanted {
             if vello.format != format || !vello.made() {
                 let mut shared = self.resources.0.borrow_mut();
@@ -1762,28 +1773,38 @@ impl Renderer {
         steps: &[Step],
         depth: usize,
     ) {
-        for step in steps {
+        for (at_step, step) in steps.iter().enumerate() {
             match step {
                 Step::Runs(runs) => {
-                    for run in runs {
+                    for (at_run, run) in runs.iter().enumerate() {
                         match run {
                             Run::Items { space, items } => {
                                 let Some(vello) = &mut self.vello else {
                                     continue;
                                 };
                                 let space = self.spaces[*space as usize];
-                                scene::run(
-                                    &mut scene::Gpu(&mut vello.scene),
-                                    &space,
-                                    items,
-                                    [self.origin.x, self.origin.y],
-                                    &self.textures,
-                                );
-                                onto.drawn.set(true);
+                                let origin = [self.origin.x, self.origin.y];
+                                let canvas = &mut scene::Gpu(&mut vello.scene);
+                                let mut rest = &items[..];
+                                while !onto.holes.is_empty()
+                                    && let Some(at) = rest.iter().position(|item| {
+                                        scene::hole(&space, item, self.origin, onto.size).is_some()
+                                    })
+                                {
+                                    let before = &rest[..at];
+                                    onto.uncover(canvas, &space, before, origin);
+                                    scene::run(canvas, &space, before, origin, &self.textures);
+                                    onto.pass_hole();
+                                    rest = &rest[at + 1..];
+                                }
+                                onto.uncover(canvas, &space, rest, origin);
+                                scene::run(canvas, &space, rest, origin, &self.textures);
+                                onto.drawn = true;
                             }
                             Run::Drawing(drawing, at) => {
                                 self.flush(device, queue, encoder, onto);
-                                self.begin_scene(onto);
+                                let after = &runs[at_run + 1..];
+                                self.begin_scene(onto, after, &steps[at_step + 1..]);
                                 let Some(draw) = drawing.draw::<Rc<dyn Draw>>() else {
                                     continue;
                                 };
@@ -1819,9 +1840,13 @@ impl Renderer {
                     let opacity = self.opacities.get(*index).copied().unwrap_or(1.0);
                     if !Step::splits(grouped) {
                         if let Some(vello) = &mut self.vello {
+                            onto.reclip(&mut scene::Gpu(&mut vello.scene));
                             vello.scene.push_opacity_layer(opacity);
                         }
+                        // Its holes are cut in its layer alone.
+                        let holes = std::mem::take(&mut onto.holes);
                         self.paint_steps(device, queue, encoder, onto, grouped, depth);
+                        onto.holes = holes;
                         if let Some(vello) = &mut self.vello {
                             vello.scene.pop_layer();
                         }
@@ -1855,11 +1880,11 @@ impl Renderer {
                     self.flush(device, queue, encoder, onto);
                     let mut inner =
                         Onto::new(&layer, layer_size(&layer), None, Some(regions.clone()));
-                    self.begin_scene(&inner);
+                    self.begin_scene(&mut inner, &[], grouped);
                     self.paint_steps(device, queue, encoder, &mut inner, grouped, depth + 1);
                     self.flush(device, queue, encoder, &mut inner);
                     // The scene is shared: what follows the group is drawn onto this target again.
-                    self.begin_scene(onto);
+                    self.begin_scene(onto, &[], &steps[at_step + 1..]);
                     let drawn = self.views.of(onto.view);
                     let mut pass = self.begin_at(encoder, &drawn, wgpu::LoadOp::Load, depth);
                     for region in regions {
@@ -1889,7 +1914,7 @@ impl Renderer {
                     };
                     self.flush(device, queue, encoder, onto);
                     let mut inner = Onto::new(&scene_view, onto.size, clear, onto.clip.clone());
-                    self.begin_scene(&inner);
+                    self.begin_scene(&mut inner, &[], filtered);
                     self.paint_steps(device, queue, encoder, &mut inner, filtered, depth);
                     self.flush(device, queue, encoder, &mut inner);
                     let (prepared, srgb) = (self.filters[*index], self.format.is_srgb());
@@ -1904,16 +1929,16 @@ impl Renderer {
                         // nothing from outside the clip's pixels, so light from beside the damage
                         // went missing. The combine pass composes only the damage.
                         let mut onto_blur = Onto::new(&blurred, onto.size, Some([0; 4]), None);
-                        self.begin_scene(&onto_blur);
+                        self.begin_scene(&mut onto_blur, &[], &[]);
                         if let Some(vello) = &mut self.vello {
                             scene::blur(&mut vello.scene, onto.size, region, prepared.sigma());
                         }
-                        onto_blur.drawn.set(true);
+                        onto_blur.drawn = true;
                         self.filtered = Some(self.views.of(&scene_view));
                         self.flush(device, queue, encoder, &mut onto_blur);
                         self.filtered = None;
                     }
-                    self.begin_scene(onto);
+                    self.begin_scene(onto, &[], &steps[at_step + 1..]);
                     let scissors: Vec<Option<[u32; 4]>> = match &onto.clip {
                         Some(clip) => clip.iter().copied().map(Some).collect(),
                         None => vec![None],
@@ -2100,6 +2125,26 @@ fn intersected([left, top, width, height]: [u32; 4], bounds: [u32; 4]) -> [u32; 
     [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)]
 }
 
+/// What of a scissor lies outside `hole`: above it, below it, and to its left and right.
+fn around(scissor: [u32; 4], hole: [u32; 4]) -> impl Iterator<Item = [u32; 4]> {
+    let [left, top, width, height] = scissor;
+    let [hole_left, hole_top, hole_width, hole_height] = intersected(scissor, hole);
+    let (right, bottom) = (left + width, top + height);
+    let (hole_right, hole_bottom) = (hole_left + hole_width, hole_top + hole_height);
+    let parts = match hole_width == 0 || hole_height == 0 {
+        true => [scissor, [0; 4], [0; 4], [0; 4]],
+        false => [
+            [left, top, width, hole_top - top],
+            [left, hole_bottom, width, bottom - hole_bottom],
+            [left, hole_top, hole_left - left, hole_height],
+            [hole_right, hole_top, right - hole_right, hole_height],
+        ],
+    };
+    parts
+        .into_iter()
+        .filter(|[_, _, width, height]| *width > 0 && *height > 0)
+}
+
 fn scissor(damaged: [f32; 4], origin: Vec2) -> [u32; 4] {
     let width = (damaged[2] - damaged[0]).max(0.0) as u32;
     let height = (damaged[3] - damaged[1]).max(0.0) as u32;
@@ -2140,7 +2185,15 @@ struct Onto<'a> {
     /// Whether the next scene is the first, which clears what it draws.
     first: bool,
     /// Whether the scene being built holds anything.
-    drawn: std::cell::Cell<bool>,
+    drawn: bool,
+    /// The pixels of the square holes the scene has yet to come to, in order. What is drawn
+    /// before a hole is clipped around it, rather than drawn on a layer and erased again.
+    holes: VecDeque<[u32; 4]>,
+    /// The holes the scene has come to and is still clipped around, until something is drawn in
+    /// one: a window of many holes seldom draws there, and is clipped once.
+    passed: Vec<[u32; 4]>,
+    /// Whether the scene is clipped.
+    clipped: bool,
 }
 
 impl<'a> Onto<'a> {
@@ -2156,8 +2209,80 @@ impl<'a> Onto<'a> {
             clear,
             clip,
             first: true,
-            drawn: std::cell::Cell::new(false),
+            drawn: false,
+            holes: VecDeque::new(),
+            passed: Vec::new(),
+            clipped: false,
         }
+    }
+
+    /// Clips the scene to what it draws, around the holes to come.
+    fn clip_scene(&mut self, canvas: &mut scene::Gpu<'_>) {
+        use beui_vello::{
+            Canvas,
+            vello_common::kurbo::{BezPath, Shape},
+        };
+        self.clipped = self.clip.is_some() || !self.holes.is_empty();
+        if !self.clipped {
+            return;
+        }
+        let mut rects = match &self.clip {
+            Some(clip) => clip.clone(),
+            None => vec![[0, 0, self.size.0, self.size.1]],
+        };
+        for hole in &self.holes {
+            rects = rects
+                .into_iter()
+                .flat_map(|rect| around(rect, *hole))
+                .collect();
+        }
+        let mut path = BezPath::new();
+        for [left, top, width, height] in rects {
+            let rect = beui_vello::rect([
+                left as f32,
+                top as f32,
+                (left + width) as f32,
+                (top + height) as f32,
+            ]);
+            path.extend(rect.path_elements(0.1));
+        }
+        canvas.set_transform(Affine::IDENTITY);
+        canvas.push_clip_path(&path);
+    }
+
+    /// Goes on past the first of the holes to come.
+    fn pass_hole(&mut self) {
+        self.passed.extend(self.holes.pop_front());
+    }
+
+    /// Clips the scene around only the holes to come, if `items`, placed in `space`, draw in one
+    /// it has passed.
+    fn uncover(
+        &mut self,
+        canvas: &mut scene::Gpu<'_>,
+        space: &Space,
+        items: &[Item],
+        origin: [f32; 2],
+    ) {
+        if self
+            .passed
+            .iter()
+            .any(|hole| scene::draws_in(space, items, origin, *hole))
+        {
+            self.reclip(canvas);
+        }
+    }
+
+    /// Clips the scene around only the holes to come.
+    fn reclip(&mut self, canvas: &mut scene::Gpu<'_>) {
+        if self.passed.is_empty() {
+            return;
+        }
+        if std::mem::take(&mut self.clipped) {
+            beui_vello::Canvas::pop_clip(canvas);
+        }
+        self.passed.clear();
+        self.clip_scene(canvas);
     }
 }
 
