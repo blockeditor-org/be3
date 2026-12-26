@@ -630,7 +630,9 @@ impl Editor {
                 let space = ask.space.filter(|own| own.bounds == space.bounds)?;
                 Some(space.to_host.rect(ask.placement.rect))
             };
-            let together = shown.filter_map(on_host).reduce(|one, other| one.union(other));
+            let together = shown
+                .filter_map(on_host)
+                .reduce(|one, other| one.union(other));
             whole.rect = space.to_host.inverse_rect(together?);
         }
         Some(child_screen(&whole, editor, largest.raster, 1.0).metrics)
@@ -1474,7 +1476,8 @@ impl Child {
     /// The state of the view drawing the frame it takes over (`chrome_owner`), encoded as its
     /// status carries it, while it would take its placer's frame (placed active or live, not
     /// taken back from it, its editor open); empty otherwise, as for one in a frame of its own
-    /// whose dock joined its placer's, whose menu its tabs show.
+    /// whose dock joined its placer's, whose menu its tabs show. One in a dock's tab that is still
+    /// loading may yet join it: its placer hears of its menu once that is known.
     fn frame_state(
         &self,
         frame_revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>,
@@ -1482,9 +1485,10 @@ impl Child {
     ) -> Vec<u8> {
         let owns_frame = matches!(self.placement.mode, ChildMode::Active | ChildMode::Live)
             && !frame_revoked.contains(&(self.placer, self.view, self.child))
-            && self
-                .hosted()
-                .is_some_and(|(_, editor)| !self.placement.own_frame || !docks.joined(editor));
+            && self.hosted().is_some_and(|(app, editor)| {
+                let loads = || docks.docked(editor) && app.loading(main_screen(editor));
+                !self.placement.own_frame || !(docks.joined(editor) || loads())
+            });
         if !owns_frame {
             return Vec::new();
         }
