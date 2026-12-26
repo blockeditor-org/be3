@@ -389,6 +389,9 @@ struct State {
     /// The floating window being dragged or resized, and where it is. The state hears of it once it
     /// is let go, so a drag moves the window and wakes nobody else.
     dragged_window: Signal<Option<(SurfaceId, Rect)>>,
+    /// The splits being resized, and the size each is given, of which the state hears as it does
+    /// of a window's.
+    dragged_splits: Signal<Vec<(SplitId, SplitSize)>>,
     /// How many of its parts are on their way somewhere (`counts_moving`): a tab or pane carried,
     /// a bar whose tabs glide to their places, and each tree whose panes spring.
     moving: Signal<usize>,
@@ -614,6 +617,53 @@ impl State {
             self.edit(|state| state.set_window_rect(window, rect));
             self.dragged_window.set(None);
         }
+    }
+
+    fn drag_split(&self, split: SplitId, to: SplitSize) {
+        let to = to.clamped();
+        let same = |held: &&(SplitId, SplitSize)| held.0 == split;
+        let there = self
+            .dragged_splits
+            .with_untracked(|splits| splits.iter().find(same).map(|(_, size)| *size));
+        if there != Some(to) {
+            self.dragged_splits.update(|splits| {
+                splits.retain(|(held, _)| *held != split);
+                splits.push((split, to));
+            });
+        }
+    }
+
+    /// Lets go of `split`, at the size it was dragged to where it `keeps` that.
+    fn drop_split(&self, split: SplitId, keeps: bool) {
+        let dragged = self.dragged_splits.with_untracked(|splits| {
+            let mut splits = splits.iter();
+            splits.find(|(held, _)| *held == split).copied()
+        });
+        let Some((_, size)) = dragged else {
+            return;
+        };
+        if keeps {
+            self.edit(|state| state.set_split_size(split, size));
+        }
+        self.dragged_splits
+            .update(|splits| splits.retain(|(held, _)| *held != split));
+    }
+
+    /// The shape of `tree` as `state` has it, its splits as they are dragged to; tracked.
+    fn shape(&self, state: &DockState, tree: Tree) -> Option<DockShape> {
+        let shape = tree_shape(state, tree)?;
+        self.dragged_splits.with(|splits| {
+            let dragged = splits.iter();
+            Some(dragged.fold(shape, |shape, (split, size)| shape.resized(*split, *size)))
+        })
+    }
+
+    /// Where `shape` puts the panes and splitters of `tree` in `area`.
+    fn layout_tree(&self, state: &DockState, tree: Tree, area: Rect) -> DockLayout {
+        let shape = untrack(|| self.shape(state, tree));
+        shape.map_or_else(DockLayout::default, |shape| {
+            shape.layout(area, self.thickness)
+        })
     }
 
     fn drag_edit(&self, change: impl FnOnce(&mut DockState) + 'static) {
@@ -1520,7 +1570,7 @@ impl State {
     fn splitter_of(&self, tree: Tree, split: SplitId) -> Option<DockSplitter> {
         let area = self.pane_rect(tree)?;
         let state = self.state.get_untracked();
-        layout_tree(&state, tree, area, self.thickness).splitter(split)
+        self.layout_tree(&state, tree, area).splitter(split)
     }
 }
 
@@ -1741,6 +1791,7 @@ pub(crate) struct DockConfig {
     pub(crate) works: Signal<HashMap<usize, Rect>>,
     pub(crate) areas: Memo<Vec<DockArea>>,
     pub(crate) dragged_window: Signal<Option<(SurfaceId, Rect)>>,
+    pub(crate) dragged_splits: Signal<Vec<(SplitId, SplitSize)>>,
     pub(crate) moving: Signal<usize>,
     pub(crate) holding_page: Signal<bool>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
@@ -1812,6 +1863,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         works,
         areas,
         dragged_window,
+        dragged_splits,
         moving,
         holding_page,
         bars_away,
@@ -1941,6 +1993,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
         lifting: Lifting::new(state, names, carried_bar),
         dragged_window,
+        dragged_splits,
         moving,
         holding_page,
         in_motion: create_memo(move || moving.get() > 0),
@@ -2723,7 +2776,7 @@ fn DockTreeCanvas(
     let thickness = dock.thickness;
     let reach = dock.reach;
     let state = dock.state;
-    let shape = create_memo(move || state.with(|state| tree_shape(state, tree)));
+    let shape = create_memo(move || state.with(|state| dock.shape(state, tree)));
     let floats = match tree {
         Tree::Surface(surface) => {
             state.with_untracked(|state| state.window_rect(surface).is_some())
@@ -2746,7 +2799,7 @@ fn DockTreeCanvas(
     let moves = dock.counts_moving();
     let target = create_memo(move || {
         let after = dock.previewed()?;
-        tree_shape(&after, tree)
+        dock.shape(&after, tree)
     });
     create_effect_on_change(
         move || (shape.get(), target.get()),
@@ -3562,7 +3615,13 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
     let direction = state
         .with_untracked(|state| state.split_direction(split))
         .unwrap_or(Direction::Horizontal);
-    let size = create_memo(move || state.with(|state| state.split_size(split)));
+    let size = create_memo(move || {
+        let dragged = dock.dragged_splits.with(|splits| {
+            let mut splits = splits.iter();
+            splits.find(|(held, _)| *held == split).map(|(_, to)| *to)
+        });
+        dragged.unwrap_or_else(|| state.with(|state| state.split_size(split)))
+    });
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Splitter);
         match size.get() {
@@ -3588,15 +3647,11 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
         split,
     };
     let handle = NodeRef::new();
-    // The size at the lift, written back unless the carry is dropped.
-    let started = Rc::new(Cell::new(None::<SplitSize>));
-    let dropped = Rc::new(Cell::new(false));
     // The splitter is carried on the board, lifted at a mouse's press: a `free` place over
-    // its tree's canvas, the size the pointer moved it to, previewed by writing it.
+    // its tree's canvas, the size the pointer moved it to.
     let site = use_drop_site(
         Func::new(move |carry: SplitterCarry| carry == carried),
         Func::new({
-            let started = Rc::clone(&started);
             move |_: SplitterCarry| {
                 let area = dock
                     .panes
@@ -3616,7 +3671,6 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
                 // Where the splitter is in the canvas, which the item's rect is measured in.
                 let home = (at.min - within.min) / scale;
                 let (start, available) = (splitter.size, splitter.available(dock.thickness));
-                started.set(Some(start));
                 beui_view::drag::free(area, move |rect: Rect| {
                     // A press that never moves leaves the size as it is, not clamped.
                     let travel = direction.main(rect.min.to_vec2() - home);
@@ -3630,13 +3684,10 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
                 .stepped(SPLIT_STEP * available)
             }
         }),
-        // The drop writes the size it chose: the preview's effect may not have seen it yet.
-        Callback::new({
-            let dropped = Rc::clone(&dropped);
-            move |(_, next): (SplitterCarry, SplitSize)| {
-                dropped.set(true);
-                dock.edit(|state| state.set_split_size(split, next));
-            }
+        // It keeps the size the drop chose: the preview's effect may not have seen it yet.
+        Callback::new(move |(_, next): (SplitterCarry, SplitSize)| {
+            dock.drag_split(split, next);
+            dock.drop_split(split, true);
         }),
     );
     create_effect_on(
@@ -3645,28 +3696,23 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
             // Written at once, not queued after input: the board hears the pointer once input
             // is over, and the size must reach this frame's layout.
             if let Some(next) = *over {
-                dock.edit(|state| state.set_split_size(split, next));
+                dock.drag_split(split, next);
             }
         },
     );
-    {
-        let dropped = Rc::clone(&dropped);
-        let moves = dock.counts_moving();
-        create_effect_on_change(
-            move || drag_board().carries(&carried),
-            move |held: &bool, _| {
-                moves(*held);
-                if *held {
-                    return;
-                }
-                if let Some(begun) = started.take()
-                    && !dropped.replace(false)
-                {
-                    dock.edit(|state| state.set_split_size(split, begun));
-                }
-            },
-        );
-    }
+    create_effect_on_change(
+        move || drag_board().carries(&carried),
+        move |held: &bool, _| {
+            if !held {
+                dock.drop_split(split, false);
+            }
+        },
+    );
+    on_cleanup(move || {
+        if dock.dragged_splits.is_alive() {
+            dock.drop_split(split, false);
+        }
+    });
     let drag_source = beui_components_unstyled::DragSource::new(move |_: PointerPress| {
         Some(
             Carry::new(carried)
