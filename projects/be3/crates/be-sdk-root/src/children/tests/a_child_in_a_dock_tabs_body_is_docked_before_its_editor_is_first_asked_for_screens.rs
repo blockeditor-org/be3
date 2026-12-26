@@ -19,19 +19,18 @@ fn a_child_in_a_dock_tabs_body_is_docked_before_its_editor_is_first_asked_for_sc
     // must know before it is first asked for its screens.
     let mut tabbed = placed(rect((0.0, 0.0), (300.0, 200.0)), ChildMode::Live);
     tabbed.docks = Some(3);
-    let block = Uuid::from_bytes([1; 16]);
-    assert_eq!(asked(tabbed.clone()).editor.in_tab(), Some(block));
+    let child = tabbed.child;
+    assert_eq!(asked(tabbed.clone()).editor.in_tab(), Some(child));
 
     // Known to them as the root's settle makes it known (`register_in_tab`), before it shows,
     // it is docked, so its first screens ask for its frame docked.
     let mut docks = Docks::default();
-    docks.register(
-        EditorInstanceId(1),
-        &app_key(5),
-        Some(Uuid::from_bytes([9; 16])),
-    );
-    docks.register(EditorInstanceId(2), &app_key(6), Some(block));
-    assert_eq!(docks.block_editor(block), Some(EditorInstanceId(2)));
+    docks.register(EditorInstanceId(1), &app_key(5), None);
+    let of = DockChild {
+        instance: EditorInstanceId(1),
+        child,
+    };
+    docks.register(EditorInstanceId(2), &app_key(6), Some(of));
     let placements = [ChildPlacements {
         instance: EditorInstanceId(1),
         view: ViewId::MAIN,

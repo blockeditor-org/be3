@@ -60,9 +60,9 @@ fn delivered_bars(docks: &Docks) -> Vec<(DockTabPath, Option<DockTabPath>, DockB
 #[test]
 fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
     let mut docks = Docks::default();
-    docks.register(ROOT, "shell", Some(Uuid::from_u128(1)));
-    docks.register(OUTER, "outer", Some(OUTER_BLOCK));
-    docks.register(FRAMER, "framer", Some(FRAMER_BLOCK));
+    docks.register(ROOT, "shell", None);
+    docks.register(OUTER, "outer", Some(of(ROOT, OUTER_CHILD)));
+    docks.register(FRAMER, "framer", Some(of(OUTER, FRAME_CHILD)));
     docks.placed(
         ROOT,
         &[DockedChild {

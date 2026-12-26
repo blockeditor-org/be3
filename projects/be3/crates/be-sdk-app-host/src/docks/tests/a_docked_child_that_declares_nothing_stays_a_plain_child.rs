@@ -3,9 +3,9 @@ use super::*;
 #[test]
 fn a_docked_child_that_declares_nothing_stays_a_plain_child() {
     let mut docks = Docks::default();
-    docks.register(ROOT, "shell", Some(Uuid::from_u128(1)));
-    docks.register(OUTER, "outer", Some(OUTER_BLOCK));
-    docks.register(INNER, "inner", Some(INNER_BLOCK));
+    docks.register(ROOT, "shell", None);
+    docks.register(OUTER, "outer", Some(of(ROOT, OUTER_CHILD)));
+    docks.register(INNER, "inner", Some(of(OUTER, INNER_CHILD)));
     docks.placed(
         ROOT,
         &[DockedChild {

@@ -75,11 +75,11 @@ struct Sent {
 #[derive(Default)]
 pub struct Docks {
     apps: HashMap<EditorInstanceId, String>,
-    blocks: HashMap<Uuid, EditorInstanceId>,
+    /// The child each instance is the editor of, and the other way round. Two children that show one
+    /// block have an editor each, and so a dock each.
+    places: HashMap<EditorInstanceId, DockChild>,
+    editors: HashMap<DockChild, EditorInstanceId>,
     children: HashMap<EditorInstanceId, BTreeMap<ChildId, Placed>>,
-    /// The one child each instance is, of the instance that placed it, however many show its
-    /// block: its dock joins there alone.
-    seats: HashMap<EditorInstanceId, (EditorInstanceId, ChildId)>,
     declared: HashMap<EditorInstanceId, DockDeclaration>,
     hosting: HashMap<(EditorInstanceId, ChildId), Hosting>,
     /// The children whose placer holds the tab they are placed in (`DockHold`, until `Released`):
@@ -138,11 +138,16 @@ impl Sent {
 }
 
 impl Docks {
-    pub fn register(&mut self, instance: EditorInstanceId, app: &str, block: Option<Uuid>) {
+    /// Knows `instance`, which `app` runs, and the child of another that it is the editor of, if of
+    /// one with a dock. The child has one editor until that is forgotten (`forget`).
+    pub fn register(&mut self, instance: EditorInstanceId, app: &str, of: Option<DockChild>) {
         self.apps.insert(instance, app.to_owned());
-        if let Some(block) = block
-            && self.blocks.insert(block, instance) != Some(instance)
-        {
+        let Some(of) = of else {
+            return;
+        };
+        if !self.places.contains_key(&instance) && !self.editors.contains_key(&of) {
+            self.places.insert(instance, of);
+            self.editors.insert(of, instance);
             self.refresh();
         }
     }
@@ -251,13 +256,15 @@ impl Docks {
             tab,
         } = joint;
         self.numbered += 1;
-        let block = self.blocks.iter().find(|(_, held)| **held == instance);
+        let placed = self.placer_of(instance);
         let joined = DockJoined {
             child,
             tree: self.numbered,
             owner,
             tab,
-            block: block.map_or(Uuid::nil(), |(block, _)| *block).into_bytes(),
+            block: placed
+                .map_or(Uuid::nil(), |(_, _, record)| record.block)
+                .into_bytes(),
         };
         self.tell_root(root, instance, DockUpdate::Joined(joined.clone()));
         let tree = joined.tree;
@@ -370,16 +377,12 @@ impl Docks {
         declaration
     }
 
-    /// The editor registered for `block`, if one is (`register`): the docks know one editor of
-    /// each block.
-    pub fn block_editor(&self, block: Uuid) -> Option<EditorInstanceId> {
-        self.blocks.get(&block).copied()
-    }
-
     pub fn forget(&mut self, instance: EditorInstanceId) {
         self.outermost.take_if(|held| held.instance == instance);
         self.menus.retain(|(held, _), _| *held != instance);
-        self.blocks.retain(|_, held| *held != instance);
+        if let Some(of) = self.places.remove(&instance) {
+            self.editors.remove(&of);
+        }
         self.children.remove(&instance);
         self.offscreen.remove(&instance);
         self.declared.remove(&instance);
@@ -661,40 +664,17 @@ impl Docks {
         self.apps.get(&instance).is_some_and(|held| held == app)
     }
 
-    /// The instance `child` of `placer` is (`seats`).
+    /// The editor of `child` of `placer`, while that is placed.
     fn instance_of(&self, placer: EditorInstanceId, child: ChildId) -> Option<EditorInstanceId> {
-        let record = self.children.get(&placer)?.get(&child)?;
-        let instance = self.blocks.get(&record.block)?;
-        (self.seats.get(instance) == Some(&(placer, child))).then_some(*instance)
+        self.children.get(&placer)?.get(&child)?;
+        let instance = placer;
+        self.editors.get(&DockChild { instance, child }).copied()
     }
 
     fn placer_of(&self, instance: EditorInstanceId) -> Option<(EditorInstanceId, ChildId, Placed)> {
-        let (placer, child) = *self.seats.get(&instance)?;
-        let record = self.children.get(&placer)?.get(&child)?;
-        Some((placer, child, *record))
-    }
-
-    /// Seats each instance: in a tab before a frame, and where it was while that is there.
-    fn seat(&mut self) {
-        let outermost = self.outermost.as_ref().map(|held| held.instance);
-        let mut seats: HashMap<EditorInstanceId, (EditorInstanceId, ChildId)> = HashMap::default();
-        let mut ranks = HashMap::default();
-        for (placer, children) in &self.children {
-            for (child, record) in children {
-                let at = (*placer, *child);
-                let instance = self.blocks.get(&record.block).copied();
-                let instance = instance.filter(|of| of != placer && Some(*of) != outermost);
-                let Some(instance) = instance else {
-                    continue;
-                };
-                let rank = (record.frame, self.seats.get(&instance) != Some(&at), at);
-                if ranks.get(&instance).is_none_or(|held| rank < *held) {
-                    ranks.insert(instance, rank);
-                    seats.insert(instance, at);
-                }
-            }
-        }
-        self.seats = seats;
+        let of = *self.places.get(&instance)?;
+        let record = self.children.get(&of.instance)?.get(&of.child)?;
+        Some((of.instance, of.child, *record))
     }
 
     fn prefix(&self, placer: EditorInstanceId, record: &Placed) -> Option<String> {
@@ -805,7 +785,6 @@ impl Docks {
 
     fn refresh(&mut self) {
         self.declare_outermost();
-        self.seat();
         let mut docked = self.docked_set();
         loop {
             let dead: Vec<(EditorInstanceId, ChildId)> = self
@@ -831,7 +810,6 @@ impl Docks {
                 self.hosting.remove(&(placer, child));
                 self.held.remove(&(placer, child));
             }
-            self.seat();
             docked = self.docked_set();
         }
         let framed = self.framed_set(&docked);

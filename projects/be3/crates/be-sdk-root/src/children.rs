@@ -74,9 +74,9 @@ use be_lib_layers::{Affine, Area, Hole, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
-    DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, ParentView,
-    Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2, ViewFrame,
-    ViewId, ViewPlacement, ViewRef, ViewportMetrics,
+    DockChild, DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform,
+    ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2,
+    ViewFrame, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
     shell_types::SurfaceEvent,
     shell_types::{ActionOf, ActionRun, ShellMessage},
 };
@@ -595,35 +595,28 @@ impl Editor {
         tab_screen_of(&mut tabs, &mut given, editor, tab)
     }
 
-    /// The block whose editor this is, while its place is in a dock tab's body (not as a
-    /// preview, which has no dock of its own): what the docks must know before it is first
-    /// asked for its screens (`register_in_tab`).
-    fn in_tab(&self) -> Option<Uuid> {
-        let in_tab = self
-            .asks
-            .borrow()
-            .as_ref()
-            .is_some_and(|ask| ask.placement.docks.is_some() && !ask.previewed());
-        match &self.shown {
-            Shown::Block(shown) if in_tab => Some(Uuid::from_bytes(shown.block)),
-            Shown::Block(_) | Shown::Dialog(_) => None,
-        }
+    /// Which child of its placer this is the editor of, while its place is in a dock tab's body
+    /// (not as a preview, which has no dock of its own): what the docks must know before it is
+    /// first asked for its screens (`register_in_tab`).
+    fn in_tab(&self) -> Option<ChildId> {
+        let asks = self.asks.borrow();
+        let ask = asks.as_ref()?;
+        let in_tab = matches!(self.shown, Shown::Block(_))
+            && ask.placement.docks.is_some()
+            && !ask.previewed();
+        in_tab.then_some(ask.placement.child)
     }
 
     /// Makes the docks know its editor, once open, while its place is in a dock tab's body
     /// (`in_tab`), as be-host's know an editor once it opens: it is then asked for its frame
-    /// docked from its first screens, rather than laid out undocked and built again. An editor of the
-    /// block the docks already know another of is left: the docks know one editor of each block,
-    /// and taking it from the other each settle would refresh them.
+    /// docked from its first screens, rather than laid out undocked and built again.
     fn register_in_tab(&self, docks: &mut Docks) {
-        let (Some((app, opened)), Some(block)) = (self.hosted(), self.in_tab()) else {
-            return;
-        };
-        if docks
-            .block_editor(block)
-            .is_none_or(|known| known == opened)
+        let placer = self.placer.borrow().as_ref().map(|(_, placer)| *placer);
+        if let (Some((app, opened)), Some(instance), Some(child)) =
+            (self.hosted(), placer, self.in_tab())
         {
-            docks.register(opened, &app_key(app.instance()), Some(block));
+            let of = DockChild { instance, child };
+            docks.register(opened, &app_key(app.instance()), Some(of));
         }
     }
 
@@ -1797,7 +1790,6 @@ impl Children {
             docks: &mut docks,
             live,
         };
-        let block = above.last().map(|block| Uuid::from_bytes(*block));
         // A creation a placer committed reaches its child's editor before this settle closes
         // that editor, as the placer let go of the child it committed: its host makes the
         // block only while the editor is open.
@@ -1806,7 +1798,7 @@ impl Children {
             parent,
             Some(editor),
             above,
-            block,
+            None,
             &mut settling,
             Vec::new(),
             true,
@@ -1889,7 +1881,7 @@ impl Children {
         parent: &Embedded,
         only: Option<EditorInstanceId>,
         above: &[[u8; 16]],
-        block: Option<Uuid>,
+        of: Option<DockChild>,
         settling: &mut Settling<'_>,
         asks: Vec<TabAsk>,
         on_screen: bool,
@@ -1912,7 +1904,7 @@ impl Children {
         {
             if !editors.contains(&screen.instance) {
                 editors.push(screen.instance);
-                settling.docks.register(screen.instance, &app, block);
+                settling.docks.register(screen.instance, &app, of);
             }
         }
         // The asks of editors no longer shown are forgotten: one opened again counts afresh.
@@ -2154,10 +2146,13 @@ impl Children {
         thumbnails::pump(settling.spawning, settling.now);
         for mut gone in gone {
             // A docked child the dock that hosts it keeps stays, shown where that dock places
-            // its views.
-            if gone
-                .hosted()
-                .is_some_and(|(_, editor)| settling.docks.docked(editor))
+            // its views, unless another editor took its place.
+            let mut now = kept.iter().filter(|child| child.placed);
+            let taken = now.any(|now| (now.placer, now.child) == (gone.placer, gone.child));
+            if !taken
+                && gone
+                    .hosted()
+                    .is_some_and(|(_, editor)| settling.docks.docked(editor))
             {
                 gone.placed = false;
                 gone.framing = false;
@@ -2278,7 +2273,10 @@ impl Children {
                     &app,
                     Some(inner),
                     &nested,
-                    child.block.map(Uuid::from_bytes),
+                    child.block.map(|_| DockChild {
+                        instance: child.placer,
+                        child: child.child,
+                    }),
                     settling,
                     deeper,
                     shows,
