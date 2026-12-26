@@ -94,13 +94,8 @@ pub struct TextWidget {
     pub icon: Option<beui_view::types::icons::Glyph>,
     pub italic: bool,
     pub broken: bool,
-    pub block_size: Option<Vec2>,
-}
-
-impl TextWidget {
-    pub fn block(&self) -> bool {
-        self.block_size.is_some()
-    }
+    /// Shown below its line by the area's `block`, which sizes itself in the room the line has.
+    pub block: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -231,7 +226,7 @@ pub struct Row {
     pub segments: Vec<Segment>,
     pub inline: Vec<InlineItem>,
     pub line_height: f32,
-    pub block: Option<(usize, Vec2)>,
+    pub block: Option<usize>,
     pub look: LineLook,
     pub hang: usize,
     pub outdent: f32,
@@ -894,8 +889,8 @@ pub fn build_row(inputs: &RowInputs, start: usize, end: usize, newline: bool) ->
             .enumerate()
             .find(|(_, widget)| widget.range.start == index && widget.range.end <= end)
         {
-            if widget.block_size.is_some() {
-                builder.row.block = Some((widget_index, widget.block_size.unwrap_or_default()));
+            if widget.block {
+                builder.row.block = Some(widget_index);
             }
             let label = widget_label(widget);
             builder.inline(

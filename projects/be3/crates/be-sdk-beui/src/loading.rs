@@ -35,12 +35,27 @@ impl Loads {
         }
     }
 
-    /// As `hold`, for the picture of a child's preview.
+    /// As `hold`, for what only a preview's picture waits for.
     pub(crate) fn hold_picture() {
         if use_context::<Self>().is_some_and(|loads| loads.pictures) {
             Self::hold();
         }
     }
+}
+
+/// Leaves the preview it is called in waiting while `waits` answers so: a frame it draws until
+/// then is not kept as its block's thumbnail. An editor's own content and a blob's payload are
+/// waited for already (`Editor::block_content`, `ContentProjection::payload`): this is for what
+/// is made from them later than the frame they arrive in.
+pub fn hold_picture_while(waits: impl Fn() -> bool + 'static) {
+    if !use_context::<Loads>().is_some_and(|loads| loads.pictures) {
+        return;
+    }
+    create_binding(move || {
+        if waits() {
+            Loads::hold();
+        }
+    });
 }
 
 /// What the host answered `asked`, as an async memo reads it: a failure is `Failed`, and a
