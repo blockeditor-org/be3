@@ -26,7 +26,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_host_space::{Ask, Handed, Pace, Space, Start};
+use be_host_root::aside::{Ask, Handed, Pace, Start};
+use be_host_space::Space;
 use be_lib_layers::{Affine, Layer, LayerList, Surface};
 use be_lib_ui_types::window::{WindowId, WindowReport, WindowRequest};
 use be_wasm_root_api::{AskedOfWindow, FrameRequest, Picture, PlacedWindow, SafeArea, ShownWindow};
@@ -585,7 +586,7 @@ impl RootShell {
                 return self.leave_space(context, &why);
             }
         };
-        over.empty(&taken.withdrawn);
+        over.empty(&space.take_withdrawn(taken.heard));
         for file in taken.let_go {
             if let Some(file) = self.dropped.remove(&file) {
                 super::let_go(&file);

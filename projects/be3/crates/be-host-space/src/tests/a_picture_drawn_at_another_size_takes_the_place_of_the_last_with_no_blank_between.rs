@@ -23,7 +23,7 @@ fn a_picture_drawn_at_another_size_takes_the_place_of_the_last_with_no_blank_bet
         host.space.show(vec![shown(Some(size))], Vec::new());
         while given_back < size {
             let taken = host.space.take().expect("it draws");
-            for image in &taken.withdrawn {
+            for image in &host.space.take_withdrawn(taken.heard) {
                 host.fill(image, wgpu::Color::TRANSPARENT);
                 given_back += 1;
             }

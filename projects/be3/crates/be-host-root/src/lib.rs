@@ -4,6 +4,9 @@
 //! which it may grant the instances it spawns.
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod aside;
+
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
 use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules};
@@ -153,11 +156,10 @@ pub fn start_root(root: &str, start: RootStart) -> Result<be_wasm_root_host::Roo
         .with_kept(start.kept))
 }
 
-/// Starts the root `app`, one of the files shipped with the host, over another root: it is shown
-/// that one's windows (`Root::showing_compositor`), draws on `display`, reads and sleeps on
-/// `clock`, and holds nothing else, so it can spawn nothing.
+/// Starts the root `app`, one of the files shipped with the host, beside the host's own: it draws
+/// on `display`, reads and sleeps on `clock`, and holds nothing else, so it can spawn nothing.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn start_over(
+fn start_alone(
     app: &str,
     device: be_wasm_root_api::Device,
     display: be_wasm_host::Display,
@@ -179,6 +181,5 @@ pub fn start_over(
     Ok(be_wasm_root_host::Root::start(module, holds)?
         .with_fonts(root_fonts())
         .with_fallbacks(root_fallbacks)
-        .with_device(device)
-        .showing_compositor())
+        .with_device(device))
 }

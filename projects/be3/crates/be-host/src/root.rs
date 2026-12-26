@@ -2056,7 +2056,7 @@ impl RootShell {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(over) = &self.over
-            && over.space.as_ref().is_some_and(be_host_space::Space::busy)
+            && over.space.as_ref().is_some_and(|space| space.busy())
         {
             busy.push(format!("the root {} has a frame to draw", over.app));
         }
