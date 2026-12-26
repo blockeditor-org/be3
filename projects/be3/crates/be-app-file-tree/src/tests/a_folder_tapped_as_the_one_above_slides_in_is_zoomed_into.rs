@@ -39,22 +39,23 @@ fn a_folder_tapped_as_the_one_above_slides_in_is_zoomed_into() {
         ]);
         fixture.test.step(vec![Input::Back(BackGesture::Invoked)]);
         let at = pos2(60.0, fixture.row(travel).center().y);
-        let touch = |phase| {
+        let touch = |phase, across: f32| {
             vec![Input::Touch {
                 id: TouchId {
                     device: 0,
                     finger: 1,
                 },
                 phase,
-                pos: at,
+                pos: pos2(at.x + across, at.y),
                 force: None,
             }]
         };
-        fixture.test.step(touch(TouchPhase::Start));
+        fixture.test.step(touch(TouchPhase::Start, 0.0));
+        fixture.test.step(touch(TouchPhase::Move, 2.0));
         for _ in 0..held {
             fixture.test.step(Vec::new());
         }
-        fixture.test.step(touch(TouchPhase::End));
+        fixture.test.step(touch(TouchPhase::End, 2.0));
         fixture.settle();
         fixture.test.settle();
         assert!(

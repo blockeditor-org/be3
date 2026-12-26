@@ -196,12 +196,15 @@ impl Slide {
 
     /// Hears the presses on the page behind.
     fn press_behind(&self, input: PointerInput) {
-        self.pressing.update(|pressing| {
-            pressing.retain(|pointer| *pointer != input.pointer);
-            if input.stage == PointerStage::Down {
-                pressing.push(input.pointer);
-            }
-        });
+        match input.stage {
+            PointerStage::Down => self
+                .pressing
+                .update(|pressing| pressing.push(input.pointer)),
+            PointerStage::Up | PointerStage::Cancel => self
+                .pressing
+                .update(|pressing| pressing.retain(|pointer| *pointer != input.pointer)),
+            _ => {}
+        }
     }
 
     fn gone(&self) {
@@ -286,13 +289,13 @@ impl Slide {
 /// at that speed; a cancelled gesture brings it back; a back with no gesture
 /// carries it off from rest. Each moves as `provide_settle` says.
 /// Turned off, it calls a gesture off, but one already let go to go back goes
-/// back at once: `on_back` runs for each.
+/// back at once, a press held behind it or not: `on_back` runs for each.
 /// `behind` builds the page back goes to under the moving one for the
 /// gesture's length, handed how much of it that one still covers (1 to 0), so
 /// `on_back` swaps in what was already showing: it takes no presses until the
-/// gesture is let go to go back, and one held as the slide ends is waited for. The moving page needs an opaque
-/// background, and a page that must keep its state is built once and handed to a
-/// `Portal` in both places.
+/// gesture is let go to go back, and one held as the slide ends is waited for.
+/// The moving page needs an opaque background, and a page that must keep its
+/// state is built once and handed to a `Portal` in both places.
 #[component]
 pub fn BackSlide(
     #[prop(default = true)] enabled: Prop<bool>,
