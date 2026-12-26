@@ -1,0 +1,282 @@
+//! How a guest's recording is written: a header, then entries as they happened. Numbers are
+//! LEB128, but for hashes. A step is what lies between a `Began` and its `Ended`; a recording that
+//! ends within one holds as much of it as was written.
+
+use std::{borrow::Cow, time::Duration};
+
+use be_wasm_canonical::List;
+use be_wasm_host::tape::{Answer, Call};
+use be_wasm_ops::MethodId;
+
+const MAGIC: &[u8] = b"be3 recording\n";
+
+/// What a recording says of its guest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Header {
+    pub name: String,
+    /// The SHA-256 of its module.
+    pub module: [u8; 32],
+    pub memory_limit: Option<usize>,
+    /// When it began, since the epoch.
+    pub at: Duration,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Entry<'a> {
+    Delivered(Vec<Cow<'a, [u8]>>),
+    Began {
+        call: Call,
+        /// Since the recording began.
+        at: Duration,
+    },
+    /// How many imports the guest called that answered nothing, before the next entry.
+    Passed(u64),
+    Answered {
+        import: MethodId,
+        /// `Hash::tag` as the guest called it.
+        tag: u16,
+        answer: Answer<'a>,
+    },
+    Ended {
+        hash: u64,
+        took: Duration,
+        returned: bool,
+        failure: Option<Cow<'a, str>>,
+    },
+}
+
+const DELIVERED: u8 = 0;
+const BEGAN: u8 = 1;
+const PASSED: u8 = 2;
+const NUMBER: u8 = 3;
+const WRITTEN: u8 = 4;
+const TRAP: u8 = 5;
+const ENDED: u8 = 6;
+
+/// The calls by their place here.
+const CALLS: [Call; 3] = [Call::Start, Call::Step, Call::Shutdown];
+
+fn number(into: &mut Vec<u8>, mut number: u64) {
+    while number >= 0x80 {
+        into.push(number as u8 | 0x80);
+        number >>= 7;
+    }
+    into.push(number as u8);
+}
+
+fn bytes(into: &mut Vec<u8>, bytes: &[u8]) {
+    number(into, bytes.len() as u64);
+    into.extend_from_slice(bytes);
+}
+
+fn time(into: &mut Vec<u8>, time: Duration) {
+    number(into, time.as_micros() as u64);
+}
+
+impl Header {
+    pub(crate) fn write(&self, into: &mut Vec<u8>) {
+        into.extend_from_slice(MAGIC);
+        bytes(into, self.name.as_bytes());
+        into.extend_from_slice(&self.module);
+        number(into, self.memory_limit.map_or(0, |limit| limit as u64 + 1));
+        time(into, self.at);
+    }
+}
+
+impl Entry<'_> {
+    pub(crate) fn write(&self, into: &mut Vec<u8>) {
+        match self {
+            Self::Delivered(frames) => {
+                into.push(DELIVERED);
+                number(into, frames.len() as u64);
+                for frame in frames {
+                    bytes(into, frame);
+                }
+            }
+            Self::Began { call, at } => {
+                into.push(BEGAN);
+                into.push(CALLS.iter().position(|known| known == call).unwrap_or(0) as u8);
+                time(into, *at);
+            }
+            Self::Passed(count) => {
+                into.push(PASSED);
+                number(into, *count);
+            }
+            Self::Answered {
+                import,
+                tag,
+                answer,
+            } => {
+                into.push(match answer {
+                    Answer::Nothing => return Self::Passed(1).write(into),
+                    Answer::Number(_) => NUMBER,
+                    Answer::Written { .. } => WRITTEN,
+                    Answer::Trap(_) => TRAP,
+                });
+                into.extend_from_slice(&import.to_le_bytes());
+                into.extend_from_slice(&tag.to_le_bytes());
+                match answer {
+                    Answer::Nothing => {}
+                    Answer::Number(bits) => number(into, *bits),
+                    Answer::Written { head, lists } => {
+                        bytes(into, head);
+                        number(into, lists.len() as u64);
+                        for list in lists.iter() {
+                            let (part, offset) = list.pointer;
+                            number(into, list.align.into());
+                            number(into, part as u64);
+                            number(into, offset as u64);
+                            bytes(into, &list.bytes);
+                        }
+                    }
+                    Answer::Trap(why) => bytes(into, why.as_bytes()),
+                }
+            }
+            Self::Ended {
+                hash,
+                took,
+                returned,
+                failure,
+            } => {
+                into.push(ENDED);
+                into.extend_from_slice(&hash.to_le_bytes());
+                time(into, *took);
+                into.push(u8::from(*returned));
+                match failure {
+                    None => into.push(0),
+                    Some(why) => {
+                        into.push(1);
+                        bytes(into, why.as_bytes());
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Reads a recording from its start.
+pub(crate) struct Reader {
+    bytes: Vec<u8>,
+    at: usize,
+}
+
+const CUT: &str = "the recording is cut off within an entry";
+
+impl Reader {
+    pub(crate) fn new(bytes: Vec<u8>) -> Result<(Self, Header), String> {
+        let mut reader = Self { bytes, at: 0 };
+        if reader.take(MAGIC.len()) != Ok(MAGIC) {
+            return Err("this is no recording of a guest".to_owned());
+        }
+        let header = Header {
+            name: text(reader.bytes()?).into_owned(),
+            module: reader.array()?,
+            memory_limit: (reader.number()? as usize).checked_sub(1),
+            at: reader.time()?,
+        };
+        Ok((reader, header))
+    }
+
+    /// The next entry, or None where the recording ends.
+    pub(crate) fn next(&mut self) -> Result<Option<Entry<'static>>, String> {
+        if self.at == self.bytes.len() {
+            return Ok(None);
+        }
+        let [kind] = self.array()?;
+        Ok(Some(match kind {
+            DELIVERED => {
+                let mut frames = Vec::new();
+                for _ in 0..self.number()? {
+                    frames.push(self.bytes()?.to_vec().into());
+                }
+                Entry::Delivered(frames)
+            }
+            BEGAN => {
+                let [call] = self.array()?;
+                let call = CALLS.get(usize::from(call));
+                Entry::Began {
+                    call: *call.ok_or("the recording runs an export no guest has")?,
+                    at: self.time()?,
+                }
+            }
+            PASSED => Entry::Passed(self.number()?),
+            NUMBER | WRITTEN | TRAP => Entry::Answered {
+                import: MethodId::from_le_bytes(self.array()?),
+                tag: u16::from_le_bytes(self.array()?),
+                answer: self.answer(kind)?,
+            },
+            ENDED => Entry::Ended {
+                hash: u64::from_le_bytes(self.array()?),
+                took: self.time()?,
+                returned: self.array()? != [0],
+                failure: match self.array()? {
+                    [0] => None,
+                    _ => Some(text(self.bytes()?)),
+                },
+            },
+            _ => return Err(format!("the recording has an entry of no kind, {kind}")),
+        }))
+    }
+
+    fn answer(&mut self, kind: u8) -> Result<Answer<'static>, String> {
+        Ok(match kind {
+            NUMBER => Answer::Number(self.number()?),
+            WRITTEN => {
+                let head = self.bytes()?.to_vec();
+                let mut lists = Vec::new();
+                for _ in 0..self.number()? {
+                    let align = self.number()? as u32;
+                    let pointer = (self.number()? as usize, self.number()? as usize);
+                    lists.push(List {
+                        align,
+                        pointer,
+                        bytes: self.bytes()?.to_vec(),
+                    });
+                }
+                Answer::Written {
+                    head: head.into(),
+                    lists: lists.into(),
+                }
+            }
+            _ => Answer::Trap(text(self.bytes()?)),
+        })
+    }
+
+    fn take(&mut self, length: usize) -> Result<&[u8], String> {
+        let end = self.at.checked_add(length).ok_or(CUT)?;
+        let taken = self.bytes.get(self.at..end).ok_or(CUT)?;
+        self.at = end;
+        Ok(taken)
+    }
+
+    fn array<const SIZE: usize>(&mut self) -> Result<[u8; SIZE], String> {
+        let mut array = [0; SIZE];
+        array.copy_from_slice(self.take(SIZE)?);
+        Ok(array)
+    }
+
+    fn number(&mut self) -> Result<u64, String> {
+        let mut number = 0;
+        for shift in (0..64).step_by(7) {
+            let [byte] = self.array()?;
+            number |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
+                return Ok(number);
+            }
+        }
+        Err("the recording has a number of more than 64 bits".to_owned())
+    }
+
+    fn bytes(&mut self) -> Result<&[u8], String> {
+        let length = self.number()?;
+        self.take(usize::try_from(length).map_err(|_| CUT)?)
+    }
+
+    fn time(&mut self) -> Result<Duration, String> {
+        self.number().map(Duration::from_micros)
+    }
+}
+
+fn text(bytes: &[u8]) -> Cow<'static, str> {
+    String::from_utf8_lossy(bytes).into_owned().into()
+}

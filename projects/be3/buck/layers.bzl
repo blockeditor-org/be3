@@ -106,6 +106,7 @@ HOST_PLATFORM = [
     "be-host-desktop",
     "be-host-grants",
     "be-host-programs",
+    "be-host-recorder",
     "be-host-remap-host",
     "be-host-root",
     "be-host-services",

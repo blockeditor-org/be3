@@ -1,0 +1,20 @@
+[package]
+name = "be-host-recorder"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# What records a development host's guests and plays them again, natively
+# (projects/be3/guides/apps/runtime.md, Recording a guest).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+be-wasm-canonical = { path = "../be-wasm-canonical" }
+be-wasm-host = { path = "../be-wasm-host" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+xxhash-rust = { workspace = true, features = ["xxh3"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+wat.workspace = true
+wgpu = { workspace = true, features = ["noop"] }
+
+[lints]
+workspace = true

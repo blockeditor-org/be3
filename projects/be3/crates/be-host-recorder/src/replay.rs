@@ -1,0 +1,329 @@
+use std::{
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
+
+use be_wasm_host::{
+    App, Host, Interrupter,
+    tape::{Answer, Call, Called, Loading, Recorder, Tape},
+};
+use be_wasm_ops::MethodId;
+
+use crate::{
+    hash::Hash,
+    log::{Entry, Header, Reader},
+};
+
+/// A guest stepped through its recording, alone.
+pub struct Replay {
+    pub(crate) app: App,
+    playing: Playing,
+    interrupter: Interrupter,
+    /// The step that began as the guest loaded, until it is run.
+    started: Option<Duration>,
+}
+
+/// One step of a guest, as it was recorded and came out again.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Step {
+    pub call: Call,
+    /// Since the guest began, and how long it took, as recorded.
+    pub at: Duration,
+    pub took: Duration,
+    /// The frames it was given and those it sent.
+    pub delivered: Vec<Vec<u8>>,
+    pub sent: Vec<Vec<u8>>,
+    /// The imports it called that a recording answers, in order.
+    pub called: Vec<MethodId>,
+    pub end: End,
+}
+
+/// How a recorded step ended.
+#[derive(Debug, PartialEq, Eq)]
+pub enum End {
+    Returned,
+    /// The guest or its host failed, and why.
+    Failed(String),
+    /// It was under way as the recording ends: it was interrupted, or read meanwhile.
+    Unfinished,
+}
+
+impl Replay {
+    /// Loads the guest of `recording` from its `module` and the libraries it names. A module whose
+    /// SHA-256 is not the header's is another build of the guest, whose replay holds only for as
+    /// long as it calls its host alike.
+    pub fn load(
+        recording: Vec<u8>,
+        module: &[u8],
+        library: impl Fn(&str) -> Result<Vec<u8>, String>,
+    ) -> Result<Self, String> {
+        let (mut reader, header) = Reader::new(recording)?;
+        let Some(Entry::Began {
+            call: Call::Start,
+            at,
+        }) = reader.next()?
+        else {
+            return Err("the recording does not begin with its guest's start".to_owned());
+        };
+        let playing = Playing(Arc::new(Mutex::new(Reading {
+            reader,
+            next: None,
+            passing: 0,
+            hash: Hash::default(),
+            called: Vec::new(),
+            ended: None,
+        })));
+        let mut host = Host::on_demand(|| Err("a replay has no gpu".to_owned()))?
+            .with_recorder(Some(Arc::new(playing.clone())));
+        if let Some(limit) = header.memory_limit {
+            host = host.with_memory_limit(limit);
+        }
+        let interrupter = host.interrupter();
+        let loaded = host.load_bytes_with_libraries(module, library);
+        let app = loaded.map_err(|why| match playing.reading().ended.take() {
+            Some(Ended::Differs(differs)) => differs,
+            _ => why,
+        })?;
+        Ok(Self {
+            app,
+            playing,
+            interrupter,
+            started: Some(at),
+        })
+    }
+
+    /// What `recording` says of its guest.
+    pub fn header(recording: &[u8]) -> Result<Header, String> {
+        Reader::new(recording.to_vec()).map(|(_, header)| header)
+    }
+
+    /// Stops the step under way: for one that hangs, as it did when it was recorded.
+    pub fn interrupter(&self) -> Interrupter {
+        self.interrupter.clone()
+    }
+
+    /// Runs the next step, or None once the recording ends. An error is where the guest did
+    /// something else than it did when it was recorded, and what, and nothing after it is run.
+    pub fn step(&mut self) -> Result<Option<Step>, String> {
+        let mut delivered = Vec::new();
+        let (call, at) = match self.started.take() {
+            Some(at) => (Call::Start, at),
+            None => loop {
+                let entry = self.playing.reading().take()?;
+                match entry {
+                    None => return Ok(None),
+                    Some(Entry::Delivered(frames)) => {
+                        delivered.extend(frames.into_iter().map(|frame| frame.into_owned()));
+                    }
+                    Some(Entry::Began { call, at }) => break (call, at),
+                    Some(entry) => {
+                        return Err(format!("the recording has {entry:?} between two steps"));
+                    }
+                }
+            },
+        };
+        self.app.deliver(delivered.clone());
+        let ran = match call {
+            Call::Start => self.app.start(),
+            Call::Step => self.app.step(),
+            Call::Shutdown => {
+                self.app.stop();
+                Ok(())
+            }
+        };
+        let ended = self.playing.reading().ended.take();
+        let (took, end) = match ended {
+            Some(Ended::Differs(differs)) => return Err(differs),
+            Some(Ended::Cut) => (Duration::ZERO, End::Unfinished),
+            Some(Ended::As { took, failure }) => (took, failure.map_or(End::Returned, End::Failed)),
+            // It was interrupted: as it was when it was recorded, if that is where that ends.
+            None => match self.playing.reading().peek()? {
+                None => (Duration::ZERO, End::Unfinished),
+                Some(_) => {
+                    let why = ran.err().unwrap_or_default();
+                    return Err(format!(
+                        "the step did not end, as it did when recorded: {why}"
+                    ));
+                }
+            },
+        };
+        Ok(Some(Step {
+            call,
+            at,
+            took,
+            delivered,
+            sent: self.app.take_outbound(),
+            called: std::mem::take(&mut self.playing.reading().called),
+            end,
+        }))
+    }
+}
+
+/// The recording being played, which the guest's calls and `Replay` read in turn.
+#[derive(Clone)]
+struct Playing(Arc<Mutex<Reading>>);
+
+struct Reading {
+    reader: Reader,
+    /// The entry read ahead.
+    next: Option<Entry<'static>>,
+    /// The imports the guest calls next that answered nothing.
+    passing: u64,
+    hash: Hash,
+    called: Vec<MethodId>,
+    /// How the step ended, once it did.
+    ended: Option<Ended>,
+}
+
+enum Ended {
+    /// As the recording says.
+    As {
+        took: Duration,
+        failure: Option<String>,
+    },
+    /// Where the recording ends within it.
+    Cut,
+    /// Not as the recording says.
+    Differs(String),
+}
+
+impl Playing {
+    fn reading(&self) -> MutexGuard<'_, Reading> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Reading {
+    fn peek(&mut self) -> Result<Option<&Entry<'static>>, String> {
+        if self.next.is_none() {
+            self.next = self.reader.next()?;
+        }
+        Ok(self.next.as_ref())
+    }
+
+    fn take(&mut self) -> Result<Option<Entry<'static>>, String> {
+        self.peek()?;
+        Ok(self.next.take())
+    }
+
+    /// What the recording answers the call of `import` that brought the guest's hash to what it is.
+    fn answer(&mut self, import: MethodId) -> Result<Answer<'static>, Ended> {
+        while self.passing == 0 {
+            match self.peek().map_err(Ended::Differs)? {
+                None => return Err(Ended::Cut),
+                Some(Entry::Passed(count)) => {
+                    self.passing = *count;
+                    self.next = None;
+                }
+                Some(Entry::Answered {
+                    import: recorded,
+                    tag,
+                    ..
+                }) => {
+                    let (recorded, tag) = (*recorded, *tag);
+                    if recorded != import {
+                        return Err(Ended::Differs(format!(
+                            "the guest called {import:#010x} where it had called {recorded:#010x}"
+                        )));
+                    }
+                    if tag != self.hash.tag() {
+                        return Err(Ended::Differs(format!(
+                            "the guest did something else before it called {import:#010x}, or \
+                             called it with other arguments"
+                        )));
+                    }
+                    let Some(Entry::Answered { answer, .. }) = self.next.take() else {
+                        unreachable!("the entry peeked at");
+                    };
+                    return Ok(answer);
+                }
+                Some(_) => {
+                    return Err(Ended::Differs(format!(
+                        "the guest called {import:#010x} where it had called nothing more"
+                    )));
+                }
+            }
+        }
+        self.passing -= 1;
+        Ok(Answer::Nothing)
+    }
+
+    /// How the step ended, which returned or not, by the recording.
+    fn end(&mut self, returned: bool, failure: Option<&str>) -> Result<Ended, String> {
+        if self.passing > 0 {
+            return Err("the guest called less than it had".to_owned());
+        }
+        match self.take()? {
+            // It ended where the recording is cut off: all it did until then came out alike.
+            None => Ok(Ended::Cut),
+            Some(Entry::Ended {
+                hash,
+                took,
+                returned: recorded,
+                failure: why,
+            }) => {
+                if returned != recorded {
+                    return Err(match failure.map(str::to_owned).or(why.map(Into::into)) {
+                        Some(why) if returned => {
+                            format!("the step returned, where it had stopped: {why}")
+                        }
+                        Some(why) => format!("the step stopped, where it had returned: {why}"),
+                        None => "the step ended otherwise than it had".to_owned(),
+                    });
+                }
+                if hash != self.hash.whole() {
+                    return Err("the guest called or sent something else than it had".to_owned());
+                }
+                Ok(Ended::As {
+                    took,
+                    failure: why.map(Into::into),
+                })
+            }
+            Some(entry) => Err(format!("the step ended where it had gone on: {entry:?}")),
+        }
+    }
+}
+
+impl Recorder for Playing {
+    fn tape(&self, _: Loading<'_>) -> Option<Box<dyn Tape>> {
+        Some(Box::new(self.clone()))
+    }
+}
+
+impl Tape for Playing {
+    fn delivered(&mut self, _: &[Vec<u8>]) {}
+
+    fn began(&mut self, _: Call) {
+        let mut reading = self.reading();
+        reading.hash = Hash::default();
+        reading.called.clear();
+    }
+
+    fn called(&mut self, called: &Called<'_>) -> Option<Answer<'static>> {
+        let mut reading = self.reading();
+        reading.hash.called(called);
+        reading.called.push(called.import);
+        Some(reading.answer(called.import).unwrap_or_else(|ended| {
+            let why = match &ended {
+                Ended::Differs(differs) => differs.clone(),
+                _ => "the recording ends here".to_owned(),
+            };
+            reading.ended.get_or_insert(ended);
+            Answer::Trap(why.into())
+        }))
+    }
+
+    fn answered(&mut self, _: Answer<'_>) {}
+
+    fn sent(&mut self, frame: &[u8]) {
+        self.reading().hash.sent(frame);
+    }
+
+    fn ended(&mut self, returned: bool, failure: Option<&str>) {
+        let mut reading = self.reading();
+        if reading.ended.is_none() {
+            let ended = reading.end(returned, failure);
+            reading.ended = Some(ended.unwrap_or_else(Ended::Differs));
+        }
+    }
+}
