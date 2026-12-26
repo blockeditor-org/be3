@@ -1,6 +1,8 @@
 // All GLSL. Everything is lit by one shader: sun + static shadow map outside, analytic room light inside.
 /** A phone or a tablet: less memory, a smaller screen, and a graphics card to match. */
 const TOUCH = matchMedia('(pointer:coarse)').matches;
+/** Finer light, shadows and effects, which are laid down while the page loads: the menu asks for it, and without a word a phone does without (SET.rich in page/menu.js). */
+const RICH = (() => { try { return JSON.parse(localStorage.getItem('lm-state'))?.set?.rich ?? !TOUCH; } catch (e) { return !TOUCH; } })();
 /** Every platform has its own part of the light volumes and of the shadow map, side by side: which one a place is in, and its middle. */
 const GLSL_PLAT = `const float PLN=${PLAT.length}.;
 float platOf(float x){float b=0.,d=1e9,e;${PS.map(p => `e=abs(x-(${PLAT[p].cx.toFixed(1)}));if(e<d){d=e;b=${p}.;}`).join('')}return b;}
@@ -381,8 +383,8 @@ float dz(vec2 u){ivec2 p=px(u);float z=texelFetch(uT,p,0).a,d=texelFetch(uZ,p,0)
 /** How 1/depth changes from one step e to the next. On a flat surface it is the same all over, so a neighbour that lies on the same slanted wall can be told from one behind it. */
 vec2 slope(vec2 u,vec2 e){float c=1./dz(u),l=c-1./dz(u-vec2(e.x,0)),r=1./dz(u+vec2(e.x,0))-c,d=c-1./dz(u-vec2(0,e.y)),t=1./dz(u+vec2(0,e.y))-c;return vec2(abs(l)<abs(r)?l:r,abs(d)<abs(t)?d:t);}
 `;
-const FX_FS = `#define SHADES ${TOUCH ? 6 : 12}
-#define HAZE ${TOUCH ? 6 : 14}
+const FX_FS = `#define SHADES ${RICH ? 12 : 6}
+#define HAZE ${RICH ? 14 : 6}
 ` + GLSL_COMMON + GLSL_VOL + GLSL_SUN + `
 uniform highp sampler2D uT; uniform vec2 uP,uTan; uniform mat4 uCM; uniform vec3 uCP; in vec2 vU; out vec4 o;
 ${GLSL_DEPTH}/** The very point seen there: depth and direction of the same point of the picture. */
@@ -406,7 +408,7 @@ ${GLSL_DEPTH}void main(){float c=1./dz(vU),w=0.;vec2 g=slope(vU,uP);vec4 s=vec4(
 const EXP_FS = `precision highp float; uniform sampler2D uT,uL,uF; uniform float uK; out vec4 o;
 void main(){float s=0.,w=0.,m=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 u=(vec2(x,y)+.5)/vec2(12.,9.);vec3 c=min(textureLod(uT,u,0.).rgb+textureLod(uF,u,0.).rgb,vec3(6.));vec2 q=u-vec2(.5,.45);float k=exp(-dot(q,q)*5.),l=dot(c,vec3(.25,.6,.15));k*=smoothstep(.0008,.01,l)*.97+.03;s+=k*log(l+.004);m+=k*l;w+=k;}
  float e=clamp(.30*pow(mix(exp(s/w),m/w,.6),-.62),.13,3.3),p=texelFetch(uL,ivec2(0),0).r;o=vec4(p>0.?mix(p,e,uK):e);}`;
-const OUT_FS = `#define FLAT ${TOUCH ? 1 : 0} // a phone does without the slopes of walls when it spreads the haze over the picture
+const OUT_FS = `#define FLAT ${RICH ? 0 : 1} // a phone does without the slopes of walls when it spreads the haze over the picture
 precision highp float; uniform highp sampler2D uT,uX; uniform sampler2D uB,uL; uniform vec2 uP; uniform float uTime; in vec2 vU; out vec4 o;
 ${GLSL_DEPTH}vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 #if FLAT==1

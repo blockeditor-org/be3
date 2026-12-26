@@ -4,7 +4,7 @@ export const draws = [320, 240];
 export default async (p, ok) => {
     const phone = await p.evaluate(() => ({ TOUCH, fine: FINE9, fit: FIT9.on, afar: AFAR.on, least: FIT9.least }));
     ok("what is to spare a phone is on without anybody's help", phone.TOUCH && phone.fit && phone.afar && phone.fine >= phone.least, phone);
-    await p.evaluate(() => { document.querySelector("#go").click(); window.requestAnimationFrame = () => 0; paused = false; clk = 13 * HOUR; PACE.given = 9; FINE9 = 1.2; FIT9.on = false; stepPlayer = () => {}; });
+    await p.evaluate(() => { document.querySelector("#go").click(); window.requestAnimationFrame = () => 0; paused = false; clk = 13 * HOUR; PACE.given = 9; FINE9 = 1.2; FIT9.on = false; stepPlayer = () => {}; plainEye = () => {}; U.uDay.value = dayT = 1; /* neither may the eye get used to the light between two pictures that are compared, nor the day still be breaking */ });
     for (const [name, yaw] of [["Lantern from above", 5.13], ["Mast from above", 1.27]]) {
         const r = await p.evaluate(async ([name, yaw]) => {
             const v = benchViews().find((q) => q[0] === name), gl = renderer.getContext(), draw = renderer.render, run = async (n, done = () => false) => { renderer.render = function (s, c) { if (s === AFAR.scene) draw.call(this, s, c); }; /* until it is looked at only the platforms are painted */ for (let k = 0; k < n && !done(); k++) { camera.position.set(v[1], v[2] + 1.64, v[3]); camera.rotation.set(v[4], yaw, 0); frame(1 / 60); await new Promise((r) => setTimeout(r, 8)); } renderer.render = draw; }, count = () => { orderBatches(true); orderStep(); orderSend(); return PIECES.tris; };

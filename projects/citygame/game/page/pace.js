@@ -30,7 +30,7 @@ function mayDraw() {
 /** The picture has got finer or coarser. */
 function finer9() { const t = performance.now(); resize(); if (typeof took === 'function' && bench) took('a picture of another size', performance.now() - t); }
 /** The graphics card is slow: before the picture gets coarse all over, do without what is hardly larger than a point of it, and with fewer samples at the edges. */
-function thrift() { if (PACE.thrift) return false; PACE.thrift = true; if (TOUCH) return false; FINE9 = 2.5; FIT9.on = true; FIT9.tris = 8e5; if (post.fine > 2) { post.rt.dispose(); post.fine = 2; } return true; }
+function thrift() { if (PACE.thrift || SET.own) return false; PACE.thrift = true; if (TOUCH) return false; FINE9 = 2.5; FIT9.on = true; FIT9.tris = 8e5; if (post.fine > 2) { post.rt.dispose(); post.fine = 2; } return true; }
 /** After a picture has been ordered. */
 function ordered() { const g = renderer.getContext(); if (!g.fenceSync || PACE.given > 2) return; const s = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) PACE.q.push({ s, t: performance.now() }); g.flush(); }
 /** How fine the picture is, by what the graphics card manages. A phone is to show sixty pictures a second, so there it is behind once a

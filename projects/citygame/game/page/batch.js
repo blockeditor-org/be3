@@ -38,7 +38,7 @@ class Batch {
   drop(m) { HIDDEN.worker?.postMessage({ drop: m.lies.id }); this.gone.push(m.lies); m.lies = null; }
   clear(L) { for (const q of L) Batch.give(this.freeV, q.v0, q.n); L.length = 0; }
   /** The list that has been drawn up is drawn from now on. */
-  swap() { this.on = this.next; this.clear(this.going); for (const m of this.sides) { m.geometry = m.both[this.on]; const c = m.geometry.drawRange.count; m.visible = c > 0; if (c) m.matrixWorld.elements[14] = 0; } }
+  swap() { this.on = this.next; this.clear(this.going); for (const m of this.sides) { m.geometry = m.both[this.on]; const c = m.geometry.drawRange.count; m.visible = c > 0 && !m.never; if (c) m.matrixWorld.elements[14] = 0; } }
 }
 /** After cull(): has lists drawn up of everything in view, batch by batch, nearest first, panes from behind; in the worker, or here and at once. */
 function orderStart(here = false, whole = false) {

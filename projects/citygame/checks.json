@@ -74,6 +74,8 @@
     {"name": "hidden", "file": "page/hidden.mjs"},
     {"name": "afar", "file": "page/afar.mjs"},
     {"name": "ladder", "file": "page/ladder.mjs"},
+    {"name": "looks-0", "file": "page/looks.mjs", "args": ["part=0"]},
+    {"name": "looks-1", "file": "page/looks.mjs", "args": ["part=1"]},
     {"name": "stored", "file": "page/stored.mjs", "args": ["part=0"]},
     {"name": "stored-1", "file": "page/stored.mjs", "args": ["part=1"]},
     {"name": "stored-2", "file": "page/stored.mjs", "args": ["part=2"]},
