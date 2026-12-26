@@ -1063,7 +1063,13 @@ impl DockState {
                 return None;
             }
             let (leaf, at) = self.locate(Entry::Tab(tab))?;
-            self.pinned_group_of(leaf).is_none().then_some((leaf, at))
+            if self.pinned_group_of(leaf).is_some() {
+                return None;
+            }
+            match self.document_group_of(leaf) {
+                Some(group) => self.holder(group),
+                None => Some((leaf, at)),
+            }
         })
     }
 }
