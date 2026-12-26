@@ -585,6 +585,11 @@ projects/be3/decisions/no_crate_splits_inside_dependency_chains.md,
 projects/be3/decisions/app_tests_compile_with_their_app.md,
 projects/be3/decisions/native_test_binaries_link_statically.md.
 
+**Making pipelines on other threads.** Vello has nine for each target format and a first frame draws with
+two, which our overlay of it makes as they are first drawn with (third-party/rust/overlays/vello_gpu): the
+longest frame of a warm start went from 0.3 s to 0.1 s on lavapipe. That left about 25 ms for threads to
+take off it, for error scopes and simulated runs that would have to wait for them.
+
 **What a start compiles.** V8 keeps only optimised code (be-wasm-host's `cache.rs`), so a warm start
 compiles some 30,000 functions with Liftoff in the background, 2 to 3 s summed over its threads. Measured in
 December 2026 (`app-starts`, short sessions, three cores) and left as it is:

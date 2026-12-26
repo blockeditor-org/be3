@@ -128,10 +128,15 @@ FIXUPS = {
     # poll): the overlays skip the write instead, so the frame draws nothing.
     # It also makes a renderer's pipelines anew for each renderer, which compiles
     # its shaders again: mod.rs lets one share another's (`Renderer::another`).
+    # And it makes all nine before the first frame, which draws with two: those that
+    # take long are made as they are first drawn with (`LazyPipeline` in strip.rs),
+    # which in blend.rs and filter.rs mostly indents what was there.
     # Drop each once vello_gpu has it.
     "vello_gpu": {
         "overlay": {
             "src/render/wgpu/mod.rs": "overlays/vello_gpu/render/wgpu/mod.rs",
+            "src/render/wgpu/passes/blend.rs": "overlays/vello_gpu/render/wgpu/passes/blend.rs",
+            "src/render/wgpu/passes/filter.rs": "overlays/vello_gpu/render/wgpu/passes/filter.rs",
             "src/render/wgpu/passes/strip.rs": "overlays/vello_gpu/render/wgpu/passes/strip.rs",
             "src/render/wgpu/resources.rs": "overlays/vello_gpu/render/wgpu/resources.rs",
         }
