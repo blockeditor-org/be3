@@ -180,7 +180,7 @@ impl RenderParts {
                     targets: &targets,
                 }),
             multiview_mask: None,
-            cache: None,
+            cache: shared.cache(),
         };
         self.allowed
             .render_pipeline(&wgpu_descriptor)
@@ -227,7 +227,7 @@ impl ComputeParts {
                 constants: &constants,
                 ..Default::default()
             },
-            cache: None,
+            cache: shared.cache(),
         };
         let key = || ComputeKey::of(&wgpu_descriptor, self.layout.as_ref(), &self.module);
         Ok(shared.compute().get_or_make(device, key, || {

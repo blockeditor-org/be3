@@ -22,7 +22,10 @@ use std::{
     time::Duration,
 };
 
+use be_wasm_gpu_host::SharedPipelines;
+
 use crate::engine::{Compiled, Module};
+use crate::kept_pipelines::KeptPipelines;
 
 const PERSIST_EVERY: Duration = Duration::from_secs(20);
 
@@ -72,11 +75,15 @@ pub fn code_kept() -> Vec<CodeKept> {
 
 struct Cache {
     directory: PathBuf,
+    /// The build this process is of: another's pipelines are not looked for.
+    build: String,
     /// Each module compiled since the process started, once by its entry's path.
     modules: Mutex<Vec<Kept>>,
     /// Held across a compile through the cache, so two threads compiling the same bytes share one
     /// module rather than each deserializing its own.
     compiling: Mutex<()>,
+    /// The pipelines the driver compiled, on a system whose drivers keep none.
+    pipelines: Mutex<Option<KeptPipelines>>,
     asked: Mutex<Asked>,
     changed: Condvar,
 }
@@ -97,12 +104,14 @@ static CACHE: OnceLock<Cache> = OnceLock::new();
 static WRITING: std::sync::Once = std::sync::Once::new();
 
 /// Keeps optimised code under `directory`, a directory of the device's own, apart from any data.
-/// Set once, before any module is compiled.
-pub fn cache_code_in(directory: PathBuf) {
+/// Set once, before any module is compiled. `build` names the build of the host this is.
+pub fn cache_code_in(directory: PathBuf, build: &str) {
     let _ = CACHE.set(Cache {
         directory,
+        build: build.to_owned(),
         modules: Mutex::new(Vec::new()),
         compiling: Mutex::new(()),
+        pipelines: Mutex::default(),
         asked: Mutex::default(),
         changed: Condvar::new(),
     });
@@ -208,6 +217,9 @@ fn write_all(cache: &Cache) {
         {
             entry.written = bytes.len();
         }
+    }
+    if let Some(pipelines) = lock(&cache.pipelines).as_mut() {
+        pipelines.write();
     }
     // A module only the cache holds is written for the last time: a later compile of its bytes
     // reads the entry.
@@ -332,6 +344,18 @@ pub(crate) fn entry(bytes: &[u8]) -> Option<PathBuf> {
             .join(version())
             .join(format!("{}.v8", be_wasm_dylink::identity(bytes))),
     )
+}
+
+/// Keeps the pipelines `made` keeps in the cache's directory, written with its modules; none
+/// without a cache.
+pub(crate) fn keep_pipelines(
+    made: impl FnOnce(&Path, &str) -> Option<KeptPipelines>,
+) -> Option<SharedPipelines> {
+    let cache = CACHE.get()?;
+    let kept = made(&cache.directory.join(version()), &cache.build)?;
+    let pipelines = kept.pipelines();
+    *lock(&cache.pipelines) = Some(kept);
+    Some(pipelines)
 }
 
 /// Holds every other compile through the cache off until the returned guard drops.

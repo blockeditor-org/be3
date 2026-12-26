@@ -8,17 +8,18 @@ use be_wasm_gpu_host::{Gpu, Imports, SharedPipelines};
 /// A device, and the pipelines the apps that draw on it share.
 #[derive(Clone)]
 pub(crate) struct Drawn {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    pipelines: SharedPipelines,
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
+    pub(crate) pipelines: SharedPipelines,
 }
 
 impl Drawn {
     pub(crate) fn on(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        let pipelines = crate::kept_pipelines::on(&device);
         Self {
             device,
             queue,
-            pipelines: SharedPipelines::default(),
+            pipelines,
         }
     }
 

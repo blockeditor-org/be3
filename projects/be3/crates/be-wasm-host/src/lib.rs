@@ -15,6 +15,7 @@ mod gpu;
 mod harness;
 mod instance;
 mod interrupt;
+mod kept_pipelines;
 mod owing;
 pub mod sandbox;
 mod state;
