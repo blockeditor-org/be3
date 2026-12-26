@@ -10,7 +10,7 @@ fn a_frame_stepped_into_a_guest_is_zeroed_once_taken_in() {
         guest::Serve::Done(Outcome::Err(OpError::Unsupported))
     }));
     let mut host = Connection::new(Side::Host);
-    let args = SENTINEL.to_vec();
+    let args = Carried::encoded(SENTINEL.to_vec());
     assert!(
         !frees_the_sentinel_unzeroed(|| {
             host.start(None, method("test#unlock"), args);

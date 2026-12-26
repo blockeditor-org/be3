@@ -19,7 +19,7 @@ fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries
                 method,
                 kind,
             };
-            let frame = start(parent).frame(&args);
+            let frame = start(parent).frame(&Carried::encoded(args.to_vec()));
             assert_eq!(
                 FrameHead::split(&frame),
                 Ok((start(parent), &args[..])),
@@ -32,13 +32,14 @@ fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries
             );
             assert_eq!(
                 unparented_start(&frame),
-                Ok(start(None).frame(&args)),
+                Ok(start(None).frame(&Carried::encoded(args.to_vec()))),
                 "{parent:?} {method}"
             );
         }
     }
 
-    let completed = FrameHead::Complete { op: 9, error: None }.frame(&[1, 2, 3]);
+    let completed =
+        FrameHead::Complete { op: 9, error: None }.frame(&Carried::encoded(vec![1, 2, 3]));
     assert_eq!(FrameHead::of(&completed).map(FrameHead::op), Ok(9));
     assert!(
         unparented_start(&completed).is_err(),
