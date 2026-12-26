@@ -143,7 +143,7 @@ pub(crate) fn use_move_site(state: CanvasState, surface: NodeRef) {
         Func::new(move |carried: CanvasMove| {
             let placed = surface
                 .try_get()
-                .and_then(|node| untrack(|| Some((window_rect(node)?.min, window_scale(node)))));
+                .and_then(|node| Some((window_rect(node)?.min, window_scale(node))));
             let Some((origin, scale)) = placed else {
                 return drag::floating();
             };

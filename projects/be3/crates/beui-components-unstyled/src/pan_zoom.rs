@@ -213,7 +213,7 @@ impl Camera {
         let rect = self
             .node
             .try_get()
-            .and_then(|node| untrack(|| window_rect(node)))
+            .and_then(window_rect)
             .unwrap_or(Rect::ZERO);
         let view = self.view.get_untracked();
         self.apply(view.zoomed(factor, anchor, rect, self.limits()));
@@ -317,12 +317,7 @@ pub fn PanZoom(
         />
     };
     node.fill(built);
-    let measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = measured.get() {
-            size.set(measured.size());
-        }
-    });
+    report_size(built, size);
     built
 }
 

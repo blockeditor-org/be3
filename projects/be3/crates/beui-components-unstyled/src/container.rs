@@ -10,12 +10,7 @@ pub fn Container(#[prop(children)] content: Render<ReadSignal<Vec2>, NodeId>) ->
     let size = create_signal(Vec2::ZERO);
     provide_context(ContainerSize(size.read_only()));
     let node = content.call(size.read_only());
-    let measured = measure(node);
-    create_effect(move || {
-        if let Some(measured) = measured.get() {
-            size.set(measured.size());
-        }
-    });
+    report_size(node, size);
     node
 }
 

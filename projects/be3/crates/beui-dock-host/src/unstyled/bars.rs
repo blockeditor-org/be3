@@ -36,7 +36,6 @@ use beui_dock::{
 };
 
 use super::reveal::DockEdgeBand;
-use super::shown_rect;
 use super::{
     DockAlign, DockBand, DockBarPlacement, DockDragged, DockEdge, DockMode, DockState, Entry,
     FLOAT_INSET, Held, State, TabId, holding_area,
@@ -468,7 +467,7 @@ impl State {
 
     fn bar_panel_rect(&self, bar: TabId) -> Option<Rect> {
         let panel = *self.bar_panels.value().borrow().get(&bar)?;
-        untrack(|| window_rect(panel))
+        window_rect(panel)
     }
 
     /// Where `bar` shows, with its body and pane rects.
@@ -500,8 +499,8 @@ impl State {
         let (_, body, pane) = bodies
             .iter()
             .find(|(shown, ..)| shown.get_untracked() == Some(tab))?;
-        let body = shown_rect(body)?;
-        Some((body, shown_rect(pane).unwrap_or(body)))
+        let body = body.try_get().and_then(window_rect)?;
+        Some((body, pane.try_get().and_then(window_rect).unwrap_or(body)))
     }
 
     /// Where a carried `bar` may land, each with its body and pane rects: any display for the
@@ -567,7 +566,7 @@ impl State {
         else {
             return floating();
         };
-        let Some(origin) = shown_rect(&tiles).map(|tiles| tiles.min) else {
+        let Some(origin) = tiles.try_get().and_then(window_rect).map(|tiles| tiles.min) else {
             return floating();
         };
         let own = self.bar_pane(bar).map(|(on, ..)| on);
@@ -612,7 +611,7 @@ impl State {
         }
         let dock = *self;
         let float = custom(tiles, move |local: Pos2, _| {
-            let tiles = shown_rect(&tiles)?;
+            let tiles = tiles.try_get().and_then(window_rect)?;
             Some(dock.float_at(bar, tiles.min + local.to_vec2()))
         });
         // A band's reach is where it is open, so the bands hold the bar wherever one is;

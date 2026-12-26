@@ -7,11 +7,11 @@ struct Measured;
 
 impl Space for Measured {
     fn placed(&self, node: NodeId) -> Option<(Rect, f32)> {
-        Some((beui_core_html::measure::rect(node)?, 1.0))
+        Some((beui_core_html::measure::window_rect(node)?, 1.0))
     }
 
     fn visible(&self, node: NodeId) -> Option<Rect> {
-        beui_core_html::measure::rect(node)
+        beui_core_html::measure::window_rect(node)
     }
 
     /// The page is one window, holding every node the core holds.

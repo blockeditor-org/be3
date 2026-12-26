@@ -129,7 +129,7 @@ pub fn ContextMenu(
                 let on_bar = toolbar
                     .bar
                     .try_get()
-                    .and_then(|bar| untrack(|| window_rect(bar)))
+                    .and_then(window_rect)
                     .is_some_and(|bar| bar.contains(pos));
                 let on_selection = toolbar_at
                     .get_untracked()

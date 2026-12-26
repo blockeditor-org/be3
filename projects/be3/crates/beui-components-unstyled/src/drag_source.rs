@@ -313,7 +313,7 @@ struct Face {
     preview: Rc<RefCell<Option<Preview>>>,
     /// Whether the source's own face is carried, drawn by a `Replica` in a top layer.
     replicated: Memo<bool>,
-    /// The size the source is laid out at, which its carried face takes.
+    /// The size the source shows at while it is carried, which its carried face takes.
     size: Memo<Vec2>,
 }
 
@@ -418,7 +418,7 @@ fn carrying(
                     let at = origin.get().unwrap_or(press);
                     let size = held
                         .get_untracked()
-                        .and_then(|held| untrack(|| beui_view::measure::window_rect(held)))
+                        .and_then(beui_view::measure::window_rect)
                         .map_or(at.size, |held| held.size());
                     let item = Rect::from_min_size(
                         Pos2::ZERO - Vec2::new(at.fraction.x * size.x, at.fraction.y * size.y),
@@ -516,8 +516,11 @@ fn carrying(
     // order, lays it out), in a top layer where nothing clips it.
     let replicated = create_memo(move || drawn.get().is_some() && !previewed.get());
     let size = create_memo(move || {
-        held.get()
-            .and_then(|held| beui_view::measure::measure(held).get())
+        replicated
+            .get()
+            .then(|| held.get())
+            .flatten()
+            .and_then(beui_view::measure::follow_window_rect)
             .map_or(Vec2::ZERO, |held| held.size())
     });
     // A source that is its carry's face and is laid out at another size while carried (a
@@ -798,7 +801,7 @@ fn lift_by_keys(
     else {
         return false;
     };
-    let Some(rect) = untrack(|| beui_view::measure::window_rect(node)) else {
+    let Some(rect) = beui_view::measure::window_rect(node) else {
         return false;
     };
     let at = PointerPress {

@@ -130,12 +130,7 @@ fn Artwork(
             </CanvasItem>
         </Canvas>
     };
-    let measured = measure(built);
-    create_effect(move || {
-        if let Some(measured) = measured.get() {
-            room.set(measured.size());
-        }
-    });
+    report_size(built, room);
     built
 }
 

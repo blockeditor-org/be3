@@ -57,7 +57,7 @@ const GREEN: Color32 = Color32::from_rgb(60, 170, 110);
 const AMBER: Color32 = Color32::from_rgb(235, 170, 50);
 
 fn measured_rect(node: NodeId) -> Memo<Option<Rect>> {
-    create_memo(move || window_rect(node))
+    create_memo(move || follow_window_rect(node))
 }
 
 fn size(rect: Option<Rect>) -> String {
@@ -1747,15 +1747,20 @@ fn OwnPlaceFixture() -> NodeId {
         <Frame height=20.0 fill={AMBER} @test_id="own_place.row" />
     };
     let item = view! {
-        <Frame width=20.0 height=20.0 fill={AMBER} @test_id="own_place.item" />
+        <Frame width=20.0 height=20.0 fill={AMBER} />
     };
+    let within = view! {
+        <Frame width=8.0 height=8.0 fill={GREEN} />
+    };
+    // Of a width that is no whole number of pixels, which a page tells only rounded: the row's place
+    // worked out from that would change as it scrolls.
     let rows = view! {
-        <Frame width=240.0 height=100.0 fill={PAPER}>
+        <Frame width=300.6 height=100.0 fill={PAPER} @test_id="own_place.rows">
             <styled::Scroll>
                 <List spacing=0.0>
-                    <Frame width=240.0 height=60.0 fill={GREEN} />
+                    <Frame height=60.0 fill={GREEN} />
                     <Frame padding={Sides::symmetric(12.0, 6.0)}>{row}</Frame>
-                    <Frame width=240.0 height=400.0 fill={GREEN} />
+                    <Frame height=400.0 fill={GREEN} />
                 </List>
             </styled::Scroll>
         </Frame>
@@ -1764,6 +1769,11 @@ fn OwnPlaceFixture() -> NodeId {
         <Frame width=240.0 height=80.0 fill={BLUE}>
             <Canvas view={view}>
                 <CanvasItem x=20.0 y=10.0 width=20.0 height=20.0 scales=true>{item}</CanvasItem>
+                <CanvasItem x=60.0 y=10.0 width=20.0 height=20.0 scales=true>
+                    <Canvas>
+                        <CanvasItem x=4.0 y=6.0 width=8.0 height=8.0 scales=true>{within}</CanvasItem>
+                    </Canvas>
+                </CanvasItem>
             </Canvas>
         </Frame>
     };
@@ -1773,6 +1783,7 @@ fn OwnPlaceFixture() -> NodeId {
             {canvas}
             <OwnPlace name="Row" node={row} />
             <OwnPlace name="Item" node={item} />
+            <OwnPlace name="Within" node={within} />
             <Button id="own_place.zoom" label="Zoom" on_click={move || zoomed.set(true)} />
         </List>
     }

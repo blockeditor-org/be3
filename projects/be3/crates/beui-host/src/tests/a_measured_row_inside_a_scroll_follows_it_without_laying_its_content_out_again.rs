@@ -51,7 +51,7 @@ fn Row(watched: bool, seen: Signal<Rect>) -> NodeId {
         <Frame height=40.0 fill=Color32::WHITE radius=0.0 />
     };
     create_effect(move || {
-        if watched && let Some(placed) = window_rect(row) {
+        if watched && let Some(placed) = follow_window_rect(row) {
             seen.set(placed);
         }
     });
