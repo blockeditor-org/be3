@@ -53,7 +53,7 @@ use winit::event_loop::{
 };
 use winit::keyboard::{NativeKeyCode, PhysicalKey};
 use winit::monitor::Fullscreen;
-use winit::raw_window_handle::{HasDisplayHandle as _, HasWindowHandle as _};
+use winit::raw_window_handle::HasWindowHandle as _;
 use winit::window::{
     CursorGrabMode, ImeCapabilities, ImeEnableRequest, ImeRequest, ImeRequestData, Window,
     WindowAttributes, WindowId,
@@ -740,6 +740,8 @@ impl ApplicationHandler for Runner {
             not(any(target_os = "android", target_os = "macos", target_os = "ios"))
         ))]
         {
+            use winit::raw_window_handle::HasDisplayHandle as _;
+
             backdrop::fresh(&*window);
             if let Ok(display) = event_loop.owned_display_handle().display_handle() {
                 self.x_server = x_server::Server::outlive(display.as_raw());
