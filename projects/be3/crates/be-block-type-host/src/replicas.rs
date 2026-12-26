@@ -5024,18 +5024,18 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    /// Whether a replica in a live session waits for the server to order edits it submitted, or
-    /// one joining its session has local edits to submit once it has: a seal now would leave
-    /// them out.
+    /// Whether the order lacks a local edit sent to a replica in a live session, which it may have
+    /// yet to load, to submit or to be told the number of, or one joining its session has local
+    /// edits to submit once it has: a seal now would leave them out. A replica whose head is not
+    /// to be had yet (`not_yet`) may never load, so nothing waits for it.
     pub fn ordering(&self) -> bool {
         self.open.values().any(|open| {
             let edits_to_give = open.joining && open.replay.iter().any(Replayed::local_edit);
-            // One yet to load submitted none.
-            let held = open.status.unjournaled.as_ref();
             edits_to_give
                 || (!open.made_up
                     && !open.joining
-                    && held.is_some_and(|held| held.loaded)
+                    && open.sent > open.status.journaled_taken
+                    && !self.not_yet(open.block)
                     && !open.status.incompatible
                     && !open.status.diverged)
         })
