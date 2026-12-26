@@ -1,0 +1,27 @@
+[package]
+name = "be-host-recording"
+description = "be-host as a build made for finding faults runs it: with be-host-recorder, which be-host itself does not know"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+autobins = false
+
+[lib]
+name = "be_host_recording"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "be-host-recording"
+path = "src/desktop.rs"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+be-host = { path = "../be-host" }
+be-host-recorder = { path = "../be-host-recorder" }
+be-host-root = { path = "../be-host-root" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
+
+[lints]
+workspace = true
