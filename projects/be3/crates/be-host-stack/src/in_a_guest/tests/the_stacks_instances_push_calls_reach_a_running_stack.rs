@@ -21,6 +21,7 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
         device: be_wasm_stack_api::DeviceClass::Desktop,
         desktop: false,
         device_name: "Desktop".to_owned(),
+        background: false,
         apps: Vec::new(),
         build: None,
     };
@@ -54,7 +55,7 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
     let opened = stack::open_push(&mut served.connection, ReceivedPush::Opened(push.encode()));
     assert_eq!(
         served.answer(opened),
-        None,
+        Ok(None),
         "a sealed part it cannot open shows nothing"
     );
     // Where the instance decrypts pushes itself: the distributor's address is kept beside the
@@ -68,7 +69,7 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
     let opened = stack::open_push(&mut served.connection, ReceivedPush::Sealed(vec![3; 120]));
     assert_eq!(
         served.answer(opened),
-        None,
+        Ok(None),
         "a body it cannot unseal shows nothing"
     );
     drop(served);

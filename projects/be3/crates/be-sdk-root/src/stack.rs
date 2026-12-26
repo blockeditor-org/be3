@@ -1040,6 +1040,7 @@ pub struct ThumbnailAnswer {
 pub fn start_config(
     device: be_wasm_root_api::Device,
     dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
+    background: bool,
 ) -> be_wasm_stack_api::StartConfig {
     let (apps, build) = crate::staged::told();
     be_wasm_stack_api::StartConfig {
@@ -1054,6 +1055,7 @@ pub fn start_config(
         },
         desktop: device.desktop,
         device_name: device.name,
+        background,
         apps,
         build,
     }
@@ -1171,12 +1173,13 @@ async fn push(stack: &Stack, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root
             stack
                 .ask(|connection| stack::open_push(connection, push))
                 .await
-                .ok()
-                .flatten()
-                .map(|shown| be_wasm_root_api::ShownNotification {
-                    title: shown.title,
-                    body: shown.body,
-                    opens: [shown.organization, shown.block].concat(),
+                .and_then(|opened| opened)
+                .map(|shown| {
+                    shown.map(|shown| be_wasm_root_api::ShownNotification {
+                        title: shown.title,
+                        body: shown.body,
+                        opens: [shown.organization, shown.block].concat(),
+                    })
                 }),
         ),
     }

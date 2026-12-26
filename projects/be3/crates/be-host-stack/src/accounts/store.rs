@@ -324,10 +324,9 @@ impl AccountStore {
         self.write(AccountWrite::RemoveAccount(saved.clone()))
     }
 
-    /// Makes `saved` the active account, open and running (`mark_running`).
+    /// Makes `saved` the active account.
     pub fn set_active_account(&self, saved: &SavedAccount) -> Result<(), HostStateError> {
-        self.write(AccountWrite::SetSetting(ACTIVE.to_owned(), active(saved)?))?;
-        self.mark_running()
+        self.write(AccountWrite::SetSetting(ACTIVE.to_owned(), active(saved)?))
     }
 
     pub fn clear_active_account(&self) -> Result<(), HostStateError> {

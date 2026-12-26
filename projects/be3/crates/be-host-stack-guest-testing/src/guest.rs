@@ -131,12 +131,12 @@ impl Guest for HostStack {
         let stack = be_host_stack::instance::Stack::new(
             be_host_blocks::stack_editors::StackEditors::default(),
             be_host_core::instance::InstanceSettings::default(),
-            Box::new(
-                |data| match std::path::Path::new(data).join(FAKE_CORE).exists() {
+            Box::new(|data, background| {
+                match std::path::Path::new(data).join(FAKE_CORE).exists() {
                     true => Ok(Box::new(FakeCore::default())),
-                    false => be_host_core::instance::InstanceCore::open(data),
-                },
-            ),
+                    false => be_host_core::instance::InstanceCore::open(data, background),
+                }
+            }),
         );
         let guest = Self {
             executor: stack.executor(move || waker.wake()),

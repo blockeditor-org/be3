@@ -18,6 +18,7 @@ fn a_kind_of_settings_no_block_holds_is_the_defaults() {
         device: be_wasm_stack_api::DeviceClass::Desktop,
         desktop: false,
         device_name: "Desktop".to_owned(),
+        background: false,
         apps: Vec::new(),
         build: None,
     };

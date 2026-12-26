@@ -138,12 +138,13 @@ impl InstanceCore {
     }
 
     /// Opens the accounts kept in `data` (`accounts.sqlite3`), and the organizations each last
-    /// listed (the refs database there).
-    pub fn open(data: &str) -> Result<Box<dyn Core>, String> {
+    /// listed (the refs database there), for a run without a UI if `background`
+    /// (`StackState::open`).
+    pub fn open(data: &str, background: bool) -> Result<Box<dyn Core>, String> {
         let data = Path::new(data);
         let store =
             AccountStore::open(data.join(ACCOUNTS_FILE)).map_err(|error| error.to_string())?;
-        let mut stack = StackState::open(store)?;
+        let mut stack = StackState::open(store, background)?;
         stack.workspaces = workspaces::WorkspaceCache::open(data, stack.book.accounts());
         Ok(Box::new(Self {
             stack,

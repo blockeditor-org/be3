@@ -376,7 +376,8 @@ pub mod host {
     pub enum PushAnswer {
         Key(Result<Vec<u8>, String>),
         Done(Result<(), String>),
-        Shown(Option<ShownNotification>),
+        /// The notification to show, none for a push to drop, or why it was not dealt with.
+        Shown(Result<Option<ShownNotification>, String>),
     }
 
     /// The notification a push this device opened shows, as the host shows it: pressing it hands

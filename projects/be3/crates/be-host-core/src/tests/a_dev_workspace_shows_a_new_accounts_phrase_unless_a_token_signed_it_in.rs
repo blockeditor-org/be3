@@ -13,7 +13,7 @@ fn a_dev_workspace_shows_a_new_accounts_phrase_unless_a_token_signed_it_in() {
         let dir = std::env::temp_dir().join(format!("be-host-core-phrase-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).expect("the directory is made");
         let store = AccountStore::open(&dir.join("accounts.sqlite3")).expect("the accounts open");
-        let mut state = StackState::open(store).expect("the stack's state opens");
+        let mut state = StackState::open(store, false).expect("the stack's state opens");
         state.open_dev_workspace(Some(url.clone()), token.map(str::to_owned));
         let account = SavedAccount {
             server: ServerLocation::Remote(url.clone()),

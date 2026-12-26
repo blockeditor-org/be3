@@ -11,7 +11,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use be_host_base::push_device::{PushDevice, set_state};
 use be_wasm_host_types::ReceivedPush;
@@ -36,11 +36,15 @@ static CHANGED: AtomicBool = AtomicBool::new(false);
 /// How long a receiver holds its broadcast for the root's answer, and then for a root run for it to
 /// end (`nativeSettle`): together within the 10 seconds Android gives a foreground broadcast. What
 /// is still unanswered then stays asked. With an activity its root answers it. Without one the
-/// process may be frozen once the broadcast is done, and the root goes on when a later broadcast or
-/// the activity thaws it, or be ended: a push lost so was never acknowledged, and the distributor
-/// may send it again.
+/// process may be frozen once the broadcast is done, or be ended: a push lost so was never
+/// acknowledged, and the distributor may send it again.
 const ANSWERED_WITHIN: Duration = Duration::from_secs(7);
 const ENDED_WITHIN: Duration = Duration::from_secs(2);
+
+/// How long a root run for a push may take to answer all it is asked, those that join it too: its
+/// stack may never start. What it left unanswered is dropped, never acknowledged. The time a frozen
+/// process waits counts.
+const RUNS_WITHIN: Duration = Duration::from_secs(30);
 
 thread_local! {
     /// What waits on the answers of the root this thread runs, by the id it asked by (`serve`): in
@@ -88,9 +92,10 @@ fn ask(
     let _ = answered.recv_timeout(ANSWERED_WITHIN);
 }
 
-/// Runs the root without a UI until it answered `asked` or the activity takes over: what it had not
-/// answered.
+/// Runs the root without a UI until it answered `asked`, the activity takes over or `RUNS_WITHIN`
+/// passed: what it had not answered.
 fn run_root(android: &AndroidApp, asked: Vec<Ask>) -> Vec<Ask> {
+    let until = Instant::now() + RUNS_WITHIN;
     crate::read_assets(android);
     let platform = match crate::host_platform::Platform::open(android.files().to_owned()) {
         Ok(platform) => platform,
@@ -102,9 +107,15 @@ fn run_root(android: &AndroidApp, asked: Vec<Ask>) -> Vec<Ask> {
     crate::root::run_background(
         platform,
         |shell| hand_over(shell, asked),
-        || !ROOT.ends() && ASKED.with_borrow(|asked| !asked.is_empty()),
+        || !ROOT.ends() && Instant::now() < until && ASKED.with_borrow(|asked| !asked.is_empty()),
+        answer,
     );
-    ASKED.take().into_values().collect()
+    let unanswered: Vec<_> = ASKED.take().into_values().collect();
+    if !unanswered.is_empty() && !ROOT.ends() {
+        let count = unanswered.len();
+        eprintln!("be-host: a push's root ended with {count} of its asks unanswered");
+    }
+    unanswered
 }
 
 fn hand_over(shell: &mut RootShell, asked: Vec<Ask>) {
@@ -121,6 +132,11 @@ pub(crate) fn serve(shell: &mut RootShell) {
         refresh();
     }
     hand_over(shell, ROOT.take());
+    answer(shell);
+}
+
+/// Hands the asks the root `shell` answered their answers.
+fn answer(shell: &mut RootShell) {
     for (id, answer) in shell.take_push_answers() {
         if let Some(ask) = ASKED.with_borrow_mut(|asked| asked.remove(&id)) {
             (ask.answering)(answer);
@@ -297,8 +313,14 @@ pub extern "system" fn Java_com_be3_host_PushReceiver_nativeMessage<'local>(
             android,
             PushAskKind::Open(ReceivedPush::Sealed(body)),
             move |answered| {
-                let PushAnswer::Shown(shown) = answered else {
-                    return;
+                let shown = match answered {
+                    PushAnswer::Shown(Ok(shown)) => shown,
+                    // Not acknowledged: the distributor may send it again.
+                    PushAnswer::Shown(Err(error)) | PushAnswer::Done(Err(error)) => {
+                        eprintln!("be-host: a push was not opened: {error}");
+                        return;
+                    }
+                    PushAnswer::Key(_) | PushAnswer::Done(Ok(())) => return,
                 };
                 let told = vm.attach_current_thread(|env| tell_opened(env, &opened, shown));
                 if let Err(error) = told {
@@ -353,7 +375,7 @@ pub extern "system" fn Java_com_be3_host_MainActivity_nativePressed<'local>(
     env.with_env(|env| -> Result<(), JniError> {
         let opens = opens.try_to_string(env)?;
         if let Some(opens) = crate::notification_opens::unhex(&opens) {
-            ask_root(PushAskKind::Pressed(opens), Box::new(|_| {}));
+            ask_root(PushAskKind::Pressed(opens), |_| {});
         }
         Ok(())
     })

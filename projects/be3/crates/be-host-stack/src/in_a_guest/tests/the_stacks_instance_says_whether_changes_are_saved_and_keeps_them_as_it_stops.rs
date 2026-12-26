@@ -19,6 +19,7 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
         device: be_wasm_stack_api::DeviceClass::Desktop,
         desktop: false,
         device_name: "Desktop".to_owned(),
+        background: false,
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),

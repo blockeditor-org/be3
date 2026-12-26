@@ -20,6 +20,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
         device: be_wasm_stack_api::DeviceClass::Desktop,
         desktop: false,
         device_name: "Desktop".to_owned(),
+        background: false,
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),

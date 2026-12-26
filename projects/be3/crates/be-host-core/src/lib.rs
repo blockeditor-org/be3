@@ -93,6 +93,8 @@ pub struct StackState {
     /// phrase of an account signed in with it is saved without being shown to anyone.
     dev_token: Option<String>,
     pub resumed: bool,
+    /// Whether it runs without a UI, leaving the clean mark as it is (`open`).
+    background: bool,
     /// Whether the account store marks this run clean (`keep_clean_mark`), as last written:
     /// none while no account is active.
     marked_clean: Option<bool>,
@@ -232,15 +234,19 @@ impl StackState {
     /// account list, whatever ended it: a panic, a kill, the power lost. One that ended while
     /// settled with nothing unsaved, as a closed browser tab ends, opens it again. The account it
     /// opens is marked running until this run settles.
-    pub fn open(store: AccountStore) -> Result<Self, String> {
+    ///
+    /// A run without a UI (`background`: one for a push), which its host or the system may end at
+    /// any moment, neither goes by that mark nor changes it: it says nothing of the last run
+    /// with one.
+    pub fn open(store: AccountStore, background: bool) -> Result<Self, String> {
         let accounts = store.accounts().map_err(|error| error.to_string())?;
-        if store.ran_uncleanly() {
+        if !background && store.ran_uncleanly() {
             store
                 .clear_active_account()
                 .map_err(|error| error.to_string())?;
         }
         let active = store.active_account().map_err(|error| error.to_string())?;
-        if active.is_some() {
+        if !background && active.is_some() {
             store.mark_running().map_err(|error| error.to_string())?;
         }
         let account = active
@@ -269,6 +275,7 @@ impl StackState {
             events: Vec::new(),
             device_name: be_block::DeviceClass::Desktop.name().to_owned(),
             resumed: false,
+            background,
             marked_clean: signed_in.then_some(false),
             dev_workspace: false,
             dev_token: None,
@@ -1212,8 +1219,8 @@ impl StackState {
         if let Err(error) = self.store.set_active_account(&self.account) {
             self.book.error = Some(error.to_string());
         }
-        // Made active, it is marked running (`AccountStore::set_active_account`).
-        self.marked_clean = Some(false);
+        self.marked_clean = None;
+        self.mark_clean(false);
         self.resume_organization();
     }
 
@@ -1237,7 +1244,7 @@ impl StackState {
     }
 
     fn mark_clean(&mut self, clean: bool) {
-        if self.marked_clean == Some(clean) {
+        if self.background || self.marked_clean == Some(clean) {
             return;
         }
         let marked = match clean {

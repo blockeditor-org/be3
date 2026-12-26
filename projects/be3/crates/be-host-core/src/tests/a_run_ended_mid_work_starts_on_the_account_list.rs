@@ -35,13 +35,13 @@ fn a_run_ended_mid_work_starts_on_the_account_list() {
 
     // Opened, the account is marked running: the run ends before it settled.
     ended_settled();
-    let started = StackState::open(store()).expect("the stack's state opens");
+    let started = StackState::open(store(), false).expect("the stack's state opens");
     assert!(
         started.signed_in,
         "a run that ended settled opens the account"
     );
     drop(started);
-    let after = StackState::open(store()).expect("the stack's state opens");
+    let after = StackState::open(store(), false).expect("the stack's state opens");
     assert!(
         !after.signed_in,
         "a run that ended mid-work starts on the account list"
@@ -50,11 +50,11 @@ fn a_run_ended_mid_work_starts_on_the_account_list() {
 
     // This run works, settles with nothing unsaved, then ends without a word.
     ended_settled();
-    let mut settled = StackState::open(store()).expect("the stack's state opens");
+    let mut settled = StackState::open(store(), false).expect("the stack's state opens");
     settled.keep_clean_mark(false);
     settled.keep_clean_mark(true);
     drop(settled);
-    let reopened = StackState::open(store()).expect("the stack's state opens");
+    let reopened = StackState::open(store(), false).expect("the stack's state opens");
     assert!(
         reopened.signed_in,
         "a run that ended while settled opens the account again"
@@ -63,11 +63,11 @@ fn a_run_ended_mid_work_starts_on_the_account_list() {
     drop(reopened);
 
     // This one settles, then has work again as it ends.
-    let mut working = StackState::open(store()).expect("the stack's state opens");
+    let mut working = StackState::open(store(), false).expect("the stack's state opens");
     working.keep_clean_mark(true);
     working.keep_clean_mark(false);
     drop(working);
-    let next = StackState::open(store()).expect("the stack's state opens");
+    let next = StackState::open(store(), false).expect("the stack's state opens");
     assert!(!next.signed_in, "the run had work again as it ended");
     let _ = std::fs::remove_dir_all(&dir);
 }

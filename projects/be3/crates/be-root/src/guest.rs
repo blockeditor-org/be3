@@ -923,6 +923,7 @@ impl Root {
                 .start(be_sdk_root::stack::start_config(
                     device.clone(),
                     dev_workspace.clone(),
+                    background,
                 ))
                 .await
             {

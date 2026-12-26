@@ -82,6 +82,7 @@ fn the_stacks_instance_signs_in_through_a_gateway_that_wants_its_token() {
             device: be_wasm_stack_api::DeviceClass::Desktop,
             desktop: false,
             device_name: "Desktop".to_owned(),
+            background: false,
             apps: Vec::new(),
             build: Some(r#"{"id":"test"}"#.to_owned()),
         },

@@ -18,7 +18,7 @@ fn a_guests_settings_at_the_root_are_its_own() {
     std::fs::create_dir_all(&directory).expect("the directory is made");
     let store = AccountStore::open(directory.join(be_host_stack::accounts::ACCOUNTS_FILE))
         .expect("the accounts open");
-    let mut state = StackState::open(store).expect("the stack's state opens");
+    let mut state = StackState::open(store, false).expect("the stack's state opens");
     state.organization = Some(Organization {
         id: Uuid::new_v4(),
         name: "Looms".to_owned(),

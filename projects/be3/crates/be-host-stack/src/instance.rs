@@ -271,9 +271,10 @@ struct Pressed {
 /// for: a secret nobody waits for is dropped, which zeroes it.
 pub type Answer<'a> = dyn FnMut(u64, Option<CoreSecret>) -> bool + 'a;
 
-/// Opens the core over the directory the instance was granted (`DATA`), or says why it could
+/// Opens the core over the directory the instance was granted (`DATA`), for a run without a UI if
+/// so (`StartConfig::background`), or says why it could
 /// not, which `core` shows until it can.
-pub type OpenCore = Box<dyn Fn(&str) -> Result<Box<dyn Core>, String>>;
+pub type OpenCore = Box<dyn Fn(&str, bool) -> Result<Box<dyn Core>, String>>;
 
 struct Served {
     /// The editors it serves.
@@ -318,6 +319,8 @@ struct Served {
     device_settings: Watch<DeviceSettings>,
     /// Opens the core.
     open_core: OpenCore,
+    /// Whether the root runs without a UI (`StartConfig::background`), which the core opens for.
+    background: std::cell::Cell<bool>,
     /// The core, once a call needed it.
     core_state: RefCell<Option<Box<dyn Core>>>,
     /// Why it could not be opened, while it cannot, which `core` shows.
@@ -576,6 +579,7 @@ impl Stack {
             notices: Watch::default(),
             notices_seen: std::cell::Cell::new(None),
             open_core,
+            background: std::cell::Cell::new(false),
             core_state: RefCell::default(),
             unread: RefCell::default(),
             secrets: RefCell::default(),
@@ -873,7 +877,7 @@ impl Stack {
     fn with_core<R>(&self, with: impl FnOnce(&mut dyn Core) -> R) -> Option<R> {
         let mut core = self.0.core_state.borrow_mut();
         if core.is_none() {
-            match (self.0.open_core)(DATA) {
+            match (self.0.open_core)(DATA, self.0.background.get()) {
                 Ok(opened) => {
                     *core = Some(opened);
                     *self.0.unread.borrow_mut() = None;
@@ -902,6 +906,7 @@ impl stack::Guest for Stack {
     fn start(&self, config: StartConfig) -> LocalFuture<()> {
         let (device, desktop, device_name) =
             (config.device, config.desktop, config.device_name.clone());
+        self.0.background.set(config.background);
         let dev_workspace = start(config);
         self.0.editors.borrow_mut().start(desktop);
         self.with_core(|core| {
@@ -1316,18 +1321,24 @@ impl stack::Guest for Stack {
     fn open_push(
         &self,
         push: ReceivedPush,
-    ) -> LocalFuture<Option<be_wasm_stack_api::types::PushedNotification>> {
+    ) -> LocalFuture<Result<Option<be_wasm_stack_api::types::PushedNotification>, String>> {
         let (message, sealed) = match push {
             ReceivedPush::Opened(message) => {
                 (be_block_protocol::PushMessage::decode(&message), false)
             }
-            ReceivedPush::Sealed(sealed) => (
-                self.with_core(|core| core.unseal_push(&sealed)).flatten(),
-                true,
-            ),
+            ReceivedPush::Sealed(sealed) => {
+                match self.with_core(|core| core.unseal_push(&sealed)) {
+                    Some(message) => (message, true),
+                    None => {
+                        return Box::pin(async {
+                            Err("the stack's state did not open".to_owned())
+                        });
+                    }
+                }
+            }
         };
         let Some(message) = message else {
-            return Box::pin(async { None });
+            return Box::pin(async { Ok(None) });
         };
         let opened = answered(&self.0, |reply| crate::open_push(message.clone(), reply));
         let stack = self.clone();
@@ -1337,21 +1348,21 @@ impl stack::Guest for Stack {
                 Err(_) if sealed => stack
                     .with_core(|core| core.open_offline(&message))
                     .unwrap_or_else(crate::device_push::Shown::generic),
-                Err(_) => return None,
+                Err(_) => return Ok(None),
             };
             let now = be_block_commit::now_milliseconds();
             let first = |core: &mut dyn Core| core.first_showing(&message, now);
             if sealed && !stack.with_core(first).unwrap_or(true) {
-                return None;
+                return Ok(None);
             }
             let (organization, block) =
                 shown.opens.unwrap_or((message.organization, message.block));
-            Some(be_wasm_stack_api::types::PushedNotification {
+            Ok(Some(be_wasm_stack_api::types::PushedNotification {
                 title: shown.title,
                 body: shown.body,
                 organization: organization.into_bytes(),
                 block: block.into_bytes(),
-            })
+            }))
         })
     }
 
@@ -1469,6 +1480,7 @@ fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
         device: _,
         desktop: _,
         device_name: _,
+        background: _,
         apps,
         build,
     } = config;

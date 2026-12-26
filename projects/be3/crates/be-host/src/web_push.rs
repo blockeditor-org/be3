@@ -64,7 +64,7 @@ pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     be_wasm_threads::initialize_page();
     let opened =
         be_wasm_root_api::PushAskKind::Open(be_wasm_host_types::ReceivedPush::Opened(bytes));
-    let Ok(be_wasm_root_api::PushAnswer::Shown(Some(shown))) = asked_root(opened).await else {
+    let Ok(be_wasm_root_api::PushAnswer::Shown(Ok(Some(shown)))) = asked_root(opened).await else {
         return Ok(JsValue::NULL);
     };
     let answer = js_sys::Object::new();

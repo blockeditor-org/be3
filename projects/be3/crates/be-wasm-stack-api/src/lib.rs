@@ -1577,6 +1577,9 @@ pub mod stack {
         /// The name the device profile and session it makes for this device take, as its host
         /// names the device ("Desktop", "Phone", or "Browser" on the web).
         pub device_name: String,
+        /// Whether its root runs without a UI (`host.background`), for a push say, so may be ended
+        /// at any moment: the run then says nothing of whether the last one with a UI ended well.
+        pub background: bool,
         /// The apps staged on this device.
         pub apps: Vec<StagedApp>,
         /// The build's metadata (be-lib-build-id's `FILE`), if the stack is to know it.
@@ -1657,8 +1660,9 @@ pub mod stack {
         async fn set_push_address(address: Option<String>) -> Result<(), String>;
         /// Opens a push this device received, by the stack's own clock: the notification to show,
         /// or none where this device cannot open it (it does not decrypt with this device's keys,
-        /// it was shown already, no key yet, another block's, too old, no stack running).
-        async fn open_push(push: ReceivedPush) -> Option<PushedNotification>;
+        /// it was shown already, no key yet, another block's, too old, no stack running). Or why
+        /// it could not tell: the push was not dealt with.
+        async fn open_push(push: ReceivedPush) -> Result<Option<PushedNotification>, String>;
         /// The browser sign-in pages the stack asked to open since this was last answered, oldest
         /// first, which the root opens through its host's `open-page` as sign-in pages: answered
         /// once there are some.

@@ -87,6 +87,7 @@ fn started(directory: PathBuf) -> Served {
         device: be_wasm_stack_api::DeviceClass::Tablet,
         desktop: false,
         device_name: "Desktop".to_owned(),
+        background: false,
         apps: Vec::new(),
         build: None,
     };

@@ -134,13 +134,15 @@ pub(crate) fn headless(
 }
 
 /// Runs be-root without a UI on `core` (`host.background`: Android's push receiver), `begun` with
-/// its shell before it starts, for as long as `goes_on` says after each frame, then stops it.
-/// Between frames it waits for an instance to end a step (the process's bell).
+/// its shell before it starts, for as long as `goes_on` says before each frame, then stops it and has `ended`
+/// what it answered as it stopped. Between frames it waits for an instance to end a step (the
+/// process's bell).
 #[cfg(target_os = "android")]
 pub(crate) fn run_background(
     core: Platform,
     begun: impl FnOnce(&mut RootShell),
     goes_on: impl Fn() -> bool,
+    ended: impl FnOnce(&mut RootShell),
 ) {
     use beui::native::Program;
     // The process stays when this root is done, and nothing should wake it then.
@@ -155,18 +157,17 @@ pub(crate) fn run_background(
     };
     let mut stepped = headless(shell, window, None, None, None);
     // Starting the root took a while.
+    let mut heard = None;
     while stopped.borrow().is_none() && goes_on() {
-        let rung = be_wasm_guest_host::bell::rung();
-        stepped.frame(Vec::new());
-        if stopped.borrow().is_some() || !goes_on() {
-            break;
+        if let Some(rung) = heard {
+            let deadline = be_wasm_guest_host::Deadline::at(Instant::now() + FRAME);
+            be_wasm_guest_host::bell::wait(rung, deadline);
         }
-        be_wasm_guest_host::bell::wait(
-            rung,
-            be_wasm_guest_host::Deadline::at(Instant::now() + FRAME),
-        );
+        heard = Some(be_wasm_guest_host::bell::rung());
+        stepped.frame(Vec::new());
     }
     stepped.program_mut().exiting();
+    ended(stepped.program_mut());
 }
 
 /// Android's splash screen, kept over the window, which is black until its first frame.
@@ -910,6 +911,10 @@ impl RootShell {
         }
         if let Some(Err(why)) = self.root.as_mut().map(|root| root.leave(LEAVING)) {
             self.stopped(&why);
+        }
+        // What it answered meanwhile: a push it opened then counts as shown.
+        if let Some(root) = &mut self.root {
+            self.push.serve(root);
         }
     }
 

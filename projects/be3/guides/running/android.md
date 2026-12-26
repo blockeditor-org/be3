@@ -141,7 +141,10 @@ the Java is `projects/be3/crates/be-host/android/java/com/be3/host/`, the Rust `
   in the process (`root_turns`): the activity ends a push's before it starts its own. Whichever root
   answers posts the notification, however late (`Ask::heard`). The receiver only holds its
   broadcast for that: 7 seconds for the answer and 2 more for a push's root to end, as Android
-  gives a foreground broadcast 10.
+  gives a foreground broadcast 10. A push's root runs for 30 seconds at most, as its stack may
+  never start; what it left unanswered then is dropped. Neither that nor its end while the blocks
+  still load has the next start open the account list: a run without a UI leaves the mark of a run
+  that ended mid-work as it is (be-host-core's `StackState::open`).
 - *Registering.* The distributor answers `NEW_ENDPOINT` to `PushReceiver`, which hands the
   endpoint to the instance (`PushAskKind::Address`): it keeps it in its own `accounts.sqlite3`
   beside this device's RFC 8291 keys (`push_receiver`, made once,
@@ -157,7 +160,8 @@ the Java is `projects/be3/crates/be-host/android/java/com/be3/host/`, the Rust `
   (`device_push::open_offline`) for each saved account that kept that organization, naming the
   sender from the contact names and the block from the summaries kept there. A push that
   decrypts but that nothing here can open or name shows "New message", opening its block. It shows on the "Messages" channel, tagged by block, and only then acknowledges the message
-  (`MESSAGE_ACK`): the distributor may send one never acknowledged again.
+  (`MESSAGE_ACK`): the distributor may send one never acknowledged again. One the instance could
+  not deal with (its state did not open, it stopped) is not acknowledged either.
 - *Pressing* starts `MainActivity` (or brings it back, `onNewIntent`) through the activity-alias
   `com.be3.host.OpenNotification`, with what the notification opens (the root's
   `ShownNotification.opens`, in hex), which `nativePressed` hands the root

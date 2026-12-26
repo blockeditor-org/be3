@@ -20,6 +20,7 @@ fn the_stacks_instance_runs_no_host_component_for_a_local_accounts_block() {
         device: be_wasm_stack_api::DeviceClass::Desktop,
         desktop: false,
         device_name: "Desktop".to_owned(),
+        background: false,
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),

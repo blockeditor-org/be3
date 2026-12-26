@@ -24,6 +24,7 @@ fn a_block_placed_as_it_is_made_opens_once_the_stack_took_it() {
         device: be_wasm_stack_api::DeviceClass::Desktop,
         desktop: false,
         device_name: "Desktop".to_owned(),
+        background: false,
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),

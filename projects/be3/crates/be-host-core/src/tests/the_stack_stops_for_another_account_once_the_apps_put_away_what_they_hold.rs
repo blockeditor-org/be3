@@ -12,7 +12,7 @@ fn the_stack_stops_for_another_account_once_the_apps_put_away_what_they_hold() {
         let data = std::env::temp_dir().join(format!("be3-test-core-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&data).expect("a directory");
         let path = data.to_str().expect("a path in text");
-        let mut core = crate::instance::InstanceCore::open(path).expect("the core opens");
+        let mut core = crate::instance::InstanceCore::open(path, false).expect("the core opens");
         // No account is signed in, so none runs.
         core.start(CoreStart {
             dev_workspace: None,

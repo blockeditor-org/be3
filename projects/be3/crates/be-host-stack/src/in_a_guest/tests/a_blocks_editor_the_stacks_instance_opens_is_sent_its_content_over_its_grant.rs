@@ -31,6 +31,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
         device: be_wasm_stack_api::DeviceClass::Desktop,
         desktop: false,
         device_name: "Desktop".to_owned(),
+        background: false,
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),

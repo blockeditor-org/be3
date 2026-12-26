@@ -9,8 +9,11 @@ use super::*;
 /// address that names none opens nothing.
 #[test]
 fn a_link_the_host_was_opened_at_opens_as_its_address_names() {
-    let mut stack = StackState::open(AccountStore::open(":memory:").expect("the accounts open"))
-        .expect("the stack's state opens");
+    let mut stack = StackState::open(
+        AccountStore::open(":memory:").expect("the accounts open"),
+        false,
+    )
+    .expect("the stack's state opens");
     let open = |stack: &mut StackState, address: &str| {
         stack.core_command(CoreCommand::OpenLink(Password::from(address.to_owned())));
     };
