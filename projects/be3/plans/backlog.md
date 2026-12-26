@@ -202,3 +202,17 @@ Read in the code, not seen.
 - **A slide dragged out of a presentation loses its notes from sight.** The slide goes and only its
   block moves, so nothing lists the block of its speaker notes. Done when: the notes go with the
   slide, or the person can find them.
+
+## 89. Changes on their way that are passed over
+
+Read in the code, not seen.
+
+- **An edit made while its block opens is dropped by a crash before the block has loaded.** The
+  replica that closed last started the order over, and this device learns so only from the next
+  one, once it loaded: what it keeps of an edit until then says it was made before that restart, and
+  the opening after a crash drops it (`take_status`,
+  projects/be3/crates/be-block-type-host/src/replicas.rs). Done when: the edit is made, as one a
+  crash cuts off later is, by reading the restarts from the journal's base as the block opens.
+- **A copy can lack a change its source waits for.** `Command::Duplicate` does not wait for a change
+  held until its block closed (`Wanted::after_closing`, projects/be3/crates/be-host-stack/src/worker.rs),
+  so it reads the source without it. Done when: it goes behind such a change.
