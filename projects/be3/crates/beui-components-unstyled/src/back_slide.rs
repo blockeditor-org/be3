@@ -6,7 +6,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{AboveEmbeds, BackEdge, BackGesture};
-use beui_view::types::{Vec2, Velocity, pos2, vec2};
+use beui_view::types::{PointerId, PointerInput, PointerStage, Vec2, Velocity, pos2, vec2};
 
 use crate::settle::{Settle, use_settle};
 
@@ -50,6 +50,8 @@ struct Slide {
     revealing: Signal<bool>,
     /// Whether back may still be called off.
     undecided: Signal<bool>,
+    /// The pointers that press the page behind.
+    pressing: Signal<Vec<PointerId>>,
     behind: bool,
     on_back: Callback<()>,
 }
@@ -176,8 +178,30 @@ impl Slide {
 
     fn reset(&self) {
         self.state.borrow_mut().tracked = None;
+        self.pressing.set(Vec::new());
         self.start(Phase::Still, 0.0);
         self.place(0.0);
+    }
+
+    /// The page has slid away. The one behind stays until no finger holds it, whose press would end
+    /// with it.
+    fn left(&self) {
+        self.place(1.0);
+        if self.pressing.with_untracked(Vec::is_empty) {
+            self.gone();
+        } else if let Some(animation) = self.animation.get() {
+            animation.stop();
+        }
+    }
+
+    /// Hears the presses on the page behind.
+    fn press_behind(&self, input: PointerInput) {
+        self.pressing.update(|pressing| {
+            pressing.retain(|pointer| *pointer != input.pointer);
+            if input.stage == PointerStage::Down {
+                pressing.push(input.pointer);
+            }
+        });
     }
 
     fn gone(&self) {
@@ -203,10 +227,7 @@ impl Slide {
     fn finish(&self) {
         let phase = self.state.borrow().phase;
         match phase {
-            Phase::Leaving => {
-                self.place(1.0);
-                self.gone();
-            }
+            Phase::Leaving => self.left(),
             Phase::Returning | Phase::Entering => self.reset(),
             _ => {}
         }
@@ -231,9 +252,11 @@ impl Slide {
         let position = target + motion.displacement / width;
         match phase {
             Phase::Leaving if position >= 1.0 || !moving => {
-                self.place(1.0);
-                self.gone();
-                return self.running();
+                self.left();
+                return match self.state.borrow().phase {
+                    Phase::Leaving => None,
+                    _ => self.running(),
+                };
             }
             // A page coming to rest stops there rather than swinging past it
             // and showing what is beside it.
@@ -267,7 +290,7 @@ impl Slide {
 /// `behind` builds the page back goes to under the moving one for the
 /// gesture's length, handed how much of it that one still covers (1 to 0), so
 /// `on_back` swaps in what was already showing: it takes no presses until the
-/// gesture is let go to go back. The moving page needs an opaque
+/// gesture is let go to go back, and one held as the slide ends is waited for. The moving page needs an opaque
 /// background, and a page that must keep its state is built once and handed to a
 /// `Portal` in both places.
 #[component]
@@ -282,6 +305,7 @@ pub fn BackSlide(
     let cover = create_signal(1.0_f32);
     let revealing = create_signal(false);
     let undecided = create_signal(true);
+    let pressing = create_signal(Vec::new());
     let slide = store(Slide {
         settle: use_settle(),
         state: RefCell::new(State {
@@ -300,6 +324,7 @@ pub fn BackSlide(
         cover,
         revealing,
         undecided,
+        pressing,
         behind: behind.is_some(),
         on_back,
     });
@@ -308,6 +333,18 @@ pub fn BackSlide(
         move || slide.value().finish(),
     );
     slide.with(|slide| slide.animation.set(Some(animation)));
+    create_effect_on(
+        move || pressing.with(Vec::is_empty),
+        move |&let_go, _| {
+            let slide = slide.value();
+            let state = slide.state.borrow();
+            let away = state.phase == Phase::Leaving && state.position >= 1.0;
+            drop(state);
+            if let_go && away {
+                untrack(|| slide.gone());
+            }
+        },
+    );
     create_effect(move || {
         if !enabled.get() {
             untrack(|| {
@@ -333,7 +370,14 @@ pub fn BackSlide(
             <Show value={revealing}>||
                 <Frame translate={behind_shift}>
                     <Layers>
-                        {behind.call(cover.read_only())}
+                        <Interactive
+                            on_pointer={move |input: PointerInput| {
+                                slide.value().press_behind(input);
+                                false
+                            }}
+                        >
+                            {behind.call(cover.read_only())}
+                        </Interactive>
                         <Show value={undecided}>
                             <Unpressable />
                         </Show>

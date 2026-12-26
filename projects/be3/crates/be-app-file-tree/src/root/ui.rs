@@ -94,12 +94,17 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     editor.content(&content_node);
     let narrow = phone_layout();
     let focus = zoom.focus();
+    // The folder a back gesture goes up from, until another is zoomed into.
+    let leaving = create_signal(None);
+    let stays = move || leaving.with(|leaving| leaving.is_none() || *leaving == zoom.folder());
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
                 <BackSlide
-                    enabled={move || narrow.get() && focus.with(Option::is_some)}
+                    enabled={move || narrow.get() && focus.with(Option::is_some) && stays()}
                     behind={move || {
+                        leaving.set(untrack(|| zoom.folder()));
+                        on_cleanup(move || leaving.set(None));
                         let above = RowTools {
                             zoom: zoom.above(),
                             collection: ComponentRef::new(),
@@ -110,7 +115,11 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                             <FilesPage tools={above} query content_node={NodeRef::new()} />
                         }
                     }}
-                    on_back={move || zoom.up()}
+                    on_back={move || {
+                        if untrack(stays) {
+                            zoom.up();
+                        }
+                    }}
                 >
                     <FilesPage tools query content_node />
                 </BackSlide>

@@ -39,6 +39,8 @@ pub(crate) struct Zoom {
     tree: FileTree,
     zoomed: Signal<Option<RowKey>>,
     focus: Memo<Option<Focus>>,
+    /// What the files are zoomed into, which this is but for the page `above`.
+    files: Signal<Option<RowKey>>,
 }
 
 pub(crate) fn zooms(row: &Row) -> bool {
@@ -106,6 +108,7 @@ impl Zoom {
             tree,
             zoomed,
             focus,
+            files: zoomed,
         }
     }
 
@@ -116,7 +119,13 @@ impl Zoom {
             tree: self.tree,
             zoomed,
             focus: focused(self.tree, zoomed),
+            files: self.files,
         }
+    }
+
+    /// The folder zoomed into.
+    pub(crate) fn folder(&self) -> Option<RowKey> {
+        self.zoomed.get()
     }
 
     pub(crate) fn focus(&self) -> Memo<Option<Focus>> {
@@ -159,15 +168,15 @@ impl Zoom {
         if row.expandable && !row.expanded {
             self.tree.toggle(&row.key, false);
         }
-        self.zoomed.set(Some(key));
+        self.files.set(Some(key));
     }
 
     pub(crate) fn up(&self) {
-        self.zoomed.set(self.focus.with_untracked(Focus::above));
+        self.files.set(self.focus.with_untracked(Focus::above));
     }
 
     pub(crate) fn out_to(&self, key: RowKey) {
-        self.zoomed.set(Some(key));
+        self.files.set(Some(key));
     }
 
     pub(crate) fn leave_for(&self, key: &RowKey) {
