@@ -320,12 +320,9 @@ impl Report {
     /// (`FrameThreads::line`).
     pub(crate) fn text(&self, now: Instant, threads: &str) -> String {
         let running = now.saturating_duration_since(self.started);
-        let mut head = device::head(self.refresh, running);
+        let head = device::head(self.refresh, running);
         #[cfg(not(target_arch = "wasm32"))]
-        head.push_str(&device::pipelines(
-            self.display.draws(),
-            self.display.pipelines(),
-        ));
+        let head = head + &device::pipelines(self.display.draws(), self.display.pipelines());
         self.written(now, &(head + threads))
     }
 
