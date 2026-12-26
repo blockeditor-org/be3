@@ -2437,6 +2437,7 @@ dependencies = [
  "be-lib-ui-keys",
  "be-lib-ui-preferences",
  "be-wasm-ops",
+ "be-wasm-password",
  "be-wasm-schema",
  "uuid",
 ]
