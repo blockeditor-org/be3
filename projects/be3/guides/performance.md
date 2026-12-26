@@ -592,6 +592,17 @@ of changed nodes and a rule that is easily got wrong (a colour that becomes clea
 be-host's own share is 0.03 to 0.05 ms: most of what a profile showed there was `drive` writing the tree out
 before each input, which it no longer does under `--changes=0`. be-host's whole `Document::show` is 0.1 ms.
 
+**Optimising more of the guests' code.** Of a scroll step's 1.2 to 1.6 ms in an app, a third runs in code
+Liftoff compiled, with its frame setup, and a second start from the code cache changes nothing about it: these
+functions run a few times a frame and never use up V8's budget. Measured in December 2026, three second starts
+each way, and left as it is, as optimised code took the time over instead of saving it:
+
+- A tenth of the budget (`--wasm-tiering-budget=1300000`) brings that third down to an eighth. The steps cost 1 to
+  12 % less, where runs of one build differ by 15 to 20 %, in slow scrolls and in fast ones. A first start (one
+  each) takes 2.3 s of CPU more and shows after 2.5 s instead of 2, second starts are the same, memory is
+  some 40 MB more and the code cache 25 MB instead of 14.
+- `--no-wasm-inlining` leaves out the frame setup (0.15 ms), but the code around it takes more in turn: 0 to 8 %.
+
 **Making pipelines on other threads.** Vello has nine for each target format and a first frame draws with
 two, which our overlay of it makes as they are first drawn with (third-party/rust/overlays/vello_gpu): the
 longest frame of a warm start went from 0.3 s to 0.1 s on lavapipe. That left about 25 ms for threads to
