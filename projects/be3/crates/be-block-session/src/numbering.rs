@@ -26,11 +26,11 @@ impl Numbering {
 
     /// How many of the edits given are numbered at most `number`.
     pub fn taken(&self, number: u64) -> u64 {
-        let starts = std::iter::once(&(0, self.before)).chain(&self.runs);
+        let starts = std::iter::once((0, self.before)).chain(self.runs.iter().copied());
         let ends = self.runs.iter().map(|(after, _)| *after);
         starts
             .zip(ends.chain([u64::MAX]))
-            .map(|((after, before), end)| number.saturating_sub(*before).min(end - after))
+            .map(|((after, before), end)| number.saturating_sub(before).min(end - after))
             .sum()
     }
 

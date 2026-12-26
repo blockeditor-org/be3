@@ -153,12 +153,12 @@ pub mod types {
 
     /// What a replica's local edits through `through`, from the last one
     /// carried before them, became as it carried them over a restart of the
-    /// order: an operation of the block's type.
+    /// order: an operation of the block's type, or nothing.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct CarriedEdit {
         pub through: u64,
-        pub operation: Vec<u8>,
+        pub operation: Option<Vec<u8>>,
     }
 
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
@@ -276,10 +276,6 @@ pub mod types {
         pub merge_retry_at: Option<u64>,
         pub seal_retry_at: Option<u64>,
         pub merge_failures: u8,
-        /// The next edit to submit holds what an earlier opening submitted,
-        /// which goes again once the replica has taken the local edits through
-        /// this number.
-        pub resubmits_through: Option<u64>,
         /// Once an edit it submitted has waited long for its number, the replica's last events
         /// and where its order stands, for drive's busy reason to say; empty otherwise.
         pub recent: Vec<String>,

@@ -10,7 +10,7 @@ use be_block_session::Membership;
 use be_block_session::{OpId, Payload, Resume, SessionMessage, SessionOp, Submission};
 use be_lib_parts::{Hash, PartRef};
 use be_sdk_type_api::{
-    Change, EditorId, Endpoint, FileChange, JournalStart, KeptSubmission, Merging, Recipients,
+    CarriedEdit, Change, EditorId, Endpoint, FileChange, JournalStart, Merging, Recipients,
     ReplicaId, SessionTag, Status, UndoState, Unjournaled, Written,
 };
 use uuid::Uuid;
@@ -161,12 +161,12 @@ pub(crate) struct Opened {
     pub(crate) client: ClientId,
     pub(crate) tag: SessionTag,
     pub(crate) origin: u64,
-    pub(crate) taken_before: u64,
+    pub(crate) numbering: be_block_session::Numbering,
     pub(crate) doubtful_through: u64,
     pub(crate) kept_restart: u64,
     pub(crate) kept_through: u64,
     pub(crate) kept_submitted: u64,
-    pub(crate) kept_submissions: Vec<KeptSubmission>,
+    pub(crate) carried: Vec<CarriedEdit>,
     pub(crate) head: Option<CommitId>,
     pub(crate) session: SessionState,
     pub(crate) journal: Option<Journal>,
@@ -534,7 +534,8 @@ struct Sent<C: LiveEdit> {
     id: OpId,
     /// The operation it submitted, none for a reload or a stash to keep.
     operation: Option<C::Op>,
-    /// The last local edit it holds (`Submitted::through`).
+    /// The local edits it holds (`Submitted::first`, `Submitted::through`).
+    first: u64,
     through: u64,
     payload: Payload,
     entry: Entry,
@@ -548,6 +549,18 @@ struct Sent<C: LiveEdit> {
     /// Due while the order does not hold it, as it was refused for now or failed before it was
     /// sent: it goes again (`Replica::submit_not_taken`).
     not_taken: Retry,
+}
+
+/// Local edits waiting to be submitted, as one operation.
+struct Unsent<Op> {
+    operation: Op,
+    /// A bound on its size.
+    size: usize,
+    /// How many edits it absorbed.
+    weight: u64,
+    /// The local edits it holds, by their numbers.
+    first: u64,
+    through: u64,
 }
 
 /// An edit of the tentative layer: made in an open tentative gesture, or one that committed and
@@ -650,7 +663,6 @@ struct Numbered {
 struct Boundary<C> {
     through: u64,
     content: C,
-    origins: BTreeMap<u64, (u64, u64)>,
 }
 
 /// Told of edits that `Resume::Uncombined` leaves unsaved.
@@ -832,12 +844,7 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     visible: C,
     /// What it submitted that has not come back numbered, in order.
     pending: VecDeque<Sent<C>>,
-    /// Edits waiting to be submitted: the operation, a bound on its size, how many edits it
-    /// absorbed, the last local edit it holds, and the submission of an earlier opening that
-    /// holds them, which it goes as (`kept_submissions`).
-    // Its five parts are named, in order, in the doc comment above.
-    #[allow(clippy::type_complexity)]
-    unsent: VecDeque<(C::Op, usize, u64, u64, Option<KeptSubmission>)>,
+    unsent: VecDeque<Unsent<C::Op>>,
     /// The tentative layer: every open tentative gesture's edits, in the order made, shown on
     /// top of `unsent` and never submitted until the last of them ends.
     tentative: Vec<Held<C::Op>>,
@@ -882,6 +889,9 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// the journal's base and in reloads (`wire::BaseState`), so a replica opened again knows its
     /// own edits after the entries that held them were trimmed.
     origins: BTreeMap<u64, (u64, u64)>,
+    /// What `origins` had before each change since the seal, with the sequence that changed it:
+    /// a journal that starts there has them as of then (`origins_at`).
+    origins_before: Vec<(u64, u64, Option<(u64, u64)>)>,
     /// Each origin's highest `through` in an entry the order passed over (below a barrier):
     /// a peer's layer committing as those edits leaves, as one the order holds does.
     passed_origins: BTreeMap<u64, u64>,
@@ -928,11 +938,12 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     replaced_at: u64,
     /// The counter of this replica's last submission, from a random start: ids never repeat.
     counter: u64,
-    /// What earlier openings submitted of the local edits this one is given again, oldest first
-    /// (`opening.kept-submissions`): the edits each holds go as exactly that submission, under
-    /// its id, which the server answers as held if the earlier one reached it. Each is let go
-    /// once a local edit past it is taken, or the order holds it.
-    kept_submissions: VecDeque<KeptSubmission>,
+    /// What earlier openings carried over a restart of the local edits this one is given again,
+    /// oldest first (`opening.carried`): each is made in place of those it holds, which were
+    /// made on content the restart replaced.
+    carried: VecDeque<CarriedEdit>,
+    /// The last local edit one made so holds.
+    carried_through: u64,
     /// The most local edits (`Submitted::through`) of this replica's origin the order holds.
     own_through: u64,
     /// Own entries the order numbered since the last seal, with what each holds of the local
@@ -1036,9 +1047,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// since it opened, applied or dropped, which its status reports (`Status::taken`): the
     /// host keeps each one it sent past that count to give again should the replica reopen.
     taken: u64,
-    /// How many local edits earlier openings of this replica took that this one is not given
-    /// (`opening.taken-before`): `taken` counts on from there.
-    taken_before: u64,
+    /// How the local edits it takes are numbered across its openings (`opening.numbering`).
+    numbering: be_block_session::Numbering,
     /// The last local edit given again that an earlier opening submitted without hearing it
     /// ordered (`opening.doubtful-through`): shown, in `doubtful` with every local edit made
     /// after it, but neither numbered nor submitted, since the server may hold it already. Only
@@ -1446,6 +1456,7 @@ where
             projected: Settling::new(empty.clone(), Vec::new()),
             sealed_state: Vec::new(),
             origins: BTreeMap::new(),
+            origins_before: Vec::new(),
             passed_origins: BTreeMap::new(),
             visible: empty.clone(),
             confirmed: empty,
@@ -1487,20 +1498,8 @@ where
             replaced_at: 0,
             // Leaves room for 2^48 submissions after it.
             counter: Uuid::new_v4().as_u64_pair().0 >> 16,
-            // In order, each holding the edits after the one before it: one that does not is not
-            // as the edits it would hold, and they go anew.
-            kept_submissions: opened.kept_submissions.into_iter().fold(
-                VecDeque::new(),
-                |mut kept, submission| {
-                    if kept
-                        .back()
-                        .is_none_or(|last: &KeptSubmission| last.through < submission.through)
-                    {
-                        kept.push_back(submission);
-                    }
-                    kept
-                },
-            ),
+            carried: opened.carried.into(),
+            carried_through: 0,
             own_through: 0,
             own_numbered: VecDeque::new(),
             presence: BTreeMap::new(),
@@ -1549,7 +1548,7 @@ where
             lost_edits: opened.lost_edits,
             taken: 0,
             sealed_taken: 0,
-            taken_before: opened.taken_before,
+            numbering: opened.numbering,
             doubtful_through: opened.doubtful_through,
             doubtful: Vec::new(),
             first_doubtful: None,
@@ -1872,12 +1871,53 @@ where
         self.state.is_holder(self.client)
     }
 
-    /// Notes that the order holds `origin`'s local edits through `through` at `sequence`.
-    fn note_origin(&mut self, origin: u64, through: u64, sequence: u64) {
-        let noted = self.origins.entry(origin).or_insert((0, 0));
-        if through >= noted.0 {
-            *noted = (through, sequence);
+    /// Notes that the order holds `origin`'s local edits through `through` at `at`, which this
+    /// replica learned from the entry `sequence`.
+    fn note_origin(&mut self, origin: u64, through: u64, at: u64, sequence: u64) {
+        let noted = self.origins.get(&origin).copied();
+        if noted.is_none_or(|(held, _)| through >= held) {
+            self.origins_before.push((sequence, origin, noted));
+            self.origins.insert(origin, (through, at));
         }
+    }
+
+    /// How far the order held each origin's local edits through `sequence`, no earlier than the
+    /// seal.
+    fn origins_at(&self, sequence: u64) -> BTreeMap<u64, (u64, u64)> {
+        let mut origins = self.origins.clone();
+        for (at, origin, before) in self.origins_before.iter().rev() {
+            if *at > sequence {
+                match before {
+                    Some(before) => origins.insert(*origin, *before),
+                    None => origins.remove(origin),
+                };
+            }
+        }
+        origins
+    }
+
+    /// Whether every replica passes over `entry` of `origin`, for holding local edits from
+    /// `first` that the order holds already, some at least: a copy its replica sent before its
+    /// device stopped came late, or came before what the replica sent since. Known of the
+    /// origins a base would name alone (`BaseState::KEPT_ORIGINS`), so a replica that opened on
+    /// one passes over the same.
+    fn holds_already(&self, origin: u64, first: u64, entry: &Entry) -> bool {
+        let Some((through, at)) = self.origins.get(&origin) else {
+            return false;
+        };
+        let later = |(other, (_, noted)): (&u64, &(u64, u64))| (*noted, *other) > (*at, origin);
+        matches!(entry, Entry::Operation(_))
+            && first <= *through
+            && self.origins.iter().filter(|noted| later(*noted)).count()
+                < crate::wire::BaseState::KEPT_ORIGINS
+    }
+
+    /// Whether some local edit through `through` waits here to be sent or numbered.
+    fn waits_from(&self, through: u64) -> bool {
+        let sent = self.pending.iter().filter(|sent| sent.operation.is_some());
+        sent.map(|sent| sent.first)
+            .chain(self.unsent.iter().map(|unsent| unsent.first))
+            .any(|first| first <= through)
     }
 
     /// The session started over (`restarts`), which starts a new run.
@@ -1941,16 +1981,12 @@ where
     /// `content`, the type's session state, with how far the order holds each origin as of
     /// `sequence`: the most recently numbered `BaseState::KEPT_ORIGINS` of them.
     fn base_state(&self, content: Vec<u8>, part: Option<PartRef>, sequence: u64) -> Vec<u8> {
-        let noted = match &self.boundary {
-            Some(boundary) if boundary.through == sequence => &boundary.origins,
-            _ => &self.origins,
-        };
-        let mut origins: Vec<(u64, u64, u64)> = noted
-            .iter()
-            .filter(|(_, (_, at))| *at <= sequence)
-            .map(|(origin, (through, at))| (*origin, *through, *at))
+        let mut origins: Vec<(u64, u64, u64)> = self
+            .origins_at(sequence)
+            .into_iter()
+            .map(|(origin, (through, at))| (origin, through, at))
             .collect();
-        origins.sort_by_key(|(_, _, at)| std::cmp::Reverse(*at));
+        origins.sort_by_key(|(origin, _, at)| std::cmp::Reverse((*at, *origin)));
         origins.truncate(crate::wire::BaseState::KEPT_ORIGINS);
         crate::wire::BaseState {
             content,
@@ -1975,7 +2011,7 @@ where
                 .iter()
                 .any(|(origin, ..)| *origin == self.origin);
         for (origin, through, at) in state.origins {
-            self.note_origin(origin, through, at.min(at_most));
+            self.note_origin(origin, through, at.min(at_most), at_most);
             if origin == self.origin {
                 self.own_through = self.own_through.max(through);
             }
@@ -2133,28 +2169,23 @@ where
         (local, took)
     }
 
-    /// The local edit just taken, counted across this replica's openings.
+    /// The number of the local edit just taken.
     fn edit_number(&self) -> u64 {
-        self.taken_before + self.taken
+        self.numbering.number(self.taken)
     }
 
     fn job(&mut self, job: Job<C>) {
-        let base = self.edit_number();
+        let base = self.taken;
         let (local, took) = self.take(&job);
         self.follow(&job, took, base);
         self.run_job(job, local);
         self.held_now = None;
         self.undo_spent = false;
-        // A local edit taken, even one not made, may complete what an earlier opening
-        // submitted (`kept_submissions`), which waits for it.
-        if local && self.unsent.front().is_some_and(|(.., kept)| kept.is_some()) {
-            self.flush();
-        }
     }
 
     /// Does what a job did to the tentative gestures (`take`), before the job itself runs, and
     /// whatever its editor may: their ends, their beginnings, and the layer committing. `base`
-    /// is the local edit taken last before it, after which a committing layer's edits number.
+    /// is how many local edits were taken before it, after which a committing layer's come.
     fn follow(&mut self, job: &Job<C>, took: Took, base: u64) {
         if let (
             This::Held(serial),
@@ -2222,8 +2253,8 @@ where
     }
 
     /// The last open tentative gesture ended: the edits of those that committed leave the
-    /// layer, in the order made, for the end of the ordinary path, numbered after `base` in
-    /// the order of `counted`. They stay where they show, so are not applied again unless
+    /// layer, in the order made, for the end of the ordinary path, taken after the first `base`
+    /// in the order of `counted`. They stay where they show, so are not applied again unless
     /// some cannot go (the order holds them already, or they were kept across a stop that
     /// outdated them).
     fn commit_layer(&mut self, base: u64, counted: &[u64], mut rebuild: bool) {
@@ -2245,7 +2276,7 @@ where
                 rebuild = true;
                 continue;
             };
-            let number = base + 1 + rank as u64;
+            let number = self.numbering.number(base + 1 + rank as u64);
             if number <= self.own_through {
                 rebuild = true;
                 continue;
@@ -2260,14 +2291,25 @@ where
                 rebuild = true;
                 continue;
             }
+            let operation = match self.carried_over(number) {
+                None => operation,
+                Some(carried) => {
+                    rebuild = true;
+                    match carried {
+                        Some(carried) => carried,
+                        None => continue,
+                    }
+                }
+            };
             if number <= self.doubtful_through || self.first_doubtful.is_some() {
                 self.first_doubtful.get_or_insert(number);
                 self.doubtful.push(operation);
                 continue;
             }
-            self.queue(operation, number);
+            let last = number.max(self.carried_through);
+            self.queue(operation, number, last);
             queued = true;
-            through = Some(number);
+            through = Some(last);
         }
         self.tell_layer_committed(whole, through);
         if rebuild {
@@ -2427,8 +2469,8 @@ where
                 content.apply(operation);
             }
         }
-        for (operation, ..) in &self.unsent {
-            content.apply(operation);
+        for unsent in &self.unsent {
+            content.apply(&unsent.operation);
         }
         for operation in &self.doubtful {
             content.apply(operation);
@@ -2454,6 +2496,14 @@ where
         // the edit it was made on, and given again with it once the replica joins.
         self.doubtful_now =
             local && (self.edit_number() <= self.doubtful_through || self.first_doubtful.is_some());
+        if local && let Some(carried) = self.carried_over(self.edit_number()) {
+            self.job_already_ordered(job);
+            if let Some(operation) = carried {
+                self.record_and_edit(operation, None, None, self.now);
+            }
+            self.doubtful_now = false;
+            return;
+        }
         match job {
             Job::Input(input) => self.handle(input),
             Job::Heard { from, message, .. } => self.heard(from, message),
@@ -2465,6 +2515,29 @@ where
             Job::Release => self.release(),
         }
         self.doubtful_now = false;
+    }
+
+    /// What the local edit `number`, given again, became as an earlier opening carried it over a
+    /// restart (`carried`), none if none did: made with the first of those it holds, and nothing
+    /// for the rest.
+    fn carried_over(&mut self, number: u64) -> Option<Option<C::Op>> {
+        if number <= self.carried_through {
+            return Some(None);
+        }
+        while self
+            .carried
+            .pop_front_if(|carried| {
+                carried.through < number || carried.through <= self.own_through
+            })
+            .is_some()
+        {}
+        let carried = self.carried.pop_front()?;
+        self.carried_through = carried.through;
+        Some(
+            carried
+                .operation
+                .and_then(|operation| C::decode_operation(&operation).ok()),
+        )
     }
 
     /// A local edit kept across a stop and made before a restart of the order since: what it
@@ -2935,7 +3008,6 @@ where
             self.boundary = Some(Boundary {
                 through: self.applied,
                 content: self.confirmed.clone(),
-                origins: self.origins.clone(),
             });
         }
     }
@@ -2945,6 +3017,7 @@ where
     fn sealed_at(&mut self, sequence: u64) {
         self.sealed_taken = self.sealed_taken.max(self.own_through_at(sequence));
         self.own_numbered.retain(|(at, _)| *at > sequence);
+        self.origins_before.retain(|(at, ..)| *at > sequence);
         if sequence == self.applied {
             self.sealed_state = self.confirmed.session_state();
         }
@@ -4200,8 +4273,7 @@ where
         // they were made on is gone.
         if self.restarts > self.kept_restart {
             self.stale_through = self.kept_through;
-            // And what earlier openings submitted went into the order before it restarted.
-            self.kept_submissions.clear();
+            self.carried.clear();
         }
         // The order's base names only its most recent origins: one aged out of it may hold what
         // this origin submitted though no entry says so. Sent again, it could land twice.
@@ -4227,10 +4299,15 @@ where
         let mine = op.id.origin == self.origin;
         self.ordered_bytes += ordered_bytes(&op);
         match Submitted::decode(&op.payload) {
-            Some(Submitted { through, entry }) => {
-                let passed = below_floor(op.base, op.floor, &entry);
+            Some(Submitted {
+                first,
+                through,
+                entry,
+            }) => {
+                let passed = below_floor(op.base, op.floor, &entry)
+                    || self.holds_already(op.id.origin, first, &entry);
                 if !passed {
-                    self.note_origin(op.id.origin, through, sequence);
+                    self.note_origin(op.id.origin, through, sequence, sequence);
                     if mine {
                         self.own_through = self.own_through.max(through);
                         self.own_numbered.push_back((sequence, through));
@@ -4440,20 +4517,36 @@ where
         if !mine {
             self.last_edit = Some(self.now);
         }
-        let Some(Submitted { through, entry }) = Submitted::decode(&op.payload) else {
+        let Some(Submitted {
+            first,
+            through,
+            entry,
+        }) = Submitted::decode(&op.payload)
+        else {
             self.incompatible = true;
             return self.passed(&op, mine);
         };
+        if self.holds_already(op.id.origin, first, &entry) {
+            self.applied = op.sequence;
+            self.drop_reached_layers();
+            // Of what this one sent, the order lacks what the earlier copy did not hold: opened
+            // again, it is given that alone. It stays among what the order lacks until then.
+            if mine && self.pending.iter().any(|sent| sent.id == op.id) {
+                self.rejoin();
+            }
+            return self.take_heard_seal();
+        }
         let passed = below_floor(op.base, op.floor, &entry);
         match passed {
-            false => self.note_origin(op.id.origin, through, op.sequence),
+            false => self.note_origin(op.id.origin, through, op.sequence, op.sequence),
             // What a peer's layer was to go out as is gone with it.
             true => self.passed_over_origin(op.id.origin, through),
         }
         if mine {
             if !passed {
-                if !self.pending.iter().any(|sent| sent.id == op.id) {
-                    self.heard_own(op.id.counter);
+                // Sent by an earlier opening, and holding edits this one was given again.
+                if !self.pending.iter().any(|sent| sent.id == op.id) && self.waits_from(through) {
+                    self.rejoin();
                 }
                 self.own_through = self.own_through.max(through);
                 self.own_numbered.push_back((op.sequence, through));
@@ -4817,7 +4910,7 @@ where
             .collect();
         self.pending = reloads.into();
         self.unsent.clear();
-        self.kept_submissions.clear();
+        self.carried.clear();
         self.in_flight = 0;
         self.covered = true;
     }
@@ -4864,7 +4957,7 @@ where
             + self
                 .unsent
                 .iter()
-                .map(|(_, _, weight, ..)| weight)
+                .map(|unsent| unsent.weight)
                 .sum::<u64>()
     }
 
@@ -4966,7 +5059,7 @@ where
             // follow this replica's own edits one by one (`covered`), when they are shown it
             // afresh.
             if !self.covered || !self.doubtful.is_empty() {
-                self.queue(operation, self.edit_number());
+                self.queue(operation, self.edit_number(), self.edits_through());
                 self.rebuild_visible();
                 self.flush();
                 return true;
@@ -4988,7 +5081,7 @@ where
                 },
                 origin,
             );
-            self.queue(operation, self.edit_number());
+            self.queue(operation, self.edit_number(), self.edits_through());
             self.flush();
             return true;
         }
@@ -5013,87 +5106,45 @@ where
             },
             origin,
         );
-        self.queue(operation, self.edit_number());
+        self.queue(operation, self.edit_number(), self.edits_through());
         self.flush();
         true
     }
 
-    /// Queues `operation`, the local edit `through`, to submit.
-    fn queue(&mut self, operation: C::Op, through: u64) {
+    /// The last local edit that what is made now holds: the one just taken, or the last of those
+    /// what it became as it was carried over a restart holds.
+    fn edits_through(&self) -> u64 {
+        self.edit_number().max(self.carried_through)
+    }
+
+    /// Queues `operation`, the local edits `first` through `through`, to submit.
+    fn queue(&mut self, operation: C::Op, first: u64, through: u64) {
         let payload = C::encode_operation(&operation);
         let size = payload.len();
         self.lacking.add(payload);
-        let kept = self.kept_submission(through);
-        let counter = kept.as_ref().map(|kept| kept.counter);
-        let mut apart = false;
         let oversized = size > LARGEST_RELAYED_OPERATION;
         let leftover = match self.unsent.back_mut() {
-            // Edits an earlier opening submitted go together, as that submission held them,
-            // and nothing else goes with them.
-            Some((last, bound, weight, last_through, last_kept))
-                if last_kept.as_ref().map(|kept| kept.counter) == counter
-                    && (counter.is_some()
-                        || (!oversized && *bound + size <= LARGEST_RELAYED_OPERATION)) =>
-            {
-                let leftover = C::absorb_operation(last, operation);
-                match leftover.is_none() {
-                    true => {
-                        // An upper bound: absorbing can shrink `last` (a later put replaces an
-                        // earlier one), so a long burst starts a new operation sooner than its
-                        // real size needs.
-                        *bound += size;
-                        *weight += 1;
-                        *last_through = through;
-                    }
-                    // Not as that submission held them, which absorbing them the same way
-                    // again should never find: a known fallback, they go anew.
-                    false => {
-                        debug_assert!(counter.is_none(), "kept edits absorbed apart");
-                        *last_kept = None;
-                        apart = true;
-                    }
+            Some(last) if !oversized && last.size + size <= LARGEST_RELAYED_OPERATION => {
+                let leftover = C::absorb_operation(&mut last.operation, operation);
+                if leftover.is_none() {
+                    // An upper bound: absorbing can shrink `last` (a later put replaces an
+                    // earlier one), so a long burst starts a new operation sooner than its
+                    // real size needs.
+                    last.size += size;
+                    last.weight += 1;
+                    last.through = through;
                 }
                 leftover
             }
             _ => Some(operation),
         };
-        let kept = kept.filter(|_| {
-            !apart
-                && !self
-                    .unsent
-                    .iter()
-                    .any(|(.., held)| held.as_ref().map(|held| held.counter) == counter)
-        });
-        self.unsent
-            .extend(leftover.map(|operation| (operation, size, 1, through, kept)));
-    }
-
-    /// The submission of an earlier opening that holds the local edit `through`, letting go of
-    /// those before it.
-    fn kept_submission(&mut self, through: u64) -> Option<KeptSubmission> {
-        while self
-            .kept_submissions
-            .front()
-            .is_some_and(|kept| kept.through < through || kept.through <= self.own_through)
-        {
-            self.kept_submissions.pop_front();
-        }
-        self.kept_submissions.front().cloned()
-    }
-
-    /// The order numbered this replica's own submission `counter`: when an earlier opening
-    /// made it, the edits given again that it holds are in the order now, and are not sent.
-    fn heard_own(&mut self, counter: u64) {
-        self.kept_submissions.retain(|kept| kept.counter != counter);
-        let held = |(.., kept): &(C::Op, usize, u64, u64, Option<KeptSubmission>)| {
-            kept.as_ref().is_some_and(|kept| kept.counter == counter)
-        };
-        if let Some(at) = self.unsent.iter().position(held)
-            && let Some((_, _, weight, ..)) = self.unsent.remove(at)
-        {
-            self.lacking.submitted(counter, weight);
-            self.rebuild_visible();
-        }
+        self.unsent.extend(leftover.map(|operation| Unsent {
+            operation,
+            size,
+            weight: 1,
+            first,
+            through,
+        }));
     }
 
     /// Submits the next operation waiting, once nothing of this replica's is in flight: what is
@@ -5116,84 +5167,27 @@ where
         {
             return;
         }
-        let Some((operation, _, _, through, kept)) = self.unsent.front() else {
+        let Some(unsent) = self.unsent.front() else {
             return;
         };
-        // An earlier opening's submission waits for the rest of the edits it holds, then goes
-        // again as it was, its payload under its id, if they make it again exactly: otherwise
-        // they go anew.
-        if kept
-            .as_ref()
-            .is_some_and(|kept| self.edit_number() < kept.through)
-        {
+        let operation = C::encode_operation(&unsent.operation);
+        let Some(payload) = self.payload_of(operation) else {
             return;
-        }
-        let kept = kept.clone().filter(|kept| *through == kept.through);
-        // One carried over a restart of the order holds the edits it was carried from, rewritten
-        // (`carry_pending`): given again as typed, they do not make it again, so they go as
-        // what it holds, under its id, as the first copy may reach the server yet.
-        // Carried live, what waits already is what it holds, and what is shown stays.
-        if let Some((kept, carried)) = kept.as_ref().and_then(|kept| {
-            let carried = carried_operation::<C>(&kept.payload, kept.through)?;
-            Some((kept.clone(), carried))
-        }) {
-            let shown = C::encode_operation(&carried) == C::encode_operation(operation);
-            // A large one goes by its part, which waits to be put.
-            let Some(payload) = self.kept_payload(&kept) else {
-                return;
-            };
-            let Some((_, _, weight, through, _)) = self.unsent.pop_front() else {
-                return;
-            };
-            self.send_kept(kept, payload, carried, weight, through, shown);
-            return;
-        }
-        let payload = match self.payload_of(C::encode_operation(operation)) {
-            Some(payload) => payload,
-            None => return,
         };
-        // They make it again exactly when they go as the kept submission's operation did: the
-        // same bytes inline, or the same part, which putting the same bytes under the same key
-        // makes again (a part sealed under a key rotated since differs, and they go anew).
-        let again = kept
-            .filter(|kept| {
-                matches!(
-                    Submitted::decode(&kept.payload),
-                    Some(Submitted {
-                        entry: Entry::Operation(ref held),
-                        ..
-                    }) if *held == payload
-                )
-            })
-            .map(|kept| (kept, payload.clone()));
-        // The host keeps each operation's identity under the restart it reported last, and drops
-        // those of an earlier one: told of a restart first, it keeps this one. What else
-        // `report` sends is sent at the end of the run all the same, and each once.
-        if self
-            .reported
-            .status
-            .as_ref()
-            .is_some_and(|status| status.restarts != self.restarts)
-        {
-            self.report();
-        }
-        let Some((operation, _, weight, through, _)) = self.unsent.pop_front() else {
+        let Some(Unsent {
+            operation,
+            weight,
+            through,
+            ..
+        }) = self.unsent.pop_front()
+        else {
             return;
         };
         self.in_flight = weight;
         let entry = Entry::Operation(payload.clone());
-        let submission = match again {
-            Some((kept, _)) => Submission {
-                id: OpId {
-                    origin: self.origin,
-                    counter: kept.counter,
-                },
-                base: self.applied,
-                barrier: false,
-                payload: kept.payload,
-            },
-            None => self.submission(through, entry.clone(), false),
-        };
+        // With those before it that came to nothing, or were lost as the device stopped.
+        let first = self.own_through.max(self.numbering.number(0)) + 1;
+        let submission = self.submission(first, through, entry.clone(), false);
         self.lacking.submitted(submission.id.counter, weight);
         self.pending.push_back(Sent {
             submitted_at: self.now,
@@ -5201,6 +5195,7 @@ where
             not_taken: Retry::default(),
             id: submission.id,
             operation: Some(operation),
+            first,
             through,
             payload,
             entry,
@@ -5214,81 +5209,9 @@ where
         });
     }
 
-    /// Submits again, under its id and as `payload` (`kept_payload`), an earlier opening's
-    /// submission of the local edits through `through`, shown as what it holds (`operation`)
-    /// from now on: rebuilt unless it is `shown` already.
-    fn send_kept(
-        &mut self,
-        kept: KeptSubmission,
-        payload: Payload,
-        operation: C::Op,
-        weight: u64,
-        through: u64,
-        shown: bool,
-    ) {
-        if self
-            .reported
-            .status
-            .as_ref()
-            .is_some_and(|status| status.restarts != self.restarts)
-        {
-            self.report();
-        }
-        let entry = Entry::Operation(payload.clone());
-        let encoded = Submitted {
-            through: kept.through,
-            entry: entry.clone(),
-        }
-        .encode();
-        self.in_flight = weight;
-        let id = OpId {
-            origin: self.origin,
-            counter: kept.counter,
-        };
-        self.lacking.submitted(id.counter, weight);
-        self.pending.push_back(Sent {
-            submitted_at: self.now,
-            seals_heard: self.seals_heard,
-            not_taken: Retry::default(),
-            id,
-            operation: Some(operation),
-            through,
-            payload,
-            entry,
-            reply: None,
-        });
-        self.note_submitted();
-        // What it shows was made of the edits as typed, after a reopen.
-        if !shown {
-            self.rebuild_visible();
-        }
-        self.out.push(Effect::Submit {
-            replica: self.id,
-            epoch: self.epoch,
-            submission: Submission {
-                id,
-                base: self.applied,
-                barrier: false,
-                payload: encoded,
-            },
-        });
-    }
-
-    /// What a kept submission of a carried edit goes as: the edit inline, or past what an
-    /// entry carries inline the part its bytes are put as, none until that part is put
-    /// (`payload_of`). Putting the same bytes under the same key makes the same part, so the
-    /// copy an opening before a crash sent goes as this one does, under the same id.
-    fn kept_payload(&mut self, kept: &KeptSubmission) -> Option<Payload> {
-        match Submitted::decode(&kept.payload)?.entry {
-            Entry::Operation(Payload::Inline(bytes)) => self.payload_of(bytes),
-            Entry::Operation(payload) => Some(payload),
-            _ => None,
-        }
-    }
-
-    /// A submission of `entry`, holding the local edits through `through`, based on what this
-    /// replica applied.
-    fn submission(&mut self, through: u64, entry: Entry, barrier: bool) -> Submission {
+    /// A submission of `entry`, holding the local edits `first` through `through`, based on what
+    /// this replica applied.
+    fn submission(&mut self, first: u64, through: u64, entry: Entry, barrier: bool) -> Submission {
         self.counter += 1;
         Submission {
             id: OpId {
@@ -5297,7 +5220,12 @@ where
             },
             base: self.applied,
             barrier,
-            payload: Submitted { through, entry }.encode(),
+            payload: Submitted {
+                first,
+                through,
+                entry,
+            }
+            .encode(),
         }
     }
 
@@ -5308,10 +5236,10 @@ where
     /// are gone.
     fn entry_through(&self) -> u64 {
         match self.replacing_from {
-            Some(from) => self.taken_before + from,
+            Some(from) => self.numbering.number(from),
             None => self
                 .own_through
-                .max(self.taken_before)
+                .max(self.numbering.number(0))
                 .max(self.replaced_through),
         }
     }
@@ -5319,7 +5247,7 @@ where
     /// Submits a reload or a stash to keep.
     fn submit_entry(&mut self, entry: Entry, barrier: bool, reply: Option<RequestId>) -> OpId {
         let through = self.entry_through();
-        let submission = self.submission(through, entry.clone(), barrier);
+        let submission = self.submission(through + 1, through, entry.clone(), barrier);
         let id = submission.id;
         self.pending.push_back(Sent {
             submitted_at: self.now,
@@ -5327,6 +5255,7 @@ where
             not_taken: Retry::default(),
             id,
             operation: None,
+            first: through + 1,
             through,
             payload: Payload::Inline(Vec::new()),
             entry,
@@ -5403,6 +5332,7 @@ where
             base: through,
             barrier: true,
             payload: Submitted {
+                first: local + 1,
                 through: local,
                 entry: entry.clone(),
             }
@@ -5418,6 +5348,7 @@ where
             not_taken: Retry::default(),
             id,
             operation: None,
+            first: local + 1,
             through: local,
             // The part its state went by, kept until it lands (`prune_payloads`).
             payload: state,
@@ -5453,6 +5384,7 @@ where
                 base: self.applied,
                 barrier: false,
                 payload: Submitted {
+                    first: sent.first,
                     through: sent.through,
                     entry: sent.entry.clone(),
                 }
@@ -6262,12 +6194,6 @@ where
             merge_retry_at: self.merge_retry.at,
             seal_retry_at: self.seal_retry.at,
             merge_failures: self.merge_retry.failures,
-            resubmits_through: self
-                .unsent
-                .front()
-                .and_then(|(.., kept)| kept.as_ref())
-                .map(|kept| kept.through)
-                .filter(|through| self.edit_number() < *through),
             recent: match self.stuck_at().is_some_and(|at| at <= self.now) {
                 true => self.recent(),
                 false => Vec::new(),
@@ -6329,7 +6255,7 @@ where
         // Nothing from the first doubtful edit on is held anywhere but by the host.
         let doubtful_cap = self
             .first_doubtful
-            .map(|first| first.saturating_sub(1).saturating_sub(self.taken_before));
+            .map(|first| self.numbering.taken(first.saturating_sub(1)));
         let ordered = match self.replacing_from {
             Some(from) => from.saturating_sub(1),
             None => self.taken,
@@ -6338,18 +6264,12 @@ where
         // far as its own entries came back.
         let journaled_taken = match unconfirmed {
             false => ordered,
-            true => self
-                .own_through
-                .saturating_sub(self.taken_before)
-                .min(ordered),
+            true => self.numbering.taken(self.own_through).min(ordered),
         };
         let journaled_taken = doubtful_cap.map_or(journaled_taken, |cap| journaled_taken.min(cap));
         let sealed_taken = match clean {
             true => ordered,
-            false => self
-                .sealed_taken
-                .saturating_sub(self.taken_before)
-                .min(journaled_taken),
+            false => self.numbering.taken(self.sealed_taken).min(journaled_taken),
         };
         let undo = (self.loaded && !self.released).then(|| UndoState {
             can_undo: self.history.can_undo(),
@@ -6487,8 +6407,8 @@ where
                 visible.apply(operation);
             }
         }
-        for (operation, ..) in &self.unsent {
-            visible.apply(operation);
+        for unsent in &self.unsent {
+            visible.apply(&unsent.operation);
         }
         for operation in &self.doubtful {
             visible.apply(operation);
@@ -6787,28 +6707,35 @@ where
         let mut before = before;
         let mut after = self.confirmed.clone();
         let mut carried = VecDeque::new();
-        // Each goes again holding the local edits it held, so one kept across a crash is
-        // matched by them (`flush`).
-        let pending: Vec<(C::Op, u64)> = std::mem::take(&mut self.pending)
+        let mut kept = Vec::new();
+        let pending = std::mem::take(&mut self.pending)
             .into_iter()
-            .filter_map(|sent| sent.operation.map(|operation| (operation, sent.through)))
-            .collect();
-        let unsent: Vec<(C::Op, u64)> = std::mem::take(&mut self.unsent)
+            .filter_map(|sent| Some((sent.operation?, sent.first, sent.through)));
+        let unsent = std::mem::take(&mut self.unsent)
             .into_iter()
-            .map(|(operation, _, _, through, _)| (operation, through))
-            .collect();
-        for (operation, through) in pending.into_iter().chain(unsent) {
+            .map(|unsent| (unsent.operation, unsent.first, unsent.through));
+        for (operation, first, through) in pending.chain(unsent) {
             let moved = C::carry_over(&operation, &before, &after, self.client);
             before.apply(&operation);
-            if let Some(moved) = moved {
+            let encoded = moved.as_ref().map(C::encode_operation);
+            if let (Some(moved), Some(encoded)) = (moved, &encoded) {
                 after.apply(&moved);
-                let size = C::encode_operation(&moved).len();
-                carried.push_back((moved, size, 1, through, None));
+                carried.push_back(Unsent {
+                    operation: moved,
+                    size: encoded.len(),
+                    weight: 1,
+                    first,
+                    through,
+                });
             }
+            kept.push(CarriedEdit {
+                through,
+                operation: encoded,
+            });
         }
         self.unsent = carried;
         self.in_flight = 0;
-        self.keep_carried();
+        self.keep_carried(kept);
         // The tentative layer goes on after them, on the same chain; a gesture with an edit
         // that does not carry ends, its edits dropped.
         let mut lost = Vec::new();
@@ -6832,40 +6759,20 @@ where
         for gesture in lost {
             self.void(gesture);
         }
-        // What earlier openings submitted was made before the restart, and is passed over.
-        self.kept_submissions.clear();
+        self.carried.clear();
         // They go again as new submissions: the ones on their way are passed over.
         self.lacking.unsubmitted();
     }
 
-    /// Makes the submission of each edit just carried over a restart, which goes in turn, and
-    /// has the host keep them: opened again after a stop, a replica is given the edits again as
-    /// typed, made on content the restart replaced, and sends what each submission holds
-    /// instead (`flush`). Each is kept holding the carried edit inline, however large: one that
-    /// goes by a part goes as the part its bytes are put as when it goes (`kept_payload`), the
-    /// same part whichever opening puts them.
-    fn keep_carried(&mut self) {
-        let mut kept = Vec::new();
-        for (operation, _, _, through, held) in &mut self.unsent {
-            let bytes = C::encode_operation(operation);
-            self.counter += 1;
-            let submission = KeptSubmission {
-                counter: self.counter,
-                through: *through,
-                payload: Submitted {
-                    through: *through,
-                    entry: Entry::Operation(Payload::Inline(bytes)),
-                }
-                .encode(),
-            };
-            *held = Some(submission.clone());
-            kept.push(submission);
-        }
-        if kept.is_empty() {
+    /// Has the host keep what the edits not yet numbered became as they were carried over a
+    /// restart: opened again after a stop, a replica is given them as typed, made on content the
+    /// restart replaced, and makes these instead (`carried_over`).
+    fn keep_carried(&mut self, carried: Vec<CarriedEdit>) {
+        if carried.is_empty() {
             return;
         }
         // The host drops what it keeps of before a restart once it is told of it: told first,
-        // it keeps these, and the submission that goes next is written ahead under it.
+        // it keeps these.
         if self
             .reported
             .status
@@ -6878,7 +6785,7 @@ where
             replica: self.id,
             epoch: self.epoch,
             restarts: self.restarts,
-            submissions: kept,
+            carried,
         });
     }
 }
@@ -6892,19 +6799,6 @@ fn below_floor(base: u64, floor: u64, entry: &Entry) -> bool {
             Entry::Operation(_) => true,
             Entry::Reload { .. } | Entry::Keep { .. } => false,
         }
-}
-
-/// The operation a kept submission of the local edits through `through` holds inline: none for
-/// one that holds them otherwise, or by a part, which goes again only when the edits make it
-/// again exactly (`flush`).
-fn carried_operation<C: LiveEdit>(payload: &[u8], through: u64) -> Option<C::Op> {
-    match Submitted::decode(payload)? {
-        Submitted {
-            through: held,
-            entry: Entry::Operation(Payload::Inline(bytes)),
-        } if held == through => C::decode_operation(&bytes).ok(),
-        _ => None,
-    }
 }
 
 /// The most an entry carries inline (`LARGEST_RELAYED_OPERATION`); past it, it goes by a part.

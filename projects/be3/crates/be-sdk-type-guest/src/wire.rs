@@ -9,7 +9,7 @@ use be_wasm_schema::{Descriptor, Schema};
 /// edits of its replica it holds, by their numbers (`Numbering`): from `first` through `through`.
 /// The order holds those through `through` from then on, so a reopened replica skips the edits
 /// it is given again that are among them, and every replica passes over an operation holding any
-/// the order holds already (`Origins::holds`): a copy sent before its device stopped, that came
+/// the order holds already (`Replica::holds_already`): a copy sent before its device stopped, that came
 /// late.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
