@@ -1,5 +1,5 @@
 use crate::layer_policy::LayerPolicy;
-use be_lib_motion::SpringMotion;
+use be_lib_motion::{SpringMotion, Velocity};
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::time::Duration;
@@ -18,7 +18,7 @@ use beui_view::types::Placement;
 use crate::floating::Edge;
 use crate::gestures;
 use beui_view::types::vec2;
-use beui_view::types::{Direction, DragGesture, PointerPress, Velocity};
+use beui_view::types::{Direction, DragGesture, PointerPress};
 
 pub const TOAST_DURATION: Duration = Duration::from_secs(8);
 pub const TOAST_LIMIT: usize = 3;
