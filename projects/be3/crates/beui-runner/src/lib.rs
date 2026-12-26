@@ -521,14 +521,15 @@ impl Runner {
         self.context.set_pixels_per_point(pixels_per_point);
         let scale = self.context.pixels_per_point();
         rendering.set_vsync(paced.is_none());
-        let began = refreshed.unwrap_or(started);
+        let refresh_at = refreshed.map(|refreshed| refreshed.at);
+        let began = refresh_at.unwrap_or(started);
         self.context.pacing().set_next_present(paced.or_else(|| {
             self.context
                 .pacing()
                 .refresh_interval()
                 .map(|interval| began + interval)
         }));
-        let mut now = match paced.or(refreshed) {
+        let mut now = match paced.or(refresh_at) {
             Some(at) if !self.context.clock().stopped() => {
                 self.last.map_or(at, |last| at.max(last))
             }
@@ -845,12 +846,18 @@ impl Runner {
         if self.exited {
             return false;
         }
-        let began = Instant::now();
-        let again = self.contain(Self::run_present).unwrap_or(false);
-        if let Some(timed) = &mut self.timed {
-            timed.presented += began.elapsed();
-        }
-        again
+        self.contain(|runner| {
+            let began = Instant::now();
+            let again = runner.run_present();
+            if let Some(timed) = &mut runner.timed {
+                timed.presented += began.elapsed();
+            }
+            if !again && let Some(timed) = runner.timed.take() {
+                runner.program.framed(&timed);
+            }
+            again
+        })
+        .unwrap_or(false)
     }
 
     fn run_present(&mut self) -> bool {

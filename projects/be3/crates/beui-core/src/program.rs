@@ -8,6 +8,7 @@ use beui_types::{Event, Input, WindowId};
 pub mod accessibility_dump;
 
 use be_lib_window_system::app::{Lifecycle, Setup};
+pub use be_lib_window_system::window::Refreshed;
 
 pub trait Program: std::any::Any {
     /// Runs a frame in the program's window, `rect`. What the platform keeps clear of it (the
@@ -188,8 +189,9 @@ pub trait Program: std::any::Any {
         Vec::new()
     }
 
-    /// How the last frame went, told as the next begins, so that how long it took to present is
-    /// in it: not one drawn while the clock was stopped, whose times say nothing.
+    /// How the last frame went, told once it is presented, or as the next begins where it had
+    /// nothing to: what that takes holds up no frame. One drawn while the clock was stopped, whose
+    /// times say nothing, is not told of.
     fn framed(&mut self, _frame: &FrameTiming) {}
 
     /// How its last frames went, as text to send whoever looks into why they were late, which
@@ -207,7 +209,7 @@ pub trait Program: std::any::Any {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameTiming {
     /// The display's refresh it began for, if the platform said.
-    pub refreshed: Option<Instant>,
+    pub refreshed: Option<Refreshed>,
     pub started: Instant,
     /// How long until the program and the layers had made what it shows, from `started`.
     pub updated: Duration,

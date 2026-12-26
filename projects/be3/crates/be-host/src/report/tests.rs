@@ -21,10 +21,14 @@ fn report() -> (Report, Instant) {
     (report, started)
 }
 
-/// A frame of the runner's that began at `started`, half a millisecond after its refresh.
+/// A frame of the runner's that began at `started`, 1.1 ms after its refresh.
 fn timing(started: Instant) -> FrameTiming {
     FrameTiming {
-        refreshed: Some(started - ms(0.5)),
+        refreshed: Some(beui::native::Refreshed {
+            at: started - ms(1.1),
+            told: started - ms(0.6),
+            heard: started - ms(0.2),
+        }),
         started,
         updated: ms(4.0),
         prepared: ms(1.0),

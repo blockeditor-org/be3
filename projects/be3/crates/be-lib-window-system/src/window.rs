@@ -146,7 +146,17 @@ struct Reported {
     touchscreen: std::cell::Cell<Option<bool>>,
     preferences: std::cell::Cell<Option<PreferenceLayer>>,
     refresh: std::cell::Cell<Option<std::time::Duration>>,
-    refreshed: std::cell::Cell<Option<std::time::Instant>>,
+    refreshed: std::cell::Cell<Option<Refreshed>>,
+}
+
+/// A refresh of the display, and how word of it came to the thread that draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Refreshed {
+    pub at: std::time::Instant,
+    /// When the system told the program of it.
+    pub told: std::time::Instant,
+    /// When the thread that draws took that in.
+    pub heard: std::time::Instant,
 }
 
 #[derive(Clone, Default)]
@@ -183,13 +193,13 @@ impl WindowReports {
         self.0.refresh.take()
     }
 
-    /// The next frame begins with the display's refresh at `at`, which is the time it shows, so
+    /// The next frame begins with the display's refresh `refreshed`, whose time it shows, so
     /// what moves goes as far each frame however late the frame came to run.
-    pub fn refreshed(&self, at: std::time::Instant) {
-        self.0.refreshed.set(Some(at));
+    pub fn refreshed(&self, refreshed: Refreshed) {
+        self.0.refreshed.set(Some(refreshed));
     }
 
-    pub fn take_refreshed(&self) -> Option<std::time::Instant> {
+    pub fn take_refreshed(&self) -> Option<Refreshed> {
         self.0.refreshed.take()
     }
 

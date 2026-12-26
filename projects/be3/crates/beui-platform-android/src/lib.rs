@@ -44,8 +44,7 @@ use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveReque
 use be_lib_window_system::platform::{
     Platform, PlatformHandle, Running, Surface, SurfaceLease, WindowHandle,
 };
-use be_lib_window_system::window::SystemBars;
-use be_lib_window_system::window::WindowState;
+use be_lib_window_system::window::{Refreshed, SystemBars, WindowState};
 use clipboard::Clipboard;
 
 const SURFACE_DETACH_WAIT: Duration = Duration::from_millis(100);
@@ -148,9 +147,11 @@ enum Message {
     Back(BackGesture),
     InitialTreeRequested,
     Action(ActionRequest),
-    /// The display refreshes, as `Runner::ask_refresh` asked to hear, at its time now.
+    /// The display refreshes, as `Runner::ask_refresh` asked to hear, at its time now, of which
+    /// Android's main thread told the program at `told`.
     Refresh {
         at: Instant,
+        told: Instant,
         interval: Option<Duration>,
     },
     Wake,
@@ -892,7 +893,7 @@ impl Runner {
                     .accessibility(AccessibilityRequest::Action(request));
                 self.redraw = true;
             }
-            Message::Refresh { at, interval } => {
+            Message::Refresh { at, told, interval } => {
                 self.refreshes.asked = false;
                 if let Some(interval) = interval
                     && self.refreshes.interval.replace(interval) != Some(interval)
@@ -901,7 +902,11 @@ impl Runner {
                 }
                 self.refreshes.awaited = false;
                 if self.due() {
-                    self.app.windows()[0].reports.refreshed(at);
+                    self.app.windows()[0].reports.refreshed(Refreshed {
+                        at,
+                        told,
+                        heard: Instant::now(),
+                    });
                 }
             }
             Message::Wake => self.redraw = true,
@@ -1283,9 +1288,10 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeRefresh<'local>(
     rate: jfloat,
 ) {
     let ago = Duration::from_nanos(u64::try_from(nanoseconds_ago).unwrap_or(0));
-    let now = Instant::now();
+    let told = Instant::now();
     send(Message::Refresh {
-        at: now.checked_sub(ago).unwrap_or(now),
+        at: told.checked_sub(ago).unwrap_or(told),
+        told,
         interval: (rate > 0.0).then(|| Duration::from_secs_f32(1.0 / rate)),
     });
 }

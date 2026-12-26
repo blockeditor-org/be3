@@ -57,8 +57,11 @@ struct Stepped {
 /// The parts of a frame that take time, in the order the report shows them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Parts {
-    /// From the display's refresh to the frame's start.
-    late: u32,
+    /// From the display's refresh until the system told the host of it, from there until the
+    /// frame's thread took that in, and from there to the frame's start.
+    told: u32,
+    heard: u32,
+    begun: u32,
     /// How old its first input was as it started.
     input: u32,
     /// The root's steps, less their wait on the apps.
@@ -76,8 +79,10 @@ struct Parts {
     all: u32,
 }
 
-const PARTS: [(&str, fn(&Parts) -> u32); 9] = [
-    ("late", |parts| parts.late),
+const PARTS: [(&str, fn(&Parts) -> u32); 11] = [
+    ("told", |parts| parts.told),
+    ("heard", |parts| parts.heard),
+    ("begun", |parts| parts.begun),
     ("input", |parts| parts.input),
     ("root", |parts| parts.root),
     ("rootcpu", |parts| parts.root_cpu),
@@ -296,19 +301,28 @@ impl Report {
         if frame.cause == Cause::Change && timing.moves {
             frame.cause = Cause::Moving;
         }
-        let since = |at: Option<Instant>| {
-            at.map_or(0, |at| micros(timing.started.saturating_duration_since(at)))
-        };
+        let between = |from: Instant, to: Instant| micros(to.saturating_duration_since(from));
         let parts = &mut frame.parts;
-        parts.late = since(timing.refreshed);
-        parts.input = since(input);
+        if let Some(refreshed) = timing.refreshed {
+            parts.told = between(refreshed.at, refreshed.told);
+            parts.heard = between(refreshed.told, refreshed.heard);
+            parts.begun = between(refreshed.heard, timing.started);
+        }
+        parts.input = input.map_or(0, |input| between(input, timing.started));
         let updated = micros(timing.updated);
         parts.host = updated.saturating_sub(parts.root + parts.wait);
         parts.draw = micros(timing.prepared);
         parts.present = micros(timing.presented);
-        parts.all = [parts.late, updated, parts.draw, parts.present]
-            .into_iter()
-            .fold(0, u32::saturating_add);
+        parts.all = [
+            parts.told,
+            parts.heard,
+            parts.begun,
+            updated,
+            parts.draw,
+            parts.present,
+        ]
+        .into_iter()
+        .fold(0, u32::saturating_add);
         match self.frames.get_mut(self.next) {
             Some(oldest) => *oldest = frame,
             None => self.frames.push(frame),
@@ -340,9 +354,10 @@ impl Report {
         text.push_str(
             "\nTimes in ms. h: finger, pen or button down, m: moving by itself (fling, animation), \
              c: a change. @N: core N.\n\
-             late: refresh to frame start; input: age of its first input at the start; root, \
-             rootcpu: the root's steps in wall and CPU time; wait: on apps; host: input and \
-             compositing; draw: encoding; present: surface and submit; all: refresh to the end.\n\
+             told: refresh until the system says so; heard: until the frame's thread hears; begun: \
+             until the frame starts; input: age of its first input at the start; root, rootcpu: \
+             the root's steps in wall and CPU time; wait: on apps; host: input and compositing; \
+             draw: encoding; present: surface and submit; all: refresh to the end.\n\
              appN: N steps of that app since the frame before, wall/CPU; Nk: thousand pixels it \
              painted, but for those a scroll moved. The block stack's files: wN writes, sN syncs, \
              and the longest.\n",

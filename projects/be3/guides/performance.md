@@ -298,11 +298,16 @@ device, the build and the apps, never what the person works on: keep it so when 
   20 worst frames with every part, the core each step's thread ended on, and each app's steps in
   wall and CPU time with the pixels they painted. A wall time far over its CPU time is a thread the system gave no core to; a
   long CPU time on a low core is a slow core; a long `present` waits on the display or the GPU.
+- What passes between a refresh and its frame's start comes in three (`Refreshed`, Android only): `told`, until Android
+  told the app, long where its main thread was busy (its touches come first) or resting; `heard`, until the
+  frame's thread took that in, long where the frame before still ran or the system was slow to wake
+  it; `begun`, from there to the start, the host's own.
 - The block stack's writes and syncs of its files are those the host does for it (`fd_write`,
   `fd_pwrite`, `fd_sync`); what a commit costs beside them is in the stack's own steps.
 
 The parts are recorded where they were measured already, on the frame's thread, with no lock and no
-allocation: the runner's times (`Program::framed`), the root's passes and wait, and the apps' steps
+allocation: the runner's times (`Program::framed`, told once the picture is handed over, so what is
+done with them holds up no frame), the root's passes and wait, and the apps' steps
 as `drive frames` counts them (crates/be-host/src/report.rs).
 
 ## Starting be-host
