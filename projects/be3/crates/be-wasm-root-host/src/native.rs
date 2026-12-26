@@ -4,7 +4,10 @@
 
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Condvar, Mutex},
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -60,6 +63,10 @@ impl Inline for App {
         App::take_wake(self)
     }
 
+    fn woken(&self) -> bool {
+        App::woken(self)
+    }
+
     fn read_file(core: &mut Core<Self>, path: &str, reply: FileReply) {
         let read = (core.sandbox.host().shipped)(path).and_then(be_wasm_host::Stored::into_bytes);
         reply.send(&mut core.connection, &read);
@@ -85,6 +92,8 @@ pub enum Polled {
 struct Bell {
     rung: Mutex<u64>,
     ringing: Condvar,
+    /// Whether a frame is drawn (`Root::frame`), which takes in what it rings for itself.
+    framing: AtomicBool,
     /// Also told of every ring: the host, which draws a frame for it (`Root::on_wake`).
     host: Mutex<Option<Wake>>,
 }
@@ -102,6 +111,9 @@ impl Bell {
         *rung = rung.wrapping_add(1);
         self.ringing.notify_all();
         drop(rung);
+        if self.framing.load(Ordering::SeqCst) {
+            return;
+        }
         let host = self
             .host
             .lock()
@@ -354,8 +366,8 @@ impl Root {
     /// Calls `wake` on whatever thread it happens on whenever the root has something to step
     /// for between frames: an instance it spawned sent frames or stopped, a compile finished, or
     /// it woke itself. A host that draws only on demand draws a frame for it, which steps the
-    /// root with what arrived; it is also called while a frame is drawn, which costs a host
-    /// that draws on demand one more frame at most.
+    /// root with what arrived. What comes while `frame` draws one, that frame takes in: `wake` is
+    /// called as it ends only for what it did not.
     pub fn on_wake(&self, wake: impl Fn() + Send + Sync + 'static) {
         *self
             .bell
@@ -885,6 +897,15 @@ impl Root {
     /// root itself as long as it takes, up to its patience past the deadline. A root that
     /// trapped, panicked or took longer says why, and draws nothing again.
     pub fn frame(&mut self, request: FrameRequest, deadline: Instant) -> Result<FrameDone, String> {
+        self.bell.framing.store(true, Ordering::SeqCst);
+        let drawn = self.draw(request, deadline);
+        // What comes from here on rings for itself.
+        self.bell.framing.store(false, Ordering::SeqCst);
+        self.ring_if_owed();
+        drawn
+    }
+
+    fn draw(&mut self, request: FrameRequest, deadline: Instant) -> Result<FrameDone, String> {
         if let Some(pacer) = self.pacer.clone() {
             return be_wasm_guest_host::thread::paced(Arc::clone(&pacer), || {
                 self.frame_in_rounds(&*pacer, request)
@@ -966,7 +987,10 @@ impl Root {
             });
             self.ran_dry = drawn.is_none();
             return match drawn {
-                Some(drawn) => Polled::Drawn(drawn),
+                Some(drawn) => {
+                    self.ring_if_owed();
+                    Polled::Drawn(drawn)
+                }
                 None => Polled::Pending {
                     until: Instant::now(),
                 },
@@ -974,7 +998,11 @@ impl Root {
         }
         loop {
             match self.core.advance(None) {
-                Progress::Drawn(drawn) => return Polled::Drawn(self.drawn(drawn)),
+                Progress::Drawn(drawn) => {
+                    let drawn = self.drawn(drawn);
+                    self.ring_if_owed();
+                    return Polled::Drawn(drawn);
+                }
                 Progress::Pending { until } => return Polled::Pending { until },
                 Progress::Yielded => {}
             }
@@ -1113,14 +1141,19 @@ impl Root {
 
     /// A frame drawn, natively or under `sim`. What arrived after the frame last stepped the
     /// root (an app's frames polled as it ended, the answer to a page it opened as it drew)
-    /// waits for the next frame: the host is woken for it, since the bell that rang for it may
-    /// have rung while this frame was drawn.
+    /// waits for the next frame, which the host is woken for (`ring_if_owed`).
     fn drawn(&mut self, drawn: Result<FrameDone, String>) -> Result<FrameDone, String> {
         self.presented();
+        drawn
+    }
+
+    /// Rings for what the frame that just ended left the root to be stepped with, as the bell
+    /// that rang for it rang while that was drawn.
+    fn ring_if_owed(&mut self) {
+        self.core.take_in();
         if self.core.owes_step() {
             self.bell.ring();
         }
-        drawn
     }
 
     /// Whether an instance the root spawned owes it something after its frame: still stepping on
