@@ -47,6 +47,7 @@ fn a_run_without_a_ui_ended_mid_load_leaves_the_account_open() {
         .expect("it is the active account");
     kept.mark_clean().expect("the clean end is kept");
     drop(kept);
+    let ends = || accounts().unclean_ends().expect("the mark is read");
     let run = |background| {
         let mut core = InstanceCore::open(path, background).expect("the core opens");
         core.start(CoreStart {
@@ -66,11 +67,11 @@ fn a_run_without_a_ui_ended_mid_load_leaves_the_account_open() {
     };
 
     run(true);
-    assert!(!accounts().ran_uncleanly());
+    assert_eq!(ends(), 0);
     run(false);
-    assert!(accounts().ran_uncleanly());
+    assert_eq!(ends(), 1);
     run(true);
-    assert!(accounts().ran_uncleanly());
+    assert_eq!(ends(), 1);
     disk_held(false);
     let _ = std::fs::remove_dir_all(&data);
 }

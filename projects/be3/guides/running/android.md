@@ -143,8 +143,8 @@ the Java is `projects/be3/crates/be-host/android/java/com/be3/host/`, the Rust `
   broadcast for that: 7 seconds for the answer and 2 more for a push's root to end, as Android
   gives a foreground broadcast 10. A push's root runs for 30 seconds at most, as its stack may
   never start; what it left unanswered then is dropped. Neither that nor its end while the blocks
-  still load has the next start open the account list: a run without a UI leaves the mark of a run
-  that ended mid-work as it is (be-host-core's `StackState::open`).
+  still load counts toward the two runs in a row ended mid-work after which a start opens the account
+  list (be-host-core's `StackState::open`): a run without a UI leaves their mark as it is.
 - *Registering.* The distributor answers `NEW_ENDPOINT` to `PushReceiver`, which hands the
   endpoint to the instance (`PushAskKind::Address`): it keeps it in its own `accounts.sqlite3`
   beside this device's RFC 8291 keys (`push_receiver`, made once,

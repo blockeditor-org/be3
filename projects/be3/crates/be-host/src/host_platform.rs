@@ -707,8 +707,8 @@ impl Platform {
 
 /// A frame of the host: the crash reports since the last, then `run` with what panics in it
 /// caught as a failure the host shows, then the displays' question and the screen lock, which
-/// run whether or not it failed. A run that failed starts the next on the account list
-/// (`StackState::open`), as it never ends cleanly.
+/// run whether or not it failed. A run that failed never ends cleanly: two in a row that
+/// leave work under way start the next on the account list (`StackState::open`).
 pub(crate) fn guarded<C>(
     core: &mut C,
     platform: impl Fn(&mut C) -> &mut Platform,

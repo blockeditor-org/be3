@@ -104,11 +104,10 @@ const SCHEMA: &str = "
 
 /// The active account: its server's key and its id.
 const ACTIVE: &str = "active_account";
-/// Set while the active account is open and its run is mid-work (`mark_running`, `mark_clean`,
-/// be-host-core's `StackState::keep_clean_mark`): found at start, the last run ended mid-work
-/// (a panic, a kill, power lost), and the stack starts on the account list rather than open the
-/// account again.
-const UNCLEAN: &str = "active_unclean";
+/// Kept while the active account is open and its run is mid-work (`mark_running`, `mark_clean`,
+/// be-host-core's `StackState::keep_clean_mark`): how many runs in a row that makes, with none
+/// settled between them. Found at start, so many ended mid-work (a panic, a kill, power lost).
+const UNCLEAN: &str = "active_unclean_runs";
 
 fn organization_key(saved: &SavedAccount) -> String {
     format!("organization {} {}", saved.server.key(), saved.id)
@@ -336,20 +335,20 @@ impl AccountStore {
         ]))
     }
 
-    /// Records that the active account is open in a run that is mid-work.
-    pub fn mark_running(&self) -> Result<(), HostStateError> {
-        self.set_setting(UNCLEAN, &true)
+    /// Records that the active account is open in a run that is mid-work, the `runs`th in a row
+    /// since one settled.
+    pub fn mark_running(&self, runs: u32) -> Result<(), HostStateError> {
+        self.set_setting(UNCLEAN, &runs)
     }
 
-    /// Records that the run is settled with nothing unsaved, or ended so: the next start opens
-    /// the active account again, if it ends before it is marked running again.
+    /// Records that the run is settled with nothing unsaved, or ended so.
     pub fn mark_clean(&self) -> Result<(), HostStateError> {
         self.write(AccountWrite::RemoveSettings(vec![UNCLEAN.to_owned()]))
     }
 
-    /// Whether the last run with an active account open ended marked running.
-    pub fn ran_uncleanly(&self) -> bool {
-        self.held.borrow().settings.contains_key(UNCLEAN)
+    /// How many of the last runs in a row ended marked running with the active account open.
+    pub fn unclean_ends(&self) -> Result<u32, HostStateError> {
+        Ok(self.setting(UNCLEAN)?.unwrap_or(0))
     }
 
     pub fn active_account(&self) -> Result<Option<(String, Uuid)>, HostStateError> {

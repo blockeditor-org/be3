@@ -98,6 +98,8 @@ pub struct StackState {
     /// Whether the account store marks this run clean (`keep_clean_mark`), as last written:
     /// none while no account is active.
     marked_clean: Option<bool>,
+    /// How many runs in a row ended mid-work with this account open, were this one to.
+    unclean_runs: u32,
     /// The device's accounts, kept apart from the host's own state (`accounts.sqlite3`).
     pub store: AccountStore,
     /// The accounts this device keeps, adding one, and why that last failed: what the block
@@ -226,28 +228,35 @@ pub struct ReauthState {
     pub error: Option<String>,
 }
 
+/// How many runs in a row that ended mid-work with an account open keep the next from opening it.
+const UNCLEAN_ENDS: u32 = 2;
+
 impl StackState {
     /// The block stack's state over the accounts `store` keeps: signed in to the account it
     /// last had open, if any, with nothing listed or asked yet.
     ///
-    /// A last run that ended mid-work with the account open (`keep_clean_mark`) starts on the
-    /// account list, whatever ended it: a panic, a kill, the power lost. One that ended while
-    /// settled with nothing unsaved, as a closed browser tab ends, opens it again. The account it
-    /// opens is marked running until this run settles.
+    /// `UNCLEAN_ENDS` runs in a row that ended mid-work with the account open (`keep_clean_mark`),
+    /// whatever ended them (a panic, a kill, the power lost), start on the account list, as
+    /// opening the account may be what ends them. One alone opens it again: the system ends an
+    /// app as it likes. The account it opens is marked running until this run settles.
     ///
     /// A run without a UI (`background`: one for a push), which its host or the system may end at
     /// any moment, neither goes by that mark nor changes it: it says nothing of the last run
     /// with one.
     pub fn open(store: AccountStore, background: bool) -> Result<Self, String> {
         let accounts = store.accounts().map_err(|error| error.to_string())?;
-        if !background && store.ran_uncleanly() {
+        let mut ends = store.unclean_ends().map_err(|error| error.to_string())?;
+        if !background && ends >= UNCLEAN_ENDS {
+            ends = 0;
             store
                 .clear_active_account()
                 .map_err(|error| error.to_string())?;
         }
         let active = store.active_account().map_err(|error| error.to_string())?;
         if !background && active.is_some() {
-            store.mark_running().map_err(|error| error.to_string())?;
+            store
+                .mark_running(ends + 1)
+                .map_err(|error| error.to_string())?;
         }
         let account = active
             .and_then(|(server, id)| {
@@ -277,6 +286,7 @@ impl StackState {
             resumed: false,
             background,
             marked_clean: signed_in.then_some(false),
+            unclean_runs: ends + 1,
             dev_workspace: false,
             dev_token: None,
             workspaces: workspaces::WorkspaceCache::default(),
@@ -1220,14 +1230,15 @@ impl StackState {
             self.book.error = Some(error.to_string());
         }
         self.marked_clean = None;
+        self.unclean_runs = 1;
         self.mark_clean(false);
         self.resume_organization();
     }
 
     /// Marks the run clean in the account store while the block stack is `settled`
     /// (`stack_settled`), and running again once it is not, writing only when that changes: a
-    /// run that ends while it is marked running, however it ends, starts the next on the account
-    /// list (`open`). Whoever runs the stack calls it as the stack changes (be-host's frame, the
+    /// run that ends while it is marked running, however it ends, counts as ended mid-work
+    /// (`open`). Whoever runs the stack calls it as the stack changes (be-host's frame, the
     /// instance's steps).
     pub fn keep_clean_mark(&mut self, settled: bool) {
         if self.signed_in {
@@ -1249,7 +1260,7 @@ impl StackState {
         }
         let marked = match clean {
             true => self.store.mark_clean(),
-            false => self.store.mark_running(),
+            false => self.store.mark_running(self.unclean_runs),
         };
         match marked {
             Ok(()) => self.marked_clean = Some(clean),
