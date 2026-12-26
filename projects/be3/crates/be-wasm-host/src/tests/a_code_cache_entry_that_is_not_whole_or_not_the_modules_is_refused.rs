@@ -14,6 +14,10 @@ fn a_code_cache_entry_that_is_not_whole_or_not_the_modules_is_refused() {
     let whole = std::fs::read(&path).unwrap();
     std::fs::write(&path, &whole[..whole.len() - 1]).unwrap();
     assert_eq!(cache::read(&path), None, "a truncated entry is refused");
+    let mut garbled = whole.clone();
+    *garbled.last_mut().unwrap() ^= 1;
+    std::fs::write(&path, garbled).unwrap();
+    assert_eq!(cache::read(&path), None, "a garbled entry is refused");
 
     let other = directory.join("version").join(format!(
         "{}.v8",
@@ -25,4 +29,5 @@ fn a_code_cache_entry_that_is_not_whole_or_not_the_modules_is_refused() {
         None,
         "an entry under another module's name is refused"
     );
+    std::fs::remove_dir_all(directory).unwrap();
 }
