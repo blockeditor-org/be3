@@ -1,3 +1,4 @@
+use be_lib_motion::Velocity;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
@@ -7,8 +8,8 @@ use beui_view::animation::create_animation;
 use beui_view::reactive::*;
 use beui_view::types::{
     AutoscrollGesture, Direction, DragGesture, PointerButton, PointerId, PointerInput,
-    PointerStage, Pos2, ScrollGesture, SecondaryDrag, TOUCH_DRAG_THRESHOLD, Vec2, Velocity,
-    WheelInput, ZoomGesture, vec2,
+    PointerStage, Pos2, ScrollGesture, SecondaryDrag, TOUCH_DRAG_THRESHOLD, Vec2, WheelInput,
+    ZoomGesture, vec2,
 };
 
 pub const AUTOSCROLL_DEAD_ZONE: f32 = 10.0;

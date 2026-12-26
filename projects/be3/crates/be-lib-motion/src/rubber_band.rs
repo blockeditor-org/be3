@@ -1,15 +1,13 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::VecDeque;
 use std::time::Duration;
 
 use be_lib_geometry::{Pos2, Vec2, vec2};
 
-use crate::Spring;
+use crate::{Spring, Velocity};
 
 const RUBBER_BAND_FACTOR: f32 = 0.55;
-const VELOCITY_WINDOW: f32 = 0.08;
 const GLIDE_FRICTION: f32 = 9.0;
 pub const MINIMUM_VELOCITY: f32 = 5.0;
 
@@ -74,7 +72,8 @@ pub struct Band {
     velocity: Vec2,
     held: bool,
     stepped: Duration,
-    samples: VecDeque<(Duration, Pos2)>,
+    /// Of what is dragged, while it is held.
+    pulled: Option<Velocity<Duration>>,
     spring: Spring,
 }
 
@@ -85,7 +84,7 @@ impl Band {
             velocity: Vec2::ZERO,
             held: false,
             stepped: Duration::ZERO,
-            samples: VecDeque::new(),
+            pulled: None,
             spring,
         }
     }
@@ -93,7 +92,7 @@ impl Band {
     pub fn grab(&mut self, dimensions: Vec2) -> Vec2 {
         self.held = true;
         self.velocity = Vec2::ZERO;
-        self.samples.clear();
+        self.pulled = None;
         vec2(
             unband(self.offset.x, dimensions.x),
             unband(self.offset.y, dimensions.y),
@@ -115,40 +114,17 @@ impl Band {
             ),
             false => Vec2::ZERO,
         };
-        self.samples.push_back((now, position + self.offset));
-        while self.samples.len() > 2
-            && self
-                .samples
-                .front()
-                .is_some_and(|(when, _)| now.saturating_sub(*when).as_secs_f32() > VELOCITY_WINDOW)
-        {
-            self.samples.pop_front();
-        }
+        let at = position + self.offset;
+        self.pulled
+            .get_or_insert_with(|| Velocity::new(now, at))
+            .sample(now, at);
     }
 
     pub fn release(&mut self, now: Duration) {
         self.held = false;
         self.stepped = now;
-        self.velocity = match self.offset == Vec2::ZERO {
-            true => Vec2::ZERO,
-            false => self.measured_velocity(now),
-        };
-        self.samples.clear();
-    }
-
-    fn measured_velocity(&self, now: Duration) -> Vec2 {
-        let (Some((first, from)), Some((last, to))) = (self.samples.front(), self.samples.back())
-        else {
-            return Vec2::ZERO;
-        };
-        if now.saturating_sub(*last).as_secs_f32() > VELOCITY_WINDOW {
-            return Vec2::ZERO;
-        }
-        let elapsed = last.saturating_sub(*first).as_secs_f32();
-        if elapsed <= f32::EPSILON {
-            return Vec2::ZERO;
-        }
-        (*to - *from) * elapsed.recip()
+        let pulled = self.pulled.take().filter(|_| self.offset != Vec2::ZERO);
+        self.velocity = pulled.map_or(Vec2::ZERO, |pulled| pulled.at(now));
     }
 
     pub fn settle(&mut self) {

@@ -1,8 +1,6 @@
 mod fling;
-mod velocity;
 
 pub use fling::Fling;
-pub use velocity::Velocity;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Easing {
