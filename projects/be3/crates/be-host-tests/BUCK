@@ -101,6 +101,7 @@ APPS = {
     "a_program_that_stopped_responding_is_ended_from_its_windows_menu": ["desktop"],
     "a_program_window_that_minimized_itself_comes_back_from_its_chip": ["desktop"],
     "a_programs_popup_shows_and_takes_presses_past_its_window": ["desktop"],
+    "a_report_holds_a_picture_of_what_the_window_showed": [],
     "a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost": ["settings"],
     "a_restarted_host_starts_the_apps_it_had_in_use_before_their_first_use": ["text"],
     "a_root_opens_a_window_of_its_own_draws_into_it_and_closes_it": ["//projects/be3/crates/be-wasm-root-testing"],
