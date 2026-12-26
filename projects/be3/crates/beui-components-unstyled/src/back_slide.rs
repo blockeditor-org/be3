@@ -55,6 +55,7 @@ struct Slide {
     behind: bool,
     on_back: Callback<()>,
     on_hold: Callback<bool>,
+    on_move: Callback<bool>,
 }
 
 impl Slide {
@@ -126,6 +127,7 @@ impl Slide {
         self.undecided.set(phase != Phase::Leaving);
         self.on_hold
             .call(matches!(phase, Phase::Dragging | Phase::Returning));
+        self.on_move.call(phase != Phase::Still);
     }
 
     /// Takes the gesture, unless the page is leaving: the next back is the next page's, so one
@@ -333,6 +335,9 @@ pub fn BackSlide(
     /// gesture is this slide's to catch, though what shows beneath may go back too.
     #[prop(default = Callback::default())]
     on_hold: Callback<bool>,
+    /// Hears whether the pages are off their places, however they move.
+    #[prop(default = Callback::default())]
+    on_move: Callback<bool>,
     behind: Option<RenderFn<ReadSignal<f32>, NodeId>>,
     children: Child,
 ) -> NodeId {
@@ -364,6 +369,7 @@ pub fn BackSlide(
         behind: behind.is_some(),
         on_back,
         on_hold,
+        on_move,
     });
     let animation = create_animation(
         move |frame| slide.value().step(frame).is_some(),
