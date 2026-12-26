@@ -108,9 +108,9 @@ fn content_that_asks_for_its_tabs_menu_gets_it_there_wherever_it_shows() {
         };
         let own = |last: &str| {
             [
+                "Add next tab to this tab",
                 "Close tab",
                 last,
-                "Group with next tab",
                 "Hide window",
                 "Split with next tab",
             ]
