@@ -561,8 +561,9 @@ the database sees. The worker writes the map in one commit two seconds
 empty. A row that may not wait (a seal, a key, a creation, the outbox) is
 written at once, and the map with it, so the disk always holds a state the
 device was in. The map is written at once too at a flush, on going to the
-background (which a closing lid and Android's `onStop` are told as) and as the
-stack stops. `Peer::write_waiting` asks for it; nothing else chooses.
+background (Android's `onStop`, a covered window, a hidden page) and as the
+stack stops. A computer going to sleep is told as none of these: the map stays in its
+memory, and a crash or an empty battery before it wakes takes it. `Peer::write_waiting` asks for it; nothing else chooses.
 
 A commit that fails leaves the rows in the map. They are tried again every two
 seconds, the sync state shows why, and the edits count as unsaved until it

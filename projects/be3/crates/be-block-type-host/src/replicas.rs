@@ -2103,7 +2103,7 @@ pub struct Replicas<H: Host> {
     /// How many times the connection was asked to leave a block's session.
     #[cfg(test)]
     pub(crate) sessions_left: usize,
-    /// Each opening of a replica, as `(block, kept_restart, through of each kept submission)`.
+    /// Each opening of a replica, as `(block, kept_restart, through of each carried)`.
     #[cfg(test)]
     pub(crate) openings: Vec<(Uuid, u64, Vec<u64>)>,
     /// The session state past which tests have each block's replica restart its order
