@@ -94,6 +94,7 @@ pub struct Document {
     pub(crate) pointer_locked: Cell<bool>,
     pub(crate) keys: crate::keys::KeyListeners,
     pub(crate) pastes: crate::paste::PasteListeners,
+    pub(crate) masked_fields: Rc<Cell<usize>>,
     actions: crate::actions::DocumentActions,
     pub(crate) press_claimants: HashSet<NodeId>,
     /// The nodes with `press_focus` off.
@@ -284,6 +285,7 @@ impl Document {
             pointer_locked: Cell::new(false),
             keys: Default::default(),
             pastes: Default::default(),
+            masked_fields: Rc::default(),
             actions: crate::actions::DocumentActions::new(),
             press_claimants: HashSet::default(),
             focus_keepers: HashSet::default(),
@@ -808,6 +810,11 @@ impl Document {
     /// Who hears pastes, by the node they listen at.
     pub fn pastes(&self) -> &crate::paste::PasteListeners {
         &self.pastes
+    }
+
+    /// How many masked fields it holds, which each counts itself in while it stands.
+    pub fn masked_fields(&self) -> Rc<Cell<usize>> {
+        Rc::clone(&self.masked_fields)
     }
 
     pub fn animations(&self) -> Rc<Cell<usize>> {

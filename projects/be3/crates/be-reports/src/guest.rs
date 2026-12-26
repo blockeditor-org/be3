@@ -282,6 +282,7 @@ impl Root {
                 every_sample: requests.every_sample,
                 cursor: requests.cursor.name().to_owned(),
                 handles_back: embedding.handles_back(None),
+                masked: requests.masked,
                 accessibility,
                 ..AskedOfWindow::nothing(None)
             }],

@@ -361,6 +361,9 @@ pub mod types {
         pub pointer_confined: bool,
         pub ime: Option<ImeArea>,
         pub handles_back: bool,
+        /// Whether the program shows a masked field, in whichever of its views: each view says
+        /// the same, from the frame the field appears in.
+        pub masked: be_wasm_password::Masked,
         pub wants_keyboard: bool,
         /// The chords the program takes before its focus hears them, whichever of its views has
         /// the keyboard: each view says the same.
@@ -733,6 +736,7 @@ pub use be_lib_ui_preferences::{
     DisplayMode, DisplayUse, InputDevice, Motion, PointerSetting, PointerSettings, PointerSpeed,
     PreferenceLayer, Preferences, Rotation, ThemeKind,
 };
+pub use be_wasm_password::Masked;
 pub use clipboard::ClipItem;
 pub use devices::{
     DisplayConfig, DisplaySetup, InputConfig, InputRemap, KeyboardConfig, PointerDevice,

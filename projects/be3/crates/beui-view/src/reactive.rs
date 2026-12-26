@@ -426,6 +426,13 @@ pub fn on_paste<M1>(
     core::on_paste(at, formats.into_prop_value(), handler);
 }
 
+/// Says the view asking shows a masked field while `masked` says so, which its document's window
+/// asks say from the frame it appears in (`WindowRequests::masked`). One unmasked since holds what
+/// was typed in it all the same, so it counts until it is gone.
+pub fn shows_masked(masked: crate::reactive::Memo<bool>) {
+    core::shows_masked(masked);
+}
+
 pub fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     core::on_finger_tap(tap);
 }

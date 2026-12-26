@@ -127,6 +127,19 @@ pub(crate) fn on_paste(
     on_cleanup(move || drop(listener));
 }
 
+pub(crate) fn shows_masked(masked: crate::reactive::Memo<bool>) {
+    let fields = with_document(|document| document.masked_fields());
+    let counted = Rc::new(std::cell::Cell::new(false));
+    let count = Rc::clone(&fields);
+    let counts = Rc::clone(&counted);
+    create_binding(move || {
+        if masked.get() && !counts.replace(true) {
+            count.set(count.get() + 1);
+        }
+    });
+    on_cleanup(move || fields.set(fields.get() - usize::from(counted.get())));
+}
+
 fn listen(at: KeyAt, phase: KeyPhase, reveal: bool, handler: impl Fn(KeyEvent) -> bool + 'static) {
     let handler: Rc<beui_types::keys::KeyHandler> = Rc::new(handler);
     let window = crate::window::use_opened_window().map(|window| window.id);
