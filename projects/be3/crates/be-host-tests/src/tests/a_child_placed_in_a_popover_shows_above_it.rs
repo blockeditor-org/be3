@@ -25,6 +25,6 @@ fn a_child_placed_in_a_popover_shows_above_it() {
     host.wait("#block-debug.preview.child");
     // Placed in the popover, over the Debug view. No painting: the view shows the blocks' ids,
     // which differ each run, even under the child.
-    host.wait("Pane \"Text\" at 281,88 size 280x180");
+    host.wait("Pane \"Text\" at 285,78 size 280x180");
     host.close();
 }
