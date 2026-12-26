@@ -320,6 +320,7 @@ mod what_is_typed_is_found_through_the_workspaces_search_index;
 mod what_is_typed_while_a_reconnect_waits_on_a_silent_server_survives_a_crash;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
 mod what_is_written_offline_is_found_by_search;
+mod what_waits_is_written_as_the_app_goes_away_whatever_the_worker_waits_for;
 mod what_was_made_offline_stays_shown_when_the_connection_goes_again_mid_merge;
 mod who_hosts_a_block_this_device_left_is_not_taken;
 #[cfg(not(target_os = "android"))]
@@ -982,20 +983,6 @@ fn written_down(harness: &Harness) {
         harness.clock.advance(crate::worker::WRITTEN_AFTER);
         (!peer.any_waits()).then_some(())
     });
-}
-
-/// Waits until the worker sleeps until it tries again what was refused, at most `after` from now,
-/// and answers how long that is. What waits to be written meanwhile is, at its time.
-#[track_caller]
-fn until_tried_again(harness: &Harness, what: &str, after: Duration) -> Duration {
-    crate::wait_until(what, |shared| {
-        let left = shared.parked??.saturating_sub(harness.clock.now());
-        if left <= crate::worker::WRITTEN_AFTER {
-            harness.clock.advance(left);
-            return None;
-        }
-        (left <= after).then_some(left)
-    })
 }
 
 /// Puts the stack in the background, and answers whether that is done.
