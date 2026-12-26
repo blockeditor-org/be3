@@ -51,8 +51,8 @@ pub fn PickerView(picker: Picker) -> NodeId {
     } else {
         // As a sheet it fits itself, and says a size only as it shows.
         let menu_open = picker.menu_open();
-        let shows =
-            create_memo(move || menu_open.get() || surface.get() || error.with(Option::is_some));
+        let sheets = create_memo(move || menu_open.get() || surface.get());
+        let shows = create_memo(move || sheets.get() || error.with(Option::is_some));
         create_effect(move || {
             if shows.get() {
                 picker.editor().set_intrinsic_size(Some(SURFACE_SIZE));
@@ -62,14 +62,14 @@ pub fn PickerView(picker: Picker) -> NodeId {
         // whichever comes last: a block may take longer to make than the menu to slide out.
         let sheeted = create_signal(false);
         create_effect(move || {
-            if shows.get() {
+            if sheets.get() {
                 sheeted.set(true);
             }
         });
-        on_sheet_gone(move || sheeted.set(shows.get_untracked()));
+        on_sheet_gone(move || sheeted.set(sheets.get_untracked()));
         let host = picker.host();
         create_effect(move || {
-            if held.with(Option::is_none) && !shows.get() && !sheeted.get() {
+            if held.with(Option::is_none) && !sheeted.get() {
                 host.close_dialog(DialogAnswer::Dismissed);
             }
         });

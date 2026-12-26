@@ -7,7 +7,8 @@ use be_sdk_beui::be_sdk_ui::BlockCatalog;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::sheet_stands_at;
 use be_sdk_beui::{
-    BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, DialogAnswer, Editor, EditorHost,
+    BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, DialogAnswer,
+    Editor, EditorHost,
 };
 use uuid::Uuid;
 
@@ -323,9 +324,16 @@ impl Picker {
         };
         let mut held = held;
         self.send_commit(&mut held);
-        match &state.creation {
-            Some(progress) => self.resolve(held.progressed(progress)),
-            None => self.resolve(PickOutcome::Open(Box::new(held))),
+        // One with a dialog shows itself that its app stopped; this one is out of sight.
+        let stopped = state.error.clone().filter(|_| {
+            let creating = held.creating.as_ref();
+            creating.is_some_and(|creating| !creating.template.dialog)
+        });
+        match (&state.creation, stopped) {
+            (Some(made @ CreationProgress::Created(_)), _) => self.resolve(held.progressed(made)),
+            (_, Some(error)) => self.resolve(held.progressed(&CreationProgress::Failed(error))),
+            (Some(progress), None) => self.resolve(held.progressed(progress)),
+            (None, None) => self.resolve(PickOutcome::Open(Box::new(held))),
         }
     }
 
