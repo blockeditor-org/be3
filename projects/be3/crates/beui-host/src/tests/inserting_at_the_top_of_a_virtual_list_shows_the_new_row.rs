@@ -12,7 +12,7 @@ fn inserting_at_the_top_of_a_virtual_list_shows_the_new_row() {
     built.update(|built| built.clear());
     let mut keys = indices(VIRTUAL_ITEM_COUNT);
     keys.insert(0, VIRTUAL_ITEM_COUNT);
-    with_installed(harness.document_mut(), |_| scroll.keys.set(keys));
+    with_installed(harness.document_mut(), || scroll.keys.set(keys));
     harness.frame(Vec::new());
 
     assert_eq!(built.get_untracked(), [VIRTUAL_ITEM_COUNT]);

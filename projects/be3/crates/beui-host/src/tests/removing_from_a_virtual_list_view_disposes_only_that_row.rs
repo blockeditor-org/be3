@@ -14,7 +14,7 @@ fn removing_from_a_virtual_list_view_disposes_only_that_row() {
     built.update(|built| built.clear());
     let mut keys = indices(VIRTUAL_ITEM_COUNT);
     keys.remove(REMOVED_AT);
-    with_installed(harness.document_mut(), |_| scroll.keys.set(keys));
+    with_installed(harness.document_mut(), || scroll.keys.set(keys));
     harness.frame(Vec::new());
 
     assert_eq!(built.get_untracked(), vec![rows.len()]);

@@ -184,6 +184,8 @@ mod a_dock_window_lays_its_tab_out_at_the_windows_size_from_the_first_layout;
 mod a_dock_with_no_tabs_shows_the_view_it_was_given_for_nothing_open;
 mod a_docked_pane_lays_its_content_edge_to_edge;
 mod a_document_drawn_on_two_surfaces_tells_each_only_what_changed_of_its_own;
+mod a_document_held_is_not_handed_out_again;
+mod a_document_is_lent_on_and_back_whatever_runs_inside_it;
 mod a_document_that_hands_tab_on_says_which_end_tab_went_past;
 mod a_double_tap_on_the_simulated_trackpad_locks_the_left_button_until_the_next_tap;
 mod a_drag_in_a_collection_that_picks_one_leaves_it_picked;
@@ -2165,8 +2167,8 @@ pub(crate) fn text_handles(harness: &mut Harness, area: NodeId) -> Vec<Pos2> {
     crate::native::with_reactive_scope(harness.document_mut(), || area.handles())
 }
 
-pub(crate) fn with_installed<R>(document: &mut Document, f: impl FnOnce(&mut Document) -> R) -> R {
-    crate::native::with_reactive_scope(document, || crate::native::with_document(f))
+pub(crate) fn with_installed<R>(document: &mut Document, f: impl FnOnce() -> R) -> R {
+    crate::native::with_reactive_scope(document, f)
 }
 
 #[component]
@@ -2772,8 +2774,9 @@ pub(crate) fn run_dock_action(harness: &mut Harness, id: &str) -> bool {
 }
 
 fn with_dock_action<R>(harness: &mut Harness, id: &str, f: impl FnOnce(Action) -> R) -> R {
-    with_installed(harness.document_mut(), |document| {
-        let action = beui::styled::active_actions_from(&document.focus_ancestry())
+    let path = harness.document().focus_ancestry();
+    with_installed(harness.document_mut(), || {
+        let action = beui::styled::active_actions_from(&path)
             .into_iter()
             .find(|action| action.id() == id)
             .unwrap_or_else(|| panic!("the palette offers {id} from inside the dock"));

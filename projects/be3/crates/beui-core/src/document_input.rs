@@ -131,13 +131,11 @@ impl DocumentInput {
         self.finger_taps.borrow_mut().push(tap);
     }
 
-    /// Hands a tap by `fingers` to those that hear them, until one takes it: whether one did.
-    pub(crate) fn finger_tap(&self, fingers: usize) -> bool {
+    /// Who hears a tap by several fingers, until one takes it.
+    pub(crate) fn finger_taps(&self) -> Vec<Rc<FingerTap>> {
         let mut taps = self.finger_taps.borrow_mut();
         taps.retain(|tap| tap.strong_count() > 0);
-        let live: Vec<Rc<FingerTap>> = taps.iter().filter_map(Weak::upgrade).collect();
-        drop(taps);
-        live.into_iter().any(|tap| tap(fingers))
+        taps.iter().filter_map(Weak::upgrade).collect()
     }
 
     pub(crate) fn new() -> Self {

@@ -499,7 +499,7 @@ impl Document {
         for id in nested {
             if self.contains(id) {
                 let closed = self.arena.get_as::<OverlayNode>(id).on_closed_with_parent;
-                closed.call(());
+                self.lend(|| closed.call(()));
             }
         }
     }
@@ -563,7 +563,7 @@ impl Document {
             self.escapes.asked(*overlay);
             let on_trigger = triggered.contains(overlay);
             let report = self.arena.get_as::<OverlayNode>(*overlay).on_press_outside;
-            report.call(on_trigger);
+            self.lend(|| report.call(on_trigger));
         }
     }
 
@@ -607,12 +607,12 @@ impl Document {
         if let Some(overlay) = layer {
             let report = self.arena.get_as::<OverlayNode>(overlay).on_escape;
             if !report.is_empty() {
-                return report.call(());
+                return self.lend(|| report.call(()));
             }
             return false;
         }
         let listener = self.layer_listener;
-        !listener.is_empty() && listener.call(LayerReport::Escape)
+        !listener.is_empty() && self.lend(|| listener.call(LayerReport::Escape))
     }
 
     /// Back, every phase of a gesture, reported to the layer listener, which decides what it
@@ -623,13 +623,13 @@ impl Document {
             && drags.carrying()
         {
             if gesture == BackGesture::Invoked {
-                drags.cancel();
+                self.lend(|| drags.cancel());
             }
             return;
         }
         let listener = self.layer_listener;
         if !listener.is_empty() {
-            listener.call(LayerReport::Back(gesture));
+            self.lend(|| listener.call(LayerReport::Back(gesture)));
         }
     }
 

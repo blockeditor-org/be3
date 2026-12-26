@@ -64,7 +64,8 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         }
     }
 
-    fn set_keys(&mut self, keys: Vec<K>) {
+    /// Answers what drops the rows of the keys gone, whose cleanups may ask for the document.
+    fn set_keys(&mut self, keys: Vec<K>) -> impl FnOnce() + use<K> {
         let indices: HashMap<K, usize> = keys
             .iter()
             .enumerate()
@@ -97,10 +98,10 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         self.retained.retain(|key| indices.contains_key(key));
         self.keys = keys;
         self.indices = indices;
-        self.release_unkept();
+        self.unkept()
     }
 
-    fn release_unkept(&self) {
+    fn unkept(&self) -> impl FnOnce() + use<K> {
         let kept: Vec<K> = self
             .placed
             .iter()
@@ -108,7 +109,10 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
             .map(|row| row.key.clone())
             .chain(self.retained.iter().cloned())
             .collect();
-        self.rows.retain(&kept);
+        let rows = Rc::clone(&self.rows);
+        move || {
+            rows.retain(&kept);
+        }
     }
 
     fn shown(&self) -> impl Iterator<Item = &Row<K>> {
@@ -224,7 +228,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
             for row in &mut held {
                 row.position = self.metrics.position(row.index);
             }
-            self.keep(Vec::new(), held);
+            self.keep(doc, Vec::new(), held);
             return 0.0;
         }
         let at_start = window.0 <= 0.0;
@@ -284,7 +288,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         {
             self.origin = Some((row.key.clone(), row.position));
         }
-        self.keep(rows, held);
+        self.keep(doc, rows, held);
         shift
     }
 
@@ -421,7 +425,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         0.0
     }
 
-    fn keep(&mut self, rows: Vec<Row<K>>, held: Vec<Row<K>>) {
+    fn keep(&mut self, doc: &mut Document, rows: Vec<Row<K>>, held: Vec<Row<K>>) {
         let placed: HashSet<K> = rows
             .iter()
             .chain(&held)
@@ -446,7 +450,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         self.retained.truncate(reach);
         self.placed = rows;
         self.held = held;
-        self.release_unkept();
+        doc.lend(self.unkept());
     }
 }
 
@@ -505,7 +509,7 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
     fn unplaced(&mut self, doc: &mut Document) {
         self.origin = None;
         let held = self.holding(doc, &[]);
-        self.keep(Vec::new(), held);
+        self.keep(doc, Vec::new(), held);
     }
 
     fn paint(&self, doc: &Document, painter: &Painter, rects: &Rects, _rect: Rect) {
@@ -573,12 +577,10 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
         Some(node)
     }
 
-    fn release_for_focus(&mut self, child: NodeId) {
+    fn release_for_focus(&mut self, child: NodeId) -> Option<Box<dyn FnOnce()>> {
         let before = self.held.len();
         self.held.retain(|row| row.node != child);
-        if self.held.len() != before {
-            self.release_unkept();
-        }
+        (self.held.len() != before).then(|| Box::new(self.unkept()) as Box<dyn FnOnce()>)
     }
 
     fn kind(&self) -> &'static str {
@@ -660,9 +662,9 @@ impl Document {
         if self.arena.get_as::<VirtualListNode<(K, usize)>>(list).keys == keys {
             return;
         }
-        self.arena
-            .get_mut_as::<VirtualListNode<(K, usize)>>(list)
-            .set_keys(keys);
+        let node = self.arena.get_mut_as::<VirtualListNode<(K, usize)>>(list);
+        let gone = node.set_keys(keys);
+        self.lend(gone);
     }
 
     pub fn virtual_list_offset<K: Clone + Hash + Eq + 'static>(

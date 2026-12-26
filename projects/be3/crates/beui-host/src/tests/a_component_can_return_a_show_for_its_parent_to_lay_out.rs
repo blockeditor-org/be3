@@ -20,7 +20,7 @@ fn a_component_can_return_a_show_for_its_parent_to_lay_out() {
     let after = harness.find("after");
     assert_eq!(harness.rect(after).top(), 40.0);
 
-    with_installed(harness.document_mut(), |_| shown.set(true));
+    with_installed(harness.document_mut(), || shown.set(true));
     harness.frame(Vec::new());
 
     assert_eq!(harness.rect(after).top(), 60.0);

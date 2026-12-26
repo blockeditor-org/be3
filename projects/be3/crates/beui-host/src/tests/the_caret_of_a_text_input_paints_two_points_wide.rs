@@ -12,7 +12,7 @@ fn the_caret_of_a_text_input_paints_two_points_wide() {
     });
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
-    with_installed(harness.document_mut(), |_| {
+    with_installed(harness.document_mut(), || {
         crate::native::focus_within(input);
     });
     let output = harness.frame(Vec::new());

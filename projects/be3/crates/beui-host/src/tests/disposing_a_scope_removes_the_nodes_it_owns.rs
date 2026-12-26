@@ -36,7 +36,7 @@ fn disposing_a_scope_removes_the_nodes_it_owns() {
     let count = harness.document().arena.len();
     assert!(cleaned.with_untracked(|cleaned| cleaned.is_empty()));
 
-    with_installed(harness.document_mut(), |_| shown.set(false));
+    with_installed(harness.document_mut(), || shown.set(false));
     assert_eq!(cleaned.get_untracked(), ["inner", "outer"]);
     assert!(
         !harness.document().contains(built),
@@ -48,6 +48,6 @@ fn disposing_a_scope_removes_the_nodes_it_owns() {
         "the frame and the text both go, and nothing else"
     );
 
-    with_installed(harness.document_mut(), |_| label.set("two".to_owned()));
+    with_installed(harness.document_mut(), || label.set("two".to_owned()));
     harness.frame(Vec::new());
 }

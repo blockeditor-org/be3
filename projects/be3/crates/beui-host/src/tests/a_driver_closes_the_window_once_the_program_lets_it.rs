@@ -17,7 +17,7 @@ impl Program for Guarded {
     fn close_requested(&mut self) -> bool {
         if self.unsaved.get_untracked() {
             let asking = self.asking;
-            with_installed(&mut self.document, |_| asking.set(true));
+            with_installed(&mut self.document, || asking.set(true));
         }
         !self.unsaved.get_untracked()
     }

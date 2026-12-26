@@ -421,14 +421,15 @@ fn deliver_all(
             continue;
         };
         let events = into_window(doc, doc.window_of(sink), events);
-        on_forward.call(ForwardedInput {
+        let input = ForwardedInput {
             events,
             rect: rects.get(&sink).unwrap_or(Rect::NOTHING),
             hovered: hovered == Some(sink),
             focused: focused == Some(sink),
             pointer: position.filter(|_| hovered == Some(sink)),
             modifiers,
-        });
+        };
+        doc.lend(|| on_forward.call(input));
     }
 }
 

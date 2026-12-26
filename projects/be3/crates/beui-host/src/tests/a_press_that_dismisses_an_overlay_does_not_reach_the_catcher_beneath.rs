@@ -77,7 +77,7 @@ fn a_press_that_dismisses_an_overlay_does_not_reach_the_catcher_beneath() {
         heard.get_untracked()
     );
 
-    with_installed(harness.document_mut(), |_| open.set(true));
+    with_installed(harness.document_mut(), || open.set(true));
     harness.settle();
     harness.click(outside);
     harness.settle();

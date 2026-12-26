@@ -21,7 +21,7 @@ fn the_theme_follows_the_preferences_after_the_first_component_that_asked_for_it
     });
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
-    with_installed(harness.document_mut(), |_| shown.set(false));
+    with_installed(harness.document_mut(), || shown.set(false));
     harness.frame(Vec::new());
 
     for kind in [ThemeKind::Dark, ThemeKind::Light] {

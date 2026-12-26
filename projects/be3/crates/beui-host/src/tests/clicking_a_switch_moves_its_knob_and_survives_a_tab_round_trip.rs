@@ -37,9 +37,9 @@ fn clicking_a_switch_moves_its_knob_and_survives_a_tab_round_trip() {
     assert_ne!(off_rect, on_rect, "clicking the switch must move the knob");
     assert!(harness.document().api::<ToggleApi>(switch).checked().get());
 
-    with_installed(harness.document_mut(), |_| tab.set(1));
+    with_installed(harness.document_mut(), || tab.set(1));
     harness.frame(Vec::new());
-    with_installed(harness.document_mut(), |_| tab.set(0));
+    with_installed(harness.document_mut(), || tab.set(0));
     harness.frame(Vec::new());
 
     harness.click(harness.center(switch));

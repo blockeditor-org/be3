@@ -21,6 +21,7 @@ use beui_types::{Pos2, Rect, Vec2, vec2};
 use super::forward;
 use super::grab;
 use super::hit::{self, Hit, interactive};
+use crate::current::with_document;
 use be_lib_input_router::Phase;
 
 #[derive(Default)]
@@ -273,14 +274,14 @@ pub(crate) fn input_at(
     }
 }
 
-fn hear(doc: &Document, id: NodeId, input: PointerInput) -> bool {
+fn hear(doc: &mut Document, id: NodeId, input: PointerInput) -> bool {
     if doc.pointers.grabbed == Some(id) {
         return false;
     }
     let Some(on_pointer) = interactive(doc, id).map(|node| node.on_pointer) else {
         return false;
     };
-    !on_pointer.is_empty() && on_pointer.call(input)
+    !on_pointer.is_empty() && doc.lend(|| on_pointer.call(input))
 }
 
 fn listeners(doc: &Document, path: &[NodeId]) -> Vec<NodeId> {
@@ -290,7 +291,7 @@ fn listeners(doc: &Document, path: &[NodeId]) -> Vec<NodeId> {
         .collect()
 }
 
-fn tell(doc: &Document, rects: &Rects, session: &Session, stage: PointerStage, pos: Pos2) {
+fn tell(doc: &mut Document, rects: &Rects, session: &Session, stage: PointerStage, pos: Pos2) {
     for id in session.listeners.clone() {
         hear(doc, id, session.input(rects, id, stage, pos));
     }
@@ -300,7 +301,7 @@ fn tell(doc: &Document, rects: &Rects, session: &Session, stage: PointerStage, p
 /// (`InteractiveNode::hears_presses`, projects/be3/decisions/beui_presses_are_declared_and_press_recognises_them.md):
 /// `inside` says whether the press is over it in the window it began in. Answers what it does.
 fn own(
-    doc: &Document,
+    doc: &mut Document,
     rects: &Rects,
     session: &Session,
     id: NodeId,
@@ -339,6 +340,7 @@ struct Fingers {
     hold: Option<Hold>,
 }
 
+#[derive(Clone)]
 struct Hold {
     finger: TouchId,
     anchor: Pos2,
@@ -395,8 +397,8 @@ pub(crate) fn begin(doc: &mut Document, frame: &Frame) {
             .is_some_and(|size| Rect::from_min_size(Pos2::ZERO, size).contains(pos))
     };
     let outside = left && frame.ctx.windows().opens_windows() && !pos.is_some_and(within);
-    if let Some(drags) = &doc.drags {
-        drags.set_outside(outside);
+    if let Some(drags) = doc.drags.clone() {
+        doc.lend(|| drags.set_outside(outside));
     }
     grab::frame(doc, frame.ctx);
 }
@@ -436,9 +438,12 @@ pub(crate) fn end_frame(doc: &mut Document, frame: &Frame) {
             .request_repaint_after(due.saturating_duration_since(frame.at));
     }
     doc.pointers.hits.clear();
-    for after in std::mem::take(&mut doc.pointers.after_input) {
-        after();
-    }
+    let after_input = std::mem::take(&mut doc.pointers.after_input);
+    doc.lend(|| {
+        for after in after_input {
+            after();
+        }
+    });
     let mouse = frame
         .ctx
         .input(|input| input.pointer.mouse().map(|pos| (input.pointer.window, pos)));
@@ -446,7 +451,8 @@ pub(crate) fn end_frame(doc: &mut Document, frame: &Frame) {
     if let Some(fingers) = doc.pointers.finger_tap
         && doc.layers().blocking() == 0
     {
-        doc.input.finger_tap(fingers);
+        let taps = doc.input.finger_taps();
+        doc.lend(|| taps.iter().any(|tap| tap(fingers)));
     }
     cursor(doc, frame);
     track(doc, frame);
@@ -577,14 +583,14 @@ fn rect_of(doc: &Document, rects: &Rects, id: NodeId) -> Option<(Rect, f32)> {
     rects.scaled(&id)
 }
 
-fn turn(doc: &Document, id: NodeId, wheel: WheelInput) -> bool {
+fn turn(doc: &mut Document, id: NodeId, wheel: WheelInput) -> bool {
     if doc.pointers.grabbed == Some(id) {
         return false;
     }
     let Some(on_wheel) = interactive(doc, id).map(|node| node.on_wheel) else {
         return false;
     };
-    !on_wheel.is_empty() && on_wheel.call(wheel)
+    !on_wheel.is_empty() && doc.lend(|| on_wheel.call(wheel))
 }
 
 pub(crate) fn local(rects: &Rects, id: NodeId, pos: Pos2) -> (Pos2, Vec2) {
@@ -898,7 +904,7 @@ fn middle(
     panned: Option<NodeId>,
 ) {
     let pos = session.pos;
-    let takes = |doc: &Document, id: NodeId| {
+    let takes = |doc: &mut Document, id: NodeId| {
         hear(
             doc,
             id,
@@ -1169,7 +1175,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 let point = beui_types::drag::DragPoint::at(pos, modifiers)
                     .in_window(session.window)
                     .by(session.pointer);
-                drags.track(point, &|node| drag_order(doc, node));
+                doc.lend(|| drags.track(point, &drag_order));
             }
             // Its owners hear the release innermost first, as the browser's click bubbles: an
             // owner inside another (a menu button in a toolbar's grip) is done with the press
@@ -1214,7 +1220,7 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
             if doc.dragging()
                 && let Some(drags) = doc.drags.clone()
             {
-                drags.release(session.pointer, cancelled, &|node| drag_order(doc, node));
+                doc.lend(|| drags.release(session.pointer, cancelled, &drag_order));
             }
         }
         Role::Secondary => {}
@@ -1348,7 +1354,7 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
             cancel_owner(doc, frame.rects, session, owner);
         }
     });
-    let held = |doc: &Document, id: NodeId, button: PointerButton| {
+    let held = |doc: &mut Document, id: NodeId, button: PointerButton| {
         let Some(rect) = rect_of(doc, frame.rects, id) else {
             return false;
         };
@@ -1453,7 +1459,7 @@ fn cancel_primary(
 }
 
 fn tell_hold(
-    doc: &Document,
+    doc: &mut Document,
     rects: &Rects,
     hold: &Hold,
     stage: PointerStage,
@@ -1503,13 +1509,10 @@ fn finger_moved(doc: &mut Document, frame: &Frame, id: TouchId, pos: Pos2) {
             dropped = fingers.hold.take();
         }
     }
-    let held = doc
-        .pointers
-        .fingers
-        .iter()
-        .find(|(held, _)| *held == window);
-    if moved && let Some(hold) = held.and_then(|(_, fingers)| fingers.hold.as_ref()) {
-        tell_hold(doc, frame.rects, hold, PointerStage::Move, pos, frame.at);
+    let mut held = doc.pointers.fingers.iter();
+    let held = held.find(|(held, _)| moved && *held == window);
+    if let Some(hold) = held.and_then(|(_, fingers)| fingers.hold.clone()) {
+        tell_hold(doc, frame.rects, &hold, PointerStage::Move, pos, frame.at);
     }
     if let Some(hold) = dropped {
         tell_hold(
@@ -1625,7 +1628,7 @@ fn wheel(doc: &mut Document, frame: &Frame, event: PointerEvent, delta: Vec2, fl
     if along == Vec2::ZERO || taken {
         return;
     }
-    let along_path = |unclaimed: bool| {
+    let along_path = |doc: &mut Document, unclaimed: bool| {
         for id in path.iter().copied() {
             let node = interactive(doc, id)?;
             let forwards = node.forwards_wheels();
@@ -1640,8 +1643,8 @@ fn wheel(doc: &mut Document, frame: &Frame, event: PointerEvent, delta: Vec2, fl
     };
     let _ = pinching
         .filter(|id| turn(doc, *id, gesture(*id, false)))
-        .or_else(|| along_path(false))
-        .or_else(|| along_path(true));
+        .or_else(|| along_path(doc, false))
+        .or_else(|| along_path(doc, true));
 }
 
 /// The outermost node under the pointer that takes its wheel before anything inside it
@@ -1653,7 +1656,7 @@ fn wheel_taker(doc: &Document, path: &[NodeId]) -> Option<NodeId> {
     })
 }
 
-fn still(doc: &Document, frame: &Frame, target: NodeId, event: PointerEvent, held: bool) {
+fn still(doc: &mut Document, frame: &Frame, target: NodeId, event: PointerEvent, held: bool) {
     let (local, size) = local(frame.rects, target, event.pos);
     let wheel = WheelInput::Scroll(ScrollGesture {
         delta: Vec2::ZERO,
@@ -1743,13 +1746,15 @@ fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
         node.hover_pos = None;
         if node.hovered {
             node.hovered = false;
-            node.on_hover_change.clone().call(false);
+            let on_change = node.on_hover_change;
+            doc.lend(|| on_change.call(false));
         }
         if let Some(node) = node_mut(doc, id)
             && node.pointed
         {
             node.pointed = false;
-            node.on_pointed_change.clone().call(false);
+            let on_change = node.on_pointed_change;
+            doc.lend(|| on_change.call(false));
         }
     }
     let (rested, pen) = frame
@@ -1767,14 +1772,16 @@ fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
             };
             if !node.hovered {
                 node.hovered = true;
-                node.on_hover_change.clone().call(true);
+                let on_change = node.on_hover_change;
+                doc.lend(|| on_change.call(true));
             }
             let Some(node) = node_mut(doc, *id) else {
                 continue;
             };
             if moved && !node.pointed {
                 node.pointed = true;
-                node.on_pointed_change.clone().call(true);
+                let on_change = node.on_pointed_change;
+                doc.lend(|| on_change.call(true));
             }
             let Some(node) = node_mut(doc, *id) else {
                 continue;
@@ -1794,7 +1801,8 @@ fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
                     press.pen = pen;
                     press.pointer = PointerId::Pen;
                 }
-                node.on_hover_move.clone().call(press);
+                let on_move = node.on_hover_move;
+                doc.lend(|| on_move.call(press));
             }
         }
     }
@@ -1839,8 +1847,8 @@ fn track(doc: &mut Document, frame: &Frame) {
         )
     });
     let Some(pos) = pointer.map(|pos| pos + shift) else {
-        if let Some(drags) = &doc.drags {
-            drags.stop_edge();
+        if let Some(drags) = doc.drags.clone() {
+            doc.lend(|| drags.stop_edge());
         }
         return;
     };
@@ -1886,10 +1894,10 @@ fn track(doc: &mut Document, frame: &Frame) {
         points.push(beui_types::drag::DragPoint::at(pos, modifiers).in_window(window));
     }
     for point in points {
-        drags.track(point, &|node| drag_order(doc, node));
+        doc.lend(|| drags.track(point, &drag_order));
     }
 }
 
-fn drag_order(doc: &Document, node: NodeId) -> (Vec<usize>, WindowId) {
-    (doc.paint_order(node), doc.window_of(node))
+fn drag_order(node: NodeId) -> (Vec<usize>, WindowId) {
+    with_document(|doc| (doc.paint_order(node), doc.window_of(node)))
 }

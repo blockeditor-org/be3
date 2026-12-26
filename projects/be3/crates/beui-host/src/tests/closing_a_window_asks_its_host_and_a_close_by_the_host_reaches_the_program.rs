@@ -35,7 +35,7 @@ fn closing_a_window_asks_its_host_and_a_close_by_the_host_reaches_the_program() 
         "the content can tell it is a window of its own"
     );
 
-    let (moved, resized) = with_installed(harness.document_mut(), |_| {
+    let (moved, resized) = with_installed(harness.document_mut(), || {
         (
             handle.begin_move(),
             handle.begin_resize(WindowEdge::BottomRight),

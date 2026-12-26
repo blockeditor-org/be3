@@ -1,74 +1,65 @@
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
+use std::marker::PhantomData;
+use std::ptr::null_mut;
 
 use crate::document::Document;
 
+/// The document `with_document` gives: where it lies, and whether a caller holds it now.
+#[derive(Clone, Copy)]
+struct Lent {
+    document: *mut Document,
+    held: bool,
+}
+
 thread_local! {
-    static CURRENT_DOCUMENT: RefCell<Option<Document>> = const { RefCell::new(None) };
-    static ACTIVE_DOCUMENT: Cell<*mut Document> = const { Cell::new(std::ptr::null_mut()) };
-    static LENT_DOCUMENT: Cell<*mut Document> = const { Cell::new(std::ptr::null_mut()) };
-    static LENT_IN_USE: Cell<bool> = const { Cell::new(false) };
+    static LENT: Cell<Lent> = const {
+        Cell::new(Lent {
+            document: null_mut(),
+            held: false,
+        })
+    };
 }
 
-struct Restore<T: Copy + 'static>(&'static std::thread::LocalKey<Cell<T>>, T);
+/// Puts back what was lent before it, however the code it stands for ends.
+struct Restore(Lent);
 
-impl<T: Copy + 'static> Drop for Restore<T> {
+impl Drop for Restore {
     fn drop(&mut self) {
-        self.0.with(|cell| cell.set(self.1));
+        LENT.set(self.0);
     }
 }
 
-pub(crate) fn lend<R>(document: &mut Document, f: impl FnOnce() -> R) -> R {
-    let lent: *mut Document = document;
-    let _lent = Restore(
-        &LENT_DOCUMENT,
-        LENT_DOCUMENT.with(|cell| cell.replace(lent)),
-    );
-    let _in_use = Restore(&LENT_IN_USE, LENT_IN_USE.with(|cell| cell.replace(false)));
-    f()
+/// Holds the document it lends mutably, so that only what `with_document` gives reaches it.
+pub struct DocumentGuard<'a> {
+    _outer: Restore,
+    zone: Option<::beui_reactive::ZoneGuard>,
+    _document: PhantomData<&'a mut Document>,
 }
 
-struct ActiveDocumentGuard;
-
-impl Drop for ActiveDocumentGuard {
-    fn drop(&mut self) {
-        ACTIVE_DOCUMENT.with(|active| active.set(std::ptr::null_mut()));
+impl DocumentGuard<'_> {
+    /// Whether the document wasn't lent already when this lent it.
+    pub(crate) fn installed(&self) -> bool {
+        self.zone.is_some()
     }
 }
 
-pub enum DocumentGuard<'a> {
-    Installed(&'a mut Document, Option<::beui_reactive::ZoneGuard>),
-    Reentrant,
-}
-
-impl Drop for DocumentGuard<'_> {
-    fn drop(&mut self) {
-        if let DocumentGuard::Installed(document, _) = self {
-            let restored = CURRENT_DOCUMENT.with(|cell| cell.borrow_mut().take());
-            **document = restored
-                .expect("beui::reactive document guard dropped without an installed document");
-        }
-    }
-}
-
+/// Lends `document` to `with_document` until the guard goes, where it lies: moving it into place
+/// and back for each of a frame's calls cost more than what most of them do. What a caller of
+/// `with_document` holds is lent on the same way, before anything that may call it again.
 pub fn install(document: &mut Document) -> DocumentGuard<'_> {
-    let already_installed = CURRENT_DOCUMENT
-        .with(|cell| cell.try_borrow().map(|slot| slot.is_some()))
-        .unwrap_or(true);
-    if already_installed {
-        return DocumentGuard::Reentrant;
-    }
     let zone = document.zone();
-    let taken = std::mem::take(document);
-    CURRENT_DOCUMENT.with(|cell| {
-        let previous = cell.borrow_mut().replace(taken);
-        assert!(
-            previous.is_none(),
-            "beui::reactive: a document is already installed on this thread"
-        );
-    });
-    let mut guard = DocumentGuard::Installed(document, None);
-    if let DocumentGuard::Installed(_, slot) = &mut guard {
-        *slot = Some(::beui_reactive::enter_zone(zone));
+    let lent = Lent {
+        document,
+        held: false,
+    };
+    let outer = LENT.replace(lent);
+    let mut guard = DocumentGuard {
+        _outer: Restore(outer),
+        zone: None,
+        _document: PhantomData,
+    };
+    if outer.document != lent.document {
+        guard.zone = Some(::beui_reactive::enter_zone(zone));
     }
     guard
 }
@@ -88,7 +79,7 @@ pub(crate) fn enter_holding_removals<R>(
     let context = document.reactive_scope().context();
     let guard = install(document);
     let result = context.run(f);
-    let installed = matches!(guard, DocumentGuard::Installed(..));
+    let installed = guard.installed();
     drop(guard);
     (result, installed)
 }
@@ -101,6 +92,7 @@ pub fn with_reactive_scope<R>(document: &mut Document, f: impl FnOnce() -> R) ->
     enter(document, f)
 }
 
+#[track_caller]
 pub fn with_document<R>(f: impl FnOnce(&mut Document) -> R) -> R {
     try_with_document(f).expect(
         "with_document called with no document installed; call it from build(), an event \
@@ -108,32 +100,22 @@ pub fn with_document<R>(f: impl FnOnce(&mut Document) -> R) -> R {
     )
 }
 
+#[track_caller]
 pub fn try_with_document<R>(f: impl FnOnce(&mut Document) -> R) -> Option<R> {
-    let lent = LENT_DOCUMENT.with(Cell::get);
-    if !lent.is_null() {
-        let reentered = LENT_IN_USE.with(|cell| cell.replace(true));
-        debug_assert!(
-            !reentered,
-            "a build during layout reached the document while it already held it"
-        );
-        let _in_use = Restore(&LENT_IN_USE, reentered);
-        // unsafe(memory)
-        return Some(f(unsafe { &mut *lent }));
+    let lent = LENT.get();
+    if lent.document.is_null() {
+        return None;
     }
-    CURRENT_DOCUMENT.with(|cell| match cell.try_borrow_mut() {
-        Ok(mut slot) => {
-            let document = slot.as_mut()?;
-            let ptr: *mut Document = document;
-            ACTIVE_DOCUMENT.with(|active| active.set(ptr));
-            let _guard = ActiveDocumentGuard;
-            Some(f(document))
-        }
-        Err(_) => {
-            let ptr = ACTIVE_DOCUMENT.with(Cell::get);
-            // unsafe(memory)
-            (!ptr.is_null()).then(|| f(unsafe { &mut *ptr }))
-        }
-    })
+    debug_assert!(
+        !lent.held,
+        "with_document called while a caller of it holds the document; what it runs of others is \
+         run in Document::lend"
+    );
+    LENT.set(Lent { held: true, ..lent });
+    let _lent = Restore(lent);
+    // The guard that lent it holds it mutably, and nobody else has it from here.
+    // unsafe(memory)
+    Some(f(unsafe { &mut *lent.document }))
 }
 
 pub fn type_events(events: Vec<beui_types::Input>) {

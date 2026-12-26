@@ -14,7 +14,7 @@ fn setting_the_bound_value_of_a_text_input_shows_it() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
 
-    with_installed(harness.document_mut(), |_| {
+    with_installed(harness.document_mut(), || {
         value.set("typed for you".to_string());
     });
     harness.frame(Vec::new());

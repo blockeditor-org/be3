@@ -49,7 +49,7 @@ fn typing_into_a_search_list_in_a_page_leaves_the_page_still_until_a_key_moves_t
     );
     assert_eq!(harness.document().scroll_offset(page), 0.0);
 
-    with_installed(harness.document_mut(), |_| query.set("item".to_owned()));
+    with_installed(harness.document_mut(), || query.set("item".to_owned()));
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     assert_eq!(list.get().highlighted().as_deref(), Some("item00"));

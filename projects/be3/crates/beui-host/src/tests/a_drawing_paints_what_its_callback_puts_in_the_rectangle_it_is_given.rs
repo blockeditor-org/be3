@@ -41,7 +41,7 @@ fn a_drawing_paints_what_its_callback_puts_in_the_rectangle_it_is_given() {
     );
 
     let black = drawn(Color32::BLACK);
-    with_installed(harness.document_mut(), |_| {
+    with_installed(harness.document_mut(), || {
         draw.set_unconditionally(black);
     });
     let output = harness.frame(Vec::new());

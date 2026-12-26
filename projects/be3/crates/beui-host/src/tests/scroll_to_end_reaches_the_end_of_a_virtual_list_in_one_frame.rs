@@ -35,7 +35,7 @@ fn scroll_to_end_reaches_the_end_of_a_virtual_list_in_one_frame() {
     harness.frame(Vec::new());
     assert_eq!(harness.document().scroll_offset(scroll), 0.0);
 
-    with_installed(harness.document_mut(), |_| api.get().scroll_to_end());
+    with_installed(harness.document_mut(), || api.get().scroll_to_end());
     harness.frame(Vec::new());
     let last = *harness.document().children(list).last().unwrap();
     assert_eq!(harness.rect(last).bottom(), VIEWPORT.y);

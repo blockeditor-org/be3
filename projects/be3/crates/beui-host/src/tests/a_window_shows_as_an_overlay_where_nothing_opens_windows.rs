@@ -41,11 +41,11 @@ fn a_window_shows_as_an_overlay_where_nothing_opens_windows() {
     );
     let handle = held.get().expect("the window built its content");
     assert!(
-        !with_installed(harness.document_mut(), |_| handle.is_window()),
+        !with_installed(harness.document_mut(), || handle.is_window()),
         "the content can tell it is not a window of its own"
     );
     assert!(
-        !with_installed(harness.document_mut(), |_| handle.begin_move()),
+        !with_installed(harness.document_mut(), || handle.begin_move()),
         "a move is left to the caller where the host cannot move the window"
     );
 

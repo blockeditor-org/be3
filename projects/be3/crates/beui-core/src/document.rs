@@ -166,7 +166,7 @@ pub struct Document {
     flashes: Option<Rc<dyn crate::paint_tools::PaintFlashes>>,
     damage: Damage,
     placements: crate::placements::Placements,
-    preferences: crate::preferences::DocumentPreferences,
+    pub(crate) preferences: crate::preferences::DocumentPreferences,
     out_of_bounds: Option<Vec<(WindowId, String)>>,
     animations: Rc<Cell<usize>>,
     pub(crate) windows: crate::window::hosted::DocumentWindows,
@@ -478,14 +478,23 @@ impl Document {
         self.layers_watched.read_only()
     }
 
-    pub(crate) fn publish_layers(&self) {
-        self.layers_watched.update(|revision| *revision += 1);
+    /// Runs `f`, which may ask for the document again (`with_document`), as anything a caller
+    /// gave does: a handler, a timer, a signal's effects.
+    pub(crate) fn lend<R>(&mut self, f: impl FnOnce() -> R) -> R {
+        let _lent = crate::current::install(self);
+        f()
+    }
+
+    pub(crate) fn publish_layers(&mut self) {
+        let watched = self.layers_watched.handle();
+        self.lend(|| watched.update(|revision| *revision += 1));
     }
 
     pub(crate) fn set_focused(&mut self, focused: Option<NodeId>) {
         let entered = focused.filter(|node| self.input.focused != Some(*node));
         self.input.focused = focused;
-        self.input.focus_watched.set(focused);
+        let watched = self.input.focus_watched.handle();
+        self.lend(|| watched.set(focused));
         if let Some(node) = entered
             && self.focus_takes_text()
         {
@@ -493,19 +502,22 @@ impl Document {
         }
     }
 
-    pub(crate) fn set_focus_visible(&self, visible: bool) {
-        self.input.focus_visible.set(visible);
+    pub(crate) fn set_focus_visible(&mut self, visible: bool) {
+        let shown = self.input.focus_visible.handle();
+        self.lend(|| shown.set(visible));
     }
 
-    pub(crate) fn set_touched(&self, touched: bool) {
+    pub(crate) fn set_touched(&mut self, touched: bool) {
         if self.input().touched() != touched {
-            self.input.touched.set(touched);
+            let last = self.input.touched.handle();
+            self.lend(|| last.set(touched));
         }
     }
 
-    pub(crate) fn set_keyboard(&self, keyboard: bool) {
+    pub(crate) fn set_keyboard(&mut self, keyboard: bool) {
         if self.input().has_keyboard() != keyboard {
-            self.input.keyboard.set(keyboard);
+            let held = self.input.keyboard.handle();
+            self.lend(|| held.set(keyboard));
         }
     }
 
@@ -526,12 +538,14 @@ impl Document {
         &self.actions
     }
 
-    fn run_requested_actions(&self, ctx: &Context) {
+    fn run_requested_actions(&mut self, ctx: &Context) {
         let live = self.actions.live_hooks();
         let path = self.focus_ancestry();
-        for hook in live {
-            hook(ctx, &path);
-        }
+        self.lend(|| {
+            for hook in live {
+                hook(ctx, &path);
+            }
+        });
     }
 
     fn hand_over_actions(&mut self, ctx: &Context) {
@@ -548,41 +562,51 @@ impl Document {
     }
 
     /// Tells the frame's views what it is shown on, and has its timers fire at most once from here.
-    fn open_frame(&self) {
+    fn open_frame(&mut self) {
         let scale = self.pixels_per_point();
-        self.scale.set(scale);
         let fullscreen = self
             .viewport
             .as_ref()
             .is_some_and(|(ctx, _, _)| ctx.windows().fullscreen());
-        self.windows.fullscreen.set(fullscreen);
         let share_sheet = self
             .viewport
             .as_ref()
             .is_some_and(|(ctx, _, _)| ctx.requests().has_share_sheet());
-        self.requests.set_share_sheet(share_sheet);
         let size = self
             .viewport
             .as_ref()
             .map_or(Vec2::ZERO, |(_, rect, _)| rect.size());
-        self.viewport_size.set(size);
         let reattached = self.reattached.replace(false);
-        if reattached {
-            self.attached.notify();
-        }
+        let (shown_scale, shown_fullscreen) =
+            (self.scale.handle(), self.windows.fullscreen.handle());
+        let shown_size = self.viewport_size.handle();
+        let sheet = self.requests.share_sheet_writer();
+        let attached = self.attached.handle();
+        self.lend(|| {
+            shown_scale.set(scale);
+            shown_fullscreen.set(fullscreen);
+            sheet.set(share_sheet);
+            shown_size.set(size);
+            if reattached {
+                attached.notify();
+            }
+        });
         self.publish_pointer_lock(reattached);
         self.timers.open_frame();
     }
 
     /// Fires the timers due by `at` that the frame's input did not start and that have not fired in
     /// this frame.
-    fn fire_due_timers(&self, at: Instant) {
-        self.timers.fire_due(at, self.now);
+    fn fire_due_timers(&mut self, at: Instant) {
+        let (due, frame, now) = (self.timers.due(at), self.timers.frame(), self.now);
+        self.lend(|| crate::timer::fire(&due, now, frame));
     }
 
     /// Fires every timer due that has not fired in this frame, and says whether any did.
-    fn fire_left_timers(&self) -> bool {
-        self.timers.fire_left(self.now)
+    fn fire_left_timers(&mut self) -> bool {
+        let (due, frame, now) = (self.timers.left(self.now), self.timers.frame(), self.now);
+        self.lend(|| crate::timer::fire(&due, now, frame));
+        !due.is_empty()
     }
 
     pub(crate) fn register_node_ref(&mut self, node: NodeId, cell: Weak<Cell<Option<NodeId>>>) {
@@ -801,7 +825,7 @@ impl Document {
             return;
         }
         crate::current::run_in(self, |document| {
-            if document.preferences.apply(layers) {
+            if crate::preferences::DocumentPreferences::apply(document, layers) {
                 document.arena.invalidate();
             }
         });
@@ -868,7 +892,7 @@ impl Document {
             let context = self.reactive_scope().context();
             let removals = self.arena.take_removals();
             let guard = crate::current::install(self);
-            let installed = matches!(guard, crate::current::DocumentGuard::Installed(..));
+            let installed = guard.installed();
             match installed {
                 true => {
                     context.run(|| {
@@ -1094,7 +1118,7 @@ impl Document {
     /// subtree wake their effects once the walk ends.
     pub(crate) fn build_within<R>(&mut self, node: NodeId, build: impl FnOnce() -> R) -> R {
         let outer = self.arena.fence(Some(node));
-        let built = crate::current::lend(self, build);
+        let built = self.lend(build);
         self.arena.fence(outer);
         built
     }

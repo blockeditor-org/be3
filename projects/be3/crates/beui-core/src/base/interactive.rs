@@ -666,7 +666,7 @@ impl Document {
             })
             .collect();
         for callback in outside {
-            callback.call(pos);
+            self.lend(|| callback.call(pos));
         }
     }
 

@@ -206,7 +206,7 @@ impl Element for EmbedNode {
         let grid = doc.pixel_grid();
         let placed = grid.snap_rect(painter.to_screen(rect));
         self.state.placed_in.set(doc.layout_pass());
-        self.state.place(Some(EmbedPlacement {
+        let placement = EmbedPlacement {
             rect: placed,
             clip: grid
                 .snap_rect(painter.to_screen(painter.clip_rect()))
@@ -215,7 +215,8 @@ impl Element for EmbedNode {
                 .to_screen(Rect::from_min_size(rect.min, Vec2::new(self.radius, 0.0)))
                 .width(),
             raster: self.own.map_or(1.0, |own| doc.raster_of(own)),
-        }));
+        };
+        doc.lend(|| self.state.place(Some(placement)));
         if let Some(child) = self.child {
             crate::layout::layout(doc, painter, child, rect, out);
         }
@@ -298,7 +299,8 @@ impl Document {
             .collect();
         for embed in embeds {
             if let Some(node) = embed.node.get().filter(|node| self.contains(*node)) {
-                embed.rerasterise(self.raster_of(node));
+                let raster = self.raster_of(node);
+                self.lend(|| embed.rerasterise(raster));
             }
         }
     }
@@ -311,7 +313,8 @@ impl Document {
             .collect();
         for embed in embeds {
             if let Some(node) = embed.node.get().filter(|node| self.contains(*node)) {
-                embed.make_inert(self.inert(node));
+                let inert = self.inert(node);
+                self.lend(|| embed.make_inert(inert));
             }
         }
     }

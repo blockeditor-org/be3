@@ -51,7 +51,8 @@ pub(crate) fn end(doc: &mut Document) -> bool {
         now,
     );
     if let Some(node) = node(doc, id) {
-        node.on_pointer.clone().call(input);
+        let on_pointer = node.on_pointer;
+        doc.lend(|| on_pointer.call(input));
     }
     true
 }
@@ -78,7 +79,8 @@ pub(crate) fn pointer(doc: &mut Document, rects: &Rects, event: &PointerEvent, h
                 unclaimed: false,
             });
             doc.pointers.grabbed = Some(id);
-            return node(doc, id).is_some_and(|node| node.on_wheel.clone().call(wheel));
+            let on_wheel = node(doc, id).map(|node| node.on_wheel);
+            return on_wheel.is_some_and(|on_wheel| doc.lend(|| on_wheel.call(wheel)));
         }
         _ => return false,
     };
@@ -93,7 +95,8 @@ pub(crate) fn pointer(doc: &mut Document, rects: &Rects, event: &PointerEvent, h
         event.time,
     );
     doc.pointers.grabbed = Some(id);
-    node(doc, id).is_some_and(|node| node.on_pointer.clone().call(input))
+    let on_pointer = node(doc, id).map(|node| node.on_pointer);
+    on_pointer.is_some_and(|on_pointer| doc.lend(|| on_pointer.call(input)))
 }
 
 impl Document {

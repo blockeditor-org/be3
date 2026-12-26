@@ -16,7 +16,7 @@ fn focus_within_a_node_with_nothing_focusable_reports_false() {
     });
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
-    with_installed(harness.document_mut(), |_| {
+    with_installed(harness.document_mut(), || {
         assert!(!crate::native::focus_within(label));
         assert!(crate::native::focus_within(input));
     });

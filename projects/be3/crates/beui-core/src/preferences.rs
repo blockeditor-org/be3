@@ -1,6 +1,7 @@
 //! A document's preferences as resolved from their layers (theme, motion, canvas touch), and the
 //! colour definitions it resolves named colours in.
 
+use crate::document::Document;
 use beui_reactive::{Get, Set};
 use beui_types::color::ColorScheme;
 use beui_types::{
@@ -94,20 +95,25 @@ impl DocumentPreferences {
 
     /// Follows `layers`, resolved; whether what is drawn changes with them (the motion, or the
     /// colour scheme).
-    pub(crate) fn apply(&self, layers: PreferenceLayers) -> bool {
+    pub(crate) fn apply(document: &mut Document, layers: PreferenceLayers) -> bool {
+        let held = &document.preferences;
+        let (motion, theme) = (held.motion.handle(), held.theme.handle());
+        let (canvas_touch, held_layers) = (held.canvas_touch.handle(), held.layers.handle());
         let preferences = layers.resolve();
-        self.layers.set(layers);
-        let mut repaints = false;
-        if self.motion.get_untracked() != preferences.motion {
-            repaints = true;
-            self.motion.set(preferences.motion);
-        }
-        let theme = self.theme.get_untracked();
-        if theme != preferences.theme {
-            repaints |= ColorScheme::from(theme) != ColorScheme::from(preferences.theme);
-            self.theme.set(preferences.theme);
-        }
-        self.canvas_touch.set(preferences.canvas_touch);
-        repaints
+        document.lend(|| {
+            held_layers.set(layers);
+            let mut repaints = false;
+            if motion.get_untracked() != preferences.motion {
+                repaints = true;
+                motion.set(preferences.motion);
+            }
+            let before = theme.get_untracked();
+            if before != preferences.theme {
+                repaints |= ColorScheme::from(before) != ColorScheme::from(preferences.theme);
+                theme.set(preferences.theme);
+            }
+            canvas_touch.set(preferences.canvas_touch);
+            repaints
+        })
     }
 }

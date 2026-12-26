@@ -58,7 +58,7 @@ fn renamed_and_picked_among(tabs: u64) -> [[usize; 5]; 2] {
     harness.settle();
     let renamed = title.get().expect("the dock is built");
     let rename = work_of(&mut harness, |harness| {
-        with_installed(harness.document_mut(), |_| renamed.set("Notes".to_owned()));
+        with_installed(harness.document_mut(), || renamed.set("Notes".to_owned()));
     });
     let tab = |harness: &Harness, name| dock_tab(harness.document(), dock.get(), name);
     let at = harness.center(tab(&harness, "Notes"));

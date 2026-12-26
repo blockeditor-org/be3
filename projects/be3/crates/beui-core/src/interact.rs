@@ -19,6 +19,7 @@ use beui_types::{KeyEvent, KeyInput, KeyPhase, KeyTarget};
 use crate::current::{run_in, with_document};
 use crate::document::{Acted, Document};
 use crate::node::Rects;
+use ::beui_reactive::Set as _;
 use beui_types::NodeId;
 
 pub const TOUCH_REACH: f32 = 12.0;
@@ -137,7 +138,8 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
         .modifiers()
         .filter(|_| !matches!(event, Event::PointerButton { .. }))
     {
-        doc.input().set_modifiers(modifiers);
+        let held = doc.input.modifiers.handle();
+        doc.lend(|| held.set(modifiers));
     }
     match event {
         Event::Focus(true) => doc.set_keyboard(true),
@@ -224,7 +226,8 @@ fn key_pressed(doc: &mut Document, event: &Event, fate: Fate, tap: bool) -> bool
         let route = route(doc);
         if !route.inhibited {
             let event = event_for(KeyInput::Tap(press.key), &route);
-            let _ = answer(outer(doc, &route, KeyPhase::Capture), event);
+            let grabbed = outer(doc, &route, KeyPhase::Capture);
+            let _ = answer(doc, grabbed, event);
         }
     }
     fate == Fate::Program
@@ -284,8 +287,8 @@ fn event_for(input: KeyInput, route: &Route) -> KeyEvent {
     }
 }
 
-fn answer(placed: Vec<Placed>, event: KeyEvent) -> Option<Placed> {
-    placed.into_iter().find(|placed| placed.handler.call(event))
+fn answer(doc: &mut Document, placed: Vec<Placed>, event: KeyEvent) -> Option<Placed> {
+    doc.lend(|| placed.into_iter().find(|placed| placed.handler.call(event)))
 }
 
 /// The listeners around the focus path, in a fixed order. Capture: `builtin::grab` (any
@@ -421,7 +424,8 @@ fn key_press(doc: &mut Document, press: KeyPress) -> Fate {
     }
     let route = route(doc);
     let event = event_for(KeyInput::Press(press), &route);
-    if let Some(placed) = answer(outer(doc, &route, KeyPhase::Capture), event) {
+    let grabbed = outer(doc, &route, KeyPhase::Capture);
+    if let Some(placed) = answer(doc, grabbed, event) {
         hold(doc, press, placed.handler, true);
         return Fate::Taken;
     }
@@ -435,7 +439,7 @@ fn key_press(doc: &mut Document, press: KeyPress) -> Fate {
         doc.set_focus_visible(true);
     }
     let tree = Tree::gather(doc, &route);
-    if let Some(placed) = answer(tree.capture, event) {
+    if let Some(placed) = answer(doc, tree.capture, event) {
         let reveal = placed.reveal;
         hold(doc, press, placed.handler, true);
         return Fate::Handled { reveal };
@@ -452,7 +456,7 @@ fn key_press(doc: &mut Document, press: KeyPress) -> Fate {
     };
     let mut bubble = tree.bubble;
     bubble.extend(outer(doc, &route, KeyPhase::Bubble));
-    match answer(bubble, bubbled) {
+    match answer(doc, bubble, bubbled) {
         Some(placed) => {
             let reveal = placed.reveal;
             hold(doc, press, placed.handler, false);
@@ -480,11 +484,12 @@ fn held_key(doc: &mut Document, press: KeyPress) -> Option<Fate> {
         true => doc.keys.held[at].1.clone(),
         false => doc.keys.held.remove(at).1,
     };
-    handler.call(KeyEvent {
+    let event = KeyEvent {
         input: KeyInput::Press(press),
         phase: KeyPhase::Held,
         target: route.target,
-    });
+    };
+    doc.lend(|| handler.call(event));
     Some(Fate::Taken)
 }
 
@@ -575,7 +580,8 @@ fn from_program(doc: &mut Document, input: KeyInput) {
         inhibited: false,
     };
     let event = event_for(input, &route);
-    let _ = answer(outer(doc, &route, KeyPhase::Capture), event);
+    let grabbed = outer(doc, &route, KeyPhase::Capture);
+    let _ = answer(doc, grabbed, event);
 }
 
 fn cycle_step(modifiers: Modifiers) -> isize {

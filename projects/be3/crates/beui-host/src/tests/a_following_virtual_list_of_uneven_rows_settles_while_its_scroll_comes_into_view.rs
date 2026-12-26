@@ -52,7 +52,7 @@ fn a_following_virtual_list_of_uneven_rows_settles_while_its_scroll_comes_into_v
         harness.document_mut().set_scroll_offset(page, offset);
         harness.frame(Vec::new());
         assert!(harness.document().performance().latest().layout_passes <= 2);
-        with_installed(harness.document_mut(), |_| {
+        with_installed(harness.document_mut(), || {
             keys.update(|keys| keys.push(keys.len()))
         });
         harness.frame(Vec::new());

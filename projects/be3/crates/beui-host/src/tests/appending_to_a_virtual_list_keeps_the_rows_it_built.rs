@@ -38,7 +38,7 @@ fn appending_to_a_virtual_list_keeps_the_rows_it_built() {
     let rows = harness.document().children(list);
 
     built.update(|built| built.clear());
-    with_installed(harness.document_mut(), |_| {
+    with_installed(harness.document_mut(), || {
         keys.set(indices(VIRTUAL_ITEM_COUNT + 1))
     });
     harness.frame(Vec::new());

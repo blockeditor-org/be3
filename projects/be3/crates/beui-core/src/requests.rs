@@ -6,7 +6,7 @@ use crate::context::Context;
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::file_picker::FilePickId;
 use be_lib_window_system::file_saver::FileSaveId;
-use beui_reactive::{OwnedSignal, ReadSignal, Set};
+use beui_reactive::{OwnedSignal, ReadSignal};
 use beui_types::{FileFilter, FilePick, FileSave, SavedFile};
 
 type PickedCallback = Box<dyn FnOnce(FilePick)>;
@@ -53,8 +53,8 @@ impl DocumentRequests {
         self.share_sheet.read_only()
     }
 
-    pub(crate) fn set_share_sheet(&self, sheet: bool) {
-        self.share_sheet.set(sheet);
+    pub(crate) fn share_sheet_writer(&self) -> ::beui_reactive::Signal<bool> {
+        self.share_sheet.handle()
     }
 
     /// Asks for what the clipboard holds, which comes as a paste in a later frame.

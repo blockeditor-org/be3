@@ -41,7 +41,7 @@ fn a_nested_overlays_within_counts_toward_the_one_around_it() {
     harness.frame(Vec::new());
     let inner = inner.get().expect("the inner one is made");
     let mut set = |signal: Signal<bool>, value: bool| {
-        with_installed(harness.document_mut(), |_| signal.set(value));
+        with_installed(harness.document_mut(), || signal.set(value));
         harness.frame(Vec::new());
     };
     assert!(!outer.any());

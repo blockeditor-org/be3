@@ -39,11 +39,11 @@ fn focus_loss_and_hidden_content_cancel_keyboard_activation() {
     assert_eq!(clicks.get_untracked(), 0);
     harness.key(Key::Tab, Modifiers::SHIFT);
     harness.frame(vec![key_event(Key::Enter, true)]);
-    with_installed(harness.document_mut(), |_| shown.set(false));
+    with_installed(harness.document_mut(), || shown.set(false));
     harness.frame(vec![key_event(Key::Enter, false)]);
     assert_eq!(clicks.get_untracked(), 0);
     assert_ne!(harness.document().input().focused(), Some(button));
-    with_installed(harness.document_mut(), |_| shown.set(true));
+    with_installed(harness.document_mut(), || shown.set(true));
     harness.frame(Vec::new());
     assert!(
         !harness

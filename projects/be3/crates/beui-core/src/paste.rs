@@ -135,7 +135,7 @@ impl Document {
             }
         });
         match taker {
-            Some(Taker::Listener(listener)) => listener.on_paste.call(pasted),
+            Some(Taker::Listener(listener)) => self.lend(|| listener.on_paste.call(pasted)),
             Some(Taker::Typing) | None => {
                 if let Some(text) = pasted.as_text() {
                     self.text_focused(&text);

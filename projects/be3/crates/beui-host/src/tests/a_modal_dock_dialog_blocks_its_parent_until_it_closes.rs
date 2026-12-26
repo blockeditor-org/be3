@@ -1,4 +1,5 @@
 use super::*;
+use crate::native::with_document;
 
 #[test]
 fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
@@ -93,8 +94,8 @@ fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
         "a press on the parent leaves the focus in the dialog"
     );
 
-    with_installed(harness.document_mut(), |document| {
-        document.focus_focusable(field)
+    with_installed(harness.document_mut(), || {
+        with_document(|document| document.focus_focusable(field))
     });
     assert_eq!(
         harness.document().input().focused(),

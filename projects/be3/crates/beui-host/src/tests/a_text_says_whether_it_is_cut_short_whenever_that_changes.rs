@@ -27,7 +27,7 @@ fn a_text_says_whether_it_is_cut_short_whenever_that_changes() {
     harness.frame(Vec::new());
     assert_eq!(heard.get_untracked(), [true], "a text cut short says so");
 
-    with_installed(harness.document_mut(), |_| width.set(390.0));
+    with_installed(harness.document_mut(), || width.set(390.0));
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     assert_eq!(
@@ -36,7 +36,7 @@ fn a_text_says_whether_it_is_cut_short_whenever_that_changes() {
         "a text given room for all of it says it is whole"
     );
 
-    with_installed(harness.document_mut(), |_| width.set(395.0));
+    with_installed(harness.document_mut(), || width.set(395.0));
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     assert_eq!(

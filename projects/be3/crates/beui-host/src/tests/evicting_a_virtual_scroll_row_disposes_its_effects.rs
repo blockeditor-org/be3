@@ -43,6 +43,6 @@ fn evicting_a_virtual_scroll_row_disposes_its_effects() {
     let last = harness.document().children(*rows.last().unwrap())[0];
     assert_eq!(text_of(harness.document(), last), "Row 99");
 
-    with_installed(harness.document_mut(), |_| shown.set(false));
+    with_installed(harness.document_mut(), || shown.set(false));
     harness.frame(Vec::new());
 }

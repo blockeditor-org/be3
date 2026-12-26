@@ -280,7 +280,9 @@ pub trait Element: Any {
         None
     }
 
-    fn release_for_focus(&mut self, _child: NodeId) {}
+    fn release_for_focus(&mut self, _child: NodeId) -> Option<Box<dyn FnOnce()>> {
+        None
+    }
 
     fn live_children(&self) -> Vec<NodeId> {
         self.children()

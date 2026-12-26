@@ -26,7 +26,7 @@ fn hover_only_repaints_when_its_handler_changes_a_node() {
         crate::CursorIcon::PointingHand
     );
     assert_eq!((layouts.get_untracked(), paints.get_untracked()), (1, 1));
-    with_installed(harness.document_mut(), |_| {
+    with_installed(harness.document_mut(), || {
         create_effect(move || {
             let color = if hover_paints.get() {
                 Color32::BLACK

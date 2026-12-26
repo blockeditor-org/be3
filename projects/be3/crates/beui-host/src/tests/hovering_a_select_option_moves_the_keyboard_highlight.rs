@@ -20,7 +20,7 @@ fn hovering_a_select_option_moves_the_keyboard_highlight() {
         .document()
         .api::<unstyled::SelectApi<&str>>(select)
         .trigger();
-    with_installed(harness.document_mut(), |_| {
+    with_installed(harness.document_mut(), || {
         crate::native::focus_within(trigger);
     });
     harness.frame(Vec::new());

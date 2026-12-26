@@ -299,8 +299,11 @@ shown view (a folder being expanded) says so in its own place.
 
 ## beui integration
 
-Nothing in a view takes `&mut Document`: `build` and every event install the
-document in a thread-local that `with_document` reads, so ambient calls nest. Only the base elements and the structural
+Nothing in a view takes `&mut Document`: `build` and every event lend the
+document, where it lies, to the thread, and `with_document` gives it. Whoever holds it (inside
+`with_document`, or in `Document`'s own code) runs what it was handed (a handler, a row's
+cleanup) in `Document::lend`, since that may ask for the document too: asking while it is held
+is a debug assertion. Only the base elements and the structural
 primitives (`show`, `dynamic`, `keyed`, `for_each`, `VirtualList`) touch
 `Document`; everything above says what it wants through props.
 [beui/core.md](beui/core.md) ("Writing views") covers slots, child types,

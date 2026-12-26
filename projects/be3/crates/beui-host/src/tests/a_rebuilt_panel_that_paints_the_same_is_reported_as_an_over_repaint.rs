@@ -24,7 +24,7 @@ fn a_rebuilt_panel_that_paints_the_same_is_reported_as_an_over_repaint() {
     harness.frame(Vec::new());
     verifier.take_over_repaints();
 
-    with_installed(harness.document_mut(), |_| color.set(Color32::BLACK));
+    with_installed(harness.document_mut(), || color.set(Color32::BLACK));
     harness.frame(Vec::new());
     assert_eq!(
         verifier.take_over_repaints(),
@@ -32,7 +32,7 @@ fn a_rebuilt_panel_that_paints_the_same_is_reported_as_an_over_repaint() {
         "a change repainted where it changed is not reported"
     );
 
-    with_installed(harness.document_mut(), |_| key.set(1));
+    with_installed(harness.document_mut(), || key.set(1));
     harness.frame(Vec::new());
     let reports = verifier.take_over_repaints();
     assert_eq!(reports.len(), 1, "{reports:?}");

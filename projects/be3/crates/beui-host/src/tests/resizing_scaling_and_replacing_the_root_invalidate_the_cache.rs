@@ -26,7 +26,7 @@ fn resizing_scaling_and_replacing_the_root_invalidate_the_cache() {
     assert!(output.main().changed);
     assert!(output.main().shapes().is_empty());
     assert!(harness.document().node_rect(text).is_none());
-    let fill = with_installed(harness.document_mut(), |_| {
+    let fill = with_installed(harness.document_mut(), || {
         view! {
             <Frame fill=Color32::BLACK radius=0.0 />
         }

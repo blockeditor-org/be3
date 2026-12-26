@@ -24,10 +24,10 @@ fn a_window_opened_beneath_an_overlays_within_holds_it() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     assert!(!within.any());
-    with_installed(harness.document_mut(), |_| open.set(true));
+    with_installed(harness.document_mut(), || open.set(true));
     harness.frame(Vec::new());
     assert!(within.any(), "an open window holds what it was opened from");
-    with_installed(harness.document_mut(), |_| open.set(false));
+    with_installed(harness.document_mut(), || open.set(false));
     harness.frame(Vec::new());
     assert!(!within.any(), "and lets go once closed");
 }

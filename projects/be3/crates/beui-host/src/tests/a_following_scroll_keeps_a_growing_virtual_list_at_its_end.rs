@@ -39,7 +39,7 @@ fn a_following_scroll_keeps_a_growing_virtual_list_at_its_end() {
     assert_eq!(last_bottom(&harness), VIEWPORT.y);
 
     for count in [31, 35, 60, 200] {
-        with_installed(harness.document_mut(), |_| keys.set(indices(count)));
+        with_installed(harness.document_mut(), || keys.set(indices(count)));
         harness.frame(Vec::new());
         assert_eq!(last_bottom(&harness), VIEWPORT.y, "{count} rows");
         assert_eq!(
@@ -59,7 +59,7 @@ fn a_following_scroll_keeps_a_growing_virtual_list_at_its_end() {
     let shown = harness.document().children(list)[0];
     let top = harness.rect(shown).top();
 
-    with_installed(harness.document_mut(), |_| keys.set(indices(220)));
+    with_installed(harness.document_mut(), || keys.set(indices(220)));
     harness.frame(Vec::new());
     assert_eq!(harness.rect(shown).top(), top);
     assert!(last_bottom(&harness) > VIEWPORT.y);
@@ -68,7 +68,7 @@ fn a_following_scroll_keeps_a_growing_virtual_list_at_its_end() {
         0.0, -100_000.0,
     )))]);
     harness.frame(Vec::new());
-    with_installed(harness.document_mut(), |_| keys.set(indices(240)));
+    with_installed(harness.document_mut(), || keys.set(indices(240)));
     harness.frame(Vec::new());
     assert_eq!(last_bottom(&harness), VIEWPORT.y);
 }

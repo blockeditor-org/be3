@@ -40,7 +40,7 @@ fn an_option_renamed_out_of_a_select_search_moves_the_highlight_off_it() {
         "Mango is the second option the search shows"
     );
 
-    with_installed(harness.document_mut(), |_| rename.set("Cherry".to_owned()));
+    with_installed(harness.document_mut(), || rename.set("Cherry".to_owned()));
     harness.frame(Vec::new());
 
     assert_eq!(

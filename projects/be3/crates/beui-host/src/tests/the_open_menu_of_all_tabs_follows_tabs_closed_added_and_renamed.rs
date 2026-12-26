@@ -45,7 +45,7 @@ fn the_open_menu_of_all_tabs_follows_tabs_closed_added_and_renamed() {
     harness.settle();
     assert!(says(&harness, 2, "Tab 2") && says(&harness, 3, "Tab 3"));
     let change = |harness: &mut Harness, change: &dyn Fn()| {
-        with_installed(harness.document_mut(), |_| change());
+        with_installed(harness.document_mut(), || change());
         harness.settle();
     };
 

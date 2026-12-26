@@ -12,12 +12,12 @@ fn a_click_handler_can_mutate_the_tree_in_the_current_frame() {
             <LabelledButton
                 @node_ref=&button
                 label="replace"
-                on_click={|| with_document(|document| {
+                on_click={|| {
                     let replacement = view! {
                         <Frame fill=Color32::BLACK radius=0.0 />
                     };
-                    document.set_root(replacement);
-                })}
+                    with_document(|document| document.set_root(replacement));
+                }}
             />
         }
     });

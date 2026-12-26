@@ -58,7 +58,7 @@ fn overlays_within_hears_every_open_overlay_beneath_it_but_inert_ones() {
     });
     let mut harness = Harness::new(document);
     let mut set = |signal: Signal<bool>, value: bool| {
-        with_installed(harness.document_mut(), |_| signal.set(value));
+        with_installed(harness.document_mut(), || signal.set(value));
         harness.frame(Vec::new());
         within.any()
     };

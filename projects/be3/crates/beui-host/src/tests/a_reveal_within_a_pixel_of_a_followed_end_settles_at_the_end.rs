@@ -36,7 +36,7 @@ fn a_reveal_within_a_pixel_of_a_followed_end_settles_at_the_end() {
     assert!(harness.document().performance().latest().layout_passes <= 2);
     assert_eq!(harness.document().scroll_offset(offset), 101.0);
 
-    with_installed(harness.document_mut(), |_| last.set(50.0));
+    with_installed(harness.document_mut(), || last.set(50.0));
     harness.frame(Vec::new());
     assert_eq!(harness.document().scroll_offset(offset), 130.0);
 

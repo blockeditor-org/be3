@@ -1314,25 +1314,27 @@ impl Editor {
     }
 
     /// Reads where the content of this editor is laid out in `document`.
-    fn follow_content(&self, document: &Document) {
+    fn follow_content(&self) {
         let state = self.state();
-        if let Some((_, rect)) = Self::laid_out(&state.content, document)
+        let laid = beui::native::with_document(|document| Self::laid_out(&state.content, document));
+        if let Some((_, rect)) = laid
             && state.core.place_content(rect)
         {
             state.shown.placed.set(rect);
         }
     }
 
-    /// Reads where the named canvas of this editor is laid out in `document`.
-    fn follow_canvas(&self, document: &Document) {
+    /// Reads where the named canvas of this editor is laid out in its document.
+    fn follow_canvas(&self) {
         let state = self.state();
-        let laid = Self::laid_out(&state.canvas, document)
+        let content = self.content_window();
+        let laid = beui::native::with_document(|document| {
             // A canvas in a popup or a floated window is not laid out where the editor's
             // frame is: its rect is not the camera's corner.
-            .filter(|(node, _)| {
-                self.content_window()
-                    .is_none_or(|window| document.window_of(*node) == window)
-            });
+            Self::laid_out(&state.canvas, document).filter(|(node, _)| {
+                content.is_none_or(|window| document.window_of(*node) == window)
+            })
+        });
         if let Some((_, rect)) = laid
             && state.core.place_canvas(rect)
         {
@@ -1566,12 +1568,10 @@ pub(crate) fn follow_laid_out() {
     if named.is_empty() {
         return;
     }
-    beui::native::try_with_document(|document| {
-        for editor in &named {
-            editor.follow_canvas(document);
-            editor.follow_content(document);
-        }
-    });
+    for editor in &named {
+        editor.follow_canvas();
+        editor.follow_content();
+    }
 }
 
 fn document_zone() -> u64 {

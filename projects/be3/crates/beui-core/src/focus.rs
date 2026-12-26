@@ -238,7 +238,7 @@ impl Document {
         let Some(on_key) = focus_of(self.arena.get(focused)).map(|node| node.on_key) else {
             return false;
         };
-        on_key.call(press)
+        self.lend(|| on_key.call(press))
     }
 
     pub(crate) fn target_key(&mut self, node: NodeId, press: KeyPress) -> bool {
@@ -537,7 +537,9 @@ impl Document {
                     return Some(found);
                 }
             }
-            self.arena.get_mut(list).release_for_focus(row);
+            if let Some(gone) = self.arena.get_mut(list).release_for_focus(row) {
+                self.lend(gone);
+            }
         }
         None
     }
@@ -776,7 +778,7 @@ impl Document {
         }
         let on_activate = focus_of(self.arena.get(id)).map(|node| node.on_activate);
         if let Some(on_activate) = on_activate {
-            on_activate.call(());
+            self.lend(|| on_activate.call(()));
         }
     }
 
@@ -799,7 +801,7 @@ impl Document {
         }
         let handler = focus_of(self.arena.get(id)).map(|node| *select(node));
         if let Some(handler) = handler {
-            handler.call(value);
+            self.lend(|| handler.call(value));
         }
     }
 }
