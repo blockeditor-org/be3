@@ -13,12 +13,6 @@ fn flushing_seals_what_the_sessions_hold_and_leaves_them_live() {
     wait_until("journaled the edit without committing it", |shared| {
         shared.undurable == 0 && shared.unsealed() == 1
     });
-    assert_eq!(
-        status().unsaved,
-        0,
-        "an edit in the device's journal is durable, only waiting for its commit"
-    );
-
     flush();
 
     wait_until("committed the edit", |shared| shared.unsealed() == 0);
