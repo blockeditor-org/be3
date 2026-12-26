@@ -703,7 +703,11 @@ end's it was made with (`against`). The root's stand. One of the owner's is
 dropped if it touches what the root changed since, with those the owner made
 on top of it before it heard, and both ends work out the same without being
 told; an owner that works what it declares into the tree again after each of
-the root's edits loses nothing. `be_sdk_api::OwnedTree` and
+the root's edits loses nothing. Whichever end holds a tree of the other's
+answers what it hears once in a while, after 16 edits it made none of its own
+on top of, with an empty edit whose `against` says how many it has: the owner
+keeps what the other may not have, to make it again on what it hears, and may
+then forget the rest. `be_sdk_api::OwnedTree` and
 `be_sdk_api::HeldTree` are the two ends. An owner saves its tree's nodes as
 they are, and starts from them by sending them as its first edit.
 
