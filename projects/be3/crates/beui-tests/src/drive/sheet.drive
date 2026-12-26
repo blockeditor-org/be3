@@ -14,7 +14,7 @@ wait not 'Row 1'
 click 'Button "Pick"'
 pause 1000
 click 'Row 1'
-pause 32
+pause 16
 click '#sheet.beneath+20,500'
 wait 'value="Beneath 0"'
 click '#sheet.beneath+20,20'

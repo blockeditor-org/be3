@@ -56,13 +56,13 @@ fn a_sheet_let_go_slides_out_from_the_fingers_speed_and_a_finger_catches_it() {
     );
     let y = test.rect_of("sheet.handle").top() + 20.0;
     test.fingers(TouchPhase::Start, &[(1, at(y))]);
-    for step in 1..=5 {
+    for step in 1..=10 {
         test.fingers(TouchPhase::Move, &[(1, at(y - step as f32 * FINGER))]);
     }
     for _ in 0..4 {
         test.frame(Vec::new());
     }
-    test.fingers(TouchPhase::End, &[(1, at(y - 5.0 * FINGER))]);
+    test.fingers(TouchPhase::End, &[(1, at(y - 10.0 * FINGER))]);
     test.settle();
     assert_eq!(
         (test.rect_of("sheet.handle").top(), open.get_untracked()),

@@ -326,11 +326,13 @@ pub fn Sheet(
             if !(moving || there) {
                 return;
             }
-            aimed.set(goal);
-            if let Some(api) = api() {
-                match moving {
-                    true => api.settle_to(goal, 0.0),
-                    false => api.scroll_to(goal),
+            match (moving, aim.get()) {
+                (true, Some(to)) => settle_on(to, None),
+                _ => {
+                    aimed.set(goal);
+                    if let Some(api) = api() {
+                        api.scroll_to(goal);
+                    }
                 }
             }
         });

@@ -21,7 +21,7 @@ fn a_dock_bar_thrown_towards_an_edge_floats_over_it_and_settles() {
     harness.pause(Duration::from_millis(200));
     let mut at = start;
     for _ in 0..4 {
-        at += vec2(40.0, 0.0);
+        at += vec2(30.0, 0.0);
         harness.hover(at);
     }
     harness.up(at, PointerButton::Primary);

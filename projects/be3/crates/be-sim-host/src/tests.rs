@@ -97,6 +97,7 @@ fn in_host_at(
             size: beui::vec2(WINDOW.width, WINDOW.height),
             scale: 1.0,
         },
+        safe_area: Default::default(),
         screen: None,
         share_sheet: false,
         epaper: false,

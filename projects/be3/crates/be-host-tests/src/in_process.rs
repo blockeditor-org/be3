@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-use be_host::testing::WindowSize;
+use be_host::testing::{SafeArea, WindowSize};
 use be_host_root::BE_ROOT;
 use beui_layer_drive::Reply;
 
@@ -34,6 +34,13 @@ const WINDOW: WindowSize = WindowSize {
 const PHONE: WindowSize = WindowSize {
     size: beui::vec2(390.0, 844.0),
     scale: 1.0,
+};
+/// What its status bar and its gesture bar cover.
+const PHONE_BARS: SafeArea = SafeArea {
+    left: 0.0,
+    top: 24.0,
+    right: 0.0,
+    bottom: 24.0,
 };
 /// An e-paper tablet's window, as `EPAPER_SIZE` gives it, which fills its screen.
 const EPAPER: WindowSize = WindowSize {
@@ -407,6 +414,10 @@ impl Opening {
                 (true, _) => EPAPER,
                 (false, true) => PHONE,
                 (false, false) => WINDOW,
+            },
+            safe_area: match self.phone {
+                true => PHONE_BARS,
+                false => SafeArea::default(),
             },
             screen: (!self.epaper).then(|| beui::vec2(SCREEN.0, SCREEN.1)),
             epaper: self.epaper,

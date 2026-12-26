@@ -15,6 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub use be_lib_window_system::app::SafeArea;
 pub use be_lib_window_system::window::WindowSize;
 pub use beui_host::native::testing::Stepped;
 
@@ -40,6 +41,8 @@ pub struct Seams {
     pub wall: Duration,
     /// The window's size in points and its scale.
     pub window: WindowSize,
+    /// How far in from each side the system's bars cover it, in pixels.
+    pub safe_area: SafeArea,
     /// The screen's size in points, which a window that goes fullscreen takes; none for a
     /// screen the size of the window.
     pub screen: Option<beui::Vec2>,
@@ -267,6 +270,7 @@ fn start(
     let renderer = seams.gpu.then(|| offscreen(seams.window)).transpose()?;
     let mut stepped =
         crate::root::headless(shell, seams.window, seams.screen, Some(origin), renderer);
+    stepped.safe_area = seams.safe_area;
     if let Some(window) = stepped.simulation() {
         window.share_sheet = seams.share_sheet;
         if seams.epaper {
