@@ -40,6 +40,7 @@ fn local_thumbnails_keep_within_their_room_and_go_with_access() {
     // Kept before the third but shown after it, before a reopen, the first outlasts it once
     // room is needed after the reopen.
     assert!(refs.local_thumbnail(first).is_some());
+    refs.write_waiting().unwrap();
     let reopened = RefsDb::open(&path).unwrap().scope(scope.clone()).unwrap();
     reopened.limit_local_thumbnails(250);
     assert_eq!(reopened.local_thumbnail(second), None);
@@ -52,16 +53,19 @@ fn local_thumbnails_keep_within_their_room_and_go_with_access() {
         None,
         "shown longest ago, it went"
     );
+    reopened.write_waiting().unwrap();
     assert!(!held(third));
     assert_eq!(reopened.local_thumbnail(first), Some((vec![1], picture(1))));
     reopened
         .keep_local_thumbnail(third, vec![4], picture(4))
         .unwrap();
 
+    reopened.write_waiting().unwrap();
     // A block this account lost takes its picture with it; one forgotten goes too.
     assert!(held(first) && held(third));
     reopened.lose_access(first).unwrap();
     reopened.forget_local_thumbnail(third).unwrap();
+    reopened.write_waiting().unwrap();
     assert!(!held(first), "a lost block's picture leaves no row");
     assert!(!held(third), "a forgotten picture leaves no row");
     assert_eq!(reopened.local_thumbnail(first), None);

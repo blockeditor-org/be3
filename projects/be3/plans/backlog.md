@@ -150,15 +150,13 @@ Each fails a whole `./scripts/verify` when it flakes.
   Deleted either. Done when: neither takes a deleted child, a block restored from a version that
   still had it comes back, and a block deleted since a snapshot shows as removed in it.
 
-## 84. A move the server refuses, or a person undoes
+## 84. A move the server refuses
 
 - **The block is left where nothing lists it.** `set_parent` is kept in the outbox and the server's
   refusal comes as that is sent, after the move took the block out of its old folder
   (projects/be3/crates/be-host-blocks/src/transfers.rs): the parent goes back and the block reads as
-  deleted there, a link in the new folder. A person's undo is each folder's own: in the new folder it
-  drops the block, whose parent stays that folder, so it is in Recently Deleted; in the old one it
-  adds a link. Done when: a refused parent change lists the block in its old folder again, and one
-  undo of a move, in either folder, puts the block back where it was.
+  deleted there, a link in the new folder. Done when: a refused parent change lists the block in its
+  old folder again.
 
 ## 85. Returning to the app on Android
 

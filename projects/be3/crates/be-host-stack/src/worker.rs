@@ -35,6 +35,11 @@ const RECONNECT_FIRST: Duration = Duration::from_millis(500);
 const RECONNECT_MOST: Duration = Duration::from_secs(30);
 pub(super) const OUTBOX_RETRY: Duration = Duration::from_secs(30);
 
+/// How long after the first of the rows that may wait the device writes them all, in one commit
+/// (projects/be3/decisions/edits_reach_the_disk_in_groups.md): the most a crash loses of what was
+/// made offline.
+pub(super) const WRITTEN_AFTER: Duration = Duration::from_secs(2);
+
 /// Doubles from `RECONNECT_FIRST` to `RECONNECT_MOST`, randomly shortened by up to half so
 /// clients a server dropped together do not come back together.
 pub(super) fn reconnect_delay(failures: u32, jitter: f64) -> Duration {
@@ -1453,6 +1458,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
             line: Line::down(&config, &peer, &shared, 0, Duration::ZERO),
             tasks,
             drained_at: Duration::ZERO,
+            writes_at: None,
             versions_due: None,
             unsealed: Vec::new(),
             sealing: Vec::new(),
@@ -1740,6 +1746,8 @@ struct Session<'a> {
     line: Line,
     tasks: (Tasks, UnboundedReceiver<()>),
     drained_at: Duration,
+    /// When what waits to be written is, while anything does (`write_due`).
+    writes_at: Option<Duration>,
     /// When to refresh the version statuses again, set while one could not be computed and
     /// the line is up: backing off as reconnecting does (`reconnect_delay`), from
     /// `version_failures` refreshes in a row that failed.
@@ -1810,10 +1818,13 @@ impl Session<'_> {
             }
             if stopping && (self.uploads.is_empty() || !self.line.is_up()) {
                 self.replicas.keep_all((peer, shared)).await;
+                self.write_now();
                 report(peer, shared);
                 return;
             }
+            self.write_due();
             let wake_at = [
+                self.writes_at,
                 self.replicas.modules.wake_at(),
                 self.replicas.opens_at(),
                 self.replicas.follows_at(),
@@ -1848,6 +1859,21 @@ impl Session<'_> {
                     stopping
                 ));
                 let timer = wake_at.map(|at| self.config.clock.sleep_until(at));
+                // What a task beside the loop leaves to be written starts the time it may wait.
+                let waits = self.writes_at.is_none();
+                let waited = async move {
+                    match waits {
+                        true => {
+                            let written = std::pin::pin!(peer.until_any_waits());
+                            match select(waited, written).await {
+                                Either::Left((woken, _)) => woken,
+                                Either::Right(_) => Woken::Waits,
+                            }
+                        }
+                        false => waited.await,
+                    }
+                };
+                let waited = std::pin::pin!(waited);
                 let woken = async move {
                     match timer {
                         Some(timer) => match select(waited, timer).await {
@@ -2068,7 +2094,7 @@ impl Session<'_> {
                     }
                     false
                 }
-                Woken::Module | Woken::Deadline => {
+                Woken::Module | Woken::Deadline | Woken::Waits => {
                     self.replicas.modules.tick_due();
                     false
                 }
@@ -2133,7 +2159,7 @@ impl Session<'_> {
             step(shared, Some("the open blocks"));
             moved |= self.replicas.pump((peer, shared)).await;
             // The pump wrote what it could of what they were given.
-            if !keeps.is_empty() && self.replicas.counts().2.is_empty() {
+            if !keeps.is_empty() && self.replicas.counts().2.is_empty() && self.write_now() {
                 for done in keeps.drain(..) {
                     done.send(());
                 }
@@ -2265,7 +2291,9 @@ impl Session<'_> {
                     // its turn in `Served` (behind a command that is not order-safe) may count
                     // commands sent after it that wait there too: that only over-counts.
                     let (.., undurable) = self.replicas.counts();
+                    self.write_now();
                     let unsaved = undurable.len()
+                        + self.replicas.unwritten(peer)
                         + self.uploads.deferred()
                         + self.served.deferred()
                         + self.served.held()
@@ -2429,6 +2457,48 @@ impl Session<'_> {
             self.version_failures,
             jitter(),
         );
+    }
+
+    /// Writes what waits to be written once `WRITTEN_AFTER` has gone by since the first of it.
+    fn write_due(&mut self) {
+        let now = self.config.clock.now();
+        if !self.peer.any_waits() {
+            // A commit that could not wait may have taken them along.
+            self.written(Ok(()));
+            let counted = self
+                .shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .unwritten;
+            if counted > 0 {
+                self.replicas.counted((self.peer, self.shared));
+            }
+        } else if *self.writes_at.get_or_insert(now + WRITTEN_AFTER) <= now {
+            self.write_now();
+        }
+    }
+
+    /// Writes what waits to be written now, answering whether it could. What could not waits, to be
+    /// tried again in as long.
+    fn write_now(&mut self) -> bool {
+        let written = self.peer.write_waiting();
+        let wrote = written.is_ok();
+        self.written(written);
+        self.replicas.counted((self.peer, self.shared));
+        wrote
+    }
+
+    fn written(&mut self, written: Result<(), ClientError>) {
+        let error = written
+            .err()
+            .map(|error| format!("could not write what you changed to this device: {error}"));
+        let retry = self.config.clock.now() + WRITTEN_AFTER;
+        self.writes_at = error.is_some().then_some(retry);
+        let mut held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.write_error != error {
+            held.write_error = error;
+            held.progressed += 1;
+        }
     }
 
     fn retry_at(&self) -> Option<Duration> {
@@ -3330,6 +3400,8 @@ enum Woken {
     Event(Option<Event>),
     Module,
     Deadline,
+    /// Something waits to be written (`Session::write_due`).
+    Waits,
     Disconnected,
     Reached(Result<Opened, ClientError>),
     Nudged,
@@ -3346,6 +3418,7 @@ impl Woken {
             Woken::Event(_) => "an event from the server",
             Woken::Module => "the open blocks",
             Woken::Deadline => "a deadline",
+            Woken::Waits => "something to write",
             Woken::Disconnected => "a lost connection",
             Woken::Reached(_) => "attaching to the server",
             Woken::Nudged => "a nudge to reconnect",
@@ -3833,6 +3906,7 @@ impl Ran<'_> {
             held.owing_blocks = owing;
             held.undurable = undurable.len();
             held.undurable_blocks = undurable;
+            held.unwritten = self.replicas.unwritten(self.peer);
             held.seals_owed += u64::from(sealed_owed);
             held.recounting = true;
             held.typing = self.replicas.unsettled();

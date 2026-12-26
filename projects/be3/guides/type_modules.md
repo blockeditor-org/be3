@@ -715,11 +715,12 @@ order: presence, channel messages and held layers. The rules an agent most needs
   field written by `#[schema(with = …)]` or a hand-written `Encode` describes only what it
   travels as, `Rich`, `Cells`, `Items` and `Sequence` among them, inside operations too.
 - **Opening again.** A replica's `origin` is kept across its reopenings
-  (`opening.origin`), and `opening.taken-before` says how many local edits the
-  host no longer gives it, so it numbers the edits it is given again as before.
+  (`opening.origin`), and `opening.numbering` says what the edits it is given are
+  numbered, so it numbers those it is given again as before.
   An edit whose number is no more than the most `through` of its origin the order
   holds was numbered already (the answer was lost to a disconnect or a module
-  restart) and is counted, not made twice.
+  restart) and is counted, not made twice; an operation that begins with one is passed over
+  by every replica (projects/be3/guides/blocks/host.md, "Opening again").
 - **Restarts.** At a seal, once session state passes `RESTART_STATE_BYTES`
   (1 MiB) and the content's size, with no gesture or tentative layer open,
   while alone or past

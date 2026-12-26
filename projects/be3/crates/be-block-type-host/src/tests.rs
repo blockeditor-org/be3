@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use be_block_client::{ClientError, Credentials, Peer, PeerConfig};
+use be_block_client::refs::OpenEdits;
+use be_block_client::{ClientError, Credentials, Peer, PeerConfig, RefsDb};
 use be_block_commit::CommitId;
 use be_block_content::BlockContent;
 use be_block_graph::BlockParent;
@@ -97,7 +98,7 @@ mod a_submission_heard_after_its_replica_rejoined_lands_once;
 mod a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash;
 mod a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel;
 mod an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server;
-mod an_edit_carried_over_a_restart_keeps_the_identity_it_goes_again_under_across_a_crash;
+mod an_edit_carried_over_a_restart_goes_again_as_it_was_carried_after_a_crash;
 mod an_edit_carried_over_a_restart_offline_is_numbered_here;
 mod an_edit_carried_over_a_restart_on_a_local_account_is_numbered_here;
 mod an_edit_from_an_editor_that_left_before_its_block_joined_is_kept;
@@ -120,9 +121,9 @@ mod an_edit_ordered_after_a_seal_is_given_once_to_a_restarted_replica;
 mod an_edit_refused_before_it_was_sent_as_this_account_may_not_edit_is_given_up;
 mod an_edit_sealed_beside_a_commit_waiting_in_the_outbox_is_merged_with_it;
 mod an_edit_sent_after_its_replica_made_a_clean_status_is_given_again_on_joining;
-mod an_edit_submitted_before_its_edits_were_kept_by_an_idle_pass_is_known_after_a_crash;
 mod an_edit_that_failed_before_it_was_sent_goes_again_while_connected;
 mod an_edit_that_failed_before_it_was_sent_is_numbered_offline;
+mod an_edit_typed_after_a_crash_lost_two_the_order_holds_lands;
 mod an_edit_typed_while_a_device_with_offline_edits_joins_reaches_the_server_once;
 mod an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once;
 mod an_editor_attached_when_its_replica_reopens_is_sent_the_content_again;
@@ -139,6 +140,7 @@ mod an_entry_sealed_with_a_key_not_yet_here_reaches_the_replica_once_it_arrives;
 mod an_export_of_a_block_whose_parents_lead_back_to_it_is_refused;
 mod an_offline_merge_whose_journal_was_not_trimmed_in_a_crash_counts_each_edit_once;
 mod each_edit_counts_once_in_the_runs_that_once_lost_or_doubled_one;
+mod each_edit_counts_once_where_a_device_crashes_before_it_wrote_what_it_sent;
 mod each_edit_counts_once_where_two_seals_of_one_run_meet;
 mod each_edit_counts_once_wherever_a_device_stops_in_a_merge;
 mod each_edit_counts_once_wherever_a_network_or_a_process_stops;
@@ -158,6 +160,7 @@ mod what_a_module_says_during_a_wait_on_it_is_taken_without_another_wake;
 mod what_a_replica_opened_offline_replayed_from_its_journal_survives_a_restart_of_its_module;
 mod what_a_replica_opened_offline_replayed_from_its_journal_survives_rejoining;
 mod what_a_wait_on_a_module_handles_is_taken_as_a_change;
+mod what_an_edit_is_numbered_by_is_on_the_disk_before_it_goes;
 mod what_two_devices_type_after_a_rejoin_that_took_an_edit_numbered_here_reaches_the_server_once;
 
 /// A host that keeps nothing but which editors it was given frames for, for tests of stateless
@@ -232,6 +235,7 @@ impl Host for Quiet {
         _: Vec<crate::Owing>,
         _: Vec<crate::Owing>,
         _: Vec<crate::Owing>,
+        _: usize,
     ) {
         shared.lock().unwrap().counted += 1;
     }
@@ -351,10 +355,23 @@ fn with_devices<F: Future<Output = ()>>(
             let config = PeerConfig::new(url, phrase.secret(), Credentials::Token(token.clone()))
                 .organization(organization);
             let store = MemoryStore::new();
-            // The first device's, which `lose_everywhere` reaches.
-            if organization.is_none() {
-                DEVICE_STORE.set(Some(store.clone()));
-            }
+            // The first device's, which `lose_everywhere` and `on_the_disk` reach.
+            let config = match organization {
+                Some(_) => config,
+                None => {
+                    DEVICE_STORE.set(Some(store.clone()));
+                    let file = server.directory.join("device.sqlite3");
+                    let open = move || RefsDb::open(&file).expect("the device's refs open");
+                    let config = config.refs(open());
+                    let (url, secret) = (config.url.clone(), phrase.secret());
+                    let credentials = Credentials::Token(token.clone());
+                    DEVICE_STARTS.set(Some(Box::new(move || {
+                        PeerConfig::new(url.clone(), secret.clone(), credentials.clone())
+                            .refs(open())
+                    })));
+                    config
+                }
+            };
             async move {
                 Peer::connect(config, store)
                     .await
@@ -384,6 +401,18 @@ thread_local! {
     /// Where the test's server keeps its objects, and the first device's store.
     static SERVER_OBJECTS: std::cell::Cell<Option<std::path::PathBuf>> = const { std::cell::Cell::new(None) };
     static DEVICE_STORE: std::cell::Cell<Option<MemoryStore>> = const { std::cell::Cell::new(None) };
+    /// What a process started now on the first device would open.
+    static DEVICE_STARTS: std::cell::Cell<Option<Box<dyn Fn() -> PeerConfig>>> = const { std::cell::Cell::new(None) };
+}
+
+/// The local edits of `block` a process started now would find on the first device, `peer`.
+fn on_the_disk(peer: &Peer<MemoryStore>, block: Uuid) -> Option<OpenEdits> {
+    let starts = DEVICE_STARTS.take().expect("the test has a device");
+    let config = starts().organization(Some(peer.organization()));
+    DEVICE_STARTS.set(Some(starts));
+    let started = Peer::cached(config, peer.account(), MemoryStore::new());
+    let (kept, _) = started.expect("it kept its session").open_edits(block)?;
+    Some(kept)
 }
 
 /// Loses the object `hash` everywhere, from the first device's store and the server's, as one
@@ -795,6 +824,7 @@ fn journal_by(
     part: be_lib_parts::PartRef,
 ) -> be_block_protocol::Journal {
     let kept = be_sdk_type_guest::wire::Submitted {
+        first: 1,
         through: 0,
         entry: be_sdk_type_guest::wire::Entry::Keep {
             commit: be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"kept")),
@@ -986,7 +1016,7 @@ async fn submitted(
         |replicas| {
             replicas
                 .submissions_of(block)
-                .is_some_and(|(submitting, _, kept)| submitting == 0 && !kept.is_empty())
+                .is_some_and(|(submitting, _, submitted)| submitting == 0 && submitted > 0)
         },
     )
     .await;
@@ -1087,12 +1117,11 @@ async fn count_on_the_server(peer: &Peer<MemoryStore>, block: Uuid) -> i64 {
         .value()
 }
 
-/// The last local edit the submissions `block`'s replica keeps hold.
-fn last_kept(replicas: &Replicas<Quiet>, block: Uuid) -> u64 {
+/// The last local edit `block`'s replica submitted.
+fn last_submitted(replicas: &Replicas<Quiet>, block: Uuid) -> u64 {
     replicas
         .submissions_of(block)
-        .and_then(|(_, _, kept)| kept.into_iter().max())
-        .unwrap_or_default()
+        .map_or(0, |(_, _, submitted)| submitted)
 }
 
 fn operate(
@@ -1117,8 +1146,8 @@ const RESTART_LIMIT: u64 = 4096;
 /// `RESTART_LIMIT`) while an edit adding 10 is on its way: the server numbers the edit
 /// after the restart, every replica passes it over, and its replica submits it again carried
 /// over. Returns once the host heard the restart, before it heard the carried edit ordered, with
-/// the block and the number of the local edit it holds. Only what is written ahead of a
-/// submission is kept (`hold_kept_edits`).
+/// the block and the number of the local edit it holds. The device keeps it as it was
+/// carried, and nothing after (`hold_kept_edits`).
 async fn carry_an_edit_over_a_restart(
     peer: &Arc<Peer<MemoryStore>>,
     shared: &Arc<Mutex<Quiet>>,
@@ -1142,7 +1171,7 @@ async fn carry_an_edit_over_a_restart(
     }
     let editor = 7;
     let mut mirror = attach_mirror::<Tally>(peer, shared, replicas, block, editor).await;
-    // Only what is written ahead of a submission is kept: no idle pass writes over it.
+    // Kept once the edit was carried over, not by an idle pass before.
     replicas.hold_kept_edits = true;
 
     let grow = RESTART_LIMIT as usize + 1;
@@ -1177,13 +1206,13 @@ async fn carry_an_edit_over_a_restart(
         },
     )
     .await;
-    let grown = last_kept(replicas, block);
+    let grown = last_submitted(replicas, block);
     operate(replicas, block, editor, &mut mirror, TallyOp::Add(10));
     pump_until(peer, shared, replicas, "submitted the edit", |replicas| {
-        last_kept(replicas, block) > grown
+        last_submitted(replicas, block) > grown
     })
     .await;
-    let added = last_kept(replicas, block);
+    let added = last_submitted(replicas, block);
     step_until_replicas(
         peer,
         shared,
@@ -1196,12 +1225,12 @@ async fn carry_an_edit_over_a_restart(
         },
     )
     .await;
-    let (_, _, kept) = replicas.submissions_of(block).expect("the block is open");
     assert_eq!(
-        kept,
-        [added],
-        "the edit's submission carried over the restart is kept, and none from before it"
+        replicas.carried_of(block),
+        Some((1, vec![added])),
+        "the edit as it was carried over the restart is kept"
     );
+    replicas.keep_edits(peer).await;
 
     (block, added)
 }
@@ -1226,7 +1255,7 @@ async fn edit_that_failed_before_it_was_sent(
     replicas.pump((peer, shared)).await;
     replicas.attach(block, 7, true);
     let failure = failing.to_string();
-    replicas.failing_keep = Some(failing);
+    replicas.failing_submit = Some(failing);
     add_to_counter(replicas, block, 7, 1);
     step_until_replicas(peer, shared, replicas, "failed the edit", |_, shared| {
         shared.lock().unwrap().errors == [failure.as_str()]
@@ -1299,8 +1328,8 @@ async fn carry_an_edit_never_sent_over_a_restart(
         replicas,
         "carried the edit over",
         |held, _| {
-            held.submissions_of(block)
-                .is_some_and(|(_, restarts, kept)| restarts == 1 && kept.len() == 1)
+            held.carried_of(block)
+                .is_some_and(|(restarts, carried)| restarts == 1 && carried.len() == 1)
         },
     )
     .await;
@@ -1772,7 +1801,7 @@ async fn add_on_the_laptop(laptop: &Arc<Peer<MemoryStore>>, block: Uuid, by: &[i
             laptops.pump((laptop, &shared)).await;
         }
         laptops.attach(block, 9, true);
-        let before = last_kept(&laptops, block);
+        let before = last_submitted(&laptops, block);
         add_to_counter(&mut laptops, block, 9, *by);
         pump_until(
             laptop,
@@ -1780,7 +1809,7 @@ async fn add_on_the_laptop(laptop: &Arc<Peer<MemoryStore>>, block: Uuid, by: &[i
             &mut laptops,
             "had its edit numbered",
             |laptops| {
-                last_kept(laptops, block) > before
+                last_submitted(laptops, block) > before
                     && laptops
                         .submissions_of(block)
                         .is_some_and(|(submitting, ..)| submitting == 0)
