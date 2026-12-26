@@ -47,17 +47,15 @@ fn dragging_a_panes_grip_moves_every_tab_of_the_pane() {
         1,
         "the pane dragged away leaves no room behind"
     );
+    let entries = state.entries(leaves[0]);
+    assert_eq!(entries.len(), 1, "one tab holds them all: {entries:?}");
     assert_eq!(
-        state.entries(leaves[0]),
-        vec![
-            Entry::Tab(TabId::new(3)),
-            Entry::Tab(TabId::new(1)),
-            Entry::Tab(TabId::new(2))
-        ],
-        "every tab of the pane joins the pane it was dropped on"
+        state.documents(entries[0]),
+        [3, 1, 2].map(|tab| Entry::Tab(TabId::new(tab))),
+        "every tab of the pane joins the tab it was dropped on"
     );
     assert_eq!(
-        state.active_tab(leaves[0]),
+        state.shown_tab(entries[0]),
         Some(TabId::new(1)),
         "the pane goes on showing the tab the dragged pane showed"
     );

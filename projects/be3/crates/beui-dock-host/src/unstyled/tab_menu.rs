@@ -57,8 +57,10 @@ pub(super) fn TabItems(dock: State, entry: Entry, has_next: Memo<bool>) -> Child
         None => dock.close_entry(entry),
     };
     let docked = dialog.is_none();
-    let leaf = state.with_untracked(|state| state.locate(entry));
-    let floats = leaf.is_some_and(|(leaf, _)| dock.floats(leaf));
+    let leaf = state.with_untracked(|state| Some(state.locate(entry)?.0));
+    let inside = leaf
+        .is_some_and(|leaf| state.with_untracked(|state| state.document_group_of(leaf).is_some()));
+    let floats = leaf.is_some_and(|leaf| dock.floats(leaf));
     // The tab whose floating window it hides.
     let hides = move || {
         let tab = untrack(|| {
@@ -80,17 +82,16 @@ pub(super) fn TabItems(dock: State, entry: Entry, has_next: Memo<bool>) -> Child
         });
     };
     let ungroups = match entry {
-        Entry::Group(group) if untrack(|| dock.standing_tab(entry)).is_none() => Some(group),
+        Entry::Group(group) if !state.with_untracked(|state| state.is_pinned(group)) => Some(group),
         _ => None,
     };
-    let (group_label, split_label, close_label) = match (ungroups, dialog) {
-        (Some(_), _) => (
-            "Add next tab to group",
-            "Split next tab into group",
-            "Close group",
-        ),
-        (None, None) => ("Group with next tab", "Split with next tab", "Close tab"),
-        (None, Some(_)) => ("", "", "Close"),
+    let split_label = match inside {
+        true => "Split with next document",
+        false => "Split with next tab",
+    };
+    let close_label = match leaf.filter(|_| docked) {
+        Some(leaf) => dock.close_label(leaf),
+        None => "Close",
     };
     let fullscreen = create_memo(move || {
         let tab = tab.filter(|tab| docked && dock.offers_fullscreen(*tab))?;
@@ -121,9 +122,9 @@ pub(super) fn TabItems(dock: State, entry: Entry, has_next: Memo<bool>) -> Child
                 }}
             />
         })}
-        {docked.then(|| view! {
+        {(docked && !inside).then(|| view! {
             <MenuItem
-                label={group_label}
+                label="Add next tab to this tab"
                 disabled={alone}
                 on_click={move || with_next(DockState::group_with_next)}
             />
@@ -138,8 +139,7 @@ pub(super) fn TabItems(dock: State, entry: Entry, has_next: Memo<bool>) -> Child
         <MenuItem label={close_label} disabled={move || !closable.get()} on_click={close} />
         {ungroups.map(|group| view! {
             <MenuItem
-                label="Ungroup"
-                disabled={state.with_untracked(|state| state.is_pinned(group))}
+                label="Separate documents"
                 on_click={move || dock.edit(|state| state.ungroup(group))}
             />
         })}

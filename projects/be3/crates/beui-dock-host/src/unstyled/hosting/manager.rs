@@ -522,9 +522,8 @@ impl DockHostLayout {
         });
         let switching = create_memo(move || !disabled.get() && layout.switching());
         let modifiers = held_modifiers();
-        let holding = move |held: beui_view::types::Modifiers| held.alt || held.ctrl || held.logo;
         create_effect(move || {
-            if !holding(modifiers.get()) && untrack(|| layout.switching()) {
+            if !modifiers.get().command() && untrack(|| layout.switching()) {
                 untrack(|| layout.commit_switch());
             }
         });
@@ -534,7 +533,7 @@ impl DockHostLayout {
                     true => layout.step_switch(backwards),
                     false => layout.begin_switch(backwards),
                 }
-                if !holding(modifiers.get_untracked()) {
+                if !modifiers.get_untracked().command() {
                     layout.commit_switch();
                 }
             }

@@ -120,8 +120,9 @@ pub(crate) fn DockingPage() -> NodeId {
                     <Text color=TextColor::Muted>
                         "Drag a tab by its label. Drop it over a tab bar to land between the tabs \
                          there, or over the edge of a pane to split it. With a finger, pull the tab down out of its bar first: sliding \
-                         along the bar scrolls it. The arrow keys walk a tab bar, and Ctrl+Tab and \
-                         Ctrl+Shift+Tab walk the tabs of whichever pane you are in."
+                         along the bar scrolls it. The arrow keys walk a tab bar, and Ctrl+Tab \
+                         walks the tabs from the one you were in last: hold Ctrl to go further back. Ctrl+PageDown \
+                         and Ctrl+PageUp walk the tabs inside a group."
                     </Text>
                     <Text color=TextColor::Muted>
                         "Drag the bar between two panes to resize them, or focus it with Tab \

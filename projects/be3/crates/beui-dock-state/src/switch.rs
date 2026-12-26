@@ -1,4 +1,6 @@
-use super::{DockState, TabId};
+use std::collections::BTreeMap;
+
+use super::{DockState, DockVisit, Entry, LeafId, TabId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DockSwitch {
@@ -6,7 +8,100 @@ pub struct DockSwitch {
     pub chosen: TabId,
 }
 
+/// Next tab pressed over and over with its modifiers held: the order it walks, as it was at the first
+/// press, and what had been shown until then, so that the tabs passed over are not shown last.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct DockWalk {
+    tabs: Vec<Entry>,
+    recent: Vec<TabId>,
+    history: Vec<DockVisit>,
+    /// The tabs shown as its last step left them: others once something else showed one, from where
+    /// the next press walks anew.
+    left: Vec<TabId>,
+}
+
 impl DockState {
+    /// The pane in whose bar the focused tab is, outside the documents it holds.
+    pub fn tab_leaf(&self) -> Option<LeafId> {
+        let leaf = self.standing_leaf(self.focused_leaf()?);
+        match self.document_group_of(leaf) {
+            Some(group) => Some(self.holder(group)?.0),
+            None => Some(leaf),
+        }
+    }
+
+    /// The pane of the focused tab, and those split from it in the same area.
+    fn neighbouring_leaves(&self) -> impl Iterator<Item = LeafId> + '_ {
+        let from = self.tab_leaf();
+        let area = from.and_then(|leaf| self.area_of(leaf));
+        let tree = from.and_then(|leaf| self.tree_of(leaf));
+        let leaves = tree.map(|tree| self.tree_leaves(tree)).unwrap_or_default();
+        leaves
+            .into_iter()
+            .filter(move |leaf| self.area_of(*leaf) == area)
+    }
+
+    /// Whether `walk_tabs` has another tab to go to.
+    pub fn has_neighbouring_tabs(&self) -> bool {
+        let tabs = self
+            .neighbouring_leaves()
+            .map(|leaf| self.entries(leaf).len());
+        tabs.sum::<usize>() > 1
+    }
+
+    /// The tabs of those panes, from the one shown last.
+    pub(super) fn neighbouring_tabs(&self) -> Vec<Entry> {
+        let leaves = self.neighbouring_leaves();
+        let mut tabs: Vec<Entry> = leaves.flat_map(|leaf| self.entries(leaf)).collect();
+        let recent = self.recent_tabs().into_iter().enumerate();
+        let places: BTreeMap<TabId, usize> = recent.map(|(at, tab)| (tab, at)).collect();
+        tabs.sort_by_cached_key(|entry| {
+            let held = self.entry_tabs(*entry).into_iter();
+            held.filter_map(|tab| places.get(&tab)).min()
+        });
+        let shown = self.tab_leaf().and_then(|leaf| self.active_entry(leaf));
+        // One that never had the focus is still the one to go from.
+        tabs.sort_by_key(|entry| Some(*entry) != shown);
+        tabs
+    }
+
+    /// Shows the tab shown before the focused one, or the one shown longest ago, and on from there
+    /// at each step until `end_walk`.
+    pub fn walk_tabs(&mut self, backwards: bool) {
+        let walked = self.walk.take().filter(|walk| walk.left == self.recent);
+        let mut walk = walked.unwrap_or_else(|| DockWalk {
+            tabs: self.neighbouring_tabs(),
+            recent: self.recent.clone(),
+            history: self.history.clone(),
+            left: Vec::new(),
+        });
+        let shown = self.tab_leaf().and_then(|leaf| self.active_entry(leaf));
+        let tabs: Vec<Entry> = (walk.tabs.iter().copied())
+            .filter(|entry| self.locate(*entry).is_some())
+            .collect();
+        let at = tabs.iter().position(|entry| Some(*entry) == shown);
+        let count = tabs.len();
+        let next = match (at, backwards) {
+            (None, _) => 0,
+            (Some(at), true) => (at + count - 1) % count,
+            (Some(at), false) => (at + 1) % count,
+        };
+        self.keep_visits(walk.recent.clone(), walk.history.clone());
+        if let Some(entry) = tabs.get(next) {
+            self.show_entry(*entry);
+        }
+        walk.left.clone_from(&self.recent);
+        self.walk = Some(walk);
+    }
+
+    pub fn end_walk(&mut self) {
+        self.walk = None;
+    }
+
+    pub fn walks_tabs(&self) -> bool {
+        self.walk.is_some()
+    }
+
     pub fn switch(&self) -> Option<DockSwitch> {
         let held = self.switch.as_ref()?;
         let tabs: Vec<TabId> = held
