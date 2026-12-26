@@ -4232,6 +4232,9 @@ impl<H: Host> Replicas<H> {
             return;
         };
         open.made_up = true;
+        // Without the lease it owed no seal of what this device numbered. It has it now, and has
+        // yet to say what it owes.
+        open.status.clean &= open.status.holder;
         // The server's order, which its made-up session does not take.
         open.parked.clear();
         let tag = be_lib_parts::Hash::from_bytes(open.tag.0);
