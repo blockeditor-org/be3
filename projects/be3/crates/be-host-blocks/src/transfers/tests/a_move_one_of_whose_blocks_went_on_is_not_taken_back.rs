@@ -24,7 +24,7 @@ fn a_move_one_of_whose_blocks_went_on_is_not_taken_back() {
     transfers.queue_move(&mut host, notes[1], NOTE, source, on, false);
     step_until(&mut transfers, &mut host, "moved it on", str::is_empty);
 
-    step_move(&moved, MoveStep::Undone, &mut transfers, &mut host);
+    step_whole(&moved, true, &mut transfers, &mut host);
     assert!(refused(
         "Note has been moved since, so that move can't be undone."
     ));
