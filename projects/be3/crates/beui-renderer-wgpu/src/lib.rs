@@ -27,7 +27,7 @@ mod scene;
 
 pub use behind::Behind;
 pub use resources::{Resources, panic_on_errors, watch_loss};
-use scene::{Item, Painted};
+use scene::{Item, Laid, Painted};
 
 #[cfg(all(target_arch = "wasm32", feature = "web"))]
 pub mod canvas;
@@ -1649,9 +1649,11 @@ impl Renderer {
         onto.pixels().iter().all(|[left, top, width, height]| {
             let area = [*left, *top, left + width, top + height].map(|edge| edge as f32);
             onto.base().is_some()
-                || self
-                    .straight(runs, steps)
-                    .any(|(space, item)| scene::lays(space, item, origin, area).flatten().is_some())
+                || self.straight(runs, steps).any(|(space, item)| {
+                    scene::lays(space, item, origin, area)
+                        .flatten()
+                        .is_some_and(|laid| !laid.faded)
+                })
         }) && !self
             .straight(runs, steps)
             .any(|(space, item)| scene::ragged(space, item, self.origin, onto.size))
@@ -2242,8 +2244,8 @@ struct Onto<'a> {
     layered: bool,
 }
 
-/// What the last of `runs`, after `steps`, to reach `area` of the target lays there: the opaque
-/// colour it covers it with, or none for anything else. None when nothing reaches it.
+/// The one opaque colour `runs`, after `steps`, leave all of `area` of the target, if they do. One
+/// that fades does where it fades into the same.
 fn laid(
     spaces: &[Space],
     steps: &[Step],
@@ -2251,21 +2253,38 @@ fn laid(
     origin: [f32; 2],
     area: [f32; 4],
 ) -> Option<Option<[u8; 4]>> {
-    let on = |runs: &[Run]| {
-        runs.iter().rev().find_map(|run| match run {
-            Run::Items { space, items } => items
-                .iter()
-                .rev()
-                .find_map(|item| scene::lays(&spaces[*space as usize], item, origin, area)),
-            Run::Drawing(..) => Some(None),
-        })
-    };
-    on(runs).or_else(|| {
-        steps.iter().rev().find_map(|step| match step {
-            Step::Runs(runs) => on(runs),
-            Step::Group { .. } | Step::Filter { .. } => Some(None),
-        })
-    })
+    let mut fades = None;
+    let before = steps.iter().rev().map(|step| match step {
+        Step::Runs(runs) => Some(&runs[..]),
+        Step::Group { .. } | Step::Filter { .. } => None,
+    });
+    for runs in std::iter::once(Some(runs)).chain(before) {
+        let Some(runs) = runs else {
+            return Some(None);
+        };
+        for run in runs.iter().rev() {
+            let Run::Items { space, items } = run else {
+                return Some(None);
+            };
+            let space = &spaces[*space as usize];
+            for laid in
+                (items.iter().rev()).filter_map(|item| scene::lays(space, item, origin, area))
+            {
+                match laid {
+                    Some(Laid { color, .. }) if fades.is_some_and(|over| over != color) => {
+                        return Some(None);
+                    }
+                    Some(Laid { color, faded: true }) => fades = Some(color),
+                    Some(Laid {
+                        color,
+                        faded: false,
+                    }) => return Some(Some(color)),
+                    None => return Some(None),
+                }
+            }
+        }
+    }
+    fades.map(|_| None)
 }
 
 impl<'a> Onto<'a> {
