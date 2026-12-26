@@ -5070,6 +5070,7 @@ async fn apply(
             reply,
         } => {
             let hold = wanted.change(block, content_type);
+            replicas.closed((peer, shared), block).await;
             if !replicas.is_open(block) {
                 want_open(shared, &wanted.blocks());
                 open_wanted(peer, shared, wanted, replicas, block, content_type, false).await;
@@ -5103,6 +5104,7 @@ async fn apply(
             name,
             bytes,
         } => {
+            replicas.closed((peer, shared), block).await;
             if !replicas.is_open(block) {
                 wanted.open.entry(block).or_insert(content_type);
                 want_open(shared, &wanted.blocks());
