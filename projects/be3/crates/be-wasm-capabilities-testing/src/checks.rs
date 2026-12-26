@@ -12,7 +12,7 @@ use std::{
     task::Poll,
 };
 
-use be_wasm_ops::OpError;
+use be_wasm_ops::{Frames, OpError};
 use be_wasm_sandbox_api::sandbox::{
     Config, Grant, GrantName, Module, NamedModule, SandboxGrant, SiblingGrant,
     guest::{Instance, compile},
@@ -184,9 +184,9 @@ fn refused<T: std::fmt::Debug>(outcome: Result<T, String>, why: &str) -> Result<
 
 /// Sends `instance`, an echo guest, `hello` and waits for it back.
 pub(crate) async fn echoes(instance: &Instance) -> Result<(), String> {
-    instance.send(vec![b"hello".to_vec()]);
+    instance.send(Frames(vec![b"hello".to_vec()]));
     loop {
-        let frames = instance.next().await.map_err(called)??;
+        let Frames(frames) = instance.next().await.map_err(called)??;
         if frames.iter().any(|frame| frame == b"hello") {
             return Ok(());
         }
@@ -208,13 +208,13 @@ async fn started(instance: &Instance) -> Result<Result<(), String>, String> {
 
 /// Sends `instance` a command (`crate::command`).
 fn tell(instance: &Instance, command: &str) {
-    instance.send(vec![crate::command(command)]);
+    instance.send(Frames(vec![crate::command(command)]));
 }
 
 /// What an instance sends next is a report, `wanted`, and nothing else: no frame of what two
 /// instances make of each other comes to their spawner.
 async fn hears(instance: &Instance, wanted: &str) -> Result<(), String> {
-    let frames = instance.next().await.map_err(called)??;
+    let Frames(frames) = instance.next().await.map_err(called)??;
     let alone = matches!(&frames[..], [frame] if frame.starts_with(wanted.as_bytes()));
     holds(alone, || {
         let frames: Vec<_> = frames
@@ -261,7 +261,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
                 let started = started(&instance).await?;
                 holds(started.is_err(), || format!("{name:?} started"))?;
                 // It says why from then on, and takes what it is sent without a word.
-                instance.send(vec![Vec::new()]);
+                instance.send(Frames(vec![Vec::new()]));
                 holds(stops(&instance).await? == started.unwrap_err(), || {
                     format!("{name:?} says otherwise from its next")
                 })?;
@@ -270,7 +270,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
         }
         "hears why an instance stopped" => {
             let instance = spawn(PURE, pure());
-            instance.send(vec![b"panic".to_vec()]);
+            instance.send(Frames(vec![b"panic".to_vec()]));
             refused(Err::<(), _>(stops(&instance).await?), "asked to panic")
         }
         "has as many instances as it may" => {
@@ -287,7 +287,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             )?;
             // One stopped in the middle of a step it would never end makes room.
             let hung = instances.pop().ok_or("no instances")?;
-            hung.send(vec![b"hang".to_vec()]);
+            hung.send(Frames(vec![b"hang".to_vec()]));
             drop(hung);
             started(&spawn(PURE, pure())).await??;
             compile(given.module).await.map_err(called)??;
@@ -304,7 +304,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             refused(started(&of(MEMORY + 1)).await?, "memory")?;
             // A guest that would outgrow its own part stops.
             let growing = of(PURE_MEMORY);
-            growing.send(vec![b"grow".to_vec()]);
+            growing.send(Frames(vec![b"grow".to_vec()]));
             stops(&growing).await?;
             // What stopped holds none of it.
             let most = of(MEMORY - LINKED);
@@ -405,7 +405,7 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
             let answer = ran(&format!("below net hold {}", given.socket)).await?;
             holds(answer == "holding", || answer)?;
             let listens = crate::command("below net hear");
-            instance.send(vec![listens]);
+            instance.send(Frames(vec![listens]));
             instance.revoke(GrantName::Net).await.map_err(called)??;
             let ended = crate::heard(&instance).await?;
             refused(Err::<(), _>(ended), "Denied")?;

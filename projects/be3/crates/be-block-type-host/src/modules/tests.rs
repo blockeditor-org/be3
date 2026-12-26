@@ -135,7 +135,9 @@ impl Sleeper {
         self.answering.connection.start(
             None,
             be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL).unwrap(),
-            be_sdk_type_api::ops::encode(&be_sdk_type_api::host::__args::HostSleepUntilArgs { at }),
+            be_sdk_type_api::ops::Carried::of(&be_sdk_type_api::host::__args::HostSleepUntilArgs {
+                at,
+            }),
         )
     }
 }
@@ -227,7 +229,7 @@ impl Guest for Ticked {
             self.clock = Some(connection.start(
                 None,
                 be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_CLOCK).unwrap(),
-                be_sdk_type_api::ops::encode(&be_sdk_type_api::host::__args::HostClockArgs {}),
+                be_sdk_type_api::ops::Carried::of(&be_sdk_type_api::host::__args::HostClockArgs {}),
             ));
             self.waker.wake();
         } else if self.sleep.is_none()
@@ -238,7 +240,7 @@ impl Guest for Ticked {
                     None,
                     be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_SLEEP_UNTIL)
                         .unwrap(),
-                    be_sdk_type_api::ops::encode(
+                    be_sdk_type_api::ops::Carried::of(
                         &be_sdk_type_api::host::__args::HostSleepUntilArgs { at },
                     ),
                 ),
@@ -248,7 +250,7 @@ impl Guest for Ticked {
             let _ = connection.start(
                 None,
                 be_sdk_type_api::host::method(be_sdk_type_api::host::__args::HOST_ERROR).unwrap(),
-                be_sdk_type_api::ops::encode(&be_sdk_type_api::host::__args::HostErrorArgs {
+                be_sdk_type_api::ops::Carried::of(&be_sdk_type_api::host::__args::HostErrorArgs {
                     message: format!("{ticks:?}"),
                 }),
             );

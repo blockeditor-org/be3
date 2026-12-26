@@ -21,7 +21,7 @@ fn a_guest_stream_tells_a_finished_end_from_a_canceled_one() {
         guest::Serve::Done(Outcome::returned(&()))
     }));
     let mut host = Connection::new(Side::Host);
-    host.start(None, method("test#run"), encode(&()));
+    host.start(None, method("test#run"), Carried::of(&()));
     let mut outbound = Vec::new();
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     for frame in outbound.drain(..) {
