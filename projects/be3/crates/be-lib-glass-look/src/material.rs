@@ -4,6 +4,8 @@ use crate::{GlassLook, GlassStain};
 /// glass, and else a plain fill. The layout is the same either way.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Material {
+    /// Nothing: what is behind it shows, and no glass is there.
+    None,
     /// What content lies on, in the content's own background. Only its edges are glass.
     Plate,
     /// The empty rest of a title bar or a bar.
@@ -12,8 +14,6 @@ pub enum Material {
     Chrome,
     /// The chosen or focused one of them.
     Active,
-    /// One that stands for something put away, as a hidden window's chip does.
-    Faint,
     /// Menus and popovers.
     Panel,
     /// What closes a window.
@@ -46,23 +46,22 @@ fn plus(light: [f32; 3], more: f32) -> [f32; 3] {
 }
 
 impl Material {
-    pub const ALL: [Material; 7] = [
+    pub const ALL: [Material; 6] = [
         Material::Plate,
         Material::Clear,
         Material::Chrome,
         Material::Active,
-        Material::Faint,
         Material::Panel,
         Material::Danger,
     ];
 
     pub const fn name(self) -> &'static str {
         match self {
+            Material::None => "none",
             Material::Plate => "plate",
             Material::Clear => "clear",
             Material::Chrome => "chrome",
             Material::Active => "active",
-            Material::Faint => "faint",
             Material::Panel => "panel",
             Material::Danger => "danger",
         }
@@ -90,7 +89,6 @@ impl Material {
             (Material::Danger, false, _) => [0.14, 0.012, 0.016],
             (Material::Danger, true, _) => [0.10, 0.0, 0.0],
             (Material::Chrome | Material::Panel, false, false) => [0.011, 0.016, 0.026],
-            (Material::Faint, false, false) => [0.004, 0.006, 0.010],
             _ => NO_LIGHT,
         };
         let grey = |color: [f32; 3]| match oled {

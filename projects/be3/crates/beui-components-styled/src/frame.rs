@@ -3,7 +3,7 @@ use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{Child, Get, IntoPropValue, Prop, focus_ring};
 use beui_view::reactive::{component, view};
-use beui_view::types::{Align2, Corners, Outline};
+use beui_view::types::{Align2, Corners, Effect, Outline};
 use beui_view::types::{Color, InsetSides, Sides, Vec2};
 
 use crate::theme::{ThemeStore, use_theme};
@@ -295,8 +295,10 @@ impl Border {
         Self { offset, ..self }
     }
 
-    fn outline(self, theme: &ThemeStore) -> Outline {
-        Outline::new(self.color.resolve(theme), self.width.px()).offset(self.offset.px())
+    pub(crate) fn outline(self, theme: &ThemeStore) -> Outline {
+        Outline::new(self.color.resolve(theme), self.width.px())
+            .offset(self.offset.px())
+            .over_effect(self.width != Stroke::Hairline)
     }
 }
 
@@ -332,7 +334,8 @@ fn focus_outline(
     Prop::dynamic(move || match ring.get() {
         true => Some(
             Outline::new(ColorRole::Accent.resolve(&theme), Stroke::Focus.px())
-                .offset(offset.get().px()),
+                .offset(offset.get().px())
+                .over_effect(true),
         ),
         false => under.get(),
     })
@@ -340,9 +343,10 @@ fn focus_outline(
 
 /// A frame: a box with a fill, a rounded corner, an outline, padding and a size. `focus`
 /// draws the keyboard focus ring around it, `focus_offset` outside its edge, in place of its
-/// border while the ring shows. `inert` keeps it and what it holds from being
-/// read, reached with Tab or pressed, and `takes_insets` reaches out over the padding around it, as the base
-/// frame's do.
+/// border while the ring shows. `inert` keeps it and what it holds from being read, reached with
+/// Tab or pressed, `effect` is what it is in an effect of its window's host's, and `takes_insets`
+/// reaches out over the padding around it, as the base frame's do. Where it is drawn as an effect,
+/// only the ring and a border wider than a hairline still show.
 #[component]
 pub fn Frame(
     #[prop(default = Length::INTRINSIC)] width: Prop<Length>,
@@ -351,6 +355,7 @@ pub fn Frame(
     #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
     #[prop(default = Align2::STRETCH)] align: Prop<Align2>,
     #[prop(default = ColorRole::None)] fill: Prop<ColorRole>,
+    #[prop(default = None)] effect: Prop<Option<Effect>>,
     #[prop(default = Radius::None)] radius: Prop<Radius>,
     #[prop(default = CornerSet::ALL)] corners: Prop<CornerSet>,
     #[prop(default = None)] border: Prop<Option<Border>>,
@@ -383,6 +388,7 @@ pub fn Frame(
                 padding
                 align
                 fill
+                effect
                 radius
                 outline
                 translate
@@ -403,6 +409,7 @@ pub fn Frame(
                 padding
                 align
                 fill
+                effect
                 radius
                 outline
                 translate
