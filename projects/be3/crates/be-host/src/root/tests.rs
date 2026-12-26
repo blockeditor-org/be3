@@ -30,6 +30,7 @@ fn layer(id: u64, x: f32, size: f32) -> Layer {
         fill: None,
         effect: None,
         shown: true,
+        keeps_finger: false,
         input: LayerInput::default(),
     }
 }
