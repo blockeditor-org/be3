@@ -1,4 +1,6 @@
-use be_sdk_api::{LayoutCommit, ScreenLayout};
+use be_sdk_api::{
+    ChildId, DockChild, DockChildHosted, DockHold, DockMessage, LayoutCommit, ScreenLayout,
+};
 use be_sdk_app_host::pacing::{Ask, Asking};
 
 use super::*;
@@ -61,6 +63,21 @@ pub(crate) fn running(app: &str, editors: &[u64]) -> Embedded {
     }
     drop(state);
     embedded
+}
+
+/// `app`'s editor 1 has its dock hold the docks of `children`, whether it places them or not.
+pub(crate) fn holds_docked(app: &Embedded, children: impl Iterator<Item = ChildId>) {
+    let held = children.map(|child| {
+        DockMessage::Host(DockChildHosted {
+            child: DockChild {
+                instance: EditorInstanceId(1),
+                child,
+            },
+            hold: DockHold::Placing,
+            seen: 0,
+        })
+    });
+    app.state.quietly().hear_docks(held.collect());
 }
 
 /// Has `app` lay out the screens it is asked for, placing `children` in them, and draw them.
