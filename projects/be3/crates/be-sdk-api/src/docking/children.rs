@@ -48,10 +48,14 @@ impl ChildDocks {
                 self.trees.insert(joined.tree, ChildTree { joined, tree });
             }
             DockUpdate::ChildEdit(DockJoinedEdit { child, tree, edit }) => {
+                let Some(held) = self.trees.get_mut(&tree) else {
+                    return;
+                };
                 // One the instance's own changes overtook is dropped by whoever sent it too.
-                if let Some(held) = self.trees.get_mut(&tree)
-                    && held.tree.take(&edit).is_ok()
-                {
+                let taken = held.tree.take(&edit);
+                let heard = held.tree.acknowledge();
+                self.edits.extend(heard.map(|edit| (child, tree, edit)));
+                if taken.is_ok() {
                     self.edited(child);
                 }
             }

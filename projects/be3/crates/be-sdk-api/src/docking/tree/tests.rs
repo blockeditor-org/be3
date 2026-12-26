@@ -7,6 +7,7 @@ use crate::{
 
 mod a_circle_two_ends_make_together_is_overtaken_not_refused;
 mod an_edit_that_would_break_the_tree_is_refused_whole;
+mod an_owner_changing_its_tree_by_itself_keeps_only_what_the_holder_may_not_have;
 mod an_owner_drops_what_the_holder_dropped_without_being_told;
 mod an_owner_loses_no_update_while_the_user_never_stops;
 mod two_ends_changing_a_tree_at_random_come_to_the_same_one;
@@ -164,7 +165,9 @@ impl Ends {
 
     /// The holder hears one edit: what came of it.
     fn hear_up(&mut self) -> Option<Result<(), DockRefusal>> {
-        Some(self.holder.take(&self.up.pop_front()?))
+        let taken = self.holder.take(&self.up.pop_front()?);
+        self.down.extend(self.holder.acknowledge());
+        Some(taken)
     }
 
     fn hear_down(&mut self) -> bool {

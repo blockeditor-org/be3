@@ -30,4 +30,15 @@ fn an_owner_drops_what_the_holder_dropped_without_being_told() {
     assert_eq!(ends.hear_up(), Some(Ok(())), "the guest made it again");
     assert_eq!(ends.tabs(), ["find"]);
     ends.settle();
+
+    // One made with more of the owner's edits than it sent changes nothing there.
+    ends.guest.open.push("log".to_owned());
+    ends.declare();
+    let mut owner = ends.guest.tree.clone();
+    let ahead = DockEdit {
+        against: owner.now.owned + 1,
+        ..DockEdit::default()
+    };
+    assert_eq!(owner.hear(&ahead), Err(DockRefusal::Ahead));
+    assert_eq!(owner, ends.guest.tree);
 }

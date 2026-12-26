@@ -5,7 +5,8 @@
 //! Each end numbers its edits, and each edit says how many of the other's it was made with. The
 //! holder's always stand. An owner's is dropped where it touches what the holder changed without
 //! its having heard, so the owner, which hears the same edits in the same order, knows without
-//! being told.
+//! being told. A holder that changes nothing sends an empty edit now and then, by which the owner
+//! knows what it has dealt with.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -53,6 +54,9 @@ struct Tree {
     dropped: u64,
 }
 
+/// The owner's edits a holder deals with before it says so, where it sends none of its own.
+const ACKNOWLEDGED: u64 = 16;
+
 fn own_parent(node: &DockTreeNode) -> Option<&DockNodeId> {
     let parent = node.parent.as_ref()?;
     (parent.up == 0).then_some(&parent.id)
@@ -86,22 +90,33 @@ impl Tree {
         self.nodes.values().map(|held| &held.node)
     }
 
-    /// The body of the tab `node` is in, going by the first of what is in it.
-    fn first_view(&self, node: &DockTreeNode) -> Option<u64> {
-        if let DockNodeKind::View(view) = node.kind {
-            return Some(view);
-        }
+    /// The view of the first tab in what fills the dock.
+    fn first_view(&self) -> Option<u64> {
         let rank = |place: &DockNodePlace| match place {
             DockNodePlace::At(at) => *at,
             DockNodePlace::Side(side) => u32::from(side.second),
             DockNodePlace::Body | DockNodePlace::Free(_) => 0,
         };
-        let mut held: Vec<&DockTreeNode> = self
-            .nodes()
-            .filter(|child| own_parent(child) == Some(&node.id))
-            .collect();
-        held.sort_by_key(|child| rank(&child.place));
-        held.into_iter().find_map(|child| self.first_view(child))
+        let mut within: HashMap<&DockNodeId, Vec<&DockTreeNode>> = HashMap::default();
+        let mut next: Vec<&DockTreeNode> = Vec::new();
+        for node in self.nodes() {
+            match own_parent(node) {
+                Some(parent) => within.entry(parent).or_default().push(node),
+                None if node.parent.is_none() && node.place == DockNodePlace::Body => {
+                    next.push(node);
+                }
+                None => {}
+            }
+        }
+        while let Some(node) = next.pop() {
+            if let DockNodeKind::View(view) = node.kind {
+                return Some(view);
+            }
+            let mut held = within.remove(&node.id).unwrap_or_default();
+            held.sort_by_key(|child| std::cmp::Reverse(rank(&child.place)));
+            next.extend(held);
+        }
+        None
     }
 
     /// The holder's edit after which `edit`, an owner's, no longer stands, if there is one.
@@ -349,22 +364,24 @@ impl DockTreeNode {
 
 /// A tree at who shows it, whose word on it is the last.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct HeldTree(Tree);
+pub struct HeldTree {
+    now: Tree,
+    /// How many of the owner's edits the owner was told are dealt with.
+    acknowledged: u64,
+}
 
 impl HeldTree {
     pub fn nodes(&self) -> impl Iterator<Item = &DockTreeNode> {
-        self.0.nodes()
+        self.now.nodes()
     }
 
     pub fn node(&self, id: &DockNodeId) -> Option<&DockTreeNode> {
-        Some(&self.0.nodes.get(id)?.node)
+        Some(&self.now.nodes.get(id)?.node)
     }
 
     /// The view of the first tab in what fills the dock.
     pub fn first_view(&self) -> Option<u64> {
-        let fills =
-            |node: &&DockTreeNode| node.parent.is_none() && node.place == DockNodePlace::Body;
-        self.0.first_view(self.0.nodes().find(fills)?)
+        self.now.first_view()
     }
 
     /// Whether `view` is what a stack shows while it holds no tab.
@@ -376,7 +393,20 @@ impl HeldTree {
 
     /// Takes the next edit the owner sent, whole or not at all.
     pub fn take(&mut self, edit: &DockEdit) -> Result<(), DockRefusal> {
-        self.0.take(edit)
+        self.now.take(edit)
+    }
+
+    /// The edit that tells the owner what was dealt with, once it is due.
+    pub fn acknowledge(&mut self) -> Option<DockEdit> {
+        (self.now.owned - self.acknowledged >= ACKNOWLEDGED).then(|| self.send(DockEdit::default()))
+    }
+
+    fn send(&mut self, mut edit: DockEdit) -> DockEdit {
+        edit.against = self.now.owned;
+        self.acknowledged = self.now.owned;
+        self.now.held += 1;
+        self.now.carry_out(&edit, true);
+        edit
     }
 
     /// Puts and takes away nodes, and answers the edit to send the owner, if anything changed.
@@ -385,13 +415,12 @@ impl HeldTree {
         put: Vec<DockTreeNode>,
         gone: Vec<DockNodeId>,
     ) -> Result<Option<DockEdit>, DockRefusal> {
-        let mut edit = self.0.needed(put, gone);
+        let edit = self.now.needed(put, gone);
         if edit.is_empty() {
             return Ok(None);
         }
-        edit.against = self.0.owned;
-        self.0.change(&edit)?;
-        Ok(Some(edit))
+        self.now.check(&edit)?;
+        Ok(Some(self.send(edit)))
     }
 }
 
@@ -440,14 +469,17 @@ impl OwnedTree {
     /// changed.
     pub fn hear(&mut self, edit: &DockEdit) -> Result<DockEdit, DockRefusal> {
         let mut touched: Vec<DockNodeId> = Vec::new();
-        let mut before = self.before.take().unwrap_or_else(|| self.now.clone());
+        let mut before = self.before.as_ref().unwrap_or(&self.now).clone();
+        let mut heard = 0;
         while before.owned < edit.against {
-            let sent = self.sent.pop_front().ok_or(DockRefusal::Ahead)?;
+            let sent = self.sent.get(heard).ok_or(DockRefusal::Ahead)?;
             // What stands in the holder's tree does so here.
-            let _ = before.take(&sent);
-            touch(&mut touched, &sent);
+            let _ = before.take(sent);
+            touch(&mut touched, sent);
+            heard += 1;
         }
         before.change(edit)?;
+        self.sent.drain(..heard);
         touch(&mut touched, edit);
         let mut now = before.clone();
         for sent in &self.sent {
