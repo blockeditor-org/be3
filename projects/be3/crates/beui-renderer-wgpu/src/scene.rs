@@ -427,6 +427,7 @@ pub(crate) fn run(
         return;
     };
     let extent = [left.floor(), top.floor(), right.ceil(), bottom.ceil()];
+    let base = Affine::translate((f64::from(shift[0]), f64::from(shift[1])));
     // Each hole on a layer takes one in each rect.
     let punched = items.iter().any(|item| matches!(item, Item::Punch { .. }));
     let apart = if punched { 1 } else { APART };
@@ -436,8 +437,8 @@ pub(crate) fn run(
             return;
         }
         // Only what lies on a ramp is faded: between the ramps, where the fade changes nothing,
-        // the items are drawn as they are. A hole erases what the layer holds and nothing beneath
-        // it, so items with one stay on one layer.
+        // the items are drawn as they are. A hole erases what the layer holds, and what lies
+        // beneath it by itself, so items with one stay on one layer.
         let between = match punched {
             true => [0.0; 4],
             false => between_ramps(fade),
@@ -465,6 +466,19 @@ pub(crate) fn run(
         for (_, ramp) in ramps {
             canvas.set_transform(Affine::IDENTITY);
             canvas.push_clip_rect(&beui_vello::rect(ramp));
+            if punched {
+                // What lies beneath the layer is erased first, as much as the layer shows there.
+                let holes = items.iter().filter_map(|item| match item {
+                    Item::Punch {
+                        rect,
+                        clip,
+                        radius,
+                        turn,
+                    } => Some((*rect, *radius, turned(base, *turn), shifted(*clip, shift))),
+                    _ => None,
+                });
+                beui_vello::punch_beneath(canvas, holes, space.opacity, fade, ramp);
+            }
             beui_vello::begin_fade(canvas);
             placed(canvas, space, items, shift, textures, ramp, drawn);
             beui_vello::end_fade(canvas, fade, ramp);
