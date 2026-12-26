@@ -296,6 +296,11 @@ struct HostReadDroppedArgs
 struct HostReadFileArgs
   1 path
 
+struct HostRecordArgs
+  1 on
+
+struct HostRecordingArgs
+
 struct HostSaveFileArgs
   1 instance
   2 file
@@ -317,6 +322,8 @@ struct HostShareArgs
   1 items
 
 struct HostShareSheetArgs
+
+struct HostShowReportsArgs
 
 struct HostStatistics
   1 generation
@@ -394,6 +401,10 @@ struct KeptPicture
   1 width
   2 height
   3 picture
+
+struct KeptReports
+  1 path
+  2 why
 
 struct LockState
   1 generation
@@ -484,11 +495,64 @@ enum PushSync
   3 Subscribe
   4 Unsubscribe
 
+struct Recording
+  1 now
+  2 next
+
+struct Report
+  1 id
+  2 marked
+  3 fault
+  4 text
+  5 pictured
+
+struct ReportPicture
+  1 width
+  2 height
+  3 pixels
+
+struct Reporting
+  1 generation
+  2 recording
+  3 open
+  4 stopped
+  5 marked
+  6 reports
+
+struct ReportsCloseArgs
+
+struct ReportsDeleteArgs
+  1 reports
+
+struct ReportsMarkArgs
+  1 retired time
+
+struct ReportsOpenArgs
+  1 open
+
+struct ReportsPictureArgs
+  1 report
+
+struct ReportsReportingArgs
+  1 seen
+
+struct ReportsSaveArgs
+  1 reports
+
+struct ReportsWriteArgs
+  1 report
+  2 text
+
 struct SafeArea
   1 left
   2 top
   3 right
   4 bottom
+
+enum SavedReports
+  1 Saved
+  2 Cancelled
+  3 Kept
 
 struct ScreenInput
   1 generation
@@ -644,6 +708,9 @@ interface host
   101 watch_screen
   102 performance_report
   103 left
+  104 recording
+  105 record
+  106 show_reports
 
 interface input
   1 deliver
@@ -653,6 +720,16 @@ interface input
 interface paintings
   1 paintings
   2 hit
+
+interface reports
+  1 reporting
+  2 picture
+  3 mark
+  4 open
+  5 write
+  6 delete
+  7 save
+  8 close
 
 interface status
   1 in_step
