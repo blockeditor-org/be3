@@ -2,6 +2,7 @@
 // What stands behind something else is not even sent to the graphics card. A worker (page/cover.js) draws the large walls of the city into a
 // small picture of depths, about fifty points across, each the furthest that is to be seen there. It is a picture or two old when it
 // comes back, so it reaches further than the view does, and each point also stands for those around it.
+if (TOUCH) { FINE9 = FIT9.least; FIT9.on = true; } // not in page/choose.js: the worker runs that too, and knows no screen
 /** The worker that says what is hidden and draws up the lists, or null if the browser allows none. */
 function helper9() {
   const H = HIDDEN; if (H.worker !== undefined) return H.worker; const no = e => { H.use = false; H.at = H.got = H.worker = null; H.busy = 0; ORDER.busy = false; jot('nobody helps to choose what is drawn: ' + (e?.message || 'no worker')); };

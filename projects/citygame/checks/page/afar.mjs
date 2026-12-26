@@ -2,6 +2,8 @@
 // may differ beyond what comes of being painted at another size, and nothing of them may be drawn twice.
 export const draws = [320, 240];
 export default async (p, ok) => {
+    const phone = await p.evaluate(() => ({ TOUCH, fine: FINE9, fit: FIT9.on, afar: AFAR.on, least: FIT9.least }));
+    ok("what is to spare a phone is on without anybody's help", phone.TOUCH && phone.fit && phone.afar && phone.fine >= phone.least, phone);
     await p.evaluate(() => { document.querySelector("#go").click(); window.requestAnimationFrame = () => 0; paused = false; clk = 13 * HOUR; PACE.given = 9; FINE9 = 1.2; FIT9.on = false; stepPlayer = () => {}; });
     for (const [name, yaw] of [["Lantern from above", 5.13], ["Mast from above", 1.27]]) {
         const r = await p.evaluate(async ([name, yaw]) => {

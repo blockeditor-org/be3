@@ -12,9 +12,9 @@ const PIECES = {
 /** What is seen from where, for seenPatches(): see cull(). `points` is how many points of the picture a metre covers a metre away. */
 const VIEW9 = { x: 0, y: 0, z: 0, e: null, tw: 1, th: 1, tw0: 1, th0: 1, lw: 1, lh: 1, points: 800, afar: 0 /* a bit for each platform that is seen from another one */ };
 /** How many points of the picture something has to take up to be drawn: on a small screen three of them are a hair's breadth. */
-let FINE9 = typeof TOUCH !== 'undefined' && TOUCH ? 2.5 : 1; // and where the graphics card is slow, see thrift() in page/pace.js
+let FINE9 = 1; // 2.5 on a phone, see page/hidden.js, and where the graphics card is slow, see thrift() in page/pace.js
 /** A small card is on time as long as a picture has no more than that many triangles. Where a view has more, small things go a little sooner, until it fits. */
-const FIT9 = { on: typeof TOUCH !== 'undefined' && TOUCH, least: 2.5, most: 4, tris: 4e5 };
+const FIT9 = { on: false, least: 2.5, most: 4, tris: 4e5 };
 function fitFine(tris) { const f = FIT9; if (!f.on) return; if (tris > f.tris * 1.05) FINE9 = Math.min(f.most, FINE9 * 1.05); else if (tris < f.tris * .85) FINE9 = Math.max(f.least, FINE9 / 1.02); }
 /** How many points of the picture a metre of leaves takes up where its plain kind will do (page/patch.js, TUFT): the large and the small. */
 const TUFTS = { large: 55, small: 130 };

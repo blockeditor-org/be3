@@ -37,15 +37,16 @@ function ordered() { const g = renderer.getContext(); if (!g.fenceSync || PACE.g
  *  picture takes more than about three of them; elsewhere a slower one will do. Frames that are late because of the script do not count:
  *  a coarser picture would not make them any faster. Where there is no word from the card, only the clock is left to go by. */
 function govern(dt) {
+  if (SET.full) { if (TOUCH || PACE.thrift) return; } // the picture is to stay as fine as the screen, however long it takes
   const p = PACE, now = performance.now(), lag = Math.max(p.lag, p.q.length ? now - p.q[0].t : 0), told = renderer.getContext().fenceSync && p.given < 3, script = p.script > dt * 600, behind = told ? lag > (TOUCH ? 50 : 90) || dt > .027 && lag > 40 && !script : dt > .027 && !script;
   if (p.known && told) { // a screen of 120 pictures a second: the card has eight thousandths of a second for each. Forty at a time are looked at
     p.sum += dt * 1000; p.late9 += lag > 13 ? 1 : 0; if (++p.n < 40) return; const ms = p.sum / p.n, late = p.late9 / p.n, was = p.before; p.before = null; p.sum = p.late9 = p.n = 0; p.easy = ms < 8.8 && late < .1 ? p.easy + 40 : 0;
     if (was && ms > was.ms * .96) { post.q = was.q; p.leave = now + 30000; finer9(); return; } // coarser was no faster: something else holds it up
-    if (ms > 9.4 && late > .5 && post.q > .62 && now > (p.leave || 0) && p.script < 7) { if (thrift()) return; p.before = { q: post.q, ms }; if (post.q < p.tried) p.wait *= 2; post.q = Math.max(.62, post.q * .9); p.tried = 0; p.easy = 0; finer9(); }
+    if (ms > 9.4 && late > .5 && post.q > .62 && now > (p.leave || 0) && p.script < 7) { if (thrift() || SET.full) return; p.before = { q: post.q, ms }; if (post.q < p.tried) p.wait *= 2; post.q = Math.max(.62, post.q * .9); p.tried = 0; p.easy = 0; finer9(); }
     else if (p.easy > p.wait * 2 && post.q < 1) { post.q = Math.min(1, post.q / .9); p.tried = post.q + .01; p.easy = 0; finer9(); } return;
   }
   p.slow = behind ? p.slow + 1 : Math.max(0, p.slow - .5); p.fast = !behind && dt < .019 && lag < 25 ? p.fast + 1 : 0;
-  if (p.slow > 45 && post.q > .5) { if (thrift()) { p.slow = p.fast = 0; return; } if (post.q < p.tried) p.wait *= 2; post.q *= .84; p.slow = p.fast = 0; p.tried = 0; finer9(); }
+  if (p.slow > 45 && post.q > .5) { if (thrift()) { p.slow = p.fast = 0; return; } if (SET.full) return; if (post.q < p.tried) p.wait *= 2; post.q *= .84; p.slow = p.fast = 0; p.tried = 0; finer9(); }
   else if (p.fast > p.wait && post.q < 1) { post.q = Math.min(1, post.q / .84); p.tried = post.q + .01; p.fast = 0; finer9(); } // and finer again once it has had time to spare, but more and more rarely if that was too much
 }
 const paceText = now => { const { q } = PACE; return `${q.length} pictures waiting${q.length ? `, the oldest for ${Math.round(now - q[0].t)} ms` : ''}, the last took ${Math.round(PACE.lag)} ms, the slowest ${Math.round(PACE.worst)} ms, ${PACE.left} left out${PACE.given ? `, given up ${PACE.given} times` : ''}`; };
