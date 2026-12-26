@@ -5,6 +5,18 @@
 use be_lib_geometry::Rect;
 use be_wasm_schema::Schema;
 
+/// Whether a host draws effects under its windows. One it has none of by name shows what fills its
+/// panes instead.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen, closed)]
+pub enum HostEffects {
+    #[default]
+    None,
+    /// The processor draws them, which costs more than they are worth unasked.
+    Slow,
+    Drawn,
+}
+
 /// One pane of an effect.
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]

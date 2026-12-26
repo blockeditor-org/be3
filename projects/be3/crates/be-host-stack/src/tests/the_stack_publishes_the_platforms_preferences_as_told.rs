@@ -1,3 +1,4 @@
+use be_lib_ui_types::effect::HostEffects;
 use be_lib_ui_types::{PreferenceLayer, ThemeKind};
 use be_wasm_host_types::Lifecycle;
 
@@ -13,7 +14,7 @@ fn the_stack_publishes_the_platforms_preferences_as_told() {
     crate::lifecycle(Lifecycle::Preferences {
         system,
         developer: Default::default(),
-        draws_effects: true,
+        effects: HostEffects::Drawn,
     });
     let published = be_host_base::watches::published();
     let bytes = published
@@ -26,4 +27,5 @@ fn the_stack_publishes_the_platforms_preferences_as_told() {
     let sources: be_sdk_api::HostPreferenceSources =
         be_sdk_api::ops::decode(bytes).expect("they read back");
     assert_eq!(sources.system, system);
+    assert_eq!(sources.effects, HostEffects::Drawn);
 }

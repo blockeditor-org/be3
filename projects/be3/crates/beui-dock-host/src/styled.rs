@@ -1,4 +1,5 @@
-use beui_components_styled::material::{Behind, Material, Pane};
+use beui_components_styled::material::{Pane, SEAM};
+use beui_components_styled::Material;
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
@@ -559,11 +560,11 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         false => (None, Radius::None),
     };
     view! {
-        <Behind fill border radius>{content}</Behind>
+        <Frame fill effect=SEAM border radius>{content}</Frame>
     }
 }
 
-/// What a pane's content lies on, a little inside its edges, which are glass.
+/// What a pane's content lies on, a little inside its edges, which may be glass.
 #[component]
 fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
     let DockPlateHandle {
@@ -1130,17 +1131,17 @@ fn DockSplitterFace(handle: DockSplitterHandle) -> NodeId {
     let lit = create_memo(move || match (active.get(), hovered.get()) {
         (true, _) => ColorRole::Accent,
         (false, true) => ColorRole::TextMuted,
-        (false, false) => ColorRole::None,
+        (false, false) => ColorRole::Border,
     });
     let padding = match direction {
         Direction::Horizontal => Padding::horizontal(Space::Custom(SPLITTER_REACH)),
         Direction::Vertical => Padding::vertical(Space::Custom(SPLITTER_REACH)),
     };
+    // Lit, it is drawn over the glass beside it, and else it is the gap between.
+    let seam = create_memo(move || SEAM.filter(|_| lit.get() == ColorRole::Border));
     let ring = focus_ring(focused);
     let line = view! {
-        <Behind>
-            <Frame fill={lit} />
-        </Behind>
+        <Frame fill={lit} effect={seam} />
     };
     above_embeds(line, Some(AboveEmbeds::Paints));
     let ring_node = view! {

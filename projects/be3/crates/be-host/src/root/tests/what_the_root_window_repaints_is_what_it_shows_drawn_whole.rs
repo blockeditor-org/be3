@@ -167,7 +167,7 @@ fn pane(random: &mut Random, (width, height): (u32, u32)) -> EffectPane {
     let at = pos2(random.below(width - 60) as f32, random.below(height - 60) as f32);
     let size = vec2(20.0 + random.below(60) as f32, 16.0 + random.below(80) as f32);
     let look = GlassLook {
-        plate: random.below(2) == 0,
+        plate: (random.below(2) == 0).then_some([200, 90, 30]),
         frost: [0.0, 0.085][random.below(2) as usize],
         ..GlassLook::CLEAR
     };

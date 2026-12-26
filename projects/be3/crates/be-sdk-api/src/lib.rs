@@ -4232,6 +4232,7 @@ pub mod network {
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod account {
     pub use be_lib_ui_preferences::types::PreferenceLayer;
+    pub use be_lib_ui_types::effect::HostEffects;
     pub use be_wasm_ops::ids::BlockId;
     use be_wasm_schema::Schema;
 
@@ -4244,7 +4245,7 @@ pub mod account {
         pub developer: PreferenceLayer,
         /// Whether the host draws effects such as glass under its windows, so that a setting of
         /// theirs does something here.
-        pub draws_effects: bool,
+        pub effects: HostEffects,
     }
 
     /// What the account is in the organization open: an administrator of a
@@ -5450,7 +5451,7 @@ pub use types::{
 };
 
 pub use account::AccountStorage;
-pub use account::HostPreferenceSources;
+pub use account::{HostEffects, HostPreferenceSources};
 pub use account::guest::{
     LinkBaseWatch, MutesWatch, PreferenceSourcesWatch, PushDeviceWatch, RoleWatch,
     StorageUsageWatch,

@@ -75,15 +75,6 @@ use beui_types::{
 #[derive(Clone)]
 pub struct BeuiRoot(Rc<Shared>);
 
-/// What a GPU can do, which decides the effects a root has its host draw.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct GpuTraits {
-    /// How many storage buffers a shader's stage may read.
-    pub storage_buffers: u32,
-    /// Whether it is drawn by the processor, which is slow.
-    pub software: bool,
-}
-
 struct Shared {
     /// The device `be3:gpu` gave, none when the host has none.
     gpu: Option<Gpu>,
@@ -138,10 +129,6 @@ impl BeuiRoot {
                     ..Default::default()
                 })?;
                 Some(Gpu {
-                    traits: GpuTraits {
-                        storage_buffers: device.limits().max_storage_buffers_per_shader_stage,
-                        software: device.adapter_info().device_type == wgpu::DeviceType::Cpu,
-                    },
                     lost: beui_renderer_wgpu::watch_loss(&device),
                     device,
                     queue,
@@ -169,11 +156,6 @@ impl BeuiRoot {
     /// to draw (`SurfaceSpec::render`) only when it does, since they have a device only then.
     pub fn draws(&self) -> bool {
         self.0.gpu.is_some()
-    }
-
-    /// What the host's GPU can do, none when it has none.
-    pub fn gpu(&self) -> Option<GpuTraits> {
-        self.0.gpu.as_ref().map(|gpu| gpu.traits)
     }
 
     /// Whether the host delivers the paste shortcut (Ctrl+V) as a paste itself, as its
@@ -266,7 +248,6 @@ impl BeuiRoot {
 struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
-    traits: GpuTraits,
     /// Set once the host reports the device lost.
     lost: Lost,
 }
@@ -1099,7 +1080,6 @@ impl DrawnPart {
             device,
             queue,
             lost,
-            ..
         } = gpu;
         let surface = &self.surface;
         let (width, height) = surface.size();

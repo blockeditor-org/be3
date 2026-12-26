@@ -30,6 +30,7 @@ enum Lifecycle
 struct Lifecycle#Preferences
   1 system
   2 developer
+  3 effects
 
 struct Lifecycle#Rest
   1 away

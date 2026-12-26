@@ -5334,7 +5334,7 @@ fn MaterialSample() -> NodeId {
                 "A pane of a window's frame is made of a material: glass where the window's host \
                  draws glass under it, and a plain fill elsewhere, as here."
             </Text>
-            <Behind radius=Radius::Md border={Border::DEFAULT}>
+            <Frame fill=ColorRole::Border effect=SEAM radius=Radius::Md border={Border::DEFAULT}>
                 <List direction=Direction::Horizontal spacing={Space::Custom(1.0)}>
                     <ForEach value={Material::ALL.to_vec()}>|material: Material|
                         <ListItem grow=1.0>
@@ -5342,7 +5342,7 @@ fn MaterialSample() -> NodeId {
                         </ListItem>
                     </ForEach>
                 </List>
-            </Behind>
+            </Frame>
         </List>
     }
 }

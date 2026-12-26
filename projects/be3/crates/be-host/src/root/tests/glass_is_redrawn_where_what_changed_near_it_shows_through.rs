@@ -8,7 +8,7 @@ fn glass_is_redrawn_where_what_changed_near_it_shows_through() {
         radii: [4.0; 4],
         fill: [9, 9, 9, 255],
         params: GlassLook {
-            plate,
+            plate: plate.then_some([9; 3]),
             ..GlassLook::CLEAR
         }
         .params(),

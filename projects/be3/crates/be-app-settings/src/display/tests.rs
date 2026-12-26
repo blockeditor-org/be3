@@ -1,4 +1,4 @@
-use be_sdk_beui::be_block::display_settings::{DisplayMode, Rotation, ScreenOff};
+use be_sdk_beui::be_block::display_settings::{DisplayMode, GlassUse, Rotation, ScreenOff};
 use be_sdk_beui::be_block::{
     DisplaySettings, DisplaySettingsContent, Settings, SettingsContent, SettingsProfile,
     SettingsProfileContent, ThemeKind,
@@ -8,7 +8,8 @@ use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::beui::native::Shape;
 use be_sdk_beui::beui::{Color32, Key, Modifiers, Vec2};
 use be_sdk_beui::{
-    BlockInfo, BlockParent, DesktopBarWatch, DisplaysWatch, EditorHost, HostDisplay, OwnedEditor,
+    BlockInfo, BlockParent, DesktopBarWatch, DisplaysWatch, EditorHost, HostDisplay, HostEffects,
+    HostPreferenceSources, OwnedEditor, PreferenceSourcesWatch,
     PowerAvailability, PowerWatch,
 };
 use be_sdk_test::BeuiTest;
@@ -46,6 +47,7 @@ mod keeping_makes_this_devices_display_block_when_it_has_none;
 mod outside_a_session_only_the_appearance_is_shown;
 mod resetting_a_display_returns_it_to_its_default;
 mod resetting_a_kept_setting_clears_it_here;
+mod the_glass_setting_shows_only_where_it_does_something;
 mod the_keyboard_button_in_the_bar_is_turned_on_and_reset;
 mod the_lock_follows_the_screens_until_given_a_time_of_its_own;
 mod the_rotate_button_in_the_bar_is_turned_on_and_reset;
@@ -57,6 +59,7 @@ mod the_toast_undoes_every_change;
 const SESSION_HEIGHT: f32 = 1171.0;
 const MONITOR: &str = "DEL|DELL AW2524H|7XQ2B34";
 const THEME: &str = "display.theme";
+const GLASS: &str = "display.glass";
 const SCALE: &str = "display.scale";
 const KEYBOARD: &str = "display.keyboard";
 const RESOLUTION: &str = "display.DP-1.resolution";

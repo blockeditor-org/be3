@@ -90,6 +90,7 @@ use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_lib_layers::{Affine, LayerList};
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;
+use be_lib_ui_types::effect::HostEffects;
 use be_lib_ui_types::window::{WindowReport, WindowRequest};
 use be_lib_window_system::window::SystemBars;
 use be_sdk_api::HostWindowId;
@@ -321,6 +322,9 @@ pub struct RootShell {
     pub(crate) root: Option<Root>,
     /// The background of the host's own window it keeps for its next start (`Kept::Background`).
     background_kept: Option<[u8; 4]>,
+    /// Whether it draws effects in its layers, once it knows its GPU (`effects`).
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    draws_effects: std::cell::OnceCell<HostEffects>,
     /// The root the window shows over it, which shows its windows in space, if any.
     #[cfg(not(target_arch = "wasm32"))]
     over: Option<space::Over>,
@@ -708,16 +712,6 @@ fn program_cursor(window: u64) -> (CursorIcon, Option<beui::CursorImage>) {
     Host::cursor(HostWindowId(window))
 }
 
-/// The effects this host draws in its layers, by name. On the page each layer is a canvas of its
-/// own, with nothing to draw an effect over, and a phone's design has no glass yet
-/// (projects/be3/plans/glass.md).
-fn effects() -> &'static [&'static str] {
-    match cfg!(any(target_arch = "wasm32", target_os = "android")) {
-        true => &[],
-        false => &[be_lib_glass::NAME],
-    }
-}
-
 impl RootShell {
     pub(crate) fn new(app: String, core: Platform, stopped: Rc<RefCell<Option<String>>>) -> Self {
         let background = core.host_state.kept(Kept::Background);
@@ -725,6 +719,8 @@ impl RootShell {
         let (document, surfaces) = Surfaces::document(core.desktop, background);
         Self {
             background_kept: background,
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+            draws_effects: std::cell::OnceCell::new(),
             app,
             #[cfg(not(target_arch = "wasm32"))]
             sim: None,
@@ -1057,7 +1053,6 @@ impl RootShell {
             class,
             name: crate::device_name(class).to_owned(),
             desktop: self.core.desktop,
-            effects: effects().iter().map(|&name| name.to_owned()).collect(),
             #[cfg(target_arch = "wasm32")]
             origin: web_sys::window().and_then(|window| window.location().origin().ok()),
             #[cfg(not(target_arch = "wasm32"))]
@@ -1544,6 +1539,22 @@ impl RootShell {
         windows
     }
 
+    /// Whether it draws effects in its layers, once it knows its GPU. On the page each layer is a
+    /// canvas of its own, with nothing to draw an effect over, and a phone's design has no glass
+    /// yet (projects/be3/plans/glass.md).
+    fn effects(&self) -> HostEffects {
+        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        return HostEffects::None;
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        self.draws_effects.get().copied().unwrap_or_else(|| {
+            let Some((device, _)) = self.display.device() else {
+                return HostEffects::None;
+            };
+            let effects = be_lib_glass::drawn_on(&device);
+            *self.draws_effects.get_or_init(|| effects)
+        })
+    }
+
     /// A frame at `time` in `windows`, the host's own first.
     fn request_in(
         &self,
@@ -1557,7 +1568,7 @@ impl RootShell {
             utc_offset: self.utc_offset(),
             preferences: be_sdk_api::ops::encode(&crate::frame::preference_sources(
                 context,
-                !effects().is_empty(),
+                self.effects(),
             )),
             windows,
             reports: Vec::new(),

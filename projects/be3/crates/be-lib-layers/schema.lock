@@ -58,7 +58,7 @@ enum Surface
   5 retired Offscreen
   6 Fill
   7 retired Glass
-  8 Effect
+  8 retired Effect
 
 struct Surface#Anchored
   1 instance

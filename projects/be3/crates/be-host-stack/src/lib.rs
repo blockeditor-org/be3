@@ -2387,13 +2387,13 @@ pub fn lifecycle(change: be_wasm_host_types::Lifecycle) {
         Lifecycle::Preferences {
             system,
             developer,
-            draws_effects,
+            effects,
         } => {
             return be_host_base::watches::publish::<be_sdk_api::PreferenceSourcesWatch>(
                 &be_sdk_api::HostPreferenceSources {
                     system,
                     developer,
-                    draws_effects,
+                    effects,
                 },
             );
         }

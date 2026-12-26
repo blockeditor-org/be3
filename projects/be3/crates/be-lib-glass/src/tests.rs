@@ -36,7 +36,6 @@ fn pane(x: f32, y: f32, width: f32, height: f32, look: GlassLook) -> GlassPane {
     GlassPane {
         rect: Rect::from_min_size(pos2(x, y), vec2(width, height)),
         radii: [8.0; 4],
-        fill: [30, 60, 90],
         look,
     }
 }
@@ -51,7 +50,7 @@ fn slab(panes: Vec<GlassPane>) -> GlassSlab {
 
 fn plate() -> GlassLook {
     GlassLook {
-        plate: true,
+        plate: Some([30, 60, 90]),
         ..GlassLook::CLEAR
     }
 }

@@ -131,6 +131,11 @@ struct Fonts
   1 replace
   2 faces
 
+enum HostEffects
+  1 None
+  2 Slow
+  3 Drawn
+
 newtype HostPlacement
 
 struct ImeArea

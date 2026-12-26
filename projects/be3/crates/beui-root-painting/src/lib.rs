@@ -108,7 +108,10 @@ fn glass(layer: &Layer) -> impl Iterator<Item = Primitive> {
             pane.rect.max.y,
         ];
         let color = match GlassLook::of(&pane.params) {
-            Some(GlassLook { plate: true, .. }) => pane.fill,
+            Some(GlassLook {
+                plate: Some([red, green, blue]),
+                ..
+            }) => [red, green, blue, 255],
             _ => [24, 32, 40, 48],
         };
         Primitive {

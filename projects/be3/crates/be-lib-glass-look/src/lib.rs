@@ -4,11 +4,11 @@
 
 use be_wasm_schema::Schema;
 
+mod material;
+pub use material::{Material, Tone};
+
 /// What a host that draws glass calls it.
 pub const NAME: &str = "glass";
-
-/// How many storage buffers a shader's stage must be able to read to draw it.
-pub const STORAGE_BUFFERS: u32 = 2;
 
 /// How bright what is behind a pane may show through it, as linear light, so that what is
 /// written on it can be read. Its hue is kept.
@@ -26,9 +26,9 @@ pub enum GlassStain {
 #[derive(Clone, Copy, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct GlassLook {
-    /// Whether content lies on it, in the pane's own fill, which nothing shows through: only its
-    /// edges are glass.
-    pub plate: bool,
+    /// The sRGB colour of the plate on it that content lies on, if it has one, which nothing shows
+    /// through: only its edges are glass.
+    pub plate: Option<[u8; 3]>,
     pub stain: GlassStain,
     /// Light its face adds, as linear red, green and blue.
     pub glow: [f32; 3],
@@ -45,7 +45,7 @@ pub struct GlassLook {
 
 impl GlassLook {
     pub const CLEAR: Self = Self {
-        plate: false,
+        plate: None,
         stain: GlassStain::None,
         glow: [0.0; 3],
         frost: 0.0,

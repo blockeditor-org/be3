@@ -9,7 +9,7 @@
 //! edges shine are constants here and in `glass.wgsl`: all glass is one glass.
 
 use be_lib_geometry::{Rect, pos2, vec2};
-use be_lib_ui_types::effect::EffectPane;
+use be_lib_ui_types::effect::{EffectPane, HostEffects};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
@@ -51,7 +51,6 @@ pub struct GlassPane {
     /// The rounding of its corners, from its top left clockwise.
     pub radii: [f32; 4],
     /// The colour of a plate (`GlassLook::plate`), as sRGB red, green and blue.
-    pub fill: [u8; 3],
     pub look: GlassLook,
 }
 
@@ -60,14 +59,24 @@ pub struct GlassPane {
 pub fn panes(panes: impl Iterator<Item = EffectPane>) -> impl Iterator<Item = GlassPane> {
     let seen = panes.filter(|pane| pane.rect.is_positive());
     seen.filter_map(|pane| {
-        let [red, green, blue, _] = pane.fill;
         Some(GlassPane {
             rect: pane.rect,
             radii: pane.radii,
-            fill: [red, green, blue],
             look: GlassLook::of(&pane.params)?,
         })
     })
+}
+
+/// Whether `device` can draw glass, and how well.
+pub fn drawn_on(device: &wgpu::Device) -> HostEffects {
+    let limits = device.limits();
+    let software = device.adapter_info().device_type == wgpu::DeviceType::Cpu;
+    // The slabs and their panes, which a pixel looks through.
+    match limits.max_storage_buffers_per_shader_stage >= 2 {
+        true if software => HostEffects::Slow,
+        true => HostEffects::Drawn,
+        false => HostEffects::None,
+    }
 }
 
 /// Panes of glass at one height.
@@ -102,7 +111,7 @@ impl GlassSlab {
         let clip = pixels(self.clip, pixels_per_point);
         let plates = self.panes.iter().enumerate();
         plates
-            .filter(|(_, pane)| pane.look.plate)
+            .filter(|(_, pane)| pane.look.plate.is_some())
             .flat_map(|(at, pane)| {
                 // Clear of its rounded corners, across and down.
                 let corner = pane.radii.into_iter().fold(RIM, f32::max);
@@ -498,14 +507,14 @@ impl Glass {
                     pane.radii.map(|radius| radius.max(PIECE_RADIUS).min(least) * unit);
                 let [red, green, blue] = look.glow;
                 let linear = |channel: u8| (f32::from(channel) / 255.0).powf(2.2);
-                let plate = pane.fill.map(linear);
+                let plate = look.plate.unwrap_or_default().map(linear);
                 pieces.push(Piece {
                     rect: rect(pane.rect),
                     corners: [top_left, top_right, bottom_left, bottom_right],
                     shape: [
                         BEVEL.min(least / 2.0) * unit,
                         unit / pixels_per_point,
-                        f32::from(u8::from(look.plate)),
+                        f32::from(u8::from(look.plate.is_some())),
                         f32::from(u8::from(look.reflects)),
                     ],
                     glow: [red, green, blue, look.frost.min(SCATTER * unit)],

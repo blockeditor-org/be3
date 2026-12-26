@@ -3,7 +3,7 @@ use be_sdk_beui::be_block::display_settings::GlassUse;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, ThemeKind};
-use be_sdk_beui::{Editor, LayeredSettingsRow, PreferenceSourcesWatch};
+use be_sdk_beui::{Editor, HostEffects, LayeredSettingsRow, PreferenceSourcesWatch};
 
 use super::ui::Settings;
 use crate::custom::unlisted;
@@ -34,7 +34,7 @@ pub(super) fn AppearanceSection(
         let sources = sources.get();
         let theme = chosen_theme.get().or(below_theme.get());
         let theme = theme.unwrap_or(sources.system.resolve().theme);
-        sources.draws_effects && theme != ThemeKind::EPaper
+        sources.effects != HostEffects::None && theme != ThemeKind::EPaper
     });
     let glass = DisplaySettings::glass_setting();
     let chosen_glass = settings.value(&glass);

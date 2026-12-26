@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_lib_layers::{Layer, Surface};
 use be_lib_ui_types::effect::EffectSlab;
-use be_lib_ui_types::{GlassUse, ScreenInputState, WatchedScreen};
+use be_lib_ui_types::{ScreenInputState, WatchedScreen};
 use be_root_desk::{Around, Desk};
 use be_sdk_api::ChildDocks;
 use be_sdk_api::shell_types::ActionOf;
@@ -500,26 +500,12 @@ impl Root {
         }
     }
 
-    /// The effects the root has its host draw its frames as: glass, where the host and its GPU can,
-    /// the person's setting has it and the theme has glass.
+    /// The effects the root has its host draw its frames as.
     fn effects(&self) -> &'static [&'static str] {
-        const GLASS: &[&str] = &[be_lib_glass_look::NAME];
-        let offered = self.host_effects.borrow();
         let beui = self.beui.borrow();
-        let Some(beui) = beui.as_ref() else {
-            return &[];
-        };
-        let can = beui
-            .gpu()
-            .filter(|gpu| gpu.storage_buffers >= be_lib_glass_look::STORAGE_BUFFERS);
-        let wanted = can.is_some_and(|gpu| match be_sdk_root::settings::glass() {
-            GlassUse::Automatic => !gpu.software,
-            GlassUse::On => true,
-            GlassUse::Off => false,
-        });
-        let hosted = offered.iter().any(|name| name == be_lib_glass_look::NAME);
-        match hosted && wanted && beui.preferences().theme != ThemeKind::EPaper {
-            true => GLASS,
+        let theme = beui.as_ref().map(|beui| beui.preferences().theme);
+        match be_sdk_root::settings::glass() && theme != Some(ThemeKind::EPaper) {
+            true => &[be_lib_glass_look::NAME],
             false => &[],
         }
     }
