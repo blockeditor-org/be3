@@ -180,7 +180,7 @@ pub mod sandbox {
         #[constructor]
         fn new(module: Module, config: Config);
         /// Queues frames for it; it is stepped with them as soon as it is free.
-        async fn send(&self, frames: Vec<Vec<u8>>);
+        fn send(&self, frames: Vec<Vec<u8>>);
         /// Answered once it started: its module is loaded and linked and its start has run, so it
         /// steps from now on; or why it could not start or stopped before it did. What it is sent
         /// before waits for it. A spawner that gives it a while to answer counts from here, not
@@ -257,6 +257,6 @@ pub mod served {
         #[standing]
         async fn next(&self) -> Result<Vec<Vec<u8>>, String>;
         /// Sends the holder `frames`, the answers to its calls.
-        async fn send(&self, frames: Vec<Vec<u8>>);
+        fn send(&self, frames: Vec<Vec<u8>>);
     }
 }

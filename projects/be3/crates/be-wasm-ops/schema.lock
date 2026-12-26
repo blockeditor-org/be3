@@ -33,7 +33,8 @@ struct FrameHead#Start
   1 op
   2 parent
   3 method
-  4 standing
+  4 retired standing
+  5 kind
 
 struct FrameHead#Yield
   1 op

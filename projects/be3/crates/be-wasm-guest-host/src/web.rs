@@ -508,6 +508,8 @@ fn produced<P: Pictures>(data: &JsValue) -> Produced<P> {
                     .collect()
             })
             .unwrap_or_default(),
+        // The page steps the guest for a wake of its own (`Channel::take_woken`).
+        follows: false,
         painted: get(data, "painted").is_truthy(),
         took: StepTime {
             step: milliseconds(data, "step"),

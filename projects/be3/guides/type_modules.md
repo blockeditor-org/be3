@@ -46,12 +46,15 @@ An `async fn`, a `fn` returning `Stream<T>` or a `#[resource]` is an *op* of the
 kernel: arguments in a frame, answered later by whoever holds the other `Connection`, and
 cancelable (projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md). Only the GPU's
 calls return into their caller synchronously, which only a host on the guest's own thread can do.
+An `fn` that answers nothing *tells* the guest's host something: its `Start` is sent and nothing
+ever comes back. Make a call that only informs the host one of these, since an answer nobody waits
+for costs its caller a step.
 
 ### The kernel
 
 `projects/be3/crates/be-wasm-ops`: a `Connection` per side exchanges five frames (`Start`,
-`Yield`, `Complete`, `Cancel`, `Credit`). Every op ends with exactly one
-`Complete`, also after a `Cancel`, which is only a request: the callee answers
+`Yield`, `Complete`, `Cancel`, `Credit`). Every op but a told one ends with
+exactly one `Complete`, also after a `Cancel`, which is only a request: the callee answers
 `Canceled` or the real result. An op started under a parent is canceled when
 the parent ends. A frame is its head (`FrameHead`: which frame, its op, a start's parent and
 method) behind a byte of its length, then what it carries (arguments, an answer, a stream's
@@ -71,8 +74,7 @@ sent on outside `step` and `enter`) only waits in the ready queue: what woke it 
 `Executor::ask_for_woken`, which asks the host for the step that runs it. A call has happened once the
 generated function returns (it queued the `Start`); dropping its `Pending`
 only asks to cancel. `Pending` is `#[must_use]`: `.detach()` says nobody
-waits for the answer. An import that only informs the host returns nothing
-and is detached.
+waits for the answer.
 
 ### The macro
 

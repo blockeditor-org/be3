@@ -968,6 +968,9 @@ pub mod types {
         /// The blocks this device keeps hosting with no editor open (Keep hosting), by name,
         /// which the root offers to stop (`core-command.stop-hosting`).
         pub hosting: Vec<HostedBlock>,
+        /// Whether it is connected to its server, which the root has its host subscribe to pushes
+        /// again for (`host.sync-push`).
+        pub connected: bool,
     }
     }
 

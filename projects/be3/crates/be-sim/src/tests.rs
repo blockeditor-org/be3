@@ -30,7 +30,7 @@ impl Caller {
             op: self.0,
             parent: None,
             method: METHOD,
-            standing: false,
+            kind: be_wasm_ops::OpKind::Awaited,
         }
         .frame(&[]);
         Produced::sent(vec![frame], StepTime::default())
@@ -46,10 +46,6 @@ impl Runnable for Caller {
 
     fn step(&mut self, _frames: Vec<Vec<u8>>) -> Result<Produced<Infallible>, String> {
         Ok(self.call())
-    }
-
-    fn take_wake(&mut self) -> bool {
-        false
     }
 
     fn on_wake(&self, _wake: Wake) {}
@@ -104,10 +100,6 @@ impl Runnable for Teller {
             })
             .collect();
         Ok(Produced::sent(outbound, StepTime::default()))
-    }
-
-    fn take_wake(&mut self) -> bool {
-        false
     }
 
     fn on_wake(&self, _wake: Wake) {}
@@ -167,10 +159,6 @@ impl Runnable for Spawner {
             return Err(failure);
         }
         Ok(Produced::sent(answered, StepTime::default()))
-    }
-
-    fn take_wake(&mut self) -> bool {
-        false
     }
 
     fn on_wake(&self, _wake: Wake) {}

@@ -627,8 +627,8 @@ when it differs, and its placer reads it in `child-status.state`; `EditorHost::s
 field). What the app
 only tells the host is a `shell-message` in one `shell.tell`, not a function of
 its own (guest: `EditorHost::tell` queues each in the order the editor made it, and
-`EditorSession::outbound` sends the queue). Every function is an `async fn`; a followed value is a resource whose
-`next` the host answers with each change.
+`EditorSession::outbound` sends the queue). Every function is an `async fn`, or a plain `fn` where
+nothing is answered; a followed value is a resource whose `next` the host answers with each change.
 
 - App side: exports are served in `projects/be3/crates/be-sdk/src/wire.rs` as `Delivery`s
   the runtime takes in order; imports are called directly under the editor's

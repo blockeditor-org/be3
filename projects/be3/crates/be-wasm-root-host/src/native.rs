@@ -186,6 +186,13 @@ impl Root {
         self
     }
 
+    /// Whether its host waits for the apps it runs to be done with what they were sent
+    /// (`apps_unsettled`), and so is woken as each is (`Server::hear_out`): otherwise it is only
+    /// for what the root is to be stepped with.
+    pub fn hear_apps_out(&mut self, hears: bool) {
+        self.core.sandbox.hear_out(hears);
+    }
+
     /// Whether the root and its apps draw: whether it was started with a display
     /// (`host.draws`).
     pub fn draws(&self) -> bool {
@@ -338,6 +345,12 @@ impl Root {
     /// (`take_in_step`), unless an ask waits for its answer. A root that stopped says why.
     pub fn ask_in_step(&mut self, seen: u64) -> Result<(), String> {
         self.core.ask_in_step(seen)
+    }
+
+    /// Lets go of what `ask_in_step` asked, answered or not: what the root runs then steps it
+    /// for none of it.
+    pub fn let_go_in_step(&mut self) {
+        self.core.let_go_in_step();
     }
 
     /// What the root answered `ask_in_step` with, once it did, or why it could not be read.

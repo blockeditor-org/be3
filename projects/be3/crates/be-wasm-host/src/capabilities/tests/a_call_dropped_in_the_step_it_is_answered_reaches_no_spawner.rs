@@ -32,10 +32,6 @@ impl Runnable for Dropping {
         Ok(Produced::sent(sent, Default::default()))
     }
 
-    fn take_wake(&mut self) -> bool {
-        false
-    }
-
     fn on_wake(&self, _: Wake) {}
 
     fn stop(&mut self) {}
@@ -56,7 +52,7 @@ fn a_call_dropped_in_the_step_it_is_answered_reaches_no_spawner() {
         false,
         Grants::default(),
         Clock::default(),
-        Arc::default(),
+        (Arc::default(), Arc::default()),
         Regrants::default(),
     );
     assert_eq!(guest.start().unwrap().outbound, Vec::<Vec<u8>>::new());

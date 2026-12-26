@@ -4,7 +4,7 @@
 //! functions are the interface's, and a `#[resource]` trait is a resource, its
 //! `#[constructor] fn new(..)` making one and its `&self` methods its methods. A function
 //! `async fn f(..) -> T` is a call answered with `T` (nothing for none); `fn f(..) -> Stream<T>`
-//! streams `T`s. A parameter marked `#[secret]` has the arguments it travels in zeroed once
+//! streams `T`s; `fn f(..)` tells the host something, which is never answered. A parameter marked `#[secret]` has the arguments it travels in zeroed once
 //! decoded, and on every way its host refuses the call or drops it unserved; its type zeroes
 //! itself when dropped (it implements `be_wasm_ops::ZeroesOnDrop`, as be-wasm-password's
 //! `Password` does, and the compiler refuses any other), so a secret decoded before a later
@@ -151,6 +151,8 @@ enum Answer {
     Call(Type),
     /// A stream of these.
     Stream(Type),
+    /// Nothing, ever.
+    Told,
 }
 
 struct Param {
@@ -321,12 +323,13 @@ fn methods_of(
                     ));
                 }
             },
-            (ReturnType::Default, false, false) => {
+            (ReturnType::Default, false, false) if options.role != Role::Import || standing => {
                 return Err(syn::Error::new_spanned(
                     signature,
-                    "a function is `async fn` answering once, or `fn` answering Stream<T>",
+                    "only a guest tells its host something with an `fn` that answers nothing, which has no op to be standing",
                 ));
             }
+            (ReturnType::Default, false, false) => Answer::Told,
         };
         match (resource, takes_self, constructor) {
             (Some(_), false, false) | (None, true, _) | (Some(_), true, true) => {
@@ -651,9 +654,10 @@ fn as_method(method: &Method) -> TokenStream {
             .as_ref()
             .is_some_and(|resource| resource.to_string().ends_with("Watch"));
     let standing = method.standing || matches!(method.answer, Answer::Made) || watch_next;
-    let op = match standing {
-        true => quote!(Standing),
-        false => quote!(Awaited),
+    let op = match (&method.answer, standing) {
+        (Answer::Told, _) => quote!(Told),
+        (_, true) => quote!(Standing),
+        (_, false) => quote!(Awaited),
     };
     quote! {
         ::be_wasm_ops::Method {
@@ -718,6 +722,10 @@ fn guest(methods: &[Method], resources: &[Ident]) -> TokenStream {
             Answer::Stream(ty) => (
                 quote!(::be_wasm_ops::guest::Stream<#ty>),
                 quote!(::be_wasm_ops::guest::stream(#described, &#args)),
+            ),
+            Answer::Told => (
+                quote!(()),
+                quote!(::be_wasm_ops::guest::tell(#described, &#args)),
             ),
         };
         match &method.resource {
@@ -790,6 +798,7 @@ fn client(methods: &[Method]) -> syn::Result<TokenStream> {
                     quote!(::be_wasm_ops::net::stream),
                 ),
                 Answer::Made => unreachable!("only a resource has a constructor"),
+                Answer::Told => unreachable!("only a guest's call tells"),
             };
             let ident = &method.ident;
             let params = method
@@ -862,6 +871,12 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                     quote!(stream: ::be_wasm_ops::Producer::new(op)),
                     quote!(Call::#case { stream, .. } => stream.op()),
                     quote!(Call::#case { stream, .. } => stream.op()),
+                ),
+                (Answer::Told, _) => (
+                    quote!(told: ::be_wasm_ops::OpId),
+                    quote!(told: op),
+                    quote!(Call::#case { told, .. } => *told),
+                    quote!(Call::#case { told, .. } => told),
                 ),
                 (Answer::Made, None) => unreachable!("only a resource has a constructor"),
             };
@@ -1139,6 +1154,7 @@ fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> 
                 ));
             }
             (Answer::Made, None) => unreachable!("only a resource has a constructor"),
+            (Answer::Told, _) => unreachable!("only a guest's call tells"),
         }
     }
     let traits = of_resource.into_iter().map(|(resource, items)| {
@@ -1230,8 +1246,8 @@ fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
                     });
                 }
             }
-            // Refused by `exports`.
-            (Answer::Stream(_), _) | (Answer::Made, None) => {}
+            // Refused by `exports`, or as the method was read.
+            (Answer::Stream(_) | Answer::Told, _) | (Answer::Made, None) => {}
         }
     }
     let structs = of_resource.into_iter().map(|(resource, items)| {

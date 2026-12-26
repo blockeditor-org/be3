@@ -77,10 +77,7 @@ fn reports_in_rounds(
             );
             instance.started().await.unwrap().expect("the guest starts");
             let commands = ["socket ws://peer", "sleep 50"];
-            instance
-                .send(commands.map(be_wasm_capabilities_testing::command).to_vec())
-                .await
-                .unwrap();
+            instance.send(commands.map(be_wasm_capabilities_testing::command).to_vec());
             let heard = instance.next().await.unwrap().expect("the guest runs");
             (instance, heard)
         });
