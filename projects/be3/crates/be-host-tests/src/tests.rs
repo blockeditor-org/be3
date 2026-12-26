@@ -875,11 +875,12 @@ fn work_on_a_canvas(host: &mut HostTest) {
     host.settles_at_once("the block picker closing", |host| host.key("Escape"));
 }
 
-/// The apps stepped since this was last asked: one steps for all it is sent.
+/// The apps stepped since this was last asked: one steps for all it is sent. The stack is none of
+/// them: it lays out and draws nothing, and writes what a press changed within seconds of it.
 fn stepped(host: &mut HostTest) -> Vec<String> {
     let frames = host.run(&["frames"]);
     let apps = frames.lines().filter_map(|line| line.split_once(": "));
     apps.map(|(app, _)| app.to_owned())
-        .filter(|app| app.starts_with("be3."))
+        .filter(|app| app.starts_with("be3.") && app != "be3.stack")
         .collect()
 }
