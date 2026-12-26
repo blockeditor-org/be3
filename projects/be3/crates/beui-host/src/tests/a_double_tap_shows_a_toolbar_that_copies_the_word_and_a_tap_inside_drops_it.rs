@@ -3,7 +3,7 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn tapping_inside_a_touch_selection_shows_a_toolbar_that_copies_it() {
+fn a_double_tap_shows_a_toolbar_that_copies_the_word_and_a_tap_inside_drops_it() {
     let (document, [input]) = toolbar_of(|| {
         [view! {
             <TextInput value="Hello world" />
@@ -22,16 +22,13 @@ fn tapping_inside_a_touch_selection_shows_a_toolbar_that_copies_it() {
         harness.touch(TouchPhase::Start, word);
         harness.touch(TouchPhase::End, word);
     }
-    let inside = pos2(text.left() + 24.0, text.center().y);
-    harness.touch(TouchPhase::Start, inside);
-    harness.touch(TouchPhase::End, inside);
     harness.frame(Vec::new());
 
     let toolbar = harness
         .document()
         .api::<unstyled::TextInputApi>(input)
         .toolbar(harness.document())
-        .expect("tapping the selection shows its toolbar");
+        .expect("selecting a word shows its toolbar");
     assert!(
         harness
             .document()
@@ -65,4 +62,17 @@ fn tapping_inside_a_touch_selection_shows_a_toolbar_that_copies_it() {
             .first(),
         Some(&(0..5))
     );
+
+    harness.advance(Duration::from_secs(1));
+    let inside = pos2(text.left() + 24.0, text.center().y);
+    harness.touch(TouchPhase::Start, inside);
+    harness.touch(TouchPhase::End, inside);
+    harness.frame(Vec::new());
+    let input = harness.document().api::<unstyled::TextInputApi>(input);
+    let selection = input.selection();
+    assert!(
+        selection.iter().all(|range| range.start == range.end),
+        "a tap in the selection drops it: {selection:?}"
+    );
+    assert!(input.toolbar(harness.document()).is_none());
 }

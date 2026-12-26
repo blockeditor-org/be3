@@ -547,7 +547,7 @@ impl Element for ListNode {
     }
 
     fn paint(&self, doc: &Document, painter: &Painter, rects: &Rects, _rect: Rect) {
-        crate::paint::paint_raised_last(doc, painter, rects, || self.drawn());
+        crate::paint::paint_raised_last(doc, painter, rects, self.drawn());
     }
 
     fn children(&self) -> Vec<NodeId> {

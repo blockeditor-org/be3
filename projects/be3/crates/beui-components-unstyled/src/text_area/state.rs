@@ -12,6 +12,7 @@ use beui_text_editor_core::{
 };
 
 use beui_view::reactive::*;
+use beui_view::types::CaretHandle;
 use beui_view::types::Color;
 use beui_view::types::FontId;
 use beui_view::types::SpanStyle;
@@ -37,7 +38,11 @@ pub struct ProseLine<L> {
 
 #[derive(Clone, Copy)]
 pub enum Grab {
-    Selection(Position),
+    /// The end of the selection across from the one at `fixed`.
+    Selection {
+        fixed: Position,
+        handle: CaretHandle,
+    },
     Caret,
 }
 
@@ -121,7 +126,8 @@ pub struct Find {
     pub replacement: Signal<String>,
     pub case_sensitive: Signal<bool>,
     pub show_replace: Signal<bool>,
-    pub focus_query: Signal<bool>,
+    /// Counts what asked for the find bar: each has its query focused and selected.
+    pub asked: Signal<u64>,
 }
 
 impl Find {
@@ -131,14 +137,14 @@ impl Find {
         let replacement = create_signal(String::new());
         let case_sensitive = create_signal(false);
         let show_replace = create_signal(false);
-        let focus_query = create_signal(false);
+        let asked = create_signal(0);
         Self {
             open,
             query,
             replacement,
             case_sensitive,
             show_replace,
-            focus_query,
+            asked,
         }
     }
 }
@@ -731,26 +737,33 @@ impl TextAreaState {
         inner.find.replacement.set(replacement);
     }
 
+    /// Opens the find bar, or has the open one ask anew, for what is selected on one line. What
+    /// is selected as a match of the query leaves it as it is.
     pub fn open_find(&self, show_replace: bool) {
         let inner = self.0.value();
-        if !inner.find.open.get_untracked() {
-            let selected = self.copy(CopyMode::Copy).plain_text();
-            let query = match !selected.is_empty() && !selected.contains('\n') {
-                true => selected,
-                false => String::new(),
-            };
-            inner.find.query.set(query);
-            inner.find.open.set(true);
+        let was_open = inner.find.open.get_untracked();
+        let selected = self.copy(CopyMode::Copy).plain_text();
+        let taken = !selected.is_empty()
+            && !selected.contains('\n')
+            && !(was_open && untrack(|| self.find_has_current()));
+        if taken {
+            inner.find.query.set(selected);
+        } else if !was_open {
+            inner.find.query.set(String::new());
         }
+        inner.find.open.set(true);
         inner.find.show_replace.set(show_replace);
-        inner.find.focus_query.set(true);
+        inner.find.asked.update(|asked| *asked += 1);
         self.sync_find();
     }
 
+    /// Closes the find bar, back to the text.
     pub fn close_find(&self) {
         let inner = self.0.value();
-        inner.find.open.set(false);
-        inner.find.focus_query.set(false);
+        if inner.find.open.get_untracked() {
+            inner.find.open.set(false);
+            self.focus();
+        }
     }
 
     fn sync_find(&self) {

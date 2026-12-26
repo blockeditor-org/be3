@@ -23,7 +23,7 @@ use accesskit::{Node, Role};
 
 use beui_text_editor_core::{
     CursorHorizontalPositionMetric, CursorLeftRightStop, DragSelectionMode, EditorCommand,
-    ImeCommand, LRDirection, MoveMode, RowStep, TextLanguage, UDDirection, VerticalMoveMode,
+    ImeCommand, LRDirection, MoveMode, Position, RowStep, TextLanguage, UDDirection, VerticalMoveMode,
     VisualRows,
 };
 
@@ -39,8 +39,8 @@ use beui_view::types::FontId;
 use beui_view::types::PickedFile;
 use beui_view::types::ScrollPosition;
 use beui_view::types::TextLayout;
-use beui_view::types::{Area, Claim, SoftKeyboard};
-use beui_view::types::{CursorIcon, ImeEvent, ImeText, Key, KeyPress, PointerPress};
+use beui_view::types::{Area, Claim, FingerClaim, SoftKeyboard};
+use beui_view::types::{CursorIcon, ImeEvent, ImeText, Key, KeyPhase, KeyPress, PointerPress};
 use beui_view::types::{HANDLE_RADIUS, handle_center, toolbar_anchor};
 use beui_view::types::{Pos2, Rect, Vec2};
 
@@ -65,7 +65,7 @@ pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget};
 pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState};
 
 const TOUCH_HANDLE_HIT_RADIUS: f32 = 24.0;
-const CARET_HANDLE_TAP_SLACK: f32 = 4.0;
+const HANDLE_TAP_SLACK: f32 = 4.0;
 /// How much shorter a view must get, in points, before the caret is kept in sight: less is
 /// layout rounding, not a keyboard or a bar.
 const SHRINK_TO_REVEAL: f32 = 1.0;
@@ -797,16 +797,17 @@ impl Surface {
         self.on_toolbar.call(self.toolbar_rect());
     }
 
-    fn on_caret_handle(&self, pos: Pos2) -> bool {
-        let Some(caret) =
-            caret_handle(self.state, self.focused).and_then(|byte| self.caret_rect_at(byte))
-        else {
-            return false;
-        };
+    /// Whether `pos` is on a handle as drawn: a finger beside one, though near enough to drag it,
+    /// taps the text there.
+    fn on_handle(&self, pos: Pos2) -> bool {
         let scale = self.scale();
-        let center = handle_center(caret, CaretHandle::Middle, scale);
-        (Vec2::new(pos.x, pos.y) - center).length()
-            <= HANDLE_RADIUS * scale + CARET_HANDLE_TAP_SLACK
+        self.shown_handles().into_iter().any(|(handle, byte)| {
+            self.caret_rect_at(byte).is_some_and(|caret| {
+                let center = handle_center(caret, handle, scale);
+                (Vec2::new(pos.x, pos.y) - center).length()
+                    <= HANDLE_RADIUS * scale + HANDLE_TAP_SLACK
+            })
+        })
     }
 
     fn inside(&self, pos: Pos2) -> (Pos2, Option<Beyond>) {
@@ -906,7 +907,10 @@ fn begin_handle_drag(cx: &Context, handle: CaretHandle, pos: Pos2) {
                 _ => (range.start, range.end),
             };
             (
-                Grab::Selection(cx.state.with_core(|core| core.position(fixed))),
+                Grab::Selection {
+                    fixed: cx.state.with_core(|core| core.position(fixed)),
+                    handle,
+                },
                 moving,
             )
         }
@@ -927,21 +931,49 @@ fn drag_handle(cx: &Context, pos: Pos2) {
         return;
     };
     let position = cx.state.with_core(|core| core.position(target));
-    cx.state.execute(match grab {
-        Grab::Selection(fixed) => EditorCommand::DragSelectionHandle { fixed, position },
-        Grab::Caret => EditorCommand::SetSelection {
-            anchor: position,
-            focus: position,
-        },
+    let (anchor, mode) = match grab {
+        Grab::Selection { fixed, .. } => (fixed, MoveMode::Select),
+        Grab::Caret => (position, MoveMode::Move),
+    };
+    cx.state.execute(EditorCommand::SetSelection {
+        anchor,
+        focus: position,
     });
-    cx.step_beyond(
-        beyond,
-        match grab {
-            Grab::Selection(_) => MoveMode::Select,
-            Grab::Caret => MoveMode::Move,
-        },
-    );
+    cx.step_beyond(beyond, mode);
+    if let Grab::Selection { fixed, handle } = grab {
+        keep_a_letter(cx, fixed, handle);
+    }
     cx.state.reveal_cursor();
+}
+
+/// Keeps a selection dragged by `handle` a letter long: a handle does not cross the other end.
+fn keep_a_letter(cx: &Context, fixed: Position, handle: CaretHandle) {
+    let direction = match handle {
+        CaretHandle::Start => LRDirection::Left,
+        _ => LRDirection::Right,
+    };
+    let selected = cx.state.selection_ranges().into_iter().next();
+    let kept = cx.state.with_core(|core| core.position_index(fixed)).zip(selected);
+    let kept = kept.is_some_and(|(fixed, range)| {
+        range.start < range.end
+            && fixed
+                == match direction {
+                    LRDirection::Left => range.end,
+                    LRDirection::Right => range.start,
+                }
+    });
+    if kept {
+        return;
+    }
+    cx.state.execute(EditorCommand::SetSelection {
+        anchor: fixed,
+        focus: fixed,
+    });
+    cx.state.execute(EditorCommand::MoveCursorLeftRight {
+        mode: MoveMode::Select,
+        direction,
+        stop: CursorLeftRightStop::UnicodeGraphemeCluster,
+    });
 }
 
 fn press(cx: &Context, press: PointerPress) {
@@ -953,6 +985,7 @@ fn press(cx: &Context, press: PointerPress) {
     cx.state.end_grab();
     if press.touch
         && let Some(handle) = cx.handle_at(press.pos)
+        && (press.clicks < WORD_CLICKS || cx.on_handle(press.pos))
     {
         begin_handle_drag(cx, handle, press.pos);
         cx.on_toolbar.call(None);
@@ -973,6 +1006,12 @@ fn press(cx: &Context, press: PointerPress) {
         return;
     }
     if press.touch {
+        // Selected as the finger lands, so its slip as it lifts takes nothing back; `release`
+        // shows the toolbar.
+        if press.clicks >= WORD_CLICKS {
+            cx.state.set_caret_handle(true);
+            select_at(cx, press.pos, press.clicks, false, false);
+        }
         return;
     }
     select_at(
@@ -988,24 +1027,14 @@ fn tap(cx: &Context, press: PointerPress) {
     if !press.touch || cx.disabled.get_untracked() {
         return;
     }
-    match cx.state.end_grab() {
-        Some(Grab::Caret) if cx.on_caret_handle(press.pos) => {
-            cx.show_toolbar();
-            return;
-        }
-        Some(Grab::Caret) => {}
-        Some(Grab::Selection(_)) => {
-            cx.show_toolbar();
-            return;
-        }
-        None => {}
-    }
-    let Some(target) = cx.hit(press.pos) else {
+    if cx.state.selecting() {
         return;
-    };
-    if cx.state.selection_contains(target) {
+    }
+    if cx.state.end_grab().is_some() && cx.on_handle(press.pos) {
         cx.show_toolbar();
-        cx.state.set_selecting(false);
+        return;
+    }
+    if cx.hit(press.pos).is_none() {
         return;
     }
     cx.state.set_caret_handle(true);
@@ -1157,7 +1186,8 @@ fn release(cx: &Context, active: bool) {
     if active {
         return;
     }
-    if let Some(Grab::Selection(_)) = cx.state.end_grab() {
+    let touched = cx.state.selecting() && cx.state.touch_mode().get_untracked();
+    if matches!(cx.state.end_grab(), Some(Grab::Selection { .. })) || touched {
         cx.show_toolbar();
     }
     cx.state.set_selecting(false);
@@ -1335,7 +1365,7 @@ pub struct TextAreaScrollHandle {
 /// focus out instead. Find (Ctrl+F), Find and replace (Ctrl+H), the next and
 /// previous match (Ctrl+G, Ctrl+Shift+G), Duplicate the line (Ctrl+Shift+D),
 /// Select the next occurrence (Ctrl+D) and folding (Ctrl+Shift+[) are actions
-/// that answer while the focus is in it; Escape closes Find. Ctrl with a letter
+/// that answer while the focus is in it or in its find bar; Escape closes Find. Ctrl with a letter
 /// runs the schema tool with that shortcut on the selected node.
 ///
 /// Single-line (as `TextInput`), Up/Down move to the start and end, Enter calls
@@ -1370,7 +1400,9 @@ pub fn TextArea(
     #[prop(default = true)] keyboard_on_focus: bool,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] read_only: Prop<bool>,
-    #[prop(default = true)] find: bool,
+    /// The find bar, shown above the text while `TextAreaState::find_open`, without which there
+    /// is no finding.
+    find: Option<Build<NodeId>>,
     #[prop(default = None)] prose: Prop<Option<Prose>>,
     /// The scroll its text moves in, else one that shows nothing of itself.
     scroll: Option<RenderFn<TextAreaScrollHandle, NodeId>>,
@@ -1794,9 +1826,28 @@ pub fn TextArea(
     };
     let width = create_memo(move || size.get().x);
     let height = create_memo(move || size.get().y);
+    // The find bar and the text, which the same keys work in.
+    let whole = NodeRef::new();
     if !single_line {
-        action_scope(&outer);
-        actions::register(state, locked, find);
+        action_scope(&whole);
+        actions::register(state, locked, find.is_some());
+    }
+    if find.is_some() {
+        on_key(
+            KeyAt::Node(whole),
+            KeyPhase::Bubble,
+            KeyReveal::Focus,
+            move |event| {
+                let closes = event
+                    .press()
+                    .is_some_and(|press| press.pressed && press.key == Key::Escape)
+                    && state.find_open().get_untracked();
+                if closes {
+                    state.close_find();
+                }
+                closes
+            },
+        );
     }
 
     let built = view! {
@@ -1833,10 +1884,16 @@ pub fn TextArea(
             </List>
         </Frame>
     };
-    if !single_line {
-        report_size(built, size);
+    if single_line {
+        return built;
     }
-    built
+    report_size(built, size);
+    view! {
+        <List @node_ref=&whole spacing=0.0>
+            {find.map(|bar| bar.call())}
+            <ListItem grow=1.0>{built}</ListItem>
+        </List>
+    }
 }
 
 #[component]
@@ -1936,6 +1993,7 @@ fn Editing(field: Field) -> NodeId {
             }}
             cursor
             capture_presses={move || Area::when(!disabled.get())}
+            takes={FingerClaim::after_hold().within(Area::CaretHandles)}
             claims={move || match cx.disabled.get() {
                 true => Vec::new(),
                 false => vec![Claim::always(Area::CaretHandles)],

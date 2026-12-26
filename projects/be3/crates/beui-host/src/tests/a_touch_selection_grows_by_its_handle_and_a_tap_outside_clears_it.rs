@@ -75,12 +75,9 @@ fn a_touch_selection_grows_by_its_handle_and_a_tap_outside_clears_it() {
     let inside = pos2(top.center().x, top.center().y);
     harness.touch(TouchPhase::Start, inside);
     harness.touch(TouchPhase::End, inside);
-    assert!(
-        harness
-            .document()
-            .api::<unstyled::ContextMenuApi>(region)
-            .toolbar(harness.document())
-            .is_some(),
-        "a tap on the selection shows its toolbar"
+    assert_eq!(
+        selected_text(&mut harness, region),
+        "",
+        "a tap on the selection clears it too"
     );
 }

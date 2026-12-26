@@ -236,6 +236,17 @@ pub fn toolbar_anchor(carets: Rect, scale: f32) -> Rect {
     )
 }
 
+/// How far a text is raised over the text around it by the handles it shows, which hang below
+/// their lines: not at all with none, and furthest by a selection's start, as the selection's end
+/// may be on the next line.
+pub fn handles_rise(handles: impl IntoIterator<Item = CaretHandle>) -> u8 {
+    let rises = handles.into_iter().map(|handle| match handle {
+        CaretHandle::Start => 2,
+        CaretHandle::Middle | CaretHandle::End => 1,
+    });
+    rises.max().unwrap_or(0)
+}
+
 pub fn handle_center(caret: Rect, handle: CaretHandle, scale: f32) -> Vec2 {
     let (gap, radius) = (HANDLE_GAP * scale, HANDLE_RADIUS * scale);
     let anchor = vec2(caret.min.x, caret.max.y + gap);
