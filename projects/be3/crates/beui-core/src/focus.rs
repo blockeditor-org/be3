@@ -696,6 +696,24 @@ impl Document {
             self.input.focus_into = None;
         }
         let old = self.input.focused;
+        // The field whose keyboard is up keeps it for when a layer over it gives the focus back,
+        // which may first leave nothing focused as it goes.
+        let covered = |field: &NodeId| {
+            self.contains(*field)
+                && (self
+                    .layer_of(&layers, *field)
+                    .is_some_and(|layer| layer < keyboard)
+                    || self.focus_blocked(&layers, *field))
+        };
+        let given_back = self.input.keyboard_of;
+        let had_it = old.filter(|old| {
+            !self.input.keyboard_held
+                && covered(old)
+                && focus_of(self.arena.get(*old)).is_some_and(|node| node.ime)
+        });
+        self.input.keyboard_of = had_it
+            .or(given_back)
+            .filter(|field| new_focus.is_none() || covered(field));
         self.input.composed.clear();
         self.cancel_focus_activation();
         self.set_focused(new_focus);
@@ -705,6 +723,7 @@ impl Document {
         }
         self.watch_focus();
         self.input.keyboard_held = (self.input().touched() || self.input.acted == Acted::Nothing)
+            && new_focus != given_back
             && new_focus.is_some_and(|focused| {
                 self.contains(focused)
                     && focus_of(self.arena.get(focused))

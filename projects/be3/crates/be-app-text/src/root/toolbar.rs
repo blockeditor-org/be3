@@ -5,9 +5,9 @@ use be_sdk_beui::{BlockFilter, be_sdk_ui::BlockLabel};
 use beui::Key;
 use beui::NodeId;
 use beui::icons::{
-    ICON_BOLD, ICON_BRACKETS, ICON_CODE, ICON_HASH, ICON_HEADING, ICON_IMAGE, ICON_ITALIC,
-    ICON_KEYBOARD_OFF, ICON_LINK, ICON_LIST, ICON_LIST_CHECKS, ICON_LIST_ORDERED, ICON_SETTINGS,
-    ICON_SQUARE_PLUS, ICON_STRIKETHROUGH,
+    ICON_BOLD, ICON_BRACKETS, ICON_CODE, ICON_HASH, ICON_HEADING, ICON_ITALIC, ICON_KEYBOARD_OFF,
+    ICON_LINK, ICON_LIST, ICON_LIST_CHECKS, ICON_LIST_ORDERED, ICON_PICTURE_IN_PICTURE,
+    ICON_SETTINGS, ICON_STRIKETHROUGH,
 };
 use beui::reactive::*;
 use beui::styled::*;
@@ -22,16 +22,14 @@ const SELECT_WIDTH: Size = Size::Custom(120.0);
 const NUMBER_WIDTH: Size = Size::Custom(70.0);
 
 #[component]
-pub(crate) fn EditorMenu(state: State) -> NodeId {
+pub(crate) fn SettingsDialog(state: State, open: Signal<bool>) -> NodeId {
     let tab = use_frame_anchor();
-    let settings = create_signal(false);
-    menu_actions(state, settings);
     view! {
         <Dialog
-            open={settings}
+            open
             title="Text settings"
             anchor={move || DialogAnchor::Rect(tab.get())}
-            on_dismiss={move || settings.set(false)}
+            on_dismiss={move || open.set(false)}
         >
             <Show
                 value={state.hex_view}
@@ -45,7 +43,18 @@ pub(crate) fn EditorMenu(state: State) -> NodeId {
     }
 }
 
-fn menu_actions(state: State, settings: Signal<bool>) {
+/// Embeds a block picked, or made, at the caret: in the frame's menu and on the format bar.
+pub(crate) fn insert_action(state: State) -> Action {
+    let hex = state.hex_view;
+    Action::new("text.insert-block", "Insert a block", move || {
+        pick_block(state)
+    })
+    .glyph(ICON_PICTURE_IN_PICTURE)
+    .enabled(move || !hex.get())
+    .register()
+}
+
+pub(crate) fn menu_actions(state: State, settings: Signal<bool>, insert: &Action) {
     let hex = state.hex_view;
     let hex_view = Action::new("text.hex", "Hex view", move || state.toggle_hex_view())
         .glyph(ICON_BRACKETS)
@@ -59,24 +68,18 @@ fn menu_actions(state: State, settings: Signal<bool>) {
     .checked(line_numbers)
     .enabled(move || !hex.get())
     .register();
-    let insert = Action::new("text.insert-block", "Insert a block", move || {
-        pick_block(state)
-    })
-    .glyph(ICON_SQUARE_PLUS)
-    .enabled(move || !hex.get())
-    .register();
     let settings = Action::new("text.settings", "Text settings", move || settings.set(true))
         .glyph(ICON_SETTINGS)
         .register();
     add_to_menu(vec![
         MenuNode::action(&hex_view),
         MenuNode::action(&numbers),
-        MenuNode::action(&insert),
+        MenuNode::action(insert),
         MenuNode::action(&settings),
     ]);
 }
 
-const FORMATS: [(&str, &str, Glyph, MarkdownCommand, Option<Chord>); 10] = [
+const FORMATS: [(&str, &str, Glyph, MarkdownCommand, Option<Chord>); 9] = [
     (
         "text.format.heading",
         "Heading",
@@ -140,13 +143,6 @@ const FORMATS: [(&str, &str, Glyph, MarkdownCommand, Option<Chord>); 10] = [
         MarkdownCommand::NumberedList,
         None,
     ),
-    (
-        "text.format.image",
-        "Image",
-        ICON_IMAGE,
-        MarkdownCommand::Image,
-        None,
-    ),
 ];
 
 pub(crate) fn format_actions(state: State) -> Vec<Action> {
@@ -177,7 +173,7 @@ pub(crate) fn format_actions(state: State) -> Vec<Action> {
 /// (`DockBar`, projects/be3/guides/beui/docking.md). It stays while the text shows, rather than hiding when
 /// the text loses the keyboard.
 #[component]
-pub(crate) fn FormatBar(state: State, formats: Vec<Action>) -> NodeId {
+pub(crate) fn FormatBar(state: State, insert: Action, formats: Vec<Action>) -> NodeId {
     let keyboard = state.text.touch_mode();
     let markdown = markdown_shown(state);
     let controls = move || {
@@ -207,6 +203,7 @@ pub(crate) fn FormatBar(state: State, formats: Vec<Action>) -> NodeId {
                     on_click={|| set_focus(None)}
                 />
             </Show>
+            <Button icon_only=true @test_id="text.insert-block" action=insert />
             <Show value={markdown} then={move |_| controls()} />
         </DockBarSurface>
     }
@@ -378,7 +375,9 @@ fn pick_block(state: State) {
                     .name
                 }
             };
-            state.insert_image_embed(block.id(), &name);
+            let block_type = uuid::Uuid::from_bytes(block.block_type);
+            state.embed(block.id(), block_type, &name);
+            state.text.focus();
         },
     );
 }

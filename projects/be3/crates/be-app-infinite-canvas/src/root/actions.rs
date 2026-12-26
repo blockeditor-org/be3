@@ -2,12 +2,13 @@ use be_sdk_beui::beui::Key;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
     ICON_ALIGN_HORIZONTAL_SPACE_BETWEEN, ICON_ALIGN_VERTICAL_SPACE_BETWEEN, ICON_ARROW_DOWN,
-    ICON_ARROW_LEFT_RIGHT, ICON_ARROW_UP, ICON_BOXES, ICON_BRACES, ICON_CLIPBOARD, ICON_COMPONENT,
-    ICON_COPY, ICON_COPY_PLUS, ICON_EXTERNAL_LINK, ICON_FOCUS, ICON_GRID_2X2, ICON_IMAGE,
+    ICON_ARROW_LEFT_RIGHT, ICON_ARROW_UP, ICON_BOXES, ICON_CLIPBOARD, ICON_COMPONENT, ICON_COPY,
+    ICON_COPY_PLUS, ICON_EXTERNAL_LINK, ICON_FOCUS, ICON_GRID_2X2, ICON_IMAGE,
     ICON_LAYERS_ARROW_UP, ICON_LINE_SQUIGGLE, ICON_LINK, ICON_LOCK, ICON_LOCK_OPEN, ICON_MAGNET,
-    ICON_MINUS, ICON_PAINT_BUCKET, ICON_PENCIL, ICON_PIN, ICON_PLUS, ICON_RECTANGLE_HORIZONTAL,
-    ICON_SCAN, ICON_SCISSORS, ICON_SEND_TO_BACK, ICON_SLASH, ICON_SPLINE_POINTER,
-    ICON_SQUARE_DASHED, ICON_SQUARE_DASHED_MOUSE_POINTER, ICON_TRASH, ICON_TYPE,
+    ICON_MINUS, ICON_PAINT_BUCKET, ICON_PENCIL, ICON_PICTURE_IN_PICTURE, ICON_PIN, ICON_PLUS,
+    ICON_RECTANGLE_HORIZONTAL, ICON_SCAN, ICON_SCISSORS, ICON_SEND_TO_BACK, ICON_SLASH,
+    ICON_SPLINE_POINTER, ICON_SQUARE_DASHED, ICON_SQUARE_DASHED_MOUSE_POINTER, ICON_TRASH,
+    ICON_TYPE,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_type_infinite_canvas::{CanvasLayerMove, CanvasProfile};
@@ -480,7 +481,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     let add_block = Action::new("canvas.add.block", "Add a block…", move || {
         state.open_block_picker(state.take_context_position())
     })
-    .glyph(ICON_BRACES)
+    .glyph(ICON_PICTURE_IN_PICTURE)
     .enabled(free)
     .register();
     let edit = Action::new("canvas.edit", "Open / edit", move || state.edit_selected())

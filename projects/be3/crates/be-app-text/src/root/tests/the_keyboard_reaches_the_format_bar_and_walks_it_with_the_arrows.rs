@@ -19,14 +19,16 @@ fn the_keyboard_reaches_the_format_bar_and_walks_it_with_the_arrows() {
     );
 
     editor.key(Key::ArrowRight, Modifiers::NONE);
+    assert!(focused(&editor, "text.insert-block"));
+    editor.key(Key::ArrowRight, Modifiers::NONE);
     assert!(focused(&editor, "text.format.heading"));
     editor.key(Key::ArrowRight, Modifiers::NONE);
     assert!(focused(&editor, "text.format.bold"));
     editor.key(Key::End, Modifiers::NONE);
-    assert!(focused(&editor, "text.format.image"));
+    assert!(focused(&editor, "text.format.numbered-list"));
     editor.key(Key::ArrowRight, Modifiers::NONE);
     assert!(
-        focused(&editor, "text.format.image"),
+        focused(&editor, "text.format.numbered-list"),
         "the arrows stop at the ends"
     );
     editor.key(Key::Home, Modifiers::NONE);

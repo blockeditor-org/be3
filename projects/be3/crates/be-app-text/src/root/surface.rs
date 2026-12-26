@@ -1,5 +1,7 @@
+use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::{Arrival, Pushed, SearchLocation, be_sdk_ui::BlockLabel};
 use be_type_image::BlobFile as _;
+use be_type_image::ImageContent;
 use beui::NodeId;
 use beui::clipboard::ClipBlock;
 use beui::drag;
@@ -47,14 +49,8 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
     );
     let drop_caret = site.over;
     let embed_row = move |widget: usize| {
-        let embed = state.embeds.get_untracked().get(widget).cloned();
-        match embed {
-            Some(embed) => view! {
-                <LargeEmbed state={state} embed={embed} />
-            },
-            None => view! {
-                <Frame />
-            },
+        view! {
+            <LargeEmbed state widget />
         }
     };
     let open_row = move |widget: usize| {
@@ -179,7 +175,7 @@ fn focus_embed(state: State, widget: usize) -> bool {
     }
     let key = FocusedEmbed {
         id: embed.id,
-        source_start: embed.range.start,
+        widget,
     };
     if embed_is_live(state, key) {
         state.focused_embed.set(Some(key));
@@ -210,7 +206,7 @@ fn embed_blocks(state: State, blocks: &[ClipBlock], byte: usize) {
             Some(info) => info.label(types.as_ref()).name,
             None => BlockLabel::new(types.as_ref(), block.block_type, None, false).name,
         };
-        state.insert_image_embed(block.id, &name);
+        state.embed(block.id, block.block_type, &name);
     }
     state.text.reveal_cursor();
 }
@@ -219,7 +215,7 @@ fn paste_image(state: State, file: PickedFile) {
     let image = be_type_image::ImageFile::from_file(file.name, file.data);
     let source_name = image.header().source_name.clone();
     let id = state.create_image_block(&image);
-    state.insert_image_embed(id, &source_name);
+    state.embed(id, ImageContent::CONTENT_TYPE, &source_name);
 }
 
 /// Opened at a search hit's place (`editor-event.reveal`), the text selects the first place its

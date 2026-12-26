@@ -19,6 +19,7 @@ use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
 use be_type_text::{TextBlock, TextContent};
 use beui::Vec2;
 mod a_block_dragged_onto_a_text_is_linked_where_it_is_dropped;
+mod a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_on_behind_it;
 mod a_bullet_a_peer_makes_a_task_draws_a_checkbox;
 mod a_bullet_typed_into_a_task_draws_a_checkbox;
 mod a_caret_beside_a_table_pipe_stands_by_the_cells_content;

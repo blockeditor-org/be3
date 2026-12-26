@@ -19,6 +19,9 @@ pub struct DocumentInput {
     pub(crate) focus_before: Option<NodeId>,
     pub(crate) composed: String,
     pub(crate) keyboard_held: bool,
+    /// The field that had the keyboard up as a layer over it took the focus: it has it up again
+    /// once it is given the focus back.
+    pub(crate) keyboard_of: Option<NodeId>,
     pub(crate) touched: ::beui_reactive::OwnedSignal<bool>,
     pub(crate) finger_pressed: bool,
     pub(crate) keys_at_hand: bool,
@@ -139,6 +142,7 @@ impl DocumentInput {
             focus_before: None,
             composed: String::new(),
             keyboard_held: false,
+            keyboard_of: None,
             touched: ::beui_reactive::OwnedSignal::new(false),
             finger_pressed: false,
             keys_at_hand: false,
