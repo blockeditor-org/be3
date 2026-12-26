@@ -56,7 +56,7 @@ struct Handing {
 pub(crate) struct Handoff {
     held: Option<Held>,
     handing: Option<Handing>,
-    /// The frame clock as of the last settle.
+    /// The frame clock as of the last frame.
     now: Duration,
 }
 
@@ -81,7 +81,7 @@ fn of(input: &Input, pointer: Pointer) -> bool {
 
 impl Handoff {
     /// Keeps the frame clock, by which a click ended long ago is not replayed.
-    pub(crate) fn settled(&mut self, now: Duration) {
+    pub(crate) fn follow(&mut self, now: Duration) {
         self.now = now;
     }
 

@@ -34,7 +34,7 @@ fn a_preview_presented_every_frame_shows_a_new_picture_with_each_answer() {
         if told.offered.is_some() && shown.last() != Some(&told.image) {
             shown.push(told.image);
         }
-        let (wanted, gone) = settled();
+        let (wanted, gone) = tell_and_settle();
         for wanted in wanted {
             assert!(asking.is_none(), "one offer at a time");
             assert_eq!(wanted.image, frame, "the latest is offered");

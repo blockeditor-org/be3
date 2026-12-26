@@ -10,6 +10,8 @@ use be_lib_ui_types::{WindowEdge, WindowRequests};
 use be_wasm_host_types::WindowState;
 use be_wasm_root_api::host::guest as host;
 
+use crate::changes::changed;
+
 #[derive(Default)]
 pub(super) struct Windows {
     /// Whether the root watches them yet.
@@ -100,6 +102,7 @@ pub(super) fn watch(wake: &Rc<dyn Fn()>) {
                 let told = told.windows.into_iter();
                 let told = told.map(|window| (window.id, window.state)).collect();
                 WINDOWS.with_borrow_mut(|windows| windows.hear(told));
+                changed();
                 wake();
             }
         });

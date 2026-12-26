@@ -22,6 +22,8 @@ use be_wasm_host_types::PictureSize;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::PreviewPicture;
 
+use crate::changes::changed;
+
 /// How far offering a picture to a placer got.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Offer {
@@ -63,10 +65,18 @@ struct Pictures {
     wanted: Vec<Wanted>,
     /// How many offers it asked the host for (`Offer::Asking`).
     asked: u64,
+    /// Whether the children were told since the last `settle`, which name the pictures it keeps
+    /// only then.
+    told: bool,
 }
 
 thread_local! {
     static PICTURES: RefCell<Pictures> = RefCell::new(Pictures::default());
+}
+
+/// The children were told, and named every picture they show, or went.
+pub(super) fn told() {
+    PICTURES.with_borrow_mut(|pictures| pictures.told = true);
 }
 
 /// The picture `picture` that the child `child` of `placer`'s app shows, presented in `instance`
@@ -170,6 +180,7 @@ pub(super) fn kept(placer: u64, image: u64, width: u32, height: u32) {
         // Named from now until the children are next told, which name it.
         pictures.named.insert((placer, image));
     });
+    changed();
 }
 
 /// What the host answered of the `asked`th offer, of `image` to `placer`'s app: its size, or
@@ -186,12 +197,16 @@ fn answered(placer: u64, image: u64, asked: u64, offered: Option<PictureSize>) {
             };
         }
     });
+    changed();
 }
 
 /// What `settle` does once every view's children were told: the pictures to ask the host to
 /// offer, and those no child names any more, now forgotten, to withdraw.
 fn settled() -> (Vec<Wanted>, Vec<(u64, u64)>) {
     PICTURES.with_borrow_mut(|pictures| {
+        if !std::mem::take(&mut pictures.told) {
+            return (Vec::new(), Vec::new());
+        }
         let named = std::mem::take(&mut pictures.named);
         let children = std::mem::take(&mut pictures.children);
         pictures.shown.retain(|child, _| children.contains(child));
@@ -211,7 +226,7 @@ fn settled() -> (Vec<Wanted>, Vec<(u64, u64)>) {
     })
 }
 
-/// Once per root frame, after every tree it shows told its views' children: asks the host to
+/// Once per root frame, after every tree it shows told its views' children, if any did: asks the host to
 /// offer the live previews' pictures named and not asked for yet, waking the root (`wake`) as
 /// each is answered, and withdraws those no child names any more.
 pub fn settle_pictures(wake: &Rc<dyn Fn()>) {

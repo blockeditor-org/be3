@@ -20,12 +20,12 @@ fn a_stale_offer_answer_offers_nothing() {
     };
 
     named(placer, child, Some(instance), presented(10));
-    let (wanted, _) = settled();
+    let (wanted, _) = tell_and_settle();
     let first = wanted[0].asked;
     // Named by nothing: withdrawn, then named and asked for again.
-    assert_eq!(settled(), (Vec::new(), vec![(placer, 10)]));
+    assert_eq!(tell_and_settle(), (Vec::new(), vec![(placer, 10)]));
     named(placer, child, Some(instance), presented(10));
-    let (wanted, _) = settled();
+    let (wanted, _) = tell_and_settle();
     let second = wanted[0].asked;
     assert_ne!(first, second);
     answered(placer, 10, first, Some(size));
@@ -34,8 +34,8 @@ fn a_stale_offer_answer_offers_nothing() {
     answered(placer, 10, second, Some(size));
     let told = named(placer, child, Some(instance), presented(10));
     assert_eq!(told.offered, Some(size));
-    assert_eq!(settled(), (Vec::new(), Vec::new()));
+    assert_eq!(tell_and_settle(), (Vec::new(), Vec::new()));
 
     // The session ends: nothing names it, and it goes.
-    assert_eq!(settled(), (Vec::new(), vec![(placer, 10)]));
+    assert_eq!(tell_and_settle(), (Vec::new(), vec![(placer, 10)]));
 }

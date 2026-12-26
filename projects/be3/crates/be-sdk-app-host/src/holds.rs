@@ -357,10 +357,12 @@ impl Shown {
     }
 
     /// Lets go of each kept frame whose view the host no longer holds (`holds`) or whose new
-    /// frame was taken in.
-    pub fn release_kept(&mut self, holds: impl Fn(ScreenId) -> bool) {
+    /// frame was taken in, and answers whether any went.
+    pub fn release_kept(&mut self, holds: impl Fn(ScreenId) -> bool) -> bool {
+        let before = self.kept.len();
         self.kept
             .retain(|screen, kept| holds(*screen) && !matches!(kept.back, Some(Back::Presented)));
+        self.kept.len() != before
     }
 
     pub fn keeps(&self, screen: ScreenId) -> bool {

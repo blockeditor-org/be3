@@ -1,8 +1,13 @@
+use be_sdk_api::{
+    ChildId, DockChild, DockChildHosted, DockHold, DockMessage, LayoutCommit, ScreenLayout,
+};
 use be_sdk_app_host::pacing::{Ask, Asking};
 
 use super::*;
 
 mod a_carry_let_go_as_it_is_placed_tells_the_places_it_held;
+mod a_hidden_views_last_frame_costs_the_frames_after_it_nothing;
+mod a_view_is_listed_at_the_raster_it_is_presented_at_late;
 mod a_view_is_named_to_its_host_from_its_layout_until_its_last_frame_is_kept;
 mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;
 mod an_app_is_taken_to_stop_on_what_it_was_opening_if_anything;
@@ -26,4 +31,144 @@ fn asked(pacing: &mut Pacing) {
         holds_input: false,
     });
     assert_eq!(ask, Ask::Draw, "a frame needed is asked for");
+}
+
+/// An app that runs, embedded for `editors`, each shown on its main screen, as its host told it
+/// and it answered: with no host, what it is sent goes nowhere.
+pub(crate) fn running(app: &str, editors: &[u64]) -> Embedded {
+    let embedded = Embedded::spawn_app(
+        app.to_owned(),
+        format!("{app}.wasm"),
+        Vec::new(),
+        SurfaceSpec {
+            format: be_sdk_api::SurfaceFormat::Rgba8Unorm,
+            render: true,
+        },
+        Rc::new(Fonts {
+            replace: false,
+            faces: Vec::new(),
+        }),
+        Duration::ZERO,
+    );
+    let mut state = embedded.state.borrow_mut();
+    state.loaded = true;
+    state.heard(Heard::Hello(be_sdk_api::Hello {
+        app: be_sdk_api::AppIdentity {
+            id: app.to_owned(),
+            name: app.to_owned(),
+            version: String::new(),
+        },
+        surface: be_sdk_api::SurfaceSupport::Texture,
+    }));
+    for editor in editors {
+        state.open(EditorInstanceId(*editor));
+    }
+    drop(state);
+    embedded
+}
+
+/// `app`'s editor 1 has its dock hold the docks of `children`, whether it places them or not.
+pub(crate) fn holds_docked(app: &Embedded, children: impl Iterator<Item = ChildId>) {
+    let held = children.map(|child| {
+        DockMessage::Host(DockChildHosted {
+            child: DockChild {
+                instance: EditorInstanceId(1),
+                child,
+            },
+            hold: DockHold::Placing,
+            seen: 0,
+        })
+    });
+    app.state.quietly().hear_docks(held.collect());
+}
+
+/// Has `app` lay out the screens it is asked for, placing `children` in them, and draw them.
+pub(crate) fn draws(app: &Embedded, children: Vec<ChildPlacements>) {
+    let mut state = app.state.quietly();
+    let sent = drawing(&state, children, 1000);
+    state.take_in(sent, false);
+}
+
+/// What `state`'s app sends as it draws a frame placing `children`, at `raster` thousandths of a
+/// pixel a point.
+fn drawing(state: &State, children: Vec<ChildPlacements>, raster: u32) -> Vec<Heard> {
+    let mut sent = Vec::new();
+    let screens: Vec<ScreenPlacement> = (state.run.screens.iter())
+        .zip(1..)
+        .map(|(asked, surface)| ScreenPlacement {
+            screen: asked.screen,
+            instance: asked.instance,
+            view: asked.view,
+            surface,
+            width: asked.metrics.pixel_width,
+            height: asked.metrics.pixel_height,
+            scale_factor_millis: 1000,
+            raster_millis: raster,
+        })
+        .collect();
+    if state.run.layout().screens != screens {
+        sent.push(Heard::Layout(ScreenLayout {
+            screens: screens.clone(),
+        }));
+    }
+    let serial = state.configured;
+    let reports = screens.iter().map(|screen| report(screen.screen)).collect();
+    sent.push(Heard::LaidOut(Box::new(LayoutCommit {
+        serial,
+        sizes: Vec::new(),
+        reports,
+        windows: Vec::new(),
+        children,
+        window_requests: Vec::new(),
+        docks: Vec::new(),
+        editors: Vec::new(),
+        views: Vec::new(),
+    })));
+    let sequence = state.present_serial + 1;
+    sent.push(Heard::Presented(be_sdk_api::PresentCommit {
+        serial,
+        repaint_after_micros: None,
+        animating: false,
+        presented: Some(be_sdk_api::PresentedFrame {
+            sequence,
+            painted: screens,
+            loading: Vec::new(),
+        }),
+        input_waiting: false,
+    }));
+    sent
+}
+
+/// What `screen` says of a frame that looks different, and so reads so.
+fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
+    let root = be_sdk_api::accesskit::NodeId(1);
+    let tree = be_sdk_api::accesskit::TreeUpdate {
+        nodes: vec![(
+            root,
+            be_sdk_api::accesskit::Node::new(be_sdk_api::accesskit::Role::Window),
+        )],
+        tree: Some(be_sdk_api::accesskit::Tree::new(root)),
+        tree_id: be_sdk_api::accesskit::TreeId::ROOT,
+        focus: root,
+    };
+    be_sdk_api::FrameReport {
+        screen,
+        content: None,
+        painted: Vec::new(),
+        floating: Vec::new(),
+        floating_painted: Vec::new(),
+        marks: Vec::new(),
+        marks_painted: Vec::new(),
+        scrims: Vec::new(),
+        drawing: Vec::new(),
+        claims: Vec::new(),
+        keeps_focus: Vec::new(),
+        description: Some(be_sdk_api::accessibility::Description {
+            kept: Vec::new(),
+            tree: (&tree).into(),
+        }),
+        anchored: None,
+        backdrop: None,
+        laid_view: None,
+    }
 }
