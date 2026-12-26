@@ -1113,7 +1113,7 @@ impl be_wasm_canonical::Realloc for Called<'_> {
 /// `guest_calls`: what every guest calls its host by, as functions `transport` answers, and the
 /// closures they hold.
 macro_rules! guest_calls {
-    ($($glue:path, $module:literal, $name:literal, $export:literal, $owes:literal,
+    ($($glue:path, $module:literal, $name:literal, $export:literal, $owes:literal, $pointers:literal,
         ($($argument:ident: $kind:ty),*);)*) => {
         fn guest_calls(transport: &Rc<Transport>) -> (Object, Vec<Box<dyn std::any::Any>>) {
             let calls = Object::new();
