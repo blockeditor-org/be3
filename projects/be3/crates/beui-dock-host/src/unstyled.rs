@@ -2400,7 +2400,9 @@ fn DockStack(dock: State) -> NodeId {
                 </Show>
                 <ListItem grow=1.0>
                     <Layers>
-                        <DockStackBody dock shown staged panel={panel.read_only()} />
+                        <Frame accessibility_hidden={covered}>
+                            <DockStackBody dock shown staged panel={panel.read_only()} />
+                        </Frame>
                         <Show value={covered}>
                             {dock.loading.map(|loading| loading.call(late))}
                         </Show>
