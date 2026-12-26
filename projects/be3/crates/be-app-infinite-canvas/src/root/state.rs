@@ -1752,8 +1752,11 @@ impl CanvasState {
 
     pub(crate) fn focus_editor(&self, entity: Option<Uuid>) {
         self.focused_editor.set(entity);
-        if entity.is_none() {
-            self.cells.value().confirmed_editor.set(None);
+        match entity {
+            // The press that gave it the frame is handed on to it, which ends it here as one
+            // called off does: that takes nothing back.
+            Some(_) => self.cells.value().chosen_before.set(None),
+            None => self.cells.value().confirmed_editor.set(None),
         }
     }
 
