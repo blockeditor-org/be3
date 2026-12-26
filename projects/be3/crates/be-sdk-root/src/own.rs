@@ -161,6 +161,7 @@ impl OwnSurface {
             corner_radius: 0.0,
             opacity: 1.0,
             fill: None,
+            effect: None,
             shown: true,
             keeps_finger: false,
             input: LayerInput::default(),
