@@ -18,8 +18,9 @@ Subagents that do build on the coordinator's VM each need a worktree, whose buck
 relay hold 2 to 3 GB until `./scripts/buck kill`: run no more than two beside a verify. Worktrees
 share one stash, so none of them uses `git stash`.
 
-The limit on builders is what the build server can take; agents that don't build can run
-in larger numbers.
+Builders build on their own machines, so the build server limits only how many verifies and
+coordinators' builds run at once. Never make `~/.config/be3/builder` on the coordinator's VM: its
+agents share four cores.
 
 ## The integration branch
 
@@ -130,10 +131,8 @@ and moved on, crossing its report. So:
 ## The build server
 
 - It shares its slots out by buck2 command (projects/monorepo/guides/build_server.md, Builds share the worker),
-  and a verify gets one share like any other. Don't raise its priority: the builders' own builds matter
-  more. Keep verifies few instead, by landing every waiting branch in one.
-  A builder that runs several commands at once takes a share for each: the protocol asks for one at a time.
-- On an outage a builder reruns once, then stops as the protocol says.
+  and a verify gets one share like any other. Keep verifies few, by landing every waiting branch in one.
+- On an outage a builder goes on without the cache or stops, as the protocol says.
 - The coordinator reruns a failed verify once; if that fails too, it stops starting work and
   asks the user how to continue.
 - When the usage limit is reached every session stops; message each to resume after it

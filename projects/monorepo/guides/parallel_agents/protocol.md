@@ -4,6 +4,13 @@ What a builder session follows, in a pool a coordinator runs (projects/monorepo/
 coordinator's message names its own session id, the integration branch, and the task with its
 branch; the rest is here. Where this differs from AGENTS.md, this wins.
 
+## The machine
+
+Once, before the first build on a machine no other agent uses: `mkdir -p ~/.config/be3 && touch
+~/.config/be3/builder`. `./scripts/buck` and `./scripts/test` then build and test on it, with the build
+server as the cache (projects/monorepo/guides/build_server.md, A builder's own builds). A subagent on the
+coordinator's machine doesn't.
+
 ## Each task
 
 - `git fetch origin INTEGRATION`, and make the task's branch from its tip.
@@ -13,8 +20,9 @@ branch; the rest is here. Where this differs from AGENTS.md, this wins.
   Apply formatting, run the tests relevant to the change with `./scripts/test NAME` (host tests
   are filtered the same way; projects/be3/guides/testing_a_gui.md), and accept the paintings the change needs
   with `--update`.
-- Run one build or test command at a time: the build server gives each its own share of its slots
-  (projects/monorepo/guides/build_server.md), so several at once take them from the others.
+- Run one build or test command at a time, in one worktree: two at once run out of the machine's memory,
+  and on the build server each takes a share of its slots from the others
+  (projects/monorepo/guides/build_server.md).
 - Remove the step the task finishes from its plan in projects/be3/plans/, in the same branch, and fix the
   `Depends on:` lines that named it. Don't write other plan items; put them in the report.
 - Review for simplicity as you go: remove more code than you add where you can, and when an API
@@ -43,5 +51,6 @@ a test again proves nothing about a flake; loop it within one run.
 ## The build server
 
 On an outage ("service is currently unavailable", connection resets, dropped bootstrap
-downloads), rerun once. If it fails again, commit what there is as `wip: ...`, push, report and
+downloads), rerun once. When it refuses connections, your own builds go on without its cache, and slowly.
+If the command fails or waits for minutes again, commit what there is as `wip: ...`, push, report and
 stop.

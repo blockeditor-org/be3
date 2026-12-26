@@ -50,6 +50,10 @@ clean_stale_enabled = true
 clean_stale_artifact_ttl_hours = 72
 clean_stale_period_hours = 24
 
+# An action run here for the build server's cache is uploaded to it
+# (RUN_HERE in projects/monorepo/buck/platforms/profile.bzl), which the platform allows and this asks for.
+default_allow_cache_upload = true
+
 # Restart the daemon and rerun the command when buck2 finds its own state
 # corrupt, such as an input that expired from the build server's CAS with no
 # copy on disk. It does not cover an Execute the server refuses as "missing
