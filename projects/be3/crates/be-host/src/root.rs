@@ -2386,7 +2386,9 @@ impl beui::native::Program for RootShell {
     /// Read from Linux's `/proc` alone.
     #[cfg(target_os = "linux")]
     fn memory(&self) -> Option<Vec<String>> {
-        Some(crate::memory::lines())
+        let mut lines = crate::memory::lines();
+        lines.push(format!("pictures {}", window::pictures(&self.layers)));
+        Some(lines)
     }
 
     /// Asks the root which of its layers a press at `at` reaches, as its router routes it: its

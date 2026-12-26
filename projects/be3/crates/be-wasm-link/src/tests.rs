@@ -50,6 +50,7 @@ mod a_symbol_two_libraries_define_is_refused;
 mod an_app_link_leaves_out_what_its_libraries_link;
 mod exported_globals_are_added_to_a_module;
 mod libraries_are_ordered_below_what_needs_them;
+mod relocations_in_a_form_it_does_not_know_are_refused;
 mod the_library_listing_is_read_back;
 
 fn importing(imports: &[(&str, &str, u8)]) -> Vec<u8> {

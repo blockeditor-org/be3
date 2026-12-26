@@ -1,12 +1,15 @@
-use be_lib_stable_hash::{HashMap, HashSet};
+use std::collections::BTreeMap;
+
+use be_lib_stable_hash::HashSet;
 
 use be_lib_geometry::Direction;
 use be_lib_geometry::{Pos2, Rect, Vec2};
 
 use super::{
-    Bar, DockBand, DockBarPane, DockBarPlacement, DockCompact, DockHome, DockOutside, DockState,
-    Entry, FLOATING_SIZE, Group, GroupId, Home, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Side, Split,
+    Bar, DockBand, DockBarPane, DockBarPlacement, DockCompact, DockLock, DockOutside, DockState,
+    Entry, FLOATING_SIZE, Group, GroupId, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Side, Split,
     SplitId, SplitSize, Surface, SurfaceId, TabId, Tree,
+    names::{is_made, made_key},
 };
 
 const FLOAT_ORIGIN: Pos2 = Pos2::new(64.0, 48.0);
@@ -20,11 +23,13 @@ pub struct DockSpec {
     pub root: Option<TabId>,
     pub see_through: Vec<TabId>,
     pub bars: Vec<DockSpecBar>,
-    pub homes: Vec<DockSpecHome>,
     pub outside: Vec<DockOutside>,
-    pub unlocked: Vec<DockSpecPlace>,
+    pub unlocked: Vec<DockLock>,
     pub compact: Vec<DockCompact>,
     pub auto_hidden: Vec<DockBand>,
+    /// The pinned group, by its key, that each tab lying out of the one it was declared in may go
+    /// back into.
+    pub belongs: Vec<(TabId, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -43,18 +48,6 @@ pub struct DockSpecBar {
     pub display: Option<String>,
     /// Where the bar was among its pane's bars across layers when saved (`number_bar_slots`).
     pub slot: Option<usize>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DockSpecHome {
-    pub tab: TabId,
-    pub place: DockSpecPlace,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum DockSpecPlace {
-    Area(String),
-    Group(String),
 }
 
 /// Where a window opens the first time it is added: one already there stays where it is.
@@ -163,17 +156,10 @@ struct Keys {
 
 impl DockSpec {
     pub fn owner_tab(&self, owner: TabId) -> Option<TabId> {
-        let roots = || {
-            self.main.iter().chain(
-                self.windows
-                    .iter()
-                    .filter_map(|window| window.root.as_ref()),
-            )
-        };
-        if roots().any(|root| holds_tab(root, owner)) {
+        if self.roots().any(|root| holds_tab(root, owner)) {
             return Some(owner);
         }
-        roots()
+        self.roots()
             .find_map(|root| hosted_root(root, owner))
             .and_then(first_shown)
     }
@@ -188,6 +174,28 @@ impl DockSpec {
             }
         }
         tabs
+    }
+
+    /// Each tab a pinned group declares, with the key of the innermost.
+    pub fn pinned_tabs(&self) -> BTreeMap<TabId, String> {
+        let mut tabs = BTreeMap::new();
+        for root in self.roots() {
+            pinned_tabs(root, None, &mut tabs);
+        }
+        tabs.extend(self.belongs.iter().cloned());
+        tabs
+    }
+
+    pub(super) fn each_root(&mut self, change: &mut dyn FnMut(&mut DockSpecNode)) {
+        let windows = self.windows.iter_mut();
+        (self.main.iter_mut())
+            .chain(windows.filter_map(|window| window.root.as_mut()))
+            .for_each(change);
+    }
+
+    pub(super) fn roots(&self) -> impl Iterator<Item = &DockSpecNode> {
+        let windows = self.windows.iter();
+        (self.main.iter()).chain(windows.filter_map(|window| window.root.as_ref()))
     }
 
     fn sites(&self) -> Vec<Site<'_>> {
@@ -221,6 +229,28 @@ impl DockSpec {
             }
         }
         keys
+    }
+}
+
+fn pinned_tabs(node: &DockSpecNode, within: Option<&str>, tabs: &mut BTreeMap<TabId, String>) {
+    match node {
+        DockSpecNode::Split { first, second, .. } => {
+            pinned_tabs(first, within, tabs);
+            pinned_tabs(second, within, tabs);
+        }
+        DockSpecNode::Pane(pane) => {
+            for entry in &pane.entries {
+                match entry {
+                    DockSpecEntry::Tab(tab) => {
+                        tabs.extend(within.map(|key| (*tab, key.to_owned())));
+                    }
+                    DockSpecEntry::Group { key, pinned, root } => {
+                        let within = pinned.then_some(key.as_str()).or(within);
+                        pinned_tabs(root, within, tabs);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -302,7 +332,7 @@ pub(super) fn visit_leaves(node: &mut Node, visit: &mut impl FnMut(&mut Leaf)) {
     }
 }
 
-fn visit_splits(node: &mut Node, visit: &mut impl FnMut(&mut Split)) {
+pub(super) fn visit_splits(node: &mut Node, visit: &mut impl FnMut(&mut Split)) {
     if let Node::Split(split) = node {
         visit(split);
         visit_splits(&mut split.first, visit);
@@ -312,7 +342,7 @@ fn visit_splits(node: &mut Node, visit: &mut impl FnMut(&mut Split)) {
 
 fn find_leaf(node: &Node, key: &str) -> Option<LeafId> {
     match node {
-        Node::Leaf(leaf) => (leaf.key.as_deref() == Some(key)).then_some(leaf.id),
+        Node::Leaf(leaf) => (leaf.key == key).then_some(leaf.id),
         Node::Split(split) => {
             find_leaf(&split.first, key).or_else(|| find_leaf(&split.second, key))
         }
@@ -323,9 +353,7 @@ fn has_split(node: &Node, key: &str) -> bool {
     match node {
         Node::Leaf(_) => false,
         Node::Split(split) => {
-            split.key.as_deref() == Some(key)
-                || has_split(&split.first, key)
-                || has_split(&split.second, key)
+            split.key == key || has_split(&split.first, key) || has_split(&split.second, key)
         }
     }
 }
@@ -340,19 +368,15 @@ impl DockState {
     }
 
     pub fn reconcile(&mut self, spec: &DockSpec) {
-        self.reconcile_keeping(spec, &HashSet::default());
-    }
-
-    pub fn reconcile_keeping(&mut self, spec: &DockSpec, kept: &HashSet<TabId>) {
         self.root = spec.root;
         self.see_through.clone_from(&spec.see_through);
+        self.declared_in = spec.pinned_tabs();
         self.reconcile_bars(spec);
         if !self.seeded {
             self.seed(spec);
             return;
         }
-        let mut declared: HashSet<TabId> = spec.tabs().into_iter().collect();
-        declared.extend(kept.iter().copied());
+        let declared: HashSet<TabId> = spec.tabs().into_iter().collect();
         for tab in self.all_tabs() {
             if !declared.contains(&tab) {
                 self.close(tab);
@@ -405,9 +429,7 @@ impl DockState {
         let main = self.main();
         self.invalidate();
         self.groups.clear();
-        self.homes.clear();
         self.unlocked.clear();
-        self.unlocked_keys.clear();
         self.recent.clear();
         self.history.clear();
         self.surfaces.retain(|surface| surface.id == main);
@@ -427,7 +449,7 @@ impl DockState {
             else {
                 continue;
             };
-            let id = self.add_window(window.opens.rect(), Some(window.key.clone()), root);
+            let id = self.add_window(window.opens.rect(), window.key.clone(), root);
             if let Some(surface) = self.surface_mut(id) {
                 surface.placed.clone_from(&window.placed);
             }
@@ -453,7 +475,8 @@ impl DockState {
         }
     }
 
-    fn add_window(&mut self, rect: Rect, key: Option<String>, root: Node) -> SurfaceId {
+    fn add_window(&mut self, rect: Rect, key: String, root: Node) -> SurfaceId {
+        let key = self.named(&key);
         let id = SurfaceId(self.mint());
         self.invalidate();
         self.surfaces.push(Surface {
@@ -484,7 +507,7 @@ impl DockState {
                         size: size.clamped(),
                         first: Box::new(first),
                         second: Box::new(second),
-                        key: Some(key.clone()),
+                        key: self.named(key),
                         adjusted: false,
                     })),
                     (Some(only), None) | (None, Some(only)) => Some(only),
@@ -528,7 +551,7 @@ impl DockState {
         leaf.vertical = pane.vertical;
         leaf.icons_only = pane.icons_only;
         leaf.sidebar = pane.sidebar.max(MIN_SIDEBAR_WIDTH);
-        leaf.key = Some(pane.key.clone());
+        leaf.key = self.named(&pane.key);
         leaf.keep = pane.keep;
         leaf.area = pane.locked().then(|| pane.key.clone());
         leaf.bare = pane.bare;
@@ -545,28 +568,23 @@ impl DockState {
     ) -> Option<GroupId> {
         let root = self.build_spec(root, wanted)?;
         let group = GroupId(self.mint());
+        let named = self.named(key);
         self.invalidate();
         self.groups.push(Group {
             id: group,
             root,
             pinned,
-            key: Some(key.to_owned()),
+            key: named,
         });
-        self.unpark_lock(group);
         if pinned {
             for tab in self.group_tabs(group) {
-                self.homes.retain(|home| home.tab != tab);
-                self.homes.push(Home {
-                    tab,
-                    place: DockHome::Group(group),
-                    within: None,
-                });
+                self.declared_in.insert(tab, key.to_owned());
             }
         }
         Some(group)
     }
 
-    fn roots_mut(&mut self) -> impl Iterator<Item = &mut Node> {
+    pub(super) fn roots_mut(&mut self) -> impl Iterator<Item = &mut Node> {
         self.invalidate();
         self.surfaces
             .iter_mut()
@@ -585,27 +603,32 @@ impl DockState {
     pub(super) fn group_by_key(&self, key: &str) -> Option<GroupId> {
         self.groups
             .iter()
-            .find(|group| group.key.as_deref() == Some(key))
+            .find(|group| group.key == key)
             .map(|group| group.id)
     }
 
     pub fn surface_by_key(&self, key: &str) -> Option<SurfaceId> {
         self.surfaces
             .iter()
-            .find(|surface| surface.key.as_deref() == Some(key))
+            .find(|surface| surface.key == key)
             .map(|surface| surface.id)
     }
 
+    /// What is no longer declared is the user's from now on.
     fn forget_keys(&mut self, keys: &Keys) {
         let mut loosened = Vec::new();
+        let mut next = self.next;
+        let named = self.untidied;
+        let mut loosen = |key: &mut String, declared: &HashSet<String>| {
+            let undeclared = !is_made(key) && !declared.contains(key);
+            if undeclared && !named {
+                *key = made_key(&mut next);
+            }
+            undeclared
+        };
         for root in self.roots_mut() {
             visit_leaves(root, &mut |leaf| {
-                if leaf
-                    .key
-                    .as_ref()
-                    .is_some_and(|key| !keys.panes.contains(key))
-                {
-                    leaf.key = None;
+                if loosen(&mut leaf.key, &keys.panes) {
                     if leaf.keep && leaf.entries.is_empty() {
                         loosened.push(leaf.id);
                     }
@@ -613,33 +636,16 @@ impl DockState {
                 }
             });
             visit_splits(root, &mut |split| {
-                if split
-                    .key
-                    .as_ref()
-                    .is_some_and(|key| !keys.splits.contains(key))
-                {
-                    split.key = None;
-                }
+                loosen(&mut split.key, &keys.splits);
             });
         }
         for surface in &mut self.surfaces {
-            if surface
-                .key
-                .as_ref()
-                .is_some_and(|key| !keys.windows.contains(key))
-            {
-                surface.key = None;
-            }
+            loosen(&mut surface.key, &keys.windows);
         }
         for group in &mut self.groups {
-            if group
-                .key
-                .as_ref()
-                .is_some_and(|key| !keys.groups.contains(key))
-            {
-                group.key = None;
-            }
+            loosen(&mut group.key, &keys.groups);
         }
+        self.next = next;
         self.prune_loose(loosened);
     }
 
@@ -687,10 +693,7 @@ impl DockState {
             let size = size.clamped();
             for root in self.roots_mut() {
                 visit_splits(root, &mut |split| {
-                    if split.key.as_deref() == Some(key.as_str())
-                        && !split.adjusted
-                        && split.direction == direction
-                    {
+                    if split.key == key && !split.adjusted && split.direction == direction {
                         split.size = size;
                     }
                 });
@@ -747,11 +750,8 @@ impl DockState {
                 Some(surface) => Tree::Surface(surface),
                 None => {
                     let id = leaf.id;
-                    let surface = self.add_window(
-                        window.opens.rect(),
-                        Some(window.key.clone()),
-                        Node::Leaf(leaf),
-                    );
+                    let surface =
+                        self.add_window(window.opens.rect(), window.key.clone(), Node::Leaf(leaf));
                     if window.hidden {
                         self.hide_window(surface);
                     }
@@ -766,7 +766,7 @@ impl DockState {
     fn attach(&mut self, tree: Tree, site: &Site<'_>, leaf: Leaf) -> Option<LeafId> {
         let id = leaf.id;
         let vacant = match self.root(tree)? {
-            Node::Leaf(held) => held.entries.is_empty() && !held.keep && held.key.is_none(),
+            Node::Leaf(held) => held.entries.is_empty() && !held.keep && !held.is_declared(),
             Node::Split(_) => false,
         };
         if vacant {
@@ -790,13 +790,15 @@ impl DockState {
             _ => (Side::Right, SplitSize::default()),
         };
         let split = SplitId(self.mint());
+        let key = self.made();
         let share = share.clamped();
         let size = match side.leads() {
             true => share,
             false => share.mirrored(),
         };
         let root = self.root_mut(tree)?;
-        let existing = std::mem::replace(root, Node::Leaf(Leaf::new(id, Vec::new())));
+        let existing =
+            std::mem::replace(root, Node::Leaf(Leaf::new(id, String::new(), Vec::new())));
         let added = Node::Leaf(leaf);
         let (first, second) = match side.leads() {
             true => (added, existing),
@@ -808,7 +810,7 @@ impl DockState {
             size,
             first: Box::new(first),
             second: Box::new(second),
-            key: None,
+            key,
             adjusted: false,
         });
         Some(id)
@@ -832,16 +834,6 @@ impl DockState {
                             continue;
                         }
                         self.settle_entry(sites, index, position, Entry::Tab(*tab));
-                        let landed = self.locate(Entry::Tab(*tab)).map(|(leaf, _)| leaf);
-                        if let Some(group) = landed.and_then(|leaf| self.pinned_group_of(leaf))
-                            && self.home(*tab).is_none()
-                        {
-                            self.homes.push(Home {
-                                tab: *tab,
-                                place: DockHome::Group(group),
-                                within: None,
-                            });
-                        }
                     }
                     DockSpecEntry::Group { key, pinned, root } => {
                         if self.group_by_key(key).is_some() {
@@ -872,16 +864,6 @@ impl DockState {
     fn settle_areas(&mut self, sites: &[Site<'_>]) {
         let locked: Vec<&Site<'_>> = sites.iter().filter(|site| site.pane.locked()).collect();
         let areas: HashSet<&str> = locked.iter().map(|site| site.pane.key.as_str()).collect();
-        let mut declared: Vec<(TabId, String)> = Vec::new();
-        for site in &locked {
-            let mut tabs = Vec::new();
-            area_tabs(&site.pane.entries, &mut tabs);
-            declared.extend(tabs.into_iter().map(|tab| (tab, site.pane.key.clone())));
-        }
-        let declared_in: HashMap<TabId, &str> = declared
-            .iter()
-            .map(|(tab, area)| (*tab, area.as_str()))
-            .collect();
         for root in self.roots_mut() {
             visit_leaves(root, &mut |leaf| {
                 if leaf
@@ -900,58 +882,10 @@ impl DockState {
                 leaf.area = Some(site.pane.key.clone());
             }
         }
-        self.homes.retain(|home| match &home.place {
-            DockHome::Group(_) => true,
-            DockHome::Area(area) => declared_in.get(&home.tab) == Some(&area.as_str()),
+        self.unlocked.retain(|lock| match lock {
+            DockLock::Area(area) => areas.contains(area.as_str()),
+            DockLock::Group(_) => true,
         });
-        self.unlocked.retain(|place| match place {
-            DockHome::Area(area) => areas.contains(area.as_str()),
-            DockHome::Group(_) => true,
-        });
-        let mut arrived = Vec::new();
-        for (tab, area) in &declared {
-            if !self.contains(*tab) || matches!(self.home(*tab), Some(DockHome::Area(_))) {
-                continue;
-            }
-            if self.home(*tab).is_none() || self.is_tab_locked(*tab) {
-                arrived.push(*tab);
-            }
-            let within = match self.home(*tab) {
-                Some(DockHome::Group(group)) => Some(group),
-                _ => self
-                    .locate(Entry::Tab(*tab))
-                    .and_then(|(leaf, _)| self.pinned_group_of(leaf)),
-            };
-            self.homes.retain(|home| home.tab != *tab);
-            self.homes.push(Home {
-                tab: *tab,
-                place: DockHome::Area(area.clone()),
-                within,
-            });
-        }
-        for (tab, area) in declared {
-            if !arrived.contains(&tab)
-                || !self.is_locked(&DockHome::Area(area.clone()))
-                || self.at_home(tab)
-            {
-                continue;
-            }
-            let leaf = match self.leaf_by_key(&area) {
-                Some(leaf) => Some(leaf),
-                None => match self.area_leaves(&area).first() {
-                    Some(leaf) => Some(*leaf),
-                    None => locked
-                        .iter()
-                        .find(|site| site.pane.key == area)
-                        .and_then(|site| self.recreate(site)),
-                },
-            };
-            let Some(leaf) = leaf else {
-                continue;
-            };
-            self.take(Entry::Tab(tab));
-            self.insert_entries(leaf, usize::MAX, vec![Entry::Tab(tab)], None);
-        }
     }
 
     fn settle_entry(&mut self, sites: &[Site<'_>], index: usize, position: usize, entry: Entry) {
@@ -966,11 +900,8 @@ impl DockState {
         {
             let leaf = self.spec_leaf(site.pane, vec![entry]);
             let id = leaf.id;
-            let surface = self.add_window(
-                window.opens.rect(),
-                Some(window.key.clone()),
-                Node::Leaf(leaf),
-            );
+            let surface =
+                self.add_window(window.opens.rect(), window.key.clone(), Node::Leaf(leaf));
             match window.hidden {
                 true => self.hide_window(surface),
                 false => self.focus(id),
@@ -990,7 +921,8 @@ impl DockState {
         let leaf = self.spec_leaf(site.pane, vec![entry]);
         let id = leaf.id;
         let rect = Rect::from_min_size(FLOAT_ORIGIN, FLOATING_SIZE);
-        self.add_window(rect, None, Node::Leaf(leaf));
+        let key = self.made();
+        self.add_window(rect, key, Node::Leaf(leaf));
         self.focus(id);
     }
 
@@ -1082,31 +1014,6 @@ fn first_shown(node: &DockSpecNode) -> Option<TabId> {
     }
 }
 
-fn area_tabs(entries: &[DockSpecEntry], out: &mut Vec<TabId>) {
-    for entry in entries {
-        match entry {
-            DockSpecEntry::Tab(tab) => out.push(*tab),
-            DockSpecEntry::Group {
-                pinned: false,
-                root,
-                ..
-            } => area_node_tabs(root, out),
-            DockSpecEntry::Group { key, .. } => out.extend(super::joined_host(key)),
-        }
-    }
-}
-
-fn area_node_tabs(node: &DockSpecNode, out: &mut Vec<TabId>) {
-    match node {
-        DockSpecNode::Split { first, second, .. } => {
-            area_node_tabs(first, out);
-            area_node_tabs(second, out);
-        }
-        DockSpecNode::Pane(pane) if pane.locked() => {}
-        DockSpecNode::Pane(pane) => area_tabs(&pane.entries, out),
-    }
-}
-
 fn spec_tabs(node: &DockSpecNode, out: &mut Vec<TabId>) {
     match node {
         DockSpecNode::Split { first, second, .. } => {
@@ -1124,7 +1031,7 @@ fn spec_tabs(node: &DockSpecNode, out: &mut Vec<TabId>) {
     }
 }
 
-fn split_sizes(node: &DockSpecNode, out: &mut Vec<(String, Direction, SplitSize)>) {
+pub(super) fn split_sizes(node: &DockSpecNode, out: &mut Vec<(String, Direction, SplitSize)>) {
     match node {
         DockSpecNode::Split {
             key,

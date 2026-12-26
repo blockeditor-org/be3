@@ -1258,9 +1258,11 @@ impl Editor {
 
     /// Names the node the editor's content is in. The framework reports its rect every
     /// layout, and the host pans, zooms and reads wheel gestures against it, so a wheel over
-    /// a sidebar is not a wheel over the content.
+    /// a sidebar is not a wheel over the content. A move of the content reaches `placed()` in
+    /// the layout that made it.
     pub fn content(&self, node: &NodeRef) {
         *self.state().content.borrow_mut() = Some((*node, document_zone()));
+        self.follow_nodes();
     }
 
     /// Shows `content` on each display but the first, which the editor's view is on, for as long
@@ -1283,37 +1285,58 @@ impl Editor {
     /// layout that made it, before anything is painted or pressed.
     pub fn name_canvas(&self, node: &NodeRef) {
         *self.state().canvas.borrow_mut() = Some((*node, document_zone()));
-        NAMED_CANVASES.with_borrow_mut(|named| {
+        self.follow_nodes();
+    }
+
+    fn follow_nodes(&self) {
+        FOLLOWED.with_borrow_mut(|named| {
             named.retain(|editor| editor.0.is_alive());
-            // A component that mounts again names its canvas again: listed once.
+            // A component that mounts again names its nodes again: listed once.
             if !named.iter().any(|editor| editor.0 == self.0) {
                 named.push(*self);
             }
         });
     }
 
-    /// Where the named canvas of this editor is laid out in `document`: a canvas a rebuild
-    /// replaced is found through the node ref again.
-    fn follow_canvas(&self, document: &Document) {
-        let state = self.state();
+    /// Where the node `named` is laid out in `document`: one a rebuild replaced is found through
+    /// the node ref again.
+    fn laid_out(
+        named: &RefCell<Option<(NodeRef, u64)>>,
+        document: &Document,
+    ) -> Option<(NodeId, Rect)> {
         let zone = document.zone();
-        let laid = state
-            .canvas
+        let node = named
             .borrow()
             .as_ref()
             .filter(|(_, owner)| *owner == 0 || *owner == zone)
-            .and_then(|(node, _)| node.try_get())
+            .and_then(|(node, _)| node.try_get())?;
+        Some((node, document.node_rect(node)?))
+    }
+
+    /// Reads where the content of this editor is laid out in `document`.
+    fn follow_content(&self, document: &Document) {
+        let state = self.state();
+        if let Some((_, rect)) = Self::laid_out(&state.content, document)
+            && state.core.place_content(rect)
+        {
+            state.shown.placed.set(rect);
+        }
+    }
+
+    /// Reads where the named canvas of this editor is laid out in `document`.
+    fn follow_canvas(&self, document: &Document) {
+        let state = self.state();
+        let laid = Self::laid_out(&state.canvas, document)
             // A canvas in a popup or a floated window is not laid out where the editor's
             // frame is: its rect is not the camera's corner.
-            .filter(|node| {
+            .filter(|(node, _)| {
                 self.content_window()
                     .is_none_or(|window| document.window_of(*node) == window)
-            })
-            .and_then(|node| document.node_rect(node));
-        if let Some(rect) = laid
-            && state.core.report_canvas(rect)
+            });
+        if let Some((_, rect)) = laid
+            && state.core.place_canvas(rect)
         {
-            state.shown.canvas.set(state.core.canvas());
+            state.shown.canvas.set(state.core.shown().canvas);
             state.shown.canvas_rect.set(rect);
         }
     }
@@ -1518,30 +1541,25 @@ impl Editor {
                 Placed::Cover(rect) => state.core.occlude(rect),
             }
         }
-        let node = state
-            .content
-            .borrow()
-            .as_ref()
-            .filter(|(_, owner)| *owner == 0 || *owner == zone)
-            .and_then(|(node, _)| node.try_get())
-            .filter(|node| document.window_of(*node) == window);
-        let Some(rect) = node.and_then(|node| document.node_rect(node)) else {
-            return;
-        };
-        state.core.report_content(rect);
+        if let Some((node, rect)) = Self::laid_out(&state.content, document)
+            && document.window_of(node) == window
+        {
+            state.core.report_content(rect);
+        }
     }
 }
 
 thread_local! {
-    /// The editors that named a canvas (`Editor::name_canvas`), which `follow_canvases` keeps
-    /// where their canvases are laid out.
-    static NAMED_CANVASES: RefCell<Vec<Editor>> = const { RefCell::new(Vec::new()) };
+    /// The editors that named their content or a canvas (`Editor::content`,
+    /// `Editor::name_canvas`), which `follow_laid_out` keeps where those are laid out.
+    static FOLLOWED: RefCell<Vec<Editor>> = const { RefCell::new(Vec::new()) };
 }
 
-/// After each layout of an app's document: hands every editor whose named canvas moved the
-/// camera in the canvas's new points, which the document lays out again before it paints.
-pub(crate) fn follow_canvases() {
-    let named: Vec<Editor> = NAMED_CANVASES.with_borrow_mut(|named| {
+/// After each layout of an app's document: hands every editor whose content or named canvas moved
+/// its new place, and the camera in the canvas's new points, which the document lays out again
+/// before it paints.
+pub(crate) fn follow_laid_out() {
+    let named: Vec<Editor> = FOLLOWED.with_borrow_mut(|named| {
         named.retain(|editor| editor.0.is_alive());
         named.clone()
     });
@@ -1551,6 +1569,7 @@ pub(crate) fn follow_canvases() {
     beui::native::try_with_document(|document| {
         for editor in &named {
             editor.follow_canvas(document);
+            editor.follow_content(document);
         }
     });
 }

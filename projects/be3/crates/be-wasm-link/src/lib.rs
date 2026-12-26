@@ -1,4 +1,5 @@
 pub mod module;
+pub mod relocations;
 
 pub use be_lib_wasm_ld::{expand, tokenize};
 
@@ -591,7 +592,7 @@ fn link_linked(
     link(linker, &arguments)?;
     let bytes = without_unused_sections(&read(&out)?)?;
     unresolved(&bytes, &name, &closure)?;
-    let bytes = module::with_short_symbols(&bytes)?;
+    let bytes = module::with_short_symbols(&relocations::listed(&bytes)?)?;
     let needs: Vec<&str> = closure
         .iter()
         .map(|library| library.identity.as_str())

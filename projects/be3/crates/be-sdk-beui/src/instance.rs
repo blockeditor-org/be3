@@ -49,7 +49,8 @@ struct Parts<A: BeuiRoot> {
     views: RefCell<Views<A>>,
     generation: beui::reactive::OwnedSignal<u64>,
     docked: Rc<DockedTabs>,
-    /// What the preview view still waits for (`crate::loading::Loads`).
+    /// What the main view and the preview still wait for (`crate::loading::Loads`).
+    main_loads: crate::loading::Loads,
     preview_loads: crate::loading::Loads,
 }
 
@@ -158,7 +159,9 @@ impl<A: BeuiRoot> Parts<A> {
         let chrome = Rc::clone(&views.chrome);
         let tabs = Rc::clone(&self.docked);
         let host = self.host.clone();
+        let loads = self.main_loads.clone();
         RenderFn::new(move |_: WindowHandle| {
+            beui::reactive::provide_context(loads.clone());
             tabs.provide_slot(&host, editor, chrome.listed(), docked);
             let custom = Rc::clone(&custom);
             let view: Rc<dyn Fn() -> beui::styled::Root> =
@@ -532,7 +535,10 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 if exit {
                     self.host.leave_frame();
                 }
-                report
+                Report {
+                    loading: self.main_loads.loading(),
+                    ..report
+                }
             }
             ViewPlacement::Parent(ParentView::Preview) => {
                 if let Some(editor) = self.views.borrow().preview.as_deref() {
@@ -601,7 +607,8 @@ impl<A: BeuiRoot> BeuiInstance<A> {
                 views: RefCell::new(Views::empty()),
                 generation: beui::reactive::OwnedSignal::new(0),
                 docked: Rc::default(),
-                preview_loads: crate::loading::Loads::default(),
+                main_loads: crate::loading::Loads::default(),
+                preview_loads: crate::loading::Loads::of_preview(),
             }),
             host,
             shown: None,

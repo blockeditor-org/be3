@@ -1,9 +1,5 @@
 use super::*;
-use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem, DockItemKind,
-    DockLayout, DockMessage, DockPane as Pane, DockPlacedBar, DockRequest, DockTabPath, DockTree,
-    DockUpdate,
-};
+use be_sdk_api::{DockAlign, DockBarEdge, DockEdge};
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
 
@@ -64,146 +60,78 @@ fn declarations(messages: &[DockMessage]) -> Vec<Option<(u64, u64)>> {
         .collect()
 }
 
-fn restores(messages: &[DockMessage]) -> Vec<DockLayout> {
-    messages
-        .iter()
-        .filter_map(|message| match message {
-            DockMessage::Request(request) => match &request.request {
-                DockRequest::Restore(layout) => Some(layout.clone()),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect()
-}
-
-fn hosted(stage: u64, bar: u64, placement: DockBarPlacement) -> DockUpdate {
-    DockUpdate::Hosted(Some(DockHosted {
-        layout: DockLayout {
-            tree: DockTree {
-                items: vec![
-                    DockItem {
-                        depth: 0,
-                        kind: DockItemKind::Pane(Pane {
-                            key: "stage".to_owned(),
-                            active: Some(0),
-                            vertical: false,
-                            icons_only: false,
-                            sidebar: 180.0,
-                            keep: false,
-                            area: Some("stage".to_owned()),
-                            empty: None,
-                            bare: true,
-                            hide_empty_bar: false,
-                        }),
-                    },
-                    DockItem {
-                        depth: 1,
-                        kind: DockItemKind::Tab(DockTabPath::own(stage)),
-                    },
-                ],
-                focus: None,
-            },
-            homes: Vec::new(),
-            unlocked: Vec::new(),
-            compact: Vec::new(),
-            auto_hidden: Vec::new(),
-            bars: vec![DockPlacedBar {
-                bar: DockTabPath::own(bar),
-                owner: Some(DockTabPath::own(stage)),
-                placement,
-                hidden: false,
-                pane: None,
-                home: None,
-                display: None,
-            }],
-            outside: Vec::new(),
-        },
-        tabs: vec![DockTabPath::own(stage)],
-        focused: None,
-        shown: None,
-        visible: vec![DockTabPath::own(stage)],
-        fullscreen: None,
-        mode: be_sdk_api::DockMode::Tiled,
-        covers: Vec::new(),
-        restored: 0,
-        areas: Vec::new(),
-        windows: Vec::new(),
-        pointed: None,
-        called: None,
-    }))
-}
-
-fn kept(test: &BeuiTest<RebuiltRoot>, display: Uuid) -> Vec<u8> {
-    let root = test.content::<DisplaySettingsContent>(Some(display)).root();
-    root.docks
-        .values()
-        .next()
-        .cloned()
-        .expect("the editor keeps its dock's layout on this device")
-}
-
+/// A root says the dock as it hosted it, with the bar where the editor declares it, until it has
+/// taken the layout the editor asked for. None of that is kept over the saved one, whether the bar
+/// was moved in that (beside the stage) or not (over its top).
 #[test]
 fn a_joined_dock_built_again_comes_back_in_the_layout_this_device_kept() {
-    let host = EditorHost::default();
-    host.set_editable(true);
-    host.set_block_type(REBUILT_TYPE);
-    let mut test =
-        BeuiTest::<RebuiltRoot>::new(OwnedEditor::new(host.clone(), Uuid::new_v4())).docked();
-    let display = settings_here(&mut test, DisplaySettingsContent::default());
-    let declared = declarations(&test.take_dock_messages());
-    let (stage, bar) = declared
-        .last()
-        .copied()
-        .flatten()
-        .expect("the docked editor declares its dock");
-    let moved = DockBarPlacement::Beside(DockBarEdge {
+    let over = |edge| {
+        DockBarPlacement::Over(DockBarEdge {
+            edge,
+            align: DockAlign::Center,
+        })
+    };
+    let beside = DockBarPlacement::Beside(DockBarEdge {
         edge: DockEdge::Left,
         align: DockAlign::Center,
     });
-    test.receive_dock_updates(vec![hosted(stage, bar, moved)]);
-    let saved = kept(&test, display);
+    for moved in [beside, over(DockEdge::Top)] {
+        let host = EditorHost::default();
+        host.set_editable(true);
+        host.set_block_type(REBUILT_TYPE);
+        let mut test =
+            BeuiTest::<RebuiltRoot>::new(OwnedEditor::new(host.clone(), Uuid::new_v4())).docked();
+        let display = settings_here(&mut test, DisplaySettingsContent::default());
+        let declared = declarations(&test.take_dock_messages());
+        let (stage, bar) = declared
+            .last()
+            .copied()
+            .flatten()
+            .expect("the docked editor declares its dock");
+        test.receive_dock_updates(vec![hosted(&[stage], bar, moved)]);
+        let (_, saved) = kept_dock(&test, display);
 
-    host.set_presenting(true);
-    test.run();
-    assert_eq!(
-        declarations(&test.take_dock_messages()),
-        [None],
-        "a dock torn down withdraws its declaration"
-    );
-    test.receive_dock_updates(vec![DockUpdate::Hosted(None)]);
+        host.set_presenting(true);
+        test.run();
+        assert_eq!(
+            declarations(&test.take_dock_messages()),
+            [None],
+            "a dock torn down withdraws its declaration"
+        );
+        test.receive_dock_updates(vec![DockUpdate::Hosted(None)]);
 
-    host.set_presenting(false);
-    test.run();
-    let messages = test.take_dock_messages();
-    let (stage, bar) = declarations(&messages)
-        .last()
-        .copied()
-        .flatten()
-        .expect("the dock built again declares again");
-    let restored = restores(&messages);
-    let restored = restored
-        .last()
-        .expect("the dock built again restores the layout kept for it");
-    assert_eq!(restored.bars[0].bar, DockTabPath::own(bar));
-    assert_eq!(
-        restored.bars[0].placement, moved,
-        "the moved bar comes back"
-    );
+        host.set_presenting(false);
+        test.run();
+        let messages = test.take_dock_messages();
+        let (stage, bar) = declarations(&messages)
+            .last()
+            .copied()
+            .flatten()
+            .expect("the dock built again declares again");
+        let restored =
+            arranged(&messages).expect("the dock built again asks for the layout kept for it");
+        assert_eq!(restored.bars[0].bar, DockTabPath::own(bar));
+        assert_eq!(
+            restored.bars[0].placement, moved,
+            "the moved bar comes back"
+        );
 
-    test.receive_dock_updates(vec![hosted(
-        stage,
-        bar,
-        DockBarPlacement::Over(DockBarEdge {
-            edge: DockEdge::Top,
-            align: DockAlign::Center,
-        }),
-    )]);
-    assert_eq!(
-        kept(&test, display),
-        saved,
-        "the layout the root starts the rebuilt dock in is not kept over the saved one"
-    );
+        let not_yet = over(DockEdge::Top);
+        for (says, placement) in [("hosted before", not_yet), ("was asked for", moved)] {
+            test.receive_dock_updates(vec![hosted(&[stage], bar, placement)]);
+            assert_eq!(
+                kept_dock(&test, display).1,
+                saved,
+                "what the root {says} is not kept over the saved layout ({moved:?})"
+            );
+        }
+        test.receive_dock_updates(vec![hosted(&[stage], bar, over(DockEdge::Bottom))]);
+        assert_ne!(
+            kept_dock(&test, display).1,
+            saved,
+            "a bar moved after that is kept ({moved:?})"
+        );
+    }
 }
 
 test_editor!(RebuiltRoot);

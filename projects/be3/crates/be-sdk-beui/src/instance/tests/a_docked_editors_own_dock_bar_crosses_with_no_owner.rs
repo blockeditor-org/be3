@@ -1,70 +1,6 @@
 use super::*;
-use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem, DockItemKind,
-    DockLayout, DockMessage, DockPane, DockPlacedBar, DockTabPath, DockTree, DockUpdate,
-};
+use be_sdk_api::{DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockMessage};
 use beui::dock::{DockAlign as Align, DockBarPlacement as Placement, DockEdge as Edge};
-
-fn hosted(bar: u64) -> DockUpdate {
-    let stage = DockTabPath::own(1);
-    DockUpdate::Hosted(Some(DockHosted {
-        layout: DockLayout {
-            tree: DockTree {
-                items: vec![
-                    DockItem {
-                        depth: 0,
-                        kind: DockItemKind::Pane(DockPane {
-                            key: "stage".to_owned(),
-                            active: Some(0),
-                            vertical: false,
-                            icons_only: false,
-                            sidebar: 180.0,
-                            keep: false,
-                            area: Some("stage".to_owned()),
-                            empty: None,
-                            bare: true,
-                            hide_empty_bar: false,
-                        }),
-                    },
-                    DockItem {
-                        depth: 1,
-                        kind: DockItemKind::Tab(stage.clone()),
-                    },
-                ],
-                focus: Some(stage.clone()),
-            },
-            homes: Vec::new(),
-            unlocked: Vec::new(),
-            compact: Vec::new(),
-            auto_hidden: Vec::new(),
-            bars: vec![DockPlacedBar {
-                bar: DockTabPath::own(bar),
-                owner: None,
-                placement: DockBarPlacement::Beside(DockBarEdge {
-                    edge: DockEdge::Left,
-                    align: DockAlign::Center,
-                }),
-                hidden: false,
-                pane: None,
-                home: None,
-                display: None,
-            }],
-            outside: Vec::new(),
-        },
-        tabs: vec![stage.clone()],
-        focused: Some(stage.clone()),
-        shown: None,
-        visible: vec![stage],
-        fullscreen: None,
-        mode: be_sdk_api::DockMode::Tiled,
-        covers: Vec::new(),
-        restored: 0,
-        areas: Vec::new(),
-        windows: Vec::new(),
-        pointed: None,
-        called: None,
-    }))
-}
 
 #[test]
 fn a_docked_editors_own_dock_bar_crosses_with_no_owner() {
@@ -93,7 +29,14 @@ fn a_docked_editors_own_dock_bar_crosses_with_no_owner() {
     );
     let id = bar.tab.tab;
 
-    session.host().receive_dock_updates(vec![hosted(id)]);
+    session.host().receive_dock_updates(vec![hosted_stage(
+        id,
+        None,
+        DockBarPlacement::Beside(DockBarEdge {
+            edge: DockEdge::Left,
+            align: DockAlign::Center,
+        }),
+    )]);
     let shown = [(View::MAIN, 0), (View::dock(ViewId(id)), 1)];
     show_docked(&mut session, &shown, true);
     show_docked(&mut session, &shown, true);

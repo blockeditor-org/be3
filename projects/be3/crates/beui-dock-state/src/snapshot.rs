@@ -1,12 +1,8 @@
 use super::{
-    Bar, DockHome, DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane,
-    DockSpecPlace, DockSpecWindow, DockState, DockWindowOpening, Entry, Group, GroupId, Home,
-    MIN_SIDEBAR_WIDTH, Node, Split, SplitId, Surface, SurfaceId,
+    Bar, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
+    DockState, DockWindowOpening, Entry, Group, GroupId, MIN_SIDEBAR_WIDTH, Node, Split, SplitId,
+    Surface, SurfaceId,
 };
-
-fn named(key: &str) -> Option<String> {
-    (!key.is_empty()).then(|| key.to_owned())
-}
 
 impl DockState {
     pub fn spec(&self) -> DockSpec {
@@ -16,10 +12,10 @@ impl DockState {
             match (index, surface.window) {
                 (0, _) => spec.main = Some(root),
                 (_, Some(rect)) => spec.windows.push(DockSpecWindow {
-                    key: surface.key.clone().unwrap_or_default(),
+                    key: surface.key.clone(),
                     opens: DockWindowOpening::At(rect),
                     placed: surface.placed.clone(),
-                    hidden: false,
+                    hidden: self.is_hidden(surface.id),
                     root: Some(root),
                 }),
                 (_, None) => {}
@@ -28,16 +24,6 @@ impl DockState {
         spec.focus = self.focused_tab();
         spec.root = self.root;
         spec.see_through.clone_from(&self.see_through);
-        spec.homes = self
-            .homes
-            .iter()
-            .filter_map(|home| {
-                Some(DockSpecHome {
-                    tab: home.tab,
-                    place: self.spec_place(&home.place)?,
-                })
-            })
-            .collect();
         spec.bars = self
             .bars
             .iter()
@@ -55,33 +41,14 @@ impl DockState {
         spec.outside = self.outside.clone();
         spec.compact.clone_from(&self.compact);
         spec.auto_hidden.clone_from(&self.auto_hidden);
-        spec.unlocked = self
-            .unlocked
-            .iter()
-            .filter_map(|place| self.spec_place(place))
-            .chain(self.unlocked_keys.iter().cloned().map(DockSpecPlace::Group))
-            .collect();
+        spec.unlocked.clone_from(&self.unlocked);
         spec
-    }
-
-    fn spec_place(&self, place: &DockHome) -> Option<DockSpecPlace> {
-        match place {
-            DockHome::Area(area) => Some(DockSpecPlace::Area(area.clone())),
-            DockHome::Group(group) => Some(DockSpecPlace::Group(self.group(*group)?.key.clone()?)),
-        }
-    }
-
-    fn place_of_spec(&self, place: &DockSpecPlace) -> Option<DockHome> {
-        match place {
-            DockSpecPlace::Area(area) => Some(DockHome::Area(area.clone())),
-            DockSpecPlace::Group(key) => self.group_by_key(key).map(DockHome::Group),
-        }
     }
 
     fn spec_node(&self, node: &Node) -> DockSpecNode {
         match node {
             Node::Leaf(leaf) => DockSpecNode::Pane(DockSpecPane {
-                key: leaf.key.clone().unwrap_or_default(),
+                key: leaf.key.clone(),
                 entries: leaf
                     .entries
                     .iter()
@@ -90,7 +57,7 @@ impl DockState {
                         Entry::Group(group) => {
                             let group = self.group(*group)?;
                             Some(DockSpecEntry::Group {
-                                key: group.key.clone().unwrap_or_default(),
+                                key: group.key.clone(),
                                 pinned: group.pinned,
                                 root: Box::new(self.spec_node(&group.root)),
                             })
@@ -107,7 +74,7 @@ impl DockState {
                 hide_empty_bar: leaf.hide_empty_bar,
             }),
             Node::Split(split) => DockSpecNode::Split {
-                key: split.key.clone().unwrap_or_default(),
+                key: split.key.clone(),
                 direction: split.direction,
                 size: split.size,
                 first: Box::new(self.spec_node(&split.first)),
@@ -130,32 +97,39 @@ impl DockState {
                 None => Node::Leaf(state.new_leaf(Vec::new())),
             };
             let id = SurfaceId(state.mint());
+            let key = state.named(&window.key);
             state.surfaces.push(Surface {
                 id,
                 root,
                 window: Some(super::framed(window.opens.rect())),
                 placed: window.placed.clone(),
-                key: named(&window.key),
+                key,
             });
+            if window.hidden {
+                state.hidden.push(id);
+            }
         }
         state.invalidate();
         state.root = spec.root;
         state.see_through.clone_from(&spec.see_through);
-        for home in &spec.homes {
-            let Some(place) = state.place_of_spec(&home.place) else {
-                continue;
-            };
-            // A tab hosting a joined dock keeps its home while the dock's tabs stand in its place.
-            if state.contains(home.tab) || state.hosted_by(home.tab).is_some() {
-                state.homes.push(Home {
-                    tab: home.tab,
-                    place,
-                    within: None,
-                });
-            }
-        }
-        state.bars = spec
-            .bars
+        state.set_bars(&spec.bars);
+        state.outside = spec.outside.clone();
+        state.compact.clone_from(&spec.compact);
+        state.auto_hidden.clone_from(&spec.auto_hidden);
+        state.unlocked.clone_from(&spec.unlocked);
+        state.focus = spec
+            .focus
+            .and_then(|tab| state.find(tab))
+            .map(|position| position.leaf)
+            .or(state.focus);
+        state.settle_focus();
+        state.remember_focus();
+        state.seeded = true;
+        state
+    }
+
+    fn set_bars(&mut self, bars: &[DockSpecBar]) {
+        self.bars = bars
             .iter()
             .map(|bar| Bar {
                 bar: bar.bar,
@@ -168,28 +142,14 @@ impl DockState {
                 slot: bar.slot,
             })
             .collect();
-        state.outside = spec.outside.clone();
-        state.compact.clone_from(&spec.compact);
-        state.auto_hidden.clone_from(&spec.auto_hidden);
-        for place in &spec.unlocked {
-            match state.place_of_spec(place) {
-                Some(place) => state.unlocked.push(place),
-                None => {
-                    if let DockSpecPlace::Group(key) = place {
-                        state.unlocked_keys.push(key.clone());
-                    }
-                }
-            }
-        }
-        state.focus = spec
-            .focus
-            .and_then(|tab| state.find(tab))
-            .map(|position| position.leaf)
-            .or(state.focus);
-        state.settle_focus();
-        state.remember_focus();
-        state.seeded = true;
-        state
+    }
+
+    /// It with the bars, the compact sizes and the bands that hide which `spec` has.
+    pub fn arranged(mut self, spec: &DockSpec) -> Self {
+        self.set_bars(&spec.bars);
+        self.compact.clone_from(&spec.compact);
+        self.auto_hidden.clone_from(&spec.auto_hidden);
+        self
     }
 
     fn restore_node(&mut self, node: &DockSpecNode) -> Node {
@@ -203,11 +163,12 @@ impl DockState {
                         DockSpecEntry::Group { key, pinned, root } => {
                             let root = self.restore_node(root);
                             let group = GroupId(self.mint());
+                            let key = self.named(key);
                             self.groups.push(Group {
                                 id: group,
                                 root,
                                 pinned: *pinned,
-                                key: named(key),
+                                key,
                             });
                             Entry::Group(group)
                         }
@@ -218,8 +179,8 @@ impl DockState {
                 leaf.vertical = pane.vertical;
                 leaf.icons_only = pane.icons_only;
                 leaf.sidebar = pane.sidebar.max(MIN_SIDEBAR_WIDTH);
-                leaf.key = named(&pane.key);
-                leaf.keep = pane.keep && leaf.key.is_some();
+                leaf.key = self.named(&pane.key);
+                leaf.keep = pane.keep && leaf.is_declared();
                 leaf.area.clone_from(&pane.area);
                 leaf.bare = pane.bare;
                 leaf.hide_empty_bar = pane.hide_empty_bar;
@@ -234,13 +195,14 @@ impl DockState {
             } => {
                 let first = self.restore_node(first);
                 let second = self.restore_node(second);
+                let key = self.named(key);
                 Node::Split(Split {
                     id: SplitId(self.mint()),
                     direction: *direction,
                     size: size.clamped(),
                     first: Box::new(first),
                     second: Box::new(second),
-                    key: named(key),
+                    key,
                     adjusted: false,
                 })
             }

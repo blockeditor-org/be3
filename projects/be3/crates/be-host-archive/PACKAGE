@@ -22,12 +22,12 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {
                 "program-archive": [
-                    "//third-party/rust:sha2-0.10.9",
+                    "//third-party/rust:sha2-0.11.1",
                     "//third-party/rust:zstd-0.13.3",
                 ],
             },
             "deps": [
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
@@ -38,12 +38,12 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {
                 "program-archive": [
-                    "//third-party/rust:sha2-0.10.9",
+                    "//third-party/rust:sha2-0.11.1",
                     "//third-party/rust:zstd-0.13.3",
                 ],
             },
             "deps": [
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
@@ -54,12 +54,12 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {
                 "program-archive": [
-                    "//third-party/rust:sha2-0.10.9",
+                    "//third-party/rust:sha2-0.11.1",
                     "//third-party/rust:zstd-0.13.3",
                 ],
             },
             "deps": [
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
@@ -70,12 +70,12 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {
                 "program-archive": [
-                    "//third-party/rust:sha2-0.10.9",
+                    "//third-party/rust:sha2-0.11.1",
                     "//third-party/rust:zstd-0.13.3",
                 ],
             },
             "deps": [
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
@@ -86,12 +86,12 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {
                 "program-archive": [
-                    "//third-party/rust:sha2-0.10.9",
+                    "//third-party/rust:sha2-0.11.1",
                     "//third-party/rust:zstd-0.13.3",
                 ],
             },
             "deps": [
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
@@ -102,12 +102,12 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {
                 "program-archive": [
-                    "//third-party/rust:sha2-0.10.9",
+                    "//third-party/rust:sha2-0.11.1",
                     "//third-party/rust:zstd-0.13.3",
                 ],
             },
             "deps": [
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
@@ -118,12 +118,12 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {
                 "program-archive": [
-                    "//third-party/rust:sha2-0.10.9",
+                    "//third-party/rust:sha2-0.11.1",
                     "//third-party/rust:zstd-0.13.3",
                 ],
             },
             "deps": [
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},

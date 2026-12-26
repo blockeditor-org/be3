@@ -3,61 +3,20 @@ use std::hash::BuildHasher;
 use be_lib_stable_hash::{HashSet, State};
 
 use crate::{
-    ChildId, DecodeError, DockBar, DockBarPlacement, DockCompact, DockDeclaration, DockGroup,
-    DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockOutside,
-    DockOutsidePlace, DockPane, DockPicture, DockPlace, DockPlacedBar, DockPlacedWindow,
-    DockRequest, DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockUpdate, DockWindow,
-    DockWindowOpening, DockWindowPlace, Pos2, Rect, collection, nesting, string,
+    ChildId, DecodeError, DockArranged, DockBar, DockBarPlacement, DockCompact, DockDeclaration,
+    DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar, DockPlacedWindow,
+    DockRequest, DockTab, DockTabPath, DockUpdate, DockWindowPlace, Rect, collection, string,
 };
 
 mod children;
 mod splice;
+mod tree;
 
-pub use children::ChildDocks;
-pub use splice::{dock_prefix, dock_prefix_block};
+pub use children::{ChildDocks, ChildTree};
+pub use splice::dock_prefix;
+pub use tree::{DockRefusal, HeldTree, OwnedTree};
 
-pub const MAX_DOCK_DEPTH: usize = 32;
 pub const MAX_DOCK_NESTING: usize = 16;
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum DockNode {
-    Split {
-        split: DockSplit,
-        first: Box<DockNode>,
-        second: Box<DockNode>,
-    },
-    Pane {
-        pane: DockPane,
-        entries: Vec<DockEntry>,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum DockEntry {
-    Tab(DockTabPath),
-    Group {
-        group: DockGroup,
-        root: Box<DockNode>,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DockFloating {
-    pub window: DockWindow,
-    pub root: Option<DockNode>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct DockNodes {
-    pub main: Option<DockNode>,
-    pub windows: Vec<DockFloating>,
-}
-
-enum Built {
-    Node(DockNode),
-    Entry(DockEntry),
-    Window(DockFloating),
-}
 
 impl DockTabPath {
     pub fn own(tab: u64) -> Self {
@@ -90,295 +49,6 @@ impl DockTabPath {
         } else {
             Ok(())
         }
-    }
-}
-
-impl DockNode {
-    fn tabs<'a>(&'a self, out: &mut Vec<&'a DockTabPath>) {
-        match self {
-            Self::Split { first, second, .. } => {
-                first.tabs(out);
-                second.tabs(out);
-            }
-            Self::Pane { entries, .. } => {
-                for entry in entries {
-                    match entry {
-                        DockEntry::Tab(tab) => out.push(tab),
-                        DockEntry::Group { root, .. } => root.tabs(out),
-                    }
-                }
-            }
-        }
-    }
-
-    fn keys<'a>(&'a self, out: &mut Vec<(&'static str, &'a str)>) {
-        match self {
-            Self::Split {
-                split,
-                first,
-                second,
-            } => {
-                out.push(("split", &split.key));
-                first.keys(out);
-                second.keys(out);
-            }
-            Self::Pane { pane, entries } => {
-                out.push(("pane", &pane.key));
-                for entry in entries {
-                    if let DockEntry::Group { group, root } = entry {
-                        out.push(("group", &group.key));
-                        root.keys(out);
-                    }
-                }
-            }
-        }
-    }
-
-    fn groups<'a>(&'a self, out: &mut Vec<&'a DockGroup>) {
-        match self {
-            Self::Split { first, second, .. } => {
-                first.groups(out);
-                second.groups(out);
-            }
-            Self::Pane { entries, .. } => {
-                for entry in entries {
-                    if let DockEntry::Group { group, root } = entry {
-                        out.push(group);
-                        root.groups(out);
-                    }
-                }
-            }
-        }
-    }
-
-    fn panes<'a>(&'a self, out: &mut Vec<&'a DockPane>) {
-        match self {
-            Self::Split { first, second, .. } => {
-                first.panes(out);
-                second.panes(out);
-            }
-            Self::Pane { pane, entries } => {
-                out.push(pane);
-                for entry in entries {
-                    if let DockEntry::Group { root, .. } = entry {
-                        root.panes(out);
-                    }
-                }
-            }
-        }
-    }
-
-    fn flatten(&self, depth: u32, out: &mut Vec<DockItem>) {
-        match self {
-            Self::Split {
-                split,
-                first,
-                second,
-            } => {
-                out.push(item(depth, DockItemKind::Split(split.clone())));
-                first.flatten(depth + 1, out);
-                second.flatten(depth + 1, out);
-            }
-            Self::Pane { pane, entries } => {
-                out.push(item(depth, DockItemKind::Pane(pane.clone())));
-                for entry in entries {
-                    match entry {
-                        DockEntry::Tab(tab) => {
-                            out.push(item(depth + 1, DockItemKind::Tab(tab.clone())));
-                        }
-                        DockEntry::Group { group, root } => {
-                            out.push(item(depth + 1, DockItemKind::Group(group.clone())));
-                            root.flatten(depth + 2, out);
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn item(depth: u32, kind: DockItemKind) -> DockItem {
-    DockItem { depth, kind }
-}
-
-impl DockNodes {
-    pub fn tabs(&self) -> Vec<&DockTabPath> {
-        let mut tabs = Vec::new();
-        for root in self.roots() {
-            root.tabs(&mut tabs);
-        }
-        tabs
-    }
-
-    fn roots(&self) -> impl Iterator<Item = &DockNode> {
-        self.main.iter().chain(
-            self.windows
-                .iter()
-                .filter_map(|window| window.root.as_ref()),
-        )
-    }
-
-    fn keys(&self) -> Vec<(&'static str, &str)> {
-        let mut keys = Vec::new();
-        for window in &self.windows {
-            keys.push(("window", window.window.key.as_str()));
-        }
-        for root in self.roots() {
-            root.keys(&mut keys);
-        }
-        keys
-    }
-
-    pub fn panes(&self) -> Vec<&DockPane> {
-        let mut panes = Vec::new();
-        for root in self.roots() {
-            root.panes(&mut panes);
-        }
-        panes
-    }
-
-    pub fn groups(&self) -> Vec<&DockGroup> {
-        let mut groups = Vec::new();
-        for root in self.roots() {
-            root.groups(&mut groups);
-        }
-        groups
-    }
-
-    fn spliced(&self) -> bool {
-        self.groups().iter().any(|group| group.child.is_some())
-    }
-}
-
-impl DockTree {
-    pub fn nest(&self) -> Result<DockNodes, DecodeError> {
-        if let Some(focus) = &self.focus {
-            focus.validate()?;
-        }
-        let built = nesting::nest_within(
-            self.items.clone(),
-            (MAX_DOCK_DEPTH, "dock depth"),
-            |item| item.depth,
-            |item, children| built(item.kind, children),
-        )?;
-        let mut nodes = DockNodes::default();
-        for top in built {
-            match top {
-                Built::Node(node) if nodes.main.is_none() => nodes.main = Some(node),
-                Built::Window(window) => nodes.windows.push(window),
-                Built::Node(_) | Built::Entry(_) => return Err(DecodeError::MalformedPayload),
-            }
-        }
-        let tabs = nodes.tabs();
-        if tabs.iter().collect::<HashSet<_>>().len() != tabs.len() {
-            return Err(DecodeError::MalformedPayload);
-        }
-        Ok(nodes)
-    }
-
-    pub fn flatten(nodes: &DockNodes, focus: Option<DockTabPath>) -> Self {
-        let mut items = Vec::new();
-        if let Some(main) = &nodes.main {
-            main.flatten(0, &mut items);
-        }
-        for window in &nodes.windows {
-            items.push(item(0, DockItemKind::Window(window.window.clone())));
-            if let Some(root) = &window.root {
-                root.flatten(1, &mut items);
-            }
-        }
-        Self { items, focus }
-    }
-}
-
-fn built(kind: DockItemKind, children: Vec<Built>) -> Result<Built, DecodeError> {
-    match kind {
-        DockItemKind::Split(split) => {
-            string(&split.key)?;
-            let valid = match split.size {
-                DockSplitSize::Fraction(fraction) => {
-                    fraction.is_finite() && (0.0..=1.0).contains(&fraction)
-                }
-                DockSplitSize::First(points) | DockSplitSize::Second(points) => {
-                    points.is_finite() && points >= 0.0
-                }
-            };
-            if !valid {
-                return Err(DecodeError::MalformedPayload);
-            }
-            let [Built::Node(first), Built::Node(second)] =
-                <[Built; 2]>::try_from(children).map_err(|_| DecodeError::MalformedPayload)?
-            else {
-                return Err(DecodeError::MalformedPayload);
-            };
-            Ok(Built::Node(DockNode::Split {
-                split,
-                first: Box::new(first),
-                second: Box::new(second),
-            }))
-        }
-        DockItemKind::Pane(pane) => {
-            string(&pane.key)?;
-            if let Some(area) = &pane.area {
-                string(area)?;
-            }
-            if let Some(empty) = &pane.empty {
-                empty.validate()?;
-            }
-            if !(pane.sidebar.is_finite() && pane.sidebar >= 0.0) {
-                return Err(DecodeError::MalformedPayload);
-            }
-            let entries = children
-                .into_iter()
-                .map(|child| match child {
-                    Built::Entry(entry) => Ok(entry),
-                    Built::Node(_) | Built::Window(_) => Err(DecodeError::MalformedPayload),
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            if pane
-                .active
-                .is_some_and(|active| active as usize >= entries.len().max(1))
-            {
-                return Err(DecodeError::MalformedPayload);
-            }
-            Ok(Built::Node(DockNode::Pane { pane, entries }))
-        }
-        DockItemKind::Tab(tab) if children.is_empty() => {
-            tab.validate()?;
-            Ok(Built::Entry(DockEntry::Tab(tab)))
-        }
-        DockItemKind::Group(group) => {
-            string(&group.key)?;
-            if let Some(host) = &group.host {
-                host.validate()?;
-            }
-            let [Built::Node(root)] =
-                <[Built; 1]>::try_from(children).map_err(|_| DecodeError::MalformedPayload)?
-            else {
-                return Err(DecodeError::MalformedPayload);
-            };
-            Ok(Built::Entry(DockEntry::Group {
-                group,
-                root: Box::new(root),
-            }))
-        }
-        DockItemKind::Window(window) => {
-            string(&window.key)?;
-            match window.opens {
-                DockWindowOpening::At(rect) => finite(rect)?,
-                DockWindowOpening::Sized(size) | DockWindowOpening::Filling(size) => {
-                    finite(Rect::from_min_size(Pos2::ZERO, size))?;
-                }
-            }
-            let mut children = children.into_iter();
-            let root = match (children.next(), children.next()) {
-                (None, _) => None,
-                (Some(Built::Node(root)), None) => Some(root),
-                _ => return Err(DecodeError::MalformedPayload),
-            };
-            Ok(Built::Window(DockFloating { window, root }))
-        }
-        DockItemKind::Tab(_) => Err(DecodeError::MalformedPayload),
     }
 }
 
@@ -427,21 +97,12 @@ impl DockDeclaration {
         named.find_map(|picture| picture.pixels.as_ref())
     }
 
-    pub fn nest(&self) -> Result<DockNodes, DecodeError> {
-        let nodes = self.tree.nest()?;
-        let keys = nodes.keys();
-        if keys.iter().any(|(_, key)| key.is_empty())
-            || keys.iter().collect::<HashSet<_>>().len() != keys.len()
-            || nodes
-                .panes()
-                .iter()
-                .any(|pane| pane.area.as_ref().is_some_and(|area| *area != pane.key))
-        {
-            return Err(DecodeError::MalformedPayload);
-        }
+    pub fn validate(&self) -> Result<(), DecodeError> {
         collection(self.tabs.len())?;
         for tab in &self.tabs {
             tab.tab.validate()?;
+            tab.node.validate()?;
+            tab.within.as_ref().map_or(Ok(()), DockNodeId::validate)?;
             string(&tab.key)?;
             string(&tab.title)?;
             string(&tab.glyph)?;
@@ -454,19 +115,18 @@ impl DockDeclaration {
                 return Err(DecodeError::MalformedPayload);
             }
         }
+        self.focus.as_ref().map_or(Ok(()), DockTabPath::validate)?;
+        collection(self.groups.len())?;
+        for group in &self.groups {
+            if group.via.len() > MAX_DOCK_NESTING {
+                return Err(DecodeError::LimitExceeded("dock nesting"));
+            }
+            group.node.validate()?;
+            string(&group.title)?;
+        }
         let declared: HashSet<&DockTabPath> = self.tabs.iter().map(|tab| &tab.tab).collect();
         let keys: HashSet<&str> = self.tabs.iter().map(|tab| tab.key.as_str()).collect();
-        // A tab a group took the place of is described too, so the group can stand for it.
-        let hosts = nodes
-            .groups()
-            .into_iter()
-            .filter_map(|group| group.host.as_ref());
-        let held: HashSet<&DockTabPath> = nodes.tabs().into_iter().chain(hosts).collect();
-        if declared.len() != self.tabs.len()
-            || keys.len() != self.tabs.len()
-            || keys.contains("")
-            || declared != held
-        {
+        if declared.len() != self.tabs.len() || keys.len() != self.tabs.len() || keys.contains("") {
             return Err(DecodeError::MalformedPayload);
         }
         collection(self.dialogs.len())?;
@@ -480,15 +140,10 @@ impl DockDeclaration {
             }
             string(&dialog.glyph)?;
             let size = [dialog.size.x, dialog.size.y];
-            if !size.iter().all(|side| side.is_finite() && *side >= 0.0) {
-                return Err(DecodeError::MalformedPayload);
-            }
-            if held.contains(&dialog.tab) || !bodies.insert(&dialog.tab) {
-                return Err(DecodeError::MalformedPayload);
-            }
-        }
-        for empty in nodes.panes().iter().filter_map(|pane| pane.empty.as_ref()) {
-            if held.contains(empty) || !bodies.insert(empty) {
+            if !size.iter().all(|side| side.is_finite() && *side >= 0.0)
+                || declared.contains(&dialog.tab)
+                || !bodies.insert(&dialog.tab)
+            {
                 return Err(DecodeError::MalformedPayload);
             }
         }
@@ -499,21 +154,19 @@ impl DockDeclaration {
             string(&bar.key)?;
             string(&bar.kind)?;
             let size = [bar.size.x, bar.size.y];
+            let owner = bar.owner.as_ref();
             if !size.iter().all(|side| side.is_finite() && *side >= 0.0)
                 || bar.key.is_empty()
                 || keys.contains(bar.key.as_str())
                 || !bar_keys.insert(&bar.key)
-                || bar
-                    .owner
-                    .as_ref()
-                    .is_some_and(|owner| !held.contains(owner))
-                || held.contains(&bar.tab)
+                || owner.is_some_and(|owner| !declared.contains(owner))
+                || declared.contains(&bar.tab)
                 || !bodies.insert(&bar.tab)
             {
                 return Err(DecodeError::MalformedPayload);
             }
         }
-        Ok(nodes)
+        Ok(())
     }
 
     pub fn bar(&self, tab: &DockTabPath) -> Option<&DockBar> {
@@ -524,58 +177,33 @@ impl DockDeclaration {
         self.dialogs.iter().find(|dialog| dialog.tab == *tab)
     }
 
+    /// Whether `tab` is a dialog's or a bar's body.
     pub fn shows_body(&self, tab: &DockTabPath) -> bool {
-        self.dialog(tab).is_some()
-            || self.bar(tab).is_some()
-            || self.nest().is_ok_and(|nodes| {
-                nodes
-                    .panes()
-                    .iter()
-                    .any(|pane| pane.empty.as_ref() == Some(tab))
-            })
-    }
-
-    pub fn validate(&self) -> Result<(), DecodeError> {
-        self.nest().map(|_| ())
+        self.dialog(tab).is_some() || self.bar(tab).is_some()
     }
 
     pub fn validate_own(&self) -> Result<(), DecodeError> {
-        let nodes = self.nest()?;
-        let bodies_own =
-            self.dialogs
-                .iter()
-                .all(|dialog| dialog.tab.is_own() && dialog.parent.is_own())
-                && nodes
-                    .panes()
-                    .iter()
-                    .filter_map(|pane| pane.empty.as_ref())
-                    .all(DockTabPath::is_own)
-                && self.bars.iter().all(|bar| {
-                    bar.tab.is_own() && bar.owner.as_ref().is_none_or(DockTabPath::is_own)
-                });
-        if nodes.tabs().iter().all(|tab| tab.is_own()) && !nodes.spliced() && bodies_own {
-            Ok(())
-        } else {
-            Err(DecodeError::MalformedPayload)
-        }
+        self.validate()?;
+        let bars = self.bars.iter();
+        let own = self.tabs.iter().all(|tab| tab.tab.is_own())
+            && self.focus.as_ref().is_none_or(DockTabPath::is_own)
+            && self.groups.iter().all(|group| group.via.is_empty())
+            && (self.dialogs.iter()).all(|dialog| dialog.tab.is_own() && dialog.parent.is_own())
+            && bars
+                .into_iter()
+                .all(|bar| bar.tab.is_own() && bar.owner.as_ref().is_none_or(DockTabPath::is_own));
+        own.then_some(()).ok_or(DecodeError::MalformedPayload)
     }
 }
 
-impl DockLayout {
+impl DockArranged {
     pub fn validate(&self) -> Result<(), DecodeError> {
-        self.tree.nest()?;
-        collection(self.homes.len())?;
-        self.homes.iter().try_for_each(DockHome::validate)?;
         collection(self.bars.len())?;
         self.bars.iter().try_for_each(DockPlacedBar::validate)?;
-        collection(self.outside.len())?;
-        self.outside.iter().try_for_each(DockOutside::validate)?;
-        collection(self.unlocked.len())?;
-        self.unlocked.iter().try_for_each(DockPlace::validate)?;
         collection(self.compact.len())?;
         self.compact.iter().try_for_each(DockCompact::validate)?;
-        collection(self.auto_hidden.len())?;
-        let mut bands = self.auto_hidden.iter();
+        collection(self.auto_hidden.iter().flatten().count())?;
+        let mut bands = self.auto_hidden.iter().flatten();
         bands.try_for_each(|band| named(&band.display))
     }
 }
@@ -640,31 +268,6 @@ impl DockPlacedBar {
     }
 }
 
-impl DockOutside {
-    fn validate(&self) -> Result<(), DecodeError> {
-        self.tab.validate()?;
-        match &self.place {
-            DockOutsidePlace::Pane(pane) => string(&pane.key),
-            DockOutsidePlace::Window(rect) => finite(*rect),
-        }
-    }
-}
-
-impl DockHome {
-    fn validate(&self) -> Result<(), DecodeError> {
-        self.tab.validate()?;
-        self.place.validate()
-    }
-}
-
-impl DockPlace {
-    fn validate(&self) -> Result<(), DecodeError> {
-        match self {
-            DockPlace::Area(key) | DockPlace::Group(key) => string(key),
-        }
-    }
-}
-
 impl DockPicture {
     pub fn of(pixels: crate::Picture) -> Self {
         let seen = (pixels.width, pixels.height, &pixels.rgba);
@@ -695,7 +298,7 @@ impl DockPlacedWindow {
 
 impl DockHosted {
     pub fn validate(&self) -> Result<(), DecodeError> {
-        self.layout.validate()?;
+        self.arranged.validate()?;
         for tabs in [&self.tabs, &self.visible] {
             collection(tabs.len())?;
             tabs.iter().try_for_each(DockTabPath::validate)?;
@@ -728,7 +331,7 @@ impl DockRequest {
     pub fn validate(&self) -> Result<(), DecodeError> {
         match self {
             Self::Show(tab) => tab.validate(),
-            Self::Restore(layout) => layout.validate(),
+            Self::Arrange(arranged) => arranged.validate(),
             Self::Fullscreen(tab) => tab.as_ref().map_or(Ok(()), DockTabPath::validate),
             Self::PlaceBar(place) => {
                 place.bar.validate()?;
@@ -757,6 +360,8 @@ impl DockMessage {
                 .declaration
                 .as_ref()
                 .map_or(Ok(()), DockDeclaration::validate_own),
+            Self::Edit(edited) => edited.edit.validate(),
+            Self::ChildEdit(edited) => edited.edit.validate(),
             Self::Request(request) => request.request.validate(),
             Self::Host(host) => match &host.hold {
                 DockHold::Hosted(hosted) => hosted.validate(),
@@ -776,12 +381,14 @@ impl DockUpdate {
                 .declaration
                 .as_ref()
                 .map_or(Ok(()), DockDeclaration::validate),
-            Self::ChildRequest(request) => {
-                if request.owner.len() > MAX_DOCK_NESTING {
-                    return Err(DecodeError::LimitExceeded("dock nesting"));
-                }
-                request.request.validate()
-            }
+            Self::Edit(edit) => edit.validate(),
+            Self::Joined(joined) => match joined.owner.len() > MAX_DOCK_NESTING {
+                true => Err(DecodeError::LimitExceeded("dock nesting")),
+                false => Ok(()),
+            },
+            Self::ChildEdit(edited) => edited.edit.validate(),
+            Self::Left(_) => Ok(()),
+            Self::ChildRequest(request) => request.request.validate(),
         }
     }
 
@@ -802,7 +409,12 @@ impl DockUpdate {
             Self::Child(child) => updates.retain(
                 |waiting| !matches!(waiting, Self::Child(held) if held.child == child.child),
             ),
-            Self::Close(_) | Self::ChildRequest(_) => {}
+            Self::Close(_)
+            | Self::ChildRequest(_)
+            | Self::Edit(_)
+            | Self::Joined(_)
+            | Self::ChildEdit(_)
+            | Self::Left(_) => {}
         }
         updates.push(update);
     }

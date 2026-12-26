@@ -1,5 +1,7 @@
 //! Docks that join across apps (projects/be3/guides/apps/children.md): each instance's declaration, spliced
-//! into the root's, and what the root hosts split back into each instance's own tabs. The host
+//! into the root's, and what the root hosts split back into each instance's own tabs. The layout
+//! tree of each is the instance's own, which the host passes on with the edits either end makes: it
+//! holds the tree toward the app, and owns it toward the root that shows it, if one does. The host
 //! holds one `Docks` for every app it runs and tells it what each placer placed and what each app
 //! said.
 
@@ -7,10 +9,11 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::collections::BTreeMap;
 
 use be_sdk_api::{
-    ChildId, DockBarPlacement, DockChild, DockChildRequest, DockDeclaration, DockDeclaredChild,
-    DockHold, DockHosted, DockMessage, DockPlacedBar, DockRequest, DockTabPath, DockTree,
-    DockUpdate, EditorInstanceId, MAX_DOCK_NESTING, ViewId, ViewRef, ViewState, dock_prefix,
-    shell_types::DockedTab,
+    ChildId, DockBarPlacement, DockChild, DockChildEdit, DockChildRequest, DockDeclaration,
+    DockDeclaredChild, DockEdit, DockHold, DockHosted, DockJoined, DockJoinedEdit, DockLeft,
+    DockMessage, DockPlacedBar, DockRefusal, DockRequest, DockTabPath, DockUpdate,
+    EditorInstanceId, HeldTree, MAX_DOCK_NESTING, OwnedTree, ViewId, ViewRef, ViewState,
+    dock_prefix, shell_types::DockedTab,
 };
 use uuid::Uuid;
 
@@ -50,12 +53,23 @@ struct Parked {
     display: Option<String>,
 }
 
-/// A restore an instance asked for, forwarded to the root as the `seq`th of `child`'s.
-struct Restoring {
-    asker: EditorInstanceId,
+/// Where `root` has the layout tree of `instance`'s dock joined: in place of the tab `tab` of the
+/// dock that `owner` leads to from `child`, one of the root's.
+#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
+struct Joint {
     root: EditorInstanceId,
     child: ChildId,
-    seq: u64,
+    owner: Vec<ChildId>,
+    instance: EditorInstanceId,
+    tab: u64,
+}
+
+/// The layout tree of `instance`'s dock as `root` has it, joined where `joined` says.
+struct Sent {
+    root: EditorInstanceId,
+    instance: EditorInstanceId,
+    joined: DockJoined,
+    tree: OwnedTree,
 }
 
 #[derive(Default)]
@@ -63,6 +77,9 @@ pub struct Docks {
     apps: HashMap<EditorInstanceId, String>,
     blocks: HashMap<Uuid, EditorInstanceId>,
     children: HashMap<EditorInstanceId, BTreeMap<ChildId, Placed>>,
+    /// The one child each instance is, of the instance that placed it, however many show its
+    /// block: its dock joins there alone.
+    seats: HashMap<EditorInstanceId, (EditorInstanceId, ChildId)>,
     declared: HashMap<EditorInstanceId, DockDeclaration>,
     hosting: HashMap<(EditorInstanceId, ChildId), Hosting>,
     /// The children whose placer holds the tab they are placed in (`DockHold`, until `Released`):
@@ -70,17 +87,15 @@ pub struct Docks {
     /// its tabs itself: its declaration says which it has (`alive`).
     held: HashSet<(EditorInstanceId, ChildId)>,
     delivered: HashMap<(EditorInstanceId, ChildId), DockDeclaration>,
-    /// The `epoch` of the last declaration or withdrawal sent for each docked child, from one
-    /// count that only grows, so a child placed again never repeats an earlier one.
-    epochs: HashMap<(EditorInstanceId, ChildId), u64>,
-    epoch: u64,
+    /// Each instance's layout tree.
+    trees: HashMap<EditorInstanceId, HeldTree>,
+    /// Those the roots have, each by its number.
+    sent: BTreeMap<u64, Sent>,
+    /// How many trees were sent.
+    numbered: u64,
+    /// The instances one of whose edits was no tree, which the log says once.
+    refused: HashSet<EditorInstanceId>,
     hosted: HashMap<EditorInstanceId, DockHosted>,
-    /// How many of each instance's restores the root has taken, or the host dropped: each
-    /// `DockHosted` it sends the instance carries the count.
-    restored: HashMap<EditorInstanceId, u64>,
-    /// How many restores the host has forwarded to each root for each child.
-    forwarded: HashMap<(EditorInstanceId, ChildId), u64>,
-    restoring: Vec<Restoring>,
     docked: HashSet<EditorInstanceId>,
     offscreen: HashSet<EditorInstanceId>,
     framed: HashSet<EditorInstanceId>,
@@ -103,6 +118,23 @@ struct Outermost {
     updates: Vec<DockUpdate>,
     /// The tabs of its dock whose bodies show.
     visible: Vec<DockTabPath>,
+}
+
+impl Sent {
+    fn joint(&self) -> Joint {
+        Joint {
+            root: self.root,
+            child: self.joined.child,
+            owner: self.joined.owner.clone(),
+            instance: self.instance,
+            tab: self.joined.tab,
+        }
+    }
+
+    /// Whether it is that of the instance whoever holds the docks hosts.
+    fn is_outermost(&self) -> bool {
+        self.root == self.instance
+    }
 }
 
 impl Docks {
@@ -146,6 +178,7 @@ impl Docks {
         };
         let instance = outermost.instance;
         let mut said = Vec::new();
+        let mut edits = Vec::new();
         for message in messages {
             said.push(match message {
                 DockMessage::Host(host) => {
@@ -158,8 +191,17 @@ impl Docks {
                     DockUpdate::Hosted(hosted)
                 }
                 DockMessage::Close(close) => DockUpdate::Close(close.tab),
-                DockMessage::Declare(_) | DockMessage::Request(_) => continue,
+                DockMessage::ChildEdit(edited) => {
+                    edits.push(edited);
+                    continue;
+                }
+                DockMessage::Declare(_) | DockMessage::Edit(_) | DockMessage::Request(_) => {
+                    continue;
+                }
             });
+        }
+        for edited in edits {
+            self.change(edited.tree, &edited.edit);
         }
         for update in said {
             self.send(instance, update);
@@ -180,12 +222,138 @@ impl Docks {
             return;
         }
         outermost.declared.clone_from(&declared);
-        self.epoch += 1;
+        let joins = declared.is_some();
         outermost.updates.push(DockUpdate::Child(DockDeclaredChild {
             child: OUTERMOST,
             declaration: declared,
-            epoch: self.epoch,
         }));
+        let there = self.sent.values().find(|sent| sent.is_outermost());
+        match there.map(|sent| sent.joined.tree) {
+            Some(tree) if !joins => self.leave(tree),
+            None if joins => self.join(Joint {
+                root: instance,
+                child: OUTERMOST,
+                owner: Vec::new(),
+                instance,
+                tab: 0,
+            }),
+            _ => {}
+        }
+    }
+
+    /// Has a root hold a layout tree, joined there.
+    fn join(&mut self, joint: Joint) {
+        let Joint {
+            root,
+            child,
+            owner,
+            instance,
+            tab,
+        } = joint;
+        self.numbered += 1;
+        let block = self.blocks.iter().find(|(_, held)| **held == instance);
+        let joined = DockJoined {
+            child,
+            tree: self.numbered,
+            owner,
+            tab,
+            block: block.map_or(Uuid::nil(), |(block, _)| *block).into_bytes(),
+        };
+        self.tell_root(root, instance, DockUpdate::Joined(joined.clone()));
+        let tree = joined.tree;
+        let sent = Sent {
+            root,
+            instance,
+            joined,
+            tree: OwnedTree::default(),
+        };
+        self.sent.insert(tree, sent);
+        let held = self.trees.get(&instance);
+        let whole = held.map(|held| held.nodes().cloned().collect());
+        self.forward(tree, whole.unwrap_or_default(), Vec::new());
+    }
+
+    /// Takes the layout tree `tree` from its root.
+    fn leave(&mut self, tree: u64) {
+        if let Some(sent) = self.sent.remove(&tree) {
+            let child = sent.joined.child;
+            let left = DockUpdate::Left(DockLeft { child, tree });
+            self.tell_root(sent.root, sent.instance, left);
+        }
+    }
+
+    /// Changes the layout tree `tree` as its owner did.
+    fn forward(
+        &mut self,
+        tree: u64,
+        put: Vec<be_sdk_api::DockTreeNode>,
+        gone: Vec<be_sdk_api::DockNodeId>,
+    ) {
+        let Some(sent) = self.sent.get_mut(&tree) else {
+            return;
+        };
+        match sent.tree.change(put, gone) {
+            Ok(Some(edit)) => {
+                let child = sent.joined.child;
+                let (root, instance) = (sent.root, sent.instance);
+                let edited = DockJoinedEdit { child, tree, edit };
+                self.tell_root(root, instance, DockUpdate::ChildEdit(edited));
+            }
+            Ok(None) => {}
+            Err(why) => unreachable!("a tree its holder has is one for its root: {why:?}"),
+        }
+    }
+
+    /// Tells `root`, or whoever holds these docks where that is the outermost instance itself.
+    fn tell_root(&mut self, root: EditorInstanceId, of: EditorInstanceId, update: DockUpdate) {
+        match &mut self.outermost {
+            Some(outermost) if root == of => outermost.updates.push(update),
+            _ => self.send(root, update),
+        }
+    }
+
+    /// Changes `instance`'s layout tree as it did.
+    fn edit(&mut self, instance: EditorInstanceId, edit: &DockEdit) {
+        let held = self.trees.entry(instance).or_default();
+        let taken = held.take(edit);
+        if let Some(heard) = held.acknowledge() {
+            self.send(instance, DockUpdate::Edit(heard));
+        }
+        match taken {
+            Ok(()) => {
+                let of = self.sent.iter().find(|(_, sent)| sent.instance == instance);
+                if let Some(tree) = of.map(|(tree, _)| *tree) {
+                    self.forward(tree, edit.put.clone(), edit.gone.clone());
+                }
+            }
+            // The instance knows, and makes it again.
+            Err(DockRefusal::Overtaken) => {}
+            Err(why) => {
+                if self.refused.insert(instance) {
+                    let app = self.apps.get(&instance).map_or("", String::as_str);
+                    eprintln!("the dock of an editor of {app} was not changed: {why:?}");
+                }
+            }
+        }
+    }
+
+    /// Changes the layout tree `tree` as the root showing it did.
+    fn change(&mut self, tree: u64, edit: &DockEdit) {
+        let Some(sent) = self.sent.get_mut(&tree) else {
+            return;
+        };
+        let instance = sent.instance;
+        let Ok(changed) = sent.tree.hear(edit) else {
+            if self.refused.insert(instance) {
+                eprintln!("a dock was not changed as its root did: it is no tree");
+            }
+            return;
+        };
+        let held = self.trees.entry(instance).or_default();
+        let edit = held.change(changed.put, changed.gone);
+        if let Some(edit) = edit.expect("what the root holds is a tree here too") {
+            self.send(instance, DockUpdate::Edit(edit));
+        }
     }
 
     /// `declaration`, which `instance` made, each of its tabs with the menu its view has.
@@ -219,8 +387,9 @@ impl Docks {
         self.hosting.retain(|(root, _), _| *root != instance);
         self.held.retain(|(placer, _)| *placer != instance);
         self.delivered.retain(|(root, _), _| *root != instance);
-        self.epochs.retain(|(root, _), _| *root != instance);
-        self.forget_restores(instance);
+        self.trees.remove(&instance);
+        self.refused.remove(&instance);
+        self.sent.retain(|_, sent| sent.root != instance);
         self.outbox.retain(|(to, _)| *to != instance);
         self.parked.retain(|(held, _), _| *held != instance);
         self.shown_bars.retain(|(held, _)| *held != instance);
@@ -302,6 +471,20 @@ impl Docks {
                     };
                     self.refresh();
                 }
+                DockMessage::Edit(edited) => {
+                    if self.owns(app, edited.instance) {
+                        self.edit(edited.instance, &edited.edit);
+                    }
+                }
+                DockMessage::ChildEdit(edited) => {
+                    let DockChildEdit { child, tree, edit } = edited;
+                    let of = self.sent.get(&tree);
+                    if self.owns(app, child.instance)
+                        && of.is_some_and(|sent| sent.root == child.instance)
+                    {
+                        self.change(tree, &edit);
+                    }
+                }
                 DockMessage::Request(request) => {
                     let instance = request.instance;
                     if self.owns(app, instance) {
@@ -310,34 +493,17 @@ impl Docks {
                         {
                             let asked = DockChildRequest {
                                 child: OUTERMOST,
-                                owner: Vec::new(),
                                 request: request.request,
                             };
                             outermost.updates.push(DockUpdate::ChildRequest(asked));
                             continue;
                         }
-                        let restore = matches!(request.request, DockRequest::Restore(_));
-                        let to = self.request(instance, request.request);
-                        match to {
-                            Some((root, child)) if restore => {
-                                let forwarded = self.forwarded.entry((root, child)).or_default();
-                                *forwarded += 1;
-                                let seq = *forwarded;
-                                self.restoring.push(Restoring {
-                                    asker: instance,
-                                    root,
-                                    child,
-                                    seq,
-                                });
-                            }
-                            _ if restore => self.dropped_restore(instance),
-                            _ => {}
-                        }
+                        self.request(instance, request.request);
                     }
                 }
                 DockMessage::Host(host) => {
                     if self.owns(app, host.child.instance) {
-                        self.host(host.child, host.hold, host.seen);
+                        self.host(host.child, host.hold, host.tree);
                     }
                 }
                 DockMessage::Close(close) => {
@@ -368,7 +534,7 @@ impl Docks {
         let mut block = None;
         for child in &path.via {
             let record = self.children.get(&owner)?.get(child)?;
-            owner = self.instance_of(owner, record)?;
+            owner = self.instance_of(owner, *child)?;
             block = Some(record.block);
         }
         let own = DockTabPath::own(path.tab);
@@ -379,7 +545,11 @@ impl Docks {
             || self
                 .declared
                 .get(&owner)
-                .is_some_and(|declaration| declaration.shows_body(&own));
+                .is_some_and(|declaration| declaration.shows_body(&own))
+            || self
+                .trees
+                .get(&owner)
+                .is_some_and(|tree| tree.is_of_empty(path.tab));
         shown.then_some((block?, path.tab))
     }
 
@@ -479,24 +649,52 @@ impl Docks {
         declared.is_some_and(|declared| declared.bar(&DockTabPath::own(view)).is_some())
     }
 
+    /// Whether the instance's dock declares its view `view`, as a tab, a dialog, a bar or what an
+    /// empty pane shows: one it no longer does has closed.
+    pub fn declares(&self, instance: EditorInstanceId, view: u64) -> bool {
+        let declared = self.declared.get(&instance);
+        let view = DockTabPath::own(view);
+        declared.is_some_and(|declared| declared.tab(&view).is_some() || declared.shows_body(&view))
+    }
+
     fn owns(&self, app: &str, instance: EditorInstanceId) -> bool {
         self.apps.get(&instance).is_some_and(|held| held == app)
     }
 
-    fn instance_of(&self, placer: EditorInstanceId, record: &Placed) -> Option<EditorInstanceId> {
-        self.blocks
-            .get(&record.block)
-            .copied()
-            .filter(|instance| *instance != placer)
+    /// The instance `child` of `placer` is (`seats`).
+    fn instance_of(&self, placer: EditorInstanceId, child: ChildId) -> Option<EditorInstanceId> {
+        let record = self.children.get(&placer)?.get(&child)?;
+        let instance = self.blocks.get(&record.block)?;
+        (self.seats.get(instance) == Some(&(placer, child))).then_some(*instance)
     }
 
     fn placer_of(&self, instance: EditorInstanceId) -> Option<(EditorInstanceId, ChildId, Placed)> {
-        self.children.iter().find_map(|(placer, children)| {
-            children.iter().find_map(|(child, record)| {
-                (self.instance_of(*placer, record) == Some(instance))
-                    .then_some((*placer, *child, *record))
-            })
-        })
+        let (placer, child) = *self.seats.get(&instance)?;
+        let record = self.children.get(&placer)?.get(&child)?;
+        Some((placer, child, *record))
+    }
+
+    /// Seats each instance: in a tab before a frame, and where it was while that is there.
+    fn seat(&mut self) {
+        let outermost = self.outermost.as_ref().map(|held| held.instance);
+        let mut seats: HashMap<EditorInstanceId, (EditorInstanceId, ChildId)> = HashMap::default();
+        let mut ranks = HashMap::default();
+        for (placer, children) in &self.children {
+            for (child, record) in children {
+                let at = (*placer, *child);
+                let instance = self.blocks.get(&record.block).copied();
+                let instance = instance.filter(|of| of != placer && Some(*of) != outermost);
+                let Some(instance) = instance else {
+                    continue;
+                };
+                let rank = (record.frame, self.seats.get(&instance) != Some(&at), at);
+                if ranks.get(&instance).is_none_or(|held| rank < *held) {
+                    ranks.insert(instance, rank);
+                    seats.insert(instance, at);
+                }
+            }
+        }
+        self.seats = seats;
     }
 
     fn prefix(&self, placer: EditorInstanceId, record: &Placed) -> Option<String> {
@@ -520,9 +718,9 @@ impl Docks {
             .iter()
             .flat_map(|(placer, children)| {
                 children
-                    .values()
-                    .filter(|record| !record.frame)
-                    .filter_map(|record| self.instance_of(*placer, record))
+                    .iter()
+                    .filter(|(_, record)| !record.frame)
+                    .filter_map(|(child, _)| self.instance_of(*placer, *child))
             })
             .collect()
     }
@@ -537,11 +735,11 @@ impl Docks {
                 .flat_map(|(placer, children)| {
                     let within = framed.contains(placer);
                     children
-                        .values()
-                        .filter(move |record| {
+                        .iter()
+                        .filter(move |(_, record)| {
                             record.frame && (within || record.tab != ViewId::MAIN.0)
                         })
-                        .filter_map(|record| self.instance_of(*placer, record))
+                        .filter_map(|(child, _)| self.instance_of(*placer, *child))
                 })
                 .filter(|instance| !docked.contains(instance))
                 .collect();
@@ -607,6 +805,7 @@ impl Docks {
 
     fn refresh(&mut self) {
         self.declare_outermost();
+        self.seat();
         let mut docked = self.docked_set();
         loop {
             let dead: Vec<(EditorInstanceId, ChildId)> = self
@@ -631,9 +830,8 @@ impl Docks {
                 }
                 self.hosting.remove(&(placer, child));
                 self.held.remove(&(placer, child));
-                self.epochs.remove(&(placer, child));
-                self.answer_restores(placer, child, None);
             }
+            self.seat();
             docked = self.docked_set();
         }
         let framed = self.framed_set(&docked);
@@ -662,9 +860,9 @@ impl Docks {
             if self.joins(*placer) {
                 continue;
             }
-            for (child, record) in children.iter().filter(|(_, record)| !record.frame) {
+            for (child, _) in children.iter().filter(|(_, record)| !record.frame) {
                 if let Some(spliced) = self
-                    .instance_of(*placer, record)
+                    .instance_of(*placer, *child)
                     .and_then(|instance| self.spliced(instance, 0))
                 {
                     wanted.insert((*placer, *child), spliced);
@@ -679,18 +877,13 @@ impl Docks {
             .collect();
         for (root, child) in withdrawn {
             self.delivered.remove(&(root, child));
-            self.answer_restores(root, child, None);
             if self.hosting.get(&(root, child)) == Some(&Hosting::Awaited) {
                 self.hosting.remove(&(root, child));
             }
-            let epoch = self.next_epoch(root, child);
+            let declaration = None;
             self.send(
                 root,
-                DockUpdate::Child(DockDeclaredChild {
-                    child,
-                    declaration: None,
-                    epoch,
-                }),
+                DockUpdate::Child(DockDeclaredChild { child, declaration }),
             );
         }
         let mut wanted: Vec<_> = wanted.into_iter().collect();
@@ -703,22 +896,72 @@ impl Docks {
             self.hosting
                 .entry((root, child))
                 .or_insert(Hosting::Awaited);
-            let epoch = self.next_epoch(root, child);
             self.send(
                 root,
                 DockUpdate::Child(DockDeclaredChild {
                     child,
                     declaration: Some(declaration.sent_after(before.as_ref())),
-                    epoch,
                 }),
             );
         }
+        self.refresh_trees();
     }
 
-    fn next_epoch(&mut self, root: EditorInstanceId, child: ChildId) -> u64 {
-        self.epoch += 1;
-        self.epochs.insert((root, child), self.epoch);
-        self.epoch
+    /// Has each root hold the layout trees of the docks it was told of, and no other.
+    fn refresh_trees(&mut self) {
+        let mut wanted: Vec<Joint> = Vec::new();
+        for (root, child) in self.delivered.keys() {
+            let record = self.children.get(root).and_then(|held| held.get(child));
+            let instance = self.instance_of(*root, *child);
+            if let (Some(record), Some(instance)) = (record, instance) {
+                wanted.push(Joint {
+                    root: *root,
+                    child: *child,
+                    owner: Vec::new(),
+                    instance,
+                    tab: record.tab,
+                });
+            }
+        }
+        wanted.sort();
+        let mut next = 0;
+        while let Some(placer) = wanted.get(next).cloned() {
+            next += 1;
+            if placer.owner.len() >= MAX_DOCK_NESTING {
+                continue;
+            }
+            for (within, record) in self.children.get(&placer.instance).into_iter().flatten() {
+                let instance = self.instance_of(placer.instance, *within);
+                let instance = instance.filter(|inner| self.declared.contains_key(inner));
+                let Some(instance) = instance
+                    .filter(|_| !record.frame && self.prefix(placer.instance, record).is_some())
+                else {
+                    continue;
+                };
+                let mut joint = Joint {
+                    instance,
+                    tab: record.tab,
+                    ..placer.clone()
+                };
+                joint.owner.push(*within);
+                wanted.push(joint);
+            }
+        }
+        let left: Vec<u64> = self
+            .sent
+            .iter()
+            .filter(|(_, sent)| !sent.is_outermost())
+            .filter(|(_, sent)| !wanted.contains(&sent.joint()))
+            .map(|(tree, _)| *tree)
+            .collect();
+        for tree in left {
+            self.leave(tree);
+        }
+        for joint in wanted {
+            if !self.sent.values().any(|sent| sent.joint() == joint) {
+                self.join(joint);
+            }
+        }
     }
 
     fn spliced(&self, instance: EditorInstanceId, depth: usize) -> Option<DockDeclaration> {
@@ -748,21 +991,22 @@ impl Docks {
             if record.frame {
                 continue;
             }
-            let Some(inner) = self
-                .instance_of(instance, record)
-                .and_then(|inner| self.spliced(inner, depth + 1))
+            let Some((of, inner)) = self
+                .instance_of(instance, *child)
+                .and_then(|inner| Some((inner, self.spliced(inner, depth + 1)?)))
             else {
                 continue;
             };
             let Some(prefix) = self.prefix(instance, record) else {
                 continue;
             };
-            let _ = declaration.splice(record.tab, *child, &prefix, &inner);
+            let lent = self.first_tab(of, depth + 1);
+            declaration.splice(record.tab, *child, &prefix, &inner, lent);
         }
         if let Some((child, record)) = self.frame_record(instance)
             && let Some(prefix) = self.prefix(instance, &record)
         {
-            let framer = self.instance_of(instance, &record);
+            let framer = self.instance_of(instance, child);
             let mut inner = framer
                 .and_then(|inner| self.spliced(inner, depth + 1))
                 .unwrap_or_else(empty_declaration);
@@ -781,6 +1025,21 @@ impl Docks {
         Some(declaration)
     }
 
+    /// The first tab of `instance`'s dock, of the one joined in its place where there is one.
+    fn first_tab(&self, instance: EditorInstanceId, depth: usize) -> Option<DockTabPath> {
+        let first = self.trees.get(&instance)?.first_view()?;
+        let mut children = self.children.get(&instance).into_iter().flatten();
+        let within = children
+            .find(|(_, record)| !record.frame && record.tab == first)
+            .filter(|_| depth < MAX_DOCK_NESTING)
+            .and_then(|(child, _)| {
+                let inner = self.instance_of(instance, *child)?;
+                self.declared.get(&inner)?;
+                Some(self.first_tab(inner, depth + 1)?.through(*child))
+            });
+        Some(within.unwrap_or(DockTabPath::own(first)))
+    }
+
     fn returning(&self, instance: EditorInstanceId, bar: &DockTabPath) -> Option<Parked> {
         if !bar.is_own() || self.shown_bars.contains(&(instance, bar.tab)) {
             return None;
@@ -788,91 +1047,32 @@ impl Docks {
         self.parked.get(&(instance, bar.tab)).cloned()
     }
 
-    /// Passes `asker`'s request up to the root, and says which root and child it went to.
-    fn request(
-        &mut self,
-        asker: EditorInstanceId,
-        request: DockRequest,
-    ) -> Option<(EditorInstanceId, ChildId)> {
+    /// Passes `asker`'s request up to the root.
+    fn request(&mut self, asker: EditorInstanceId, request: DockRequest) {
         let mut request = request;
         let mut instance = asker;
-        let mut owner = Vec::new();
         for _ in 0..=MAX_DOCK_NESTING {
-            let (placer, child, record) = self.placer_of(instance)?;
+            let Some((placer, child, record)) = self.placer_of(instance) else {
+                return;
+            };
             let bar = matches!(
                 request,
                 DockRequest::PlaceBar(_) | DockRequest::MoveBar(_) | DockRequest::HideBar(_)
             );
             if record.frame && !bar {
-                return None;
+                return;
             }
             if !self.joins(placer) {
-                owner.reverse();
-                self.send(
-                    placer,
-                    DockUpdate::ChildRequest(DockChildRequest {
-                        child,
-                        owner,
-                        request,
-                    }),
-                );
-                return Some((placer, child));
+                let asked = DockChildRequest { child, request };
+                self.send(placer, DockUpdate::ChildRequest(asked));
+                return;
             }
-            let prefix = self.prefix(placer, &record)?;
-            request = request.through(child, &prefix).ok()?;
-            owner.push(child);
+            request = request.through(child);
             instance = placer;
         }
-        None
     }
 
-    /// Counts a restore of `asker`'s that goes nowhere as done, and tells it so if the root
-    /// hosts its dock.
-    fn dropped_restore(&mut self, asker: EditorInstanceId) {
-        *self.restored.entry(asker).or_default() += 1;
-        if let Some(hosted) = self.hosted.get_mut(&asker) {
-            hosted.restored = self.restored[&asker];
-            let hosted = hosted.clone();
-            self.send(asker, DockUpdate::Hosted(Some(hosted)));
-        }
-    }
-
-    /// Counts the restores forwarded to `root` for `child` that the root has taken as done, or
-    /// every one when `taken` is `None`, as when the root lets the child go, so none waits for
-    /// good. Each asker hears its count with what the root hosts next (`split`).
-    fn answer_restores(&mut self, root: EditorInstanceId, child: ChildId, taken: Option<u64>) {
-        let mut answered = Vec::new();
-        self.restoring.retain(|restoring| {
-            let done = restoring.root == root
-                && restoring.child == child
-                && taken.is_none_or(|taken| restoring.seq <= taken);
-            if done {
-                answered.push(restoring.asker);
-            }
-            !done
-        });
-        for asker in answered {
-            *self.restored.entry(asker).or_default() += 1;
-        }
-    }
-
-    fn forget_restores(&mut self, instance: EditorInstanceId) {
-        self.restored.remove(&instance);
-        self.forwarded.retain(|(root, _), _| *root != instance);
-        self.restoring
-            .retain(|restoring| restoring.asker != instance);
-        let children: Vec<ChildId> = self
-            .restoring
-            .iter()
-            .filter(|restoring| restoring.root == instance)
-            .map(|restoring| restoring.child)
-            .collect();
-        for child in children {
-            self.answer_restores(instance, child, None);
-        }
-    }
-
-    fn host(&mut self, child: DockChild, hold: DockHold, seen: u64) {
+    fn host(&mut self, child: DockChild, hold: DockHold, heard: u64) {
         let DockChild {
             instance: root,
             child,
@@ -887,27 +1087,23 @@ impl Docks {
         if self.joins(root) {
             return;
         }
-        let Some(record) = self
-            .children
-            .get(&root)
-            .and_then(|children| children.get(&child))
-            .copied()
-        else {
+        let there = self.children.get(&root);
+        if !there.is_some_and(|children| children.contains_key(&child)) {
             return;
-        };
-        // Awaited is answered only by a hold sent after the root heard that declaration: one
+        }
+        // Awaited is answered only by a hold sent after the root heard of that dock: one
         // sent before it says nothing of it, and taking it (a `Placing` while the child was
         // still placed, say) would leave a child the root is about to host unawaited, dropped
         // before its answer lands.
         if self.hosting.get(&(root, child)) == Some(&Hosting::Awaited)
-            && self.epochs.get(&(root, child)).copied().unwrap_or(0) != seen
+            && !(self.sent.get(&heard))
+                .is_some_and(|sent| sent.root == root && sent.joined.child == child)
         {
             return;
         }
         let hosted = match hold {
             DockHold::Hosted(hosted) => {
                 self.hosting.insert((root, child), Hosting::Hosted);
-                self.answer_restores(root, child, Some(hosted.restored));
                 Some(hosted)
             }
             DockHold::Placing => {
@@ -916,11 +1112,10 @@ impl Docks {
             }
             DockHold::Released => {
                 self.hosting.remove(&(root, child));
-                self.answer_restores(root, child, None);
                 None
             }
         };
-        if let Some(instance) = self.instance_of(root, &record) {
+        if let Some(instance) = self.instance_of(root, child) {
             self.split(instance, hosted, 0);
         }
         self.refresh();
@@ -966,10 +1161,9 @@ impl Docks {
             .filter(|(_, record)| !record.frame)
             .map(|(child, record)| (*child, record.tab))
             .collect();
-        let mut own = hosted.as_ref().and_then(|hosted| hosted.own(&hosts).ok());
+        let mut own = hosted.as_ref().map(|hosted| hosted.own(&hosts));
         if let Some(own) = &mut own {
             self.park(instance, own);
-            own.restored = self.restored.get(&instance).copied().unwrap_or(0);
         }
         if self.hosted.get(&instance) != own.as_ref() {
             match &own {
@@ -979,7 +1173,7 @@ impl Docks {
             self.send(instance, DockUpdate::Hosted(own));
         }
         for (child, record) in children {
-            let Some(inner) = self.instance_of(instance, &record) else {
+            let Some(inner) = self.instance_of(instance, child) else {
                 continue;
             };
             if record.frame && !self.framed.contains(&inner) {
@@ -993,15 +1187,12 @@ impl Docks {
                         declaration.as_ref()?.bar(bar).map(|bar| bar.owner.clone())
                     }))
                 }
-                (Some(hosted), false) => self
-                    .prefix(instance, &record)
-                    .and_then(|prefix| hosted.child(child, &prefix).ok().flatten())
-                    .map(|mut part| {
-                        if let Some(declaration) = &declaration {
-                            part.own_dock_bars(declaration);
-                        }
-                        part
-                    }),
+                (Some(hosted), false) => hosted.child(child).map(|mut part| {
+                    if let Some(declaration) = &declaration {
+                        part.own_dock_bars(declaration);
+                    }
+                    part
+                }),
                 (None, _) => None,
             };
             self.split(inner, part, depth + 1);
@@ -1012,7 +1203,7 @@ impl Docks {
     /// lacks: a child took the frame they show in, or the root has yet to hear of them.
     fn park(&mut self, instance: EditorInstanceId, own: &mut DockHosted) {
         self.shown_bars.retain(|(held, _)| *held != instance);
-        for bar in &own.layout.bars {
+        for bar in &own.arranged.bars {
             self.shown_bars.insert((instance, bar.bar.tab));
             self.parked.insert(
                 (instance, bar.bar.tab),
@@ -1046,17 +1237,17 @@ impl Docks {
                 }
             })
             .collect();
-        own.layout.bars.extend(hidden);
+        own.arranged.bars.extend(hidden);
         if let Some(previous) = self.hosted.get(&instance) {
             let order = |bar: &DockPlacedBar| {
                 previous
-                    .layout
+                    .arranged
                     .bars
                     .iter()
                     .position(|held| held.bar == bar.bar)
                     .unwrap_or(usize::MAX)
             };
-            own.layout.bars.sort_by_key(order);
+            own.arranged.bars.sort_by_key(order);
         }
     }
 
@@ -1079,8 +1270,7 @@ impl Docks {
         mut path: DockTabPath,
     ) -> Option<(EditorInstanceId, DockTabPath)> {
         while let Some(first) = path.via.first().copied() {
-            let record = self.children.get(&placer)?.get(&first)?;
-            let instance = self.instance_of(placer, record)?;
+            let instance = self.instance_of(placer, first)?;
             let within = path.within(first)?;
             placer = instance;
             path = within;
@@ -1091,9 +1281,10 @@ impl Docks {
 
 fn empty_declaration() -> DockDeclaration {
     DockDeclaration {
-        tree: DockTree::flatten(&Default::default(), None),
-        root: None,
         tabs: Vec::new(),
+        focus: None,
+        root: None,
+        groups: Vec::new(),
         dialogs: Vec::new(),
         bars: Vec::new(),
     }

@@ -6,7 +6,7 @@ use super::*;
 fn a_body_in_a_tab_the_root_shows_is_about_to_show_until_its_placer_says_so() {
     let mut docks = nested();
     docks.set_outermost(ROOT);
-    let own = declaration("shell", &[(100, "files"), (101, "notes")]);
+    let own = declaration(&[(100, "files"), (101, "notes")]);
     docks.heard("shell", vec![declare(ROOT, Some(own))]);
     let show = |docks: &mut Docks, tab: u64| {
         let mut hosted = hosted_by_root();
@@ -17,7 +17,7 @@ fn a_body_in_a_tab_the_root_shows_is_about_to_show_until_its_placer_says_so() {
                 child: OUTERMOST,
             },
             hold: DockHold::Hosted(hosted),
-            seen: 1,
+            tree: 1,
         })]);
     };
     let body = |docks: &Docks| docks.resolve(ROOT, &path(&[OUTER_CHILD], 1)).is_some();

@@ -331,6 +331,19 @@ fn tab_screen_of(
     screen
 }
 
+/// Whether `screen` of `editor` was `given` to a view of its dock that closed, rather than hid: the
+/// dock neither places it (`tabs`) nor `declares` it any more.
+fn closed(
+    screen: ScreenId,
+    tabs: &[TabScreen],
+    given: &GivenScreens,
+    editor: EditorInstanceId,
+    declares: impl Fn(u64) -> bool,
+) -> bool {
+    let view = given.iter().find(|(_, n)| screen_of(editor, *n) == screen);
+    view.is_some_and(|(view, _)| tabs.iter().all(|held| held.tab != *view) && !declares(*view))
+}
+
 /// What a `settle` hands the children of every level.
 struct Settling<'a> {
     embedding: &'a mut Embedding,
@@ -615,6 +628,30 @@ impl Editor {
         }
     }
 
+    /// The size of what the views its dock shows take up together, bars aside: those in one window
+    /// or on one display with the largest of them.
+    fn docked_size(&self, docks: &Docks, editor: EditorInstanceId) -> Option<ViewportMetrics> {
+        let asks = self.tab_asks.borrow();
+        let shown = asks.iter().filter(|ask| !ask.stands);
+        let shown = shown.filter(|ask| !docks.is_bar(editor, ask.tab));
+        let area = |ask: &&TabAsk| ask.placement.rect.width() * ask.placement.rect.height();
+        let largest = shown
+            .clone()
+            .max_by(|one, other| area(one).total_cmp(&area(other)))?;
+        let mut whole = largest.placement.clone();
+        if let Some(space) = largest.space {
+            let on_host = |ask: &TabAsk| {
+                let space = ask.space.filter(|own| own.bounds == space.bounds)?;
+                Some(space.to_host.rect(ask.placement.rect))
+            };
+            let together = shown
+                .filter_map(on_host)
+                .reduce(|one, other| one.union(other));
+            whole.rect = space.to_host.inverse_rect(together?);
+        }
+        Some(child_screen(&whole, editor, largest.raster, 1.0).metrics)
+    }
+
     /// Asks its app for the screens its place asked for in the settle just made, once it is
     /// open (`Embedded::show_editor`): its main view, or its preview view while placed as a
     /// preview, and the views of its dock the joined docks place, with how it is shown.
@@ -678,8 +715,15 @@ impl Editor {
                 Some(main)
             }
             // A docked child no place shows stays open, its main view with it: what it says of
-            // its dock is in there.
-            None if docked => self.main.borrow().clone(),
+            // its dock is in there. Its size is that of what its dock shows of it, which is what a
+            // person sees: an app chooses its tool bars by it.
+            None if docked => {
+                let mut main = self.main.borrow().clone();
+                if let Some((main, size)) = main.as_mut().zip(self.docked_size(docks, editor)) {
+                    main.metrics = size;
+                }
+                main
+            }
             None => None,
         };
         let preview = preview_place.filter(|_| self.draws_preview()).map(|ask| {
@@ -791,6 +835,18 @@ impl Editor {
         app.show_editor(editor, screens);
         *self.main.borrow_mut() = main;
         *self.preview.borrow_mut() = preview;
+    }
+
+    /// Has its app let go of the last frames of the views of its dock that closed.
+    fn let_go_closed(&self, docks: &Docks) {
+        let (tabs, given) = (self.tabs.borrow(), self.given.borrow());
+        if let Some((app, editor)) = self.hosted().filter(|_| !given.is_empty()) {
+            app.let_go_closed(|screen| {
+                closed(screen, &tabs, &given, editor, |view| {
+                    docks.declares(editor, view)
+                })
+            });
+        }
     }
 
     /// What shows of its place while it takes its placer's frame, as it was last asked for it:
@@ -1446,7 +1502,8 @@ impl Child {
     /// The state of the view drawing the frame it takes over (`chrome_owner`), encoded as its
     /// status carries it, while it would take its placer's frame (placed active or live, not
     /// taken back from it, its editor open); empty otherwise, as for one in a frame of its own
-    /// whose dock joined its placer's, whose menu its tabs show.
+    /// whose dock joined its placer's, whose menu its tabs show. One in a dock's tab that is still
+    /// loading may yet join it: its placer hears of its menu once that is known.
     fn frame_state(
         &self,
         frame_revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>,
@@ -1454,9 +1511,10 @@ impl Child {
     ) -> Vec<u8> {
         let owns_frame = matches!(self.placement.mode, ChildMode::Active | ChildMode::Live)
             && !frame_revoked.contains(&(self.placer, self.view, self.child))
-            && self
-                .hosted()
-                .is_some_and(|(_, editor)| !self.placement.own_frame || !docks.joined(editor));
+            && self.hosted().is_some_and(|(app, editor)| {
+                let loads = || docks.docked(editor) && app.loading(main_screen(editor));
+                !self.placement.own_frame || !(docks.joined(editor) || loads())
+            });
         if !owns_frame {
             return Vec::new();
         }
@@ -1793,6 +1851,10 @@ impl Children {
         self.tell_all(&docks);
         self.tell_docks(parent, &mut docks);
         self.root_dock.updates.extend(docks.take_outermost());
+        self.root_dock.let_go_closed(&docks);
+        for editor in &settled {
+            editor.let_go_closed(&docks);
+        }
         self.docks = docks;
         let _ = sweep_apps(embedding);
     }

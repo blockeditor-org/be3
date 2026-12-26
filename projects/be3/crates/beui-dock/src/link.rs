@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use beui_dock_state::{
     DockBarPane, DockBarPlacement, DockMapping, DockMode, DockSpec, DockSpecNode, DockState, TabId,
-    joined_host, joined_key, joined_prefix,
+    is_made, joined_host, joined_key, joined_prefix,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -20,6 +20,9 @@ pub struct DockDeclaration {
     pub bars: Vec<DockDeclaredBar>,
     pub groups: Vec<DockDeclaredGroup>,
     pub hosts: Vec<DockDeclaredHost>,
+    /// The layout the dock takes with the declaration, whatever it was, where whoever declares it
+    /// has it from the docks' owners, counted from 1: it takes each once.
+    pub arranged: Option<(u64, DockState)>,
 }
 
 impl DockDeclaration {
@@ -373,6 +376,10 @@ pub(crate) struct Joined {
     pub(crate) bodies: RefCell<Option<DockBodies>>,
     pub(crate) events: RefCell<Option<Callback<DockHostEvent>>>,
     pub(crate) pending: RefCell<Option<DockState>>,
+    /// The layout declared last that the dock around this one has yet to declare as part of its own.
+    laid: RefCell<Option<DockState>>,
+    /// The count of the layout last declared (`DockDeclaration::arranged`).
+    arranged: Cell<u64>,
 }
 
 impl Joined {
@@ -548,6 +555,29 @@ impl Registry {
         true
     }
 
+    /// Whether a dock joined here declares a layout to take that this one has yet to declare.
+    pub(crate) fn lays(&self) -> bool {
+        let joins = self.joins.borrow();
+        joins.values().any(|joined| joined.laid.borrow().is_some())
+    }
+
+    /// `state` with the layouts the docks joined in it declare to be taken. One of a dock that
+    /// `state` has yet to hold waits until it does (`graft_pending`).
+    pub(crate) fn lay(&self, state: &DockState) -> Option<DockState> {
+        let mut next = None;
+        for (host, joined) in self.joins.borrow().iter() {
+            let Some(laid) = joined.laid.take() else {
+                continue;
+            };
+            let mut with = next.clone().unwrap_or_else(|| state.clone());
+            match self.graft(&mut with, *host, &laid) {
+                true => next = Some(with),
+                false => _ = joined.pending.replace(Some(laid)),
+            }
+        }
+        next
+    }
+
     pub(crate) fn graft_pending(&self, state: &DockState) -> Option<DockState> {
         let joins: Vec<(TabId, Rc<Joined>)> = self
             .joins
@@ -587,6 +617,8 @@ impl Registry {
                     tab: &inner,
                     key: &|key| match joined_host(key) {
                         Some(outer) => inner(outer).map(joined_key),
+                        // One the user made out here is this dock's while it holds its tabs.
+                        None if is_made(key) && !key.contains('/') => Some(key.to_owned()),
                         None => key.strip_prefix(prefix.as_str()).map(str::to_owned),
                     },
                     // A dock joined here shows its placer the tab it is in; one the placer
@@ -790,6 +822,11 @@ impl JoinedLink {
 
 impl DockHostLink for JoinedLink {
     fn declare(&self, declaration: DockDeclaration) {
+        if let Some((count, layout)) = &declaration.arranged
+            && self.joined.arranged.replace(*count) != *count
+        {
+            *self.joined.laid.borrow_mut() = Some(layout.clone());
+        }
         *self.joined.declaration.borrow_mut() = Some(declaration);
         if !self.hidden.get() {
             self.join();

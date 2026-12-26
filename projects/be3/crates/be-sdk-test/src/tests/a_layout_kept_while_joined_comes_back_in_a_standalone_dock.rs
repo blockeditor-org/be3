@@ -1,16 +1,13 @@
 use super::*;
 use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem, DockItemKind,
-    DockLayout, DockMessage, DockOutside, DockOutsidePlace, DockPane, DockPlacedBar, DockTabPath,
-    DockTree, DockUpdate, Rect,
+    DockAlign, DockBarEdge, DockEdge, DockFree, DockNodeId, DockNodeKind, DockNodePlace,
+    DockParent, DockTreeNode, DockWindowOpening, Rect,
 };
-use beui::dock::DockOutsidePlace as Outside;
 use beui::dock::{DockAlign as Align, DockBarPlacement as Placement, DockEdge as Edge};
 use std::collections::HashMap;
 
-fn declared(test: &mut BeuiTest<StandaloneRoot>) -> HashMap<String, u64> {
-    let declaration = test
-        .take_dock_messages()
+fn declared(messages: Vec<DockMessage>) -> HashMap<String, u64> {
+    let declaration = messages
         .into_iter()
         .filter_map(|message| match message {
             DockMessage::Declare(declare) => declare.declaration,
@@ -31,76 +28,55 @@ fn declared(test: &mut BeuiTest<StandaloneRoot>) -> HashMap<String, u64> {
         .collect()
 }
 
-fn stage_pane() -> DockItem {
-    DockItem {
-        depth: 0,
-        kind: DockItemKind::Pane(DockPane {
-            key: "stage".to_owned(),
-            active: Some(0),
-            vertical: false,
-            icons_only: false,
-            sidebar: 180.0,
-            keep: false,
-            area: None,
-            empty: None,
-            bare: true,
-            hide_empty_bar: false,
-        }),
-    }
-}
-
 #[test]
 fn a_layout_kept_while_joined_comes_back_in_a_standalone_dock() {
     let (mut joined, display, _) = standalone(DisplaySettingsContent::default(), true);
-    let ids = declared(&mut joined);
-    let (stage, notes, bar) = (ids["1"], ids["2"], ids["3"]);
+    let messages = joined.take_dock_messages();
+    let mut root = DockRoot::default();
+    root.hear(&messages);
+    let ids = declared(messages);
     let window = Rect::from_min_size(beui::pos2(40.0, 30.0), beui::vec2(200.0, 150.0));
-    joined.receive_dock_updates(vec![DockUpdate::Hosted(Some(DockHosted {
-        layout: DockLayout {
-            tree: DockTree {
-                items: vec![
-                    stage_pane(),
-                    DockItem {
-                        depth: 1,
-                        kind: DockItemKind::Tab(DockTabPath::own(stage)),
-                    },
-                ],
-                focus: None,
-            },
-            homes: Vec::new(),
-            unlocked: Vec::new(),
-            compact: Vec::new(),
-            auto_hidden: Vec::new(),
-            bars: vec![DockPlacedBar {
-                bar: DockTabPath::own(bar),
-                owner: Some(DockTabPath::own(stage)),
-                placement: DockBarPlacement::Beside(DockBarEdge {
-                    edge: DockEdge::Left,
-                    align: DockAlign::Center,
-                }),
+    let within = |id| {
+        Some(DockParent {
+            up: 0,
+            id: DockNodeId::Made(id),
+        })
+    };
+    let mut notes = root.tab("2");
+    let pane = notes.parent.take().expect("the tab is in a pane");
+    let pane = (root.0.node(&pane.id)).expect("the pane is in the tree");
+    let windowed = vec![
+        DockTreeNode {
+            id: DockNodeId::Made(1),
+            parent: None,
+            place: DockNodePlace::Free(DockFree {
+                opens: DockWindowOpening::At(window),
+                placed: None,
                 hidden: false,
-                pane: None,
-                home: None,
-                display: None,
-            }],
-            outside: vec![DockOutside {
-                tab: DockTabPath::own(notes),
-                place: DockOutsidePlace::Window(window),
-            }],
+                order: 0,
+            }),
+            kind: DockNodeKind::Window,
         },
-        tabs: vec![DockTabPath::own(stage), DockTabPath::own(notes)],
-        focused: None,
-        shown: None,
-        visible: vec![DockTabPath::own(stage), DockTabPath::own(notes)],
-        fullscreen: None,
-        mode: be_sdk_api::DockMode::Tiled,
-        covers: Vec::new(),
-        restored: 0,
-        areas: Vec::new(),
-        windows: Vec::new(),
-        pointed: None,
-        called: None,
-    }))]);
+        DockTreeNode {
+            id: DockNodeId::Made(2),
+            parent: within(1),
+            place: DockNodePlace::Body,
+            kind: pane.kind.clone(),
+        },
+        DockTreeNode {
+            parent: within(2),
+            place: DockNodePlace::At(0),
+            ..notes
+        },
+    ];
+    let left = DockBarPlacement::Beside(DockBarEdge {
+        edge: DockEdge::Left,
+        align: DockAlign::Center,
+    });
+    joined.receive_dock_updates(vec![
+        root.change(windowed),
+        hosted(&[ids["1"], ids["2"]], ids["3"], left),
+    ]);
     kept_dock(&joined, display);
 
     let kept = joined.content::<DisplaySettingsContent>(Some(display));
@@ -123,12 +99,6 @@ fn a_layout_kept_while_joined_comes_back_in_a_standalone_dock() {
         windowed.map(|held| held.opens),
         Some(beui::dock::DockWindowOpening::At(window)),
         "a tab moved out into a window while joined opens in a window of its own"
-    );
-    assert!(
-        spec.outside
-            .iter()
-            .all(|outside| !matches!(outside.place, Outside::Window { .. })),
-        "the window is no longer kept as outside the dock"
     );
     let main = format!("{:?}", spec.main);
     assert!(

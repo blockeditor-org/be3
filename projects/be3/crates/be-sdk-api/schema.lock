@@ -579,6 +579,15 @@ enum DockAlign
   2 Center
   3 End
 
+struct DockArea
+  1 key
+  2 locked
+
+struct DockArranged
+  1 bars
+  2 compact
+  3 auto_hidden
+
 struct DockBand
   1 display
   2 edge
@@ -632,14 +641,20 @@ struct DockChildClose
   1 child
   2 tab
 
+struct DockChildEdit
+  1 child
+  2 tree
+  3 edit
+
 struct DockChildHosted
   1 child
   2 hold
-  3 seen
+  3 retired seen
+  4 tree
 
 struct DockChildRequest
   1 child
-  2 owner
+  2 retired owner
   3 request
 
 struct DockCompact
@@ -654,11 +669,13 @@ struct DockCover
   2 rect
 
 struct DockDeclaration
-  1 tree
+  1 retired tree
   2 tabs
   3 dialogs
   4 bars
   5 root
+  6 focus
+  7 groups
 
 struct DockDeclare
   1 retired view
@@ -668,7 +685,7 @@ struct DockDeclare
 struct DockDeclaredChild
   1 child
   2 declaration
-  3 epoch
+  3 retired epoch
 
 struct DockDialog
   1 tab
@@ -696,24 +713,29 @@ enum DockEdge
   3 Left
   4 Right
 
-struct DockGroup
-  1 key
-  2 pinned
-  3 child
-  4 title
-  5 host
+struct DockEdit
+  1 against
+  2 put
+  3 gone
+
+struct DockFree
+  1 opens
+  2 placed
+  3 hidden
+  4 order
+
+struct DockGroupTitle
+  1 via
+  2 node
+  3 title
 
 enum DockHold
   1 Hosted
   2 Placing
   3 Released
 
-struct DockHome
-  1 tab
-  2 place
-
 struct DockHosted
-  1 layout
+  1 retired layout
   2 tabs
   3 focused
   4 shown
@@ -721,41 +743,46 @@ struct DockHosted
   6 fullscreen
   7 mode
   8 covers
-  9 restored
+  9 retired restored
   10 retired area
   11 windows
   12 called
   13 pointed
   14 areas
+  15 arranged
 
 struct DockHostedArea
   1 display
   2 name
   3 rect
 
+struct DockInstanceEdit
+  1 instance
+  2 edit
+
 struct DockInstanceRequest
   1 instance
   2 request
 
-struct DockItem
-  1 depth
-  2 kind
+struct DockJoined
+  1 child
+  2 tree
+  3 owner
+  4 tab
+  5 block
 
-enum DockItemKind
-  1 Split
-  2 Pane
-  3 Tab
-  4 Group
-  5 Window
+struct DockJoinedEdit
+  1 child
+  2 tree
+  3 edit
 
-struct DockLayout
-  1 tree
-  2 homes
-  3 bars
-  4 outside
-  5 unlocked
-  6 compact
-  7 auto_hidden
+struct DockLeft
+  1 child
+  2 tree
+
+enum DockLength
+  1 Share
+  2 Points
 
 enum DockMessage
   1 Declare
@@ -763,43 +790,38 @@ enum DockMessage
   3 Host
   4 Close
   5 retired Pick
+  6 Edit
+  7 ChildEdit
 
 enum DockMode
   1 Tiled
   2 Compact
   3 Stacked
 
-struct DockOutside
-  1 tab
-  2 place
+enum DockNodeId
+  1 Own
+  2 Made
 
-struct DockOutsidePane
-  1 key
-  2 index
+enum DockNodeKind
+  1 View
+  2 Tab
+  3 Stack
+  4 Split
+  5 Window
 
-enum DockOutsidePlace
-  1 Pane
-  2 Window
+enum DockNodePlace
+  1 Body
+  2 At
+  3 Side
+  4 Free
 
-struct DockPane
-  1 key
-  2 active
-  3 vertical
-  4 icons_only
-  5 sidebar
-  6 keep
-  7 area
-  8 empty
-  9 bare
-  10 hide_empty_bar
+struct DockParent
+  1 up
+  2 id
 
 struct DockPicture
   1 name
   2 pixels
-
-enum DockPlace
-  1 Area
-  2 Group
 
 struct DockPlacedBar
   1 bar
@@ -816,12 +838,17 @@ struct DockPlacedWindow
 
 enum DockRequest
   1 Show
-  2 Restore
+  2 retired Restore
   3 Fullscreen
   4 PlaceBar
   5 MoveBar
   6 HideBar
   7 PlaceWindow
+  8 Arrange
+
+struct DockSide
+  1 second
+  2 length
 
 enum DockSnap
   1 Left
@@ -832,15 +859,16 @@ struct DockSnapped
   1 snap
   2 display
 
-struct DockSplit
-  1 key
-  2 direction
-  3 size
-
-enum DockSplitSize
-  1 Fraction
-  2 First
-  3 Second
+struct DockStack
+  1 active
+  2 vertical
+  3 icons_only
+  4 sidebar
+  5 keep
+  6 area
+  7 empty
+  8 bare
+  9 hide_empty_bar
 
 struct DockTab
   1 tab
@@ -857,27 +885,33 @@ struct DockTab
   12 picture
   13 may_fullscreen
   14 may_hide
+  15 node
+  16 within
+
+enum DockTabHold
+  1 Loose
+  2 Locked
+  3 Unlocked
 
 struct DockTabPath
   1 via
   2 tab
 
-struct DockTree
-  1 items
-  2 focus
+struct DockTreeNode
+  1 id
+  2 parent
+  3 place
+  4 kind
 
 enum DockUpdate
   1 Hosted
   2 Close
   3 Child
   4 ChildRequest
-
-struct DockWindow
-  1 key
-  2 retired rect
-  3 placed
-  4 hidden
-  5 opens
+  5 Edit
+  6 Joined
+  7 ChildEdit
+  8 Left
 
 struct DockWindowAt
   1 rect

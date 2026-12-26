@@ -3,8 +3,8 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_lib_geometry::Rect;
 
 use super::{
-    Bar, DockBarPane, DockCompact, DockHome, DockSpecNode, DockState, DockVisit, Entry, Group,
-    GroupId, Home, LeafId, Node, Split, SplitId, TabId, Tree,
+    Bar, DockBarPane, DockCompact, DockLock, DockSpecNode, DockState, DockVisit, Entry, Group,
+    GroupId, LeafId, Node, Split, SplitId, TabId, Tree, names::is_made,
 };
 
 const JOINED: &str = "joined:";
@@ -45,6 +45,13 @@ pub struct DockMapping<'a> {
 }
 
 impl DockMapping<'_> {
+    fn lock(&self, lock: &DockLock) -> Option<DockLock> {
+        Some(match lock {
+            DockLock::Area(area) => DockLock::Area((self.key)(area)?),
+            DockLock::Group(group) => DockLock::Group((self.key)(group)?),
+        })
+    }
+
     fn pane(&self, pane: &DockBarPane) -> Option<DockBarPane> {
         match self.pane {
             Some(map) => map(pane),
@@ -114,14 +121,14 @@ impl DockState {
                 let held = inner(tab)?;
                 let position = self.find(tab)?;
                 let place = match self.pane_key(position.leaf) {
-                    Some(key) => DockOutsidePlace::Pane {
+                    Some(key) if !is_made(key) => DockOutsidePlace::Pane {
                         key: key.to_owned(),
                         index: position.index,
                     },
-                    None if !self.is_nested(position.leaf) => DockOutsidePlace::Window {
+                    _ if !self.is_nested(position.leaf) => DockOutsidePlace::Window {
                         rect: self.window_rect(position.surface)?,
                     },
-                    None => return None,
+                    _ => return None,
                 };
                 Some(DockOutside { tab: held, place })
             })
@@ -152,14 +159,6 @@ impl DockState {
                     self.open_window_with(*rect, vec![Entry::Tab(tab)]);
                 }
             }
-            if self.contains(tab) {
-                self.homes.retain(|home| home.tab != tab);
-                self.homes.push(Home {
-                    tab,
-                    place: DockHome::Group(group),
-                    within: None,
-                });
-            }
         }
         self.focus = focus.filter(|leaf| self.leaf(*leaf).is_some());
     }
@@ -171,7 +170,7 @@ impl DockState {
     pub fn joined_groups(&self) -> Vec<(GroupId, TabId)> {
         self.groups
             .iter()
-            .filter_map(|group| Some((group.id, joined_host(group.key.as_deref()?)?)))
+            .filter_map(|group| Some((group.id, joined_host(&group.key)?)))
             .collect()
     }
 
@@ -225,9 +224,6 @@ impl DockState {
             .is_some_and(|focus| self.within(focus, Tree::Group(group)));
         let holder = self.holder(group).filter(|_| !self.contains(tab));
         let nested = self.nested_groups(Tree::Group(group));
-        for parked in std::iter::once(group).chain(nested.iter().copied()) {
-            self.park_lock(parked);
-        }
         self.invalidate();
         self.groups
             .retain(|candidate| candidate.id != group && !nested.contains(&candidate.id));
@@ -278,7 +274,7 @@ impl DockState {
         let key = joined_key(tab);
         self.groups
             .iter()
-            .find(|group| group.key.as_deref() == Some(key.as_str()))
+            .find(|group| group.key == key)
             .map(|group| group.id)
     }
 
@@ -329,7 +325,7 @@ impl DockState {
 
     /// The tab the joined group `group` took the place of.
     pub(super) fn joined_in_place_of(&self, group: GroupId) -> Option<TabId> {
-        joined_host(self.group(group)?.key.as_deref()?)
+        joined_host(&self.group(group)?.key)
     }
 
     /// The group `leaf` is the bare stage of: its only bare pane, or the bare pane beside its side
@@ -358,7 +354,6 @@ impl DockState {
     }
 
     fn forget_tab(&mut self, tab: TabId) {
-        self.homes.retain(|home| home.tab != tab);
         self.recent.retain(|other| *other != tab);
         self.forget_visits(tab);
         if self.fullscreen == Some(tab) {
@@ -399,25 +394,7 @@ impl DockState {
                 })
             })
             .collect();
-        for home in &self.homes {
-            let Some(tab) = (map.tab)(home.tab).filter(|tab| out.contains(*tab)) else {
-                continue;
-            };
-            let place = match &home.place {
-                DockHome::Area(area) => (map.key)(area).map(DockHome::Area),
-                DockHome::Group(group) => copied.groups.get(group).copied().map(DockHome::Group),
-            };
-            if let Some(place) = place {
-                out.homes.push(Home {
-                    tab,
-                    place,
-                    within: None,
-                });
-            }
-        }
-        let host = self
-            .group(group)
-            .and_then(|held| joined_host(held.key.as_deref()?));
+        let host = self.group(group).and_then(|held| joined_host(&held.key));
         out.bars = self
             .bars
             .iter()
@@ -441,10 +418,7 @@ impl DockState {
         out.unlocked = self
             .unlocked
             .iter()
-            .filter_map(|place| match place {
-                DockHome::Area(area) => (map.key)(area).map(DockHome::Area),
-                DockHome::Group(group) => copied.groups.get(group).copied().map(DockHome::Group),
-            })
+            .filter_map(|lock| map.lock(lock))
             .collect();
         out.compact = self
             .compact
@@ -480,7 +454,7 @@ impl DockState {
             .copied()
             .filter(|nested| {
                 self.group(*nested)
-                    .and_then(|held| joined_host(held.key.as_deref()?))
+                    .and_then(|held| joined_host(&held.key))
                     .is_some()
             })
             .collect();
@@ -534,34 +508,13 @@ impl DockState {
                 ..*held
             });
         }
-        self.homes.retain(|home| !tabs.contains(&home.tab));
-        for (inner, tab) in arriving {
-            if !self.contains(tab) {
-                continue;
+        if let Some(key) = self.group_key(group).map(str::to_owned) {
+            for tab in tabs {
+                self.declared_in.entry(tab).or_insert_with(|| key.clone());
             }
-            let given = from.homes.iter().find(|home| home.tab == inner);
-            let place = given.and_then(|home| match &home.place {
-                DockHome::Area(area) => (map.key)(area).map(DockHome::Area),
-                DockHome::Group(held) => copied.groups.get(held).copied().map(DockHome::Group),
-            });
-            let home = match place {
-                Some(place) => Home {
-                    tab,
-                    place,
-                    within: Some(group),
-                },
-                None => Home {
-                    tab,
-                    place: DockHome::Group(group),
-                    within: None,
-                },
-            };
-            self.homes.push(home);
         }
         self.put_outside(group, from, map);
-        let host = self
-            .group(group)
-            .and_then(|held| joined_host(held.key.as_deref()?));
+        let host = self.group(group).and_then(|held| joined_host(&held.key));
         for bar in &from.bars {
             let owner = match bar.owner {
                 Some(owner) => (map.tab)(owner),
@@ -583,23 +536,22 @@ impl DockState {
                 self.place_by_slot(moved);
             }
         }
-        let unlocked: Vec<DockHome> = from
-            .unlocked
-            .iter()
-            .filter_map(|place| match place {
-                DockHome::Area(area) => (map.key)(area).map(DockHome::Area),
-                DockHome::Group(held) => copied.groups.get(held).copied().map(DockHome::Group),
-            })
-            .collect();
         let inner: HashSet<String> = std::iter::once(group)
             .chain(self.nested_groups(Tree::Group(group)))
             .flat_map(|tree| self.tree_leaves(Tree::Group(tree)))
             .filter_map(|leaf| self.leaf(leaf)?.area.clone())
             .collect();
         self.unlocked
-            .retain(|place| !matches!(place, DockHome::Area(area) if inner.contains(area)));
-        for place in unlocked {
-            self.set_locked(place, false);
+            .retain(|lock| !matches!(lock, DockLock::Area(area) if inner.contains(area)));
+        for group in copied.groups.values() {
+            if let Some(key) = self.group_key(*group).map(str::to_owned) {
+                self.set_locked(DockLock::Group(key), true);
+            }
+        }
+        for lock in &from.unlocked {
+            if let Some(lock) = map.lock(lock) {
+                self.set_locked(lock, false);
+            }
         }
         self.normalize();
         let refocus = from
@@ -636,7 +588,7 @@ impl DockState {
                     }
                     entries.push(entry);
                 }
-                let key = leaf.key.as_deref().and_then(map.key);
+                let key = (map.key)(&leaf.key);
                 let keep = leaf.keep && key.is_some();
                 if entries.is_empty() && !keep {
                     return None;
@@ -646,7 +598,9 @@ impl DockState {
                 copy.vertical = leaf.vertical;
                 copy.icons_only = leaf.icons_only;
                 copy.sidebar = leaf.sidebar;
-                copy.key = key;
+                if let Some(key) = key {
+                    copy.key = self.named(&key);
+                }
                 copy.keep = keep;
                 copy.area = leaf.area.as_deref().and_then(map.key);
                 copy.bare = leaf.bare;
@@ -659,12 +613,12 @@ impl DockState {
                 let second = self.copy_node(from, &split.second, map, copied);
                 match (first, second) {
                     (Some(first), Some(second)) => Some(Node::Split(Split {
+                        key: self.copied(&split.key, map),
                         id: SplitId(self.mint()),
                         direction: split.direction,
                         size: split.size,
                         first: Box::new(first),
                         second: Box::new(second),
-                        key: split.key.as_deref().and_then(map.key),
                         adjusted: split.adjusted,
                     })),
                     (Some(only), None) | (None, Some(only)) => Some(only),
@@ -672,6 +626,12 @@ impl DockState {
                 }
             }
         }
+    }
+
+    /// The key a copy of the part `key` names has here.
+    fn copied(&mut self, key: &str, map: &DockMapping<'_>) -> String {
+        let key = (map.key)(key).unwrap_or_default();
+        self.named(&key)
     }
 
     fn hosted_entry(&mut self, tab: TabId) -> Entry {
@@ -692,57 +652,20 @@ impl DockState {
         copied: &mut Copied,
     ) -> Option<Entry> {
         let source = from.group(group)?;
-        if let Some(tab) = source.key.as_deref().and_then(map.group) {
+        if let Some(tab) = (map.group)(&source.key) {
             return Some(Entry::Tab(tab));
         }
         let root = self.copy_node(from, &source.root, map, copied)?;
         let id = GroupId(self.mint());
+        let key = self.copied(&source.key, map);
         self.invalidate();
         self.groups.push(Group {
             id,
             root,
             pinned: source.pinned,
-            key: source.key.as_deref().and_then(map.key),
+            key,
         });
         copied.groups.insert(group, id);
         Some(Entry::Group(id))
-    }
-
-    pub fn rehome(&mut self, tab: TabId, group: GroupId) {
-        let groups: HashSet<GroupId> = self.groups.iter().map(|held| held.id).collect();
-        for home in &mut self.homes {
-            if home.tab == tab
-                && matches!(home.place, DockHome::Group(held) if !groups.contains(&held))
-            {
-                home.place = DockHome::Group(group);
-                home.within = None;
-            }
-        }
-    }
-
-    pub(super) fn home_group(&self, tab: TabId) -> Option<GroupId> {
-        let within = self
-            .homes
-            .iter()
-            .find(|home| home.tab == tab)
-            .and_then(|home| home.within)
-            .filter(|group| self.group(*group).is_some());
-        if within.is_some() {
-            return within;
-        }
-        match self.home(tab)? {
-            DockHome::Group(group) => Some(group),
-            DockHome::Area(area) => {
-                let trees = self
-                    .surfaces
-                    .iter()
-                    .map(|surface| Tree::Surface(surface.id))
-                    .chain(self.groups.iter().map(|group| Tree::Group(group.id)));
-                let leaf = trees
-                    .flat_map(|tree| self.tree_leaves(tree))
-                    .find(|leaf| self.area_of(*leaf) == Some(area.as_str()))?;
-                self.pinned_group_of(leaf)
-            }
-        }
     }
 }

@@ -363,6 +363,11 @@ impl Shown {
             .retain(|screen, kept| holds(*screen) && !matches!(kept.back, Some(Back::Presented)));
     }
 
+    /// Lets go of the kept frame of a view that closed.
+    pub fn let_go(&mut self, screen: ScreenId) {
+        self.kept.remove(&screen);
+    }
+
     pub fn keeps(&self, screen: ScreenId) -> bool {
         self.kept.contains_key(&screen)
     }

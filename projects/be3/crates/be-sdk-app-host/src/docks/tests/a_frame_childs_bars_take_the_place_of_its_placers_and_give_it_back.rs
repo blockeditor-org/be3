@@ -27,14 +27,9 @@ fn root_hosts(docks: &mut Docks, bars: Vec<DockPlacedBar>, covers: Vec<DockCover
     host(
         docks,
         DockHold::Hosted(DockHosted {
-            layout: DockLayout {
-                tree: delivered.tree.clone(),
-                homes: Vec::new(),
+            arranged: DockArranged {
                 bars,
-                outside: Vec::new(),
-                unlocked: Vec::new(),
-                compact: Vec::new(),
-                auto_hidden: Vec::new(),
+                ..DockArranged::default()
             },
             tabs: delivered.tabs.iter().map(|tab| tab.tab.clone()).collect(),
             focused: None,
@@ -43,7 +38,6 @@ fn root_hosts(docks: &mut Docks, bars: Vec<DockPlacedBar>, covers: Vec<DockCover
             fullscreen: None,
             mode: be_sdk_api::DockMode::Tiled,
             covers,
-            restored: 0,
             areas: Vec::new(),
             windows: Vec::new(),
             pointed: None,
@@ -105,7 +99,7 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
         }],
         Vec::new(),
     );
-    let mut framer = declaration("stage", &[(7, "stage")]);
+    let mut framer = declaration(&[(7, "stage")]);
     framer.bars.push(bar(
         8,
         7,
@@ -167,7 +161,7 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
     );
     let framed = hosted(&mut docks, "framer", FRAMER);
     assert_eq!(
-        framed.layout.bars,
+        framed.arranged.bars,
         [DockPlacedBar {
             bar: path(&[], 8),
             owner: Some(path(&[], 7)),
@@ -191,7 +185,7 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
     );
     let kept = hosted(&mut docks, "outer", OUTER);
     assert_eq!(
-        kept.layout.bars,
+        kept.arranged.bars,
         [DockPlacedBar {
             bar: path(&[], 3),
             owner: Some(path(&[], 1)),
@@ -221,8 +215,8 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
     assert!(
         matches!(
             asked.as_slice(),
-            [(ROOT, DockUpdate::ChildRequest(DockChildRequest { child: OUTER_CHILD, owner, .. }))]
-                if *owner == [FRAME_CHILD]
+            [(ROOT, DockUpdate::ChildRequest(DockChildRequest { child: OUTER_CHILD, request: DockRequest::MoveBar(moved) }))]
+                if moved.bar == path(&[FRAME_CHILD], 8)
         ),
         "its bar's drag reaches the root, got {asked:?}"
     );
@@ -247,7 +241,7 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
 
     root_hosts(&mut docks, Vec::new(), Vec::new());
     assert_eq!(
-        docks.hosted[&OUTER].layout.bars, kept.layout.bars,
+        docks.hosted[&OUTER].arranged.bars, kept.arranged.bars,
         "what the root says before it heard of the bar leaves it where it was"
     );
 }

@@ -4,14 +4,15 @@
 //! editors' children with it.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use be_sdk_api as api;
-use be_sdk_api::{ChildId, DockTabPath};
+use be_sdk_api::{ChildId, ChildTree, DockNodeId, DockRefusal, DockTabPath, DockTreeNode};
 use beui::dock::{
-    DockBodies, DockDeclaration, DockHostEvent, DockHostLink, DockHosted, DockMapping, DockRequest,
-    DockState, TabId, joined_key,
+    DockBodies, DockDeclaration, DockHostEvent, DockHostLink, DockHosted, DockRequest, DockState,
+    TabId,
 };
 use beui::reactive::*;
 use beui::{Image, NodeId};
@@ -20,18 +21,25 @@ mod bar;
 mod convert;
 mod menu;
 mod place;
+mod tree;
 
 pub use bar::{BarBody, DockBarRoom};
-pub use convert::*;
+pub use convert::{
+    declaration_to_api, hosted_from_api, own_arrange, own_arranged, picture_image, request_to_api,
+    spec_panes,
+};
 pub use menu::{MenuMirror, RunAction, tab_menu};
 pub use place::{Placed, keyboard_asks, stacked};
+pub use tree::{TabKeys, kept_nodes, own_edit, own_state, tab_node};
+
+use convert::{arrange_root, declaration_from_api, hosted_to_api, request_from_api};
+use tree::{Names, Trees, empty_of};
 
 /// A child's tab paths as the beui dock's tab ids.
 #[derive(Default)]
 struct Paths {
     tabs: HashMap<DockTabPath, TabId>,
     paths: HashMap<TabId, DockTabPath>,
-    joined: HashMap<TabId, (String, Option<ChildId>)>,
     /// Each tab's picture, by its name, as the image made of it, which is the same image until it
     /// changes.
     pictures: HashMap<DockTabPath, (u64, Image)>,
@@ -48,6 +56,10 @@ impl Paths {
         self.tabs.insert(path.clone(), tab);
         self.paths.insert(tab, path.clone());
         tab
+    }
+
+    fn path(&self, tab: TabId) -> Option<DockTabPath> {
+        self.paths.get(&tab).cloned()
     }
 
     fn picture(&mut self, path: &DockTabPath, picture: Option<&api::DockPicture>) -> Option<Image> {
@@ -67,62 +79,22 @@ impl Paths {
     }
 }
 
-impl Names for Paths {
-    fn path(&self, tab: TabId) -> Option<DockTabPath> {
-        self.paths.get(&tab).cloned()
-    }
-
-    fn joined(&self, host: TabId) -> (String, Option<ChildId>) {
-        self.joined
-            .get(&host)
-            .cloned()
-            .unwrap_or_else(|| (joined_key(host), None))
-    }
-}
-
-/// The tab that gave way to the dock of the descendant `owner` leads to.
-fn hosting_tab(nodes: &api::DockNodes, owner: &[ChildId]) -> Option<DockTabPath> {
-    fn find(node: &api::DockNode, child: ChildId) -> Option<(&api::DockGroup, &api::DockNode)> {
-        match node {
-            api::DockNode::Split { first, second, .. } => {
-                find(first, child).or_else(|| find(second, child))
-            }
-            api::DockNode::Pane { entries, .. } => entries.iter().find_map(|entry| match entry {
-                api::DockEntry::Tab(_) => None,
-                api::DockEntry::Group { group, root } if group.child == Some(child) => {
-                    Some((group, root.as_ref()))
-                }
-                api::DockEntry::Group { root, .. } => find(root, child),
-            }),
-        }
-    }
-    let roots: Vec<&api::DockNode> = nodes
-        .main
-        .iter()
-        .chain(
-            nodes
-                .windows
-                .iter()
-                .filter_map(|window| window.root.as_ref()),
-        )
-        .collect();
-    let (first, rest) = owner.split_first()?;
-    let (mut group, mut root) = roots.iter().find_map(|root| find(root, *first))?;
-    for child in rest {
-        (group, root) = find(root, *child)?;
-    }
-    group.host.clone()
-}
-
 /// The docks of the children an instance placed, as it hosts them (be-sdk-api's `ChildDocks`).
 pub trait HostsChildren {
     fn declared(&self, child: ChildId) -> Option<Rc<api::DockDeclaration>>;
-    /// `ChildDocks::take_requests`.
-    fn take_requests(
+    /// `ChildDocks::trees`.
+    fn trees(&self, child: ChildId) -> Vec<ChildTree>;
+    /// `ChildDocks::take_edited`.
+    fn take_edited(&self, child: ChildId) -> bool;
+    /// `ChildDocks::change`.
+    fn change(
         &self,
-        child: ChildId,
-        take: &mut dyn FnMut(&[ChildId], &api::DockRequest) -> bool,
-    );
+        tree: u64,
+        put: Vec<DockTreeNode>,
+        gone: Vec<DockNodeId>,
+    ) -> Result<(), DockRefusal>;
+    /// `ChildDocks::take_requests`.
+    fn take_requests(&self, child: ChildId) -> Vec<api::DockRequest>;
     fn host(&self, child: ChildId, hold: api::DockHold);
     fn close(&self, child: ChildId, tab: DockTabPath);
 }
@@ -147,6 +119,134 @@ pub struct ChildBody {
     pub owner: Option<[u8; 16]>,
 }
 
+/// The dock `host_child` hosts of a child.
+#[derive(Default)]
+struct Hosting {
+    child: Option<ChildId>,
+    looks: Option<Rc<api::DockDeclaration>>,
+    names: Names,
+    declared: Option<DockDeclaration>,
+    /// The nodes of each tree as the dock was last hosted, and its layout then, unless a tree was
+    /// changed since.
+    split: BTreeMap<u64, Vec<DockTreeNode>>,
+    told: Option<DockState>,
+    /// What was asked of the dock that it has yet to do.
+    asked: Vec<api::DockRequest>,
+    refused: bool,
+}
+
+impl Hosting {
+    /// Declares to `link` what the child does now, if that changed since.
+    fn declare(
+        &mut self,
+        docks: &dyn HostsChildren,
+        child: ChildId,
+        link: &dyn DockHostLink,
+        hosted: Option<&DockHosted>,
+        paths: &mut Paths,
+    ) {
+        let looks = docks.declared(child);
+        let edited = docks.take_edited(child) || self.child != Some(child);
+        let same = match (&looks, &self.looks) {
+            (Some(looks), Some(held)) => Rc::ptr_eq(looks, held),
+            (looks, held) => looks.is_none() && held.is_none(),
+        };
+        if self.child != Some(child) {
+            self.names = Names::default();
+            self.split.clear();
+        }
+        self.child = Some(child);
+        if same && !edited {
+            return;
+        }
+        self.told = None;
+        self.looks.clone_from(&looks);
+        let Some(looks) = looks else {
+            if self.declared.take().is_some() {
+                self.split.clear();
+                link.withdraw();
+            }
+            return;
+        };
+        let trees = docks.trees(child);
+        let current = hosted.map(|hosted| hosted.state.spec());
+        let mut trees = Trees::new(&trees, &looks, paths, &mut self.names);
+        let mut spec = trees.spec(current.as_ref());
+        let layout = edited.then(|| {
+            let layout = DockState::from_spec(&spec);
+            match &current {
+                Some(current) => layout.arranged(current),
+                None => layout,
+            }
+        });
+        spec.belongs = trees.belongs(&looks);
+        let titles = trees.titles(&looks);
+        let before = self.declared.as_ref();
+        let before = before.and_then(|declared| declared.arranged.clone());
+        let mut declaration = declaration_from_api(&looks, spec, titles, paths);
+        declaration.arranged = match layout {
+            Some(layout) => Some((before.map_or(1, |(count, _)| count + 1), layout)),
+            None => before,
+        };
+        if self.declared.as_ref() != Some(&declaration) {
+            self.declared = Some(declaration.clone());
+            link.declare(declaration);
+        }
+    }
+
+    /// Asks `link` what the child asked, except to arrange bars the dock has yet to have.
+    fn ask(&mut self, link: &dyn DockHostLink, hosted: Option<&DockHosted>, paths: &mut Paths) {
+        let mut waiting = Vec::new();
+        for request in std::mem::take(&mut self.asked) {
+            let api::DockRequest::Arrange(arranged) = &request else {
+                if let Some(request) = request_from_api(&request, paths) {
+                    link.request(request);
+                }
+                continue;
+            };
+            let there = hosted.map(|hosted| hosted.state.bars());
+            let missing = |bar: &api::DockPlacedBar, paths: &mut Paths| {
+                let looks = self.looks.as_ref();
+                looks.is_some_and(|looks| looks.bar(&bar.bar).is_some())
+                    && !(there.as_ref()).is_some_and(|bars| bars.contains(&paths.tab(&bar.bar)))
+            };
+            match hosted {
+                Some(hosted) if !arranged.bars.iter().any(|bar| missing(bar, paths)) => {
+                    let state = arrange_root(&hosted.state, arranged, paths);
+                    link.request(DockRequest::Restore(state));
+                }
+                _ => waiting.push(request),
+            }
+        }
+        self.asked = waiting;
+    }
+
+    /// Tells the owners of the trees what the user made of them, going by the dock as it is hosted.
+    /// Which nodes that touches is known by comparing: one change of a layout tidies the panes,
+    /// groups and windows around it. So it is done only once the layout changed, and not for what
+    /// else is said of a hosted dock.
+    fn tell(&mut self, docks: &dyn HostsChildren, state: &DockState, paths: &mut Paths) {
+        let (Some(child), Some(looks)) = (self.child, self.looks.clone()) else {
+            return;
+        };
+        if self.told.as_ref() == Some(state) {
+            return;
+        }
+        self.told = Some(state.clone());
+        let held = docks.trees(child);
+        let mut trees = Trees::new(&held, &looks, paths, &mut self.names);
+        let split = trees.split(&state.spec());
+        for (tree, put, gone) in trees.changes(&self.split, &split) {
+            if let Err(why) = docks.change(tree, put, gone)
+                && !std::mem::replace(&mut self.refused, true)
+            {
+                eprintln!("a dock is not laid out as its root has it: {why:?}");
+            }
+        }
+        self.split = split;
+    }
+}
+
 /// Hosts the dock `child` declares in the beui dock `link` leads to, until its scope ends: it
 /// declares there what the child does and passes on what the child asks, and says of the dock
 /// what `link` hosts. `body` builds the body of each of its tabs, dialogs, bars and empty panes.
@@ -159,19 +259,17 @@ pub fn host_child(
     body: RenderFn<ChildBody, NodeId>,
 ) {
     let paths = Rc::new(RefCell::new(Paths::default()));
+    let hosting = Rc::new(RefCell::new(Hosting::default()));
     let hosted = link.hosted();
     {
         let link = Rc::clone(&link);
         let docks = Rc::clone(&docks);
         let paths = Rc::clone(&paths);
-        let declared = RefCell::new(None::<(ChildId, DockDeclaration)>);
+        let hosting = Rc::clone(&hosting);
         // Declares what the child declares to the dock, then takes its requests, in one effect
         // so that the dock hears a declaration before the requests heard with it: effects woken
-        // by one change run in no set order (projects/be3/guides/reactive.md, "When things run"). It tracks
-        // `heard` for requests and declarations, `hosted` for what the root hosts, since
-        // a descendant's restore waits until the root hosts the group it replaces, and `child`
-        // for the child placed. It declares only a declaration that changed, so what the root
-        // hosts changing does not declare it again.
+        // by one change run in no set order (projects/be3/guides/reactive.md, "When things run"). It
+        // tracks `hosted` for the requests that wait for what the dock has.
         create_effect(move || {
             heard.track();
             hosted.track();
@@ -179,48 +277,32 @@ pub fn host_child(
                 return;
             };
             untrack(|| {
-                let declaration = docks.declared(child);
-                let converted = declaration.as_ref().and_then(|declaration| {
-                    declaration_from_api(declaration, &mut paths.borrow_mut())
-                });
-                match converted {
-                    Some(converted) => {
-                        let fresh = declared
-                            .borrow()
-                            .as_ref()
-                            .is_none_or(|(held, last)| *held != child || *last != converted);
-                        if fresh {
-                            declared.replace(Some((child, converted.clone())));
-                            link.declare(converted);
-                        }
-                    }
-                    None if declared.take().is_some() => link.withdraw(),
-                    None => {}
-                }
-                docks.take_requests(child, &mut |owner, request| {
-                    let hosted = hosted.get_untracked();
-                    match asked_of_root(hosted, declaration.as_deref(), owner, request, &paths) {
-                        Ok(Some(request)) => link.request(request),
-                        Ok(None) => {}
-                        Err(Waiting) => return false,
-                    }
-                    true
-                });
+                let mut hosting = hosting.borrow_mut();
+                let mut paths = paths.borrow_mut();
+                let now = hosted.get_untracked();
+                hosting.declare(&*docks, child, &*link, now.as_ref(), &mut paths);
+                hosting.asked.extend(docks.take_requests(child));
+                hosting.ask(&*link, now.as_ref(), &mut paths);
             });
         });
     }
     {
         let docks = Rc::clone(&docks);
         let paths = Rc::clone(&paths);
+        let hosting = Rc::clone(&hosting);
         create_effect(move || {
             let Some(child) = child.get() else {
                 return;
             };
             let hosted = hosted.get();
             untrack(|| {
-                let paths = paths.borrow();
+                let mut paths = paths.borrow_mut();
                 let hold = match hosted {
-                    Some(hosted) => api::DockHold::Hosted(hosted_to_api(&hosted, &*paths)),
+                    Some(hosted) => {
+                        let mut hosting = hosting.borrow_mut();
+                        hosting.tell(&*docks, &hosted.state, &mut paths);
+                        api::DockHold::Hosted(hosted_to_api(&hosted, &|tab| paths.path(tab)))
+                    }
                     None => api::DockHold::Placing,
                 };
                 docks.host(child, hold);
@@ -245,10 +327,16 @@ pub fn host_child(
             let declared = shown
                 .as_ref()
                 .and_then(|(child, path)| Some((declaring.declared(*child)?, path)));
+            let owner = |docks: &dyn HostsChildren, path: &DockTabPath| {
+                let within = !path.via.is_empty();
+                let trees = docks.trees(child.get_untracked().filter(|_| within)?);
+                let of = trees.iter().find(|held| held.joined.owner == path.via)?;
+                Some(of.joined.block)
+            };
             let (of, owner) = match declared {
                 Some((declared, path)) if declared.dialog(path).is_some() => (BodyOf::Dialog, None),
                 Some((declared, path)) if declared.bar(path).is_some() => (BodyOf::Bar, None),
-                Some((declared, path)) => (BodyOf::Tab, declared.owner_block(&path.via)),
+                Some((_, path)) => (BodyOf::Tab, owner(&*declaring, path)),
                 None => (BodyOf::Tab, None),
             };
             body.call(ChildBody { shown, of, owner })
@@ -256,13 +344,7 @@ pub fn host_child(
         let declaring = Rc::clone(&docks);
         let empty = RenderFn::new(move |key: String| {
             let child = child.get_untracked()?;
-            let nodes = declaring.declared(child)?.nest().ok()?;
-            let panes = nodes.panes();
-            let path = panes
-                .into_iter()
-                .find(|pane| pane.key == key)?
-                .empty
-                .clone()?;
+            let path = empty_of(&declaring.trees(child), &hosting.borrow().names, &key)?;
             Some(body.call(ChildBody {
                 shown: Some((child, path)),
                 of: BodyOf::Empty,
@@ -282,57 +364,6 @@ pub fn host_child(
         }
         link.withdraw();
     });
-}
-
-/// A descendant's restore of a group the root has yet to host.
-struct Waiting;
-
-/// The root's request for what `owner`, the child or a descendant of it, asked: `None` when it
-/// asks for nothing the root can do, as a restore of a group the child no longer declares. A
-/// layout to restore goes on from the one hosted, a descendant's in its group of it.
-fn asked_of_root(
-    hosted: Option<DockHosted>,
-    declaration: Option<&api::DockDeclaration>,
-    owner: &[ChildId],
-    request: &api::DockRequest,
-    paths: &Rc<RefCell<Paths>>,
-) -> Result<Option<DockRequest>, Waiting> {
-    let nested = match request {
-        api::DockRequest::Restore(layout) if !owner.is_empty() => layout,
-        _ => {
-            let asked = request_from_api(request, &mut paths.borrow_mut());
-            return Ok(asked.map(|asked| match (asked, hosted) {
-                (DockRequest::Restore(state), Some(hosted)) => {
-                    DockRequest::Restore(state.following(&hosted.state))
-                }
-                (asked, _) => asked,
-            }));
-        }
-    };
-    let Some(host) = declaration
-        .and_then(|declaration| declaration.nest().ok())
-        .and_then(|nodes| hosting_tab(&nodes, owner))
-    else {
-        return Ok(None);
-    };
-    let mut state = hosted.ok_or(Waiting)?.state;
-    let group = joined_key(paths.borrow_mut().tab(&host));
-    let found = state.find_group(&group).ok_or(Waiting)?;
-    let from = {
-        let mut paths = paths.borrow_mut();
-        DockState::from_spec(&layout_to_spec(nested, &mut |path| Some(paths.tab(path))))
-    };
-    state.graft(
-        found,
-        &from,
-        &DockMapping {
-            tab: &|tab| Some(tab),
-            key: &|key| Some(key.to_owned()),
-            group: &|_| None,
-            pane: None,
-        },
-    );
-    Ok(Some(DockRequest::Restore(state)))
 }
 
 #[cfg(test)]

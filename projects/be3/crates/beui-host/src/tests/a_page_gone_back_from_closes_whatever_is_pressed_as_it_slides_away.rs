@@ -4,7 +4,7 @@ use crate::reactive::*;
 use beui::input::{BackEdge, BackGesture};
 
 const FILES: u64 = 1;
-const ROUNDS: usize = 60;
+const ROUNDS: usize = 200;
 
 struct Random(u64);
 
@@ -34,7 +34,8 @@ fn pages(harness: &Harness, opened: u64) -> Vec<(u64, f32)> {
 
 /// Back gestures called off and let go, begun before the last one's page is at rest, with fingers
 /// that come down meanwhile, on the page beneath too, and stay or are taken back: the pages gone
-/// back from are closed, those called off stay, and the one shown is whole.
+/// back from are closed, those called off stay, and the one shown is whole. Backs in quick
+/// succession, some in one frame, each go back a page.
 #[test]
 fn a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away() {
     let _root = crate::reactive::RootScope::new();
@@ -90,10 +91,22 @@ fn a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away() {
             harness.settle();
         }
         let before = pages(&harness, opened.get_untracked());
+        let were = open.with_untracked(Vec::len);
         let mut done = Vec::new();
         let mut left = Vec::new();
         let mut taps = false;
+        let mut backs = 0;
         for _ in 0..=random.below(3) {
+            // A back button's, which is no gesture, once or twice in the same frame.
+            if random.below(4) == 0 {
+                let pressed = 1 + random.below(2) as usize;
+                harness.frame(vec![Input::Back(BackGesture::Invoked); pressed]);
+                for _ in 0..random.below(6) {
+                    harness.frame(Vec::new());
+                }
+                backs += pressed;
+                done.push(format!("back {pressed}"));
+            }
             let started = BackGesture::Started {
                 edge: BackEdge::Left,
             };
@@ -105,6 +118,7 @@ fn a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away() {
             }
             let goes = random.below(2) == 0;
             if goes {
+                backs += 1;
                 let shown = pages(&harness, opened.get_untracked());
                 let top = shown.iter().max_by(|a, b| a.1.total_cmp(&b.1));
                 left.extend(top.map(|top| top.0).filter(|top| *top != FILES));
@@ -149,8 +163,15 @@ fn a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away() {
                 "page {left} was gone back from in round {round}: {done}"
             );
         }
-        if left.is_empty() && !taps {
+        if backs == 0 && !taps {
             assert_eq!(shown, before, "nothing moved in round {round}: {done}");
+        }
+        if !taps {
+            assert_eq!(
+                kept.len(),
+                were.saturating_sub(backs),
+                "{backs} backs each went back a page in round {round}: {done}"
+            );
         }
     }
     assert!(

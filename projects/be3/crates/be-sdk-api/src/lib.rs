@@ -1202,93 +1202,159 @@ pub mod types {
         pub tab: u64,
     }
 
+    /// What a node of a layout tree is called in its owner's tree: a name the
+    /// owner chose, the same across runs, or the number the holder gave one
+    /// the user made. Two owners' equal ids are two nodes.
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockNodeId {
+        Own(String),
+        Made(u64),
+    }
+
+    /// The node another lies in. `up` is 0 for one of the same owner's, and
+    /// else how many owners outwards the one it is of is: 1 is the owner of
+    /// the tab the tree hangs under. So a tab moved out of its owner's dock
+    /// stays a node of its owner's tree.
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockParent {
+        pub up: u32,
+        pub id: DockNodeId,
+    }
+
+    /// A side of a split's length: a share of what the sides in points leave,
+    /// or points it keeps when the dock is resized.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockLength {
+        Share(f32),
+        Points(f32),
+    }
+
+    /// One of the two sides of a split, the first on the left or on top.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockSide {
+        pub second: bool,
+        pub length: DockLength,
+    }
+
+    /// Where a floating window is, in the points of the dock. `placed` is,
+    /// for a window the host shows on its own, the `host-place` it last
+    /// reported: where it was put, which `opens` may not say while the host
+    /// keeps the window on smaller displays, and where it opens again. A
+    /// `hidden` window keeps its place and shows when one of its tabs is
+    /// shown. One of a higher `order` is over those of a lower.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockFree {
+        pub opens: DockWindowOpening,
+        pub placed: Option<String>,
+        pub hidden: bool,
+        pub order: u32,
+    }
+
+    /// Where a node lies in its parent. `body` fills it: the one child of a
+    /// tab or a window, or what fills the dock, whose parent is `none`. `at`
+    /// is a tab's place among all the tabs of its stack, whoever owns them.
+    /// `side` is one of a split's two. `free` is a floating window's, whose
+    /// parent is `none`.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockNodePlace {
+        Body,
+        At(u32),
+        Side(DockSide),
+        Free(DockFree),
+    }
+
+    /// The locked area a stack belongs to, whose tabs stay in it while it is
+    /// `locked`, and into which no other goes. A stack that is locked names
+    /// itself; one split off it names the same.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockArea {
+        pub key: String,
+        pub locked: bool,
+    }
+
+    /// A stack of tabs. `active` is the tab it shows, `none` where that is
+    /// another owner's or it is empty. `empty` is the view its owner draws in
+    /// it while it holds no tab, which `keep` has it do rather than go. A
+    /// `bare` one shows its one tab with no tab bar and takes no other. A
+    /// `hide-empty-bar` one draws no bar while it holds no tab.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockStack {
+        pub active: Option<DockNodeId>,
+        pub vertical: bool,
+        pub icons_only: bool,
+        pub sidebar: f32,
+        pub keep: bool,
+        pub area: Option<DockArea>,
+        pub empty: Option<u64>,
+        pub bare: bool,
+        pub hide_empty_bar: bool,
+    }
+
+    /// Whether the tabs in a tab's body, or in the dock joined in its place,
+    /// stay in it. A `loose` one's come and go, and it goes once it holds one
+    /// alone. A `locked` one's are held in it and no other tab comes in, until
+    /// the user unlocks it.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockTabHold {
+        Loose,
+        Locked,
+        Unlocked,
+    }
+
+    /// What a node is: a view (`view-id`) of its owner's, a tab, a stack of
+    /// tabs, two sides, or a floating window. A tab's body is its child: its
+    /// view, or a stack or split of more tabs. Where another dock is joined
+    /// in place of a tab, that dock shows instead of its view.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockNodeKind {
+        View(u64),
+        Tab(DockTabHold),
+        Stack(DockStack),
+        Split(DockDirection),
+        Window,
+    }
+
+    /// A node of an owner's layout tree, which is a flat list of these. Its
+    /// parent is `none` at the top.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockTreeNode {
+        pub id: DockNodeId,
+        pub parent: Option<DockParent>,
+        pub place: DockNodePlace,
+        pub kind: DockNodeKind,
+    }
+
+    /// A change of an owner's tree, by the owner or by who holds it: the
+    /// nodes it adds or changes, whole, and those it takes away. `against` is
+    /// how many of the other's edits it was made with. The holder has the
+    /// last word: an edit of the owner's that touches what the holder has
+    /// changed since is dropped, and so are those that owner made on top of
+    /// it before it heard so.
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockEdit {
+        pub against: u64,
+        pub put: Vec<DockTreeNode>,
+        pub gone: Vec<DockNodeId>,
+    }
+
     /// `horizontal` puts the halves side by side, the first on the left.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockDirection {
         Horizontal,
         Vertical,
-    }
-
-    /// How a split divides its length: `fraction` gives the first half a
-    /// share from 0 to 1; `first` and `second` fix that half's width (or
-    /// height) in points, which it keeps when the dock is resized, the other
-    /// half taking the rest. Dragging the splitter changes the share or the
-    /// points, never which of the three it is.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum DockSplitSize {
-        Fraction(f32),
-        First(f32),
-        Second(f32),
-    }
-
-    /// Two halves, which follow it one level deeper, first then second.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockSplit {
-        pub key: String,
-        pub direction: DockDirection,
-        pub size: DockSplitSize,
-    }
-
-    /// A pane of tabs, whose entries (tabs and groups) follow it one level
-    /// deeper. `active` indexes the entries; `none` in a declaration keeps
-    /// what the holder shows. `area` is the locked area the pane belongs to,
-    /// whose tabs stay in it: in a declaration the pane's own key, which
-    /// locks it; in a layout also a pane split off a locked one. `empty`, in
-    /// a declaration, names a body that is no tab of the tree: the view its
-    /// owner draws in the pane while the pane holds no tab. A
-    /// `bare` pane shows its one tab with no tab bar and takes no other. A
-    /// `hide-empty-bar` pane draws no bar while it holds no tab.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockPane {
-        pub key: String,
-        pub active: Option<u32>,
-        pub vertical: bool,
-        pub icons_only: bool,
-        pub sidebar: f32,
-        pub keep: bool,
-        pub area: Option<String>,
-        pub empty: Option<DockTabPath>,
-        pub bare: bool,
-        pub hide_empty_bar: bool,
-    }
-
-    /// A group of tabs shown as one entry of a pane, whose root (a split or
-    /// a pane) follows it one level deeper. A `pinned` group's tabs stay in
-    /// it. `host` is the tab the group took the place of, for the dock joined
-    /// in that tab: the declaration still describes the tab, and a group of
-    /// one bare pane shows as it. `child` says the host spliced a docked
-    /// child's declaration in as the group; an app declares none of its own.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockGroup {
-        pub key: String,
-        pub pinned: bool,
-        pub host: Option<DockTabPath>,
-        pub child: Option<crate::ChildId>,
-        /// What the group is called in its pane's bar. Empty names it after its `host`, or the
-        /// tabs inside.
-        pub title: String,
-    }
-
-    /// A floating window of the dock, in the points of the view that
-    /// declares it; its root, if any, follows it one level deeper. `placed`
-    /// is, for a window the host shows on its own, the `host-place` it last
-    /// reported: where it was put, which `opens` may not say while the host
-    /// keeps the window on smaller displays, and where it opens again.
-    /// `hidden` opens the window hidden and unfocused the first time it is
-    /// added, as a hidden window keeps its place and shows when one of its
-    /// tabs is shown; a window already there keeps its state.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockWindow {
-        pub key: String,
-        pub opens: DockWindowOpening,
-        pub placed: Option<String>,
-        pub hidden: bool,
     }
 
     /// Where a window opens the first time it is added: at a rect, at a
@@ -1300,35 +1366,6 @@ pub mod types {
         At(be_lib_geometry::Rect),
         Sized(be_lib_geometry::Vec2),
         Filling(be_lib_geometry::Vec2),
-    }
-
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum DockItemKind {
-        Split(DockSplit),
-        Pane(DockPane),
-        Tab(DockTabPath),
-        Group(DockGroup),
-        Window(DockWindow),
-    }
-
-    /// One node of a dock tree flattened in order, its children following
-    /// it one level deeper.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockItem {
-        pub depth: u32,
-        pub kind: DockItemKind,
-    }
-
-    /// A dock's tree: at depth 0, at most one split or pane (the main area)
-    /// and the floating windows. A declaration names every key; a layout
-    /// leaves a key empty for a node the user made.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockTree {
-        pub items: Vec<DockItem>,
-        pub focus: Option<DockTabPath>,
     }
 
     /// A picture a tab shows. `name` is made of what it shows, so the same
@@ -1349,6 +1386,11 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct DockTab {
         pub tab: DockTabPath,
+        /// The tab in its owner's layout tree.
+        pub node: DockNodeId,
+        /// The locked tab of its owner's layout tree it was declared in, if
+        /// any, which it may go back into where the user moved it out.
+        pub within: Option<DockNodeId>,
         pub key: String,
         pub title: String,
         pub glyph: String,
@@ -1484,37 +1526,33 @@ pub mod types {
         pub display: Option<String>,
     }
 
-    /// The dock a view declares, which its holder shows in place of the
-    /// tab the view's instance was placed in, as a pinned group. Every tab
-    /// of the tree is described in `tabs`, and only those. An app declares
-    /// only its own tabs; the root hears declarations the host spliced.
+    /// How the dock a view declares looks, which its holder shows in place
+    /// of the tab the view's instance was placed in: its tabs, whose places
+    /// its layout tree says (`dock-edit`), and what is beside them. An app
+    /// declares only its own; the root hears declarations the host spliced.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockDeclaration {
-        pub tree: DockTree,
+        pub tabs: Vec<DockTab>,
+        /// The tab with the focus where the dock is first shown.
+        pub focus: Option<DockTabPath>,
         /// The tab every other is stacked over where the dock is too narrow
         /// for panes and shows one tab at a time, which Back ends at. A child's
-        /// dock spliced into its parent's leaves the parent's as it is.
+        /// dock joined to its parent's leaves the parent's as it is.
         pub root: Option<DockTabPath>,
-        pub tabs: Vec<DockTab>,
+        pub groups: Vec<DockGroupTitle>,
         pub dialogs: Vec<DockDialog>,
         pub bars: Vec<DockBar>,
     }
 
-    /// Where a tab moved out of its area belongs: a locked area, by its
-    /// key, or a pinned group, by its key.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum DockPlace {
-        Area(String),
-        Group(String),
-    }
-
+    /// What a tab that holds more tabs, and is none of `tabs`, is called in
+    /// its bar. `node` is its own in the tree of the dock `via` leads to.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct DockHome {
-        pub tab: DockTabPath,
-        pub place: DockPlace,
+    pub struct DockGroupTitle {
+        pub via: Vec<crate::ChildId>,
+        pub node: DockNodeId,
+        pub title: String,
     }
 
     /// Where a bar of the layout sits now; `owner` as in `dock-bar`.
@@ -1544,47 +1582,16 @@ pub mod types {
         pub edge: DockEdge,
     }
 
-    /// A pane of the root's outside the declaration's group, by its key, and
-    /// the index among its entries.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    /// What of a dock's layout its tree does not say: where its bars are,
+    /// how it is arranged where it is compact, and which bands hide until
+    /// they are revealed: `none` for a dock joined in place of a tab of
+    /// another's, whose bands they are. A bar it does not name stays as it is.
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct DockOutsidePane {
-        pub key: String,
-        pub index: u32,
-    }
-
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum DockOutsidePlace {
-        Pane(DockOutsidePane),
-        /// A floating window of its own, in the points of the root's dock.
-        Window(be_lib_geometry::Rect),
-    }
-
-    /// A tab of the layout the user moved out of the declaration's group,
-    /// and where it went, so a `restore` moves it back there.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockOutside {
-        pub tab: DockTabPath,
-        pub place: DockOutsidePlace,
-    }
-
-    /// A dock as its holder holds it, which it hands back to `restore`.
-    /// `unlocked` names the areas and pinned groups the user unlocked: their
-    /// tabs may leave and, for an area, other tabs may come in.
-    /// `auto-hidden` names the bands that hide until they are revealed, where
-    /// the dock offers that.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockLayout {
-        pub tree: DockTree,
-        pub homes: Vec<DockHome>,
+    pub struct DockArranged {
         pub bars: Vec<DockPlacedBar>,
-        pub outside: Vec<DockOutside>,
-        pub unlocked: Vec<DockPlace>,
         pub compact: Vec<DockCompact>,
-        pub auto_hidden: Vec<DockBand>,
+        pub auto_hidden: Option<Vec<DockBand>>,
     }
 
     /// How a compact dock arranges a tree with a bare stage pane, by the
@@ -1615,16 +1622,17 @@ pub mod types {
     }
 
     /// What the root shows of a docked dock, in the declaring instance's own
-    /// paths and keys. `layout` is the declaration's group as it now is;
-    /// `tabs` every declared tab it holds, in the group or moved out of it;
-    /// `visible` the tabs whose bodies are on screen, the only `tab(t)`
+    /// paths. Its
+    /// layout tree says where each tab is (`dock-edit`), and `arranged` the
+    /// rest. `tabs` is every declared tab it holds, `visible` the tabs whose
+    /// bodies are on screen, the only `tab(t)`
     /// views the host shows; `shown` the tab a stacked dock shows. The
     /// host splits what the root hosts into each instance's own part, where
     /// a spliced child's group is the tab it was placed in again.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockHosted {
-        pub layout: DockLayout,
+        pub arranged: DockArranged,
         pub tabs: Vec<DockTabPath>,
         pub focused: Option<DockTabPath>,
         pub shown: Option<DockTabPath>,
@@ -1635,12 +1643,6 @@ pub mod types {
         /// over an edge, in the points of the view that shows the body, so
         /// the editor keeps what it reveals clear of it.
         pub covers: Vec<DockCover>,
-        /// How many `restore`s of this dock the root has taken: the
-        /// instance's own, counted by the host from the first it sent, and
-        /// in a root's `dock-hold.hosted` of a child, those it took from
-        /// the child's `child-request`s. What the root hosted before it
-        /// took the last restore asked shows a smaller count.
-        pub restored: u64,
         /// The displays it is on, the first first, empty for a dock joined in place
         /// of a tab of another app's.
         pub areas: Vec<DockHostedArea>,
@@ -1761,8 +1763,8 @@ pub mod types {
         pub hidden: bool,
     }
 
-    /// What a hosted dock asks of its holder: to show a tab, to replace the group with a layout
-    /// (restoring one saved, or a fresh one to reset), to show a tab full screen, covering the
+    /// What a hosted dock asks of its holder: to show a tab, to arrange it as
+    /// it was, to show a tab full screen, covering the
     /// display it is on (`none` leaves full screen), or to place, move, hide or show one of its
     /// bars. `place-window` puts the floating window holding a tab somewhere, showing it unless
     /// that is `hidden`; the root keeps it inside what the display's bars leave.
@@ -1770,7 +1772,7 @@ pub mod types {
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
         Show(DockTabPath),
-        Restore(DockLayout),
+        Arrange(DockArranged),
         Fullscreen(Option<DockTabPath>),
         PlaceBar(DockBarPlace),
         MoveBar(DockBarMove),
@@ -1783,6 +1785,14 @@ pub mod types {
     pub struct DockDeclare {
         pub instance: crate::EditorInstanceId,
         pub declaration: Option<DockDeclaration>,
+    }
+
+    /// An instance's change of its layout tree.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockInstanceEdit {
+        pub instance: crate::EditorInstanceId,
+        pub edit: DockEdit,
     }
 
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -1815,15 +1825,24 @@ pub mod types {
         Released,
     }
 
-    /// `seen` is the `epoch` of the last `dock-declared-child` the instance
-    /// heard for the child, 0 for none. It sends one again whenever that
-    /// changes, even with the same hold: its answer to that declaration.
+    /// `tree` is that of the child's own dock (`dock-joined`) the instance
+    /// heard last, 0 for none. It sends one again whenever that changes, even
+    /// with the same hold: its answer to that dock.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockChildHosted {
         pub child: DockChild,
         pub hold: DockHold,
-        pub seen: u64,
+        pub tree: u64,
+    }
+
+    /// The root's change of the layout tree `tree` of a child's.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockChildEdit {
+        pub child: DockChild,
+        pub tree: u64,
+        pub edit: DockEdit,
     }
 
     /// `tab` is in the child's paths; the host closes it at its owner.
@@ -1836,54 +1855,89 @@ pub mod types {
 
     /// What an app's docks say, in a frame. An instance whose main view is
     /// `docked` (its screen request) declares its dock, replacing the last
-    /// declaration, `none` withdrawing it, and asks of the root. The root
+    /// declaration, `none` withdrawing it, changes its layout
+    /// tree, and asks of the root. The root
     /// hosts each docked child's spliced declaration: it says what it does
-    /// with the child's tab (`dock-hold`); and it passes on the user closing
-    /// a tab.
+    /// with the child's tab (`dock-hold`), changes the layout trees as the
+    /// user does, and passes on the user closing a tab.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockMessage {
         Declare(DockDeclare),
+        Edit(DockInstanceEdit),
         Request(DockInstanceRequest),
         Host(DockChildHosted),
+        ChildEdit(DockChildEdit),
         Close(DockChildClose),
     }
 
-    /// A docked child's dock, or its withdrawal. `epoch` grows with every
-    /// one the host sends for the child, and the instance names the last it
-    /// heard in each `dock-child-hosted` for the child, so the host can tell
-    /// an answer to this one from one sent before it arrived.
+    /// How a docked child's dock looks, or its withdrawal.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockDeclaredChild {
         pub child: crate::ChildId,
         pub declaration: Option<DockDeclaration>,
-        pub epoch: u64,
     }
 
-    /// `owner` leads from the child to the instance that asked, whose
-    /// spliced group a `restore` replaces; the request's paths and keys are
-    /// the child's.
+    /// The layout tree `tree` of the instance `owner` leads to from the child,
+    /// itself with none, whose dock is joined in place of the tab whose view
+    /// is `tab`. Its nodes follow with `child-edit`, all of them with the
+    /// first. A number is never given twice.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockJoined {
+        pub child: crate::ChildId,
+        pub tree: u64,
+        pub owner: Vec<crate::ChildId>,
+        pub tab: u64,
+        /// The block the instance edits.
+        pub block: Uuid,
+    }
+
+    /// The layout tree `tree` of the child's is no longer in its dock.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockLeft {
+        pub child: crate::ChildId,
+        pub tree: u64,
+    }
+
+    /// The change its owner made of the layout tree `tree` of the child's.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockJoinedEdit {
+        pub child: crate::ChildId,
+        pub tree: u64,
+        pub edit: DockEdit,
+    }
+
+    /// What a child asks, or one placed within it, whose paths are the
+    /// child's.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockChildRequest {
         pub child: crate::ChildId,
-        pub owner: Vec<crate::ChildId>,
         pub request: DockRequest,
     }
 
     /// For a docked instance: what the root shows of its own
-    /// tabs (`none` until the root hosts it, and again once it lets go) and
-    /// the user closing one of them. For the root, of each docked child it
-    /// placed: the child's latest declaration with its descendants' spliced
-    /// in (`none` once it withdrew it or closed), and what the child or a
+    /// tabs (`none` until the root hosts it, and again once it lets go), the
+    /// root's changes of its layout tree, and
+    /// the user closing one of its tabs. For the root, of each docked child it
+    /// placed: how its dock looks with its descendants' spliced
+    /// in (`none` once it withdrew it or closed), the layout tree of each and
+    /// their changes of it, and what the child or a
     /// descendant asks of the dock.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockUpdate {
         Hosted(Option<DockHosted>),
+        Edit(DockEdit),
         Close(DockTabPath),
         Child(DockDeclaredChild),
+        Joined(DockJoined),
+        ChildEdit(DockJoinedEdit),
+        Left(DockLeft),
         ChildRequest(DockChildRequest),
     }
 }
@@ -5388,16 +5442,17 @@ pub use types::{
     PickedBlock,
 };
 pub use types::{
-    DockAlign, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace,
-    DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted,
-    DockCompact, DockCover, DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage,
-    DockEdge, DockGroup, DockHold, DockHome, DockHosted, DockHostedArea, DockItem, DockItemKind,
-    DockLayout, DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane,
-    DockPicture, DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped,
-    DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockWindow, DockWindowAt,
-    DockWindowOpening, DockWindowPlace,
+    DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
+    DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose,
+    DockChildEdit, DockChildHosted, DockChildRequest, DockCompact, DockCover, DockDeclaration,
+    DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage, DockEdge, DockEdit,
+    DockFree, DockGroupTitle, DockHold, DockHosted, DockHostedArea, DockInstanceEdit,
+    DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft, DockLength, DockMessage, DockMode,
+    DockNodeId, DockNodeKind, DockNodePlace, DockParent, DockPicture, DockPlacedBar,
+    DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab,
+    DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening,
+    DockWindowPlace,
 };
-pub use types::{DockChildRequest, DockDeclaredChild, DockInstanceRequest, DockUpdate};
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,
     WindowResizeBegin,
@@ -5476,8 +5531,7 @@ pub use be_sdk_descriptors::{
 };
 pub use block_ids::BlockIdRole;
 pub use docking::{
-    ChildDocks, DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING,
-    dock_prefix, dock_prefix_block,
+    ChildDocks, ChildTree, DockRefusal, HeldTree, MAX_DOCK_NESTING, OwnedTree, dock_prefix,
 };
 pub use watch::{Encoded, Watch};
 

@@ -187,7 +187,7 @@ impl beui::native::Program for ModuleProgram {
                     </beui::styled::Root>
                 }
             }));
-            document.on_laid_out(crate::editor::follow_canvases);
+            document.on_laid_out(crate::editor::follow_laid_out);
             document
         });
         beui::native::with_reactive_scope(document, || {});

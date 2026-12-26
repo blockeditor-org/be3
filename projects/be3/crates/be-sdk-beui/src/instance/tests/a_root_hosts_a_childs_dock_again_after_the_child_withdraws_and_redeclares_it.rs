@@ -1,71 +1,27 @@
 use super::*;
 use be_sdk_api::{
-    ChildContent, DockDeclaration, DockDeclaredChild, DockHold, DockItem, DockItemKind,
-    DockMessage, DockPane, DockTab, DockTabPath, DockTree, DockUpdate,
+    ChildContent, DockDeclaredChild, DockHold, DockLeft, DockMessage, DockTabPath, DockUpdate,
 };
-
-fn inner() -> DockDeclaration {
-    DockDeclaration {
-        tree: DockTree {
-            items: vec![
-                DockItem {
-                    depth: 0,
-                    kind: DockItemKind::Pane(DockPane {
-                        key: "inner".to_owned(),
-                        active: None,
-                        vertical: false,
-                        icons_only: false,
-                        sidebar: 180.0,
-                        keep: false,
-                        area: None,
-                        empty: None,
-                        bare: false,
-                        hide_empty_bar: false,
-                    }),
-                },
-                DockItem {
-                    depth: 1,
-                    kind: DockItemKind::Tab(DockTabPath::own(5)),
-                },
-            ],
-            focus: None,
-        },
-        root: None,
-        tabs: vec![DockTab {
-            tab: DockTabPath::own(5),
-            key: "5".to_owned(),
-            title: "Inner".to_owned(),
-            glyph: String::new(),
-            closable: false,
-            back_closes: true,
-            unread: 0,
-            group: None,
-            notice: None,
-            picture: None,
-            may_fullscreen: false,
-            may_hide: false,
-            view: Default::default(),
-        }],
-        dialogs: Vec::new(),
-        bars: Vec::new(),
-    }
-}
 
 fn declare(
     session: &mut EditorSession,
     child: be_sdk_api::ChildId,
     declared: bool,
 ) -> Vec<DockHold> {
-    session
-        .host()
-        .receive_dock_updates(vec![DockUpdate::Child(DockDeclaredChild {
-            child,
-            declaration: declared.then(inner),
-            epoch: {
-                static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-                EPOCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
-            },
-        })]);
+    let updates = match declared {
+        true => {
+            let dock = dock_of(vec![dock_tab(5, "Inner")]);
+            child_dock(child, dock, pane_tree(dock_stack(), &[5]))
+        }
+        false => vec![
+            DockUpdate::Child(DockDeclaredChild {
+                child,
+                declaration: None,
+            }),
+            DockUpdate::Left(DockLeft { child, tree: 1 }),
+        ],
+    };
+    session.host().receive_dock_updates(updates);
     show_docked(session, &[(View::MAIN, 0)], false);
     show_docked(session, &[(View::MAIN, 0)], false);
     dock_messages(session)

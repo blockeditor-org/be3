@@ -76,31 +76,18 @@ fn a_docked_editors_nested_dock_and_dialog_join_its_declaration() {
         titles.contains(&"Inner 10") && titles.contains(&"Inner 11"),
         "the nested dock's tabs are declared: {titles:?}"
     );
-    let nodes = joined.nest().expect("the declaration is valid");
-    let host = DockTabPath::own(1);
-    assert!(
-        !nodes.tabs().contains(&&host),
-        "the tab that holds the nested dock gives way to it"
+    let nodes = session.host().dock_nodes();
+    let node = |id: &str| nodes.iter().find(|node| node.id == own_node(id));
+    let within = |id: &str| Some(node(id)?.parent.as_ref()?.id.clone());
+    let pane = own_node("pane:joined:1/inner");
+    assert_eq!(within("tab:1/10"), Some(pane.clone()), "{nodes:?}");
+    let pane = nodes.iter().find(|node| node.id == pane);
+    assert_eq!(
+        pane.and_then(|pane| Some(pane.parent.clone()?.id)),
+        Some(own_node("tab:1")),
+        "the nested dock lies in the tab that holds it"
     );
-    assert!(
-        nodes
-            .groups()
-            .iter()
-            .any(|group| group.host.as_ref() == Some(&host)),
-        "whose group names it"
-    );
-    assert!(
-        !nodes.tabs().contains(&&DockTabPath::own(1)),
-        "the tab that holds the nested dock gives way to it: {:?}",
-        nodes.tabs()
-    );
-    assert!(
-        nodes
-            .panes()
-            .iter()
-            .any(|pane| pane.key == "joined:1/inner"),
-        "the nested dock's pane is spliced in as a group"
-    );
+    assert!(node("view:1").is_none(), "which gives way to it");
     joined
         .validate_own()
         .expect("the app still declares only its own tabs");

@@ -18,7 +18,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//third-party/rust:hex-0.4.3",
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
             ],
             "examples": {},
             "features": [],
@@ -29,7 +29,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//third-party/rust:hex-0.4.3",
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
             ],
             "examples": {},
             "features": [],
@@ -40,7 +40,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//third-party/rust:hex-0.4.3",
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
             ],
             "examples": {},
             "features": [],
@@ -51,7 +51,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//third-party/rust:hex-0.4.3",
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
             ],
             "examples": {},
             "features": [],
@@ -62,7 +62,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//third-party/rust:hex-0.4.3",
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
             ],
             "examples": {},
             "features": [],
@@ -73,7 +73,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//third-party/rust:hex-0.4.3",
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
             ],
             "examples": {},
             "features": [],
@@ -84,7 +84,7 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//third-party/rust:hex-0.4.3",
-                "//third-party/rust:sha2-0.10.9",
+                "//third-party/rust:sha2-0.11.1",
             ],
             "examples": {},
             "features": [],

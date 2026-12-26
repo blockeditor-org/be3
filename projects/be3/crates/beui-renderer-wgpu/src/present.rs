@@ -380,6 +380,7 @@ pub struct Target {
     surface: Option<wgpu::Surface<'static>>,
     config: wgpu::SurfaceConfiguration,
     /// Whether `config` is what a surface of the window said it can do.
+    /// wgpu still checks each surface against it as it configures it.
     asked: bool,
     /// Whether the surface has yet to show a frame, though nothing changed since the last one.
     blank: bool,

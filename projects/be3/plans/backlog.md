@@ -167,3 +167,14 @@ Each fails a whole `./scripts/verify` when it flakes.
   drops the block, whose parent stays that folder, so it is in Recently Deleted; in the old one it
   adds a link. Done when: a refused parent change lists the block in its old folder again, and one
   undo of a move, in either folder, puts the block back where it was.
+
+## 85. Returning to the app on Android
+
+- **Android makes the window's buffers anew each time the app is shown again.** Its trace of four
+  returns in the emulator has the swapchain take 120 to 350 ms, nearly all of it allocating two
+  buffers of the window's size, while the activity's own window, which only holds `BeuiView`'s
+  surface, allocates up to three more and they hold each other up. The app's own drawing is next
+  to nothing beside it. Drawing into the activity's window itself (`Window.takeSurface`) would
+  spare its buffers, about 10 MB each, but the keyboard, the screen reader and the insets go
+  through its views. Not measured on a phone. Done when: a phone's trace says what a return
+  waits for, and this is either worth it there or removed.

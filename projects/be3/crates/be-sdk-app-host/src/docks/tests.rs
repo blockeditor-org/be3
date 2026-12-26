@@ -1,7 +1,8 @@
 use super::*;
 use be_sdk_api::{
-    DockChildClose, DockChildHosted, DockDeclare, DockInstanceRequest, DockItem, DockItemKind,
-    DockLayout, DockPane, DockTab, DockTree,
+    DockArranged, DockChildClose, DockChildHosted, DockDeclare, DockInstanceEdit,
+    DockInstanceRequest, DockNodeId, DockNodeKind, DockNodePlace, DockParent, DockStack, DockTab,
+    DockTabHold, DockTreeNode,
 };
 
 const ROOT: EditorInstanceId = EditorInstanceId(1);
@@ -12,41 +13,63 @@ const INNER_CHILD: ChildId = ChildId(20);
 const OUTER_BLOCK: Uuid = Uuid::from_u128(0xa);
 const INNER_BLOCK: Uuid = Uuid::from_u128(0xb);
 
-fn pane(depth: u32, key: &str) -> DockItem {
-    DockItem {
-        depth,
-        kind: DockItemKind::Pane(DockPane {
-            key: key.into(),
-            active: None,
-            vertical: false,
-            icons_only: false,
-            sidebar: 180.0,
-            keep: false,
-            area: None,
-            empty: None,
-            bare: false,
-            hide_empty_bar: false,
-        }),
+fn own(name: &str) -> DockNodeId {
+    DockNodeId::Own(name.to_owned())
+}
+
+fn node(id: &str, parent: Option<&str>, place: DockNodePlace, kind: DockNodeKind) -> DockTreeNode {
+    DockTreeNode {
+        id: own(id),
+        parent: parent.map(|id| DockParent { up: 0, id: own(id) }),
+        place,
+        kind,
     }
 }
 
-fn tab(depth: u32, tab: u64) -> DockItem {
-    DockItem {
-        depth,
-        kind: DockItemKind::Tab(DockTabPath::own(tab)),
-    }
+fn pane() -> DockTreeNode {
+    let stack = DockStack {
+        active: None,
+        vertical: false,
+        icons_only: false,
+        sidebar: 180.0,
+        keep: false,
+        area: None,
+        empty: None,
+        bare: false,
+        hide_empty_bar: false,
+    };
+    node(
+        "pane",
+        None,
+        DockNodePlace::Body,
+        DockNodeKind::Stack(stack),
+    )
 }
 
-fn declaration(key: &str, tabs: &[(u64, &str)]) -> DockDeclaration {
-    let mut items = vec![pane(0, key)];
-    items.extend(tabs.iter().map(|(id, _)| tab(1, *id)));
+/// A pane that holds `tabs`.
+fn tree(tabs: &[(u64, &str)]) -> Vec<DockTreeNode> {
+    let mut nodes = vec![pane()];
+    for (at, (id, key)) in tabs.iter().enumerate() {
+        let tab = DockNodeKind::Tab(DockTabHold::Locked);
+        nodes.push(node(key, Some("pane"), DockNodePlace::At(at as u32), tab));
+        let view = DockNodeKind::View(*id);
+        let name = format!("{key}'s view");
+        nodes.push(node(&name, Some(key), DockNodePlace::Body, view));
+    }
+    nodes
+}
+
+fn declaration(tabs: &[(u64, &str)]) -> DockDeclaration {
     DockDeclaration {
-        tree: DockTree { items, focus: None },
+        focus: None,
         root: None,
+        groups: Vec::new(),
         tabs: tabs
             .iter()
             .map(|(id, key)| DockTab {
                 tab: DockTabPath::own(*id),
+                node: own(key),
+                within: None,
                 key: (*key).into(),
                 title: (*key).into(),
                 glyph: String::new(),
@@ -66,12 +89,15 @@ fn declaration(key: &str, tabs: &[(u64, &str)]) -> DockDeclaration {
     }
 }
 
+const OUTER_TABS: [(u64, &str); 2] = [(1, "one"), (2, "nested")];
+const INNER_TABS: [(u64, &str); 1] = [(5, "five")];
+
 fn outer() -> DockDeclaration {
-    declaration("outer", &[(1, "one"), (2, "nested")])
+    declaration(&OUTER_TABS)
 }
 
 fn inner() -> DockDeclaration {
-    declaration("inner", &[(5, "five")])
+    declaration(&INNER_TABS)
 }
 
 fn declare(instance: EditorInstanceId, declaration: Option<DockDeclaration>) -> DockMessage {
@@ -79,6 +105,18 @@ fn declare(instance: EditorInstanceId, declaration: Option<DockDeclaration>) -> 
         instance,
         declaration,
     })
+}
+
+/// `instance` has the layout tree `held` as `change` makes it.
+fn edits(
+    held: &mut OwnedTree,
+    instance: EditorInstanceId,
+    put: Vec<DockTreeNode>,
+    gone: Vec<DockNodeId>,
+) -> DockMessage {
+    let edit = held.change(put, gone).expect("it is a tree");
+    let edit = edit.expect("it changes the tree");
+    DockMessage::Edit(DockInstanceEdit { instance, edit })
 }
 
 fn path(via: &[ChildId], tab: u64) -> DockTabPath {
@@ -102,6 +140,12 @@ fn nested() -> Docks {
         }],
         None,
     );
+    let laid_out = |instance, tabs| {
+        let mut owned = OwnedTree::default();
+        edits(&mut owned, instance, tree(tabs), Vec::new())
+    };
+    docks.heard("outer", vec![laid_out(OUTER, &OUTER_TABS)]);
+    docks.heard("inner", vec![laid_out(INNER, &INNER_TABS)]);
     docks.heard("outer", vec![declare(OUTER, Some(outer()))]);
     docks.placed(
         OUTER,
@@ -119,13 +163,23 @@ fn nested() -> Docks {
 fn spliced() -> DockDeclaration {
     let mut spliced = outer();
     let prefix = dock_prefix("nested", INNER_BLOCK.into_bytes());
-    assert_eq!(spliced.splice(2, INNER_CHILD, &prefix, &inner()), Ok(true));
+    assert!(spliced.splice(2, INNER_CHILD, &prefix, &inner(), None));
     spliced
 }
 
+/// What `app` is told but of layout trees (`trees`).
 fn updates(docks: &mut Docks, app: &str) -> Vec<(EditorInstanceId, DockUpdate)> {
     let mut queued: Vec<(EditorInstanceId, DockUpdate)> = Vec::new();
     for (to, update) in docks.take(app) {
+        if matches!(
+            update,
+            DockUpdate::Joined(_)
+                | DockUpdate::ChildEdit(_)
+                | DockUpdate::Left(_)
+                | DockUpdate::Edit(_)
+        ) {
+            continue;
+        }
         // Of its dock or a child's, what it was told last.
         queued.retain(|(at, held)| {
             *at != to
@@ -136,12 +190,6 @@ fn updates(docks: &mut Docks, app: &str) -> Vec<(EditorInstanceId, DockUpdate)> 
                 }
         });
         queued.push((to, update));
-    }
-    // What a declaration says, not its place in the count (`epochs` has that).
-    for (_, update) in &mut queued {
-        if let DockUpdate::Child(child) = update {
-            child.epoch = 0;
-        }
     }
     queued
 }
@@ -156,15 +204,7 @@ fn hosted(docks: &mut Docks, app: &str, instance: EditorInstanceId) -> DockHoste
 fn hosted_by_root() -> DockHosted {
     let spliced = spliced();
     DockHosted {
-        layout: DockLayout {
-            tree: spliced.tree.clone(),
-            homes: Vec::new(),
-            bars: Vec::new(),
-            outside: Vec::new(),
-            unlocked: Vec::new(),
-            compact: Vec::new(),
-            auto_hidden: Vec::new(),
-        },
+        arranged: DockArranged::default(),
         tabs: spliced.tabs.iter().map(|tab| tab.tab.clone()).collect(),
         focused: Some(path(&[INNER_CHILD], 5)),
         shown: None,
@@ -172,7 +212,6 @@ fn hosted_by_root() -> DockHosted {
         fullscreen: None,
         mode: be_sdk_api::DockMode::Tiled,
         covers: Vec::new(),
-        restored: 0,
         areas: Vec::new(),
         windows: Vec::new(),
         pointed: None,
@@ -180,14 +219,16 @@ fn hosted_by_root() -> DockHosted {
     }
 }
 
-/// The root holds its child's tab as `hold`, having heard every declaration sent for it.
+/// The root holds its child's tab as `hold`, having heard of the dock it has now.
 fn host(docks: &mut Docks, hold: DockHold) {
-    let seen = docks.epochs.get(&(ROOT, OUTER_CHILD)).copied().unwrap_or(0);
-    host_seen(docks, hold, seen);
+    let mut sent = docks.sent.iter();
+    let of = sent.find(|(_, sent)| sent.instance == OUTER && sent.root == ROOT);
+    let tree = of.map_or(0, |(tree, _)| *tree);
+    host_heard(docks, hold, tree);
 }
 
-/// The root holds its child's tab as `hold`, having heard the declarations up to `seen`.
-fn host_seen(docks: &mut Docks, hold: DockHold, seen: u64) {
+/// The root holds its child's tab as `hold`, having heard of the dock whose tree is `tree`.
+fn host_heard(docks: &mut Docks, hold: DockHold, tree: u64) {
     docks.heard(
         "shell",
         vec![DockMessage::Host(DockChildHosted {
@@ -196,11 +237,12 @@ fn host_seen(docks: &mut Docks, hold: DockHold, seen: u64) {
                 child: OUTER_CHILD,
             },
             hold,
-            seen,
+            tree,
         })],
     );
 }
 
+mod a_block_in_two_tabs_has_its_dock_in_one_of_them;
 mod a_body_in_a_tab_the_root_shows_is_about_to_show_until_its_placer_says_so;
 mod a_child_in_a_hidden_tab_stays_open_until_its_placer_lets_the_tab_go;
 mod a_child_of_the_outermost_that_withdraws_its_dock_stays_until_it_is_placed;
@@ -212,18 +254,17 @@ mod a_docked_child_that_declares_nothing_stays_a_plain_child;
 mod a_docked_child_the_root_stops_hosting_stays_docked_until_the_root_places_it;
 mod a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own;
 mod a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back;
+mod a_layout_tree_reaches_each_root_that_shows_it_and_comes_back_changed;
 mod a_nested_dock_reaches_the_root_spliced_into_its_placers;
 mod a_placing_sent_before_the_root_heard_a_declaration_leaves_it_awaited_while_placed;
 mod a_placing_sent_before_the_root_heard_a_declaration_leaves_it_awaited_while_unplaced;
 mod a_request_reaches_the_root_through_each_placer;
-mod a_restore_is_counted_done_once_the_root_says_it_took_it;
-mod a_restore_that_reaches_no_root_is_counted_done_at_once;
-mod a_restore_that_reaches_no_root_tells_a_hosted_asker_at_once;
-mod a_restore_whose_root_starts_joining_is_not_left_waiting;
 mod a_spliced_childs_ask_for_details_reaches_its_placer;
 mod a_tab_the_root_closes_is_closed_at_its_owner;
 mod a_tab_two_levels_down_is_its_owners_view;
 mod a_tabs_picture_is_sent_once_and_named_after;
+mod an_app_the_host_and_the_root_changing_a_tree_at_random_come_to_the_same_one;
+mod an_edit_that_is_no_tree_is_refused_and_told_once;
 mod messages_about_another_apps_instances_are_ignored;
 mod moving_a_window_tells_the_apps_docked_in_it_nothing;
 mod the_outermost_instances_dock_is_hosted_by_whoever_holds_the_docks;
