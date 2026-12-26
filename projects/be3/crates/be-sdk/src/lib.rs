@@ -84,7 +84,7 @@ pub use be_sdk_api::{
     ViewAnchor, ViewEdge, ViewId, ViewPlacement, ViewRef,
 };
 pub use be_sdk_api::{
-    HostPreferenceSources, Motion, PreferenceLayer, PreferenceSourcesWatch, Preferences, ThemeKind,
+    HostEffects, HostPreferenceSources, Motion, PreferenceLayer, PreferenceSourcesWatch, Preferences, ThemeKind,
 };
 pub use be_sdk_type_guest::editor::{EditorOperation, FromEditor, LackingEdit, ToEditor};
 pub use be_sdk_ui;
