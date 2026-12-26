@@ -1,7 +1,7 @@
 use super::*;
 
 /// The count drive's `frames` gives for `name` (`window`, or a program's own line).
-fn counted(frames: &str, name: &str) -> u64 {
+pub(super) fn counted(frames: &str, name: &str) -> u64 {
     frames
         .lines()
         .find_map(|line| line.strip_prefix(&format!("{name}: ")))

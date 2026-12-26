@@ -247,6 +247,9 @@ struct Root {
     /// Whether what its Running Apps panels list changed since its last frame
     /// (`be_sdk_root::when_apps_change`), which `settle_apps` reads.
     apps_changed: Rc<Cell<bool>>,
+    /// Whether it draws a frame, whose end settles what its apps change meanwhile: only what they
+    /// change after needs another, which it wakes itself for.
+    framing: Rc<Cell<bool>>,
     /// Its own toasts, which say an app it runs stopped, beside its host's notices.
     own_toasts: OwnToasts,
     /// How many performance panels watch the host's statistics: the host keeps them while any
@@ -511,10 +514,14 @@ enum Asked {
 impl Root {
     fn new(waker: Waker) -> Self {
         let apps_changed = Rc::new(Cell::new(true));
-        let (changed, wakes) = (Rc::clone(&apps_changed), waker.clone());
+        let framing = Rc::new(Cell::new(false));
+        let (changed, frames, wakes) =
+            (Rc::clone(&apps_changed), Rc::clone(&framing), waker.clone());
         be_sdk_root::when_apps_change(move || {
             changed.set(true);
-            wakes.wake();
+            if !frames.get() {
+                wakes.wake();
+            }
         });
         Self {
             background: Rc::default(),
@@ -577,6 +584,7 @@ impl Root {
             panel_asked: Rc::default(),
             apps_asked: Rc::default(),
             apps_changed,
+            framing,
             own_toasts: Rc::default(),
             palette: Rc::default(),
             picked: Rc::default(),
@@ -613,6 +621,10 @@ impl Root {
     /// wants a frame its host was not told of, which only waking the host asks for, as be-host
     /// asks for a frame its own app needs (`host::request_repaint`).
     fn stepped(&self) {
+        // The frame it draws tells its host as it ends.
+        if self.framing.get() {
+            return;
+        }
         let wants = self.embedding.borrow().wants();
         let told = self.told.get();
         let sooner = match (wants.next, told.next) {
@@ -2754,6 +2766,7 @@ impl frames::exports::Guest for Root {
                 let next = [awaited, be_sdk_root::headless::next()];
                 return background_frame(next.into_iter().flatten().min());
             }
+            root.framing.set(true);
             root.own(time, Duration::from_nanos(request.wall_clock))
                 .await
                 .expect("the root's host gives it fonts and a device to draw its own surface on");
@@ -2881,6 +2894,8 @@ impl frames::exports::Guest for Root {
                     break;
                 }
             }
+            root.framing.set(false);
+            root.settle_apps();
             let mut embedding = root.embedding.borrow_mut();
             let wants = embedding.wants();
             let mut owes = embedding.owes();

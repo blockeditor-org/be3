@@ -891,11 +891,7 @@ impl Shared {
                 // What arrived as the frame ended, or a wake of the root's own in the step that
                 // answered it, which `ring` let pass while the root was stepped, waits for the
                 // next frame: the page hears of it (`on_wake`), as natively.
-                let owed = {
-                    let core = self.core.borrow();
-                    core.owes_step() || core.guest.transport.woken.get()
-                };
-                if owed {
+                if self.core.borrow().owes_step() {
                     ring(self.id);
                 }
             }
@@ -1441,6 +1437,10 @@ impl Inline for PageGuest {
 
     fn take_wake(&mut self) -> bool {
         self.transport.woken.replace(false)
+    }
+
+    fn woken(&self) -> bool {
+        self.transport.woken.get()
     }
 
     fn read_file(core: &mut Core<Self>, path: &str, reply: FileReply) {
