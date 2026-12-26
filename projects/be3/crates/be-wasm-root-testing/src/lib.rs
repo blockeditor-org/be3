@@ -627,6 +627,7 @@ impl Frames {
             window_requests: opened.take_requests(),
             locked: false,
             loading: false,
+            went_without: false,
         }
     }
 

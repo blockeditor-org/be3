@@ -101,6 +101,8 @@ struct Frame {
     at: Duration,
     parts: Parts,
     missed: u16,
+    /// Whether an app's picture it waited for came too late for it (`FrameDone::went_without`).
+    went_without: bool,
     cause: Cause,
     core: Option<u8>,
     apps: [Stepped; APPS],
@@ -113,9 +115,11 @@ impl Frame {
         self.apps.iter().filter(|steps| steps.count > 0)
     }
 
-    /// How bad it was: how long it took from its refresh.
+    /// How bad it was: how long it took from its refresh, what an app draws a frame late counting
+    /// as a refresh missed.
     fn badness(&self, refresh: u32) -> u64 {
-        u64::from(self.parts.all) + u64::from(self.missed) * u64::from(refresh)
+        let missed = u64::from(self.missed) + u64::from(self.went_without);
+        u64::from(self.parts.all) + missed * u64::from(refresh)
     }
 }
 
@@ -220,6 +224,11 @@ impl Report {
         let parts = &mut self.now.parts;
         parts.root += micros(took.saturating_sub(waited));
         parts.wait += micros(waited);
+    }
+
+    /// The frame shows an app as it was, whose next picture it waited for to its deadline.
+    pub(crate) fn went_without(&mut self) {
+        self.now.went_without = true;
     }
 
     /// The root's passes of the frame took their thread `cpu`, on `core`.
@@ -340,6 +349,8 @@ impl Report {
         text.push_str(
             "\nTimes in ms. h: finger, pen or button down, m: moving by itself (fling, animation), \
              c: a change. @N: core N.\n\
+             miss: refreshes missed; +N: N frames, or +: this one, that went out without an app's \
+             picture they had waited for, which shows a frame late.\n\
              late: refresh to frame start; input: age of its first input at the start; root, \
              rootcpu: the root's steps in wall and CPU time; wait: on apps; host: input and \
              compositing; draw: encoding; present: surface and submit; all: refresh to the end.\n\
@@ -425,6 +436,10 @@ impl Report {
         }
         let missed: u32 = frames.iter().map(|frame| u32::from(frame.missed)).sum();
         let _ = write!(line, " {missed}");
+        let without = frames.iter().filter(|frame| frame.went_without).count();
+        if without > 0 {
+            let _ = write!(line, "+{without}");
+        }
         for (_, part) in PARTS {
             let mut times: Vec<u32> = frames.iter().map(|frame| part(&frame.parts)).collect();
             let _ = write!(line, " {}", median_and_longest(&mut times));
@@ -468,6 +483,9 @@ impl Report {
             Cause::Change => 'c',
         };
         let _ = write!(text, "{ago:.2} {cause} {}", frame.missed);
+        if frame.went_without {
+            text.push('+');
+        }
         for (name, part) in PARTS {
             let _ = write!(text, " {}", milliseconds(part(&frame.parts)));
             if name == "rootcpu" {

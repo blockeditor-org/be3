@@ -53,7 +53,9 @@ fn a_report_says_what_each_second_and_the_worst_frames_spent_on_what() {
     });
     // Let go of, it flings on in the next second.
     report.heard(&touch(TouchPhase::End), Some(started + ms(1_199.0)));
+    // It waits for an app's picture that comes too late for it.
     report.begins();
+    report.went_without();
     report.framed(&timing(started + ms(1_200.0)));
     report.begins();
     report.framed(&FrameTiming {
@@ -69,13 +71,13 @@ fn a_report_says_what_each_second_and_the_worst_frames_spent_on_what() {
 ago frames:causes miss late input root rootcpu wait host draw present all
 2 1:h1 0 0.5/0.5 3.0/3.0 1.5/1.5 1.2/1.2 1.0/1.0 1.5/1.5 1.0/1.0 2.0/2.0 7.5/7.5 A1 0.9/0.9
 1 1:h1 2 0.5/0.5 0 1.5/1.5 1.4/1.4 20/20 2.5/2.5 1.0/1.0 2.0/2.0 28/28 A1 20/20 B1 6.0/6.0 w3 0.2 s1 4.4
-0 2:h1m1 0 0.5/0.5 1.0/1.0 0 0 0 4.0/4.0 1.0/1.0 2.0/2.0 7.5/7.5
+0 2:h1m1 0+1 0.5/0.5 1.0/1.0 0 0 0 4.0/4.0 1.0/1.0 2.0/2.0 7.5/7.5
 
 Worst frames, seconds ago, cause, refreshes missed before
 ago c miss late input root rootcpu wait host draw present all
 1.98 h 2 0.5 0 1.5 1.4@6 20 2.5 1.0 2.0 28 A1 20/4.0@0 240k B1 6.0/1.0@1 w3 0.2 s1 4.4
+0.90 h 0+ 0.5 1.0 0 0 0 4.0 1.0 2.0 7.5
 2.00 h 0 0.5 3.0 1.5 1.2@6 1.0 1.5 1.0 2.0 7.5 A1 0.9/0.8@4
-0.90 h 0 0.5 1.0 0 0 0 4.0 1.0 2.0 7.5
 0.89 m 0 0.5 0 0 0 0 4.0 1.0 2.0 7.5
 "
     );
