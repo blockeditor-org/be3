@@ -100,9 +100,16 @@ impl Item {
         }
     }
 
-    /// Where it may paint in its space: its bounds, with a pixel to spare, within its clip.
+    /// Where it may paint in its space: its bounds, with a pixel to spare but for a plain fill,
+    /// within its clip.
     fn reach(&self) -> [f32; 4] {
         let bounds = match self {
+            Self::Rect {
+                rect,
+                stroke: 0.0,
+                turn: Turn::NONE,
+                ..
+            } => return crate::overlap(*rect, self.clip()),
             Self::Rect { rect, turn, .. }
             | Self::Glyph { rect, turn, .. }
             | Self::Image { rect, turn, .. }
@@ -548,14 +555,20 @@ fn clipped(
     canvas.pop_clip();
 }
 
+/// An opaque colour an item covers an area with, but for how far its space fades it there.
+pub(crate) struct Laid {
+    pub(crate) color: [u8; 4],
+    pub(crate) faded: bool,
+}
+
 /// What `item`, placed in `space`, lays beneath `area`, some of the target's whole pixels: none if
-/// it doesn't reach there, and otherwise the opaque colour it covers all of it with, if it does.
+/// it doesn't reach there, and otherwise the colour it covers all of it with, if it does.
 pub(crate) fn lays(
     space: &Space,
     item: &Item,
     origin: [f32; 2],
     area: [f32; 4],
-) -> Option<Option<[u8; 4]>> {
+) -> Option<Option<Laid>> {
     let shift = [
         space.translation[0] - origin[0],
         space.translation[1] - origin[1],
@@ -576,13 +589,13 @@ pub(crate) fn lays(
         let shown = crate::overlap(shifted(*rect, shift), clip);
         let [left, top, right, bottom] = shown;
         let reach = [left.floor(), top.floor(), right.ceil(), bottom.ceil()];
-        let plain = *radii == [0.0; 4]
-            && *stroke == 0.0
-            && color[3] == 255
-            && space.opacity >= 1.0
-            && space.widths.iter().all(|width| *width <= 0.0);
+        let plain = *radii == [0.0; 4] && *stroke == 0.0 && color[3] == 255 && space.opacity >= 1.0;
         let covers = crate::overlap(shown, area) == area;
-        return crate::overlaps(reach, area).then(|| (plain && covers).then_some(*color));
+        let laid = Laid {
+            color: *color,
+            faded: space.widths.iter().any(|width| *width > 0.0),
+        };
+        return crate::overlaps(reach, area).then(|| (plain && covers).then_some(laid));
     }
     let reach = crate::overlap(shifted(item.reach(), shift), clip);
     crate::overlaps(reach, area).then_some(None)
