@@ -598,6 +598,9 @@ impl Document {
         let Some(element) = self.arena.try_get(id) else {
             return;
         };
+        if self.is_inert(id) {
+            return;
+        }
         if element
             .as_any()
             .downcast_ref::<OverlayNode>()

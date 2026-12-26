@@ -80,7 +80,7 @@ pub use actions::{
     active_actions_from, add_to_menu, menu_action, menu_scope, tidy_menu,
 };
 pub use anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
-pub use back_slide::BackSlide;
+pub use back_slide::{BackSlide, BackSlideApi, Unpressable};
 pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use be_lib_rank::rank;
