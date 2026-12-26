@@ -1127,12 +1127,22 @@ impl State {
     }
 
     fn go_back(&self) {
-        let Some(visit) = self.state.with_untracked(DockState::back) else {
+        if let Some(visit) = self.state.with_untracked(DockState::back) {
+            self.go_back_from(visit);
+        }
+    }
+
+    /// Goes back as `visit` says, which a press may have done already by showing another page: that
+    /// one then stays, and what going back closes closes all the same.
+    fn go_back_from(&self, visit: DockVisit) {
+        if !self.state.with_untracked(|state| state.contains(visit.to)) {
             return;
-        };
+        }
         let closed = untrack(|| self.closed_going_back(visit));
         self.edit(|state| {
-            state.go_back();
+            if state.back() == Some(visit) {
+                state.go_back();
+            }
         });
         if let Some((closed, _)) = closed {
             self.close_tab(closed);
@@ -2227,6 +2237,12 @@ fn DockStack(dock: State) -> NodeId {
     let vacant = create_memo(move || shown.with(Option::is_none));
     let occupied = create_memo(move || shown.with(Option::is_some));
     let backward = create_memo(move || state.with(|state| state.back().is_some()));
+    // What the page sliding away goes back from. Its slide is over once another page is shown.
+    let leaving = create_signal(None::<DockVisit>);
+    let sliding = create_memo(move || {
+        let back = state.with(DockState::back);
+        back.is_some() && leaving.get().is_none_or(|leaving| back == Some(leaving))
+    });
     let switching = create_signal(false);
     let tabs = create_memo(move || {
         state.with(|state| one_per_document(state, state.switchable(state.recent_tabs())))
@@ -2246,9 +2262,11 @@ fn DockStack(dock: State) -> NodeId {
     give_keyboard_once_shown(dock, panel, given);
     view! {
         <BackSlide
-            enabled={backward}
+            enabled={sliding}
             behind={move |cover: ReadSignal<f32>| {
                 let dock = dock;
+                leaving.set(state.with_untracked(DockState::back));
+                on_cleanup(move || leaving.set(None));
                 view! {
                     <Layers>
                         <BackPreview dock switching />
@@ -2256,7 +2274,10 @@ fn DockStack(dock: State) -> NodeId {
                     </Layers>
                 }
             }}
-            on_back={move || dock.go_back()}
+            on_back={move || match leaving.get_untracked() {
+                Some(visit) => dock.go_back_from(visit),
+                None => dock.go_back(),
+            }}
         >
             <List spacing=0.0>
                 <Show value={barred}>

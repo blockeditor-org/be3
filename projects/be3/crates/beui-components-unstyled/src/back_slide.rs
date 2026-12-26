@@ -181,7 +181,12 @@ impl Slide {
     }
 
     fn gone(&self) {
-        let thrown = self.state.borrow().thrown;
+        let thrown = {
+            let mut state = self.state.borrow_mut();
+            // What `on_back` changes may turn back off, which is not to go back again.
+            state.phase = Phase::Still;
+            state.thrown
+        };
         self.on_back.call(());
         match self.behind {
             false => {
@@ -257,6 +262,8 @@ impl Slide {
 /// the speed it was let go at, before `on_back` runs, and the next page comes in
 /// at that speed; a cancelled gesture brings it back; a back with no gesture
 /// carries it off from rest. Each moves as `provide_settle` says.
+/// Turned off, it calls a gesture off, but one already let go to go back goes
+/// back at once: `on_back` runs for each.
 /// `behind` builds the page back goes to under the moving one for the
 /// gesture's length, handed how much of it that one still covers (1 to 0), so
 /// `on_back` swaps in what was already showing: it takes no presses until the
@@ -306,8 +313,10 @@ pub fn BackSlide(
             untrack(|| {
                 let slide = slide.value();
                 let phase = slide.state.borrow().phase;
-                if matches!(phase, Phase::Dragging | Phase::Returning | Phase::Leaving) {
-                    slide.reset();
+                match phase {
+                    Phase::Leaving => slide.gone(),
+                    Phase::Dragging | Phase::Returning => slide.reset(),
+                    Phase::Still | Phase::Entering => {}
                 }
             });
         }

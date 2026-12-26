@@ -50,15 +50,12 @@ fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it()
     host.run(&["back", "1"]);
     host.pause(16);
     host.run(&["back", "commit"]);
-    host.pause(48);
-    let leaving = host.place("Pane \"Text\"").0;
+    host.pause(130);
+    assert!(host.shown("Pane \"Text\""), "the text still slides away");
     let (x, y, ..) = host.place("TreeItem \"Text\"");
-    let title = (x + 120.0, y + 20.0);
-    assert!(
-        title.0 < leaving,
-        "the title shows beside the text: {leaving}"
-    );
-    host.run(&["tap", &format!("{},{}", title.0, title.1)]);
+    host.run(&["touch", "down", &format!("1={},{}", x + 120.0, y + 20.0)]);
+    host.pause(80);
+    host.run(&["touch", "up", "1"]);
     host.pause(1000);
     assert_eq!(host.place("Pane \"Text\"").0, 0.0, "open as it left");
     host.close();
