@@ -801,6 +801,7 @@ impl Runner {
             capture_for(&mut self.layers, (WindowId::MAIN, false), || {
                 rendering.capture()
             });
+            capture_program(&mut *self.program, || rendering.capture());
         }
         for beside in self.beside.iter_mut().filter(|beside| !beside.unpresented) {
             beside.capture(&mut self.layers, false);
@@ -878,6 +879,7 @@ impl Runner {
             capture_for(&mut self.layers, (WindowId::MAIN, true), || {
                 rendering.capture()
             });
+            capture_program(&mut *self.program, || rendering.capture());
         }
         again | main_again
     }
@@ -965,6 +967,12 @@ fn capture_for(
     let capture = capture();
     for layer in wanting {
         layer.captured(window, capture.clone());
+    }
+}
+
+fn capture_program(program: &mut dyn Program, capture: impl FnOnce() -> Option<Capture>) {
+    if program.wants_capture() {
+        program.captured(capture());
     }
 }
 

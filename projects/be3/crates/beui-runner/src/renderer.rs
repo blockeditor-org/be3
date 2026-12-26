@@ -14,12 +14,7 @@ use beui_types::Color32;
 use beui_types::CursorIcon;
 use beui_types::Vec2;
 
-#[derive(Clone)]
-pub struct Capture {
-    pub width: u32,
-    pub height: u32,
-    pub rgba: Vec<u8>,
-}
+pub use beui_core::program::Capture;
 
 /// Platforms draw through this and name no renderer crate. beui-host hands the
 /// runner a loader returning `Loaded`; the platform attaches and detaches the

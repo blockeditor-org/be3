@@ -9,6 +9,14 @@ pub mod accessibility_dump;
 
 use be_lib_window_system::app::{Lifecycle, Setup};
 
+/// What a window showed: its pixels as sRGB red, green, blue and alpha.
+#[derive(Clone)]
+pub struct Capture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
 pub trait Program: std::any::Any {
     /// Runs a frame in the program's window, `rect`. What the platform keeps clear of it (the
     /// system's bars, a notch, the soft keyboard) is `Windows::safe_area`, which
@@ -67,6 +75,15 @@ pub trait Program: std::any::Any {
     }
 
     fn lifecycle(&mut self, _change: Lifecycle) {}
+
+    /// Whether it wants what its own window shows as this frame ends (`captured`), read back from
+    /// the gpu while the frame waits.
+    fn wants_capture(&self) -> bool {
+        false
+    }
+
+    /// None from a renderer that draws nothing.
+    fn captured(&mut self, _capture: Option<Capture>) {}
 
     fn busy(&self) -> Vec<String> {
         Vec::new()
