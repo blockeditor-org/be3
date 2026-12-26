@@ -9,10 +9,10 @@ use std::sync::Mutex;
 use be_block_client::{ClientError, Credentials, Peer, PeerConfig, Write};
 use be_block_client::{Event, ask};
 use be_block_commit::CommitId;
-use be_block_content::BlockMetadata;
+use be_block_content::{BlockMetadata, ChildChange};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{AccessList, BlockSummary};
-use be_sdk_type_api::{Change, EditorId};
+use be_sdk_type_api::{Change, Changed, EditorId};
 use be_sdk_type_guest::editor::FromEditor;
 use futures_util::future::{Either, select};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -182,7 +182,7 @@ pub(super) enum Command {
     ChangeChild {
         block: Uuid,
         content_type: Uuid,
-        change: be_block_content::ChildChange,
+        change: Change,
         /// A `Replace` that puts a copy in place (`crate::replace_with_copy`): the source to copy
         /// into the new id once the type made the change.
         copying: Option<Uuid>,
@@ -271,6 +271,8 @@ pub(super) enum Command {
     History {
         block: Uuid,
         redo: bool,
+        /// The move it came to (`Changed::Moves`), if any.
+        reply: Reply<Option<be_block_content::BlockMove>>,
     },
     #[cfg(test)]
     Presence {
@@ -5042,18 +5044,19 @@ async fn apply(
             }
             // The type's answer is awaited beside the loop, which goes on with other commands.
             let copy = match (&change, copying) {
-                (be_block_content::ChildChange::Replace { new, .. }, Some(source)) => {
+                (Change::Child(ChildChange::Replace { new, .. }), Some(source)) => {
                     Some((source, *new))
                 }
                 _ => None,
             };
-            match replicas.change_answered(block, Change::Child(change)) {
+            match replicas.change_answered(block, change) {
                 Some(made) => tasks.spawn(async move {
                     let made = made.await;
                     reply.send(made.map(|made| {
-                        made && copy.is_none_or(|(source, to)| {
-                            crate::copied_in_place(block, content_type, source, to)
-                        })
+                        made != Changed::Not
+                            && copy.is_none_or(|(source, to)| {
+                                crate::copied_in_place(block, content_type, source, to)
+                            })
                     }));
                 }),
                 None => reply.send(Some(false)),
@@ -5148,12 +5151,20 @@ async fn apply(
             );
             false
         }
-        Command::History { block, redo } => {
+        Command::History { block, redo, reply } => {
             let change = match redo {
                 false => Change::Undo,
                 true => Change::Redo,
             };
-            replicas.change_later(block, change);
+            match replicas.change_answered(block, change) {
+                Some(changed) => tasks.spawn(async move {
+                    reply.send(match changed.await {
+                        Some(Changed::Moves(moved)) => Some(moved),
+                        _ => None,
+                    });
+                }),
+                None => reply.send(None),
+            }
             false
         }
         Command::Duplicate {

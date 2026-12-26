@@ -45,6 +45,13 @@ impl Refusal for Option<bool> {
     }
 }
 
+/// An undo or a redo with no stack: it came to no move.
+impl Refusal for Option<be_block_content::BlockMove> {
+    fn refused() -> Self {
+        None
+    }
+}
+
 /// The device keeps all of nothing.
 impl Refusal for () {
     fn refused() -> Self {}

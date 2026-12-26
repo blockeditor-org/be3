@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use be_block_commit::{CommitId, MergeResult, Run};
 use be_block_content::{
-    Landed, LiveEdit, Merge, Settling,
+    BlockMove, ChildChange, Landed, LiveEdit, Merge, MoveStep, Settling,
     history::{GestureId, GestureKind, Stepped},
 };
 use be_block_protocol::{ClientId, Journal, SessionState};
@@ -422,7 +422,10 @@ impl<C> Job<C> {
                         | Input::Content { .. }
                         | Input::Lease { .. }
                         | Input::Change {
-                            change: Change::Child(_) | Change::Undo | Change::Redo,
+                            change: Change::Child(_)
+                                | Change::Move { .. }
+                                | Change::Undo
+                                | Change::Redo,
                             ..
                         }
                 )
@@ -5479,13 +5482,39 @@ where
         at: u64,
     ) -> bool {
         self.unheld();
-        let content = match &self.beneath {
-            Some(beneath) if self.layered() => beneath,
-            _ => &self.visible,
-        };
+        let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
         self.history
             .record(content, &operation, origin, gesture, at);
         self.edit(operation, origin)
+    }
+
+    /// Makes `change`, this container's part of the move `of`, or takes back or makes again what
+    /// the move edited here (`History::step_move`). Whether it did.
+    fn step_move(&mut self, change: ChildChange, of: BlockMove, step: MoveStep) -> bool {
+        self.unheld();
+        if step != MoveStep::Made {
+            let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
+            let undone = step == MoveStep::Undone;
+            if let Some(operations) = self.history.step_move(content, of.id, undone) {
+                for operation in operations {
+                    self.edit(operation, None);
+                }
+                return true;
+            }
+        }
+        // It has no step of it here: another replica of the block made its part.
+        let Some(operations) = self.visible.child_operations(change, self.client) else {
+            return false;
+        };
+        for operation in operations {
+            if step != MoveStep::Undone {
+                self.unheld();
+                let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
+                self.history.record_move(content, &operation, of);
+            }
+            self.edit(operation, None);
+        }
+        true
     }
 
     /// Handles what `editor` sent, relayed at `at`: never later than this replica's clock, as
@@ -5923,6 +5952,10 @@ where
                 }
                 self.reply(id, Answer::Changed(true));
             }
+            Change::Move { change, of, step } => {
+                let made = self.step_move(change, of, step);
+                self.reply(id, Answer::Changed(made));
+            }
             Change::FromFile(FileChange { name, bytes }) => {
                 let current = self.unheld().encode();
                 let content = self
@@ -5958,7 +5991,13 @@ where
         for operation in stepped.operations {
             self.edit(operation, None);
         }
-        self.reply(id, Answer::Changed(changed));
+        self.reply(
+            id,
+            match stepped.moved {
+                Some(moved) => Answer::Moves(moved),
+                None => Answer::Changed(changed),
+            },
+        );
     }
 
     fn replace_with(&mut self, id: RequestId, content: Option<C>) {
@@ -6796,6 +6835,15 @@ fn below_floor(base: u64, floor: u64, entry: &Entry) -> bool {
             Entry::Operation(_) => true,
             Entry::Reload { .. } | Entry::Keep { .. } => false,
         }
+}
+
+/// What an edit is recorded and undone on: `visible`, or, with a tentative layer over it
+/// (`layered`), the content beneath.
+fn beneath_layers<'a, C>(beneath: &'a Option<C>, layered: bool, visible: &'a C) -> &'a C {
+    match beneath {
+        Some(beneath) if layered => beneath,
+        _ => visible,
+    }
 }
 
 /// The most an entry carries inline (`LARGEST_RELAYED_OPERATION`); past it, it goes by a part.

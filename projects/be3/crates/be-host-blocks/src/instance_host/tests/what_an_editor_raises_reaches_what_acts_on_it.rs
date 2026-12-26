@@ -4,7 +4,6 @@ use super::*;
 #[derive(Default)]
 struct Targets {
     did: Vec<String>,
-    may_edit: bool,
     shells: bool,
 }
 
@@ -28,18 +27,6 @@ impl RaisedTargets for Targets {
     fn show_history(&mut self, from: Option<u64>, block: Uuid, _: Option<[u8; 32]>) -> bool {
         self.did.push(format!("history {block} from {from:?}"));
         self.shells
-    }
-
-    fn may_edit(&self, _: Uuid) -> bool {
-        self.may_edit
-    }
-
-    fn undo(&mut self, block: Uuid) {
-        self.did.push(format!("undo {block}"));
-    }
-
-    fn redo(&mut self, block: Uuid) {
-        self.did.push(format!("redo {block}"));
     }
 
     fn leave(&mut self, block: Uuid) {
@@ -98,9 +85,9 @@ fn command(block: Uuid, command: BlockCommand) -> ServedEvent {
 }
 
 /// A block an editor opens goes to the routing from it; a share or history dialog to the shell,
-/// tried in the asker's app first; undo and redo to the stack only where the account may edit
-/// the block; leaving, and an editor closing itself, to the person; a transfer of a block
-/// between containers, whichever block, to the stack's transfers; and what the instance does not
+/// tried in the asker's app first; leaving, and an editor closing itself, to the person; a
+/// transfer of a block between containers, whichever block, and an undo or redo, which may come
+/// to one, to the stack's transfers; and what the instance does not
 /// act on yet goes nowhere.
 #[test]
 fn what_an_editor_raises_reaches_what_acts_on_it() {
@@ -124,7 +111,6 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         command(block, BlockCommand::History(None)),
         &mut targets,
     );
-    act(from, command(block, BlockCommand::Undo), &mut targets);
     act(from, command(block, BlockCommand::Leave), &mut targets);
     act(from, ServedEvent::ArtifactWatch(vec![block]), &mut targets);
     act(None, ServedEvent::ArtifactWatch(vec![block]), &mut targets);
@@ -180,8 +166,7 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         ),
         &mut targets,
     );
-    targets.may_edit = true;
-    act(None, command(block, BlockCommand::Redo), &mut targets);
+    act(None, command(block, BlockCommand::Undo), &mut targets);
 
     assert_eq!(
         targets.did,
@@ -202,8 +187,8 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
                 "transfer {block} Reorder {{ parent: {:?}, after: None }}",
                 [3u8; 16]
             ),
-            format!("redo {block}"),
+            format!("transfer {block} Undo"),
         ],
-        "undo where the account may not edit, and keeping hosting another's block, do nothing"
+        "keeping hosting another's block does nothing"
     );
 }
