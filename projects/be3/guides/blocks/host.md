@@ -1269,6 +1269,6 @@ back to is deleted, nothing changes and the person is told why. The blocks alrea
 them, as at the redo of an undo so refused, nothing changes either. A container's next undo or redo waits
 until the move steps, and what each container's part came to is kept on the device before the other is
 asked (`Change::Move::made`), so a crash leaves the blocks in both, never in neither. A container
-nothing else has open closes once its part is answered (`Wanted::change`), as after any child change.
+nothing else has open closes once its part is sealed (`Wanted::change`), as after any child change.
 Drawings dragged between canvases without any block are no such move: each canvas has its own step,
 so taking them back takes an undo in both.
