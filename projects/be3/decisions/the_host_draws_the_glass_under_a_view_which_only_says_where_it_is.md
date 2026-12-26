@@ -2,8 +2,9 @@
 
 Window frames, tabs and menus can be glass: what lies behind bends through their edges and blurs
 behind frosted parts. A view paints its text and content as always, on a surface left empty where
-the glass is, and lists the pieces (`EffectPane`: a rectangle, its corners, its fill and parameters). The root lists
-them as a layer of their own (be-lib-layers' `Surface::Effect`) under what they hold, and be-host draws
+the glass is, and lists the pieces (`EffectPane`: a rectangle, its corners, its
+parameters, and the plain colour shown where the effect is not drawn). The root lists
+them as a layer of their own (be-lib-layers' `Layer::effect`) under what they hold, and be-host draws
 it with be-lib-glass over the picture of everything beneath. The rest of the host still neither blurs
 nor bends anything.
 

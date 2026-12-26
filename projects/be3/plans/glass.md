@@ -5,7 +5,7 @@ Depends on: none at the plan level; see each step.
 **Waiting, so start none of it unasked.** Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md,
 which rewrites the types every view would report its glass in. Steps 4 and 5 wait for the design of the phone that the user is
 working on, which replaces "How a phone is laid out" below where they differ. Until step 5 Android's host offers no glass
-(`Device::effects`).
+(`HostEffects::None`).
 
 Windows, title bars, tabs, tool bars and popups can be slabs of refracting glass, after
 github.com/pfgithub/glassui: what lies behind bends through their edges, blurs behind frosted parts and
@@ -24,41 +24,12 @@ every window's pixels, so only it can refract them.
 
 ## The mock-up
 
-The look was settled in a browser mock-up drawn with WebGPU, over several rounds with the user. This plan
-builds that look. In projects/be3/plans/glass/, all of it deleted when this plan is done:
-
-- `look.jpg`: what the desktop looks like. Top: dark and light, with a popover open. Middle: from the side, as
-  Space will see it, and dark OLED. Bottom: close-ups of the edges. Look at it first.
-- `look-app.jpg`: what be3 looks like without a wallpaper. Top: four phones, with a chat, a page with its menu
-  open, the sheet of open tabs, and pictures under a menu in dark OLED. Bottom: the app window.
-- `glass.wgsl`: the shader, which be-lib-glass's is ported from but for glass that lies close and content seen from
-  behind. `trace` follows a ray through a window's pieces, `windowHit` and
-  `pieceHit` meet them, `beneath`, `beyondClear` and `beyondFrost` read what is behind, `stain` and `glow` hold
-  every material's colouring, `lamps` is the light on polished edges, `plain` picks the pixels one ray is enough
-  for, and `plateVertex` with `plateFragment` draws the flat of plates.
-
-The mock-ups, live, are https://claude.ai/artifact/QzP6cdNDW273TFK8J8MbNa ("Glass desktop mock-up", whose
-"As the app" button fills the screen with one of its windows) and
-https://claude.ai/artifact/Mggpz6zHk3wtfErPWFH1BM ("Glass phone mock-up"). They are private to the user, so
-they open only for a session on their account: `list_files` and `read_file` of the claude-artifacts
-tools read their files, `desktop.js` with the window layout and `app.js` with the phone's among them.
-Nothing below needs them. The phone's tilt, which leans the eye with the device, is not part of this plan.
-
-In the mock-up a layer is a "pane" and what this plan calls a pane is a "piece". Its kinds are this plan's
-materials: `PLATE` Plate, `CLEAR` Clear, `FROST` Chrome, `ACTIVE` Active, `FAINT` Faint, `PANEL` Panel,
-`RED` Danger. Where it differs from this plan, follow the plan:
-
-- It chooses looks by kind and theme in the shader. Here a pane carries its look (be-lib-glass-look's `GlassLook`) and the `Material`s give the
-  values: the stain from `stain`, the glow from `glow`, frost from `trace`'s `spread`, the edge colour from
-  `edgeColor`, the absorption from `trace`'s `exp`, and the grey an OLED theme has for each from `cool`.
-- It reads the wallpaper as a texture of its own (`wall`, `wallAt`, `beneath`'s `bare`, `lamps`' `around`), since it
-  knows there is one. Here what is behind is only what was drawn so far. A ray that leaves that
-  picture takes its nearest edge on a desktop, and in Space the light Space gives.
-- It prints content in the ray tracer (`printed`, `printAt`). Here the surface is a quad drawn
-  over the slab, except in Space, where text on frosted glass is also seen through the slab from
-  behind.
-- `paperFragment` and `PAPER` are its E-paper look, which here is the solid one.
-- Its dark OLED wallpaper (`brightness` 0.42) is a choice for the wallpaper, not of the glass.
+The look was settled in browser mock-ups over several rounds with the user, and be-lib-glass's shader is ported from
+theirs, but for glass that lies close and content seen from behind. They are
+https://claude.ai/artifact/QzP6cdNDW273TFK8J8MbNa ("Glass desktop mock-up", whose "As the app" button fills the
+screen with one of its windows) and https://claude.ai/artifact/Mggpz6zHk3wtfErPWFH1BM ("Glass phone mock-up"). They
+are private to the user, so they open only for a session on their account. Nothing below needs them. The phone's
+tilt, which leans the eye with the device, is not part of this plan.
 
 ## Rules
 
@@ -164,7 +135,7 @@ decides it from what it painted, so no component asks.
   windows, anchored views, the shell's own view and a joined dock's bars (`ChildContent::DockTab` of a bar), on hosts that
   can draw it. It never does for a child placed in another editor's content, which may be zoomed, turned or shown as a picture.
 - `FrameReport.effects`: the view's panes, bottom first, each the name of its effect, an `EffectPane` (be-lib-ui-types: a rect,
-  four corner radii, a fill and parameters as bytes), and `above`: how many of the view's
+  four corner radii, the plain colour shown where the effect is not drawn, and parameters as bytes), and `above`: how many of the view's
   `ChildPlacements.children`, from the first, the pane lies over, whichever layer each asks for and whether or not it is
   shown. 0 is a plate, under them all; a stacked bar lies over the page. It names nothing of beui's or of glass's, and any framework can fill it. The
   host draws nothing for an effect or parameters it does not know, which come from an app and may be anything.
@@ -190,7 +161,7 @@ a thickness over what it covers, since a bar on a page looks wrong floating high
 amount · (0.75 + the distance), or the page's words show through a bar. An anchored view's glass lies right on
 the slab under it, or two and a half thicknesses over a page. Damage widens around glass that lies close by only its bevel and its
 frost's radius, about 40 points, so a page scrolling on a phone copies and blurs two strips and not the screen, where a
-window's glass reaches a fifth of the display's height (`be_lib_glass::reach`).
+window's glass reaches 80 (`be_lib_glass::REACH`).
 
 be-lib-glass must also run in a wasm guest on be3:gpu, since Space will be one.
 
