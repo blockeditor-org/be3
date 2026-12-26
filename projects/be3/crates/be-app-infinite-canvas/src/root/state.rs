@@ -21,7 +21,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
-use be_sdk_beui::beui::{PointerId, Pos2, Rect, Thumbhash, Vec2, pos2};
+use be_sdk_beui::beui::{PointerId, PointerPress, Pos2, Rect, Thumbhash, Vec2, pos2};
 use be_sdk_beui::{Arrival, BlockFilter, ChildState, Editor, InteractionMode, ResizeMode};
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -573,6 +573,8 @@ struct CanvasCells {
     pointer_down: Cell<bool>,
     touch: Cell<bool>,
     pen_seen: Cell<bool>,
+    /// What the last press was on, and how many clicks it was of that.
+    clicked: Cell<(Option<Uuid>, u32)>,
     retapped: Cell<Option<(Uuid, Pos2)>>,
     /// What was chosen before the press under way and what the press chose (`choose_again`).
     pressed_choice: Cell<Option<(Chosen, Chosen)>>,
@@ -792,6 +794,7 @@ impl CanvasState {
             pointer_down: Cell::new(false),
             touch: Cell::new(false),
             pen_seen: Cell::new(false),
+            clicked: Cell::new((None, 0)),
             retapped: Cell::new(None),
             pressed_choice: Cell::new(None),
             text_entry: Cell::new(None),
@@ -1959,6 +1962,20 @@ impl CanvasState {
         if self.focused_editor.get_untracked() != before.editor {
             self.focus_editor(before.editor);
         }
+    }
+
+    /// How many clicks `press` is of what is at `world`: beui counts those on the canvas, and two
+    /// quick taps on neighbours are one on each.
+    pub(crate) fn clicks_at(&self, press: PointerPress, world: CanvasPoint) -> u32 {
+        let at = self.entity_at(world);
+        let cells = self.cells.value();
+        let (last, clicks) = cells.clicked.get();
+        let clicks = match press.clicks > 1 && last == at {
+            true => (clicks + 1).min(press.clicks),
+            false => 1,
+        };
+        cells.clicked.set((at, clicks));
+        clicks
     }
 
     pub(crate) fn note_retap(&self, retap: Option<(Uuid, Pos2)>) {

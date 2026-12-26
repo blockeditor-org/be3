@@ -737,16 +737,14 @@ impl TextAreaState {
         inner.find.replacement.set(replacement);
     }
 
-    /// Opens the find bar, or has the open one ask anew, for what is selected on one line. What
-    /// is selected as a match of the query leaves it as it is.
-    pub fn open_find(&self, show_replace: bool) {
+    /// Opens the find bar for what is selected on one line, or has the open one ask anew: for
+    /// that too when asked `from_text`, which has the focus, and for its query otherwise.
+    pub fn open_find(&self, show_replace: bool, from_text: bool) {
         let inner = self.0.value();
         let was_open = inner.find.open.get_untracked();
         let selected = self.copy(CopyMode::Copy).plain_text();
-        let taken = !selected.is_empty()
-            && !selected.contains('\n')
-            && !(was_open && untrack(|| self.find_has_current()));
-        if taken {
+        let taken = !selected.is_empty() && !selected.contains('\n');
+        if taken && (from_text || !was_open) {
             inner.find.query.set(selected);
         } else if !was_open {
             inner.find.query.set(String::new());

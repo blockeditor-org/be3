@@ -458,7 +458,7 @@ impl Element for FrameNode {
         }
     }
 
-    fn pointer_children(&self) -> Vec<NodeId> {
+    fn pointer_children(&self, _doc: &Document) -> Vec<NodeId> {
         self.child.into_iter().collect()
     }
 

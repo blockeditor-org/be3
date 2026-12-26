@@ -188,6 +188,7 @@ mod a_document_held_is_not_handed_out_again;
 mod a_document_is_lent_on_and_back_whatever_runs_inside_it;
 mod a_document_that_hands_tab_on_says_which_end_tab_went_past;
 mod a_double_tap_on_the_simulated_trackpad_locks_the_left_button_until_the_next_tap;
+mod a_double_tap_shows_a_toolbar_that_copies_the_word_and_a_tap_inside_drops_it;
 mod a_drag_in_a_collection_that_picks_one_leaves_it_picked;
 mod a_drag_in_a_text_area_selects_and_reaches_nothing_around_it;
 mod a_drag_whose_moves_share_a_frame_with_its_press_and_release_keeps_both_ends;
@@ -231,6 +232,7 @@ mod a_drop_may_take_away_the_collection_whose_rows_a_finger_selected;
 mod a_dropped_document_leaves_its_context_no_actions_and_the_runtime_no_zone;
 mod a_dynamic_child_can_fill_its_available_height;
 mod a_field_covered_by_the_keyboard_is_scrolled_clear_of_it;
+mod a_field_with_a_handle_leaves_the_docks_bar_over_it_its_presses;
 mod a_file_picker_hands_the_chosen_file_to_its_callback_without_waiting_for_it;
 mod a_filtered_list_that_reveals_its_highlight_settles_with_it_in_view;
 mod a_finger_beside_the_bar_between_two_panes_drags_it;
@@ -605,6 +607,7 @@ mod a_second_finger_does_nothing_beside_a_drag_that_keeps_its_own;
 mod a_second_finger_dragged_beside_a_held_one_is_a_secondary_drag_not_a_pinch;
 mod a_second_swipe_during_a_fling_keeps_scrolling;
 mod a_second_tap_on_a_sheets_button_reaches_nothing_beneath_the_leaving_sheet;
+mod a_second_tap_that_slips_selects_a_word_and_shows_its_toolbar;
 mod a_secondary_drag_called_off_or_whose_pane_goes_leaves_the_split_as_it_was;
 mod a_secondary_drag_carried_over_a_floating_window_keeps_moving_the_split;
 mod a_secondary_drag_released_as_the_pointer_leaves_still_ends;
@@ -675,6 +678,7 @@ mod a_stacked_dock_names_and_counts_a_joined_docks_stage_as_the_tab_it_joined;
 mod a_stacked_dock_shows_a_nested_docks_tabs_as_its_own;
 mod a_stacked_dock_shows_any_locked_tab_and_tiles_again_with_its_locks;
 mod a_stage_two_docks_deep_keeps_the_tab_of_its_document;
+mod a_sticky_header_lies_over_a_row_raised_by_its_handles;
 mod a_sticky_header_stays_at_the_top_of_its_scroll_until_its_section_ends;
 mod a_stopped_clock_lets_an_animating_program_settle_and_pause_moves_it;
 mod a_strip_ends_in_all_tabs_by_its_width_not_by_how_it_came_to_it;
@@ -1265,7 +1269,6 @@ mod tapping_a_calendar_day_picks_it;
 mod tapping_a_checkbox_with_touch_toggles_it;
 mod tapping_another_input_takes_the_caret_handle_off_the_first;
 mod tapping_inside_a_selection_in_a_select_search_box_shows_its_toolbar;
-mod a_double_tap_shows_a_toolbar_that_copies_the_word_and_a_tap_inside_drops_it;
 mod tapping_the_caret_handle_of_a_text_area_shows_a_toolbar_that_pastes;
 mod tapping_the_caret_handle_shows_a_toolbar_that_asks_the_host_to_paste;
 mod tapping_the_focused_text_input_again_asks_for_the_keyboard_again;
@@ -1366,6 +1369,7 @@ mod turning_off_animations_in_the_inspector_stops_a_scroll_at_its_end;
 mod turning_off_picking_clears_its_highlight;
 mod turning_on_the_screen_reader_reads_what_it_is_on;
 mod two_nodes_on_screen_with_one_test_id_are_an_error;
+mod two_rows_tapped_quickly_are_clicked_once_each;
 mod two_splitters_carried_at_once_each_go_back_or_stay_by_their_own_carry;
 mod typing_a_hex_into_a_color_picker_keeps_its_hue_and_opacity;
 mod typing_a_long_word_into_a_text_area_never_widens_its_lines;
@@ -3118,9 +3122,9 @@ impl Element for Counted {
         self.inner.remove_child(child);
     }
 
-    fn pointer_children(&self) -> Vec<NodeId> {
+    fn pointer_children(&self, doc: &Document) -> Vec<NodeId> {
         self.visits.update(|visits| *visits += 1);
-        self.inner.pointer_children()
+        self.inner.pointer_children(doc)
     }
 
     fn kind(&self) -> &'static str {

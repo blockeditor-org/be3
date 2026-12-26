@@ -535,7 +535,7 @@ impl Element for CanvasNode {
         Some(self.items.revision())
     }
 
-    fn pointer_children(&self) -> Vec<NodeId> {
+    fn pointer_children(&self, _doc: &Document) -> Vec<NodeId> {
         self.laid.iter().map(|(item, _)| *item).collect()
     }
 
@@ -611,7 +611,7 @@ impl Element for CanvasItemNode {
         self.child.into_iter().collect()
     }
 
-    fn pointer_children(&self) -> Vec<NodeId> {
+    fn pointer_children(&self, _doc: &Document) -> Vec<NodeId> {
         self.child.filter(|_| self.pointer).into_iter().collect()
     }
 

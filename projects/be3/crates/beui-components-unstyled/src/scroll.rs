@@ -1583,6 +1583,8 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
         escape.moves();
         escape.style("outline", "none".to_owned());
         escape.style("overflow-anchor", "auto".to_owned());
+        // What is raised or sticks in it stays in it, as natively.
+        escape.style("isolation", "isolate".to_owned());
         // The browser's own bar stands in for the one placed; its colours are inherited
         // (`scrollbar-color`).
         escape.style(

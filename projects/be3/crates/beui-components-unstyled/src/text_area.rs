@@ -23,8 +23,8 @@ use accesskit::{Node, Role};
 
 use beui_text_editor_core::{
     CursorHorizontalPositionMetric, CursorLeftRightStop, DragSelectionMode, EditorCommand,
-    ImeCommand, LRDirection, MoveMode, Position, RowStep, TextLanguage, UDDirection, VerticalMoveMode,
-    VisualRows,
+    ImeCommand, LRDirection, MoveMode, Position, RowStep, TextLanguage, UDDirection,
+    VerticalMoveMode, VisualRows,
 };
 
 use crate::scroll::{Scroll, ScrollHandle, ScrollViewport};
@@ -953,7 +953,10 @@ fn keep_a_letter(cx: &Context, fixed: Position, handle: CaretHandle) {
         _ => LRDirection::Right,
     };
     let selected = cx.state.selection_ranges().into_iter().next();
-    let kept = cx.state.with_core(|core| core.position_index(fixed)).zip(selected);
+    let kept = cx
+        .state
+        .with_core(|core| core.position_index(fixed))
+        .zip(selected);
     let kept = kept.is_some_and(|(fixed, range)| {
         range.start < range.end
             && fixed
@@ -1830,7 +1833,7 @@ pub fn TextArea(
     let whole = NodeRef::new();
     if !single_line {
         action_scope(&whole);
-        actions::register(state, locked, find.is_some());
+        actions::register(state, locked, focused, find.is_some());
     }
     if find.is_some() {
         on_key(

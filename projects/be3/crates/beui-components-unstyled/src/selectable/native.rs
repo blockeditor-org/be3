@@ -21,9 +21,9 @@ use beui_view::selection::{
 use beui_view::types::CaretHandle;
 use beui_view::types::KeyPhase;
 use beui_view::types::{Area, Claim};
+use beui_view::types::{FingerClaim, HANDLE_RADIUS, handle_center, toolbar_anchor};
 use beui_view::types::{KeyPress, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2};
-use beui_view::types::{FingerClaim, HANDLE_RADIUS, handle_center, toolbar_anchor};
 
 const HANDLE_HIT_RADIUS: f32 = 24.0;
 const HANDLE_TAP_SLACK: f32 = 4.0;
@@ -862,12 +862,13 @@ fn press(
 ) {
     if press.touch {
         *state.0.value().grab.borrow_mut() = None;
+        *state.0.value().origin.borrow_mut() = None;
         let again = press.clicks >= WORD_CLICKS;
         let handle = state.handle_at(press.pos);
-        let Some((handle, moving)) = handle.filter(|_| !again || state.on_handle(press.pos))
-        else {
+        let Some((handle, moving)) = handle.filter(|_| !again || state.on_handle(press.pos)) else {
             // Selected as the finger lands, so its slip as it lifts takes nothing back.
             if again {
+                *state.0.value().origin.borrow_mut() = state.word_at(press.pos);
                 state.select_word(press.pos);
             }
             return;
@@ -1025,7 +1026,9 @@ pub(super) fn NativeSelectable(
         .press(press.on_pressed_change(move |active: bool| {
             if !active {
                 autoscroll.set(false);
-                if state.0.value().grab.borrow_mut().take().is_some() {
+                let inner = state.0.value();
+                let selected = inner.origin.borrow_mut().take().is_some() && inner.touch.get();
+                if inner.grab.borrow_mut().take().is_some() || selected {
                     show_toolbar(state, on_toolbar);
                 }
             }
