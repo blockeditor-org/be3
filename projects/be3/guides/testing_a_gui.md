@@ -541,7 +541,8 @@ Debugging:
   starts). `--latency` holds each answer the
   server sends a device of a test's `Server` (`HostTest::device`, through its link) as
   `Server::slow` does. `./scripts/test` caches a passing
-  run, so repeating it proves nothing. More at
+  run but no failing one, so repeating it proves nothing and makes a flake look like it
+  always fails. More at
   once slows every step down, but at 7 or more per core single steps pass 30 seconds with
   nothing wrong. Report a fix with its failure counts before and after, such as "3 of 200
   before, 0 of 800 after": a rate of one in a few hundred needs hundreds of runs.
