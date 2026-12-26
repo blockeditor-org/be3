@@ -20,12 +20,16 @@ pub struct RootBody {
     pub raster: f32,
     /// Where its view may anchor others.
     pub space: AnchorSpace,
+    /// It opened before (`Children::take_opened_docked`).
+    pub opened: bool,
 }
 
 #[derive(Default)]
 pub(super) struct RootDock {
     session: Option<(Embedded, EditorInstanceId)>,
     bodies: Vec<TabAsk>,
+    /// The bodies yet to open: nothing is looked at for the others.
+    opening: Vec<ChildId>,
     stacking: HashMap<ChildId, Stacked>,
     /// The screen of each body.
     tabs: Vec<TabScreen>,
@@ -106,6 +110,7 @@ impl Children {
         let root = &mut self.root_dock;
         root.session = Some((app.clone(), editor));
         root.bodies.clear();
+        root.opening.clear();
         root.stacking.clear();
         for tab in &mut root.tabs {
             tab.asked = false;
@@ -131,6 +136,9 @@ impl Children {
                 occluders: occluders_of(&placements, at),
             };
             root.stacking.insert(ask.body, stacked);
+            if !body.opened {
+                root.opening.push(ask.body);
+            }
             let screen = tab_screen_of(&mut root.tabs, &mut root.given, editor, ask.tab);
             app.note_bar(screen, self.docks.is_bar(editor, ask.tab));
             screens.push(ScreenRequest {
@@ -153,10 +161,12 @@ impl Children {
         std::mem::take(&mut self.root_dock.updates)
     }
 
-    /// The bodies of the root's dock that opened: laid out, and each child placed in one drawn once,
-    /// or failed.
-    pub fn opened_docked(&self) -> Vec<ChildId> {
-        let Some((app, _)) = &self.root_dock.session else {
+    /// The bodies of the root's dock that opened since they were placed as yet to
+    /// (`RootBody::opened`): laid out, and each child placed in one drawn once, or failed.
+    pub fn take_opened_docked(&mut self) -> Vec<ChildId> {
+        let opening = &self.root_dock.opening;
+        let Some((app, _)) = (self.root_dock.session.as_ref()).filter(|_| !opening.is_empty())
+        else {
             return Vec::new();
         };
         let opens = |body: &&TabAsk| {
@@ -177,11 +187,15 @@ impl Children {
                     .is_some_and(|screen| app.painted_size(screen).is_some())
         };
         let bodies = self.root_dock.bodies.iter();
-        bodies
+        let opened: Vec<ChildId> = bodies
+            .filter(|body| opening.contains(&body.body))
             .filter(laid)
             .filter(|body| !opens(body))
             .map(|body| body.body)
-            .collect()
+            .collect();
+        let opening = &mut self.root_dock.opening;
+        opening.retain(|body| !opened.contains(body));
+        opened
     }
 
     /// What the windows in the root's dock's bodies asked of it since this was last asked.

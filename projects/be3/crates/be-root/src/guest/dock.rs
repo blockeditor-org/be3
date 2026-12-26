@@ -45,7 +45,7 @@ pub(super) struct RootDock {
     around: Signal<Around>,
     /// What happened at the edges of the displays, where the host says.
     input: Signal<Option<ScreenInputState>>,
-    /// The bodies that opened (`Children::opened_docked`) since they were first shown.
+    /// The bodies that opened (`Children::take_opened_docked`) since they were first shown.
     opened: Signal<HashSet<ChildId>>,
     /// Where its corner is on the desktop.
     at: Pos2,
@@ -256,10 +256,10 @@ impl RootDock {
 
     /// Notes the bodies `opened` as opened, for as long as the session declares them.
     fn opened(&mut self, opened: Vec<ChildId>) {
-        let held = self.opened;
-        if held.with_untracked(|held| opened.iter().all(|body| held.contains(body))) {
+        if opened.is_empty() {
             return;
         }
+        let held = self.opened;
         let ids: HashSet<ChildId> = self.held.ids.borrow().values().copied().collect();
         self.surface.enter(|| {
             held.update(|held| {
@@ -285,6 +285,7 @@ impl RootDock {
         let corner = self.at.to_vec2();
         let bodies = self.held.bodies.borrow();
         let works = self.held.works.borrow();
+        let opened = self.opened;
         self.surface.read(|document| {
             let mut placed = Vec::new();
             let mut occluders = Vec::new();
@@ -344,6 +345,7 @@ impl RootDock {
                         stands: 0,
                         keyboard_ask: 0,
                     },
+                    opened: opened.with_untracked(|opened| opened.contains(&body.id)),
                     raster: display.map_or(1.0, |shown| shown.size.pixels_per_point),
                     space: AnchorSpace {
                         to_host: HostTransform {
@@ -612,7 +614,7 @@ impl Root {
         shown: &[DisplayShown],
     ) -> bool {
         if let Some(dock) = &mut *self.dock.borrow_mut() {
-            dock.opened(children.opened_docked());
+            dock.opened(children.take_opened_docked());
         }
         let updates = children.take_dock_updates();
         if updates.is_empty() {
