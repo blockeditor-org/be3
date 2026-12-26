@@ -687,20 +687,6 @@ fn hand(root: &mut Root, input: Vec<Taken>, origin: Instant) -> Result<(), Strin
     Ok(())
 }
 
-/// Asks `root` how what it runs stands, while a `driver` waits on it, once that is not as it
-/// `said`: again before each pass, so what the instances did since the last one is heard in the
-/// frame they did it in, not in one more that shows nothing.
-fn ask_in_step(
-    root: &mut Root,
-    driver: bool,
-    said: Option<&be_wasm_host_types::InStep>,
-) -> Result<(), String> {
-    match driver {
-        true => root.ask_in_step(said.map_or(0, |said| said.generation)),
-        false => Ok(()),
-    }
-}
-
 /// Moves `root`'s clocks as its host's: the frame clock, which the instances it granted timers
 /// sleep on, to where it is `held`, so their sleeps fire only as it moves; and their wall clock,
 /// which commits are stamped with, to the host's while a test pins it.
@@ -1163,15 +1149,17 @@ impl RootShell {
         let driver = context.drive().waits();
         #[cfg(not(target_arch = "wasm32"))]
         root.hear_apps_out(driver);
-        if std::mem::replace(&mut self.driver_waits, driver) != driver {
-            match driver {
+        let waited = std::mem::replace(&mut self.driver_waits, driver);
+        if driver {
+            if !waited {
                 // What it said before is not how it stands now.
-                true => self.in_step = None,
-                false => root.let_go_in_step(),
+                self.in_step = None;
             }
-        }
-        if let Err(why) = ask_in_step(root, driver, self.in_step.as_ref()) {
-            return self.stopped(&why);
+            if let Err(why) = root.watch_in_step() {
+                return self.stopped(&why);
+            }
+        } else if waited {
+            root.let_go_in_step();
         }
         let origin = *self.origin.get_or_insert_with(Instant::now);
         let since = |at: Instant| at.saturating_duration_since(origin);
@@ -1310,11 +1298,6 @@ impl RootShell {
                 if !again && !moved {
                     break window;
                 }
-                if let Some(root) = &mut self.root
-                    && let Err(why) = ask_in_step(root, self.driver_waits, self.in_step.as_ref())
-                {
-                    return self.stopped(&why);
-                }
                 until = match moved {
                     true => deadline,
                     false => Instant::now(),
@@ -1386,11 +1369,6 @@ impl RootShell {
                         .is_some_and(|root| root.host_sent() > left);
                 if !another_root_pass(served, passes, (Instant::now(), longest_work), deadline) {
                     break false;
-                }
-                if let Some(root) = &mut self.root
-                    && let Err(why) = ask_in_step(root, self.driver_waits, self.in_step.as_ref())
-                {
-                    return self.stopped(&why);
                 }
                 until = Instant::now();
             };

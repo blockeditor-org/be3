@@ -194,7 +194,7 @@ struct Core<G> {
     hit: Option<Option<u64>>,
     /// What the root answered it painted, until the host takes it.
     painted: Option<Vec<u8>>,
-    /// The root's `status.in-step` the host asked and has no answer to yet.
+    /// The root's `status.in-step` under way while the host watches it (`Core::watch_in_step`).
     in_step: Option<Ticket<be_wasm_host_types::InStep>>,
     /// What the root answered it, or why it could not be read, until the host takes it.
     in_step_answered: Option<Result<be_wasm_host_types::InStep, String>>,
@@ -737,21 +737,22 @@ impl<G: Inline> Core<G> {
         self.hit.take()
     }
 
-    /// Asks the root how what it runs stands (`status.in-step`)
-    /// once it differs from the generation `seen`, unless it was asked and has not answered yet;
-    /// `take_in_step` takes the answer. A root that stopped says why.
-    fn ask_in_step(&mut self, seen: u64) -> Result<(), String> {
+    /// Watches how what the root runs stands (`status.in-step`): `take_in_step` takes each
+    /// answer, and it is asked for the next as one comes, until `let_go_in_step`, unless it is
+    /// watched already. A root that
+    /// stopped says why.
+    fn watch_in_step(&mut self) -> Result<(), String> {
         if let Some(failure) = &self.failure {
             return Err(failure.clone());
         }
         if self.in_step.is_none() {
-            self.in_step = Some(status::embed::in_step(&mut self.connection, seen));
+            self.in_step = Some(status::embed::in_step(&mut self.connection, 0));
         }
         Ok(())
     }
 
-    /// Lets go of what `ask_in_step` asked, answered or not, so what the root runs no longer
-    /// tells of each change of it.
+    /// Ends `watch_in_step`, so what the root runs no longer tells of each change of it: the
+    /// call always under way while it lasts is what the root hears that by.
     fn let_go_in_step(&mut self) {
         self.in_step_answered = None;
         if let Some(asked) = self.in_step.take() {
@@ -759,7 +760,7 @@ impl<G: Inline> Core<G> {
         }
     }
 
-    /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
+    /// What `watch_in_step` last heard since this was called, or why it could not be read.
     fn take_in_step(&mut self) -> Option<Result<be_wasm_host_types::InStep, String>> {
         self.in_step_answered.take()
     }
@@ -1757,8 +1758,13 @@ impl<G: Inline> Core<G> {
                     if self.in_step.is_some_and(|ticket| ticket.op() == op) =>
                 {
                     if let Some(ticket) = self.in_step.take() {
-                        self.in_step_answered =
-                            Some(ticket.decode(outcome).map_err(|error| format!("{error:?}")));
+                        let said = ticket.decode(outcome).map_err(|error| format!("{error:?}"));
+                        if let Ok(said) = &said {
+                            let next =
+                                status::embed::in_step(&mut self.connection, said.generation);
+                            self.in_step = Some(next);
+                        }
+                        self.in_step_answered = Some(said);
                     }
                 }
                 Incoming::Completed { op, outcome }
