@@ -123,7 +123,8 @@ rust-lld writes a module's relocations as code, `__wasm_apply_data_relocs`, with
 instructions or more for every pointer in its data: 2 MB in beui, run once for each
 instance, which V8 took for hot and optimised for seconds of each start. be-wasm-link lists
 those words in a passive data segment that a small loop reads (its `relocations.rs`),
-and refuses a module whose relocations are written another way.
+and refuses a module whose relocations are written another way. The words that hold where
+another module's symbol is, which only a `GOT` global says, stay stores: about a hundred in beui, 2 KB of code.
 
 ### The root
 

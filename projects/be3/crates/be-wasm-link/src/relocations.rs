@@ -4,7 +4,7 @@
 //! for every instance. V8 took one run of it as reason to optimise it, for seconds of a core in
 //! each start. Here the words are listed in a passive segment, and a loop goes through them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use be_wasm_dylink::{APPLY_DATA_RELOCS, MEMORY_BASE, STACK_POINTER, TABLE_BASE};
 use wasm_encoder::{BlockType, Function, Instruction as I, MemArg, RawSection, ValType};
@@ -111,9 +111,13 @@ pub fn listed(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let module = Module::read(bytes).map_err(invalid)?;
     let base = |name: &str| module.globals.get(name).copied();
     let apply = module.apply.and_then(|at| at.checked_sub(module.functions));
-    let (Some(apply), Some(memory), Some(stack)) = (apply, base(MEMORY_BASE), base(STACK_POINTER))
-    else {
+    let Some(apply) = apply else {
         return Ok(bytes.to_vec());
+    };
+    let (Some(memory), Some(stack)) = (base(MEMORY_BASE), base(STACK_POINTER)) else {
+        return Err(format!(
+            "{APPLY_DATA_RELOCS} is there, but {MEMORY_BASE} or {STACK_POINTER} is not imported"
+        ));
     };
     let (words, rest) = relocated(&module, bytes, apply as usize, memory, base(TABLE_BASE))?;
     if words.is_empty() {
@@ -183,7 +187,12 @@ fn relocated(
 ) -> Result<(Vec<u32>, Vec<u8>), String> {
     let invalid =
         |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
+    let unknown = |code: &[Operator<'_>]| {
+        format!("{APPLY_DATA_RELOCS} has code in a form be-wasm-link does not know: {code:?}")
+    };
+    let own = |global: &u32| module.globals.values().any(|own| own == global);
     let mut words = Vec::new();
+    let mut listed = HashSet::new();
     let mut rest = Vec::new();
     let mut reader = (module.bodies[apply].get_operators_reader()).map_err(invalid)?;
     // What stores one word: each ends with its store.
@@ -195,7 +204,6 @@ fn relocated(
         if !matches!(store.last(), Some(Operator::I32Store { .. })) {
             continue;
         }
-        let known = |base: u32| base == memory || Some(base) == table;
         match store[..] {
             [
                 Operator::I32Const { value: address },
@@ -204,11 +212,14 @@ fn relocated(
                 Operator::GlobalGet { global_index: base },
                 Operator::I32Const { value },
                 Operator::I32Add,
-                Operator::I32Store { .. },
+                Operator::I32Store { memarg },
             ] if at == memory
-                && known(base)
+                && (base == memory || Some(base) == table)
                 && address % 4 == 0
-                && module.word(memory, address as u32) == Some(value) =>
+                && (memarg.offset, memarg.memory) == (0, 0)
+                && module.word(memory, address as u32) == Some(value)
+                // Its base would be added a second time.
+                && listed.insert(address) =>
             {
                 words.push(address as u32 | if base == memory { 0 } else { TABLE });
             }
@@ -219,21 +230,30 @@ fn relocated(
                 Operator::GlobalGet {
                     global_index: symbol,
                 },
-                ..,
-            ] if at == memory && !known(symbol) => {
+                Operator::I32Store { .. },
+            ]
+            | [
+                Operator::I32Const { .. },
+                Operator::GlobalGet { global_index: at },
+                Operator::I32Add,
+                Operator::GlobalGet {
+                    global_index: symbol,
+                },
+                Operator::I32Const { .. },
+                Operator::I32Add,
+                Operator::I32Store { .. },
+            ] if at == memory && !own(&symbol) => {
                 rest.extend_from_slice(&bytes[start as usize..end as usize]);
             }
-            _ => {
-                return Err(format!(
-                    "{APPLY_DATA_RELOCS} relocates a word in a way be-wasm-link does not know: \
-                     {store:?}"
-                ));
-            }
+            _ => return Err(unknown(&store)),
         }
         store.clear();
         start = end;
     }
-    Ok((words, rest))
+    match store[..] {
+        [Operator::End] => Ok((words, rest)),
+        _ => Err(unknown(&store)),
+    }
 }
 
 struct Bases {
