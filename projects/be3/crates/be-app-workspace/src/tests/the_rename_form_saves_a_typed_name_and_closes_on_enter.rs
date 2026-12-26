@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn the_rename_form_saves_a_typed_name_and_closes_on_enter() {
     let (workspace, block) = editor();
-    let mut fixture = renaming(&workspace, block);
+    let mut fixture = renaming(&workspace, block, None);
     assert!(fixture.says("Rename"));
 
     fixture.test.click("rename.name");

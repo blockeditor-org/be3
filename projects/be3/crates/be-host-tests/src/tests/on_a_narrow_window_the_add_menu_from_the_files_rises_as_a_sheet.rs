@@ -20,6 +20,7 @@ fn on_a_narrow_window_the_add_menu_from_the_files_rises_as_a_sheet() {
     host.wait_still("#sheet.handle");
     host.snapshot("on_a_narrow_window_more_blocks_from_the_files_is_a_sheet");
     host.key("Escape");
+    host.pause(600);
     host.gone("#picker.search");
     host.close();
 }

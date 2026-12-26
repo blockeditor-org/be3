@@ -340,7 +340,8 @@ windows that block the host window and are never moved. Escape, back and
 the scrim ask the owner at once
 ([decision](../../decisions/beui_modal_asks_before_it_slides_away.md)), and a
 window or modal the owner closes is gone that frame. Only a `ModalSheet` moves,
-sliding down out of sight.
+sliding down out of sight, and one a finger lets go to slide out asks its owner
+only once it is there.
 
 A dialog's buttons are data
 ([decision](../../decisions/beui_dialog_actions_are_data_with_roles.md)):

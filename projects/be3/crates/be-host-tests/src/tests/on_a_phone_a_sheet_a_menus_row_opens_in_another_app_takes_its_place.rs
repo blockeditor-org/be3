@@ -18,6 +18,7 @@ fn on_a_phone_a_sheet_a_menus_row_opens_in_another_app_takes_its_place() {
     shows_in_its_place(&mut host, "#picker.more");
     host.record();
     host.key("Escape");
+    host.pause(600);
     host.gone("#sheet.handle");
 
     host.run(&[

@@ -27,19 +27,17 @@ pub(crate) enum PhoneSheet {
 
 #[component]
 pub(crate) fn DetailsSheet(workspace: Workspace, sheet: Signal<PhoneSheet>) -> NodeId {
-    let shown = create_memo(move || match sheet.get() {
+    let open = create_memo(move || sheet.get() != PhoneSheet::Closed);
+    // Its tab until it has slid out, or another is asked for.
+    let shown = create_memo(move |last: Option<&Option<TabId>>| match sheet.get() {
         PhoneSheet::Details(shown) => Some(shown),
-        PhoneSheet::Closed => None,
+        PhoneSheet::Closed => last.copied().flatten(),
     });
     view! {
         <ModalSheet
-            open={move || shown.get().is_some()}
+            open
             detent=Detent::Middle
-            on_close={move || {
-                if shown.get_untracked().is_some() {
-                    sheet.set(PhoneSheet::Closed);
-                }
-            }}
+            on_close={move || sheet.set(PhoneSheet::Closed)}
         >
             <List spacing=Space::None>
                 <Dynamic

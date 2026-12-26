@@ -10,9 +10,9 @@ use super::fling::Fling;
 use super::watched::Watched;
 use crate::drag_board::drag_board;
 use crate::gestures::{self, AUTOSCROLL_DEAD_ZONE};
+use crate::settle::{Settle, use_settle};
 use crate::wheel_latch::WheelLatch;
-use be_lib_motion::Spring;
-use be_lib_motion::rubber_band::{MINIMUM_VELOCITY, spring_back};
+use be_lib_motion::rubber_band::MINIMUM_VELOCITY;
 use beui_view::components::overlay::Overlay;
 use beui_view::drag::EdgeScroller;
 use beui_view::escape::beui_html::{
@@ -36,12 +36,6 @@ use beui_view::types::{
 use beui_view::types::{Direction, FingerClaim, ScrollPosition, Sides};
 use beui_view::{CORE, Core};
 
-/// How a scroll settles on a stop: near critical, at the speed a gesture let it go at. It moves
-/// the offset itself, so it is the scroll's and not a face's.
-const SPRING: Spring = Spring {
-    stiffness: 180.0,
-    damping: 26.832_815,
-};
 const STEP: f32 = 40.0;
 const EDGE_SLACK: f32 = 0.5;
 /// How near a snap stop, and how slow, a scroll settling on it simply stops there.
@@ -130,6 +124,7 @@ impl ScrollRoot {
 
 #[derive(Clone, Copy, PartialEq, Default)]
 struct Watch {
+    held: bool,
     coasting: bool,
     moving: bool,
     pull: f32,
@@ -200,6 +195,7 @@ impl Momentum {
     /// What effects watch of it: whether it coasts, and whether it moves at all.
     fn watched(&self) -> Watch {
         Watch {
+            held: self.held,
             coasting: self.coasting(),
             moving: self.moving(),
             pull: self.pull,
@@ -344,7 +340,13 @@ impl Momentum {
         self.velocity = self.fling.map_or(0.0, |fling| fling.velocity());
     }
 
-    fn animate(&mut self, position: &mut ScrollPosition, elapsed: f32, pulls: bool) {
+    fn animate(
+        &mut self,
+        position: &mut ScrollPosition,
+        elapsed: f32,
+        pulls: bool,
+        settle: Settle,
+    ) {
         if elapsed <= 0.0 {
             return;
         }
@@ -360,7 +362,7 @@ impl Momentum {
             // Within what it can reach now: content still being measured moves it.
             let stop = stop.clamp(0.0, position.max_offset());
             let mut distance = position.offset - stop;
-            spring_back(&mut distance, &mut self.velocity, elapsed, SPRING);
+            settle.land(&mut distance, &mut self.velocity, elapsed);
             if distance.abs() < SNAP_SLACK && self.velocity.abs() < MINIMUM_VELOCITY {
                 distance = 0.0;
                 self.velocity = 0.0;
@@ -571,6 +573,8 @@ struct Motion {
     direction: Prop<Direction>,
     snaps: Prop<Vec<f32>>,
     keep_past_last_stop: bool,
+    /// How it moves to a stop.
+    settle: Settle,
     on_snap: Callback<f32>,
     /// A stop a release chose, told to `on_snap` once the momentum is let go.
     chosen: Cell<Option<f32>>,
@@ -932,7 +936,7 @@ impl Motion {
         }
     }
 
-    /// Settles on `offset` as on a snap stop, starting at `velocity`: on its spring,
+    /// Settles on `offset` as on a snap stop, starting at `velocity`: as `provide_settle` says,
     /// or at once without motion.
     fn settle_to(&self, offset: f32, velocity: f32) {
         if self.placed().is_none() {
@@ -1112,7 +1116,7 @@ impl Motion {
         }
         let mut position = self.placed()?;
         let settles = momentum.snap.is_some();
-        momentum.animate(&mut position, elapsed, self.overscrolls());
+        momentum.animate(&mut position, elapsed, self.overscrolls(), self.settle);
         self.drive(position.offset, !settles);
         let moving = momentum.runs();
         let reached = momentum.reached.take();
@@ -1166,7 +1170,8 @@ pub fn Scroll(
     /// of it a wheel only steps forwards (a sheet: they scroll what it holds, never lower it).
     #[prop(default = false)]
     keep_past_last_stop: bool,
-    /// Told the stop a release, a fling or a wheel's step chose, as it starts settling there.
+    /// Told the stop a release, a fling or a wheel's step chose, as it starts settling there, as
+    /// `provide_settle` says but never past it.
     on_snap: Callback<f32>,
     /// The offset its bar starts at: the bar shows only the offsets past it, as the scroll of
     /// what lies past it, and nothing while the scroll is short of it (a sheet's bar, past its
@@ -1193,6 +1198,7 @@ pub fn Scroll(
         direction,
         snaps,
         keep_past_last_stop,
+        settle: use_settle(),
         on_snap,
         chosen: Cell::new(None),
         momentum: Watched::new(Momentum::new(), Momentum::watched),
@@ -1816,6 +1822,11 @@ impl ScrollApi {
         self.0.with(|motion| motion.momentum.flag().get().moving)
     }
 
+    /// Whether a finger or a drag holds it, read reactively.
+    pub fn held(&self) -> bool {
+        self.0.with(|motion| motion.momentum.flag().get().held)
+    }
+
     /// How fast it is moving on its own, in offsets a second; 0 for the browser's own scroll.
     pub fn velocity(&self) -> f32 {
         self.0
@@ -1864,7 +1875,7 @@ impl ScrollApi {
     }
 
     /// Moves to `offset` as it settles on a snap stop, starting at `velocity` (offsets a
-    /// second, what a gesture let it go at): on its spring, or at once without
+    /// second, what a gesture let it go at): as `provide_settle` says, or at once without
     /// motion; the browser's own scroll (on the HTML core, without stops) goes at once.
     pub fn settle_to(&self, offset: f32, velocity: f32) {
         if let Some(motion) = self.0.try_value() {

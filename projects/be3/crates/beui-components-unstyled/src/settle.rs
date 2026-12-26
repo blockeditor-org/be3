@@ -1,3 +1,4 @@
+use be_lib_motion::rubber_band::spring_back;
 use be_lib_motion::{Spring, SpringMotion};
 use beui_view::reactive::{provide_context, use_context};
 
@@ -28,6 +29,14 @@ impl Settle {
                 *motion = SpringMotion::default();
                 false
             }
+        }
+    }
+
+    /// Moves what is `distance` from where it lands on by `seconds`, never past that.
+    pub(crate) fn land(self, distance: &mut f32, velocity: &mut f32, seconds: f32) {
+        match self.0 {
+            Some(spring) => spring_back(distance, velocity, seconds, spring.landing()),
+            None => (*distance, *velocity) = (0.0, 0.0),
         }
     }
 }

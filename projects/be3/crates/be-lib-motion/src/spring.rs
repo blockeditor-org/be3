@@ -24,6 +24,15 @@ impl Spring {
         (*displacement, *velocity) = at_rest(x, v);
     }
 
+    /// This spring for a motion that lands on its rest and never passes it: critically damped at
+    /// least.
+    pub fn landing(self) -> Self {
+        Self {
+            damping: 2.0 * self.decay(true),
+            ..self
+        }
+    }
+
     fn decay(self, passed: bool) -> f32 {
         let decay = self.damping.max(0.0) * 0.5;
         match passed {

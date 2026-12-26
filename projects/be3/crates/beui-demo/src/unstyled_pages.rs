@@ -2090,6 +2090,7 @@ fn CompletionRow(handle: CompletionRowHandle) -> NodeId {
 #[sample]
 #[component]
 fn PullUpSheet() -> NodeId {
+    unstyled::provide_settle(beui::styled::Movement::Settle.spring());
     let open = create_signal(false);
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
@@ -2135,6 +2136,7 @@ fn RaisedSheet(handle: ModalSheetHandle, children: Child) -> NodeId {
 #[sample]
 #[component]
 fn DeleteAlert() -> NodeId {
+    unstyled::provide_settle(beui::styled::Movement::Settle.spring());
     let open = create_signal(false);
     let left = create_signal(12_u32);
     let count = create_memo(move || format!("{} drafts", left.get()));

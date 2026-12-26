@@ -106,7 +106,7 @@ pub use beui_components_unstyled::{
     Parting, PartingEntry, PartingGap, ReorderEntryHandle, ReorderHandle, ReorderMove,
 };
 pub use beui_components_unstyled::{
-    SheetRoom, StandingSheet, Window, sheet_stands_at, stand_sheet,
+    SheetRoom, StandingSheet, Window, on_sheet_gone, sheet_stands_at, stand_sheet,
 };
 pub use beui_components_unstyled::{TREEMAP_MOST_TILES, TreemapItem, TreemapTile, TreemapTileKey};
 pub use beui_view::primitives::{
