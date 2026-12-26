@@ -1,0 +1,16 @@
+[package]
+name = "be-block-content"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-model = { path = "../be-block-model" }
+be-lib-parts = { path = "../be-lib-parts" }
+memchr.workspace = true
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[lints]
+workspace = true

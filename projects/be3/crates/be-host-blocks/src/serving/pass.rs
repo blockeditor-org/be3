@@ -1,0 +1,139 @@
+//! A pass over an app's instances (`Serving::pass`): what the host stack changed reaches them,
+//! an editor whose access crossed Join opens again as the other kind, and each instance is
+//! opened and told what changed.
+
+use be_lib_stable_hash::HashMap;
+use be_sdk_api::EditorInstanceId;
+use be_sdk_app_host::calls::Outbound;
+use uuid::Uuid;
+
+use super::{ContentLink, InstanceRole, Serving, ServingHost, Telling, own_content_type};
+
+impl Serving {
+    /// One pass over the app's instances: what to send the app, in order. What a host channel
+    /// carried waits until the instance `listens` for more.
+    pub fn pass(
+        &mut self,
+        host: &impl ServingHost,
+        listens: &dyn Fn(EditorInstanceId) -> bool,
+    ) -> Vec<Outbound> {
+        let device = self.device.clone();
+        let identity = be_host_stack::identity().unwrap_or_default();
+        let mut instances: Vec<_> = self.blocks.keys().copied().collect();
+        instances.sort_by_key(|instance| instance.0);
+        let changes = self.stack_changes.take();
+        self.touch(&changes);
+        let graph_moved = changes.graph;
+        if graph_moved {
+            self.settle_openings();
+        }
+        let contacts_moved = changes.contacts;
+        // What each joined block's host channel did, taken once in this pass for every editor
+        // that joins it.
+        let mut channel_news: HashMap<Uuid, Vec<be_sdk_api::blocks::ChannelEvent>> =
+            HashMap::default();
+        let mut opened = Vec::new();
+        self.relaying.clear();
+        // An editor whose block's access crossed between Join and View opens again as the
+        // other kind: closed at the app first, once, before anything else is sent it.
+        for instance in &instances {
+            opened.extend(self.switch_kind(host, *instance));
+        }
+        for instance in instances {
+            let Some(blocks) = self.blocks.get(&instance) else {
+                continue;
+            };
+            if let InstanceRole::Editor(_, block) = blocks.role {
+                be_host_stack::want_channel(
+                    be_host_stack::Owner::Editor(instance.0),
+                    blocks.joined.then_some(block.id),
+                );
+            }
+            be_host_stack::want(be_host_stack::Owner::Editor(instance.0), blocks.wants());
+            be_host_stack::want_searches(
+                be_host_stack::Owner::Editor(instance.0),
+                blocks.search_asks(),
+            );
+            be_host_stack::want_versions(
+                be_host_stack::Owner::Editor(instance.0),
+                blocks.versions_wanted(),
+            );
+            let Some(device) = &device else {
+                continue;
+            };
+            self.tell(
+                host,
+                Telling {
+                    instance,
+                    device,
+                    identity,
+                    graph_moved,
+                    contacts_moved,
+                    listening: listens(instance),
+                },
+                &mut channel_news,
+                &mut opened,
+            );
+        }
+        opened
+    }
+
+    /// Forgets what a run of the app had of `instance` once the app no longer has it open (it
+    /// was closed there to open as another kind), so it is opened again and sent its content,
+    /// blocks, keyboard focus and children's statuses afresh.
+    fn forget_run_of(&mut self, host: &impl ServingHost, instance: EditorInstanceId) {
+        let Some(blocks) = self.blocks.get_mut(&instance) else {
+            return;
+        };
+        blocks.state.opened = false;
+        blocks.state.said = None;
+        blocks.state.context = None;
+        blocks.state.published.forget_reported();
+        blocks.forget_run(host, &self.app_id, instance);
+    }
+
+    /// Opens an editor again as a Join member (`opening-kind.join`, no content) once its
+    /// block's access fell to Join, or as an ordinary editor once it rose from it: closed at the
+    /// app if it was open there, with all an app's close ends (its services, waiting
+    /// messages, early shows, the screens it announced) forgotten, as closing forgets them,
+    /// but the instance kept, so the next pass opens it again.
+    fn switch_kind(
+        &mut self,
+        host: &impl ServingHost,
+        instance: EditorInstanceId,
+    ) -> Vec<Outbound> {
+        let Some(served) = self.blocks.get(&instance) else {
+            return Vec::new();
+        };
+        let InstanceRole::Editor(_, block) = served.role else {
+            return Vec::new();
+        };
+        let joined = be_host_stack::access(block.id) == be_block_graph::Access::Join;
+        if joined == served.joined {
+            return Vec::new();
+        }
+        let was_open = served.state.opened;
+        let mut closed = Vec::new();
+        if was_open {
+            closed.push(Outbound::Anew(instance));
+            self.withdraw_all(instance);
+            self.early_shows.remove(&instance);
+            self.owners.retain(|_, owner| *owner != instance);
+            self.forget_run_of(host, instance);
+        }
+        let Some(blocks) = self.blocks.get_mut(&instance) else {
+            return closed;
+        };
+        let shown = blocks.shown_on(block.id);
+        if let Some(link) = blocks.content.as_mut() {
+            link.detach(instance, &self.app_id, block.id, &shown);
+        }
+        blocks.shown.retain(|(on, _)| *on != block.id);
+        blocks.joined = joined;
+        blocks.content = match joined {
+            true => None,
+            false => own_content_type(block).map(ContentLink::new),
+        };
+        closed
+    }
+}

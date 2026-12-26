@@ -1,0 +1,306 @@
+use be_sdk_api::{ChildLayer, ChildMode};
+use beui::reactive::*;
+use beui::styled::*;
+use beui::unstyled;
+use beui::unstyled::LayerPolicy;
+use beui::{Dismiss, NodeId, OverlayAnchor, Placement, Pos2, Rect, Vec2};
+
+use crate::{ChildState, Editor, PickAnchor, Subregion, SubregionContent};
+
+#[derive(Clone, Copy)]
+pub(crate) struct PopoverWindow(pub(crate) Memo<Option<beui::WindowId>>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Face {
+    Bare,
+    Card,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shown {
+    Anchored,
+    Sheet,
+}
+
+#[component]
+pub(crate) fn ChildPopover(
+    editor: Editor,
+    content: SubregionContent,
+    anchor: PickAnchor,
+    shown: Shown,
+    face: Memo<Face>,
+    size: Memo<Vec2>,
+    sized: Prop<bool>,
+    testing: &'static str,
+    on_state: Callback<ChildState>,
+    on_dismiss: Callback<()>,
+) -> NodeId {
+    // The sheet it was asked in stands until its own shows in that one's place.
+    let standing = StoredCell::new(match shown {
+        Shown::Sheet => stand_sheet(),
+        Shown::Anchored => None,
+    });
+    let stood = Callback::new(move |()| {
+        if let Some(standing) = standing.take() {
+            standing.vanish.call(());
+        }
+    });
+    on_cleanup(move || stood.call(()));
+    let stands = standing
+        .get()
+        .map_or(0, |standing| standing.height.round() as u32);
+    let ready = create_memo(move || shown == Shown::Sheet || sized.get());
+    let window = match anchor {
+        PickAnchor::Node(node) => node.try_get().map(window_of),
+        PickAnchor::Centre | PickAnchor::Rect(_) | PickAnchor::Point(_) => None,
+    }
+    .or_else(|| editor.content_window());
+    let room = create_signal(None::<Vec2>);
+    let child = view! {
+        <Subregion
+            editor
+            placed={Some(content)}
+            fit={room}
+            mode=ChildMode::Live
+            layer=ChildLayer::Below
+            opacity={move || match ready.get() {
+                true => 1.0,
+                false => 0.0,
+            }}
+            radius={move || match (shown, face.get()) {
+                (Shown::Anchored, Face::Card) => Radius::Lg.px(),
+                _ => 0.0,
+            }}
+            @test_id={testing}
+            stands
+            on_state={move |state: ChildState| {
+                if state.said.intrinsic.is_some() {
+                    stood.call(());
+                }
+                on_state.call(state)
+            }}
+        />
+    };
+    let inner = match shown {
+        Shown::Anchored => view! {
+            <AnchoredPopover window anchor face child size ready room_out={room} on_dismiss />
+        },
+        Shown::Sheet => view! {
+            <beui::unstyled::Overlay
+                anchor={OverlayAnchor::Point(Pos2::ZERO)}
+                placement={Placement::Edge(beui::layer::LayerEdge::Bottom)}
+                policy=LayerPolicy::Pass
+                open=true
+                on_dismiss={move |why: Dismiss| {
+                    if matches!(why, Dismiss::Escape | Dismiss::Back) {
+                        on_dismiss.call(());
+                    }
+                }}
+            >
+                <Frame width=Length::FILL height=Length::FILL>{child}</Frame>
+            </beui::unstyled::Overlay>
+        },
+    };
+    view! {
+        <beui::unstyled::Overlay
+            anchor={OverlayAnchor::Point(Pos2::ZERO)}
+            placement=Placement::At
+            policy=LayerPolicy::Inert
+            contains_focus=false
+            dismissable=false
+            shown_in={window}
+            open=true
+            on_dismiss={|_: Dismiss| {}}
+        >
+            {inner}
+        </beui::unstyled::Overlay>
+    }
+}
+
+#[component]
+fn AnchoredPopover(
+    window: Option<beui::WindowId>,
+    anchor: PickAnchor,
+    face: Memo<Face>,
+    child: NodeId,
+    size: Memo<Vec2>,
+    ready: Memo<bool>,
+    room_out: Signal<Option<Vec2>>,
+    on_dismiss: Callback<()>,
+) -> NodeId {
+    let viewport = create_memo(move || {
+        beui::native::try_with_document(|document| {
+            window
+                .and_then(|window| document.window_rect(window))
+                .unwrap_or_else(|| document.viewport_rect())
+        })
+        .map_or(Rect::ZERO, |rect| {
+            Rect::from_min_size(Pos2::ZERO, rect.size())
+        })
+    });
+    let carded = create_memo(move || face.get() == Face::Card);
+    let drawn = create_memo(move || carded.get() && ready.get());
+    let placed = create_memo(move || {
+        let placement = match carded.get() {
+            true => Placement::CARD,
+            false => Placement::BELOW_START,
+        };
+        match anchor {
+            PickAnchor::Node(node) => (OverlayAnchor::Node(node), placement, carded.get()),
+            PickAnchor::Rect(rect) => (OverlayAnchor::Rect(rect), placement, carded.get()),
+            PickAnchor::Point(point) => {
+                (OverlayAnchor::Point(point.get()), placement, carded.get())
+            }
+            PickAnchor::Centre => (
+                OverlayAnchor::Rect(viewport.get()),
+                Placement::CenterOn,
+                false,
+            ),
+        }
+    });
+    let room = create_memo(move || {
+        let area = beui::native::try_with_document(|document| {
+            document
+                .layer_space(window.unwrap_or(beui::WindowId::MAIN))
+                .map(|space| space.area())
+        })
+        .flatten()
+        .unwrap_or_else(|| viewport.get());
+        let anchored = match anchor {
+            PickAnchor::Node(node) => crate::editor::node_anchor(&node),
+            PickAnchor::Rect(rect) => Some(rect),
+            PickAnchor::Point(point) => Some(Rect::from_min_size(point.get(), Vec2::ZERO)),
+            PickAnchor::Centre => None,
+        };
+        // The card's room whichever face shows, so a child that turns into a card or back
+        // keeps the size it was asked to fit.
+        match anchored {
+            Some(anchored) => beui::layer::room(area, anchored, Placement::CARD),
+            None => area
+                .shrink(f32::from(Placement::CARD.edge_margin()))
+                .size()
+                .max(Vec2::ZERO),
+        }
+    });
+    create_effect(move || {
+        let room = room.get();
+        room_out.set(Some(room));
+    });
+    let shown = create_memo(move || size.get().min(room.get()).max(Vec2::ZERO));
+    let width = create_memo(move || Size::Custom(shown.get().x));
+    let height = create_memo(move || Size::Custom(shown.get().y));
+    let at = create_memo(move || placed.get().0);
+    let placement = create_memo(move || placed.get().1);
+    let beak = create_memo(move || placed.get().2 && ready.get());
+    let fill = move || match drawn.get() {
+        true => ColorRole::Surface,
+        false => ColorRole::None,
+    };
+    let border = move || drawn.get().then_some(Border::DEFAULT);
+    // Every dismissal closes it. `Dismiss::WithParent` cannot come: the layer it hangs in
+    // (`ChildPopover`'s inert holder) is never dismissed and closes only by going away.
+    let open = Binding::new(true, move |open: bool| {
+        if !open {
+            on_dismiss.call(());
+        }
+    });
+    view! {
+        <unstyled::Popover open>||
+            <List spacing=Space::None>
+                <unstyled::PopoverPopup anchor={at} placement beak>|popup: PopupHandle| {
+                    let pointer = popup.pointer;
+                    view! {
+                        <Frame @node_ref={&pointer.frame(BEAK)} fill border radius=Radius::Lg>
+                            <unstyled::PopoverContent>
+                                <Frame width height>{child}</Frame>
+                            </unstyled::PopoverContent>
+                        </Frame>
+                    }
+                }</unstyled::PopoverPopup>
+            </List>
+        </unstyled::Popover>
+    }
+}
+
+const RENAME_SIZE: Vec2 = Vec2::new(392.0, 560.0);
+const MENU_SIZE: Vec2 = Vec2::new(256.0, 320.0);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Asked {
+    Rename(uuid::Uuid),
+    HostMenu,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Popped {
+    pub(crate) serial: u64,
+    pub(crate) asked: Asked,
+    pub(crate) anchor: PickAnchor,
+    pub(crate) touch: bool,
+}
+
+#[component]
+pub(crate) fn Popovers(editor: Editor) -> NodeId {
+    let popped = editor.popped();
+    view! {
+        <Layers>
+            <Keyed
+                value={popped}
+                key={|popped: &Popped| popped.serial}
+                fallback=()
+            >|popped: ReadSignal<Popped>|
+                <PoppedChild editor popped={popped.get_untracked()} />
+            </Keyed>
+        </Layers>
+    }
+}
+
+#[component]
+fn PoppedChild(editor: Editor, popped: Popped) -> NodeId {
+    let touch = popped.touch || crate::phone_layout().get_untracked();
+    let (content, face, first, testing) = match popped.asked {
+        Asked::Rename(block) => (
+            SubregionContent::Rename(block),
+            Face::Card,
+            RENAME_SIZE,
+            "rename.child",
+        ),
+        Asked::HostMenu => (
+            SubregionContent::Host(be_sdk_api::HostPanel::Menu),
+            Face::Bare,
+            MENU_SIZE,
+            "host-menu.child",
+        ),
+    };
+    let size = create_signal(first);
+    let serial = popped.serial;
+    let on_state = Callback::new(move |state: ChildState| {
+        if let Some(wanted) = state
+            .said
+            .intrinsic
+            .filter(|size| size.x > 0.0 && size.y > 0.0)
+        {
+            size.set(wanted);
+        }
+        if state.answer.is_some() {
+            editor.close_popped(serial);
+        }
+    });
+    view! {
+        <ChildPopover
+            editor
+            content
+            anchor={popped.anchor}
+            shown={match touch {
+                true => Shown::Sheet,
+                false => Shown::Anchored,
+            }}
+            face={create_memo(move || face)}
+            size={create_memo(move || size.get())}
+            sized=true
+            testing
+            on_state
+            on_dismiss={move || editor.close_popped(serial)}
+        />
+    }
+}

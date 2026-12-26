@@ -1,0 +1,20 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+# The host's side of the guests' WIT is generated (src/canonical.rs).
+WIT = {"foreign_resources": {"//projects/be3/crates/be-wasm-guest-abi:wit": "projects/be3/crates/be-wasm-guest-abi"}}
+
+cargo_library(**WIT)
+
+cargo_test(**WIT)
+
+# The worker runtime every guest runs in in a browser (src/guest.js), which the
+# crate embeds; the app web tests run it with be-host's app.js.
+export_file(
+    name = "guest.js",
+    src = "src/guest.js",
+    visibility = [
+        "//projects/be3/crates/be-wasm-host:",
+    ],
+)

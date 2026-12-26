@@ -1,0 +1,30 @@
+use std::hash::Hash;
+
+use crate::choice::{ChoiceLine, OPTION_SPACING, OptionFace};
+use beui_components_unstyled::{ChoiceItem, ChoiceOptionHandle};
+use beui_view::reactive::NodeId;
+use beui_view::reactive::*;
+use beui_view::types::Direction;
+
+#[component]
+pub fn RadioGroup<T>(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<crate::ChoiceApi<T>>,
+
+    options: Children<ChoiceItem<T>>,
+    selected: Binding<Option<T>>,
+) -> NodeId
+where
+    T: Clone + Eq + Hash + 'static,
+{
+    view! {
+        <ChoiceLine
+            api
+            options
+            selected
+            direction=Direction::Vertical
+            spacing=OPTION_SPACING
+        >|handle: ChoiceOptionHandle|
+            <OptionFace handle />
+        </ChoiceLine>
+    }
+}

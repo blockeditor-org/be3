@@ -1,0 +1,750 @@
+extern crate self as be_block_model;
+
+use std::{
+    cell,
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    marker::PhantomData,
+    sync::OnceLock,
+};
+
+use be_wasm_schema::{Decode, Encode, Schema};
+use uuid::Uuid;
+
+mod carry;
+mod diff;
+mod field;
+mod fields;
+mod grid;
+mod history;
+mod items;
+mod latest;
+mod merge;
+mod parts;
+mod rebase;
+pub mod references;
+pub mod schema;
+mod series;
+mod stored;
+mod text;
+mod tree;
+
+pub use be_block_model_derive::Model;
+pub use be_lib_sequence::marks;
+pub use be_lib_sequence::{LOADED, Pos, SeqOp, Sequence, Span, Splice};
+pub use field::{Count, Field, FieldRef, Item, List, Map, MergesAppends, Register};
+pub use fields::Fields;
+pub use grid::{Bounds, Cell, Cells, Grid, Paint};
+pub use history::Step;
+pub use items::Items;
+pub use latest::{Latest, LatestMap, Stamp, Stamped};
+pub use parts::{DocumentPart, read as read_stored, rewrite_stored};
+pub use references::BlockRef;
+pub use schema::{Kind, Property, Shape};
+pub use series::Series;
+pub use text::{RichText, Text};
+pub use tree::Tree;
+
+thread_local! {
+    static CLIENT: cell::Cell<u64> = cell::Cell::new(Uuid::new_v4().as_u64_pair().0 | 1 << 63);
+}
+
+pub fn local_client() -> u64 {
+    CLIENT.with(cell::Cell::get)
+}
+
+#[cfg(any(test, feature = "fuzzing"))]
+pub fn set_local_client(client: u64) {
+    CLIENT.with(|held| held.set(client));
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
+pub struct ObjectId(Uuid);
+
+impl ObjectId {
+    pub const ROOT: Self = Self(Uuid::nil());
+
+    pub fn new() -> Self {
+        Self(Uuid::new_v4())
+    }
+
+    pub const fn from_uuid(id: Uuid) -> Self {
+        Self(id)
+    }
+
+    pub const fn as_uuid(self) -> Uuid {
+        self.0
+    }
+}
+
+impl fmt::Display for ObjectId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
+pub struct Place {
+    pub object: ObjectId,
+    pub field: u16,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+pub enum Anchor {
+    Start,
+    After(ObjectId),
+    Behind(Pos),
+    End,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Touched {
+    Everything,
+    Field(ObjectId, u16),
+    Subtree(ObjectId),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+pub enum Value {
+    Register(Vec<u8>),
+    Count(i64),
+    List(Box<Items>),
+    Map(BTreeMap<Vec<u8>, Vec<u8>>),
+    Grid(Cells),
+    Latest(BTreeMap<Vec<u8>, Stamped>),
+    Text(Box<Sequence<u8>>),
+    Rich(Box<marks::Rich>),
+    Series(Box<Sequence<Vec<u8>>>),
+}
+
+/// What an object's stored form held that this build could not read, by its field's id, written
+/// back as it was.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Kept {
+    fields: BTreeMap<u32, KeptField>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct KeptField {
+    /// A message of the field as field 1, with its flags.
+    bytes: Vec<u8>,
+    /// Whether the object may not be changed while it holds it: the field is one a newer build
+    /// says must be understood (`#[schema(critical)]`), or one this build knows and could not
+    /// decode, which a change would write over.
+    locks: bool,
+}
+
+impl Kept {
+    /// The ids of the fields kept.
+    pub fn ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.fields.keys().copied()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.fields.is_empty()
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Object {
+    parent: Option<Place>,
+    fields: Fields,
+    kept: Kept,
+}
+
+impl Object {
+    pub fn new(parent: Option<Place>, fields: Vec<Value>) -> Self {
+        Self {
+            parent,
+            fields: fields.into(),
+            kept: Kept::default(),
+        }
+    }
+
+    pub fn parent(&self) -> Option<Place> {
+        self.parent
+    }
+
+    pub fn fields(&self) -> &Fields {
+        &self.fields
+    }
+
+    pub fn kept(&self) -> &Kept {
+        &self.kept
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.kept.fields.values().any(|field| field.locks)
+    }
+}
+
+/// A change to a document. A build that does not know one a newer build made refuses the
+/// whole edit (closed), which locks the document rather than guess
+/// (projects/be3/guides/type_modules.md).
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+pub enum Change {
+    Set {
+        object: ObjectId,
+        field: u16,
+        value: Vec<u8>,
+    },
+    SetIf {
+        object: ObjectId,
+        field: u16,
+        expected: Vec<u8>,
+        value: Vec<u8>,
+    },
+    Add {
+        object: ObjectId,
+        field: u16,
+        by: i64,
+    },
+    Insert {
+        place: Place,
+        anchor: Anchor,
+        client: u64,
+        objects: Vec<(ObjectId, Object)>,
+    },
+    Put {
+        object: ObjectId,
+        field: u16,
+        key: Vec<u8>,
+        value: Option<Vec<u8>>,
+    },
+    PutIf {
+        object: ObjectId,
+        field: u16,
+        key: Vec<u8>,
+        expected: Option<Vec<u8>>,
+        value: Option<Vec<u8>>,
+    },
+    Paint {
+        object: ObjectId,
+        field: u16,
+        cells: Vec<Paint>,
+    },
+    Reshape {
+        object: ObjectId,
+        field: u16,
+        expected: Option<Bounds>,
+        bounds: Bounds,
+        cells: Vec<Paint>,
+    },
+    Remove {
+        object: ObjectId,
+    },
+    RemoveIf {
+        object: ObjectId,
+        expected: Fields,
+    },
+    Move {
+        object: ObjectId,
+        place: Place,
+        anchor: Anchor,
+        client: u64,
+    },
+    /// Moves `objects`, two or more items shown one after another in this order in the list
+    /// at `place`, to behind `anchor`, taking along what was removed from between them.
+    /// Refused unless what is shown from the first to the last is exactly `objects` (so an
+    /// item someone put between them, or moved out, refuses it) and the anchor is outside
+    /// them. One item moves with `Move`. Its undo is refused the same way once a peer changed
+    /// the run it moved.
+    MoveRange {
+        place: Place,
+        objects: Vec<ObjectId>,
+        anchor: Anchor,
+    },
+    Stamp {
+        object: ObjectId,
+        field: u16,
+        key: Vec<u8>,
+        stamped: Stamped,
+    },
+    Text {
+        object: ObjectId,
+        field: u16,
+        op: SeqOp<u8>,
+    },
+    Mark {
+        object: ObjectId,
+        field: u16,
+        mark: marks::Mark,
+    },
+    Unmark {
+        object: ObjectId,
+        field: u16,
+        id: marks::MarkId,
+    },
+    Series {
+        object: ObjectId,
+        field: u16,
+        op: SeqOp<Vec<u8>>,
+    },
+}
+
+impl Change {
+    pub fn remove(object: ObjectId) -> Self {
+        Self::Remove { object }
+    }
+
+    pub fn remove_if_blank<M: Model>(object: ObjectId) -> Self {
+        Self::RemoveIf {
+            object,
+            expected: M::blank().into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Edit(pub Vec<Change>);
+
+impl From<Change> for Edit {
+    fn from(change: Change) -> Self {
+        Self(vec![change])
+    }
+}
+
+impl FromIterator<Change> for Edit {
+    fn from_iter<I: IntoIterator<Item = Change>>(changes: I) -> Self {
+        Self(changes.into_iter().collect())
+    }
+}
+
+/// A struct whose fields each merge on their own. Derived with `#[derive(Model)]`, which makes
+/// it a be-wasm-schema type too: `#[schema(unfrozen)]` (or `frozen`), its fields' ids in the
+/// crate's `schema.lock`.
+pub trait Model: Encode + for<'a> Decode<'a> {
+    fn blank() -> Vec<Value>;
+
+    fn read(tree: &Tree, id: ObjectId) -> Self;
+
+    fn reread(self, tree: &Tree, id: ObjectId) -> Self;
+
+    fn write(&self, id: ObjectId, parent: Option<Place>, out: &mut Vec<(ObjectId, Object)>);
+
+    fn kind() -> Kind;
+}
+
+#[derive(Debug)]
+pub struct Malformed;
+
+impl fmt::Display for Malformed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a model document is malformed")
+    }
+}
+
+impl std::error::Error for Malformed {}
+
+/// The fields of one object (`Document::fields_of`), blank where there is none.
+#[derive(Clone, Copy)]
+pub struct FieldsOf<'a> {
+    tree: &'a Tree,
+    fields: Option<&'a Fields>,
+}
+
+impl FieldsOf<'_> {
+    pub fn field<M, F: Field>(self, field: FieldRef<M, F>) -> F {
+        let index = usize::from(field.index());
+        F::read(self.tree, &Fields::read_as::<F>(self.fields, index))
+    }
+}
+
+pub struct Document<R> {
+    tree: Tree,
+    references: OnceLock<references::Index>,
+    saved: std::sync::Arc<std::collections::HashMap<be_lib_parts::Hash, be_lib_parts::PartRef>>,
+    /// How its last split chunked its long byte strings, so the next chunks only around what
+    /// changed (`parts::Chunked`). Shared by its clones: each string is matched by its bytes.
+    chunked: std::sync::Arc<std::sync::Mutex<parts::Chunked>>,
+    root: PhantomData<fn() -> R>,
+}
+
+impl<R: Model> Document<R> {
+    /// The document of `root`, what it nests deeper than a document may put further up.
+    pub fn new(root: &R) -> Self {
+        let mut objects = Vec::new();
+        root.write(ObjectId::ROOT, None, &mut objects);
+        let mut tree = Tree::from_objects(objects);
+        tree.lift(R::kind);
+        Self::from_tree(tree)
+    }
+
+    fn from_tree(tree: Tree) -> Self {
+        Self {
+            tree,
+            references: OnceLock::new(),
+            saved: std::sync::Arc::default(),
+            chunked: std::sync::Arc::default(),
+            root: PhantomData,
+        }
+    }
+
+    pub fn root(&self) -> R {
+        R::read(&self.tree, ObjectId::ROOT)
+    }
+
+    pub fn read<T: Model>(&self, id: ObjectId) -> Option<T> {
+        self.tree.contains(id).then(|| T::read(&self.tree, id))
+    }
+
+    pub fn reread<T: Model>(&self, id: ObjectId, held: T) -> Option<T> {
+        self.tree.contains(id).then(|| held.reread(&self.tree, id))
+    }
+
+    pub fn tree(&self) -> &Tree {
+        &self.tree
+    }
+
+    pub fn apply(&mut self, edit: &Edit) {
+        for change in &edit.0 {
+            self.change(change);
+        }
+    }
+
+    pub fn apply_touching(&mut self, edit: &Edit, touched: &mut Vec<Touched>) {
+        for change in &edit.0 {
+            self.tree.touched(change, touched);
+            self.change(change);
+        }
+    }
+
+    pub fn rebase(
+        &mut self,
+        confirmed: &mut Self,
+        incoming: &Edit,
+        local: &[Edit],
+        touched: &mut Vec<Touched>,
+    ) {
+        let mut spots = BTreeSet::new();
+        for edit in local {
+            rebase::around(&[&confirmed.tree, &self.tree], edit, &mut spots);
+        }
+        for change in &incoming.0 {
+            rebase::exact(&confirmed.tree, change, &mut spots);
+            confirmed.change(change);
+        }
+        rebase::along(&confirmed.tree, &self.tree, &mut spots);
+        for spot in &spots {
+            self.tree.touch_spot(*spot, touched);
+        }
+        for spot in &spots {
+            self.tree.restore(*spot, &confirmed.tree);
+        }
+        for spot in &spots {
+            self.tree.touch_spot(*spot, touched);
+        }
+        if let Some(index) = self.references.get_mut() {
+            let objects: BTreeSet<ObjectId> = spots.iter().map(|spot| spot.object()).collect();
+            for object in objects {
+                index.refresh(&self.tree, object);
+            }
+        }
+        for edit in local {
+            self.apply_touching(edit, touched);
+        }
+    }
+
+    fn change(&mut self, change: &Change) {
+        let Some(index) = self.references.get_mut() else {
+            self.tree.apply(R::kind, change);
+            return;
+        };
+        let removed = match change {
+            Change::Remove { object } | Change::RemoveIf { object, .. } => {
+                self.tree.subtree_ids(*object)
+            }
+            _ => Vec::new(),
+        };
+        if !self.tree.apply(R::kind, change) {
+            return;
+        }
+        match change {
+            Change::Set { object, field, .. } | Change::SetIf { object, field, .. } => {
+                index.refresh_field(&self.tree, *object, *field);
+                // A value its type does not read is kept instead.
+                if self.tree.object(*object).is_some_and(Object::is_locked) {
+                    index.refresh(&self.tree, *object);
+                }
+            }
+            Change::Put { object, field, .. }
+            | Change::PutIf { object, field, .. }
+            | Change::Stamp { object, field, .. } => {
+                index.refresh_field(&self.tree, *object, *field)
+            }
+            Change::Series {
+                object,
+                field,
+                op: SeqOp::Insert { items, .. },
+            } => index.add(&self.tree, *object, *field, items),
+            Change::Series { object, field, .. } => {
+                index.refresh_field(&self.tree, *object, *field)
+            }
+            Change::Insert { objects, .. } => {
+                for (id, _) in objects {
+                    index.refresh(&self.tree, *id);
+                }
+            }
+            Change::Remove { .. } | Change::RemoveIf { .. } => {
+                for id in removed {
+                    index.refresh(&self.tree, id);
+                }
+            }
+            Change::Add { .. }
+            | Change::Paint { .. }
+            | Change::Reshape { .. }
+            | Change::Move { .. }
+            | Change::MoveRange { .. }
+            | Change::Text { .. }
+            | Change::Mark { .. }
+            | Change::Unmark { .. } => {}
+        }
+    }
+
+    pub fn field<M, F: Field>(&self, object: ObjectId, field: FieldRef<M, F>) -> F {
+        self.fields_of(object).field(field)
+    }
+
+    /// `object`, found once to read several of its fields.
+    pub fn fields_of(&self, object: ObjectId) -> FieldsOf<'_> {
+        FieldsOf {
+            tree: &self.tree,
+            fields: self.tree.fields(object),
+        }
+    }
+
+    pub fn ids<M, T>(&self, owner: ObjectId, field: FieldRef<M, List<T>>) -> Vec<ObjectId> {
+        match self
+            .tree
+            .object(owner)
+            .and_then(|held| held.fields.get(usize::from(field.index())))
+        {
+            Some(Value::List(ids)) => ids.ids(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn index_of<M, T>(
+        &self,
+        owner: ObjectId,
+        field: FieldRef<M, List<T>>,
+        id: ObjectId,
+    ) -> Option<usize> {
+        match self
+            .tree
+            .object(owner)?
+            .fields
+            .get(usize::from(field.index()))?
+        {
+            Value::List(ids) => ids.index_of(id),
+            _ => None,
+        }
+    }
+
+    pub fn step(&self, edit: &Edit) -> Option<Step> {
+        history::step(&self.tree, R::kind, edit)
+    }
+
+    /// The stored form: the parts of `to_parts`, the root first, each
+    /// followed by the parts it names.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        self.to_parts().write(&mut bytes);
+        bytes
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Malformed> {
+        stored::load(&parts::read(bytes)?, R::kind()).map(Self::from_tree)
+    }
+
+    /// The stored form split into parts: the root part, naming the parts below
+    /// it. An unchanged object or stretch of text gives the same part each
+    /// save, so a save stores only the parts on the path to what changed.
+    pub fn to_parts(&self) -> DocumentPart {
+        let document = stored::document(&self.tree, R::kind())
+            .expect("a document is under 4 GiB, and nests no deeper than edits may");
+        parts::split_document(&document, &self.chunked)
+    }
+
+    /// `to_parts` as the vault saves them, handing back every part unchanged
+    /// since `from_stored` as it was saved.
+    pub fn vault_parts(&self) -> be_lib_parts::Part<'static> {
+        self.to_parts().store(&self.saved)
+    }
+
+    /// A save of `vault_parts` wrote its parts as `parts` say: the next hands those unchanged
+    /// back as they were saved, so it seals and sends only what changed since.
+    pub fn saved(&mut self, parts: &[be_lib_parts::SavedPart]) {
+        self.saved = std::sync::Arc::new(parts::saved_as(parts, &self.saved));
+    }
+
+    /// Loads a saved document, keeping what its parts were saved as for
+    /// `vault_parts`.
+    pub fn from_stored(stored: &be_lib_parts::Stored) -> Result<Self, Malformed> {
+        let mut document = Self::from_bytes(&stored.bytes)?;
+        document.saved = std::sync::Arc::new(parts::saved(stored));
+        Ok(document)
+    }
+
+    pub fn is_locked(&self, id: ObjectId) -> bool {
+        self.tree.object(id).is_some_and(Object::is_locked)
+    }
+
+    pub fn block_refs(&self) -> Vec<Uuid> {
+        self.references
+            .get_or_init(|| references::Index::build(&self.tree))
+            .ids()
+    }
+
+    pub fn text<M>(&self, object: ObjectId, field: FieldRef<M, Text>) -> Option<&Sequence<u8>> {
+        match self
+            .tree
+            .object(object)?
+            .fields
+            .get(usize::from(field.index()))?
+        {
+            Value::Text(sequence) => Some(sequence),
+            _ => None,
+        }
+    }
+
+    /// The parts a `Text` field is saved in, in order: each one's range of the text's bytes, the
+    /// hash that names it, and the part it was saved as (`from_stored`, `saved`), none for one
+    /// not saved yet. Empty for a text short enough to stay in the part that holds it. A type
+    /// answers its search documents by them, so reindexing reads only the parts that changed.
+    pub fn text_parts<M>(
+        &self,
+        object: ObjectId,
+        field: FieldRef<M, Text>,
+    ) -> Vec<(
+        std::ops::Range<usize>,
+        be_lib_parts::Hash,
+        Option<be_lib_parts::PartRef>,
+    )> {
+        let Some(text) = self.text(object, field) else {
+            return Vec::new();
+        };
+        parts::text_parts(&text.items(), &self.chunked)
+            .into_iter()
+            .map(|(range, hash)| {
+                let part = self.saved.get(&hash).copied();
+                (range, hash, part)
+            })
+            .collect()
+    }
+
+    pub fn series<M, T>(
+        &self,
+        object: ObjectId,
+        field: FieldRef<M, Series<T>>,
+    ) -> Option<&Sequence<Vec<u8>>> {
+        match self
+            .tree
+            .object(object)?
+            .fields
+            .get(usize::from(field.index()))?
+        {
+            Value::Series(sequence) => Some(sequence),
+            _ => None,
+        }
+    }
+
+    pub fn rich<M>(&self, object: ObjectId, field: FieldRef<M, RichText>) -> Option<&marks::Rich> {
+        match self
+            .tree
+            .object(object)?
+            .fields
+            .get(usize::from(field.index()))?
+        {
+            Value::Rich(rich) => Some(rich),
+            _ => None,
+        }
+    }
+
+    pub fn session_state(&self) -> Vec<u8> {
+        self.tree.session_state()
+    }
+
+    /// The descriptor of `session_state`.
+    pub fn session_schema() -> String {
+        tree::session_schema()
+    }
+
+    pub fn adopt_session_state(&mut self, bytes: &[u8]) -> Result<(), Malformed> {
+        self.tree.adopt_session_state(bytes)
+    }
+
+    pub fn merge(base: &Self, ours: &Self, theirs: &Self) -> (Self, usize) {
+        let (tree, conflicts) = merge::merge3(R::kind, &base.tree, &ours.tree, &theirs.tree, false);
+        (Self::from_tree(tree), conflicts.count)
+    }
+
+    /// What changed from `base` to `wanted` carried into `ours`, as `merge` does but finer and
+    /// never writing conflicts into the content: wherever both changed the same thing,
+    /// `wanted`'s change wins. Texts merge by line, and the lines both changed a character at
+    /// a time; a rich text's lines both changed are `wanted`'s; a latest map's keys whose
+    /// value `wanted` changed hold its value, whatever the stamps; a series is `wanted`'s
+    /// unless both only appended to it.
+    /// For an edit made to a whole state read some time ago (a value changed by hand), applied
+    /// to the content as it is now. Refused, with why, where `wanted` changed an object `ours`
+    /// removed since.
+    pub fn merged_toward(base: &Self, ours: &Self, wanted: &Self) -> Result<Self, String> {
+        let (tree, conflicts) = merge::merge3(R::kind, &base.tree, &ours.tree, &wanted.tree, true);
+        match conflicts.refused {
+            Some(why) => Err(why),
+            None => Ok(Self::from_tree(tree)),
+        }
+    }
+}
+
+impl<R: Model> Default for Document<R> {
+    fn default() -> Self {
+        Self::from_tree(Tree::from_objects(vec![(
+            ObjectId::ROOT,
+            Object::new(None, R::blank()),
+        )]))
+    }
+}
+
+impl<R> Clone for Document<R> {
+    fn clone(&self) -> Self {
+        Self {
+            tree: self.tree.clone(),
+            references: self.references.clone(),
+            saved: std::sync::Arc::clone(&self.saved),
+            chunked: std::sync::Arc::clone(&self.chunked),
+            root: PhantomData,
+        }
+    }
+}
+
+impl<R> PartialEq for Document<R> {
+    fn eq(&self, other: &Self) -> bool {
+        self.tree == other.tree
+    }
+}
+
+impl<R> Eq for Document<R> {}
+
+impl<R> fmt::Debug for Document<R> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.tree.fmt(formatter)
+    }
+}
+
+pub type Objects = BTreeMap<ObjectId, Object>;
+
+#[cfg(any(test, feature = "fuzzing"))]
+pub mod fuzz;
+
+#[cfg(test)]
+mod tests;

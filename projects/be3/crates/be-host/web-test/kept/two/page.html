@@ -1,0 +1,7 @@
+<!doctype html>
+<base href="/data/two/web/">
+<title>two</title>
+<script>
+    // What host.js holds while its page is open.
+    navigator.locks.request("be-host-build " + document.baseURI, { mode: "shared" }, () => new Promise(() => {}));
+</script>

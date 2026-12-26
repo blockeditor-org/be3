@@ -1,0 +1,23 @@
+[package]
+name = "beui-components-unstyled"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+be-lib-motion = { path = "../be-lib-motion" }
+be-lib-rank = { path = "../be-lib-rank" }
+accesskit.workspace = true
+beui-view = { path = "../beui-view" }
+be-lib-datetime = { path = "../be-lib-datetime" }
+be-lib-graphemes = { path = "../be-lib-graphemes" }
+emojis.workspace = true
+foldhash.workspace = true
+memchr.workspace = true
+beui-reactive = { path = "../beui-reactive" }
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+beui-text-editor-core = { path = "../beui-text-editor-core" }
+
+[lints]
+workspace = true

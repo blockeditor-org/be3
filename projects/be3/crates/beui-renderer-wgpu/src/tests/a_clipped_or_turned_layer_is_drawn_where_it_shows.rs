@@ -1,0 +1,50 @@
+use super::*;
+use be_lib_layers::{Affine, Layer, LayerId, LayerInput, Surface};
+use beui_draw::compose::quad;
+
+#[test]
+fn a_clipped_or_turned_layer_is_drawn_where_it_shows() {
+    let close = |one: [f32; 4], other: [f32; 4]| {
+        one.iter()
+            .zip(other)
+            .all(|(one, other)| (one - other).abs() < 1e-3)
+    };
+    // A program window of 100 by 50 pixels drawn at two pixels a point, its right half cut off by
+    // its pane, its corners rounded.
+    let clipped = Layer {
+        id: LayerId(1),
+        surface: Surface::Host(1),
+        size: (100, 50),
+        transform: Affine::from_axes(vec2(1.0, 0.0), vec2(0.0, 1.0), pos2(10.0, 20.0)),
+        clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(50.0, 50.0)),
+        corner_radius: 4.0,
+        opacity: 0.5,
+        fill: None,
+        shown: true,
+        keeps_finger: false,
+        input: LayerInput::default(),
+    };
+    let drawn = quad(&clipped, 2.0, [0.0; 2]);
+    assert!(
+        close(drawn.rect, [20.0, 40.0, 120.0, 140.0]) && close(drawn.uv, [0.0, 0.0, 0.5, 1.0]),
+        "the half its pane lets through is drawn where it shows: {drawn:?}"
+    );
+    assert_eq!(
+        (drawn.corner_radii, drawn.opacity),
+        ([8.0, 0.0, 0.0, 8.0], 0.5),
+        "rounded where it is not cut off, in pixels"
+    );
+
+    // A quarter turn about its middle, which is where the upright window's would be.
+    let turned = Layer {
+        transform: Affine::from_axes(vec2(0.0, 1.0), vec2(-1.0, 0.0), pos2(85.0, -5.0)),
+        clip: Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 50.0)),
+        ..clipped
+    };
+    let drawn = quad(&turned, 2.0, [0.0; 2]);
+    assert!(
+        close(drawn.rect, [20.0, 40.0, 220.0, 140.0])
+            && (drawn.rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-4,
+        "a turned window is drawn turned about its middle: {drawn:?}"
+    );
+}

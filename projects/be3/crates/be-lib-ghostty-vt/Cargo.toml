@@ -1,0 +1,15 @@
+[package]
+name = "be-lib-ghostty-vt"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+# The archive the bindings link against is buck2's (projects/be3/crates/be-lib-ghostty-vt's
+# :libghostty-vt.a); build.rs only links what is already there.
+links = "ghostty-vt"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

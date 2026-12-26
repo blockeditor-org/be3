@@ -1,0 +1,24 @@
+[package]
+name = "be-block-model"
+description = "Block content built from primitives that merge, rebase and undo themselves"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-model-derive = { path = "../be-block-model-derive" }
+be-block-store = { path = "../be-block-store", default-features = false }
+be-lib-parts = { path = "../be-lib-parts" }
+be-lib-sequence = { path = "../be-lib-sequence" }
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[dev-dependencies]
+be-tool-bench = { path = "../be-tool-bench" }
+
+[features]
+fuzzing = []
+
+[lints]
+workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "tabletop-host"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-canonical = { path = "../be-wasm-canonical" }
+be-wasm-canonical-bindgen = { path = "../be-wasm-canonical-bindgen" }
+be-wasm-pure-wasi = { path = "../be-wasm-pure-wasi" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+tabletop-api = { path = "../tabletop-api" }
+uuid = { workspace = true, features = ["default", "v4"] }
+# simd: a game is built for wasm32-wasip1 with the guests, which take simd128.
+wasmi = { workspace = true, features = ["simd", "std"] }
+
+[dev-dependencies]
+wasmi = { workspace = true, features = ["simd", "std", "wat"] }
+
+[lints]
+workspace = true

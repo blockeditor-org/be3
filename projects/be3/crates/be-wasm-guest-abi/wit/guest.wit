@@ -1,0 +1,31 @@
+/// The boundary every guest is run through (projects/be3/guides/app_libraries.md, The raw app
+/// interface): frames of bytes both ways, which its host steps it to take in. What the frames
+/// say is the guest's own protocol (projects/be3/guides/type_modules.md).
+package be3:guest@0.1.0;
+
+/// What a guest's host answers.
+interface host {
+  /// Sends the host a frame, which it takes once the step that sent it ends.
+  send: func(frame: list<u8>);
+  /// The next frame the host has for the guest, or none once it took every one.
+  receive: func() -> option<list<u8>>;
+  /// Asks for a step, though no frame may come.
+  wake: func();
+  /// Says why the guest stops, which it does here: a panic's message.
+  panic: func(message: string);
+}
+
+/// What the host calls, one at a time.
+interface program {
+  /// Before anything else, once.
+  start: func();
+  /// Whenever there are frames for the guest or it woke.
+  step: func();
+  /// Before the guest is dropped, unless it stopped.
+  shutdown: func();
+}
+
+world guest {
+  import host;
+  export program;
+}

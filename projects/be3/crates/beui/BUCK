@@ -1,0 +1,15 @@
+load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+# Styled components on beui's HTML core, rendered to a string on the host as
+# browser paintings.
+cargo_test(
+    name = "html-test",
+    default_target_platform = "root//projects/be3/buck/platforms:linux_x86_64_html",
+    labels = [THOROUGH],
+    snapshots = True,
+)

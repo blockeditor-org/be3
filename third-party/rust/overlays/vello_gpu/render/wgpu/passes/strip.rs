@@ -14,14 +14,20 @@ use crate::{
     paint::{ExternalSampler, TextureSourceId},
     target::{DrawPassTarget, LayerTextureId, RootTarget},
 };
+use alloc::boxed::Box;
 use alloc::vec;
-use core::{fmt::Debug, num::NonZeroU64, ops::Range};
+use core::{cell::LazyCell, fmt::Debug, num::NonZeroU64, ops::Range};
 use hashbrown::hash_map::Entry;
 use wgpu::{
     BindGroup, BindGroupLayout, BlendState, Buffer, ColorTargetState, ColorWrites, CommandEncoder,
     Device, PipelineCompilationOptions, RenderPassColorAttachment, RenderPassDescriptor,
     RenderPipeline, Sampler, TextureView, TextureViewDescriptor,
 };
+
+// beui: so that a first frame waits for the two pipelines it draws with and not for all nine,
+// whose shaders the driver compiles for tens of milliseconds each.
+/// A pipeline that is made as it is first drawn with.
+pub(crate) type LazyPipeline = LazyCell<RenderPipeline, Box<dyn FnOnce() -> RenderPipeline>>;
 
 /// Bind group layouts and pipelines of the strip pass.
 #[derive(Debug)]
@@ -33,13 +39,13 @@ pub(crate) struct StripPipelines {
     /// Whether the external texture bind group has a `texture_external` binding.
     pub(crate) wgpu_external_textures: bool,
     /// Intermediate strip pipeline.
-    pub(crate) intermediate: RenderPipeline,
+    pub(crate) intermediate: LazyPipeline,
     /// Root alpha-strip pipeline.
-    pub(crate) alpha: RenderPipeline,
+    pub(crate) alpha: LazyPipeline,
     /// Root alpha-strip pipeline with depth testing.
-    pub(crate) depth_alpha: RenderPipeline,
+    pub(crate) depth_alpha: LazyPipeline,
     /// Root opaque-strip pipeline.
-    pub(crate) opaque: RenderPipeline,
+    pub(crate) opaque: LazyPipeline,
 }
 
 impl StripPipelines {
@@ -152,42 +158,47 @@ impl StripPipelines {
 
         let depth_format = wgpu::TextureFormat::Depth24Plus;
 
-        let strip_vertex_state = wgpu::VertexBufferLayout {
-            array_stride: size_of::<GpuStrip>() as u64,
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &GpuStrip::vertex_attributes(),
-        };
-
+        let pipeline_cache = pipeline_cache.cloned();
         let create_strip_pipeline =
             |label, format, blend, depth_stencil: Option<wgpu::DepthStencilState>| {
-                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some(label),
-                    layout: Some(&strip_pipeline_layout),
-                    vertex: wgpu::VertexState {
-                        module: &strip_shader,
-                        entry_point: Some("vs_main"),
-                        buffers: &[Some(strip_vertex_state.clone())],
-                        compilation_options: PipelineCompilationOptions::default(),
-                    },
-                    fragment: Some(wgpu::FragmentState {
-                        module: &strip_shader,
-                        entry_point: Some("fs_main"),
-                        targets: &[Some(ColorTargetState {
-                            format,
-                            blend,
-                            write_mask: ColorWrites::ALL,
-                        })],
-                        compilation_options: PipelineCompilationOptions::default(),
-                    }),
-                    primitive: wgpu::PrimitiveState {
-                        topology: wgpu::PrimitiveTopology::TriangleStrip,
-                        ..Default::default()
-                    },
-                    depth_stencil,
-                    multisample: wgpu::MultisampleState::default(),
-                    multiview_mask: None,
-                    cache: pipeline_cache,
-                })
+                let strip_pipeline_layout = strip_pipeline_layout.clone();
+                let strip_shader = strip_shader.clone();
+                let pipeline_cache = pipeline_cache.clone();
+                let device = device.clone();
+                LazyPipeline::new(Box::new(move || {
+                    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                        label: Some(label),
+                        layout: Some(&strip_pipeline_layout),
+                        vertex: wgpu::VertexState {
+                            module: &strip_shader,
+                            entry_point: Some("vs_main"),
+                            buffers: &[Some(wgpu::VertexBufferLayout {
+                                array_stride: size_of::<GpuStrip>() as u64,
+                                step_mode: wgpu::VertexStepMode::Instance,
+                                attributes: &GpuStrip::vertex_attributes(),
+                            })],
+                            compilation_options: PipelineCompilationOptions::default(),
+                        },
+                        fragment: Some(wgpu::FragmentState {
+                            module: &strip_shader,
+                            entry_point: Some("fs_main"),
+                            targets: &[Some(ColorTargetState {
+                                format,
+                                blend,
+                                write_mask: ColorWrites::ALL,
+                            })],
+                            compilation_options: PipelineCompilationOptions::default(),
+                        }),
+                        primitive: wgpu::PrimitiveState {
+                            topology: wgpu::PrimitiveTopology::TriangleStrip,
+                            ..Default::default()
+                        },
+                        depth_stencil,
+                        multisample: wgpu::MultisampleState::default(),
+                        multiview_mask: None,
+                        cache: pipeline_cache.as_ref(),
+                    })
+                }))
             };
 
         let depth_stencil = |depth_write_enabled| wgpu::DepthStencilState {

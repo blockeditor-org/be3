@@ -1,0 +1,19 @@
+[package]
+name = "be-block-repository"
+description = "The repository and checkout blocks of version control, which the version control app and hosts read"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-content = { path = "../be-block-content" }
+be-block-model = { path = "../be-block-model" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[dev-dependencies]
+be-lib-parts = { path = "../be-lib-parts" }
+
+[lints]
+workspace = true

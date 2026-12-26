@@ -1,0 +1,604 @@
+use std::time::Duration;
+
+use accesskit::{Node, Role};
+
+use super::{DateTimeParts, DateTimePickerFieldRoot, DateTimePickerRoot};
+use be_lib_datetime::{Date, DateTime, MONTH_NAMES, Time, days_in_month};
+use beui_view::primitives::*;
+use beui_view::reactive::NodeId;
+use beui_view::reactive::*;
+use beui_view::types::Direction;
+use beui_view::types::{CursorIcon, Key, KeyPress};
+
+const LEAP_YEAR: i32 = 2000;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub(super) enum DateSegment {
+    Year,
+    Month,
+    Day,
+    Hour,
+    Minute,
+}
+
+impl DateSegment {
+    fn index(self) -> usize {
+        self as usize
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            DateSegment::Year => "Year",
+            DateSegment::Month => "Month",
+            DateSegment::Day => "Day",
+            DateSegment::Hour => "Hour",
+            DateSegment::Minute => "Minute",
+        }
+    }
+
+    fn placeholder(self) -> &'static str {
+        match self {
+            DateSegment::Year => "yyyy",
+            DateSegment::Month => "mm",
+            DateSegment::Day => "dd",
+            DateSegment::Hour => "hh",
+            DateSegment::Minute => "mm",
+        }
+    }
+
+    fn digits(self) -> usize {
+        match self {
+            DateSegment::Year => 4,
+            _ => 2,
+        }
+    }
+
+    fn page(self) -> i32 {
+        match self {
+            DateSegment::Year => 10,
+            DateSegment::Month => 3,
+            DateSegment::Day => 7,
+            DateSegment::Hour => 6,
+            DateSegment::Minute => 15,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) struct DateDraft {
+    pub(super) year: Option<i32>,
+    pub(super) month: Option<u8>,
+    pub(super) day: Option<u8>,
+}
+
+pub struct DateTimePickerSegmentHandle {
+    /// What stands between the segment before and this one, empty before the first.
+    pub separator: &'static str,
+    pub text: Memo<String>,
+    pub placeholder: Memo<bool>,
+    pub focused: ReadSignal<bool>,
+    pub disabled: Memo<bool>,
+}
+
+type Values = [Option<i32>; 5];
+
+#[derive(Clone, Copy)]
+struct State {
+    parts: DateTimeParts,
+    order: Stored<Vec<DateSegment>>,
+    values: Signal<Values>,
+    typing: Signal<Option<(DateSegment, String)>>,
+    focus: Signal<Option<DateSegment>>,
+    value: Binding<Option<DateTime>>,
+    disabled: Memo<bool>,
+    left: Timer,
+    on_open: Callback<DateSegment>,
+}
+
+/// The date, time or both of a [`DateTimePicker`](super::DateTimePicker) typed as segments (year, month, day, hour,
+/// minute).
+///
+/// Each segment is a Tab stop and a spin button. Up/Down step it by one and
+/// wrap; Page Up/Down step by a larger amount (ten years, three months, seven
+/// days, six hours, fifteen minutes); Home/End set
+/// its first and last value. Left/Right move between segments and stop at the
+/// ends. Alt+Down opens the picker with the focus kept in the segment. Digits fill a segment and move on once it is full or no further
+/// digit could fit; `-`, `/`, `:`, `.`, `,` and space move on from a typed or
+/// filled segment. Backspace removes the last typed
+/// digit, else clears the segment, and on an empty segment goes back one;
+/// Delete clears it.
+///
+/// Placed in a [`DateTimePickerField`](super::DateTimePickerField); `face` is called for each
+/// segment.
+#[component]
+pub fn DateTimePickerSegments(
+    #[prop(children)] face: RenderFn<DateTimePickerSegmentHandle, NodeId>,
+) -> NodeId {
+    let DateTimePickerRoot {
+        current: value,
+        parts,
+        label,
+        disabled,
+        ..
+    } = DateTimePickerRoot::of("DateTimePickerSegments");
+    let DateTimePickerFieldRoot {
+        requested,
+        focus,
+        draft,
+        on_open,
+        ..
+    } = DateTimePickerFieldRoot::of("DateTimePickerSegments");
+    let left_state = StoredCell::new(None::<State>);
+    let left = create_timer(move || {
+        if let Some(state) = left_state.try_get().flatten() {
+            left_field(state);
+        }
+        None
+    });
+    let state = State {
+        parts,
+        order: store(segments(parts)),
+        values: create_signal(split(value.get_untracked())),
+        typing: create_signal(None),
+        focus,
+        value,
+        disabled,
+        left,
+        on_open,
+    };
+    left_state.set(Some(state));
+
+    create_effect(move || {
+        let next = value.get();
+        let values = state.values.get_untracked();
+        if compose(state, &values, next) != next || (next.is_none() && !empty(state, &values)) {
+            state.values.set(split(next));
+            state.typing.set(None);
+        }
+    });
+    create_effect(move || {
+        if disabled.get() {
+            focus.set(None);
+        }
+    });
+    create_effect(move || {
+        if let Some(wanted) = requested.get() {
+            focus.set(Some(wanted));
+        }
+    });
+    create_effect(move || {
+        if focus.with(Option::is_some) {
+            requested.set(None);
+        }
+    });
+    create_effect(move || {
+        let values = state.values.get();
+        let typed = state.typing.get();
+        let read = |segment: DateSegment| match &typed {
+            Some((typing, buffer)) if *typing == segment && segment != DateSegment::Year => {
+                buffer.parse::<i32>().ok().filter(|number| *number > 0)
+            }
+            _ => values[segment.index()],
+        };
+        draft.set(DateDraft {
+            year: read(DateSegment::Year),
+            month: read(DateSegment::Month).map(|month| month.clamp(1, 12) as u8),
+            day: read(DateSegment::Day).map(|day| day.clamp(1, 31) as u8),
+        });
+    });
+
+    component_accessibility(create_memo(move || {
+        let mut node = Node::new(Role::Group);
+        let label = label.get();
+        if !label.is_empty() {
+            node.set_label(label);
+        }
+        node
+    }));
+
+    view! {
+        <List direction=Direction::Horizontal spacing=0.0>
+            <ForEach value={segments(parts)}>|segment: DateSegment|
+                <SegmentView state segment face />
+            </ForEach>
+        </List>
+    }
+}
+
+#[component]
+fn SegmentView(
+    state: State,
+    segment: DateSegment,
+    face: RenderFn<DateTimePickerSegmentHandle, NodeId>,
+) -> NodeId {
+    let is_focused = create_signal(false);
+    let focused = create_memo(move || state.focus.get() == Some(segment));
+    let value = create_memo(move || state.values.get()[segment.index()]);
+    let typed = create_memo(move || match state.typing.get() {
+        Some((typing, buffer)) if typing == segment => Some(buffer),
+        _ => None,
+    });
+    let text = create_memo(move || match typed.get() {
+        Some(buffer) => buffer,
+        None => value.get().map_or_else(
+            || segment.placeholder().to_owned(),
+            |value| format_segment(segment, value),
+        ),
+    });
+    let placeholder =
+        create_memo(move || typed.with(Option::is_none) && value.with(Option::is_none));
+    component_accessibility(create_memo(move || {
+        let mut node = Node::new(Role::SpinButton);
+        node.set_label(segment.label());
+        let (min, max) = range(segment, &state.values.get());
+        node.set_min_numeric_value(f64::from(min));
+        node.set_max_numeric_value(f64::from(max));
+        node.set_numeric_value_step(1.0);
+        match value.get() {
+            Some(value) => {
+                node.set_numeric_value(f64::from(value));
+                node.set_value(spoken(segment, value));
+            }
+            None => node.set_value("empty"),
+        }
+        if state.disabled.get() {
+            node.set_disabled();
+        }
+        node
+    }));
+    let content = face.call(DateTimePickerSegmentHandle {
+        separator: neighbour(state, segment, -1).map_or("", |before| separator(before, segment)),
+        text,
+        placeholder,
+        focused: is_focused.read_only(),
+        disabled: state.disabled,
+    });
+    view! {
+        <Interactive
+            focusable=true
+            tab_stop={move || !state.disabled.get()}
+            focused
+            ime={is_focused}
+            on_focus_change={move |has_focus: bool| {
+                is_focused.set(has_focus);
+                segment_focus(state, segment, has_focus);
+            }}
+            on_step={move |delta: f32| step(state, segment, delta.round() as i32)}
+            on_key={move |press: KeyPress| segment_key(state, segment, press)}
+            on_text={move |typed: String| type_text(state, segment, &typed)}
+            cursor=CursorIcon::Text
+        >
+            {content}
+        </Interactive>
+    }
+}
+
+fn segments(parts: DateTimeParts) -> Vec<DateSegment> {
+    let mut order = Vec::new();
+    if parts.has_date() {
+        order.extend([DateSegment::Year, DateSegment::Month, DateSegment::Day]);
+    }
+    if parts.has_time() {
+        order.extend([DateSegment::Hour, DateSegment::Minute]);
+    }
+    order
+}
+
+fn separator(before: DateSegment, after: DateSegment) -> &'static str {
+    match (before, after) {
+        (DateSegment::Day, DateSegment::Hour) => " ",
+        (DateSegment::Hour, DateSegment::Minute) => ":",
+        _ => "-",
+    }
+}
+
+fn format_segment(segment: DateSegment, value: i32) -> String {
+    match segment {
+        DateSegment::Year => format!("{value:04}"),
+        _ => format!("{value:02}"),
+    }
+}
+
+fn spoken(segment: DateSegment, value: i32) -> String {
+    match segment {
+        DateSegment::Month => MONTH_NAMES
+            .get((value - 1).clamp(0, 11) as usize)
+            .copied()
+            .unwrap_or_default()
+            .to_owned(),
+        _ => value.to_string(),
+    }
+}
+
+fn split(value: Option<DateTime>) -> Values {
+    let Some(value) = value else {
+        return [None; 5];
+    };
+    [
+        Some(value.date.year),
+        Some(i32::from(value.date.month)),
+        Some(i32::from(value.date.day)),
+        Some(i32::from(value.time.hour)),
+        Some(i32::from(value.time.minute)),
+    ]
+}
+
+fn range(segment: DateSegment, values: &Values) -> (i32, i32) {
+    match segment {
+        DateSegment::Year => (Date::MIN_YEAR, Date::MAX_YEAR),
+        DateSegment::Month => (1, 12),
+        DateSegment::Day => {
+            let year = values[DateSegment::Year.index()].unwrap_or(LEAP_YEAR);
+            let days = values[DateSegment::Month.index()]
+                .map_or(31, |month| days_in_month(year, month.clamp(1, 12) as u8));
+            (1, i32::from(days))
+        }
+        DateSegment::Hour => (0, 23),
+        DateSegment::Minute => (0, 59),
+    }
+}
+
+fn compose(state: State, values: &Values, base: Option<DateTime>) -> Option<DateTime> {
+    let get = |segment: DateSegment| values[segment.index()];
+    let date = match state.parts.has_date() {
+        true => Date::new(
+            get(DateSegment::Year)?,
+            get(DateSegment::Month)? as u8,
+            get(DateSegment::Day)? as u8,
+        ),
+        false => base.map_or(Date::EPOCH, |base| base.date),
+    };
+    let time = match state.parts.has_time() {
+        true => Time::new(
+            get(DateSegment::Hour)? as u8,
+            get(DateSegment::Minute)? as u8,
+        ),
+        false => base.map_or(Time::MIDNIGHT, |base| base.time),
+    };
+    Some(DateTime::new(date, time))
+}
+
+fn empty(state: State, values: &Values) -> bool {
+    state.order.with(|order| {
+        order
+            .iter()
+            .all(|segment| values[segment.index()].is_none())
+    })
+}
+
+fn commit(state: State, mut values: Values) {
+    let current = state.value.get_untracked();
+    let composed = compose(state, &values, current);
+    if let Some(composed) = composed
+        && state.parts.has_date()
+    {
+        values[DateSegment::Day.index()] = Some(i32::from(composed.date.day));
+    }
+    state.values.set(values);
+    let reported = match composed {
+        Some(composed) => Some(composed),
+        None if empty(state, &values) => None,
+        None => return,
+    };
+    if reported != current {
+        state.value.set(reported);
+    }
+}
+
+fn now_value(segment: DateSegment) -> i32 {
+    let now = crate::now();
+    split(Some(now))[segment.index()].unwrap_or(0)
+}
+
+fn step(state: State, segment: DateSegment, delta: i32) {
+    if state.disabled.get_untracked() || delta == 0 {
+        return;
+    }
+    finish_typing(state);
+    let mut values = state.values.get_untracked();
+    let (min, max) = range(segment, &values);
+    let next = match values[segment.index()] {
+        None => now_value(segment).clamp(min, max),
+        Some(value) => min + (value - min + delta).rem_euclid(max - min + 1),
+    };
+    values[segment.index()] = Some(next);
+    commit(state, values);
+}
+
+fn set_to(state: State, segment: DateSegment, value: Option<i32>) {
+    let mut values = state.values.get_untracked();
+    values[segment.index()] = value;
+    state.typing.set(None);
+    commit(state, values);
+}
+
+fn finish_typing(state: State) {
+    let Some((segment, buffer)) = state.typing.get_untracked() else {
+        return;
+    };
+    state.typing.set(None);
+    let Ok(number) = buffer.parse::<i32>() else {
+        return;
+    };
+    if segment == DateSegment::Year && buffer.len() < segment.digits() {
+        return;
+    }
+    let values = state.values.get_untracked();
+    let (min, max) = range(segment, &values);
+    set_to(state, segment, Some(number.clamp(min, max)));
+}
+
+fn neighbour(state: State, segment: DateSegment, offset: isize) -> Option<DateSegment> {
+    let index = state
+        .order
+        .value()
+        .iter()
+        .position(|each| *each == segment)? as isize
+        + offset;
+    usize::try_from(index)
+        .ok()
+        .and_then(|index| state.order.value().get(index).copied())
+}
+
+fn advance(state: State, segment: DateSegment) -> DateSegment {
+    match neighbour(state, segment, 1) {
+        Some(next) => {
+            state.focus.set(Some(next));
+            next
+        }
+        None => segment,
+    }
+}
+
+fn segment_focus(state: State, segment: DateSegment, has_focus: bool) {
+    if has_focus {
+        state.left.stop();
+        state.focus.set(Some(segment));
+        return;
+    }
+    if state
+        .typing
+        .get_untracked()
+        .is_some_and(|(typing, _)| typing == segment)
+    {
+        finish_typing(state);
+    }
+    if state.focus.get_untracked() == Some(segment) {
+        state.focus.set(None);
+    }
+    state.left.restart(Duration::ZERO);
+}
+
+fn left_field(state: State) {
+    if state.focus.get_untracked().is_some() {
+        return;
+    }
+    let values = state.values.get_untracked();
+    let current = state.value.get_untracked();
+    if compose(state, &values, current).is_none() && !empty(state, &values) {
+        state.values.set(split(current));
+    }
+}
+
+fn segment_key(state: State, segment: DateSegment, press: KeyPress) -> bool {
+    if press.key == Key::ArrowDown
+        && press.modifiers.alt
+        && !press.modifiers.ctrl
+        && !state.disabled.get_untracked()
+    {
+        if press.pressed {
+            state.on_open.call(segment);
+        }
+        return true;
+    }
+    if press.modifiers.ctrl || press.modifiers.alt || state.disabled.get_untracked() {
+        return false;
+    }
+    let page = segment.page();
+    match press.key {
+        Key::ArrowUp | Key::ArrowDown | Key::PageUp | Key::PageDown => {
+            if press.pressed {
+                let delta = match press.key {
+                    Key::ArrowUp => 1,
+                    Key::ArrowDown => -1,
+                    Key::PageUp => page,
+                    _ => -page,
+                };
+                step(state, segment, delta);
+            }
+            true
+        }
+        Key::Home | Key::End => {
+            if press.pressed {
+                finish_typing(state);
+                let (min, max) = range(segment, &state.values.get_untracked());
+                set_to(
+                    state,
+                    segment,
+                    Some(if press.key == Key::Home { min } else { max }),
+                );
+            }
+            true
+        }
+        Key::ArrowLeft | Key::ArrowRight => {
+            let offset = if press.key == Key::ArrowLeft { -1 } else { 1 };
+            if press.pressed
+                && let Some(next) = neighbour(state, segment, offset)
+            {
+                state.focus.set(Some(next));
+            }
+            true
+        }
+        Key::Backspace | Key::Delete => {
+            if press.pressed {
+                let typing = state
+                    .typing
+                    .get_untracked()
+                    .filter(|(typing, _)| *typing == segment);
+                let value = state.values.get_untracked()[segment.index()];
+                match (typing, value) {
+                    (Some((_, mut buffer)), _)
+                        if press.key == Key::Backspace && buffer.len() > 1 =>
+                    {
+                        buffer.pop();
+                        state.typing.set(Some((segment, buffer)));
+                    }
+                    (None, None) if press.key == Key::Backspace => {
+                        if let Some(previous) = neighbour(state, segment, -1) {
+                            state.focus.set(Some(previous));
+                        }
+                    }
+                    _ => set_to(state, segment, None),
+                }
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+fn type_text(state: State, segment: DateSegment, text: &str) {
+    if state.disabled.get_untracked() {
+        return;
+    }
+    let mut segment = segment;
+    for character in text.chars() {
+        if let Some(digit) = character.to_digit(10) {
+            segment = type_digit(state, segment, digit as i32, character);
+            continue;
+        }
+        if matches!(character, '-' | '/' | ':' | '.' | ' ' | ',') {
+            let typed = state
+                .typing
+                .get_untracked()
+                .is_some_and(|(typing, _)| typing == segment);
+            let filled = state.values.get_untracked()[segment.index()].is_some();
+            if typed || filled {
+                finish_typing(state);
+                segment = advance(state, segment);
+            }
+        }
+    }
+}
+
+fn type_digit(state: State, segment: DateSegment, digit: i32, character: char) -> DateSegment {
+    let mut buffer = match state.typing.get_untracked() {
+        Some((typing, buffer)) if typing == segment => buffer,
+        _ => String::new(),
+    };
+    buffer.push(character);
+    let values = state.values.get_untracked();
+    let (min, max) = range(segment, &values);
+    let mut number = buffer.parse::<i32>().unwrap_or(digit);
+    if number > max {
+        buffer = character.to_string();
+        number = digit;
+    }
+    let complete = buffer.len() >= segment.digits() || number * 10 > max;
+    if !complete {
+        state.typing.set(Some((segment, buffer)));
+        return segment;
+    }
+    set_to(state, segment, Some(number.clamp(min, max)));
+    advance(state, segment)
+}

@@ -1,0 +1,4 @@
+load("@root//projects/monorepo/buck:project.bzl", "project")
+
+# monorepo's settings for the build's rules, which projects/monorepo/buck/project.bzl describes.
+project()

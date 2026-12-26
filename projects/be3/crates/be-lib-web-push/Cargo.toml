@@ -1,0 +1,19 @@
+[package]
+name = "be-lib-web-push"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+hkdf.workspace = true
+# A device keeps its RFC 8291 key pair; ring agrees only with keys it made for one use.
+p256 = { workspace = true, features = ["arithmetic", "ecdh", "std"] }
+ring.workspace = true
+sha2.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+
+[lints]
+workspace = true

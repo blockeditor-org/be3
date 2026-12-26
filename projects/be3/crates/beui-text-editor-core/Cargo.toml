@@ -1,0 +1,20 @@
+[package]
+name = "beui-text-editor-core"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+memchr.workspace = true
+be-lib-sequence = { path = "../be-lib-sequence" }
+similar.workspace = true
+tree-sitter.workspace = true
+tree-sitter-md = { workspace = true, features = ["parser"] }
+tree-sitter-rust.workspace = true
+tree-sitter-zig.workspace = true
+be-lib-graphemes = { path = "../be-lib-graphemes" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+
+[lints]
+workspace = true

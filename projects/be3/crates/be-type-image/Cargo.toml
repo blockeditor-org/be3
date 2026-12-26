@@ -1,0 +1,21 @@
+[package]
+name = "be-type-image"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+be-block-content = { path = "../be-block-content" }
+be-sdk-type-guest = { path = "../be-sdk-type-guest" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+uuid = { workspace = true, features = ["default"] }
+
+[dev-dependencies]
+be-block-commit = { path = "../be-block-commit", default-features = false }
+pollster.workspace = true
+
+[lints]
+workspace = true

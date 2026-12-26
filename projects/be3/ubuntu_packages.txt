@@ -1,0 +1,18 @@
+# The Ubuntu packages ./scripts/setup installs for be3: what its programs load at run time,
+# natively and in tests.
+libasound2t64
+libvulkan1
+mesa-vulkan-drivers
+libx11-6
+libxcursor1
+libxrandr2
+libxi6
+libxkbcommon0
+libxkbcommon-x11-0
+libwayland-client0
+fonts-dejavu-core
+fonts-dejavu-mono
+libgbm1
+libinput10
+libseat1
+libudev1

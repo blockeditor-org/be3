@@ -1,0 +1,25 @@
+[package]
+name = "be-app-boat"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+beui = { path = "../beui" }
+be-sdk-beui = { path = "../be-sdk-beui" }
+be-type-boat = { path = "../be-type-boat" }
+be-type-terminal = { path = "../be-type-terminal" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+uuid = { workspace = true, features = ["default"] }
+
+[dev-dependencies]
+be-sdk-test = { path = "../be-sdk-test" }
+
+[lints]
+workspace = true

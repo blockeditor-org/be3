@@ -1,0 +1,402 @@
+use std::{collections::BTreeMap, marker::PhantomData, ops::Deref};
+
+use be_wasm_schema::{Decode, Encode, Schema};
+
+use crate::stored::{decode, encode};
+use crate::{Anchor, Change, Items, Model, Object, ObjectId, Place, Shape, Tree, Value, schema};
+
+/// A field of a `Model`: a register (any `Schema` type with a default), or a collection that
+/// merges item by item.
+pub trait Field: Sized {
+    /// The type its bytes in a document are those of.
+    type Stored: Encode;
+
+    fn from_stored(stored: Self::Stored) -> Self;
+
+    fn blank() -> Value;
+
+    fn shape() -> Shape;
+
+    fn read(tree: &Tree, value: &Value) -> Self;
+
+    fn reread(self, tree: &Tree, value: &Value) -> Self {
+        Self::read(tree, value)
+    }
+
+    fn write(&self, owner: ObjectId, field: u16, out: &mut Vec<(ObjectId, Object)>) -> Value;
+}
+
+/// A value that changes whole. Where a missing field of it decodes, its `Default` is what that
+/// decodes as.
+pub trait Register: Encode + for<'a> Decode<'a> + Clone + PartialEq + Default {}
+
+impl<T: Encode + for<'a> Decode<'a> + Clone + PartialEq + Default> Register for T {}
+
+impl<T: Register> Field for T {
+    type Stored = T;
+
+    fn from_stored(stored: T) -> Self {
+        stored
+    }
+
+    fn blank() -> Value {
+        debug_assert!(
+            T::absent().is_none_or(|absent| absent == T::default()),
+            "{}: its Default is not what a missing field of it reads as (#[schema(default)])",
+            std::any::type_name::<T>()
+        );
+        Value::Register(encode(&T::default()))
+    }
+
+    fn shape() -> Shape {
+        Shape::Register {
+            accepts: schema::accepts::<T>,
+        }
+    }
+
+    fn read(_tree: &Tree, value: &Value) -> Self {
+        match value {
+            Value::Register(bytes) => decode(bytes).unwrap_or_default(),
+            _ => T::default(),
+        }
+    }
+
+    fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
+        Value::Register(encode(self))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Count(pub i64);
+
+impl Count {
+    pub const fn get(self) -> i64 {
+        self.0
+    }
+}
+
+impl Field for Count {
+    type Stored = i64;
+
+    fn from_stored(stored: i64) -> Self {
+        Self(stored)
+    }
+
+    fn blank() -> Value {
+        Value::Count(0)
+    }
+
+    fn shape() -> Shape {
+        Shape::Count
+    }
+
+    fn read(_tree: &Tree, value: &Value) -> Self {
+        match value {
+            Value::Count(count) => Self(*count),
+            _ => Self(0),
+        }
+    }
+
+    fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
+        Value::Count(self.0)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Item<T> {
+    pub id: ObjectId,
+    pub value: T,
+}
+
+impl<T> Deref for Item<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct List<T> {
+    items: Vec<Item<T>>,
+}
+
+impl<T> Default for List<T> {
+    fn default() -> Self {
+        Self { items: Vec::new() }
+    }
+}
+
+impl<T> List<T> {
+    pub fn with_ids(items: impl IntoIterator<Item = (ObjectId, T)>) -> Self {
+        Self {
+            items: items
+                .into_iter()
+                .map(|(id, value)| Item { id, value })
+                .collect(),
+        }
+    }
+
+    pub fn get(&self, id: ObjectId) -> Option<&Item<T>> {
+        self.items.iter().find(|item| item.id == id)
+    }
+
+    pub fn last_id(&self) -> Option<ObjectId> {
+        self.items.last().map(|item| item.id)
+    }
+
+    pub fn get_index(&self, index: usize) -> Option<&Item<T>> {
+        self.items.get(index)
+    }
+}
+
+impl<T> Deref for List<T> {
+    type Target = [Item<T>];
+
+    fn deref(&self) -> &[Item<T>] {
+        &self.items
+    }
+}
+
+impl<T> FromIterator<T> for List<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(values: I) -> Self {
+        Self {
+            items: values
+                .into_iter()
+                .map(|value| Item {
+                    id: ObjectId::new(),
+                    value,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// What `#[model(merge_appends)]` may mark: a `List`. The derive requires it, so the attribute
+/// on any other field is a compile error rather than ignored.
+#[diagnostic::on_unimplemented(message = "`#[model(merge_appends)]` marks only a `List` field")]
+pub trait MergesAppends {}
+
+impl<T> MergesAppends for List<T> {}
+
+impl<T: Model> Field for List<T> {
+    type Stored = Vec<Item<T>>;
+
+    fn from_stored(items: Vec<Item<T>>) -> Self {
+        Self { items }
+    }
+
+    fn blank() -> Value {
+        Value::List(Box::new(Items::default()))
+    }
+
+    fn shape() -> Shape {
+        Shape::List(T::kind)
+    }
+
+    fn read(tree: &Tree, value: &Value) -> Self {
+        let Value::List(ids) = value else {
+            return Self::default();
+        };
+        Self {
+            items: ids
+                .iter()
+                .map(|id| Item {
+                    id: *id,
+                    value: T::read(tree, *id),
+                })
+                .collect(),
+        }
+    }
+
+    fn write(&self, owner: ObjectId, field: u16, out: &mut Vec<(ObjectId, Object)>) -> Value {
+        let place = Place {
+            object: owner,
+            field,
+        };
+        for item in &self.items {
+            item.value.write(item.id, Some(place), out);
+        }
+        Value::List(Box::new(self.items.iter().map(|item| item.id).collect()))
+    }
+}
+
+pub struct FieldRef<M, F> {
+    index: u16,
+    marker: PhantomData<fn() -> (M, F)>,
+}
+
+impl<M, F> Clone for FieldRef<M, F> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<M, F> Copy for FieldRef<M, F> {}
+
+impl<M, F> FieldRef<M, F> {
+    pub const fn new(index: u16) -> Self {
+        Self {
+            index,
+            marker: PhantomData,
+        }
+    }
+
+    pub const fn index(self) -> u16 {
+        self.index
+    }
+
+    pub const fn of(self, object: ObjectId) -> Place {
+        Place {
+            object,
+            field: self.index,
+        }
+    }
+}
+
+impl<M, F: Register> FieldRef<M, F> {
+    pub fn set(self, object: ObjectId, value: &F) -> Change {
+        Change::Set {
+            object,
+            field: self.index,
+            value: encode(value),
+        }
+    }
+
+    /// Writes `value` into this field of `object` before it is inserted, for content that
+    /// settles a field as part of the insert, so the value lands exactly when the insert does.
+    /// An object without the field is left as it is.
+    pub fn set_in(self, object: &mut Object, value: &F) {
+        object
+            .fields
+            .set(usize::from(self.index), Value::Register(encode(value)));
+    }
+}
+
+impl<M> FieldRef<M, Count> {
+    pub fn add(self, object: ObjectId, by: i64) -> Change {
+        Change::Add {
+            object,
+            field: self.index,
+            by,
+        }
+    }
+}
+
+impl<M, T: Model> FieldRef<M, List<T>> {
+    pub fn insert(self, owner: ObjectId, anchor: Anchor, value: &T) -> (ObjectId, Change) {
+        let id = ObjectId::new();
+        (id, self.insert_as(id, owner, anchor, value))
+    }
+
+    pub fn insert_as(self, id: ObjectId, owner: ObjectId, anchor: Anchor, value: &T) -> Change {
+        let place = self.of(owner);
+        let mut objects = Vec::new();
+        value.write(id, Some(place), &mut objects);
+        Change::Insert {
+            place,
+            anchor,
+            client: crate::local_client(),
+            objects,
+        }
+    }
+
+    pub fn move_into(self, owner: ObjectId, anchor: Anchor, object: ObjectId) -> Change {
+        Change::Move {
+            object,
+            place: self.of(owner),
+            anchor,
+            client: crate::local_client(),
+        }
+    }
+
+    /// Moves the items from `first` to `last`, both included, to behind `anchor`, in one
+    /// change (`Change::MoveRange`).
+    pub fn move_range(self, owner: ObjectId, objects: Vec<ObjectId>, anchor: Anchor) -> Change {
+        Change::MoveRange {
+            place: self.of(owner),
+            objects,
+            anchor,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Map<K, V> {
+    entries: BTreeMap<K, V>,
+}
+
+impl<K, V> Default for Map<K, V> {
+    fn default() -> Self {
+        Self {
+            entries: BTreeMap::new(),
+        }
+    }
+}
+
+impl<K, V> Deref for Map<K, V> {
+    type Target = BTreeMap<K, V>;
+
+    fn deref(&self) -> &BTreeMap<K, V> {
+        &self.entries
+    }
+}
+
+impl<K: Ord, V> FromIterator<(K, V)> for Map<K, V> {
+    fn from_iter<I: IntoIterator<Item = (K, V)>>(entries: I) -> Self {
+        Self {
+            entries: entries.into_iter().collect(),
+        }
+    }
+}
+
+impl<K, V> Field for Map<K, V>
+where
+    K: Encode + for<'a> Decode<'a> + Ord,
+    V: Encode + for<'a> Decode<'a>,
+{
+    type Stored = BTreeMap<K, V>;
+
+    fn from_stored(entries: BTreeMap<K, V>) -> Self {
+        Self { entries }
+    }
+
+    fn blank() -> Value {
+        Value::Map(BTreeMap::new())
+    }
+
+    fn shape() -> Shape {
+        Shape::Map
+    }
+
+    fn read(_tree: &Tree, value: &Value) -> Self {
+        let Value::Map(entries) = value else {
+            return Self::default();
+        };
+        entries
+            .iter()
+            .filter_map(|(key, value)| Some((decode(key)?, decode(value)?)))
+            .collect()
+    }
+
+    fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
+        Value::Map(
+            self.entries
+                .iter()
+                .map(|(key, value)| (encode(key), encode(value)))
+                .collect(),
+        )
+    }
+}
+
+impl<M, K: Encode, V: Encode> FieldRef<M, Map<K, V>> {
+    pub fn put(self, object: ObjectId, key: &K, value: Option<&V>) -> Change {
+        Change::Put {
+            object,
+            field: self.index,
+            key: encode(key),
+            value: value.map(encode),
+        }
+    }
+}

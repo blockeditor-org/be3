@@ -1,0 +1,13 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+# in_a_guest's tests spawn BLOCK_CLIENT_GUEST_WASM, be-block-client in a guest,
+# linked standalone.
+cargo_test(
+    env = {
+        "BLOCK_CLIENT_GUEST_WASM": "$(location //projects/be3/crates/be-block-client-guest-testing:app)",
+    },
+)

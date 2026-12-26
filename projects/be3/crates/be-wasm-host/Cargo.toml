@@ -1,0 +1,44 @@
+[package]
+name = "be-wasm-host"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-canonical = { path = "../be-wasm-canonical" }
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
+be-wasm-capabilities-host = { path = "../be-wasm-capabilities-host" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-panic = { path = "../be-wasm-panic" }
+be-wasm-thread-priority = { path = "../be-wasm-thread-priority" }
+be-wasm-gpu-host = { path = "../be-wasm-gpu-host" }
+rustc-demangle.workspace = true
+# Pinned exactly: third-party/v8/BUCK's _VERSION and its pins, and
+# scripts/internal/build-rusty-v8-android.sh's version, move with it.
+v8.workspace = true
+getrandom.workspace = true
+wasm-encoder.workspace = true
+wasmparser.workspace = true
+xxhash-rust = { workspace = true, features = ["xxh3"] }
+be-wasm-dylink = { path = "../be-wasm-dylink" }
+be-wasm-pure-wasi = { path = "../be-wasm-pure-wasi" }
+wgpu = { workspace = true, features = ["std", "wgsl"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+be-sim = { path = "../be-sim" }
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+be-wasm-capabilities-testing = { path = "../be-wasm-capabilities-testing" }
+be-wasm-guest-echo = { path = "../be-wasm-guest-echo" }
+be-wasm-guest-webgpu = { path = "../be-wasm-guest-webgpu" }
+be-wasm-link = { path = "../be-wasm-link" }
+be-sdk-type-api = { path = "../be-sdk-type-api" }
+pollster.workspace = true
+uuid = { workspace = true, features = ["default"] }
+wat.workspace = true
+wgpu = { workspace = true, features = ["noop", "std", "vulkan", "wgsl"] }

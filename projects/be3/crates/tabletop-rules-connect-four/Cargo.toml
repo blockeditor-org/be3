@@ -1,0 +1,20 @@
+[package]
+name = "tabletop-rules-connect-four"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tabletop-api = { path = "../tabletop-api" }
+uuid.workspace = true
+
+[dev-dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+tabletop-host = { path = "../tabletop-host" }
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[lints]
+workspace = true

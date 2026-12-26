@@ -1,7 +1,0 @@
-load("@root//buck/cargo:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
-
-cargo_package()
-
-cargo_library()
-
-cargo_test(paints = True)

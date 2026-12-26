@@ -1,0 +1,16 @@
+[package]
+name = "be-lib-search"
+description = "A full-text index kept as immutable segments of bytes, read by range"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+be-lib-graphemes = { path = "../be-lib-graphemes" }
+caseless.workspace = true
+sha2.workspace = true
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true

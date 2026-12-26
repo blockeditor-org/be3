@@ -1,0 +1,22 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+cargo_test()
+
+# The bundled fonts as files, for a page on beui's HTML core to stage beside
+# its bundle, where beui-core-html's @font-face rules (fonts.rs) find them.
+[
+    export_file(
+        name = path.split("/")[-1],
+        src = "src/assets/" + path,
+    )
+    for path in [
+        "fonts/Inter-Regular.ttf",
+        "fonts/Hack-Regular.ttf",
+        "fonts/NotoEmoji-Regular.ttf",
+        "icons/lucide.ttf",
+    ]
+]

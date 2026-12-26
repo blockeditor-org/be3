@@ -1,0 +1,12 @@
+[package]
+name = "be-tool-fix-rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "fix-rust"
+path = "src/main.rs"
+
+[dependencies]
+ra_ap_syntax.workspace = true

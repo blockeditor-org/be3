@@ -1,0 +1,33 @@
+[package]
+name = "beui-layer-xr"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+beui-layer-space = { path = "../beui-layer-space" }
+beui-core = { path = "../beui-core" }
+beui-types = { path = "../beui-types" }
+beui-runner = { path = "../beui-runner" }
+beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
+glam.workspace = true
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+wgpu.workspace = true
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+ash.workspace = true
+libloading.workspace = true
+openxr = { workspace = true, features = ["loaded"] }
+serde_json.workspace = true
+wgpu = { workspace = true, features = ["vulkan"] }
+
+[dev-dependencies]
+beui-font-skrifa = { path = "../beui-font-skrifa" }
+pollster.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+libc.workspace = true
+
+[lints]
+workspace = true

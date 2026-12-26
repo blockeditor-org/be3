@@ -1,0 +1,11 @@
+[package]
+name = "be-lib-sqlite-schema"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+rusqlite = { workspace = true, features = ["bundled"] }
+
+[lints]
+workspace = true

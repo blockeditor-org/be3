@@ -1,11 +1,11 @@
 #!/bin/sh
 #
-# What CI runs: ./scripts/verify, and the paint previews and the bootstrap's
+# What CI runs: ./scripts/verify, and the projects' reports and the bootstrap's
 # release when asked.
 #
 # Usage:
-#   ./scripts/ci [--check] [--previews BASE OUT] [--bootstrap DIR]
+#   ./scripts/ci [--check] [--reports BASE OUT] [--bootstrap DIR]
 #
-# guides/bootstrap.md says what runs it.
+# projects/monorepo/guides/bootstrap.md says what runs it.
 
 exec sh "$(dirname "$0")/internal/bootstrap.sh" ci "$@"

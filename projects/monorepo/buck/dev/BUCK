@@ -1,0 +1,19 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "fixer", "package_fix")
+
+# The package of projects/monorepo/buck/dev's BXL and of the rules ./scripts/verify builds
+# (test.bzl, verify.bzl, verify.bxl).
+
+package_fix()
+
+# The Starlark files' fixer, which every package's :fix runs (verify.bzl), and its settings.
+export_file(
+    name = "starlark_fmt.json",
+)
+
+fixer(
+    name = "fix-starlark",
+    args = ["--config", "$(location :starlark_fmt.json)", "fmt"],
+    files = True,
+    suffixes = ["BUCK", "BUCK.v2", "PACKAGE", ".bzl", ".bxl"],
+    tool = "root//projects/monorepo/buck/tools:starlark_fmt",
+)

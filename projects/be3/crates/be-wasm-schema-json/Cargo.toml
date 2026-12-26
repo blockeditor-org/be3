@@ -1,0 +1,15 @@
+[package]
+name = "be-wasm-schema-json"
+description = "The text a person edits of a be-wasm-schema value: JSON, its fields and variants by the names in its type's descriptor"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+serde.workspace = true
+serde_json.workspace = true
+uuid = { workspace = true, features = ["default"] }
+
+[lints]
+workspace = true

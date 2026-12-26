@@ -1,0 +1,665 @@
+use be_sdk_beui::be_block_content::ObjectId;
+use be_sdk_beui::beui::icons::{ICON_CHEVRON_DOWN, ICON_FILE_TEXT, ICON_LINK, ICON_PLUS};
+use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::beui::{NodeId, TextAlign, Vec2};
+use be_sdk_beui::{SIDE_PANEL_WIDTH, narrow_chrome};
+use be_sdk_database::{ChoiceMark, use_choice_colors};
+use be_sdk_ui_database::cell_text;
+use be_type_database::database::{DatabaseRow, DatabaseValue, short_id};
+use be_type_database::database_schema::{
+    ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
+};
+use beui::Overflow;
+use std::rc::Rc;
+use uuid::Uuid;
+
+use crate::database_view::groups::{Group, GroupKey};
+use crate::database_view::root::data::Data;
+use crate::database_view::root::row::RowPanel;
+use crate::database_view::sort::BlockLabels;
+use beui::drag::Carry;
+use beui::{Align, Direction};
+
+const LINE_HEIGHT: f32 = 38.0;
+const CODE_WIDTH: f32 = 76.0;
+const MARK: TextSize = TextSize::Sm;
+const MARK_SIZE: f32 = MARK.icon_px();
+const SPACING: Space = Space::Md;
+const PAGE_PART: Uuid = Uuid::nil();
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Line {
+    Header(GroupKey),
+    Row(ObjectId),
+}
+
+impl Line {
+    fn row(self) -> Option<ObjectId> {
+        match self {
+            Line::Row(row) => Some(row),
+            Line::Header(_) => None,
+        }
+    }
+}
+
+/// The row carried out of a list or a board.
+#[derive(Clone, Copy)]
+pub struct Carried(pub ObjectId);
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Part {
+    Choice(DatabaseEnumOption),
+    Link(String),
+    Links(String, usize),
+    Text(String),
+    Page,
+}
+
+#[component]
+pub fn ListView(data: Data) -> NodeId {
+    let groups = visible_groups(data);
+    let lines = create_memo(move || {
+        let toggled = data.toggled.get();
+        groups.with(|groups| {
+            let mut lines = Vec::new();
+            for group in groups {
+                if group.key != GroupKey::All {
+                    lines.push(Line::Header(group.key));
+                }
+                if group.closed != toggled.contains(&group.key) {
+                    continue;
+                }
+                lines.extend(group.rows.iter().copied().map(Line::Row));
+            }
+            lines
+        })
+    });
+    let empty =
+        create_memo(move || groups.with(|groups| groups.iter().all(|group| group.rows.is_empty())));
+    let blank = create_memo(
+        move || match data.search.with(|search| search.trim().is_empty()) {
+            true => "Nothing here yet.".to_owned(),
+            false => "No rows match the search.".to_owned(),
+        },
+    );
+    let group_of = move |key: GroupKey| {
+        groups.with(|groups| groups.iter().find(|group| group.key == key).cloned())
+    };
+    let item = move |line: Line| match line {
+        Line::Row(row) => CollectionItem {
+            label: row_name(data, row),
+            depth: groups.with(|groups| groups.iter().any(|group| group.key != GroupKey::All))
+                as usize,
+            ..CollectionItem::default()
+        },
+        Line::Header(key) => {
+            let group = group_of(key);
+            let closed = group.as_ref().is_some_and(|group| group.closed);
+            CollectionItem {
+                label: group.map(|group| group.label).unwrap_or_default(),
+                heading: true,
+                expandable: true,
+                expanded: closed == data.toggled.with(|toggled| toggled.contains(&key)),
+                ..CollectionItem::default()
+            }
+        }
+    };
+    let drops = RowDrops::new(
+        move |Carried(row): &Carried| {
+            let row = *row;
+            move |drop: &RowDrop<Line>| match drop {
+                // A group that shows no rows takes them itself.
+                RowDrop::Into(Line::Header(key)) => {
+                    let shown = lines.with_untracked(|lines| {
+                        let at = lines.iter().position(|line| *line == Line::Header(*key));
+                        at.is_some_and(|at| matches!(lines.get(at + 1), Some(Line::Row(_))))
+                    });
+                    !shown && data.moves(row, *key, None)
+                }
+                RowDrop::Into(Line::Row(_)) => false,
+                RowDrop::Among { parent, after } => landing(data, *parent, *after)
+                    .is_some_and(|(key, after)| data.moves(row, key, after)),
+            }
+        },
+        move |Carried(row): Carried, drop| {
+            let place = match drop {
+                RowDrop::Into(line) => landing(data, Some(line), None),
+                RowDrop::Among { parent, after } => landing(data, parent, after),
+            };
+            if let Some((group, after)) = place {
+                data.move_row(row, group, after);
+            }
+        },
+    );
+    let drag = move |lines: Vec<Line>| {
+        let row = lines.first().copied().and_then(Line::row)?;
+        data.reorderable.get_untracked().then(|| {
+            Carry::new(Carried(row)).preview(move || {
+                view! {
+                    <CarriedRow data={data} row={row} />
+                }
+            })
+        })
+    };
+    let toggle = move |line: Line| {
+        if let Line::Header(key) = line {
+            data.toggle_group(key);
+        }
+    };
+    let collection = ComponentRef::<CollectionApi<Line>>::new();
+    view! {
+        <Frame fill=ColorRole::Background>
+            <Container>|viewport: ReadSignal<Vec2>| {
+                let opened = create_memo(move || data.selected_row());
+                create_effect(move || {
+                    viewport.track();
+                    if let Some(row) = opened.get() {
+                        untrack(|| collection.get().reveal(&Line::Row(row)));
+                    }
+                });
+                view! {
+                    <Collection
+                        api={collection}
+                        item={item}
+                        current={move || data.selected_row().map(Line::Row)}
+                        drag={drag}
+                        drops={vec![drops]}
+                        on_open={move |CollectionOpen { key: line, .. }: CollectionOpen<Line>| {
+                            match line {
+                                Line::Row(row) => data.select_row(row),
+                                Line::Header(_) => toggle(line),
+                            }
+                        }}
+                    >||
+                        <Scroll @test_id={"database-view.list"}>
+                            <Frame padding={Padding::ZERO.bottom(Space::Xl3)}>
+                                <List spacing=Space::None>
+                                    <Show value={empty}>
+                                        <EmptyState title={blank} />
+                                    </Show>
+                                    <CollectionGroups
+                                        keys={lines}
+                                        item_size=LINE_HEIGHT
+                                        entry_test_id={|line: Line| match line {
+                                            Line::Row(row) => {
+                                                format!("database-view.list.row.{}", row.as_uuid())
+                                            }
+                                            Line::Header(_) => String::new(),
+                                        }}
+                                        on_expand={move |(line, _): (Line, bool)| toggle(line)}
+                                        header={move |handle: CollectionEntryHandle<Line>| {
+                                            let Line::Header(key) = handle.key else {
+                                                unreachable!("only a header is a heading")
+                                            };
+                                            view! {
+                                                <GroupHeader
+                                                    data={data}
+                                                    groups={groups}
+                                                    key={key}
+                                                />
+                                            }
+                                        }}
+                                    >|handle: CollectionEntryHandle<Line>| {
+                                        let Line::Row(row) = handle.key else {
+                                            unreachable!("a header is a heading")
+                                        };
+                                        view! {
+                                            <RowLine data={data} row={row} />
+                                        }
+                                    }</CollectionGroups>
+                                </List>
+                            </Frame>
+                        </Scroll>
+                    </Collection>
+                }
+            }</Container>
+        </Frame>
+    }
+}
+
+/// The group a place among the lines is in, and the row it is after. Past a group, before the next
+/// one's header or past them all, is the end of it.
+fn landing(
+    data: Data,
+    parent: Option<Line>,
+    after: Option<Line>,
+) -> Option<(GroupKey, Option<ObjectId>)> {
+    match (parent, after) {
+        (None, Some(Line::Header(key))) => data.groups.with_untracked(|groups| {
+            let group = groups.iter().find(|group| group.key == key)?;
+            Some((key, group.rows.last().copied()))
+        }),
+        (None, after) => Some((GroupKey::All, after.and_then(Line::row))),
+        (Some(Line::Header(key)), after) => Some((key, after.and_then(Line::row))),
+        (Some(Line::Row(_)), _) => None,
+    }
+}
+
+/// What floats for a row carried off the list.
+#[component]
+fn CarriedRow(data: Data, row: ObjectId) -> NodeId {
+    let name = create_memo(move || row_name(data, row));
+    view! {
+        <Frame
+            width={Size::Custom(SIDE_PANEL_WIDTH)}
+            fill=ColorRole::Control
+            border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
+            radius=Radius::Md
+            padding={Padding::symmetric(Space::Md, Space::Sm)}
+        >
+            <Text overflow=Overflow::Ellipsis>{name}</Text>
+        </Frame>
+    }
+}
+
+#[component]
+pub fn OpenRow(data: Data, row: Memo<Option<ObjectId>>) -> NodeId {
+    view! {
+        <List spacing=Space::None>
+            <Dynamic
+                value={row}
+                fallback=()
+            >|row: ObjectId|
+                <ListItem grow=1.0>
+                    <RowPanel data={data} row={row} />
+                </ListItem>
+            </Dynamic>
+        </List>
+    }
+}
+
+pub fn row_name(data: Data, row: ObjectId) -> String {
+    let field = data.title_field.get();
+    let index = data.row_index.with(|indices| indices.get(&row).copied());
+    data.rows.with(|rows| {
+        row_title(
+            index.and_then(|index| rows.get(index)).map(Rc::as_ref),
+            field,
+        )
+    })
+}
+
+pub fn visible_groups(data: Data) -> Memo<Vec<Group>> {
+    data.groups
+}
+
+#[component]
+fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: GroupKey) -> NodeId {
+    let group = create_memo(move || {
+        groups.with(|groups| groups.iter().find(|group| group.key == key).cloned())
+    });
+    let label = create_memo(move || {
+        group.with(|group| {
+            group
+                .as_ref()
+                .map(|group| group.label.clone())
+                .unwrap_or_default()
+        })
+    });
+    let count = create_memo(move || {
+        group
+            .with(|group| group.as_ref().map_or(0, |group| group.rows.len()))
+            .to_string()
+    });
+    let option = create_memo(move || {
+        group.with(|group| group.as_ref().and_then(|group| group.option.clone()))
+    });
+    let marked = create_memo(move || {
+        option.with(|option| {
+            option
+                .as_ref()
+                .is_some_and(|option| option.icon != ChoiceIcon::None)
+        })
+    });
+    let collapsed = create_memo(move || {
+        let closed = group.with(|group| group.as_ref().is_some_and(|group| group.closed));
+        closed != data.toggled.with(|toggled| toggled.contains(&key))
+    });
+    let toggle = move || data.toggle_group(key);
+    let add = move || {
+        let mut values = Vec::new();
+        let field = data.group_by.get_untracked();
+        if let (Some(field), Some(value)) = (
+            field,
+            group.with_untracked(|group| group.as_ref().and_then(Group::value)),
+        ) {
+            values.push((field, value));
+        }
+        if let Some(title) = data.title_field.get_untracked() {
+            values.push((title, DatabaseValue::String(String::new())));
+        }
+        data.new_row(values);
+    };
+    let read_only = data.read_only;
+    let test_key = group_test_key(key);
+    view! {
+        <Frame fill=ColorRole::Surface padding={Padding::symmetric(Space::Sm, Space::Xs2)}>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                <Button
+                    icon_only=true
+                    glyph=ICON_CHEVRON_DOWN
+                    label={move || match collapsed.get() {
+                        true => "Expand".to_owned(),
+                        false => "Collapse".to_owned(),
+                    }}
+                    @test_id={format!("database-view.group.{test_key}.toggle")}
+                    on_click={toggle}
+                />
+                <Show value={marked}>
+                    <ChoiceMark option={option} size=MARK />
+                </Show>
+                <Text>{label}</Text>
+                <Text style=TextStyle::CAPTION>{count}</Text>
+                <ListItem grow=1.0>
+                    <Frame />
+                </ListItem>
+                <Button
+                    icon_only=true
+                    glyph=ICON_PLUS
+                    label="Add a row to this group"
+                    disabled={read_only}
+                    @test_id={format!("database-view.group.{test_key}.add")}
+                    on_click={add}
+                />
+            </List>
+        </Frame>
+    }
+}
+
+pub fn group_test_key(key: GroupKey) -> String {
+    match key {
+        GroupKey::All => "all".to_owned(),
+        GroupKey::Empty => "empty".to_owned(),
+        GroupKey::Option(option) => option.to_string(),
+        GroupKey::Row(row) => row.row.to_string(),
+    }
+}
+
+#[component]
+fn RowLine(data: Data, row: ObjectId) -> NodeId {
+    let entry = create_memo(move || {
+        let index = data.row_index.with(|indices| indices.get(&row).copied())?;
+        data.rows.with(|rows| rows.get(index).cloned())
+    });
+    let code = create_memo(move || short_id(&data.prefix.get(), row.as_uuid()));
+    let title = create_memo(move || {
+        let field = data.title_field.get();
+        entry.with(|entry| row_title(entry.as_deref(), field))
+    });
+    let marks = create_memo(move || {
+        data.fields.with(|fields| {
+            data.hidden_fields.with(|hidden| {
+                fields
+                    .iter()
+                    .filter(|field| !hidden.contains(&field.id) && iconic(field))
+                    .map(|field| field.id)
+                    .collect::<Vec<Uuid>>()
+            })
+        })
+    });
+    let parts = create_memo(move || {
+        let title = data.title_field.get();
+        entry.with(|entry| {
+            let Some(entry) = entry else {
+                return Vec::new();
+            };
+            data.fields.with(|fields| {
+                data.hidden_fields.with(|hidden| {
+                    data.labels
+                        .with(|labels| row_parts(entry, fields, hidden, labels, title))
+                })
+            })
+        })
+    });
+    let part_keys = create_memo(move || {
+        parts.with(|parts| parts.iter().map(|(key, _)| *key).collect::<Vec<Uuid>>())
+    });
+    let narrow = narrow_chrome();
+    view! {
+        <List spacing=Space::None>
+            <Show
+                value={narrow}
+                fallback={move || view! {
+                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                        <ListItem length=CODE_WIDTH>
+                            <Frame>
+                                <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
+                                    {code}
+                                </Text>
+                            </Frame>
+                        </ListItem>
+                        <Marks data={data} entry={entry} marks={marks} />
+                        <ListItem grow=1.0 shrink=1.0>
+                            <Text overflow=Overflow::Ellipsis>{title}</Text>
+                        </ListItem>
+                        <Parts parts={parts} keys={part_keys} />
+                    </List>
+                }}
+            >
+                <List spacing=Space::Xs>
+                    <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
+                        <Marks data={data} entry={entry} marks={marks} />
+                        <ListItem grow=1.0>
+                            <Text>{title}</Text>
+                        </ListItem>
+                    </List>
+                    <List
+                        direction=Direction::Horizontal
+                        align=Align::Center
+                        spacing=Space::Md
+                        wrap=true
+                    >
+                        <Text style=TextStyle::CAPTION>{code}</Text>
+                        <Parts parts={parts} keys={part_keys} />
+                    </List>
+                </List>
+            </Show>
+        </List>
+    }
+}
+
+#[component]
+fn Marks(data: Data, entry: Memo<Option<Rc<DatabaseRow>>>, marks: Memo<Vec<Uuid>>) -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+            <ForEach value={marks}>|field: Uuid| {
+                let option = create_memo(move || {
+                    let chosen = entry.with(|entry| match entry.as_ref()?.get(field) {
+                        Some(DatabaseValue::Enum(option)) => Some(option),
+                        _ => None,
+                    })?;
+                    data.fields.with(|fields| {
+                        fields
+                            .iter()
+                            .find(|known| known.id == field)
+                            .and_then(|known| known.option(chosen).cloned())
+                    })
+                });
+                let set = create_memo(move || option.with(Option::is_some));
+                view! {
+                    <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
+                        <Show
+                            value={set}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
+                        >
+                            <ChoiceMark option={option} size=MARK />
+                        </Show>
+                    </Frame>
+                }
+            }</ForEach>
+        </List>
+    }
+}
+
+#[component]
+pub fn Parts(
+    parts: Memo<Vec<(Uuid, Part)>>,
+    keys: Memo<Vec<Uuid>>,
+    #[prop(default = false)] wrap: bool,
+) -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm wrap={wrap}>
+            <ForEach value={keys}>|key: Uuid| {
+                let part = create_memo(move || {
+                    parts.with(|parts| {
+                        parts.iter().find(|(held, _)| *held == key).map(|(_, part)| part.clone())
+                    })
+                });
+                view! {
+                    <RowPart part={part} />
+                }
+            }</ForEach>
+        </List>
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PartKind {
+    Page,
+    Plain,
+    Chip,
+}
+
+#[component]
+fn RowPart(part: Memo<Option<Part>>) -> NodeId {
+    let text = create_memo(move || {
+        part.with(|part| match part {
+            Some(Part::Choice(option)) => option.name.clone(),
+            Some(Part::Link(label)) | Some(Part::Text(label)) => label.clone(),
+            Some(Part::Links(name, count)) => format!("{name} {count}"),
+            Some(Part::Page) | None => String::new(),
+        })
+    });
+    let kind = create_memo(move || {
+        part.with(|part| match part {
+            Some(Part::Page) | None => PartKind::Page,
+            Some(Part::Text(_)) => PartKind::Plain,
+            Some(Part::Choice(_) | Part::Link(_) | Part::Links(..)) => PartKind::Chip,
+        })
+    });
+    view! {
+        <List direction=Direction::Horizontal spacing=Space::None>
+            <Match value={kind}>
+                <Case is={PartKind::Page}>
+                    <Text size=MARK color=TextColor::Muted align=TextAlign::Center>
+                        <Icon glyph=ICON_FILE_TEXT />
+                    </Text>
+                </Case>
+                <Case is={PartKind::Plain}>
+                    <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{text}</Text>
+                </Case>
+                <Case is={PartKind::Chip}>
+                    <Chip part={part} text={text} />
+                </Case>
+            </Match>
+        </List>
+    }
+}
+
+#[component]
+fn Chip(part: Memo<Option<Part>>, text: Memo<String>) -> NodeId {
+    let colors = use_choice_colors();
+    let choice = create_memo(move || match part.get() {
+        Some(Part::Choice(option)) => Some(option),
+        _ => None,
+    });
+    let dotted = create_memo(move || choice.with(Option::is_some));
+    let dot = move || match choice.get() {
+        Some(option) => ColorRole::Custom(colors.get(option.color)),
+        None => ColorRole::TextMuted,
+    };
+    let linked = create_memo(move || part.with(|part| matches!(part, Some(Part::Links(..)))));
+    view! {
+        <Frame
+            border={Border::DEFAULT}
+            radius=Radius::Lg
+            padding={Padding::symmetric(Space::Md, Space::Xs2)}
+        >
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+                <Show value={dotted}>
+                    <Frame
+                        width={Size::Custom(8.0)}
+                        height={Size::Custom(8.0)}
+                        radius=Radius::Xs
+                        fill={dot}
+                    />
+                </Show>
+                <Show value={linked}>
+                    <Text size=TextSize::Xs color=TextColor::Muted align=TextAlign::Center>
+                        <Icon glyph=ICON_LINK />
+                    </Text>
+                </Show>
+                <Text style=TextStyle::CAPTION align=TextAlign::Start>{text}</Text>
+            </List>
+        </Frame>
+    }
+}
+
+pub fn iconic(field: &DatabaseField) -> bool {
+    field.field_type == DatabaseFieldType::Enum
+        && field
+            .enum_options
+            .iter()
+            .any(|option| option.icon != ChoiceIcon::None)
+}
+
+pub fn row_title(entry: Option<&DatabaseRow>, field: Option<Uuid>) -> String {
+    let text = field
+        .zip(entry)
+        .and_then(|(field, entry)| match entry.value(field) {
+            Some(DatabaseValue::String(text)) if !text.trim().is_empty() => Some(text.clone()),
+            _ => None,
+        });
+    text.unwrap_or_else(|| "Untitled".to_owned())
+}
+
+pub fn row_parts(
+    entry: &DatabaseRow,
+    fields: &[DatabaseField],
+    hidden: &[Uuid],
+    labels: &BlockLabels,
+    title: Option<Uuid>,
+) -> Vec<(Uuid, Part)> {
+    let mut parts: Vec<(Uuid, Part)> = fields
+        .iter()
+        .filter(|field| Some(field.id) != title && !hidden.contains(&field.id) && !iconic(field))
+        .filter_map(|field| {
+            let value = entry.get(field.id)?;
+            let part = match (field.field_type, value) {
+                (DatabaseFieldType::Enum, DatabaseValue::Enum(option)) => {
+                    Part::Choice(field.option(option)?.clone())
+                }
+                (DatabaseFieldType::Relation, DatabaseValue::Relation(link)) => {
+                    Part::Link(labels.row(&link))
+                }
+                (DatabaseFieldType::Relation, DatabaseValue::Links(links))
+                    if field.relation_options.multiple =>
+                {
+                    Part::Links(field.name.clone(), links.len())
+                }
+                (DatabaseFieldType::Relation, DatabaseValue::Links(links)) => {
+                    Part::Link(labels.row(links.first()?))
+                }
+                (DatabaseFieldType::Boolean, DatabaseValue::Boolean(false)) => return None,
+                (DatabaseFieldType::Boolean, DatabaseValue::Boolean(true)) => {
+                    Part::Text(field.name.clone())
+                }
+                _ => {
+                    let text = cell_text(entry, field, labels);
+                    if text.trim().is_empty() {
+                        return None;
+                    }
+                    Part::Text(text)
+                }
+            };
+            Some((field.id, part))
+        })
+        .collect();
+    if entry.page().is_some() {
+        parts.push((PAGE_PART, Part::Page));
+    }
+    parts
+}

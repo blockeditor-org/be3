@@ -6,6 +6,6 @@
 # Usage:
 #   ./scripts/switch BRANCH [SCRIPT ARGUMENTS...]
 #
-# guides/bootstrap.md says what runs it.
+# projects/monorepo/guides/bootstrap.md says what runs it.
 
 exec sh "$(dirname "$0")/internal/bootstrap.sh" switch "$@"

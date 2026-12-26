@@ -6,7 +6,7 @@ package main
 // directories with BatchReadBlobs: two round trips, one after the other, per action. buck2 cannot ask about an action
 // before it has its dependencies' results, so along the dependency chain the round trips add up: 40 hits in a row on a
 // verify's critical path took 21 of its 32 s at 160 ms between question and answer. re-storage has calls only the
-// relay makes (crates/be-tool-re-storage/proto/relay.proto) that save those round trips:
+// relay makes (projects/monorepo/crates/be-tool-re-storage/proto/relay.proto) that save those round trips:
 //
 //   - Preload streams the current results clients were given within the server's window, each with its Trees. The
 //     relay asks for it as buck2 first calls, which is before buck2 asks about any action, and again once what it
@@ -17,8 +17,9 @@ package main
 //
 // An action result's key is the hash of the action, so a preloaded answer is the one the server would give; what could
 // make it wrong is an output the server dropped since. The server counts every output it sends as used when it sends
-// it, and keeps what was used within its window (12 hours), so a result is answered from here for at most resultsFor,
-// an hour; and when the server says a blob is missing, every result naming it is forgotten with it (forgetNaming).
+// it, and keeps what was used within its window (90 minutes, re-storage's --window-minutes), so a result is answered
+// from here for at most resultsFor: buck2 then takes its outputs to be held for its cas_ttl_secs (an hour, .buckconfig),
+// and the two together stay inside the window. And when the server says a blob is missing, every result naming it is forgotten with it (forgetNaming).
 // A miss is never kept: the server is asked every time. A server without these calls answers UNIMPLEMENTED, and the
 // relay makes the standard ones.
 
@@ -40,8 +41,9 @@ const (
 	getResultPath   = "/build.bazel.remote.execution.v2.ActionCache/GetActionResult"
 	relayResultPath = "/be3.relay.v1.Relay/GetActionResult"
 	preloadPath     = "/be3.relay.v1.Relay/Preload"
-	// How long a result the server sent is answered from here without asking it again.
-	resultsFor = time.Hour
+	// How long a result the server sent is answered from here without asking it again: with buck2's cas_ttl_secs
+	// after it, inside re-storage's window.
+	resultsFor = 20 * time.Minute
 	// The most bytes of results and blobs held at once; past it, what the server sends is not kept.
 	heldBytes         = 512 << 20
 	codeUnimplemented = 12

@@ -1,0 +1,17 @@
+[package]
+name = "be-root-desk"
+description = "The desk be-host's root shows a session's dock on, over every display: the bars and windows each display's dock places, the keys and drags that move windows, and the bands that hide at the displays' edges"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+beui = { path = "../beui" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+be-sdk-test = { path = "../be-sdk-test" }
+beui-host = { path = "../beui-host" }
+
+[lints]
+workspace = true

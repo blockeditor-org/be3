@@ -1,0 +1,4 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# The questions projects/monorepo/crates/be-tool-bootstrap and projects/be3/crates/be-tool-local ask at a terminal.
+cargo_crate()

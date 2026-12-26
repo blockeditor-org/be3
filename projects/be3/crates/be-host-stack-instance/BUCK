@@ -1,0 +1,15 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "app_module")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
+
+cargo_package()
+
+# The library, whose constants the hosts' tests read.
+cargo_library()
+
+# The block stack's instance, which a root spawns, linked
+# standalone, with wasi-libc whole, as SQLite needs.
+app_module(
+    name = "module",
+    libraries = [],
+    module = "stack",
+)

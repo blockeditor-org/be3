@@ -1,0 +1,16 @@
+[package]
+name = "be-block-protocol"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-graph = { path = "../be-block-graph" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+be-lib-parts = { path = "../be-lib-parts" }
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[lints]
+workspace = true

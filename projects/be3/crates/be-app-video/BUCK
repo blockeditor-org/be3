@@ -1,0 +1,9 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "app")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+
+cargo_package()
+
+app(
+    module = "video_block",
+    types = "//projects/be3/crates/be-type-video:module",
+)

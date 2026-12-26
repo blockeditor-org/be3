@@ -1,0 +1,60 @@
+//! A password as the person typed it: its bytes, zeroed when it is dropped and never printed
+//! (`Debug` shows `Password(..)`). A root guest hands one to its host to check (`be3:root`'s
+//! `host.unlock`, whose argument it is), and be-host checks it against the platform (the login
+//! session's lock, PAM).
+//!
+//! Zeroing covers this value only: the text field it was typed into, the buffers that encoded
+//! it and the frames that carried it are not scrubbed by it.
+
+/// A password as typed. It is neither cloned nor compared: the host checks it against the
+/// platform and drops it. It travels as its bytes.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct Password(Vec<u8>);
+
+// unsafe(memory)
+/// Its `Drop` zeroes its bytes, so it may be a `#[secret]` argument.
+unsafe impl be_wasm_schema::ZeroesOnDrop for Password {}
+
+impl Password {
+    /// The password `bytes`, as typed.
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
+    /// The bytes as typed.
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// The text as typed, if it is UTF-8, as a platform that checks text (PAM) takes it.
+    pub fn as_str(&self) -> Option<&str> {
+        std::str::from_utf8(&self.0).ok()
+    }
+
+    /// Whether nothing was typed.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl From<String> for Password {
+    fn from(typed: String) -> Self {
+        Self(typed.into_bytes())
+    }
+}
+
+impl Drop for Password {
+    fn drop(&mut self) {
+        be_wasm_schema::scrub(&mut self.0);
+    }
+}
+
+impl std::fmt::Debug for Password {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Password(..)")
+    }
+}
+
+#[cfg(test)]
+mod tests;

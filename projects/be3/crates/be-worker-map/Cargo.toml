@@ -1,0 +1,12 @@
+[package]
+name = "be-worker-map"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+be-sdk-worker = { path = "../be-sdk-worker" }
+
+[lints]
+workspace = true

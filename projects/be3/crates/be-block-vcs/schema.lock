@@ -1,0 +1,21 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Conflict
+  1 kind
+  2 base
+  3 ours
+  4 theirs
+
+struct Entry
+  1 content_type
+  2 parent
+  3 metadata
+  4 content
+  5 references
+
+struct Tree
+  1 root
+  2 entries
+  3 conflicts

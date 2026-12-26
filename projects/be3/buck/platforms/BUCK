@@ -1,0 +1,90 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load("@root//projects/monorepo/buck/platforms:defs.bzl", "target_platform")
+
+# be3's own platforms, beside the build's (projects/monorepo/buck/platforms), and the Rust plans
+# cargo is asked for under them (plans.bzl).
+
+# What a wasm build is for. be-host's web bundle is wasm32-wasip1-threads and
+# links a real wgpu backend; an app is single-threaded wasm32-wasip1
+# (projects/be3/decisions/guests_are_single_threaded.md) and links only the custom one, whose
+# handles are neither Send nor Sync. cargo plans the two as separate builds, and
+# a `guest` constraint makes wasi_guest a platform of its own for the toolchains
+# (its triple and C flags) and the rules made from those plans to select by.
+constraint_setting(
+    name = "wasm_role",
+)
+
+constraint_value(
+    name = "guest",
+    constraint_setting = ":wasm_role",
+)
+
+# The browser's gpu shim, wasm-bindgen code for wasm32-unknown-unknown and not a
+# guest: a `bindgen` constraint makes wasm32_bindgen its platform.
+constraint_value(
+    name = "bindgen",
+    constraint_setting = ":wasm_role",
+)
+
+# Which core beui's view layer builds on (projects/be3/guides/beui.md, Two cores): the native one,
+# which lays out and paints itself, without this value, and the HTML one, which
+# hands both to the browser, with it. A constraint rather than a cargo feature,
+# since the wasi plan merges features across apps: wasi_html and
+# linux_x86_64_html are the wasi and host platforms with it, and their plans
+# (plans.bzl) build every first-party crate with --cfg beui_html.
+constraint_setting(
+    name = "beui_core",
+)
+
+constraint_value(
+    name = "html",
+    constraint_setting = ":beui_core",
+)
+
+# An app, its libraries and workers: wasm32-wasip1 rather than the threaded
+# triple of projects/monorepo/buck/platforms:wasi, which be-host's web bundle is
+# built for. Its setting is that one's with one more constraint, so select()
+# takes it as the more specific.
+target_platform(
+    name = "wasi_guest",
+    constraint_values = [
+        "prelude//cpu/constraints:cpu[wasm32]",
+        "prelude//os/constraints:os[wasi]",
+        ":guest",
+    ],
+)
+
+# The browser and the host again, for crates built on beui's HTML core (:html):
+# its wasm module, and its server rendering and string tests. Each is the
+# build's platform with one more constraint, as wasi_guest is, so select()
+# takes its setting as the more specific one.
+target_platform(
+    name = "wasi_html",
+    constraint_values = [
+        "prelude//cpu/constraints:cpu[wasm32]",
+        "prelude//os/constraints:os[wasi]",
+        ":html",
+    ],
+)
+
+target_platform(
+    name = "linux_x86_64_html",
+    constraint_values = [
+        "prelude//cpu/constraints:cpu[x86_64]",
+        "prelude//os/constraints:os[linux]",
+        ":html",
+    ],
+)
+
+# wasm32-unknown-unknown, for the browser's gpu shim, which wasm-bindgen binds
+# to the page: wasm-bindgen code, not a guest (:bindgen).
+target_platform(
+    name = "wasm32_bindgen",
+    constraint_values = [
+        "prelude//cpu/constraints:cpu[wasm32]",
+        "prelude//os/constraints:os[none]",
+        ":bindgen",
+    ],
+)
+
+package_fix()

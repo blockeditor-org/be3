@@ -1,0 +1,1 @@
+mod a_resource_named_as_a_watch_has_a_watchs_shape;

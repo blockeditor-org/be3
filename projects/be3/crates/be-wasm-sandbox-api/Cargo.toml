@@ -1,0 +1,12 @@
+[package]
+name = "be-wasm-sandbox-api"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+
+[lints]
+workspace = true

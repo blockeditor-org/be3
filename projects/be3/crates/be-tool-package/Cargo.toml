@@ -1,0 +1,19 @@
+[package]
+name = "be-tool-package"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "package-tools"
+path = "src/main.rs"
+
+[dependencies]
+be-lib-sha256 = { path = "../../../monorepo/crates/be-lib-sha256" }
+be-sdk-manifest = { path = "../be-sdk-manifest" }
+be-wasm-dylink = { path = "../be-wasm-dylink" }
+serde_json.workspace = true
+zip = { workspace = true, features = ["deflate-flate2"] }
+
+[lints]
+workspace = true

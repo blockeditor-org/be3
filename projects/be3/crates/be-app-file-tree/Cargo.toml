@@ -1,0 +1,24 @@
+[package]
+name = "be-app-file-tree"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+beui = { path = "../beui" }
+be-sdk-beui = { path = "../be-sdk-beui" }
+be-sdk-database = { path = "../be-sdk-database" }
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[dev-dependencies]
+be-type-chat = { path = "../be-type-chat" }
+be-type-workspace = { path = "../be-type-workspace" }
+be-sdk-test = { path = "../be-sdk-test" }
+
+[lints]
+workspace = true

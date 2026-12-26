@@ -1,0 +1,204 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct BaseState
+  1 content
+  2 part
+  3 origins
+  4 restarts
+
+newtype Caret
+
+struct Checklist
+  1 items
+
+struct ChecklistItem
+  1 text
+  2 done
+
+struct Counter
+  1 count
+
+struct EditorOperation
+  1 landed
+  2 mine
+
+enum Entry
+  1 Operation
+  2 Reload
+  3 Keep
+
+struct Entry#Keep
+  1 commit
+
+struct Entry#Reload
+  1 commit
+  2 restart
+  3 state
+
+struct Folder
+  1 entries
+
+struct FolderEntry
+  1 block
+
+enum FromEditor
+  1 Operate
+  2 Gesture
+  3 Break
+  4 Replace
+  5 ShowPresence
+  6 SendToPeers
+  7 Resend
+  8 Shown
+  9 FollowLacking
+  10 DismissLacking
+  11 Read
+  12 PutPart
+  13 Append
+  14 ReadLog
+  15 LetGoRefused
+
+struct FromEditor#Append
+  1 token
+  2 bytes
+  3 along
+
+struct FromEditor#Gesture
+  1 id
+  2 gesture
+
+struct FromEditor#LetGoRefused
+  1 id
+
+struct FromEditor#Operate
+  1 gesture
+  2 operation
+
+struct FromEditor#PutPart
+  1 token
+  2 bytes
+
+struct FromEditor#Read
+  1 token
+  2 offset
+  3 length
+
+struct FromEditor#ReadLog
+  1 token
+  2 from
+  3 limit
+
+struct FromEditor#SendToPeers
+  1 to
+  2 channel
+  3 payload
+
+struct FromEditor#ShowPresence
+  1 kind
+  2 value
+
+struct FromEditor#Shown
+  1 reloads
+
+enum Gesture
+  1 Begin
+  2 BeginTentative
+  3 Commit
+  4 Cancel
+  5 BeginMove
+
+struct Lacked
+  1 id
+  2 operation
+  3 failed
+
+struct Note
+  1 name
+  2 body
+
+struct PeerMessage
+  1 from
+  2 channel
+  3 payload
+
+struct PeerPresence
+  1 client
+  2 kind
+  3 value
+
+struct Prose
+  1 body
+
+newtype Scrolled
+
+enum ShelfOp
+  1 Add
+
+struct ShelfOp#Add
+  1 part
+  2 hash
+  3 recipe
+
+struct Snapshot
+  1 content_type
+  2 bytes
+  3 length
+  4 session
+  5 unsettled
+  6 applied
+  7 reloads
+
+struct Submitted
+  1 through
+  2 entry
+  3 first
+
+enum ToEditor
+  1 Snapshot
+  2 Operations
+  3 Presence
+  4 PeerMessages
+  5 Range
+  6 PartPut
+  7 Appended
+  8 Refused
+  9 Logged
+  10 LogRead
+  11 Lacking
+  12 Failed
+  13 GestureEnded
+
+struct ToEditor#Appended
+  1 token
+  2 result
+
+struct ToEditor#GestureEnded
+  1 id
+  2 cancelled
+
+struct ToEditor#Lacking
+  1 reset
+  2 lacking
+  3 held
+
+struct ToEditor#LogRead
+  1 token
+  2 result
+
+struct ToEditor#Logged
+  1 size
+  2 items
+
+struct ToEditor#PartPut
+  1 token
+  2 result
+
+struct ToEditor#Presence
+  1 peers
+  2 heard
+
+struct ToEditor#Range
+  1 token
+  2 result

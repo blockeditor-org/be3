@@ -1,0 +1,25 @@
+# A toolbar shows its pinned actions, an icon and a labelled one, and
+# offers the rest under More. The arrow keys walk it, and go on from a tool that
+# was disabled as it was pressed.
+clock stop
+wait 'value="Ran nothing"'
+key tab
+key enter
+wait 'value="Ran Undo"'
+key right
+key enter
+wait 'value="Ran Share"'
+key home
+key enter
+wait 'value="Ran Undo"'
+key end
+key left
+key enter
+wait 'value="Ran Share"'
+click '#bar.pin.bar.undo'
+wait 'value="Ran Undo"'
+click '#bar.pin.bar.share'
+wait 'value="Ran Share"'
+click '#bar.menu'
+click 'MenuItem "Rename"'
+wait 'value="Ran Rename"'

@@ -1,0 +1,12 @@
+[package]
+name = "be-lib-ui-keys"
+description = "The keys and modifiers that beui, the app protocol and the terminal share, with no geometry"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+
+[lints]
+workspace = true

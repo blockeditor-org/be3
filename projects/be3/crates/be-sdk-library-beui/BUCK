@@ -1,0 +1,11 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "wasm_library")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+
+cargo_package()
+
+# beui and everything under it, its fonts and their readers among them, above base
+# (projects/be3/guides/app_libraries.md).
+wasm_library(
+    libraries = ["//projects/be3/crates/be-sdk-library-base:module"],
+    module = "beui",
+)

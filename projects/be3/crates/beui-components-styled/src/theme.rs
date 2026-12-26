@@ -1,0 +1,569 @@
+use beui_view::reactive::NodeId;
+use beui_view::reactive::*;
+use beui_view::types::{Color, Color32, ColorDefinitions, ColorVar, SchemeColors};
+
+use crate::frame::{Border, ColorRole};
+use crate::tokens::{Size, Space};
+
+pub use beui_view::types::ThemeKind;
+
+/// The theme's colour tokens; the one place theme colours live. The built-in
+/// themes (`DARK`, `OLED`, `LIGHT`, `EPAPER`) are literal. A document with no
+/// `ThemeProvider` uses references instead (one CSS-style variable per token,
+/// light values from `LIGHT` or `EPAPER`, dark from `DARK` or `OLED`), so the
+/// colour scheme picks between them on either core and a prerendered page hydrates
+/// unchanged. Add a field, with a value in every built-in theme, for a colour that
+/// belongs to the theme rather than to one component.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Theme {
+    pub kind: ThemeKind,
+    pub background: Color32,
+    pub surface: Color32,
+    pub control: Color32,
+    pub shade: Color32,
+    pub hover: Color32,
+    pub pressed: Color32,
+    pub border: Color32,
+    pub text: Color32,
+    pub text_muted: Color32,
+    pub accent: Color32,
+    pub accent_hover: Color32,
+    pub accent_active: Color32,
+    pub accent_soft: Color32,
+    pub accent_soft_hover: Color32,
+    pub on_accent: Color32,
+    pub danger: Color32,
+    pub danger_fill: Color32,
+    pub danger_fill_hover: Color32,
+    pub danger_fill_active: Color32,
+    pub danger_soft: Color32,
+    pub on_danger: Color32,
+    pub warning: Color32,
+    pub success: Color32,
+    pub chart_1: Color32,
+    pub chart_2: Color32,
+    pub chart_3: Color32,
+    pub chart_4: Color32,
+    pub chart_5: Color32,
+    pub chart_6: Color32,
+    pub scroll_thumb: Color32,
+    pub scroll_thumb_hover: Color32,
+    pub scroll_thumb_active: Color32,
+    pub track: Color32,
+    pub track_hover: Color32,
+    pub knob: Color32,
+    pub control_outline: Option<Color32>,
+    pub knob_outline: Option<Color32>,
+    pub dim: Color32,
+    /// Dims the program under a dialog, sheet or dock dialog.
+    pub scrim: Color32,
+    /// Dims under the command palette and launcher, leaving the program readable.
+    pub scrim_soft: Color32,
+    /// Dims under `Fullscreen`.
+    pub scrim_strong: Color32,
+    pub syntax: SyntaxColors,
+}
+
+impl Theme {
+    pub const fn of(kind: ThemeKind) -> Self {
+        match kind {
+            ThemeKind::Dark => Self::DARK,
+            ThemeKind::OledDark => Self::OLED,
+            ThemeKind::Light => Self::LIGHT,
+            ThemeKind::EPaper => Self::EPAPER,
+        }
+    }
+
+    pub const DARK: Theme = Theme {
+        kind: ThemeKind::Dark,
+        background: Color32::from_rgb(14, 17, 23),
+        surface: Color32::from_rgb(22, 26, 34),
+        control: Color32::from_rgb(31, 37, 48),
+        shade: Color32::from_rgb(31, 37, 48),
+        hover: Color32::from_rgb(36, 43, 56),
+        pressed: Color32::from_rgb(42, 50, 64),
+        border: Color32::from_rgb(42, 50, 64),
+        text: Color32::from_rgb(230, 235, 243),
+        text_muted: Color32::from_rgb(141, 153, 174),
+        accent: Color32::from_rgb(82, 137, 255),
+        accent_hover: Color32::from_rgb(110, 159, 255),
+        accent_active: Color32::from_rgb(58, 106, 212),
+        accent_soft: Color32::from_rgb(33, 48, 84),
+        accent_soft_hover: Color32::from_rgb(44, 63, 108),
+        on_accent: Color32::from_rgb(247, 250, 255),
+        danger: Color32::from_rgb(255, 118, 117),
+        danger_fill: Color32::from_rgb(214, 62, 62),
+        danger_fill_hover: Color32::from_rgb(230, 84, 84),
+        danger_fill_active: Color32::from_rgb(184, 46, 46),
+        danger_soft: Color32::from_rgb(72, 32, 36),
+        on_danger: Color32::from_rgb(255, 247, 247),
+        warning: Color32::from_rgb(247, 190, 86),
+        success: Color32::from_rgb(115, 209, 133),
+        chart_1: Color32::from_rgb(68, 153, 221),
+        chart_2: Color32::from_rgb(190, 75, 19),
+        chart_3: Color32::from_rgb(57, 181, 65),
+        chart_4: Color32::from_rgb(233, 61, 149),
+        chart_5: Color32::from_rgb(140, 89, 243),
+        chart_6: Color32::from_rgb(30, 129, 99),
+        scroll_thumb: Color32::from_rgb(60, 71, 92),
+        scroll_thumb_hover: Color32::from_rgb(84, 98, 124),
+        scroll_thumb_active: Color32::from_rgb(110, 127, 158),
+        track: Color32::from_rgb(48, 57, 73),
+        track_hover: Color32::from_rgb(62, 73, 93),
+        knob: Color32::from_rgb(226, 232, 244),
+        control_outline: None,
+        knob_outline: None,
+        dim: Color32::from_rgba_unmultiplied(0, 0, 0, 96),
+        scrim: Color32::from_rgba_unmultiplied(0, 0, 0, 150),
+        scrim_soft: Color32::from_rgba_unmultiplied(0, 0, 0, 90),
+        scrim_strong: Color32::from_rgba_unmultiplied(0, 0, 0, 230),
+        syntax: DARK_SYNTAX,
+    };
+
+    pub const OLED: Theme = Theme {
+        kind: ThemeKind::OledDark,
+        background: Color32::BLACK,
+        surface: Color32::BLACK,
+        control: Color32::from_rgb(18, 20, 24),
+        shade: Color32::from_rgb(18, 20, 24),
+        hover: Color32::from_rgb(24, 27, 33),
+        pressed: Color32::from_rgb(36, 41, 50),
+        border: Color32::from_rgb(40, 45, 55),
+        text: Color32::from_rgb(230, 235, 243),
+        text_muted: Color32::from_rgb(141, 153, 174),
+        accent: Color32::from_rgb(82, 137, 255),
+        accent_hover: Color32::from_rgb(110, 159, 255),
+        accent_active: Color32::from_rgb(58, 106, 212),
+        accent_soft: Color32::from_rgb(22, 34, 62),
+        accent_soft_hover: Color32::from_rgb(32, 48, 86),
+        on_accent: Color32::from_rgb(247, 250, 255),
+        danger: Color32::from_rgb(255, 118, 117),
+        danger_fill: Color32::from_rgb(214, 62, 62),
+        danger_fill_hover: Color32::from_rgb(230, 84, 84),
+        danger_fill_active: Color32::from_rgb(184, 46, 46),
+        danger_soft: Color32::from_rgb(56, 22, 26),
+        on_danger: Color32::from_rgb(255, 247, 247),
+        warning: Color32::from_rgb(247, 190, 86),
+        success: Color32::from_rgb(115, 209, 133),
+        chart_1: Color32::from_rgb(68, 153, 221),
+        chart_2: Color32::from_rgb(190, 75, 19),
+        chart_3: Color32::from_rgb(57, 181, 65),
+        chart_4: Color32::from_rgb(233, 61, 149),
+        chart_5: Color32::from_rgb(140, 89, 243),
+        chart_6: Color32::from_rgb(30, 129, 99),
+        scroll_thumb: Color32::from_rgb(52, 60, 76),
+        scroll_thumb_hover: Color32::from_rgb(78, 90, 114),
+        scroll_thumb_active: Color32::from_rgb(110, 127, 158),
+        track: Color32::from_rgb(40, 46, 58),
+        track_hover: Color32::from_rgb(54, 62, 78),
+        knob: Color32::from_rgb(226, 232, 244),
+        control_outline: None,
+        knob_outline: None,
+        dim: Color32::from_rgba_unmultiplied(0, 0, 0, 96),
+        scrim: Color32::from_rgba_unmultiplied(0, 0, 0, 150),
+        scrim_soft: Color32::from_rgba_unmultiplied(0, 0, 0, 90),
+        scrim_strong: Color32::from_rgba_unmultiplied(0, 0, 0, 230),
+        syntax: DARK_SYNTAX,
+    };
+
+    pub const LIGHT: Theme = Theme {
+        kind: ThemeKind::Light,
+        background: Color32::from_rgb(243, 245, 248),
+        surface: Color32::WHITE,
+        control: Color32::from_rgb(234, 237, 242),
+        shade: Color32::from_rgb(234, 237, 242),
+        hover: Color32::from_rgb(228, 232, 238),
+        pressed: Color32::from_rgb(214, 219, 228),
+        border: Color32::from_rgb(208, 214, 224),
+        text: Color32::from_rgb(24, 29, 38),
+        text_muted: Color32::from_rgb(92, 102, 120),
+        accent: Color32::from_rgb(37, 99, 235),
+        accent_hover: Color32::from_rgb(29, 84, 210),
+        accent_active: Color32::from_rgb(24, 70, 180),
+        accent_soft: Color32::from_rgb(214, 228, 255),
+        accent_soft_hover: Color32::from_rgb(196, 214, 252),
+        on_accent: Color32::WHITE,
+        danger: Color32::from_rgb(200, 40, 40),
+        danger_fill: Color32::from_rgb(200, 40, 40),
+        danger_fill_hover: Color32::from_rgb(178, 32, 32),
+        danger_fill_active: Color32::from_rgb(156, 26, 26),
+        danger_soft: Color32::from_rgb(248, 214, 214),
+        on_danger: Color32::WHITE,
+        warning: Color32::from_rgb(170, 110, 0),
+        success: Color32::from_rgb(30, 135, 60),
+        chart_1: Color32::from_rgb(33, 127, 216),
+        chart_2: Color32::from_rgb(226, 85, 0),
+        chart_3: Color32::from_rgb(36, 147, 91),
+        chart_4: Color32::from_rgb(205, 48, 161),
+        chart_5: Color32::from_rgb(98, 56, 210),
+        chart_6: Color32::from_rgb(28, 95, 49),
+        scroll_thumb: Color32::from_rgb(190, 197, 210),
+        scroll_thumb_hover: Color32::from_rgb(160, 169, 186),
+        scroll_thumb_active: Color32::from_rgb(130, 141, 162),
+        track: Color32::from_rgb(196, 203, 215),
+        track_hover: Color32::from_rgb(178, 186, 200),
+        knob: Color32::WHITE,
+        control_outline: None,
+        knob_outline: Some(Color32::from_rgb(190, 197, 210)),
+        dim: Color32::from_rgba_unmultiplied(16, 24, 40, 40),
+        scrim: Color32::from_rgba_unmultiplied(0, 0, 0, 150),
+        scrim_soft: Color32::from_rgba_unmultiplied(0, 0, 0, 90),
+        scrim_strong: Color32::from_rgba_unmultiplied(0, 0, 0, 230),
+        syntax: LIGHT_SYNTAX,
+    };
+
+    pub const EPAPER: Theme = Theme {
+        kind: ThemeKind::EPaper,
+        background: Color32::WHITE,
+        surface: Color32::WHITE,
+        control: Color32::WHITE,
+        shade: Color32::WHITE,
+        hover: Color32::from_gray(232),
+        pressed: Color32::from_gray(200),
+        border: Color32::BLACK,
+        text: Color32::BLACK,
+        text_muted: Color32::from_gray(80),
+        accent: Color32::BLACK,
+        accent_hover: Color32::from_gray(64),
+        accent_active: Color32::from_gray(100),
+        accent_soft: Color32::from_gray(212),
+        accent_soft_hover: Color32::from_gray(192),
+        on_accent: Color32::WHITE,
+        danger: Color32::BLACK,
+        danger_fill: Color32::BLACK,
+        danger_fill_hover: Color32::from_gray(64),
+        danger_fill_active: Color32::from_gray(100),
+        danger_soft: Color32::from_gray(212),
+        on_danger: Color32::WHITE,
+        warning: Color32::from_gray(80),
+        success: Color32::from_gray(80),
+        chart_1: Color32::from_gray(0),
+        chart_2: Color32::from_gray(150),
+        chart_3: Color32::from_gray(46),
+        chart_4: Color32::from_gray(214),
+        chart_5: Color32::from_gray(113),
+        chart_6: Color32::from_gray(182),
+        scroll_thumb: Color32::BLACK,
+        scroll_thumb_hover: Color32::from_gray(64),
+        scroll_thumb_active: Color32::from_gray(100),
+        track: Color32::from_gray(200),
+        track_hover: Color32::from_gray(176),
+        knob: Color32::WHITE,
+        control_outline: Some(Color32::BLACK),
+        knob_outline: Some(Color32::BLACK),
+        dim: Color32::TRANSPARENT,
+        scrim: Color32::from_rgba_unmultiplied(0, 0, 0, 150),
+        scrim_soft: Color32::from_rgba_unmultiplied(0, 0, 0, 90),
+        scrim_strong: Color32::from_rgba_unmultiplied(0, 0, 0, 230),
+        syntax: EPAPER_SYNTAX,
+    };
+}
+
+const fn rgb(hex: u32) -> Color {
+    Color::literal(Color32::from_rgb(
+        (hex >> 16) as u8,
+        (hex >> 8) as u8,
+        hex as u8,
+    ))
+}
+
+const DARK_SYNTAX: SyntaxColors = SyntaxColors {
+    invalid: rgb(0xff0000),
+    keyword: rgb(0x5ec4ff),
+    keyword_storage: rgb(0x008b94),
+    keyword_primitive_type: rgb(0x70e1e8),
+    literal: rgb(0xe27e8d),
+    literal_string: rgb(0x68a1f0),
+    comment: rgb(0xff9d1c),
+    punctuation: rgb(0x718ca1),
+    punctuation_important: rgb(0xb7c5d3),
+    variable: rgb(0x718ca1),
+    variable_constant: rgb(0x8bd49c),
+    variable_function: rgb(0x70e1e8),
+    variable_mutable: rgb(0xb7c5d3),
+    variable_parameter: rgb(0xebbf83),
+    markdown_plain_text: rgb(0xffffff),
+    markdown_symbol: rgb(0x5a6579),
+    markdown_link: rgb(0x7aa5ff),
+    markdown_code: rgb(0x8bd49c),
+    unstyled: rgb(0xb7c5d3),
+    invisible: rgb(0x43515c),
+};
+
+const LIGHT_SYNTAX: SyntaxColors = SyntaxColors {
+    invalid: rgb(0xd1242f),
+    keyword: rgb(0xcf222e),
+    keyword_storage: rgb(0x953800),
+    keyword_primitive_type: rgb(0x0550ae),
+    literal: rgb(0x0550ae),
+    literal_string: rgb(0x0a3069),
+    comment: rgb(0x6e7781),
+    punctuation: rgb(0x57606a),
+    punctuation_important: rgb(0x24292f),
+    variable: rgb(0x57606a),
+    variable_constant: rgb(0x116329),
+    variable_function: rgb(0x8250df),
+    variable_mutable: rgb(0x24292f),
+    variable_parameter: rgb(0x953800),
+    markdown_plain_text: rgb(0x181d26),
+    markdown_symbol: rgb(0x9ea8b7),
+    markdown_link: rgb(0x1d54d2),
+    markdown_code: rgb(0x116329),
+    unstyled: rgb(0x24292f),
+    invisible: rgb(0xc0c6cf),
+};
+
+const EPAPER_SYNTAX: SyntaxColors = SyntaxColors {
+    comment: Color::literal(Color32::from_gray(80)),
+    punctuation: Color::literal(Color32::from_gray(80)),
+    markdown_symbol: Color::literal(Color32::from_gray(80)),
+    invisible: Color::literal(Color32::from_gray(180)),
+    ..SyntaxColors::uniform(Color::BLACK)
+};
+
+macro_rules! color_roles {
+    (roles: [$($role:ident),* $(,)?], outlines: [$($outline:ident),* $(,)?], syntax: [$($syntax:ident),* $(,)?] $(,)?) => {
+        #[allow(non_upper_case_globals)]
+        mod role_vars {
+            beui_view::types::color_var!($(pub $role,)* $(pub $outline,)*);
+        }
+
+        #[allow(non_upper_case_globals)]
+        mod syntax_vars {
+            beui_view::types::color_var!($(pub $syntax,)*);
+        }
+
+        #[derive(Clone, Copy, PartialEq, Eq, Debug, Store)]
+        pub struct ThemeTokens {
+            pub kind: ThemeKind,
+            pub referenced: bool,
+            $(pub $role: Color,)*
+            $(pub $outline: Option<Color>,)*
+            pub syntax: SyntaxColors,
+        }
+
+        impl ThemeTokens {
+            pub fn literal(theme: &Theme) -> Self {
+                Self {
+                    kind: theme.kind,
+                    referenced: false,
+                    $($role: theme.$role.into(),)*
+                    $($outline: theme.$outline.map(Color::from),)*
+                    syntax: theme.syntax,
+                }
+            }
+
+            pub fn resolve(&self) -> Theme {
+                Theme {
+                    kind: self.kind,
+                    $($role: resolve_color(self.$role),)*
+                    $($outline: self.$outline.map(resolve_color),)*
+                    syntax: self.syntax,
+                }
+            }
+
+            pub fn referenced(kind: ThemeKind, light: &Theme, dark: &Theme) -> Self {
+                Self {
+                    kind,
+                    referenced: true,
+                    $($role: role_vars::$role.color(),)*
+                    $($outline: (light.$outline.is_some() || dark.$outline.is_some())
+                        .then(|| role_vars::$outline.color()),)*
+                    syntax: SyntaxColors {
+                        $($syntax: syntax_vars::$syntax.color(),)*
+                    },
+                }
+            }
+        }
+
+        impl Theme {
+            pub fn definitions(light: &Theme, dark: &Theme) -> ColorDefinitions {
+                let syntax = |color: Color| color.as_literal().unwrap_or(Color32::TRANSPARENT);
+                let outline = |color: Option<Color32>| color.unwrap_or(Color32::TRANSPARENT);
+                ColorDefinitions::from_iter([
+                    $((
+                        role_vars::$role,
+                        SchemeColors::new(light.$role, dark.$role),
+                    ),)*
+                    $((
+                        role_vars::$outline,
+                        SchemeColors::new(outline(light.$outline), outline(dark.$outline)),
+                    ),)*
+                    $((
+                        syntax_vars::$syntax,
+                        SchemeColors::new(syntax(light.syntax.$syntax), syntax(dark.syntax.$syntax)),
+                    ),)*
+                ])
+            }
+        }
+    };
+}
+
+pub type ThemeStore = ThemeTokensStore;
+
+color_roles! {
+    roles: [
+        background, surface, control, shade, hover, pressed, border, text, text_muted, accent,
+        accent_hover, accent_active, accent_soft, accent_soft_hover, on_accent, danger, danger_fill,
+        danger_fill_hover, danger_fill_active, danger_soft, on_danger, warning, success, chart_1,
+        chart_2, chart_3, chart_4, chart_5, chart_6,
+        scroll_thumb, scroll_thumb_hover, scroll_thumb_active, track, track_hover, knob, dim, scrim, scrim_soft,
+        scrim_strong,
+    ],
+    outlines: [control_outline, knob_outline],
+    syntax: [
+        invalid, keyword, keyword_storage, keyword_primitive_type, literal, literal_string, comment,
+        punctuation, punctuation_important, variable, variable_constant, variable_function,
+        variable_mutable, variable_parameter, markdown_plain_text, markdown_symbol, markdown_link,
+        markdown_code, unstyled, invisible,
+    ],
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self::DARK
+    }
+}
+
+#[component]
+pub fn ThemeProvider(theme: Prop<Theme>, #[prop(children)] content: Build<NodeId>) -> NodeId {
+    let store = ThemeStore::new(ThemeTokens::literal(&theme.get_untracked()));
+    create_effect(move || store.set(ThemeTokens::literal(&theme.get())));
+    provide_context(store);
+    content.call()
+}
+
+pub fn control_border(theme: &ThemeStore) -> Memo<Option<Border>> {
+    let outline = theme.control_outline;
+    create_memo(move || {
+        outline
+            .get()
+            .map(|_| Border::new(ColorRole::ControlOutline))
+    })
+}
+
+pub fn knob_border(theme: &ThemeStore) -> Memo<Option<Border>> {
+    let outline = theme.knob_outline;
+    create_memo(move || outline.get().map(|_| Border::new(ColorRole::KnobOutline)))
+}
+
+pub(crate) fn field_border(disabled: bool, focused: bool, hovered: bool) -> ColorRole {
+    if disabled {
+        return ColorRole::Border;
+    }
+    match (focused, hovered) {
+        (true, _) => ColorRole::Accent,
+        (false, true) => ColorRole::TextMuted,
+        (false, false) => ColorRole::Border,
+    }
+}
+
+pub fn use_theme() -> ThemeStore {
+    use_context::<ThemeStore>().unwrap_or_else(tree_theme_store)
+}
+
+fn scheme_kinds(kind: ThemeKind) -> (ThemeKind, ThemeKind) {
+    let light = match kind {
+        ThemeKind::EPaper => ThemeKind::EPaper,
+        _ => ThemeKind::Light,
+    };
+    let dark = match kind {
+        ThemeKind::OledDark => ThemeKind::OledDark,
+        _ => ThemeKind::Dark,
+    };
+    (light, dark)
+}
+
+fn scheme_themes(kind: ThemeKind) -> (Theme, Theme) {
+    let (light, dark) = scheme_kinds(kind);
+    (Theme::of(light), Theme::of(dark))
+}
+
+pub type ThemedDefinitions = fn(light: ThemeKind, dark: ThemeKind) -> ColorDefinitions;
+
+#[derive(Clone, Copy)]
+struct ThemedColors(Signal<Vec<ThemedDefinitions>>);
+
+pub fn define_themed_colors(definitions: ThemedDefinitions) {
+    let preferences = use_preferences();
+    let ThemedColors(held) = tree_local(|| {
+        let held = create_signal(Vec::<ThemedDefinitions>::new());
+        define_colors(create_memo(move || {
+            let (light, dark) = scheme_kinds(preferences.get().theme);
+            held.with(|held| {
+                held.iter()
+                    .flat_map(|define| define(light, dark))
+                    .collect::<ColorDefinitions>()
+            })
+        }));
+        ThemedColors(held)
+    });
+    let known = held.with_untracked(|held| {
+        held.iter()
+            .any(|known| std::ptr::fn_addr_eq(*known, definitions))
+    });
+    if !known {
+        held.update(|held| held.push(definitions));
+    }
+}
+
+impl ThemeTokensStore {
+    pub fn themed(&self, var: ColorVar, literal: impl FnOnce(ThemeKind) -> Color32) -> Color {
+        match self.referenced.get() {
+            true => var.color(),
+            false => literal(self.kind.get()).into(),
+        }
+    }
+}
+
+fn tree_theme_store() -> ThemeStore {
+    tree_local(|| {
+        let preferences = use_preferences();
+        let kind = create_memo(move || preferences.get().theme);
+        let themes = create_memo(move || scheme_themes(kind.get()));
+        define_colors(create_memo(move || {
+            let (light, dark) = themes.get();
+            Theme::definitions(&light, &dark)
+        }));
+        let referenced = move || {
+            let (light, dark) = themes.get();
+            ThemeTokens::referenced(kind.get(), &light, &dark)
+        };
+        let store = ThemeStore::new(untrack(referenced));
+        create_effect(move || store.set(referenced()));
+        store
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Density {
+    #[default]
+    Compact,
+    Comfortable,
+}
+
+#[derive(Clone, Copy)]
+struct DensityContext(Memo<Density>);
+
+pub fn provide_density(density: Memo<Density>) {
+    provide_context(DensityContext(density));
+}
+
+pub fn use_density() -> Memo<Density> {
+    use_context::<DensityContext>()
+        .map(|DensityContext(density)| density)
+        .unwrap_or_else(|| create_memo(|| Density::Compact))
+}
+
+pub const NARROW_WIDTH: f32 = 700.0;
+pub const SHORT_HEIGHT: f32 = 500.0;
+pub const PHONE_LANDSCAPE_WIDTH: f32 = 1000.0;
+
+pub const SCROLLBAR_WIDTH: f32 = Size::Track.px() + Space::Xs2.px();
+pub const SCROLL_FADE: f32 = 24.0;
+
+mod syntax;
+#[cfg(test)]
+mod tests;
+
+pub use syntax::SyntaxColors;

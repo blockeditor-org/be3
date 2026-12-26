@@ -1,0 +1,17 @@
+[package]
+name = "beui-platform-headless"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-window-dummy = { path = "../be-lib-window-dummy" }
+be-lib-window-system = { path = "../be-lib-window-system" }
+beui-core = { path = "../beui-core" }
+beui-types = { path = "../beui-types" }
+beui-runner = { path = "../beui-runner" }
+beui-layer-drive = { path = "../beui-layer-drive" }
+beui-paint-snapshot = { path = "../beui-paint-snapshot" }
+
+[lints]
+workspace = true

@@ -1,0 +1,233 @@
+use be_block_graph::Access;
+
+use be_block_content::BlockContent;
+use be_type_workspace::FolderContent;
+
+use super::*;
+
+/// A host the transfers must not reach: each is refused before it asks anything of a container.
+struct Untouched;
+
+impl TransferHost for Untouched {
+    fn block_type_of(&self, _: Uuid) -> Option<Uuid> {
+        None
+    }
+
+    fn remember_type(&mut self, _: Uuid, _: Uuid) {
+        panic!("a refused transfer remembers no type")
+    }
+
+    fn show_copy(&mut self, _: Uuid, _: Uuid, _: Uuid) {
+        panic!("a refused transfer shows nothing")
+    }
+}
+
+/// A host that knows each block's type as a command names it, else as the graph lists it.
+#[derive(Default)]
+struct Typed(std::collections::HashMap<Uuid, Uuid>);
+
+impl TransferHost for Typed {
+    fn block_type_of(&self, block: Uuid) -> Option<Uuid> {
+        self.0
+            .get(&block)
+            .copied()
+            .or_else(|| be_host_stack::node(block).map(|node| node.content_type))
+    }
+
+    fn remember_type(&mut self, block: Uuid, block_type: Uuid) {
+        self.0.insert(block, block_type);
+    }
+
+    fn show_copy(&mut self, _: Uuid, _: Uuid, _: Uuid) {
+        panic!("a placement shows no copy")
+    }
+}
+
+/// Makes a listed block named `name` under `parent`, which the account edits, of a type no app
+/// here has.
+fn block(name: &str, parent: BlockParent) -> Uuid {
+    block_of(Uuid::from_u128(0xa), name, parent)
+}
+
+thread_local! {
+    /// The blocks the test made, asked for (`ask`).
+    static MADE: std::cell::RefCell<Vec<be_host_stack::Query>> = Default::default();
+}
+
+/// Asks for the blocks the test made, as whatever shows them would: one nothing asks for leaves
+/// the graph once it is made.
+fn ask() {
+    be_host_stack::want(be_host_stack::Owner::Host, MADE.with_borrow(Vec::clone));
+}
+
+/// Makes a listed block of `content_type` as `block` does.
+fn block_of(content_type: Uuid, name: &str, parent: BlockParent) -> Uuid {
+    let block = Uuid::new_v4();
+    MADE.with_borrow_mut(|made| made.push(be_host_stack::Query::Block(block)));
+    ask();
+    be_host_stack::create(
+        block,
+        content_type,
+        parent,
+        be_block_content::BlockMetadata::named(name),
+        None,
+        false,
+    );
+    be_host_stack::wait_until("the block is listed, editable", |_| {
+        be_host_stack::access(block).can_edit().then_some(())
+    });
+    block
+}
+
+/// Makes a folder at the root whose content the stack keeps open.
+fn folder(name: &str) -> Uuid {
+    container(FolderContent::CONTENT_TYPE, name)
+}
+
+/// Makes a presentation, which keeps steps to undo, as `folder` does.
+fn presentation(name: &str) -> Uuid {
+    container(
+        be_type_presentation::PresentationContent::CONTENT_TYPE,
+        name,
+    )
+}
+
+fn container(content_type: Uuid, name: &str) -> Uuid {
+    let container = block_of(content_type, name, BlockParent::Root);
+    be_host_stack::hold(container, content_type);
+    container
+}
+
+const NOTE: Uuid = be_type_text::TextContent::CONTENT_TYPE;
+
+/// Makes a note that `folder` lists.
+fn note_in(folder: Uuid, transfers: &mut Transfers, host: &mut Typed) -> Uuid {
+    let note = block_of(NOTE, "Note", BlockParent::Root);
+    transfers.queue_move(host, note, NOTE, SidebarDragSource::Root, folder, false);
+    step_until(transfers, host, "put the note in the folder", str::is_empty);
+    wait_listed(folder, note, true);
+    note
+}
+
+/// Steps `transfers` until `done` of the stages under way.
+fn step_until(
+    transfers: &mut Transfers,
+    host: &mut Typed,
+    what: &str,
+    done: impl Fn(&str) -> bool,
+) {
+    let mut stages = transfers.stages();
+    while !done(&stages) {
+        assert!(
+            !transfers.is_empty(),
+            "never {what}: {:?}",
+            be_host_base::notices::shown()
+        );
+        be_host_stack::wait_until(what, |_| answered(transfers).then_some(()));
+        transfers.step(host);
+        stages = transfers.stages();
+    }
+}
+
+/// Whether all it asked of containers' types is answered.
+fn answered(transfers: &Transfers) -> bool {
+    let copies = transfers.copies.iter().all(|copy| match &copy.stage {
+        CopyStage::Replacing { answer, .. } => answer.answer().is_some(),
+        CopyStage::Duplicate => true,
+    });
+    let moves = transfers
+        .transfers
+        .iter()
+        .all(|transfer| match &transfer.stage {
+            TransferStage::Adding(answer) | TransferStage::Taking(answer) => {
+                answer.answer().is_some()
+            }
+            TransferStage::Add | TransferStage::Take => true,
+        });
+    let reorders = transfers.reorders.iter().all(|reorder| {
+        let answer = reorder.answer.as_ref();
+        answer.is_none_or(|answer| answer.answer().is_some())
+    });
+    let steps = transfers.steps.iter().all(|step| match &step.stage {
+        StepStage::Asked(stepped) => stepped.answer().is_some(),
+        StepStage::Adding(answer) | StepStage::Taking(answer) | StepStage::Returning(answer) => {
+            answer.answer().is_some()
+        }
+        StepStage::Held | StepStage::Check | StepStage::Take => true,
+    });
+    copies && moves && reorders && steps
+}
+
+/// Takes `moved` back, or makes it again, as an undo or a redo that comes to it does.
+fn step_move(moved: &BlockMove, step: MoveStep, transfers: &mut Transfers, host: &mut Typed) {
+    transfers.steps.push(PendingStep {
+        container: moved.to,
+        step,
+        moved: Some(moved.clone()),
+        stage: StepStage::Check,
+        stalled_since: None,
+    });
+    step_until(transfers, host, "stepped it", str::is_empty);
+}
+
+/// Undoes, or does again, the last step of `container` as an editor asks for it.
+fn step_back(container: Uuid, redo: bool, transfers: &mut Transfers, host: &mut Typed) {
+    let command = match redo {
+        false => be_sdk_api::BlockCommand::Undo,
+        true => be_sdk_api::BlockCommand::Redo,
+    };
+    transfers.queue(host, container, command);
+    step_until(transfers, host, "stepped", str::is_empty);
+}
+
+/// Waits until the content of `container` lists `blocks`, in order.
+fn wait_lists(container: Uuid, blocks: &[Uuid]) {
+    be_host_stack::wait_until("the container lists what it holds, in order", |shared| {
+        let node = shared.graph.get(container)?;
+        (node.contents() == blocks).then_some(())
+    });
+}
+
+fn parent_now(block: Uuid) -> Option<BlockParent> {
+    be_host_stack::node(block).and_then(|node| node.parent)
+}
+
+/// Waits until the content of `container` lists `block`, or does not.
+fn wait_listed(container: Uuid, block: Uuid, listed: bool) {
+    be_host_stack::wait_until("the container lists what it holds", |shared| {
+        let node = shared.graph.get(container)?;
+        (node.contents().contains(&block) == listed).then_some(())
+    });
+}
+
+fn refused(text: &str) -> bool {
+    be_host_base::notices::shown()
+        .iter()
+        .any(|notice| notice.refusal && notice.message.contains(text))
+}
+
+mod a_block_goes_into_nothing_that_lies_in_it;
+mod a_block_moved_within_its_folder_stays_in_it;
+mod a_block_placed_before_the_graph_lists_it_is_checked_once_it_does;
+mod a_move_its_source_refuses_leaves_the_block_where_it_was;
+mod a_move_of_several_blocks_is_taken_back_whole;
+mod a_move_one_of_whose_blocks_went_on_is_not_taken_back;
+mod a_move_out_of_a_deleted_container_is_not_taken_back;
+mod a_move_stopped_after_any_of_its_steps_leaves_the_block_in_a_folder;
+mod a_move_whose_answer_never_comes_undoes_nothing;
+mod a_placement_that_waits_too_long_for_its_block_is_dropped;
+mod a_queued_move_is_checked_again_when_it_runs;
+mod a_refused_move_leaves_the_link_its_destination_had;
+mod a_reorder_waits_for_the_block_it_goes_after_to_arrive;
+mod a_second_undo_waits_for_the_move_before_it;
+mod a_transfer_that_moves_a_block_the_account_may_not_edit_is_refused;
+mod a_transfer_the_account_may_not_make_is_refused_up_front;
+mod another_unfiled_than_the_accounts_own_is_not_its_own_to_edit;
+mod moves_of_one_block_run_one_after_another;
+mod no_more_than_so_many_transfers_wait_for_their_blocks;
+mod one_undo_takes_a_whole_move_back;
+mod restore_does_not_put_a_block_back_into_a_container_the_account_may_only_view;
+mod restore_puts_a_block_back_only_where_the_account_may_edit;
+mod undoing_a_move_leaves_a_block_that_went_elsewhere_since;
+mod what_cannot_ask_a_containers_type_gives_up_after_a_while;
+mod what_is_under_way_is_forgotten_for_another_account;

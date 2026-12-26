@@ -1,0 +1,4 @@
+use super::*;
+
+mod an_editor_is_closed_once_the_app_let_go_of_it;
+mod what_an_editor_shown_nowhere_tells_a_shell_reaches_no_one;

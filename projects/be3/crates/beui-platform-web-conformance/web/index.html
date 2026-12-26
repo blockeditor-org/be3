@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Window conformance</title>
+<link rel="icon" href="data:,">
+<style>
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    #app { width: 100%; height: 100%; }
+</style>
+<script type="importmap">
+    { "imports": { "wasi_snapshot_preview1": "./bundle/wasi.js", "wasi": "./bundle/threads.js" } }
+</script>
+<div id="app"></div>
+<script type="module">
+    // The window contract's conformance cases (be-lib-window-conformance) on the web platform:
+    // each case's steps go in through putInput (page-test.mjs), as Playwright's trusted input,
+    // and the module checks what came out of the contract.
+    import { bindMemory } from "./bundle/wasi.js";
+    import { bindThreads } from "./bundle/threads.js";
+    import init, * as suite from "./bundle/conformance.js";
+
+    const PATIENCE = 10_000;
+
+    // Polls `check` each frame until it answers, as the page's thread may not wait.
+    async function until(check, what) {
+        const deadline = performance.now() + PATIENCE;
+        for (;;) {
+            const answer = check();
+            if (answer !== undefined && answer !== false) {
+                return answer;
+            }
+            if (performance.now() > deadline) {
+                throw new Error(`waited ${PATIENCE} ms for ${what}`);
+            }
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+    }
+
+    globalThis.outcome = (async () => {
+        try {
+            const module = await WebAssembly.compileStreaming(fetch("./bundle/conformance_bg.wasm"));
+            const wasm = await init({ module_or_path: module });
+            bindMemory(wasm.memory);
+            bindThreads(module, wasm.memory);
+            suite.start("app");
+            await until(() => suite.ready(), "the window");
+            const failures = [];
+            const skipped = [];
+            let passed = 0;
+            for (let index = 0; index < suite.cases(); index++) {
+                const name = suite.name(index);
+                const steps = suite.steps(index);
+                if (steps === undefined) {
+                    skipped.push(name);
+                    continue;
+                }
+                for (const step of steps.split("|")) {
+                    await putInput(step);
+                }
+                let failure;
+                try {
+                    failure = await until(() => suite.check(index), name);
+                } catch (error) {
+                    failure = `${error.message}; saw ${suite.forget()}`;
+                }
+                if (failure === "") {
+                    passed += 1;
+                } else {
+                    failures.push(failure);
+                }
+            }
+            if (failures.length > 0) {
+                return { error: failures.join("\n") };
+            }
+            return { passed: true, message: `${passed} cases passed; a page cannot do: ${skipped.join(", ")}` };
+        } catch (error) {
+            return { error: String(error?.stack ?? error) };
+        }
+    })();
+</script>

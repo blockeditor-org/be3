@@ -1,0 +1,38 @@
+load("@root//projects/monorepo/buck/rust:compile_fail.bzl", "NOT_CHECKED")
+
+# The Rust layer's part of ./scripts/verify and the broad check (projects/monorepo/buck/dev):
+# which first-party Rust targets there are, and rustc's check pass over them.
+
+# Every first-party Rust library and binary, unconfigured: those under projects/ but the ones
+# labelled NOT_CHECKED, which are meant not to compile (compile_fail.bzl).
+def rust_targets(ctx: bxl.Context):
+    targets = ctx.uquery().kind("^rust_(library|binary)$", "root//projects/...")
+    return targets - ctx.uquery().attrfilter("labels", NOT_CHECKED, targets)
+
+# The check pass ([check], rustc's metadata build with every lint) over each
+# first-party Rust library and binary on platform that nothing else verify
+# builds compiles: a warning fails a compile, so a target that is compiled
+# anyway is already checked, and checking it again would be a second rustc
+# run. A target counts as compiled when a test's configured graph holds it in
+# that very configuration, deps a BUCK file adds included; a proc macro is
+# built only for the execution platform, so it is always checked here, and a
+# test's harness is left to its test, which builds it for the test's own
+# platform. Of the rest, a target another of them depends on is left to that
+# one's check, which compiles it.
+def rust_checks(ctx: bxl.Context, tests, platform: str) -> list[Artifact]:
+    harnesses = {test.attrs_lazy().get("harness").value().raw_target(): True for test in tests}
+    candidates = ctx.configured_targets([str(target.label) for target in rust_targets(ctx)], target_platform = platform)
+    built = {target.label: True for target in ctx.cquery().deps(tests)}
+    unchecked = [target for target in candidates if target.label not in built and target.label.raw_target() not in harnesses]
+    below = []
+    for target in unchecked:
+        below.extend(target.deps())
+    covered = {target.label: True for target in ctx.cquery().deps(bxl.ctarget_set(below))} if below else {}
+    checks = []
+    for target in unchecked:
+        if target.label in covered:
+            continue
+        sub_targets = ctx.analysis(target).providers()[DefaultInfo].sub_targets
+        if "check" in sub_targets:
+            checks.append(sub_targets["check"][DefaultInfo].default_outputs[0])
+    return checks

@@ -1,0 +1,35 @@
+[package]
+name = "be-host-wayland"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+be-lib-failure-budget = { path = "../be-lib-failure-budget" }
+be-host-programs = { path = "../be-host-programs" }
+be-lib-dmabuf = { path = "../be-lib-dmabuf" }
+be-lib-layers = { path = "../be-lib-layers" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+beui = { package = "beui-documents", path = "../beui-documents" }
+beui-host = { path = "../beui-host" }
+gvdb.workspace = true
+image = { workspace = true, features = ["png"] }
+rustix = { workspace = true, features = ["event", "fs", "net", "pipe", "process"] }
+smithay = { workspace = true, features = [
+    "backend_drm",
+    "desktop",
+    "wayland_frontend",
+    "xwayland",
+] }
+wgpu = { workspace = true, features = ["vulkan"] }
+
+[dev-dependencies]
+be-lib-input-router = { path = "../be-lib-input-router" }
+rustix = { workspace = true, features = ["event", "fs", "net", "pipe", "process"] }
+wayland-client.workspace = true
+wayland-protocols = { workspace = true, features = ["client", "staging", "unstable"] }
+wayland-protocols-misc = { workspace = true, features = ["client"] }
+
+[lints]
+workspace = true

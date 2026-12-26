@@ -1,0 +1,6 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "game_module")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+
+cargo_package()
+
+game_module()

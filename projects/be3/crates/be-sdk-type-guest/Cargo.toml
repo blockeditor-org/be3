@@ -1,0 +1,26 @@
+[package]
+name = "be-sdk-type-guest"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-content = { path = "../be-block-content" }
+be-block-protocol = { path = "../be-block-protocol" }
+be-block-session = { path = "../be-block-session", default-features = false }
+be-block-store = { path = "../be-block-store", default-features = false }
+be-lib-parts = { path = "../be-lib-parts" }
+be-sdk-type-api = { path = "../be-sdk-type-api" }
+be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[dev-dependencies]
+be-block-model = { path = "../be-block-model" }
+be-block-store = { path = "../be-block-store" }
+pollster.workspace = true
+
+[lints]
+workspace = true

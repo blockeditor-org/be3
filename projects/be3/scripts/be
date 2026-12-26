@@ -1,0 +1,106 @@
+#!/bin/sh
+#
+# The tracker's command line tool, be (projects/be3/guides/tracker.md), as the live deployment
+# ships it, run with the agent credentials the app copies for it. Nothing is pinned: the server
+# refuses a be from another build, so each run asks the mirror which build is live
+# (live/be-release, which ./scripts/deploy writes; projects/be3/guides/hosting.md, Deploying),
+# downloads that build's be and build-info.json into target/tools/be-BUILD/ the first time, and
+# trusts the CDN for the bytes.
+#
+# Usage:
+#   ./projects/be3/scripts/be ls
+#   ./projects/be3/scripts/be BE-7K3Q2M
+#
+# The credentials are BE3_AGENT_CREDENTIALS, else .agent-credentials in the checkout, else
+# agent-credentials in ~/.config/be3/, where it saves them once asked at a terminal; the API
+# gateway's key is BE3_AUTHORIZATION, .gateway-authorization or gateway-authorization the same
+# way, and is never asked for.
+set -eu
+
+mirror=https://be3.pfg.pw
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+config=${XDG_CONFIG_HOME:-$HOME/.config}/be3
+
+# The value of $1 in the environment, else in the checkout's .$2, else in the config's $2.
+saved() {
+    eval "value=\${$1:-}"
+    for file in "$root/.$2" "$config/$2"; do
+        if [ -z "$value" ] && [ -f "$file" ]; then
+            value=$(cat "$file")
+        fi
+    done
+    printf '%s' "$value"
+}
+
+credentials=$(saved BE3_AGENT_CREDENTIALS agent-credentials)
+if [ -z "$credentials" ]; then
+    if [ ! -t 0 ]; then
+        echo "be needs the agent credentials the app copies for it (projects/be3/guides/tracker.md)." >&2
+        echo "Set BE3_AGENT_CREDENTIALS, or save them in $config/agent-credentials, or run this at a terminal to be asked for them." >&2
+        exit 1
+    fi
+    echo "be needs the agent credentials the app copies for it (projects/be3/guides/tracker.md)." >&2
+    printf 'the agent credentials JSON: ' >&2
+    stty -echo
+    read -r credentials
+    stty echo
+    echo >&2
+    mkdir -p "$config"
+    (umask 077 && printf '%s\n' "$credentials" > "$config/agent-credentials")
+    echo "Saved it to $config/agent-credentials; BE3_AGENT_CREDENTIALS overrides it." >&2
+fi
+gateway=$(saved BE3_AUTHORIZATION gateway-authorization)
+
+case "$(uname -m)-$(uname -s)" in
+    x86_64-Linux) triple=x86_64-unknown-linux-gnu ;;
+    aarch64-Linux | arm64-Linux) triple=aarch64-unknown-linux-gnu ;;
+    x86_64-Darwin) triple=x86_64-apple-darwin ;;
+    arm64-Darwin) triple=aarch64-apple-darwin ;;
+    *) triple=unknown ;;
+esac
+
+fetch() {
+    curl --fail --location --proto =https --proto-redir =https \
+        --connect-timeout 30 --speed-limit 1024 --speed-time 60 --output "$2" "$1"
+}
+
+mkdir -p "$root/target/tools"
+partial="$root/target/tools/be-release.$$.partial"
+if ! fetch "$mirror/live/be-release" "$partial"; then
+    rm -f "$partial"
+    echo "Could not download $mirror/live/be-release, which names the build the server runs: no deploy has published it yet, or the mirror cannot be reached (projects/be3/guides/tracker.md)." >&2
+    exit 1
+fi
+release=$(tr -d '[:space:]' < "$partial")
+rm -f "$partial"
+case "$release" in
+    '' | *[!0-9a-fA-F]*)
+        echo "$mirror/live/be-release does not name a build: '$release'" >&2
+        exit 1
+        ;;
+esac
+
+directory="$root/target/tools/be-$release"
+if [ ! -x "$directory/be" ] || [ ! -f "$directory/build-info.json" ]; then
+    base="$mirror/data/$release/be-$triple"
+    echo "Downloading be $release from $base/be..." >&2
+    mkdir -p "$directory"
+    for file in build-info.json be; do
+        if ! fetch "$base/$file" "$directory/$file.$$.partial"; then
+            rm -f "$directory/$file.$$.partial"
+            echo "Could not download $base/$file. Has be been deployed for this platform ($triple)?" >&2
+            exit 1
+        fi
+    done
+    chmod +x "$directory/be.$$.partial"
+    mv "$directory/build-info.json.$$.partial" "$directory/build-info.json"
+    mv "$directory/be.$$.partial" "$directory/be"
+    echo "Installed be $release at $directory/be" >&2
+fi
+
+unset BE3_SERVER BE3_ORGANIZATION BE3_WORKSPACE BE3_TOKEN BE3_RECOVERY_PHRASE
+export BE3_AGENT_CREDENTIALS="$credentials"
+if [ -n "$gateway" ]; then
+    export BE3_AUTHORIZATION="$gateway"
+fi
+exec "$directory/be" "$@"

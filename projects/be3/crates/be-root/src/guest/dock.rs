@@ -1,0 +1,755 @@
+//! The root's dock, which hosts the one the session's editor declares: the windows, tabs and bars
+//! of a session's frame, whichever framework the editor is drawn with. It is one document over
+//! every display the session shows on, in the desktop's points, drawn over the session's views,
+//! whose dock's bodies show through it where it places them (`Children::place_docked`). It is
+//! there while the editor declares a dock.
+//!
+//! Its windows and its bars go on any of the displays: be-root-desk's `Desk`, the session's window
+//! manager whatever it shows.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use be_lib_layers::{Layer, Surface};
+use be_lib_ui_types::{ScreenInputState, WatchedScreen};
+use be_root_desk::{Around, Desk};
+use be_sdk_api::ChildDocks;
+use be_sdk_api::shell_types::ActionOf;
+use be_sdk_api::{
+    AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildTree,
+    DockDeclaration, DockHold, DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabPath,
+    DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Occluder, TopBar, Vec2 as ViewVec2,
+};
+use be_sdk_beui_dock::{
+    BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,
+    stacked, tab_menu,
+};
+use be_sdk_beui_root::{Canvas, CanvasPart};
+use be_sdk_root::{DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk};
+use beui::WindowId;
+use beui::dock::{
+    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, use_dock_pane,
+    use_dock_tab,
+};
+use beui::dock_host::styled::DockDisplay;
+use beui::native::{Embed, EmbedSlot};
+
+use super::*;
+use crate::{DOCK_SURFACE, dock_surface};
+
+/// The document drawing the root's dock.
+pub(super) struct RootDock {
+    surface: BeuiSurface,
+    held: Rc<Held>,
+    /// Fires once `held` heard of the session's dock.
+    heard: Trigger,
+    around: Signal<Around>,
+    /// What happened at the edges of the displays, where the host says.
+    input: Signal<Option<ScreenInputState>>,
+    /// The bodies that opened (`Children::take_opened_docked`) since they were first shown.
+    opened: Signal<HashSet<ChildId>>,
+    /// Where its corner is on the desktop.
+    at: Pos2,
+    /// What it last had the host watch the pointer and fingers at.
+    watched: WatchedScreen,
+    /// Whether something of it kept the keyboard when last asked (`traps_keyboard`).
+    trapped: bool,
+    /// What each window shows of its surface.
+    pieces: Vec<Piece>,
+    /// The screens its bodies ask for as its last frame placed them, and the session's app and
+    /// editor.
+    asks: Option<(u64, EditorInstanceId, Vec<be_sdk_api::ScreenRequest>)>,
+}
+
+#[derive(Default)]
+struct Held {
+    docks: RefCell<ChildDocks>,
+    bodies: RefCell<Vec<Rc<Body>>>,
+    /// The id each body is placed under, by what it shows: the same each time that is built, while
+    /// the session declares it.
+    ids: RefCell<HashMap<DockTabPath, ChildId>>,
+    /// How many ids it gave.
+    given: Cell<u64>,
+    /// What was picked of its tabs' menus.
+    picked: RefCell<Vec<(ActionOf, String)>>,
+    /// The body its dock gave the keyboard.
+    asked: Cell<Option<ChildId>>,
+    /// What its bars leave of each display.
+    works: RefCell<BTreeMap<u32, Rect>>,
+    /// What it watches the pointer and fingers at.
+    watching: RefCell<WatchedScreen>,
+    /// Whether a window is being moved or resized.
+    carries: Cell<bool>,
+    /// Whether a back gesture holds its page, or one called off still brings it back.
+    holds_page: Cell<bool>,
+}
+
+/// A body of the dock, while it is built.
+struct Body {
+    id: ChildId,
+    path: DockTabPath,
+    slot: EmbedSlot,
+    tab: Option<DockTabControl>,
+    pane: Option<DockPaneControl>,
+}
+
+impl HostsChildren for Held {
+    fn declared(&self, child: ChildId) -> Option<Rc<DockDeclaration>> {
+        self.docks.borrow().declared(child)
+    }
+
+    fn trees(&self, child: ChildId) -> Vec<ChildTree> {
+        self.docks.borrow().trees(child)
+    }
+
+    fn take_edited(&self, child: ChildId) -> bool {
+        self.docks.borrow_mut().take_edited(child)
+    }
+
+    fn change(
+        &self,
+        tree: u64,
+        put: Vec<DockTreeNode>,
+        gone: Vec<DockNodeId>,
+    ) -> Result<(), DockRefusal> {
+        self.docks.borrow_mut().change(tree, put, gone).map(|_| ())
+    }
+
+    fn take_requests(&self, child: ChildId) -> Vec<DockRequest> {
+        ChildDocks::take_requests(&self.docks, child)
+    }
+
+    fn host(&self, child: ChildId, hold: DockHold) {
+        self.docks.borrow_mut().host(child, hold);
+    }
+
+    fn close(&self, child: ChildId, tab: DockTabPath) {
+        self.docks.borrow_mut().close(child, tab);
+    }
+}
+
+impl Held {
+    fn id(&self, path: &DockTabPath) -> ChildId {
+        let mut ids = self.ids.borrow_mut();
+        *ids.entry(path.clone()).or_insert_with(|| {
+            self.given.set(self.given.get() + 1);
+            ChildId(self.given.get())
+        })
+    }
+
+    /// Lets go of the ids of what the session declares no more.
+    fn forget_gone(&self) {
+        let docks = self.docks.borrow();
+        let bodies = self.bodies.borrow();
+        let mut there: HashSet<&DockTabPath> = bodies.iter().map(|body| &body.path).collect();
+        for declaration in docks.declarations() {
+            there.extend(declaration.tabs.iter().map(|tab| &tab.tab));
+            there.extend(declaration.dialogs.iter().map(|dialog| &dialog.tab));
+            there.extend(declaration.bars.iter().map(|bar| &bar.tab));
+        }
+        self.ids.borrow_mut().retain(|path, _| there.contains(path));
+    }
+}
+
+/// What the displays `shown` take of the desktop together.
+fn span(shown: &[DisplayShown]) -> Rect {
+    let areas = shown.iter().map(DisplayShown::clear);
+    areas
+        .reduce(|whole, area| whole.union(area))
+        .unwrap_or(Rect::ZERO)
+}
+
+/// What a dock over `whole` is drawn on: a surface on each display `shown`, at its own scale, laid
+/// out once at the lowest of them.
+fn canvas(shown: &[DisplayShown], whole: Rect) -> Canvas {
+    let scales = shown.iter().map(|shown| shown.size.pixels_per_point);
+    let raster = scales.reduce(f32::min).unwrap_or(1.0);
+    let parts = shown.iter().map(|shown| CanvasPart {
+        surface: dock_surface(shown.window),
+        area: shown.clear().translate(-whole.min.to_vec2()),
+        raster: shown.size.pixels_per_point,
+    });
+    let all = CanvasPart {
+        surface: DOCK_SURFACE,
+        area: whole,
+        raster,
+    };
+    Canvas {
+        size: all.size(),
+        raster,
+        parts: parts.collect(),
+    }
+}
+
+/// The displays `shown` from the corner of `whole`.
+fn within(shown: &[DisplayShown], whole: Rect) -> Vec<DockDisplay> {
+    let corner = whole.min.to_vec2();
+    let displays = shown.iter().map(|shown| DockDisplay {
+        display: shown.display,
+        name: shown.id.clone(),
+        screen: shown.clear().translate(-corner),
+    });
+    displays.collect()
+}
+
+impl RootDock {
+    pub(super) fn surface(&mut self) -> &mut BeuiSurface {
+        &mut self.surface
+    }
+
+    /// Lays it out over the displays `shown`, going by `around` and `input`.
+    fn show_on(
+        &mut self,
+        shown: &[DisplayShown],
+        around: Around,
+        input: Option<&ScreenInputState>,
+    ) {
+        let whole = span(shown);
+        self.at = whole.min;
+        let canvas = canvas(shown, whole);
+        let parts = canvas.parts.iter().zip(shown);
+        self.pieces = parts
+            .map(|(part, shown)| {
+                let size = part.size();
+                // As large as its pixels, never stretched over a fraction of one.
+                let pixels = vec2(size.0 as f32, size.1 as f32);
+                Piece {
+                    window: shown.window,
+                    surface: part.surface,
+                    size,
+                    area: Rect::from_min_size(
+                        Pos2::ZERO + part.area.min.to_vec2() * canvas.raster,
+                        pixels * (canvas.raster / part.raster),
+                    ),
+                }
+            })
+            .collect();
+        if *self.surface.canvas() != canvas {
+            self.surface.show_on(canvas);
+        }
+        let held = self.around;
+        if held.with_untracked(|held| *held != around) {
+            self.surface.enter(|| held.set(around));
+        }
+        let held = self.input;
+        if held.with_untracked(|held| held.as_ref() != input) {
+            self.surface.enter(|| held.set(input.cloned()));
+        }
+    }
+
+    /// Has the host watch what it watches the pointer and fingers at, once that changed.
+    fn watch(&mut self) {
+        let watching = self.held.watching.borrow().clone();
+        if watching != self.watched {
+            self.watched = watching.clone();
+            watch_screen(watching);
+        }
+    }
+
+    /// What its bars leave of the display `display`, on the desktop.
+    pub(super) fn work(&self, display: u32) -> Option<Rect> {
+        let works = self.held.works.borrow();
+        let work = works.get(&display)?;
+        Some(work.translate(self.at.to_vec2()))
+    }
+
+    /// Takes in what the docks have for it.
+    fn hear(&mut self, updates: Vec<DockUpdate>) {
+        {
+            let mut docks = self.held.docks.borrow_mut();
+            for update in updates {
+                docks.hear(update);
+            }
+        }
+        let heard = self.heard;
+        self.surface.enter(|| heard.notify());
+        self.held.forget_gone();
+    }
+
+    /// Notes the bodies `opened` as opened, for as long as the session declares them.
+    fn opened(&mut self, opened: Vec<ChildId>) {
+        if opened.is_empty() {
+            return;
+        }
+        let held = self.opened;
+        let ids: HashSet<ChildId> = self.held.ids.borrow().values().copied().collect();
+        self.surface.enter(|| {
+            held.update(|held| {
+                held.extend(opened);
+                held.retain(|body| ids.contains(body));
+            });
+        });
+    }
+
+    /// Whether the session's editor declares a dock.
+    fn declared(&self) -> bool {
+        self.held.docks.borrow().declared(OUTERMOST).is_some()
+    }
+
+    fn take_messages(&self) -> Vec<DockMessage> {
+        // The docks know who holds them: they need no instance named.
+        let mut docks = self.held.docks.borrow_mut();
+        docks.take_messages(EditorInstanceId(0))
+    }
+
+    /// Where its last frame placed its bodies, bottom first, and what it drew over them.
+    fn bodies(&mut self, shown: &[DisplayShown]) -> (Vec<RootBody>, Vec<Occluder>) {
+        let corner = self.at.to_vec2();
+        let bodies = self.held.bodies.borrow();
+        let works = self.held.works.borrow();
+        let opened = self.opened;
+        self.surface.read(|document| {
+            let mut placed = Vec::new();
+            let mut occluders = Vec::new();
+            let shows = |body: &Rc<Body>| {
+                let node = body.slot.node()?;
+                Some((node, document.node_rect(node)?, body.slot.placement()?))
+            };
+            let bodies = bodies.iter().filter_map(|body| {
+                let (node, rect, place) = shows(body)?;
+                Some((Some(node), (body, rect, place)))
+            });
+            for part in stacked(document, WindowId::MAIN, bodies) {
+                let (body, rect, place) = match part {
+                    Placed::Cover(rect) => {
+                        let after = placed.len() as u32;
+                        occluders.push(Occluder { after, rect });
+                        continue;
+                    }
+                    Placed::Child(shown) => shown,
+                };
+                let anchor = match body.tab {
+                    None => Some(rect),
+                    Some(tab) if untrack(|| tab.fullscreen()) => None,
+                    Some(tab) => tab.handle().and_then(|tab| document.node_rect(tab)),
+                };
+                let middle = rect.center() + corner;
+                let on = shown.iter().find(|shown| shown.clear().contains(middle));
+                let display = on.or(shown.first());
+                // What a bar opens keeps clear of every bar at the display's edges.
+                let work = display
+                    .filter(|_| body.tab.is_none())
+                    .and_then(|shown| works.get(&shown.display));
+                let bounds = work
+                    .map(|work| work.translate(corner))
+                    .or(display.map(DisplayShown::clear))
+                    .unwrap_or(rect.translate(corner));
+                placed.push(RootBody {
+                    placement: ChildPlacement {
+                        child: body.id,
+                        content: ChildContent::DockTab(body.path.clone()),
+                        rect,
+                        clip: place.clip,
+                        own_frame: false,
+                        top_bar: TopBar::Hidden,
+                        corner_radius: place.radius,
+                        layer: ChildLayer::Below,
+                        mode: ChildMode::Live,
+                        intrinsic: None,
+                        fit: None,
+                        rotation: 0.0,
+                        opacity: 1.0,
+                        follows_view: false,
+                        dialog: None,
+                        docks: None,
+                        anchor,
+                        fullscreen: false,
+                        stands: 0,
+                        keyboard_ask: 0,
+                    },
+                    opened: opened.with_untracked(|opened| opened.contains(&body.id)),
+                    raster: display.map_or(1.0, |shown| shown.size.pixels_per_point),
+                    space: AnchorSpace {
+                        to_host: HostTransform {
+                            origin: Pos2::ZERO + corner,
+                            scale: ViewVec2 { x: 1.0, y: 1.0 },
+                        },
+                        bounds,
+                    },
+                });
+            }
+            (placed, occluders)
+        })
+    }
+
+    /// Whether something it opened over its bodies keeps the keyboard (a tab's menu), and
+    /// whether it opened since this was last asked: the press that opened it left the keyboard
+    /// where it was.
+    pub(super) fn traps_keyboard(&mut self) -> (bool, bool) {
+        let traps = self
+            .surface
+            .read(|document| document.layers().takes_keyboard());
+        let trapped = std::mem::replace(&mut self.trapped, traps);
+        (traps, traps && !trapped)
+    }
+
+    /// Does with the window showing `body` what `act` does with its tab.
+    fn with_tab(&mut self, body: ChildId, act: impl FnOnce(DockTabControl)) {
+        let bodies = self.held.bodies.borrow();
+        let held = bodies.iter().find(|held| held.id == body);
+        let tab = held.and_then(|held| held.tab);
+        drop(bodies);
+        if let Some(tab) = tab {
+            self.surface.enter(|| act(tab));
+        }
+    }
+
+    /// The keyboard went into the body `into`: its dock shows its tab, and brings its window to
+    /// the front.
+    pub(super) fn focused_into(&mut self, into: ChildId) {
+        let bodies = self.held.bodies.borrow();
+        let Some(body) = bodies.iter().find(|body| body.id == into).cloned() else {
+            return;
+        };
+        drop(bodies);
+        self.surface.enter(|| {
+            if let Some(pane) = body.pane {
+                pane.focus();
+            }
+            if let Some(tab) = body.tab {
+                tab.content_focused();
+            }
+        });
+    }
+
+    pub(super) fn layer(&self) -> Layer {
+        self.surface.layer(DOCK_LAYER, self.at)
+    }
+
+    /// When it wants its next frame.
+    pub(super) fn next(&self) -> Option<Duration> {
+        self.surface.next()
+    }
+
+    pub(super) fn painted(&self) -> Vec<(u64, Painting)> {
+        self.surface.paintings()
+    }
+
+    /// What each window shows of its surface.
+    pub(super) fn pieces(&self) -> Vec<Piece> {
+        self.pieces.clone()
+    }
+
+    /// The input method's area while `layer`, showing it, has the focus.
+    pub(super) fn ime(&self, layer: &Layer) -> Option<be_lib_ui_types::ImeArea> {
+        self.surface.ime(layer)
+    }
+
+    /// The chords it takes ahead of the apps in its bodies, and whether it goes back
+    /// (`Embedding::intercept_by`).
+    pub(super) fn interceptor(&mut self) -> Interceptor {
+        let requests = self.surface.requests();
+        Interceptor {
+            layer: DOCK_LAYER,
+            surface: Surface::Root(DOCK_SURFACE),
+            chords: requests.intercepted_keys.clone(),
+            handles_back: requests.handles_back,
+            carries: self.surface.read(|document| document.dragging()),
+            holds_page: self.held.holds_page.get(),
+        }
+    }
+}
+
+impl Drop for RootDock {
+    fn drop(&mut self) {
+        let nothing = WatchedScreen::default();
+        if self.watched != nothing {
+            watch_screen(nothing);
+        }
+    }
+}
+
+/// Has the host watch the pointer and fingers at `watched` alone.
+fn watch_screen(watched: WatchedScreen) {
+    be_wasm_ops::guest::spawn(async move {
+        // A host that cannot hear it has stopped, which the root hears from its frames.
+        let _ = host::watch_screen(watched).await;
+    });
+}
+
+impl Root {
+    /// Notes which display the pointer is on, for the frame it asks for once that changes to tell
+    /// the session's dock.
+    pub(super) fn follow_pointer(&self) {
+        let pointer = self.embedding.borrow().pointer();
+        let windows = self.windows.borrow();
+        let on = pointer.and_then(|at| windows.iter().find(|shown| shown.area().contains(at)));
+        let pointed = on.map(|shown| shown.display);
+        if self.pointed.replace(pointed) != pointed {
+            self.redraw.ask();
+        }
+    }
+
+    /// What the root's dock goes by while the session `hosted` shows on `shown`.
+    fn around(&self, hosted: &Hosted, shown: &[DisplayShown]) -> Around {
+        let whole = span(shown);
+        Around {
+            displays: within(shown, whole),
+            corner: whole.min + self.displays.borrow().origin(),
+            pointed: self.pointed.get(),
+            programs: hosted.hosts_windows,
+            keeps_super: self.core.borrow().host.keeps_super,
+            locked: self.lock.borrow().is_some(),
+        }
+    }
+
+    /// Makes the root's dock for the session `hosted`, on `shown`.
+    fn make_dock(
+        &self,
+        beui: &BeuiRoot,
+        hosted: &Hosted,
+        shown: &[DisplayShown],
+    ) -> Result<RootDock, String> {
+        let around = self.around(hosted, shown);
+        let held = Rc::new(Held::default());
+        let whole = span(shown);
+        let made = Rc::new(Cell::new(None));
+        let (making, desk) = (Rc::clone(&made), Rc::clone(&held));
+        let mut surface = BeuiSurface::over(
+            beui,
+            DOCK_SURFACE,
+            canvas(shown, whole),
+            self.redraw.heeds(),
+            move || {
+                let heard = create_trigger();
+                let around = create_signal(around);
+                let input = create_signal(None);
+                let opened = create_signal(HashSet::new());
+                making.set(Some((heard, around, input, opened)));
+                view! {
+                    <Root clear_color=ColorRole::None>
+                        <SessionDesk held={desk} heard around input opened />
+                    </Root>
+                }
+            },
+        )?;
+        surface.hand_tab_on();
+        let (heard, around, input, opened) = made.get().ok_or("the root's dock was not built")?;
+        Ok(RootDock {
+            surface,
+            held,
+            heard,
+            around,
+            input,
+            opened,
+            at: whole.min,
+            watched: WatchedScreen::default(),
+            trapped: false,
+            pieces: Vec::new(),
+            asks: None,
+        })
+    }
+
+    /// Runs the root's dock for the session `hosted` shown on `shown`, and has `children` ask its
+    /// editor for the views of the bodies the dock places, the screens answered.
+    pub(super) fn place_dock(
+        &self,
+        hosted: &Hosted,
+        children: &mut be_sdk_root::Children,
+        shown: &[DisplayShown],
+    ) -> Vec<be_sdk_api::ScreenRequest> {
+        let mut dock = self.dock.borrow_mut();
+        let Some(dock) = &mut *dock else {
+            return children.place_docked(hosted, Vec::new(), Vec::new());
+        };
+        let around = self.around(hosted, shown);
+        dock.show_on(shown, around, self.screen_input.borrow().as_ref());
+        // Whatever moves its bodies has it run a frame.
+        let still = !dock.surface.wants_frame();
+        dock.surface.frame();
+        for (of, id) in dock.held.picked.take() {
+            if let ActionOf::DockTab(tab) = of {
+                children.pick_docked(&hosted.app, tab.tab, id);
+            }
+        }
+        if let Some(body) = dock.held.asked.take() {
+            children.focus_docked(Some(body));
+        }
+        dock.watch();
+        let said = dock.take_messages();
+        children.hear_root_dock(said);
+        let (app, editor) = (hosted.app.instance(), hosted.editor);
+        if let Some((of, by, asks)) = &dock.asks
+            && still
+            && (*of, *by) == (app, editor)
+        {
+            return asks.clone();
+        }
+        be_sdk_root::changed();
+        let (bodies, occluders) = dock.bodies(shown);
+        let asks = children.place_docked(hosted, bodies, occluders);
+        dock.asks = Some((app, editor, asks.clone()));
+        asks
+    }
+
+    /// Whether what shows in the root's dock is on its way somewhere (`DockHostLayout::carries`).
+    pub(super) fn dock_carries(&self) -> bool {
+        let dock = self.dock.borrow();
+        dock.as_ref().is_some_and(|dock| dock.held.carries.get())
+    }
+
+    /// Has the root's dock do what the program windows in its bodies asked: move or resize them
+    /// by the press each holds, which it goes on with, open their tabs' menus, and hide them.
+    /// Answers what the root hears of it.
+    pub(super) fn serve_windows(
+        &self,
+        children: &mut be_sdk_root::Children,
+        embedding: &mut be_sdk_root::Embedding,
+    ) -> Vec<be_sdk_root::Delivery> {
+        let mut dock = self.dock.borrow_mut();
+        let Some(dock) = &mut *dock else {
+            return Vec::new();
+        };
+        let mut told = Vec::new();
+        for DockAsk { layer, body, ask } in children.take_dock_asks() {
+            match ask {
+                WindowAsk::Carry(edge) => {
+                    let carry = || dock.with_tab(body, |tab| tab.carry_window(edge));
+                    told.extend(embedding.hand_over(layer, DOCK_LAYER, carry));
+                }
+                WindowAsk::Menu(at) => {
+                    let at = at - dock.at.to_vec2();
+                    dock.with_tab(body, |tab| tab.open_menu(at));
+                }
+                WindowAsk::Hide => dock.with_tab(body, |tab| tab.hide_window()),
+            }
+        }
+        told
+    }
+
+    /// Hands the root's dock which of its bodies opened and what the docks have for it, made once
+    /// the session's editor declares one and let go once it declares none. Whether it heard
+    /// something, and so may place its bodies elsewhere.
+    pub(super) fn hear_dock(
+        &self,
+        hosted: &Hosted,
+        children: &mut be_sdk_root::Children,
+        shown: &[DisplayShown],
+    ) -> bool {
+        if let Some(dock) = &mut *self.dock.borrow_mut() {
+            dock.opened(children.take_opened_docked());
+        }
+        let updates = children.take_dock_updates();
+        if updates.is_empty() {
+            return false;
+        }
+        let mut dock = self.dock.borrow_mut();
+        if dock.is_none()
+            && let Some(beui) = &*self.beui.borrow()
+        {
+            let made = self.make_dock(beui, hosted, shown);
+            *dock = Some(made.expect("the root draws its dock with beui"));
+        }
+        if let Some(held) = &mut *dock {
+            held.hear(updates);
+            if !held.declared() {
+                *dock = None;
+            }
+        }
+        true
+    }
+}
+
+/// The desk the session's dock is on.
+#[component]
+fn SessionDesk(
+    held: Rc<Held>,
+    heard: Trigger,
+    around: Signal<Around>,
+    input: Signal<Option<ScreenInputState>>,
+    opened: Signal<HashSet<ChildId>>,
+) -> NodeId {
+    let (told, watching) = (Rc::clone(&held), Rc::clone(&held));
+    let on_works = Callback::new(move |works| *told.works.borrow_mut() = works);
+    let on_watch = Callback::new(move |watched| *watching.watching.borrow_mut() = watched);
+    let carrying = Rc::clone(&held);
+    let on_carry = Callback::new(move |carries| carrying.carries.set(carries));
+    let holding = Rc::clone(&held);
+    let on_hold = Callback::new(move |holds| holding.holds_page.set(holds));
+    view! {
+        <Desk around input on_works on_watch on_carry on_hold>
+            <SessionDock held heard opened />
+        </Desk>
+    }
+}
+
+/// The dock the session's editor declares, in place of a `Docking`.
+#[component]
+fn SessionDock(held: Rc<Held>, heard: Trigger, opened: Signal<HashSet<ChildId>>) -> NodeId {
+    let link = use_context::<DockHostSlot>()
+        .and_then(|slot| slot.claim())
+        .expect("a DockHost offers its slot");
+    let picking = Rc::clone(&held);
+    let run: RunAction = Rc::new(move |of, id| picking.picked.borrow_mut().push((of, id)));
+    let docks: Rc<dyn HostsChildren> = held.clone();
+    let hosting = Rc::clone(&docks);
+    let body = RenderFn::new(move |ChildBody { shown, of, .. }: ChildBody| {
+        if of == BodyOf::Tab {
+            dock_menu(tab_menu(
+                Rc::clone(&docks),
+                heard,
+                Rc::clone(&run),
+                shown.clone(),
+            ));
+        }
+        let Some((_, path)) = shown.clone() else {
+            return view! {
+                <Frame />
+            };
+        };
+        let held = Rc::clone(&held);
+        let body = view! {
+            <DockBody held path opened />
+        };
+        match (of, shown) {
+            (BodyOf::Bar, Some(shown)) => {
+                let docks = Rc::clone(&docks);
+                view! {
+                    <DockBarRoom docks heard shown body />
+                }
+            }
+            _ => body,
+        }
+    });
+    let child = create_signal(Some(OUTERMOST)).read_only();
+    host_child(hosting, heard, child, Rc::clone(&link), body);
+    link.view().unwrap_or_else(|| {
+        view! {
+            <Frame />
+        }
+    })
+}
+
+/// The place of the session's editor's view `path`, which shows through the document.
+#[component]
+fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>) -> NodeId {
+    let slot = EmbedSlot::new();
+    let tab = use_dock_tab();
+    let body = Rc::new(Body {
+        id: held.id(&path),
+        path,
+        slot,
+        tab,
+        pane: use_dock_pane(),
+    });
+    let id = body.id;
+    dock_opening(create_memo(move || {
+        opened.with(|opened| !opened.contains(&id))
+    }));
+    held.bodies.borrow_mut().push(Rc::clone(&body));
+    if let Some(tab) = tab {
+        let held = Rc::clone(&held);
+        let asks = keyboard_asks(tab, create_memo(|| true), || false);
+        create_effect(move || {
+            if asks.get() > 0 {
+                held.asked.set(Some(id));
+            }
+        });
+    }
+    on_cleanup(move || {
+        let mut bodies = held.bodies.borrow_mut();
+        bodies.retain(|built| !Rc::ptr_eq(built, &body));
+    });
+    view! {
+        <Embed slot />
+    }
+}

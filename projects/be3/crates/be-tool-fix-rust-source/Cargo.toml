@@ -1,0 +1,14 @@
+[package]
+name = "be-tool-fix-rust-source"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "fix-rust-source"
+path = "src/main.rs"
+
+[dependencies]
+be-wasm-schema-lock = { path = "../be-wasm-schema-lock" }
+ra_ap_syntax.workspace = true
+be-tool-fix-rust = { path = "../../../monorepo/crates/be-tool-fix-rust" }

@@ -1,0 +1,16 @@
+[package]
+name = "be-lib-sequence"
+description = "An ordered sequence whose elements keep their positions while a live session edits it"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+memchr.workspace = true
+be-wasm-schema = { path = "../be-wasm-schema" }
+
+[features]
+fuzzing = []
+
+[lints]
+workspace = true

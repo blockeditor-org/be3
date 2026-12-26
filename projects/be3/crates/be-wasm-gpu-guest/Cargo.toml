@@ -1,0 +1,13 @@
+[package]
+name = "be-wasm-gpu-guest"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-gpu-abi = { path = "../be-wasm-gpu-abi" }
+be-wasm-gpu-convert = { path = "../be-wasm-gpu-convert" }
+wgpu = { workspace = true, features = ["custom", "std", "web", "wgsl"] }
+
+[lints]
+workspace = true

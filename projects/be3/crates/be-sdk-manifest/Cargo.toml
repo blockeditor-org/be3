@@ -1,0 +1,16 @@
+[package]
+name = "be-sdk-manifest"
+description = "An app's manifest: the editors and block types it declares, read from its manifest.json and checked, with no geometry or GUI types"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-sdk-descriptors = { path = "../be-sdk-descriptors" }
+be-wasm-schema-json = { path = "../be-wasm-schema-json" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+uuid = { workspace = true, features = ["default"] }
+
+[lints]
+workspace = true

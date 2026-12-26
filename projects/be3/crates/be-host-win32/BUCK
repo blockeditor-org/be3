@@ -1,0 +1,5 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# The Win32 calls sit behind cfg(windows); the logic over them builds and is
+# tested everywhere.
+cargo_crate()

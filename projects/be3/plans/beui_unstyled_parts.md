@@ -1,0 +1,43 @@
+# beui unstyled: components as parts styled by composing
+
+Depends on: none at the plan level; see each step.
+
+Implements projects/be3/decisions/beui_unstyled_is_styled_by_composing_parts.md. Parts that register with a
+root order their items with `beui_view::nodes::sort_in_document_order` (which calls
+`Backend::sort_in_document_order`, `projects/be3/crates/beui-view/src/contract.rs`).
+
+Components are parts, or hand a handle to a face. Beside them unstyled still has:
+
+- 24 imperative `*Api` refs;
+- `use_*` hooks (`use_drop_site`, `use_frame_anchor`, `use_overlay_presence`, `use_modal`,
+  `use_layer`);
+- state built outside the view.
+
+What still takes a length needs it to say what a press means, or how far off is off: a slider's, a
+colour area's or a wheel's `thumb` and `ring_width`.
+
+## Done means
+
+- No unstyled prop takes a colour, padding, size, radius, font, easing, spring or look struct.
+  Every `*Style`, `*Look` and `*Curves` is gone.
+- Composite components are parts the caller places, named `ComponentPart`, finding their root
+  through context. Styled components compose them with `Frame` and `Text` and other styled
+  components. No component takes another's look.
+- Motion: unstyled exposes presence, targets and whether a finger holds or a value is settling;
+  styled picks the curve or spring, around the part or in its face.
+- The minimum hit size of an icon-only button, applied by the styled `Place` today, is a rule
+  of the unstyled layer. A toolbar's is larger on purpose, and a
+  toggle, a swatch and a popup's trigger are icon-only without being a `Button`.
+- `lib.rs`'s 75 flat modules grouped into behaviour primitives and widgets.
+- `projects/be3/guides/beui/components.md`'s unstyled sections describe parts.
+- beui-demo has a page that builds a second, deliberately different brand (a terminal look) from
+  unstyled parts alone, for Button, TextInput, Menu, Select, Dialog, SegmentedControl and a `Collection`,
+  with a painting.
+
+List boxes are not converted here: `Collection` (projects/be3/guides/beui/overlays.md) took their
+place.
+
+## Steps
+
+7. **Modules, guide and the second brand.** `lib.rs` grouped,
+   `projects/be3/guides/beui/components.md`'s unstyled sections, and the terminal-look demo page.

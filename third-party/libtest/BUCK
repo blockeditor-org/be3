@@ -1,5 +1,5 @@
-load("@root//buck/dev:verify.bzl", "package_fix")
-load("@root//buck/platforms:profile.bzl", "RUST_LOCAL", "SYMBOL_FLAGS")
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "RUST_LOCAL", "SYMBOL_FLAGS")
 load("@root//third-party:dependencies.bzl", "dependency_archive", "dependency_version")
 
 package_fix()
@@ -9,8 +9,8 @@ package_fix()
 # toolchain's rust-std is not position-independent, so it cannot go in a module
 # linked against the app libraries; this one can, and app tests name it as
 # their `test` crate, which rustc --test then links in place of the
-# toolchain's (app_tests in buck/wasm/defs.bzl). Both live in the test library,
-# crates/be-sdk-library-test (guides/app_libraries.md, Tests).
+# toolchain's (app_tests in projects/be3/buck/wasm/defs.bzl). Both live in the test library,
+# projects/be3/crates/be-sdk-library-test (projects/be3/guides/app_libraries.md, Tests).
 #
 # rust-src is the release rust-toolchain.toml pins, and getopts the version its
 # library/Cargo.lock names (third-party/dependencies.json).

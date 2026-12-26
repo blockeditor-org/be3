@@ -1,0 +1,18 @@
+[package]
+name = "beui-types"
+description = "The plain values beui's components share across cores: colours, geometry, layout, text, layers, input and images"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+beui-tree = { path = "../beui-tree" }
+be-lib-geometry = { path = "../be-lib-geometry" }
+beui-lucide = { path = "../beui-lucide" }
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+thumbhash.workspace = true
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+
+[lints]
+workspace = true

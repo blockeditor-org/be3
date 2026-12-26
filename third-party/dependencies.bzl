@@ -5,9 +5,9 @@
 # packages and PDFium's repositories are pinned in lists of their own, which
 # their generators write. Every file we may redistribute is served from our CDN
 # by its SHA-256, which `./scripts/deps` uploads it to; the rest from upstream
-# (guides/dependencies.md).
+# (projects/monorepo/guides/dependencies.md).
 
-load("@root//buck/tools:defs.bzl", "configured_once")
+load("@root//projects/monorepo/buck/tools:defs.bzl", "configured_once")
 load(":dependencies.json", _manifest = "value")
 load(":dependencies.lock.json", _lock = "value")
 
@@ -46,11 +46,11 @@ def dependency(name, file = ""):
         fail("third-party/dependencies.lock.json pins no {} of {}: run ./scripts/deps lock".format(repr(file), name))
     pinned = files[file]
     return struct(
-        version = declared.get("version", ""),
         sha256 = pinned["sha256"],
         size_bytes = pinned["size"],
-        url = mirrored(pinned["sha256"]) if declared.get("hosted", True) else pinned["url"],
         upstream = pinned["url"],
+        url = mirrored(pinned["sha256"]) if declared.get("hosted", True) else pinned["url"],
+        version = declared.get("version", ""),
     )
 
 def dependency_version(name):
@@ -67,13 +67,13 @@ def _download(rule, name, once, **kwargs):
         rule(name = name, **kwargs)
 
 def dependency_archive(name, dependency_name, file = "", once = False, **kwargs):
-    """An http_archive of a file of a dependency; with `once`, configured once (buck/tools/defs.bzl)."""
+    """An http_archive of a file of a dependency; with `once`, configured once (projects/monorepo/buck/tools/defs.bzl)."""
     pinned = dependency(dependency_name, file)
     if "type" not in kwargs:
         kwargs["type"] = archive_type(pinned.upstream or "")
     _download(native.http_archive, name, once, sha256 = pinned.sha256, size_bytes = pinned.size_bytes, urls = [pinned.url], **kwargs)
 
 def dependency_file(name, dependency_name, file = "", once = False, **kwargs):
-    """An http_file of a file of a dependency; with `once`, configured once (buck/tools/defs.bzl)."""
+    """An http_file of a file of a dependency; with `once`, configured once (projects/monorepo/buck/tools/defs.bzl)."""
     pinned = dependency(dependency_name, file)
     _download(native.http_file, name, once, sha256 = pinned.sha256, size_bytes = pinned.size_bytes, urls = [pinned.url], **kwargs)

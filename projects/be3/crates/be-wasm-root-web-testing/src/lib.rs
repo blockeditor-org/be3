@@ -1,0 +1,1093 @@
+//! The web's half of the root entry and of the sandbox in Chromium
+//! (projects/be3/plans/host_as_platform_adapter.md, The sandbox API): the page be-wasm-root-host's `web` runs a root
+//! on. `run`, which web/index.html calls, runs the pure root (be-wasm-root-testing) inline on the
+//! page from `requestAnimationFrame`, as its native tests run it, with its child, the echo
+//! guest, in a web worker; and serves a guest on the page the sandbox
+//! (be-wasm-sandbox-host's `Server`), which compiles the pure echo guest from bytes and talks to
+//! an instance of it in a plain worker. Nothing here waits: every wait is a promise.
+
+#![cfg(target_arch = "wasm32")]
+
+use std::{
+    cell::RefCell,
+    future::Future,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use be_lib_layers::{LayerId, LayerList};
+use be_wasm_capabilities_testing::{
+    self as capabilities, ENTRY,
+    checks::{self, CHECKS, Given, INSTANCES, MEMORY, PASSED},
+    reported,
+};
+use be_wasm_guest_host::Wake;
+use be_wasm_ops::{Connection, Incoming, Side};
+use be_wasm_root_api::{FrameDone, FrameRequest};
+use be_wasm_root_host::Root;
+use be_wasm_root_testing::{CHILD_ENTRY, CHILD_LAYER, HANGS_CHILD, ROOT_LAYER, SPINS, WAKES_ONCE};
+use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, embed, guest};
+use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules, Server, Shipped};
+use js_sys::{Function, Promise};
+use wasm_bindgen::{JsCast, prelude::*};
+use wasm_bindgen_futures::JsFuture;
+
+/// The pure root guest (be-wasm-root-testing).
+const ROOT: &str = be_wasm_root_testing::ENTRY;
+
+/// The echo guest as a pure guest's module, which the sandbox compiles from its bytes.
+const ECHO: &str = checks::PURE;
+
+/// The guest be-wasm-host's tests run natively (its src/tests/pure_wasi.wat), which imports every
+/// WASI call a pure guest is answered, and one that would read a file.
+const PURE_WASI: &str = "../pure-wasi.wasm";
+const READS_A_FILE: &str = "../reads-a-file.wasm";
+
+/// One that breaks the canonical ABI, which they run too (its src/tests/unruly.wat).
+const UNRULY: &str = "../unruly.wasm";
+
+/// be-root, linked against the base and beui libraries, staged in the bundle beside app.js and the
+/// libraries it links.
+const BE_ROOT: &str = "be_root.wasm";
+
+/// Far enough off that a child that answers at all answers before it.
+const PATIENT: Duration = Duration::from_secs(30);
+
+/// Runs the checks of `group`, answering what passed or why one failed: `root`, `app` and `child`,
+/// those of a sandbox each of them holds; `rest`, the others. Each is a page test of its own (BUCK).
+#[wasm_bindgen]
+pub async fn run(group: String) -> Result<String, JsValue> {
+    be_wasm_threads::initialize_page();
+    let mut passed = Vec::new();
+    // Each by its name, which a page that runs out of time is failed with (`began`).
+    macro_rules! checks {
+        ($($check:ident),* $(,)?) => {{
+            $(
+                began(stringify!($check));
+                passed.push($check().await?);
+            )*
+        }};
+    }
+    match group.as_str() {
+        // The first comes before the page links a root, which would fetch the libraries itself.
+        "rest" => checks![
+            the_libraries_of_linked_instances_are_fetched_once,
+            a_frame_waits_for_its_child_and_shows_it,
+            a_frame_past_its_deadline_draws_without_the_child_it_waits_for,
+            a_root_with_something_to_step_between_frames_wakes_its_page,
+            a_root_that_keeps_waking_itself_stops_at_its_patience,
+            a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks,
+            a_module_that_imports_more_than_a_pure_guest_may_runs_as_none,
+            a_module_that_cannot_be_fetched_fails_to_start,
+            a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively,
+            a_guest_that_breaks_the_abi_is_stopped_with_why,
+            an_instance_granted_timers_sleeps_on_its_workers_clock,
+            a_crashed_instance_lets_go_of_its_sockets,
+            an_instance_granted_the_network_reaches_it_from_its_worker,
+            an_instance_granted_sound_plays_it_through_the_page,
+            a_running_instance_is_granted_sound_and_has_it_taken_back,
+            a_request_its_instance_lets_go_of_is_aborted,
+            an_instance_granted_files_keeps_them_in_the_origin_private_file_system,
+            two_live_instances_granted_the_same_files_write_and_read_each_others,
+            a_second_linked_root_waits_for_the_first_to_go,
+            a_root_and_its_libraries_compile_as_they_stream,
+        ],
+        "root" => passed.push(a_sandbox_passes_every_check(0).await?),
+        "app" => passed.push(a_sandbox_passes_every_check(1).await?),
+        "child" => passed.push(a_sandbox_passes_every_check(2).await?),
+        _ => return Err(format!("no checks are named {group:?}").into()),
+    }
+    Ok(passed.join("; "))
+}
+
+/// Tells page-test.mjs which check the page is in.
+fn began(check: &str) {
+    let global = js_sys::global();
+    if let Ok(began) = js_sys::Reflect::get(&global, &"began".into())
+        && let Ok(began) = began.dyn_into::<Function>()
+    {
+        let _ = began.call1(&global, &check.into());
+    }
+}
+
+/// What the page gives its root: the files of the bundle, room for what any root spawns, timers,
+/// the display, sound and files. A sandbox's checks, and those of the network, hold it that too.
+fn holds() -> Holds {
+    let host = Host {
+        shipped: Shipped::beside_page(),
+        sound: || Some(be_wasm_guest_host::web::Sound::Page),
+        files: Default::default(),
+    };
+    Holds {
+        modules: Modules::Shipped,
+        instances: 1 << 12,
+        memory: 1 << 44,
+        audio: Some(()),
+        timers: true,
+        files: Some("grants".into()),
+        display: Some(()),
+        extensions: Extensions::All,
+        ..Holds::nothing(host)
+    }
+}
+
+/// `holds`, with the network.
+fn networked() -> Holds {
+    Holds {
+        net: Some(()),
+        ..holds()
+    }
+}
+
+/// be-wasm-capabilities-testing's guest, granted `grants`.
+fn capable(grants: Vec<Grant>) -> guest::Instance {
+    guest::Instance::new(
+        Module::Named(ENTRY.to_owned()),
+        Config {
+            name: "capabilities".to_owned(),
+            memory_limit: 1 << 30,
+            grants,
+            between_passes: false,
+            pure: None,
+        },
+    )
+}
+
+async fn root() -> Result<Root, String> {
+    // A page delivers Ctrl+V as a paste from the browser's paste event, as every page that runs
+    // a root does.
+    Ok(Root::load(ROOT, holds()).await?.with_paste_shortcut(true))
+}
+
+/// The page's window as the root is told it: the test root draws a fixed size anyway.
+fn window() -> be_wasm_root_api::WindowSize {
+    be_wasm_root_api::WindowSize {
+        width: 400.0,
+        height: 240.0,
+        pixels_per_point: 1.0,
+    }
+}
+
+/// One frame of `root`, started from the next `requestAnimationFrame` with its deadline `budget`
+/// after it, as the page would draw one.
+async fn frame(
+    root: &Rc<Root>,
+    time: u64,
+    budget: Duration,
+) -> Result<Result<FrameDone, String>, JsValue> {
+    let (drawn, answer) = promised::<Result<FrameDone, String>>();
+    let root = Rc::clone(root);
+    let draw = Closure::once_into_js(move || {
+        let deadline = Instant::now() + budget;
+        let started = root.frame(
+            FrameRequest {
+                time,
+                wall_clock: 0,
+                utc_offset: 0,
+                preferences: Default::default(),
+                windows: vec![be_wasm_root_api::ShownWindow {
+                    window: None,
+                    size: window(),
+                    safe_area: Default::default(),
+                }],
+                reports: Vec::new(),
+                held: None,
+                presents_late: false,
+                clock_stopped: false,
+                host_popups: Vec::new(),
+                displays: Vec::new(),
+            },
+            deadline,
+            move |done| answer(done),
+        );
+        assert!(started, "no earlier frame is still being drawn");
+    });
+    web_sys::window()
+        .ok_or("no window")?
+        .request_animation_frame(draw.unchecked_ref())?;
+    Ok(drawn.await)
+}
+
+/// The ids of the layers a frame shows, bottom first.
+fn shown(done: &FrameDone) -> Result<Vec<LayerId>, String> {
+    Ok(
+        LayerList::decode(done.layers.as_deref().unwrap_or_default())
+            .map_err(|error| format!("the frame is no layer list: {error}"))?
+            .windows
+            .iter()
+            .flat_map(|window| window.layers.iter().map(|layer| layer.id))
+            .collect(),
+    )
+}
+
+fn check(holds: bool, why: impl FnOnce() -> String) -> Result<(), JsValue> {
+    if holds { Ok(()) } else { Err(why().into()) }
+}
+
+/// How often the server was asked for each library a linked guest was handed or fetched.
+async fn libraries_served() -> Result<Vec<u32>, JsValue> {
+    let served = String::from_utf8(fetch("/served").await?).map_err(|error| error.to_string())?;
+    let served = js_sys::JSON::parse(&served)?;
+    let held = js_sys::Reflect::get(&js_sys::global(), &"be3Libraries".into())?;
+    let held: js_sys::Map = held.dyn_into().map_err(|_| "the page holds no libraries")?;
+    let identities: Vec<String> = js_sys::Array::from(&held.keys())
+        .iter()
+        .filter_map(|identity| identity.as_string())
+        .collect();
+    Ok(js_sys::Object::entries(served.unchecked_ref())
+        .iter()
+        .map(|entry| js_sys::Array::from(&entry))
+        .filter(|entry| {
+            let path = entry.get(0).as_string().unwrap_or_default();
+            identities.iter().any(|identity| path.contains(identity))
+        })
+        .map(|entry| entry.get(1).as_f64().unwrap_or_default() as u32)
+        .collect())
+}
+
+/// What the first linked instance fetched, the page hands to the ones it starts after, and they
+/// to the ones they start.
+async fn the_libraries_of_linked_instances_are_fetched_once() -> Result<String, JsValue> {
+    let mut pump = Pump::holding(Holds {
+        instances: INSTANCES + 1,
+        memory: MEMORY + (1 << 30),
+        ..networked()
+    });
+    let start = async |pump: &mut Pump| {
+        pump.run(async {
+            let grant = checks::config(0);
+            let instance = guest::Instance::new(Module::Named(ENTRY.to_owned()), grant);
+            // It starts another linked instance itself, below it.
+            let command = capabilities::command("below files file notes kept");
+            reported(&instance, command).await
+        })
+        .await
+    };
+    let wrote = start(&mut pump).await?;
+    check(wrote == "wrote kept", || format!("it reported {wrote:?}"))?;
+    let before = libraries_served().await?;
+    check(!before.is_empty(), || "no library was served".to_owned())?;
+    start(&mut pump).await?;
+    let after = libraries_served().await?;
+    check(before == after, || {
+        format!("the libraries were served {before:?} times, then {after:?}")
+    })?;
+    Ok("the libraries of linked instances were fetched once".to_owned())
+}
+
+/// A root linked against the app libraries draws through the gpu shim, which serves one a page.
+async fn a_second_linked_root_waits_for_the_first_to_go() -> Result<String, JsValue> {
+    let first = Root::load(BE_ROOT, holds()).await?;
+    let second = Root::load(BE_ROOT, holds()).await;
+    check(second.is_err(), || {
+        "a second linked root started on a page whose first still runs".to_owned()
+    })?;
+    drop(first);
+    Root::load(BE_ROOT, holds()).await.map_err(|error| {
+        format!("a linked root could not start once the first was dropped: {error}")
+    })?;
+    Ok("a second linked root waited for the first to go".to_owned())
+}
+
+/// The browser keeps the compiled code only of a module it compiled as it streamed, so a page that
+/// opens again compiles nothing it kept.
+async fn a_root_and_its_libraries_compile_as_they_stream() -> Result<String, JsValue> {
+    let global = js_sys::global();
+    let webassembly = js_sys::Reflect::get(&global, &"WebAssembly".into())?;
+    let compile = js_sys::Reflect::get(&webassembly, &"compile".into())?;
+    // The page fetches the libraries anew for this root.
+    js_sys::Reflect::delete_property(&global, &"be3Libraries".into())?;
+    let from_bytes = Rc::new(RefCell::new(0));
+    let counted = Rc::clone(&from_bytes);
+    let compiles: Function = compile.clone().unchecked_into();
+    let counting = Closure::<dyn Fn(JsValue) -> Result<JsValue, JsValue>>::new(move |bytes| {
+        *counted.borrow_mut() += 1;
+        compiles.call1(&JsValue::UNDEFINED, &bytes)
+    });
+    js_sys::Reflect::set(&webassembly, &"compile".into(), counting.as_ref())?;
+    let root = Root::load(BE_ROOT, holds()).await;
+    js_sys::Reflect::set(&webassembly, &"compile".into(), &compile)?;
+    root?;
+    let from_bytes = *from_bytes.borrow();
+    check(from_bytes == 0, || {
+        format!("{from_bytes} modules were compiled from their bytes")
+    })?;
+    Ok("a root and its libraries compiled as they streamed".to_owned())
+}
+
+async fn a_frame_waits_for_its_child_and_shows_it() -> Result<String, JsValue> {
+    let root = Rc::new(root().await?);
+    for time in [1, 2] {
+        let done = frame(&root, time, PATIENT).await??;
+        let shown = shown(&done)?;
+        check(shown == vec![ROOT_LAYER, CHILD_LAYER], || {
+            format!("frame {time} showed {shown:?}, not the child over the root")
+        })?;
+    }
+    Ok("two frames waited for their child, in a web worker, and showed it".to_owned())
+}
+
+async fn a_frame_past_its_deadline_draws_without_the_child_it_waits_for() -> Result<String, JsValue>
+{
+    let root = Rc::new(root().await?.with_patience(PATIENT));
+    let started = Instant::now();
+    // The child hangs, so it never answers: the frame ends at its deadline, which has passed.
+    let done = frame(&root, HANGS_CHILD, Duration::ZERO).await??;
+    check(started.elapsed() < PATIENT / 6, || {
+        format!(
+            "the frame took {}ms, past its deadline",
+            started.elapsed().as_millis()
+        )
+    })?;
+    let shown = shown(&done)?;
+    check(shown == vec![ROOT_LAYER], || {
+        format!("the frame past its deadline showed {shown:?}, not the root alone")
+    })?;
+    Ok("a frame past its deadline drew the root alone".to_owned())
+}
+
+async fn a_root_with_something_to_step_between_frames_wakes_its_page() -> Result<String, JsValue> {
+    let root = Rc::new(root().await?.with_patience(PATIENT));
+    // The frame ends at its deadline, which has passed: the child it spawned answers after it,
+    // between frames, which the page hears of.
+    let woken = next_wake(&root, "for the child's answer after the frame");
+    frame(&root, 1, Duration::ZERO).await??;
+    woken.await?;
+    // The frame the page draws for it steps the root with what arrived.
+    let done = frame(&root, 2, PATIENT).await??;
+    let shown = shown(&done)?;
+    check(shown == vec![ROOT_LAYER, CHILD_LAYER], || {
+        format!("the frame drawn for the wake showed {shown:?}, not the child over the root")
+    })?;
+    // A root that wakes itself in the step that answers its frame has something to step for
+    // once the frame ends, though the wake came while it was stepped.
+    let woken = next_wake(&root, "for the step the root owed once its frame ended");
+    frame(&root, WAKES_ONCE, PATIENT).await??;
+    woken.await?;
+    Ok(
+        "a root with something to step between frames, or once its frame ended, woke its page, \
+        which drew it a frame"
+            .to_owned(),
+    )
+}
+
+/// Answers the first time the root's `on_wake` is called from now on, or says `what` it was for
+/// once `PATIENT` passes without one, so a lost wake fails the test rather than hanging it.
+fn next_wake(root: &Root, what: &'static str) -> impl Future<Output = Result<(), JsValue>> {
+    let (woken, answer) = promised::<Result<(), String>>();
+    let answer = Rc::new(RefCell::new(Some(answer)));
+    let woke = Rc::clone(&answer);
+    root.on_wake(move || {
+        if let Some(answer) = woke.borrow_mut().take() {
+            answer(Ok(()));
+        }
+    });
+    let late = Closure::once_into_js(move || {
+        if let Some(answer) = answer.borrow_mut().take() {
+            answer(Err(format!(
+                "the page heard no wake {what} within {PATIENT:?}"
+            )));
+        }
+    });
+    let global = js_sys::global();
+    if let Ok(set) = js_sys::Reflect::get(&global, &"setTimeout".into())
+        && let Ok(set) = set.dyn_into::<Function>()
+    {
+        let _ = set.call2(&global, &late, &(PATIENT.as_millis() as f64).into());
+    }
+    async move { woken.await.map_err(JsValue::from) }
+}
+
+async fn a_root_that_keeps_waking_itself_stops_at_its_patience() -> Result<String, JsValue> {
+    let root = Rc::new(root().await?.with_patience(Duration::from_millis(100)));
+    let drawn = frame(&root, SPINS, Duration::ZERO).await?;
+    check(drawn.is_err(), || {
+        "the frame of a root that never answers was drawn".to_owned()
+    })?;
+    let again = frame(&root, 1, PATIENT).await?;
+    check(again.is_err(), || {
+        "a root that stopped drew another frame".to_owned()
+    })?;
+    Ok("a root that kept waking itself stopped at its patience".to_owned())
+}
+
+async fn a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks() -> Result<String, JsValue> {
+    let patience = Duration::from_secs(2);
+    let root = Rc::new(root().await?.with_patience(patience));
+    let (drawn, answer) = promised::<(Instant, Result<FrameDone, String>)>();
+    let ran: Rc<RefCell<Option<Instant>>> = Rc::default();
+    let started: Rc<RefCell<Option<Instant>>> = Rc::default();
+    let draw = {
+        let (ran, started, root) = (Rc::clone(&ran), Rc::clone(&started), Rc::clone(&root));
+        Closure::once_into_js(move || {
+            // A task the page queued before the root starts its frame, which runs only if the
+            // root lets go of the page's thread.
+            let task = Closure::once_into_js(move || *ran.borrow_mut() = Some(Instant::now()));
+            let global = js_sys::global();
+            if let Ok(set) = js_sys::Reflect::get(&global, &"setTimeout".into())
+                && let Ok(set) = set.dyn_into::<Function>()
+            {
+                let _ = set.call2(&global, &task, &0.into());
+            }
+            *started.borrow_mut() = Some(Instant::now());
+            let begun = root.frame(
+                FrameRequest {
+                    time: SPINS,
+                    wall_clock: 0,
+                    utc_offset: 0,
+                    preferences: Default::default(),
+                    windows: vec![be_wasm_root_api::ShownWindow {
+                        window: None,
+                        size: window(),
+                        safe_area: Default::default(),
+                    }],
+                    reports: Vec::new(),
+                    held: None,
+                    presents_late: false,
+                    clock_stopped: false,
+                    host_popups: Vec::new(),
+                    displays: Vec::new(),
+                },
+                Instant::now(),
+                move |done| answer((Instant::now(), done)),
+            );
+            assert!(begun, "no earlier frame is still being drawn");
+        })
+    };
+    web_sys::window()
+        .ok_or("no window")?
+        .request_animation_frame(draw.unchecked_ref())?;
+    let (ended, done) = drawn.await;
+    check(done.is_err(), || {
+        "the frame of a root that never answers was drawn".to_owned()
+    })?;
+    let started = started.borrow().ok_or("the frame never started")?;
+    let ran = (*ran.borrow()).ok_or("the page's task never ran while the root spun")?;
+    check(ran < ended && ran - started < patience / 4, || {
+        format!(
+            "the page's task ran {}ms into the root's frame, which ended at {}ms",
+            (ran - started).as_millis(),
+            (ended - started).as_millis()
+        )
+    })?;
+    Ok("a root that kept waking itself let the page run its tasks".to_owned())
+}
+
+/// A module that imports more than a pure guest is answered compiles, but runs as none.
+async fn a_module_that_imports_more_than_a_pure_guest_may_runs_as_none() -> Result<String, JsValue>
+{
+    // The echo guest linked against its library imports the whole of WASI.
+    for url in [CHILD_ENTRY, READS_A_FILE] {
+        let bytes = fetch(url).await?;
+        let mut pump = Pump::new();
+        let started = pump
+            .run(async move {
+                let module = guest::compile(bytes)
+                    .await
+                    .map_err(|error| error.to_string())??;
+                guest::Instance::new(Module::Compiled(module), checks::pure())
+                    .started()
+                    .await
+                    .map_err(|error| error.to_string())
+            })
+            .await?;
+        check(started.is_err(), || {
+            format!("{url} run as a pure guest started with {started:?}")
+        })?;
+    }
+    Ok("modules that import more than a pure guest may run as none".to_owned())
+}
+
+/// As be-wasm-host's native test of it.
+async fn a_guest_that_breaks_the_abi_is_stopped_with_why() -> Result<String, JsValue> {
+    use be_wasm_capabilities_testing::unruly;
+    let bytes = fetch(UNRULY).await?;
+    let answers = Pump::new()
+        .run(async move {
+            let module = guest::compile(bytes)
+                .await
+                .map_err(|error| error.to_string())??;
+            let rules = unruly::STOPPED.map(|(rule, _)| rule);
+            let mut answers = Vec::new();
+            for rule in rules.into_iter().chain([unruly::GROWS]) {
+                let instance = guest::Instance::new(Module::Compiled(module), checks::pure());
+                instance.send(vec![vec![rule], vec![7, 8]]);
+                answers.push(instance.next().await.map_err(|error| error.to_string())?);
+            }
+            Ok::<_, String>(answers)
+        })
+        .await?;
+    for ((rule, why), answer) in unruly::STOPPED.iter().zip(&answers) {
+        let stopped = matches!(answer, Err(failure) if failure.contains(why));
+        check(stopped, || format!("the rule {rule} broken: {answer:?}"))?;
+    }
+    check(answers.last() == Some(&Ok(vec![vec![7, 8]])), || {
+        format!("a guest whose memory grew: {:?}", answers.last())
+    })?;
+    Ok("a guest that breaks the canonical ABI is stopped with why".to_owned())
+}
+
+/// A shipped module that is not there, and one whose connection drops partway.
+async fn a_module_that_cannot_be_fetched_fails_to_start() -> Result<String, JsValue> {
+    for (name, why) in [("missing.wasm", "could not be fetched: 404"), ("cut", "")] {
+        let mut pump = Pump::new();
+        let started = pump
+            .run(async move {
+                let config = Config {
+                    pure: None,
+                    ..checks::pure()
+                };
+                guest::Instance::new(Module::Named(name.to_owned()), config)
+                    .started()
+                    .await
+                    .map_err(|error| error.to_string())
+            })
+            .await?;
+        check(
+            matches!(&started, Err(error) if error.contains(why)),
+            || format!("{name} started with {started:?}"),
+        )?;
+    }
+    Ok("a module that cannot be fetched fails to start".to_owned())
+}
+
+/// Whoever holds a sandbox holds the same one, as natively (be-wasm-sandbox-host's tests run the
+/// same `checks`): the root, on the page, an app it spawns, in a worker, and an app's child, in a
+/// worker of that worker's, `below` instances down.
+async fn a_sandbox_passes_every_check(below: u32) -> Result<String, JsValue> {
+    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
+    let given = Given {
+        url: format!("{origin}/fetched.txt"),
+        socket: format!("ws{}/echo", origin.trim_start_matches("http")),
+        module: fetch(ECHO).await?,
+    };
+    let mut pump = Pump::holding(Holds {
+        instances: INSTANCES + below,
+        memory: MEMORY + (u64::from(below) << 30),
+        ..networked()
+    });
+    pump.run(async move {
+        let holder = below.checked_sub(1).map(|below| {
+            guest::Instance::new(Module::Named(ENTRY.to_owned()), checks::config(below))
+        });
+        for name in CHECKS {
+            began(name);
+            let checked = match &holder {
+                None => checks::run(name, given.clone()).await,
+                Some(holder) => {
+                    let command = checks::command(name, below - 1, &given);
+                    match reported(holder, command).await? {
+                        report if report == PASSED => Ok(()),
+                        report => Err(report),
+                    }
+                }
+            };
+            checked.map_err(|why| format!("a sandbox that {name}: {why}"))?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|why| format!("{below} below the root, {why}"))?;
+    Ok(format!(
+        "the sandbox {below} below the root passed every check"
+    ))
+}
+
+async fn a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively() -> Result<String, JsValue>
+{
+    use be_wasm_pure_wasi::vectors;
+    let bytes = fetch(PURE_WASI).await?;
+    // Across a block's end and the next's start, as be-wasm-host's native test draws them.
+    let draws: [u8; 5] = [10, 54, 60, 8, 60];
+    let wanted = 4 + draws.iter().map(|length| *length as usize).sum::<usize>();
+    let mut pump = Pump::new();
+    let received = pump
+        .run(async move {
+            let module = guest::compile(bytes)
+                .await
+                .map_err(|error| error.to_string())??;
+            let instance = guest::Instance::new(Module::Compiled(module), checks::pure());
+            instance.send(draws.iter().map(|length| vec![0, *length]).collect());
+            let mut received: Vec<Vec<u8>> = Vec::new();
+            while received.iter().map(Vec::len).sum::<usize>() < wanted {
+                received.extend(instance.next().await.map_err(|error| error.to_string())??);
+            }
+            Ok::<_, String>(received)
+        })
+        .await?;
+    check(
+        received.first().map(Vec::as_slice) == Some(&[0, 52, 0, 24]),
+        || format!("the guest started with {:?}", received.first()),
+    )?;
+    let drawn = received[1..].concat();
+    check(
+        vectors::hex(&drawn[..64]) == vectors::ZERO_BLOCK_0
+            && vectors::hex(&drawn[64..128]) == vectors::ZERO_BLOCK_1,
+        || format!("the guest drew {}", vectors::hex(&drawn)),
+    )?;
+    Ok(
+        "a module from bytes was answered a pure guest's WASI and drew ChaCha20's stream"
+            .to_owned(),
+    )
+}
+
+/// A guest run in process against a `Server`, as a host serves one, which waits for the
+/// sandbox's wakes on a promise.
+struct Pump {
+    executor: be_wasm_ops::guest::Executor,
+    host: Connection,
+    server: Server,
+    to_guest: Vec<Vec<u8>>,
+}
+
+thread_local! {
+    /// Whether the sandbox woke the pump, and what resolves its wait for it.
+    static RUNG: RefCell<(bool, Option<Function>)> = const { RefCell::new((false, None)) };
+}
+
+fn ring() {
+    let waiting = RUNG.with(|rung| {
+        let mut rung = rung.borrow_mut();
+        rung.0 = true;
+        rung.1.take()
+    });
+    if let Some(resolve) = waiting {
+        let _ = resolve.call0(&JsValue::UNDEFINED);
+    }
+}
+
+/// Answers once `ring` was called since the last answer.
+async fn rung() {
+    let ready = RUNG.with(|rung| std::mem::take(&mut rung.borrow_mut().0));
+    if ready {
+        return;
+    }
+    let promise = Promise::new(&mut |resolve, _| {
+        RUNG.with(|rung| rung.borrow_mut().1 = Some(resolve));
+    });
+    let _ = JsFuture::from(promise).await;
+    RUNG.with(|rung| rung.borrow_mut().0 = false);
+}
+
+impl Pump {
+    /// The root guest, which holds `holds()`.
+    fn new() -> Self {
+        Self::holding(holds())
+    }
+
+    fn holding(holds: Holds) -> Self {
+        let wake: Wake = Arc::new(ring);
+        Self {
+            executor: be_wasm_ops::guest::Executor::new(Box::new(|_, _| {
+                unreachable!("a sandbox calls its guest nothing")
+            })),
+            host: Connection::new(Side::Host),
+            server: Server::new(wake, holds),
+            to_guest: Vec::new(),
+        }
+    }
+
+    /// Runs `task` in the guest, passing frames both ways, until it finishes.
+    async fn run<T: 'static>(
+        &mut self,
+        task: impl Future<Output = Result<T, String>> + 'static,
+    ) -> Result<T, String> {
+        let done = Rc::new(RefCell::new(None));
+        let finished = Rc::clone(&done);
+        self.executor.enter(|| {
+            be_wasm_ops::guest::spawn(async move {
+                *finished.borrow_mut() = Some(task.await);
+            });
+        });
+        loop {
+            let mut from_guest = Vec::new();
+            self.executor
+                .step(std::mem::take(&mut self.to_guest), &mut from_guest)?;
+            for frame in &from_guest {
+                self.host
+                    .receive(frame)
+                    .map_err(|error| error.to_string())?;
+            }
+            while let Some(event) = self.host.next_event() {
+                match event {
+                    Incoming::Started(started) => {
+                        if let Some(call) = embed::Call::accept(&mut self.host, started) {
+                            self.server.call(call, &mut self.host);
+                        }
+                    }
+                    Incoming::Canceled { op } => {
+                        self.server.canceled(op, &mut self.host);
+                    }
+                    _ => {}
+                }
+            }
+            self.server.poll(&mut self.host);
+            self.to_guest = self.host.take_outbound();
+            if let Some(value) = done.borrow_mut().take() {
+                return value;
+            }
+            if self.to_guest.is_empty() && from_guest.is_empty() {
+                rung().await;
+            }
+        }
+    }
+}
+
+/// A promise of a `T` and what answers it, once.
+fn promised<T: 'static>() -> (impl Future<Output = T>, impl FnOnce(T)) {
+    let slot = Rc::new(RefCell::new(None));
+    let mut resolved = None;
+    let promise = Promise::new(&mut |resolve, _| resolved = Some(resolve));
+    let answer = {
+        let slot = Rc::clone(&slot);
+        move |value| {
+            *slot.borrow_mut() = Some(value);
+            if let Some(resolve) = resolved {
+                let _ = resolve.call0(&JsValue::UNDEFINED);
+            }
+        }
+    };
+    let answered = async move {
+        let _ = JsFuture::from(promise).await;
+        slot.borrow_mut()
+            .take()
+            .expect("a promise resolves only once answered")
+    };
+    (answered, answer)
+}
+
+async fn fetch(url: &str) -> Result<Vec<u8>, JsValue> {
+    let window = web_sys::window().ok_or("no window")?;
+    let response: web_sys::Response = JsFuture::from(window.fetch_with_str(url))
+        .await?
+        .unchecked_into();
+    if !response.ok() {
+        return Err(format!("{url} could not be fetched: {}", response.status()).into());
+    }
+    let bytes = JsFuture::from(response.array_buffer()?).await?;
+    Ok(js_sys::Uint8Array::new(&bytes).to_vec())
+}
+
+/// An instance granted timers sleeps on a timer its own worker keeps
+/// (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md), on the clock WASI reads
+/// to it, and is refused the net it was not granted.
+async fn an_instance_granted_timers_sleeps_on_its_workers_clock() -> Result<String, JsValue> {
+    let mut pump = Pump::new();
+    let reports = pump
+        .run(async move {
+            let instance = capable(vec![Grant::Timers]);
+            ran(&instance, ["sleep 20", "fetch http://127.0.0.1/"]).await
+        })
+        .await?;
+    check(reports[0] == "slept", || {
+        format!(
+            "an instance granted timers answered `sleep 20` with {:?}",
+            reports[0]
+        )
+    })?;
+    check(reports[1] == "failed Denied", || {
+        format!(
+            "an instance not granted net answered a fetch with {:?}",
+            reports[1]
+        )
+    })?;
+    Ok("an instance granted timers slept on its worker's clock and was refused net".to_owned())
+}
+
+/// An instance granted the network, which this host lets its guest grant, reaches the page's
+/// server from its worker: a request answered whole, one whose answer is longer than its limit,
+/// one whose URL the browser refuses, and a WebSocket that echoes.
+async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<String, JsValue> {
+    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
+    let socket = format!("ws{}/echo", origin.trim_start_matches("http"));
+    let commands = [
+        format!("fetch {origin}/fetched.txt"),
+        // The root guest's bytes: longer than the testing guest's limit, a kilobyte.
+        format!("fetch {origin}/bundle/{ROOT}"),
+        "fetch http://[::1/".to_owned(),
+        format!("fetch-bad {origin}/fetched.txt"),
+        format!("socket {socket}"),
+    ];
+    let mut pump = Pump::holding(networked());
+    let reports = pump
+        .run(async move {
+            let instance = capable(vec![Grant::Net]);
+            ran(&instance, commands.iter().map(String::as_str)).await
+        })
+        .await?;
+    let wanted = [
+        (
+            reports[0] == "fetched 200 hello",
+            "a fetch of a file it serves",
+        ),
+        (
+            reports[1] == "failed TooLarge",
+            "a fetch of a file past its limit",
+        ),
+        (
+            reports[2].starts_with("failed Invalid("),
+            "a fetch of a URL the browser refuses",
+        ),
+        (
+            reports[3].starts_with("failed Invalid("),
+            "a fetch with a header the browser refuses",
+        ),
+        (reports[4] == "heard hello", "a WebSocket to its echo"),
+    ];
+    for (index, (met, what)) in wanted.iter().enumerate() {
+        check(*met, || format!("{what} answered {:?}", reports[index]))?;
+    }
+    Ok("an instance granted the network fetched and opened a WebSocket from its worker".to_owned())
+}
+
+/// An instance granted sound plays a stream through the page's Web Audio: its worker feeds an
+/// AudioWorklet node the page opened for it, which converts the stream's 8 kHz mono to the
+/// context's rate and channels, answers its write once less than `audio::LEAD` waits ahead, and
+/// says it drained once every frame played. The page test's Chromium needs no gesture to play.
+async fn an_instance_granted_sound_plays_it_through_the_page() -> Result<String, JsValue> {
+    let mut pump = Pump::new();
+    let reports = pump
+        .run(async move {
+            let instance = capable(vec![Grant::Audio]);
+            ran(&instance, ["play 4000", "play 10"]).await
+        })
+        .await?;
+    check(reports == ["played 4000", "played 10"], || {
+        format!("an instance granted sound played streams as {reports:?}")
+    })?;
+    Ok("an instance granted sound played a stream through the page's Web Audio".to_owned())
+}
+
+/// Sound given to an instance that runs reaches its worker after the frames sent before it, and
+/// taken back is refused it, as natively.
+async fn a_running_instance_is_granted_sound_and_has_it_taken_back() -> Result<String, JsValue> {
+    let mut pump = Pump::new();
+    let reports = pump
+        .run(async move {
+            let instance = capable(Vec::new());
+            let called = |error: be_wasm_ops::OpError| format!("{error:?}");
+            let mut reports = ran(&instance, ["play 10"]).await?;
+            instance.grant(Grant::Audio).await.map_err(called)??;
+            reports.extend(ran(&instance, ["play 10"]).await?);
+            instance
+                .revoke(Grant::Audio.name())
+                .await
+                .map_err(called)??;
+            reports.extend(ran(&instance, ["play 10"]).await?);
+            Ok::<_, String>(reports)
+        })
+        .await?;
+    check(
+        matches!(&reports[..], [before, given, after]
+            if before.starts_with("failed") && given == "played 10" && after.starts_with("failed")),
+        || format!("an instance given sound and refused it played {reports:?}"),
+    )?;
+    Ok("a running instance was given sound and had it taken back".to_owned())
+}
+
+/// A request its instance lets go of while the server has not answered is aborted in its worker
+/// (an `AbortController`): the server sees its connection close.
+async fn a_request_its_instance_lets_go_of_is_aborted() -> Result<String, JsValue> {
+    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
+    let (opened_before, closed_before) = silent_requests().await?;
+    let mut pump = Pump::holding(networked());
+    let instance = pump
+        .run(async move {
+            let instance = capable(vec![Grant::Net]);
+            let fetching = ran(&instance, [format!("hold-fetch {origin}/silent").as_str()]).await?;
+            Ok::<_, String>((instance, fetching))
+        })
+        .await?;
+    let (instance, fetching) = instance;
+    check(fetching == ["fetching"], || {
+        format!("the instance answered `hold-fetch` with {fetching:?}")
+    })?;
+    // The server hears the request, and later its close, in its own time, which each fetch here
+    // waits on a round trip for.
+    let mut opened = opened_before;
+    for _ in 0..500 {
+        opened = silent_requests().await?.0;
+        if opened > opened_before {
+            break;
+        }
+    }
+    check(opened > opened_before, || {
+        "the server never heard the request".to_owned()
+    })?;
+    let instance = Rc::new(instance);
+    let let_go = pump
+        .run({
+            let instance = Rc::clone(&instance);
+            async move { ran(&instance, ["let-go"]).await }
+        })
+        .await?;
+    check(let_go == ["let go"], || {
+        format!("the instance answered `let-go` with {let_go:?}")
+    })?;
+    let mut closed = closed_before;
+    for _ in 0..500 {
+        closed = silent_requests().await?.1;
+        if closed > closed_before {
+            break;
+        }
+    }
+    drop(instance);
+    check(closed > closed_before, || {
+        "the request its instance let go of stayed open".to_owned()
+    })?;
+    Ok("a request its instance let go of was aborted".to_owned())
+}
+
+/// What be-wasm-capabilities-testing's `instance` reported for each of `commands`, run one after
+/// another.
+async fn ran<'a>(
+    instance: &guest::Instance,
+    commands: impl IntoIterator<Item = &'a str>,
+) -> Result<Vec<String>, String> {
+    let mut reports = Vec::new();
+    for command in commands {
+        reports.push(reported(instance, capabilities::command(command)).await?);
+    }
+    Ok(reports)
+}
+
+/// An instance granted files, which this host keeps under `grants`, writes and reads them as
+/// `/data` in a directory of the origin private file system, which that directory's files.js
+/// worker answers through a window, a read or write larger than the window split across calls; a second
+/// instance granted the same name, once the first is gone, finds what it wrote.
+async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system()
+-> Result<String, JsValue> {
+    let spawn = || capable(vec![Grant::Files("page-test".to_owned())]);
+    let mut pump = Pump::new();
+    // Four times be-host's window, and a few bytes more.
+    let large = format!("large big {}", 4 * 256 * 1024 + 7);
+    let (first, second) = pump
+        .run(async move {
+            let first = {
+                let instance = spawn();
+                ran(&instance, ["file note hello", large.as_str()]).await?
+            };
+            let instance = spawn();
+            let second = ran(&instance, ["read note"]).await?;
+            Ok::<_, String>((first, second))
+        })
+        .await?;
+    check(first[0] == "wrote hello", || {
+        format!("a file written in /data answered {:?}", first[0])
+    })?;
+    check(
+        first[1] == format!("wrote {} bytes", 4 * 256 * 1024 + 7),
+        || format!("a file larger than the window answered {:?}", first[1]),
+    )?;
+    check(second[0] == "read hello", || {
+        format!(
+            "a second instance reading the first's file answered {:?}",
+            second[0]
+        )
+    })?;
+    // A grant whose directory cannot be opened, since a file the first wrote is where it would
+    // be, fails the instance's start rather than leave its first file call waiting.
+    let mut pump = Pump::holding(Holds {
+        files: Some("grants/page-test/note".into()),
+        ..holds()
+    });
+    let started = pump
+        .run(async move { spawn().started().await.map_err(|error| error.to_string()) })
+        .await?;
+    check(
+        matches!(&started, Err(why) if why.contains("could not be opened")),
+        || format!("an instance whose files cannot be opened started with {started:?}"),
+    )?;
+    Ok(
+        "an instance granted files kept them in the origin private file system, larger than \
+        its window too, where a second found them, and one whose directory could not be opened \
+        did not start"
+            .to_owned(),
+    )
+}
+
+/// Two live instances granted the same name reach the same files, as natively they reach the one
+/// directory: one files worker answers both, so neither finds a file the other opened busy.
+async fn two_live_instances_granted_the_same_files_write_and_read_each_others()
+-> Result<String, JsValue> {
+    let spawn = || capable(vec![Grant::Files("shared".to_owned())]);
+    let mut pump = Pump::new();
+    let reports = pump
+        .run(async move {
+            let (first, second) = (spawn(), spawn());
+            let mut reports = ran(&first, ["file shared hello"]).await?;
+            reports.extend(ran(&second, ["read shared", "file shared bye"]).await?);
+            reports.extend(ran(&first, ["read shared"]).await?);
+            Ok::<_, String>(reports)
+        })
+        .await?;
+    check(
+        reports == ["wrote hello", "read hello", "wrote bye", "read bye"],
+        || format!("two live instances granted the same files answered {reports:?}"),
+    )?;
+    Ok("two live instances granted the same files wrote and read each other's".to_owned())
+}
+
+/// The echo sockets the page's server opened and closed so far (projects/be3/buck/program/browser.mjs).
+async fn echo_sockets() -> Result<(u64, u64), JsValue> {
+    opened_and_closed("/echo-sockets").await
+}
+
+/// How many requests to the page's `/silent` came, and how many of their connections closed.
+async fn silent_requests() -> Result<(u64, u64), JsValue> {
+    opened_and_closed("/silent-requests").await
+}
+
+/// What the page's server says at `path` came and closed, as JSON { opened, closed }.
+async fn opened_and_closed(path: &str) -> Result<(u64, u64), JsValue> {
+    let bytes = fetch(path).await?;
+    let counts = js_sys::JSON::parse(&String::from_utf8_lossy(&bytes))?;
+    let count = |name: &str| {
+        js_sys::Reflect::get(&counts, &name.into())
+            .ok()
+            .and_then(|count| count.as_f64())
+            .map_or(0, |count| count as u64)
+    };
+    Ok((count("opened"), count("closed")))
+}
+
+/// A granted instance that crashes lets go of the socket it held open. Its worker lets go of what
+/// the shim held as the guest fails (`stop`), and the sandbox's server, once it hears of the
+/// failure, drops the instance, which ends its worker: this sees the socket close either way.
+async fn a_crashed_instance_lets_go_of_its_sockets() -> Result<String, JsValue> {
+    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
+    let socket = format!("ws{}/echo", origin.trim_start_matches("http"));
+    let (_, closed_before) = echo_sockets().await?;
+    let mut pump = Pump::holding(networked());
+    let (instance, held, stopped) = pump
+        .run(async move {
+            let instance = capable(vec![Grant::Net]);
+            let held = ran(&instance, [format!("hold {socket}").as_str()]).await?;
+            instance.send(vec![capabilities::command("panic")]);
+            let stopped = loop {
+                match instance.next().await.map_err(|error| error.to_string())? {
+                    Ok(_) => {}
+                    Err(why) => break why,
+                }
+            };
+            Ok::<_, String>((instance, held, stopped))
+        })
+        .await?;
+    check(held == ["holding"], || {
+        format!("the instance answered `hold` with {held:?}")
+    })?;
+    // The server hears the close in its own time, which each fetch here waits on a round trip for.
+    let mut closed = closed_before;
+    for _ in 0..500 {
+        closed = echo_sockets().await?.1;
+        if closed > closed_before {
+            break;
+        }
+    }
+    drop(instance);
+    check(closed > closed_before, || {
+        format!("the socket a crashed instance held stayed open (it stopped: {stopped})")
+    })?;
+    Ok("a crashed instance let go of the socket it held".to_owned())
+}

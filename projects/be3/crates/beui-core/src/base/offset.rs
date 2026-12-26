@@ -1,0 +1,789 @@
+use std::any::Any;
+use std::ops::ControlFlow;
+
+use crate::painter::Painter;
+use beui_types::Direction;
+use beui_types::{Rect, Sides, Vec2, pos2, vec2};
+
+use crate::base::canvas::CanvasNode;
+use crate::document::Document;
+use crate::node::{Element, NodeOf, Rects, ScrollAnchor, SpaceId};
+use beui_tree::callback::Callback;
+use beui_types::NodeId;
+
+use beui_types::ScrollPosition;
+
+/// What a frame keeps in place through its layouts, which settle as it is chosen once: nothing is
+/// taken back up once it is let go.
+enum Kept {
+    /// The first thing shown, after all that it is in, outermost first, and how far the frame has
+    /// moved it on. The innermost still there is held, as a row may be laid out anew for those that
+    /// come in above it.
+    Shown {
+        anchors: Vec<OffsetAnchor>,
+        applied: f32,
+    },
+    /// The node revealed in the frame, which stays in view. A part of one does not: it is where
+    /// the node's length put it as it was asked for, which a list's estimates of its rows change.
+    Revealed(NodeId),
+}
+
+struct OffsetAnchor {
+    id: NodeId,
+    /// Where it starts in the content, but for the translations of the frames it is in, which
+    /// move what is drawn and not where the reader is.
+    start: f32,
+}
+
+pub struct OffsetNode {
+    pub direction: Direction,
+    pub child: Option<NodeId>,
+    /// The scroll the Offset is steered to: what layout places its content by, and what
+    /// layout may change again after placing it (holding an anchor, revealing a focused node,
+    /// snapping to the end), for the next layout to apply. It is not where the content was
+    /// placed, so code outside the Offset does not read it for that.
+    pub offset: f32,
+    pub fits: bool,
+    pub position: Option<ScrollPosition>,
+    anchored: bool,
+    /// What the frame whose number it has keeps in place through its layouts.
+    kept: Option<(u64, Kept)>,
+    /// The item the last layout showed first after where rows are missing (`Sizing::rows_missing`),
+    /// which is held once they come in, even if what stood in for them went as they did.
+    past_missing: Option<NodeId>,
+    pub on_change: Callback<ScrollPosition>,
+    pub on_steer: Callback<()>,
+    pub reported: Option<ScrollPosition>,
+    pub follows_end: bool,
+    pinned: bool,
+    to_end: bool,
+    reached_end: Option<u64>,
+    /// The shift the last layout applied to the content (minus `offset`, snapped to the pixel
+    /// grid, in the Offset's own space).
+    translation: Vec2,
+    host: Option<NodeId>,
+}
+
+impl OffsetNode {
+    pub fn new(child: NodeId) -> Self {
+        Self {
+            direction: Direction::Vertical,
+            child: Some(child),
+            offset: 0.0,
+            fits: false,
+            position: None,
+            anchored: false,
+            kept: None,
+            past_missing: None,
+            on_change: Callback::empty(),
+            on_steer: Callback::empty(),
+            reported: None,
+            follows_end: false,
+            pinned: true,
+            to_end: false,
+            reached_end: None,
+            translation: Vec2::ZERO,
+            host: None,
+        }
+    }
+
+    fn content_length(&self, doc: &mut Document, painter: &Painter, main: f32, cross: f32) -> f32 {
+        let Some(child) = self.child else {
+            return 0.0;
+        };
+        let natural = self.direction.main(crate::layout::measure(
+            doc,
+            painter,
+            child,
+            self.direction.axes(f32::INFINITY, cross),
+        ));
+        if natural <= main {
+            return natural;
+        }
+        crate::layout::least_length(doc, painter, child, self.direction, cross)
+            .max(main)
+            .min(natural)
+    }
+
+    fn snaps_to_end(&self) -> bool {
+        self.pinned && (self.follows_end || self.to_end)
+    }
+
+    fn end(&self, main: f32, content: f32) -> f32 {
+        let past = self
+            .position
+            .filter(|_| !self.to_end)
+            .map_or(0.0, |position| {
+                (self.offset - position.max_offset()).max(0.0)
+            });
+        (content - main).max(0.0) + past
+    }
+
+    fn moved_to(&mut self, value: f32) {
+        let back = value < self.offset;
+        self.offset = value;
+        self.to_end = false;
+        self.pinned = self.position.is_none_or(|position| {
+            let end = position.max_offset();
+            value >= end || (!back && value >= end - END_SLACK)
+        });
+    }
+
+    fn settled(&self, main: f32, content: f32, covered: (f32, f32)) -> ScrollPosition {
+        ScrollPosition {
+            offset: self.offset,
+            content,
+            viewport: main,
+            covered,
+        }
+    }
+
+    fn place(
+        &mut self,
+        doc: &mut Document,
+        painter: &Painter,
+        rect: Rect,
+        out: &Rects,
+        position: ScrollPosition,
+        host: NodeId,
+    ) {
+        let offset = doc.pixel_grid().snap(position.offset);
+        self.translation = self.direction.axes(-offset, 0.0);
+        self.host = Some(host);
+        let entered = doc.enter_space(host, 1, painter, self.translation, rect, out);
+        let start = self.direction.main(rect.min.to_vec2());
+        if let Some(child) = self.child {
+            let placed = item_rect(
+                self.direction,
+                rect,
+                start,
+                position.content.max(position.viewport),
+            );
+            let placed = crate::layout::stretched(
+                doc,
+                &entered,
+                child,
+                placed,
+                self.direction == Direction::Vertical,
+                self.direction == Direction::Horizontal,
+            );
+            crate::layout::layout(doc, &entered, child, placed, out);
+        }
+    }
+
+    fn content_start(&self, out: &Rects, host: NodeId, id: NodeId) -> Option<f32> {
+        let rect = out.get(&id)?;
+        let space = out.transform(Some(SpaceId::inside(host, 1)));
+        Some(self.direction.main(space.local_pos(rect.min).to_vec2()))
+    }
+
+    fn unanchor(&mut self) {
+        self.anchored = false;
+        self.kept = None;
+    }
+
+    /// Picks what this frame keeps in place, in its first layout.
+    fn keep(&mut self, doc: &Document, out: &Rects, host: NodeId, snapping: bool) {
+        let frame = doc.layout_frame();
+        if self.kept.as_ref().is_some_and(|(kept, _)| *kept == frame) {
+            return;
+        }
+        let anchors = match snapping {
+            true => Vec::new(),
+            false => self.anchor(doc, out, host).0,
+        };
+        let applied = 0.0;
+        self.kept = Some((frame, Kept::Shown { anchors, applied }));
+    }
+
+    /// How far what was shown has moved since the frame's last layout.
+    fn drift(&mut self, doc: &Document, out: &Rects, host: NodeId) -> f32 {
+        let mut kept = self.kept.take();
+        let mut moved = 0.0;
+        if let Some((_, Kept::Shown { anchors, applied })) = &mut kept {
+            while let Some(anchor) = anchors.last() {
+                let start = self.content_start(out, host, anchor.id);
+                if let Some(start) = start.filter(|_| doc.contains(anchor.id)) {
+                    let within = self.moved_within(doc, host, anchor.id);
+                    let drift = start - within - anchor.start;
+                    moved = drift - std::mem::replace(applied, drift);
+                    break;
+                }
+                anchors.pop();
+            }
+        }
+        self.kept = kept;
+        moved
+    }
+
+    /// How far what `node` is in, up to `host`, moves it along: each frame's translation, and the
+    /// padding it is laid in.
+    fn moved_within(&self, doc: &Document, host: NodeId, node: NodeId) -> f32 {
+        let mut moved = 0.0;
+        let mut above = doc.arena.parent(node);
+        for _ in 0..ANCHOR_DEPTH {
+            let Some(node) = above.filter(|above| *above != host) else {
+                break;
+            };
+            let element = doc.arena.get(node);
+            let by = element.scroll_anchor_shift().unwrap_or(Vec2::ZERO);
+            moved += self.direction.main(by + element.scroll_anchor_inset());
+            above = doc.arena.parent(node);
+        }
+        moved
+    }
+
+    /// How far to go on from `offset` to show what is to be revealed. The rest of the frame's
+    /// layouts keep that in view instead of keeping in place what was shown.
+    fn revealed(
+        &mut self,
+        doc: &mut Document,
+        out: &Rects,
+        host: NodeId,
+        main: f32,
+        offset: f32,
+        snapping: bool,
+    ) -> f32 {
+        let kept = match &self.kept {
+            Some((_, Kept::Revealed(target))) => Some((*target, None)),
+            _ => None,
+        };
+        let Some((target, part)) = doc.take_reveal(host).or(kept) else {
+            return 0.0;
+        };
+        let keeps = match part {
+            None => Kept::Revealed(target),
+            Some(_) => Kept::Shown {
+                anchors: Vec::new(),
+                applied: 0.0,
+            },
+        };
+        self.kept = Some((doc.layout_frame(), keeps));
+        let mut shown = Some(target);
+        for _ in 0..crate::node::ANCESTOR_LIMIT {
+            match shown {
+                Some(node) if node == host => return 0.0,
+                Some(node) if out.contains_key(&node) => break,
+                Some(node) => shown = doc.arena.parent(node),
+                None => return 0.0,
+            }
+        }
+        let Some((node, start, rect)) = shown
+            .and_then(|node| Some((node, self.content_start(out, host, node)?, out.get(&node)?)))
+        else {
+            return 0.0;
+        };
+        let extent = doc.outlined_extent(out, node).unwrap_or(rect);
+        let scale = out.transform(Some(SpaceId::inside(host, 1))).scale;
+        let (start, end) = match part.filter(|_| node == target) {
+            // A part of the node: its fractions of the node's length along the axis.
+            Some(part) => {
+                let length = self.direction.main(rect.size()) / scale;
+                (
+                    start + length * self.direction.main(part.min.to_vec2()),
+                    start + length * self.direction.main(part.max.to_vec2()),
+                )
+            }
+            None => (
+                start - self.direction.main(rect.min - extent.min) / scale,
+                start + self.direction.main(extent.max - rect.min) / scale,
+            ),
+        };
+        let (before, after) = doc.offset_insets(host).along(self.direction);
+        let shown = revealed_offset(start - before, end + after, offset, main);
+        // At the end it is snapped to, what is as near as counts as the end is shown, or the next
+        // layout would snap it back.
+        let near = if snapping { END_SLACK } else { 0.0 };
+        let Some(revealed) = shown.filter(|shown| (shown - offset).abs() > near) else {
+            return 0.0;
+        };
+        if !self.on_steer.is_empty() {
+            let on_steer = self.on_steer;
+            doc.report_after_layout(move || on_steer.call(()));
+        }
+        revealed - offset
+    }
+
+    /// What was shown first by the last layout, wherever it has been moved since, after all that it
+    /// is in, outermost first, and the item it is in if that is one shown after where rows are
+    /// missing.
+    fn anchor(
+        &self,
+        doc: &Document,
+        out: &Rects,
+        host: NodeId,
+    ) -> (Vec<OffsetAnchor>, Option<NodeId>) {
+        let (mut anchors, mut past_missing) = (Vec::new(), None);
+        let (Some(mut anchor), true, Some(shown)) = (self.child, self.anchored, self.position)
+        else {
+            return (anchors, past_missing);
+        };
+        let (mut shift, mut insets) = (0.0, 0.0);
+        let end = shown.offset + shown.viewport;
+        for _ in 0..ANCHOR_DEPTH {
+            anchors.extend(
+                self.content_start(out, host, anchor)
+                    .map(|start| OffsetAnchor {
+                        id: anchor,
+                        start: start - shift - insets,
+                    }),
+            );
+            if doc.is_culled(anchor) {
+                break;
+            }
+            let element = doc.arena.get(anchor);
+            let Some(by) = element.scroll_anchor_shift() else {
+                break;
+            };
+            let within = shift + self.direction.main(by);
+            let mut next = None;
+            let mut rows_missing = false;
+            element.for_each_scroll_anchor(&mut |child, takes| {
+                let Some((start, rect)) = self.content_start(out, host, child).zip(out.get(&child))
+                else {
+                    return ControlFlow::Continue(());
+                };
+                let start = start - within;
+                if start + self.direction.main(rect.size()) <= shown.offset {
+                    return ControlFlow::Continue(());
+                }
+                if next.is_some() && start >= end {
+                    return ControlFlow::Break(());
+                }
+                match takes {
+                    ScrollAnchor::Sticks => {}
+                    ScrollAnchor::RowsMissing => rows_missing = true,
+                    ScrollAnchor::Holds => {
+                        let past = rows_missing || self.past_missing == Some(child);
+                        if past {
+                            (past_missing, rows_missing) = (Some(child), false);
+                        }
+                        if past || next.is_none() {
+                            next = Some(child);
+                        }
+                    }
+                }
+                ControlFlow::Continue(())
+            });
+            match next {
+                Some(next) => {
+                    insets += self.direction.main(element.scroll_anchor_inset());
+                    (anchor, shift) = (next, within);
+                }
+                None => break,
+            }
+        }
+        (anchors, past_missing)
+    }
+}
+
+const ANCHOR_DEPTH: usize = 16;
+const END_SLACK: f32 = 1.0;
+
+fn revealed_offset(start: f32, end: f32, offset: f32, length: f32) -> Option<f32> {
+    if start <= offset && end >= offset + length {
+        return None;
+    }
+    let revealed = if start < offset {
+        start
+    } else if end > offset + length {
+        (end - length).min(start)
+    } else {
+        return None;
+    };
+    Some(revealed.max(0.0))
+}
+
+impl Element for OffsetNode {
+    fn measure(&self, doc: &mut Document, painter: &Painter, available: Vec2) -> Vec2 {
+        let (_, cross) = self.direction.main_and_cross(available);
+        let size = self.child.map_or(Vec2::ZERO, |child| {
+            crate::layout::measure(
+                doc,
+                painter,
+                child,
+                self.direction.axes(f32::INFINITY, cross),
+            )
+        });
+        let (length, content) = self.direction.main_and_cross(size);
+        let unbounded = !self.direction.main_and_cross(available).0.is_finite();
+        let length = match self.fits || unbounded {
+            true => length,
+            false => 0.0,
+        };
+        self.direction.axes(length, content)
+    }
+
+    fn least_length(
+        &self,
+        doc: &mut Document,
+        painter: &Painter,
+        direction: Direction,
+        cross: f32,
+    ) -> Option<f32> {
+        if direction == self.direction {
+            return Some(0.0);
+        }
+        let child = self.child?;
+        Some(crate::layout::least_length(
+            doc, painter, child, direction, cross,
+        ))
+    }
+
+    fn layout(&mut self, doc: &mut Document, painter: &Painter, rect: Rect, out: &Rects) {
+        let host = doc.laying_out().expect("an offset is laid out as itself");
+        let (main, cross) = self.direction.main_and_cross(rect.size());
+        let frame = doc.layout_frame();
+        if self.to_end && self.reached_end.is_some_and(|reached| reached != frame) {
+            self.to_end = false;
+        }
+        let snapping = self.snaps_to_end();
+        self.keep(doc, out, host, snapping);
+        self.anchored = true;
+        let content = self.content_length(doc, painter, main, cross);
+        if snapping {
+            self.offset = self.end(main, content);
+        }
+        let covered = doc.offset_insets(host).along(self.direction);
+        let position = self.settled(main, content, covered);
+        let outer = doc.take_anchor_shift();
+        let invalidated = doc.invalidated_after_layout();
+        let pinned = doc.replace_pinned_to_end(snapping.then_some(self.direction));
+        self.place(doc, painter, rect, out, position, host);
+        doc.replace_pinned_to_end(pinned);
+        let settling = doc.invalidated_after_layout() != invalidated;
+        let reported = doc.take_anchor_shift();
+        let held = match snapping {
+            true => 0.0,
+            false => reported + self.drift(doc, out, host),
+        };
+        let revealed = self.revealed(doc, out, host, main, self.offset + held, snapping);
+        doc.report_anchor_shift(outer);
+        let shift = held + revealed;
+        if shift != 0.0 {
+            self.offset += shift;
+            self.anchored = false;
+            doc.invalidate_after_layout(host);
+        }
+        if snapping && revealed != 0.0 {
+            self.to_end = false;
+            self.pinned = self.offset >= position.max_offset() - END_SLACK;
+        }
+        if self.to_end && !settling {
+            self.reached_end = Some(frame);
+        }
+        self.position = Some(position);
+        if shift == 0.0 && doc.has_rows_missing() {
+            self.past_missing = None;
+            self.past_missing = self.anchor(doc, out, host).1;
+        }
+        // A layout that shifted the offset lays the content out again in this frame: the
+        // position is reported from that one, where the offset and the content's places agree.
+        // Reported from this one, it would pair the rows the shift has yet to move with the
+        // offset before it.
+        if !self.on_change.is_empty() && shift == 0.0 && self.reported != Some(position) {
+            self.reported = Some(position);
+            let on_change = self.on_change;
+            doc.report_after_layout(move || on_change.call(position));
+        }
+    }
+
+    fn paint(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
+        let Some(host) = self.host else {
+            return;
+        };
+        let Some(child) = self.child.filter(|child| rects.contains_key(child)) else {
+            return;
+        };
+        let entered = painter.shifted(SpaceId::inside(host, 1), self.translation, rect);
+        crate::paint::paint(doc, &entered, rects, child);
+    }
+
+    fn children(&self) -> Vec<NodeId> {
+        self.child.into_iter().collect()
+    }
+
+    fn for_each_child(&self, visit: &mut dyn FnMut(NodeId)) {
+        if let Some(child) = self.child {
+            visit(child);
+        }
+    }
+
+    fn remove_child(&mut self, child: NodeId) {
+        if self.child == Some(child) {
+            self.child = None;
+        }
+    }
+
+    fn kind(&self) -> &'static str {
+        "offset"
+    }
+
+    fn detail(&self) -> Option<String> {
+        (self.direction == Direction::Horizontal).then(|| "horizontal".to_string())
+    }
+
+    fn properties(&self) -> Vec<(&'static str, String)> {
+        let mut properties = vec![
+            ("direction", format!("{:?}", self.direction)),
+            ("offset", self.offset.to_string()),
+            ("fits", self.fits.to_string()),
+        ];
+        if self.follows_end {
+            properties.push(("follows end", self.pinned.to_string()));
+        }
+        if let Some(position) = self.position {
+            properties.push(("content", position.content.to_string()));
+            properties.push(("viewport", position.viewport.to_string()));
+        }
+        properties
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}
+
+pub fn item_rect(direction: Direction, rect: Rect, start: f32, length: f32) -> Rect {
+    match direction {
+        Direction::Horizontal => {
+            Rect::from_min_size(pos2(start, rect.top()), vec2(length, rect.height()))
+        }
+        Direction::Vertical => {
+            Rect::from_min_size(pos2(rect.left(), start), vec2(rect.width(), length))
+        }
+    }
+}
+
+impl Document {
+    pub fn create_offset(&mut self, child: NodeId) -> NodeOf<OffsetNode> {
+        self.arena.insert(OffsetNode::new(child))
+    }
+
+    pub fn set_offset_direction(&mut self, offset: NodeOf<OffsetNode>, direction: Direction) {
+        if self.arena.get_as::<OffsetNode>(offset).direction == direction {
+            return;
+        }
+        let node = self.arena.get_mut_as::<OffsetNode>(offset);
+        node.direction = direction;
+        node.unanchor();
+    }
+
+    pub fn set_offset_fits(&mut self, offset: NodeOf<OffsetNode>, fits: bool) {
+        if self.arena.get_as::<OffsetNode>(offset).fits != fits {
+            self.arena.get_mut_as::<OffsetNode>(offset).fits = fits;
+        }
+    }
+
+    pub fn set_offset_insets(&mut self, offset: NodeOf<OffsetNode>, insets: Sides) {
+        self.cover_offset(offset.id(), insets);
+    }
+
+    pub fn offset_value(&self, offset: NodeOf<OffsetNode>) -> f32 {
+        self.arena.get_as::<OffsetNode>(offset).offset
+    }
+
+    pub fn offset_position(&self, offset: NodeOf<OffsetNode>) -> Option<ScrollPosition> {
+        self.arena.get_as::<OffsetNode>(offset).position
+    }
+
+    pub fn set_offset_value(&mut self, offset: NodeOf<OffsetNode>, value: f32) {
+        let node = self.arena.get_as::<OffsetNode>(offset);
+        let on_steer = node.on_steer;
+        if node.offset != value || node.anchored {
+            let node = self.arena.relayout_alone_mut_as::<OffsetNode>(offset);
+            node.moved_to(value);
+            node.unanchor();
+        }
+        if on_steer.is_empty() {
+            return;
+        }
+        match self.laying_out() {
+            Some(_) => self.report_after_layout(move || on_steer.call(())),
+            None => crate::current::enter(self, || on_steer.call(())),
+        }
+    }
+
+    /// Moves it to `value` without telling `on_steer`. With `holds`, along with what the next layout
+    /// moves it by to hold what is shown in place, so rows that land in the frame of a fling, a wheel
+    /// or a drag push nothing; without, to that place in what is then laid out.
+    pub fn drive_offset(&mut self, offset: NodeOf<OffsetNode>, value: f32, holds: bool) {
+        if self.arena.get_as::<OffsetNode>(offset).offset == value {
+            return;
+        }
+        let node = self.arena.relayout_alone_mut_as::<OffsetNode>(offset);
+        node.moved_to(value);
+        if !holds {
+            node.unanchor();
+        }
+    }
+
+    pub fn set_offset_follows_end(&mut self, offset: NodeOf<OffsetNode>, follows: bool) {
+        if self.arena.get_as::<OffsetNode>(offset).follows_end != follows {
+            self.arena
+                .relayout_alone_mut_as::<OffsetNode>(offset)
+                .follows_end = follows;
+        }
+    }
+
+    pub fn offset_to_end(&mut self, offset: NodeOf<OffsetNode>) {
+        let node = self.arena.relayout_alone_mut_as::<OffsetNode>(offset);
+        node.pinned = true;
+        node.to_end = true;
+        node.reached_end = None;
+        node.unanchor();
+    }
+
+    pub fn set_offset_on_steer(
+        &mut self,
+        offset: NodeOf<OffsetNode>,
+        handler: impl FnMut(()) + 'static,
+    ) {
+        self.arena.touch_mut_as::<OffsetNode>(offset).on_steer = Callback::new(handler);
+    }
+
+    pub fn first_offset_within(&self, id: NodeId) -> Option<NodeOf<OffsetNode>> {
+        if !self.contains(id) {
+            return None;
+        }
+        if let Some(offset) = self.arena.kind_of::<OffsetNode>(id) {
+            return Some(offset);
+        }
+        self.arena
+            .get(id)
+            .children()
+            .into_iter()
+            .find_map(|child| self.first_offset_within(child))
+    }
+
+    pub fn scroll_offset(&self, scroll: NodeId) -> f32 {
+        self.first_offset_within(scroll)
+            .map_or(0.0, |offset| self.offset_value(offset))
+    }
+
+    pub fn set_scroll_offset(&mut self, scroll: NodeId, offset: f32) {
+        if let Some(node) = self.first_offset_within(scroll) {
+            self.set_offset_value(node, offset);
+        }
+    }
+
+    pub fn set_offset_on_change(
+        &mut self,
+        offset: NodeOf<OffsetNode>,
+        handler: impl FnMut(ScrollPosition) + 'static,
+    ) {
+        self.arena.touch_mut_as::<OffsetNode>(offset).on_change = Callback::new(handler);
+    }
+}
+
+impl Document {
+    fn reveal_in(&mut self, host: NodeId, target: NodeId, part: Option<Rect>) {
+        self.reveals.insert(host, (target, part));
+        if !self.arena.taken(host) {
+            self.arena.invalidate_node(host);
+        }
+    }
+
+    pub(crate) fn take_reveal(&mut self, offset: NodeId) -> Option<(NodeId, Option<Rect>)> {
+        self.reveals.remove(&offset)
+    }
+
+    fn enclosing_viewers(&self, node: NodeId) -> Vec<NodeId> {
+        let mut viewers = Vec::new();
+        let mut current = self.arena.parent(node);
+        for _ in 0..crate::node::ANCESTOR_LIMIT {
+            let Some(id) = current else {
+                break;
+            };
+            if self.arena.made_as::<OffsetNode>(id).is_some()
+                || self.arena.made_as::<CanvasNode>(id).is_some()
+            {
+                viewers.push(id);
+            }
+            // An overlay is placed by its anchor, not by the scrolls around where it is
+            // declared: revealing what it holds scrolls none of them (a sheet opening with a
+            // focused field leaves the page under it where it is).
+            if self
+                .arena
+                .made_as::<crate::base::overlay::OverlayNode>(id)
+                .is_some()
+            {
+                break;
+            }
+            current = self.arena.parent(id);
+        }
+        viewers
+    }
+
+    pub fn is_cut(&self, node: NodeId) -> bool {
+        let Some(rect) = self.node_rect(node) else {
+            return false;
+        };
+        self.enclosing_viewers(node).into_iter().any(|viewer| {
+            self.node_rect(viewer)
+                .is_some_and(|shown| !shown.expand(0.5).contains_rect(rect))
+        })
+    }
+
+    /// The position of the nearest vertical `Offset` around `node` (not `node` itself),
+    /// stopping at an overlay as `reveal_node` does: how much of what a scroll holds shows at
+    /// once, a page of it.
+    pub fn enclosing_scroll(&self, node: NodeId) -> Option<ScrollPosition> {
+        self.enclosing_viewers(node).into_iter().find_map(|viewer| {
+            let offset = self.arena.made_as::<OffsetNode>(viewer)?;
+            let vertical = self.arena.get_as::<OffsetNode>(offset).direction == Direction::Vertical;
+            vertical.then(|| self.offset_position(offset)).flatten()
+        })
+    }
+
+    /// What of the window the `Offset`s around `node` leave clear, if any is covered
+    /// (`set_offset_insets`). They are placed before what they hold is laid out.
+    pub(crate) fn clear_around(&self, node: NodeId) -> Option<Rect> {
+        if !self.covers_offsets() {
+            return None;
+        }
+        let viewers = self.enclosing_viewers(node).into_iter();
+        viewers
+            .filter_map(|viewer| {
+                let insets = self.offset_insets(viewer);
+                let covered = insets != Sides::ZERO;
+                Some(insets.inside(self.node_rect(viewer).filter(|_| covered)?))
+            })
+            .reduce(|clear, shown| clear.intersect(shown))
+    }
+
+    /// Leaves a request on each enclosing `Offset`, which resolves it inside its own layout.
+    /// A `Canvas` cannot move its own view, so it answers through its `on_reveal` callback
+    /// with the pan to make.
+    pub fn reveal_node(&mut self, node: NodeId) {
+        for viewer in self.enclosing_viewers(node) {
+            self.reveal_in(viewer, node, None);
+        }
+    }
+
+    /// As `reveal_node`, for the part of `node` that `part` takes, in fractions of its size
+    /// (a list's slot): an `Offset` brings that part into view; a `Canvas` the whole node.
+    pub fn reveal_part(&mut self, node: NodeId, part: Rect) {
+        for viewer in self.enclosing_viewers(node) {
+            self.reveal_in(viewer, node, Some(part));
+        }
+    }
+
+    pub(crate) fn reveal_in_canvases(&mut self, node: NodeId) {
+        for viewer in self.enclosing_viewers(node) {
+            if self.arena.made_as::<CanvasNode>(viewer).is_some() {
+                self.reveal_in(viewer, node, None);
+            }
+        }
+    }
+
+    pub(crate) fn reveal_focus(&mut self) {
+        if let Some(focused) = self.input.focused {
+            self.reveal_node(focused);
+        }
+    }
+}

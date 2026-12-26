@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Host" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- The app's icon shows on the splash screen however be-host was started; else a start from
+             a notification or another app is a plain screen. -->
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+</resources>

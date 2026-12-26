@@ -1,0 +1,23 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct ClipNode
+  1 block
+  2 length
+  3 offset
+  4 effects
+  5 attached
+
+struct VideoEffect
+  1 id
+  2 name
+  3 enabled
+
+struct VideoFrameRate
+  1 numerator
+  2 denominator
+
+struct VideoProject
+  1 frame_rate
+  2 clips

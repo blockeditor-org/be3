@@ -1,0 +1,20 @@
+[package]
+name = "be-block-graph"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-block-commit = { path = "../be-block-commit", default-features = false }
+be-lib-parts = { path = "../be-lib-parts" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[dev-dependencies]
+be-tool-bench = { path = "../be-tool-bench" }
+
+[lints]
+workspace = true
+
+[[example]]
+name = "access-bench"

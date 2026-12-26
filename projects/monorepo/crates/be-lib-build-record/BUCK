@@ -1,0 +1,4 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# The build records projects/monorepo/crates/be-tool-verify and projects/monorepo/crates/be-tool-bootstrap send the build server's dashboard.
+cargo_crate()

@@ -1,0 +1,2020 @@
+use crate::actions::action_scope;
+mod actions;
+mod completion;
+mod cursors;
+pub mod emoji;
+pub mod geometry;
+pub mod hooks;
+pub mod keys;
+mod lines;
+pub mod rows;
+pub mod state;
+#[cfg(test)]
+mod tests;
+
+use be_lib_stable_hash::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::ops::Range;
+use std::rc::Rc;
+use std::time::Duration;
+
+use accesskit::{Node, Role};
+
+use beui_text_editor_core::{
+    CursorHorizontalPositionMetric, CursorLeftRightStop, DragSelectionMode, EditorCommand,
+    ImeCommand, LRDirection, MoveMode, RowStep, TextLanguage, UDDirection, VerticalMoveMode,
+    VisualRows,
+};
+
+use crate::scroll::{Scroll, ScrollHandle, ScrollViewport};
+use beui_view::primitives::*;
+use beui_view::reactive::ImeCursor;
+use beui_view::reactive::NodeId;
+use beui_view::reactive::*;
+use beui_view::types::CaretHandle;
+use beui_view::types::Color;
+use beui_view::types::Dismiss;
+use beui_view::types::FontId;
+use beui_view::types::PickedFile;
+use beui_view::types::ScrollPosition;
+use beui_view::types::TextLayout;
+use beui_view::types::{Area, Claim, SoftKeyboard};
+use beui_view::types::{CursorIcon, ImeEvent, ImeText, Key, KeyPress, PointerPress};
+use beui_view::types::{HANDLE_RADIUS, handle_center, toolbar_anchor};
+use beui_view::types::{Pos2, Rect, Vec2};
+
+use beui_text_editor_core::TextFragment;
+use completion::{Completions, Query, query};
+use cursors::{TextCursors, Told};
+use lines::{Lines, RowModel, SingleLine};
+use rows::{BODY_SIZE, Composition, Inline, InlineItem, PlacedRow, line_of};
+use state::{AreaGeometry, Grab};
+
+use beui_view::types::{Extent, Sides};
+pub use completion::{Completion, CompletionMenu, CompletionRowHandle};
+pub use emoji::search_emoji;
+pub use geometry::{DocumentGeometry, TextAreaGeometry};
+pub use hooks::{
+    CaretKind, Margin, MarkerColumn, MarkerKind, PlainLine, QuoteBar, RowCaret, TextFold,
+    TextGutterHandle, TextInlineHandle, TextInvisible, TextLeafHandle, TextLineHandle,
+    TextMarkerHandle, TextRowHandle, TextSelection, TextWidgetHandle,
+};
+pub use lines::TextRuns;
+pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget};
+pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState};
+
+const TOUCH_HANDLE_HIT_RADIUS: f32 = 24.0;
+const CARET_HANDLE_TAP_SLACK: f32 = 4.0;
+/// How much shorter a view must get, in points, before the caret is kept in sight: less is
+/// layout rounding, not a keyboard or a bar.
+const SHRINK_TO_REVEAL: f32 = 1.0;
+const REVEAL_MARGIN: Vec2 = Vec2::new(8.0, 3.0);
+const REVEAL_ATTEMPTS: u8 = 3;
+const SELECT_ALL_CLICKS: u32 = 4;
+const WORD_CLICKS: u32 = 2;
+const LINE_CLICKS: u32 = 3;
+const HANDLE_SLACK: f32 = 0.5;
+/// How many digits of a line number the gutter has room for.
+const GUTTER_DIGITS: usize = 4;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteTextCursor {
+    pub selection: Range<usize>,
+    pub caret: usize,
+    pub color: Color,
+}
+
+/// How many characters of another person's selection a screen reader is read before the rest
+/// is cut and only counted.
+const EXCERPT_CHARS: usize = 24;
+
+/// What a screen reader is told of the others editing a text: each one's selection by its
+/// words, cut to an excerpt and counted when long, or the line its caret is on; none while no
+/// one else is in it. `starts` holds where each line starts (empty for a text of one line).
+/// A masked text says only that someone selects or edits it, since its words and lines are
+/// what it hides.
+fn others(
+    bytes: &[u8],
+    starts: &[usize],
+    remote: &[RemoteTextCursor],
+    masked: bool,
+) -> Option<String> {
+    let told: Vec<String> = remote
+        .iter()
+        .map(|cursor| {
+            let within = |at: usize| at.min(bytes.len());
+            let selection = within(cursor.selection.start)..within(cursor.selection.end);
+            match (selection.is_empty(), masked) {
+                (false, true) => "another person selects some of it".to_owned(),
+                (true, true) => "another person is in it".to_owned(),
+                (false, false) => {
+                    let selected = String::from_utf8_lossy(&bytes[selection]);
+                    let length = selected.chars().count();
+                    match length > EXCERPT_CHARS {
+                        false => format!("another person selects \u{201c}{selected}\u{201d}"),
+                        true => {
+                            let excerpt: String = selected.chars().take(EXCERPT_CHARS).collect();
+                            format!(
+                                "another person selects \u{201c}{excerpt}\u{2026}\u{201d} \
+                                 ({length} characters)"
+                            )
+                        }
+                    }
+                }
+                (true, false) => {
+                    let caret = within(cursor.caret);
+                    let line = starts.partition_point(|start| *start <= caret).max(1);
+                    format!("another person's caret is on line {line}")
+                }
+            }
+        })
+        .collect();
+    let told = told.join("; ");
+    let mut chars = told.chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().chain(chars).collect())
+}
+
+type GeometryCell = Rc<Cell<Option<NodeId>>>;
+
+#[derive(Clone)]
+struct RowEntry {
+    id: u64,
+    row: NodeRef,
+    geometry: GeometryCell,
+    model: RowModel,
+    block: NodeRef,
+    fold: NodeRef,
+}
+
+impl RowEntry {
+    fn row(&self) -> PlacedRow {
+        untrack(|| self.model.placed())
+    }
+
+    fn rect(&self) -> Option<Rect> {
+        self.row.try_get().and_then(window_rect)
+    }
+
+    fn text(&self) -> Option<TextGeometry> {
+        measure_text(self.geometry.get()?).get_untracked()
+    }
+
+    fn text_rect(&self) -> Option<Rect> {
+        let text = self.geometry.get()?;
+        window_rect(text)
+    }
+}
+
+struct Held {
+    rows: RefCell<BTreeMap<usize, RowEntry>>,
+    registered: Cell<u64>,
+    reveal_attempts: Cell<u8>,
+    row_cache: RefCell<lines::RowCache>,
+}
+
+#[derive(Clone, Copy)]
+struct Surface {
+    state: TextAreaState,
+    single_line: bool,
+    scroll_past_end: bool,
+    held: Stored<Held>,
+    starts: Memo<Rc<Vec<usize>>>,
+    visible: Memo<Vec<usize>>,
+    /// Every cursor in the text, of which a line hears of its own.
+    cursors: Selector<usize, TextCursors>,
+    /// The lines a section starts on, by whether it is folded.
+    folds: Memo<HashMap<usize, bool>>,
+    widgets: Memo<Vec<TextWidget>>,
+    geometry: Memo<TextAreaGeometry>,
+    document: Memo<DocumentGeometry>,
+    composition: Memo<Option<Composition>>,
+    placeholder: Memo<String>,
+    font_size: Memo<f32>,
+    prose: Memo<Option<Prose>>,
+    metrics: Memo<(f32, u64)>,
+    gutter: Memo<f32>,
+    /// The room a document's lines leave at their sides, the same for every row.
+    margin: Memo<Margin>,
+    padding: Memo<Sides>,
+    scroll: ReadSignal<ScrollPosition>,
+    offset: Signal<f32>,
+    shift: Signal<f32>,
+    view_width: Memo<f32>,
+    view_height: Memo<f32>,
+    focused: Signal<bool>,
+    keyboard: ReadSignal<bool>,
+    autoscroll: Signal<bool>,
+    viewport: NodeRef,
+    list: NodeRef,
+    anchor: NodeId,
+    masked: Memo<bool>,
+    disabled: Memo<bool>,
+    locked: Memo<bool>,
+    remote_cursors: Memo<Vec<RemoteTextCursor>>,
+    text_extent: Signal<Vec2>,
+    block: Option<RenderFn<usize, NodeId>>,
+    selected_widget: Option<RenderFn<usize, NodeId>>,
+    text: RenderFn<TextRowHandle, NodeId>,
+    line: RenderFn<TextLineHandle, NodeId>,
+    gutter_face: Option<RenderFn<TextGutterHandle, NodeId>>,
+    /// How far right each laid out row's text reaches, in the area's units, by row.
+    extents: Signal<BTreeMap<u64, f32>>,
+    on_content_size: Callback<Vec2>,
+    completion: Memo<Option<Query>>,
+    completions: Memo<Vec<Completion>>,
+    completing: Memo<bool>,
+    highlighted: Signal<usize>,
+    dismissed: Signal<Option<usize>>,
+    completion_layer: NodeRef,
+    on_widget_press: Callback<usize, bool>,
+    on_toolbar: Callback<Option<Rect>>,
+    on_submit: Callback<()>,
+}
+
+type Context = Surface;
+
+#[derive(Clone, Copy)]
+struct Parts {
+    cx: Context,
+    shown: Memo<String>,
+}
+
+impl AreaGeometry for Surface {
+    fn caret_rect(&self, byte: usize) -> Option<Rect> {
+        let canvas = self.canvas_rect()?;
+        match self.caret_rect_at(byte) {
+            Some(rect) => Some(
+                rect.translate(-canvas.min.to_vec2())
+                    .scaled(self.scale().recip()),
+            ),
+            None => {
+                let y = self.estimated_y(byte)?;
+                Some(Rect::from_min_size(
+                    Pos2::new(self.padding.get_untracked().left, y),
+                    Vec2::new(self.caret_width(), self.row_estimate()),
+                ))
+            }
+        }
+    }
+
+    fn index_at(&self, pos: Pos2) -> Option<usize> {
+        self.hit(pos)
+    }
+}
+
+impl VisualRows for Surface {
+    fn caret_x(&self, index: usize) -> Option<f32> {
+        let canvas = self.canvas_rect()?;
+        let caret = self.caret_rect_at(index)?;
+        Some((caret.min.x - canvas.min.x) / self.scale())
+    }
+
+    fn step(&self, index: usize, direction: UDDirection, x: f32) -> RowStep {
+        self.row_step(index, direction, x)
+            .unwrap_or(RowStep::Unknown)
+    }
+}
+
+/// The selection made by touch, which has a handle at each end.
+fn selection_handles(state: TextAreaState) -> Option<Range<usize>> {
+    if !state.touch_mode().get_untracked() {
+        return None;
+    }
+    let range = state.selection_ranges().into_iter().next()?;
+    (range.start != range.end).then_some(range)
+}
+
+/// The caret set by touch, which has a handle under it.
+fn caret_handle(state: TextAreaState, focused: Signal<bool>) -> Option<usize> {
+    if !state.touch_mode().get_untracked()
+        || !state.caret_handle().get_untracked()
+        || !focused.get_untracked()
+        || state
+            .selection_ranges()
+            .iter()
+            .any(|range| !range.is_empty())
+    {
+        return None;
+    }
+    state.caret_indices().first().copied()
+}
+
+fn handles(state: TextAreaState, focused: Signal<bool>) -> Vec<(CaretHandle, usize)> {
+    match (caret_handle(state, focused), selection_handles(state)) {
+        (Some(caret), _) => vec![(CaretHandle::Middle, caret)],
+        (None, Some(range)) => vec![
+            (CaretHandle::Start, range.start),
+            (CaretHandle::End, range.end),
+        ],
+        (None, None) => Vec::new(),
+    }
+}
+
+impl Surface {
+    fn caret_width(&self) -> f32 {
+        self.geometry.get_untracked().caret_width
+    }
+
+    fn scale(&self) -> f32 {
+        lines::scale_of(&self.held)
+    }
+
+    fn canvas_rect(&self) -> Option<Rect> {
+        self.state.canvas().try_get().and_then(window_rect)
+    }
+
+    fn node_rect(&self, node: &NodeRef) -> Option<Rect> {
+        node.try_get().and_then(window_rect)
+    }
+
+    fn row_estimate(&self) -> f32 {
+        let body = lay_out_text(
+            "",
+            FontId::proportional(self.font_size.get_untracked()),
+            TextLayout::DEFAULT,
+            self.metrics.get_untracked().0,
+        )
+        .map_or(BODY_SIZE * 1.15, |line| line.line_height());
+        let padding = untrack(|| self.line_padding());
+        body + padding.0 + padding.1
+    }
+
+    /// The room above and below each row's text.
+    fn line_padding(&self) -> (f32, f32) {
+        match (self.single_line, self.prose.get()) {
+            (true, _) => (0.0, 0.0),
+            (false, Some(prose)) => prose.line_padding,
+            (false, None) => self.document.get().line_padding,
+        }
+    }
+
+    fn line_of(&self, byte: usize) -> usize {
+        line_of(&self.starts.get_untracked(), byte)
+    }
+
+    fn entry(&self, line: usize) -> Option<RowEntry> {
+        self.held.value().rows.borrow().get(&line).cloned()
+    }
+
+    fn caret_rect_at(&self, byte: usize) -> Option<Rect> {
+        let entry = self.entry(self.line_of(byte))?;
+        let display = entry.row().to_display(byte);
+        entry.text()?.caret_rect(display, self.caret_width())
+    }
+
+    /// The row a caret at `index` steps to, from the rows its own line wraps into and
+    /// the built rows of the visible lines around it. `None` when one of them is
+    /// not laid out.
+    fn row_step(&self, index: usize, direction: UDDirection, x: f32) -> Option<RowStep> {
+        let line = self.line_of(index);
+        let entry = self.entry(line)?;
+        let text = entry.text()?;
+        let rows = text.lines();
+        let display = entry.row().to_display(index);
+        let current = rows
+            .partition_point(|row| row.bytes.start <= display)
+            .saturating_sub(1);
+        let within = match direction {
+            UDDirection::Up => current.checked_sub(1),
+            UDDirection::Down => Some(current + 1).filter(|next| *next < rows.len()),
+        };
+        let (entry, text, rows, target) = match within {
+            Some(target) => (entry, text, rows, target),
+            None => {
+                let visible = self.visible.get_untracked();
+                let at = visible.binary_search(&line).ok()?;
+                let next = match direction {
+                    UDDirection::Up => at.checked_sub(1),
+                    UDDirection::Down => Some(at + 1).filter(|next| *next < visible.len()),
+                };
+                let Some(next) = next else {
+                    return Some(RowStep::Edge);
+                };
+                let entry = self.entry(visible[next])?;
+                let text = entry.text()?;
+                let rows = text.lines();
+                let target = match direction {
+                    UDDirection::Up => rows.len().checked_sub(1)?,
+                    UDDirection::Down => 0,
+                };
+                (entry, text, rows, target)
+            }
+        };
+        let target_row = rows.get(target)?;
+        let canvas = self.canvas_rect()?;
+        let aim = Pos2::new(canvas.min.x + x * self.scale(), target_row.rect.center().y);
+        let nearest = text.index_at(aim)?;
+        let row = entry.row();
+        Some(RowStep::Row {
+            bytes: row.to_source(target_row.bytes.start)..row.to_source(target_row.bytes.end),
+            nearest: row.to_source(nearest),
+            wrapped_end: target + 1 < rows.len(),
+        })
+    }
+
+    fn estimated_y(&self, byte: usize) -> Option<f32> {
+        let line = self.line_of(byte);
+        let list = self.list.try_get()?;
+        let canvas = self.canvas_rect()?;
+        let rect = window_rect(list)?;
+        let offset = list.row_offset(&line)?;
+        Some((rect.min.y - canvas.min.y) / self.scale() + offset)
+    }
+
+    fn row_at(&self, pos: Pos2) -> Option<RowEntry> {
+        let held = self.held.value();
+        let rows = held.rows.borrow();
+        let placed: Vec<(Rect, &RowEntry)> = rows
+            .values()
+            .filter_map(|entry| Some((entry.rect()?, entry)))
+            .collect();
+        placed
+            .iter()
+            .find(|(rect, _)| pos.y < rect.max.y)
+            .or(placed.last())
+            .map(|(_, entry)| (*entry).clone())
+    }
+
+    fn shifted(&self, entry: &RowEntry, pos: Pos2) -> Pos2 {
+        if !self.single_line {
+            return pos;
+        }
+        let (Some(canvas), Some(laid)) = (self.canvas_rect(), entry.text_rect()) else {
+            return pos;
+        };
+        let wanted = canvas.min.x
+            + (self.padding.get_untracked().left - self.shift.get_untracked()) * self.scale();
+        Pos2::new(pos.x + laid.min.x - wanted, pos.y)
+    }
+
+    fn below_end(&self, pos: Pos2) -> bool {
+        let held = self.held.value();
+        let rows = held.rows.borrow();
+        rows.values()
+            .filter_map(|entry| entry.rect())
+            .map(|rect| rect.max.y)
+            .reduce(f32::max)
+            .is_some_and(|bottom| pos.y > bottom)
+    }
+
+    fn hit(&self, pos: Pos2) -> Option<usize> {
+        let entry = self.row_at(pos)?;
+        let text = entry.text()?;
+        let display = text.index_at(self.shifted(&entry, pos))?;
+        Some(entry.row().to_source(display))
+    }
+
+    fn inline_at(&self, pos: Pos2) -> Option<(RowEntry, usize, InlineItem)> {
+        let entry = self.row_at(pos)?;
+        let text = entry.text()?;
+        let flow = text.inline_at(self.shifted(&entry, pos))?;
+        let row = entry.row().row;
+        let index = row.flow_item(flow)?;
+        let item = row.inline.get(index)?.clone();
+        Some((entry, index, item))
+    }
+
+    fn fold_at(&self, pos: Pos2) -> Option<usize> {
+        let entry = self.row_at(pos)?;
+        let start = entry.row().start;
+        let folds = self
+            .state
+            .sections()
+            .iter()
+            .any(|section| section.line_start == start);
+        let arrow = self.node_rect(&entry.fold)?;
+        (folds && arrow.contains(pos)).then_some(start)
+    }
+
+    fn block_at(&self, pos: Pos2) -> Option<usize> {
+        let held = self.held.value();
+        let rows = held.rows.borrow();
+        rows.values().find_map(|entry| {
+            let (index, _) = entry.row().row.block?;
+            let rect = self.node_rect(&entry.block)?;
+            rect.contains(pos).then_some(index)
+        })
+    }
+
+    fn reveal_caret(&self) {
+        if self.single_line {
+            self.state.take_reveal();
+            if self.state.take_reveal_cursor() {
+                self.reveal_across();
+            }
+            return;
+        }
+        let position = self.scroll.get_untracked();
+        if position.viewport <= 0.0 {
+            return;
+        }
+        if let Some(anchor) = self.state.pending_scroll() {
+            self.scroll_to_anchor(anchor);
+            self.state.take_reveal_cursor();
+            return;
+        }
+        if let Some(rect) = self.state.take_reveal() {
+            self.reveal_rect(rect);
+        }
+        if !self.state.take_reveal_cursor() {
+            self.held.value().reveal_attempts.set(0);
+            return;
+        }
+        let Some((rect, exact)) = self.caret_in_content() else {
+            return;
+        };
+        let mut offset = position.clamped();
+        if rect.min.y - REVEAL_MARGIN.y < offset {
+            offset = rect.min.y - REVEAL_MARGIN.y;
+        }
+        if rect.max.y + REVEAL_MARGIN.y > offset + position.viewport {
+            offset = rect.max.y + REVEAL_MARGIN.y - position.viewport;
+        }
+        self.offset
+            .set_unconditionally(offset.clamp(0.0, position.max_offset().max(offset)));
+        let attempts = self.held.value().reveal_attempts.get();
+        if !exact && attempts < REVEAL_ATTEMPTS {
+            self.held.value().reveal_attempts.set(attempts + 1);
+            self.state.reveal_cursor();
+        } else {
+            self.held.value().reveal_attempts.set(0);
+        }
+    }
+
+    /// Puts `anchor`'s line at the top of the view. Until that line's row is built its place is
+    /// estimated: the view moves there and the anchor stays pending, and the next change to the
+    /// scroll or to the rows laid out tries again (rows laid out above it move it). It settles
+    /// once the row is built and the view is already at it, or at once when the text is too
+    /// short to scroll that far.
+    fn scroll_to_anchor(&self, anchor: ScrollAnchor) {
+        let Some(estimated) = self.estimated_y(anchor.line_start) else {
+            return;
+        };
+        let exact = self
+            .entry(self.line_of(anchor.line_start))
+            .and_then(|entry| {
+                let rect = entry.rect()?;
+                let canvas = self.canvas_rect()?;
+                Some((rect.min.y - canvas.min.y) / self.scale())
+            });
+        let target = (exact.unwrap_or(estimated) + anchor.within).max(0.0);
+        let position = self.scroll.get_untracked();
+        let most = position.max_offset().max(0.0);
+        let offset = target.min(most);
+        let there = (offset - position.clamped()).abs() <= 0.5;
+        if !there {
+            self.offset.set_unconditionally(offset);
+        }
+        if (exact.is_some() && there) || target >= most {
+            self.state.take_scroll_to();
+            // At its line the view is where it was asked to be, so the anchor is reported as
+            // asked: read back in the layout it settles in, it can name a row the list is about
+            // to move. Only one cut short at the end of the text is read back.
+            let reached = match target >= most {
+                true => self.top_anchor(offset),
+                false => Some(anchor),
+            };
+            if let Some(reached) = reached {
+                self.state.set_scrolled(reached);
+            }
+        }
+    }
+
+    /// The line at the top of the view, and how far into it the view begins.
+    fn top_anchor(&self, offset: f32) -> Option<ScrollAnchor> {
+        let visible = self.visible.get_untracked();
+        let starts = self.starts.get_untracked();
+        let list = self.list.try_get()?;
+        let canvas = self.canvas_rect()?;
+        let top = (window_rect(list)?.min.y - canvas.min.y) / self.scale();
+        let line_y = |line: &usize| list.row_offset(line).map(|row| top + row);
+        let below = visible.partition_point(|line| line_y(line).is_some_and(|y| y <= offset));
+        let line = *visible.get(below.saturating_sub(1))?;
+        Some(ScrollAnchor {
+            line_start: *starts.get(line)?,
+            within: offset - line_y(&line)?,
+        })
+    }
+
+    /// The first caret in the content's points, from the top of the text, and whether that is where
+    /// it was laid out rather than an estimate for a row not built yet.
+    fn caret_in_content(&self) -> Option<(Rect, bool)> {
+        let byte = self.state.caret_indices().first().copied()?;
+        match (self.caret_rect_at(byte), self.canvas_rect()) {
+            (Some(rect), Some(canvas)) => Some((
+                rect.translate(-canvas.min.to_vec2())
+                    .scaled(self.scale().recip()),
+                true,
+            )),
+            _ => self.estimated_y(byte).map(|y| {
+                (
+                    Rect::from_min_size(Pos2::new(0.0, y), Vec2::new(0.0, self.row_estimate())),
+                    false,
+                )
+            }),
+        }
+    }
+
+    /// The view got shorter by more than rounding (a keyboard or a bar came up under it) while focused: a caret that was in
+    /// sight stays in sight. One already scrolled away is left there.
+    fn keep_caret_in_sight(&self, position: ScrollPosition, was: f32) {
+        if self.single_line
+            || position.viewport >= was - SHRINK_TO_REVEAL
+            || !self.focused.get_untracked()
+        {
+            return;
+        }
+        let Some((rect, _)) = self.caret_in_content() else {
+            return;
+        };
+        // "Was in sight" is judged at the offset as it is now (already clamped to the shorter
+        // view, so it can only have moved up) over the old view's height.
+        let top = position.clamped();
+        if rect.max.y >= top && rect.min.y <= top + was {
+            self.state.reveal_cursor();
+        }
+    }
+
+    fn reveal_rect(&self, rect: Rect) {
+        let position = self.scroll.get_untracked();
+        let middle = rect.center().y - position.viewport / 2.0;
+        self.offset
+            .set_unconditionally(middle.clamp(0.0, position.max_offset()));
+    }
+
+    fn completion_key(&self, press: KeyPress) -> bool {
+        if !self.completing.get_untracked() {
+            return false;
+        }
+        let count = self.completions.get_untracked().len();
+        let consumed = matches!(
+            press.key,
+            Key::ArrowDown | Key::ArrowUp | Key::Enter | Key::Tab | Key::Escape
+        );
+        if !consumed || !press.pressed || count == 0 {
+            return consumed;
+        }
+        let highlighted = self.highlighted.get_untracked().min(count - 1);
+        match press.key {
+            Key::ArrowDown => self.highlighted.set((highlighted + 1) % count),
+            Key::ArrowUp => self.highlighted.set((highlighted + count - 1) % count),
+            Key::Enter | Key::Tab => self.complete(highlighted),
+            _ => match self.completion_layer.try_get() {
+                Some(layer) => {
+                    crate::layer_stack::dismiss_layer(layer, Dismiss::Escape);
+                }
+                None => self.dismiss(),
+            },
+        }
+        true
+    }
+
+    fn dismiss(&self) {
+        let start = self
+            .completion
+            .get_untracked()
+            .map(|query| query.range.start);
+        self.dismissed.set(start);
+    }
+
+    fn complete(&self, index: usize) {
+        let Some(query) = self.completion.get_untracked() else {
+            return;
+        };
+        let Some(item) = self.completions.get_untracked().get(index).cloned() else {
+            return;
+        };
+        let (anchor, focus) = self.state.with_core(|core| {
+            (
+                core.position(query.range.start),
+                core.position(query.range.end),
+            )
+        });
+        self.state
+            .execute(EditorCommand::SetSelection { anchor, focus });
+        self.state
+            .execute(EditorCommand::InsertText(item.insert.as_bytes()));
+        self.state.reveal_cursor();
+        self.state.focus();
+    }
+
+    fn caret_x(&self, byte: usize) -> Option<f32> {
+        let entry = self.entry(self.line_of(byte))?;
+        let text = entry.text()?;
+        let caret = text.caret_rect(entry.row().to_display(byte), self.caret_width())?;
+        Some((caret.min.x - entry.text_rect()?.min.x) / text.scale())
+    }
+
+    fn reveal_across(&self) {
+        let Some(x) = self
+            .state
+            .caret_indices()
+            .first()
+            .and_then(|byte| self.caret_x(*byte))
+        else {
+            return;
+        };
+        let room = self.room();
+        let width = self.text_size().x;
+        let mut shift = self.shift.get_untracked();
+        if x < shift {
+            shift = x;
+        }
+        if x > shift + room {
+            shift = x - room;
+        }
+        self.shift.set(shift.clamp(0.0, (width - room).max(0.0)));
+    }
+
+    fn text_size(&self) -> Vec2 {
+        self.text_extent.get_untracked()
+    }
+
+    fn room(&self) -> f32 {
+        let padding = self.padding.get_untracked();
+        (self.view_width.get_untracked() - padding.left - padding.right - self.caret_width())
+            .max(0.0)
+    }
+
+    fn handles(&self) -> Vec<(CaretHandle, usize)> {
+        handles(self.state, self.focused)
+    }
+
+    fn shown_handles(&self) -> Vec<(CaretHandle, usize)> {
+        self.handles()
+            .into_iter()
+            .filter(|(_, byte)| self.in_view(*byte))
+            .collect()
+    }
+
+    fn in_view(&self, byte: usize) -> bool {
+        let Some(caret) = self.caret_rect_at(byte) else {
+            return false;
+        };
+        let Some(viewport) = self.node_rect(&self.viewport) else {
+            return true;
+        };
+        match self.single_line {
+            true => (viewport.min.x - HANDLE_SLACK..=viewport.max.x + HANDLE_SLACK)
+                .contains(&caret.min.x),
+            false => caret.max.y > viewport.min.y && caret.min.y < viewport.max.y,
+        }
+    }
+
+    fn handle_at(&self, pos: Pos2) -> Option<CaretHandle> {
+        self.shown_handles()
+            .into_iter()
+            .filter_map(|(handle, byte)| {
+                let caret = self.caret_rect_at(byte)?;
+                if pos.y < caret.max.y {
+                    return None;
+                }
+                let center = handle_center(caret, handle, self.scale());
+                let distance = (Vec2::new(pos.x, pos.y) - center).length();
+                (distance <= TOUCH_HANDLE_HIT_RADIUS).then_some((handle, distance))
+            })
+            .min_by(|left, right| left.1.total_cmp(&right.1))
+            .map(|(handle, _)| handle)
+    }
+
+    fn toolbar_rect(&self) -> Option<Rect> {
+        let carets = match (
+            caret_handle(self.state, self.focused),
+            selection_handles(self.state),
+        ) {
+            (Some(caret), _) => self.caret_rect_at(caret)?,
+            (None, Some(range)) => self
+                .caret_rect_at(range.start)?
+                .union(self.caret_rect_at(range.end)?),
+            (None, None) => return None,
+        };
+        Some(toolbar_anchor(carets, self.scale()))
+    }
+
+    fn show_toolbar(&self) {
+        self.on_toolbar.call(self.toolbar_rect());
+    }
+
+    fn on_caret_handle(&self, pos: Pos2) -> bool {
+        let Some(caret) =
+            caret_handle(self.state, self.focused).and_then(|byte| self.caret_rect_at(byte))
+        else {
+            return false;
+        };
+        let scale = self.scale();
+        let center = handle_center(caret, CaretHandle::Middle, scale);
+        (Vec2::new(pos.x, pos.y) - center).length()
+            <= HANDLE_RADIUS * scale + CARET_HANDLE_TAP_SLACK
+    }
+
+    fn inside(&self, pos: Pos2) -> (Pos2, Option<Beyond>) {
+        let Some(rect) = self.node_rect(&self.viewport) else {
+            return (pos, None);
+        };
+        let (along, start, end) = match self.single_line {
+            true => (pos.x, rect.min.x, rect.max.x),
+            false => (pos.y, rect.min.y, rect.max.y),
+        };
+        let end = (end - 1.0).max(start);
+        let beyond = if along < start {
+            Some(Beyond::Before)
+        } else if along > end {
+            Some(Beyond::After)
+        } else {
+            None
+        };
+        let along = along.clamp(start, end);
+        let inside = match self.single_line {
+            true => Pos2::new(along, pos.y),
+            false => Pos2::new(pos.x, along),
+        };
+        (inside, beyond)
+    }
+
+    fn step_beyond(&self, beyond: Option<Beyond>, mode: MoveMode) {
+        self.autoscroll.set(beyond.is_some());
+        let Some(beyond) = beyond else {
+            return;
+        };
+        if self.single_line {
+            self.state.execute(EditorCommand::MoveCursorLeftRight {
+                mode,
+                direction: match beyond {
+                    Beyond::Before => LRDirection::Left,
+                    Beyond::After => LRDirection::Right,
+                },
+                stop: CursorLeftRightStop::UnicodeGraphemeCluster,
+            });
+            return;
+        }
+        self.state.move_by_row(
+            match beyond {
+                Beyond::Before => UDDirection::Up,
+                Beyond::After => UDDirection::Down,
+            },
+            match mode {
+                MoveMode::Select => VerticalMoveMode::Select,
+                MoveMode::Move => VerticalMoveMode::Move,
+            },
+        );
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Beyond {
+    Before,
+    After,
+}
+
+const ACCESSIBLE_TEXT_LIMIT: usize = 64 * 1024;
+
+fn accessible_range(bytes: &[u8], caret: usize) -> Range<usize> {
+    if bytes.len() <= ACCESSIBLE_TEXT_LIMIT {
+        return 0..bytes.len();
+    }
+    let from = caret
+        .min(bytes.len())
+        .saturating_sub(ACCESSIBLE_TEXT_LIMIT / 2);
+    let start = bytes[..from]
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |newline| newline + 1);
+    let to = (start + ACCESSIBLE_TEXT_LIMIT).min(bytes.len());
+    let end = bytes[to..]
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .map_or(bytes.len(), |newline| to + newline);
+    start..end
+}
+
+fn begin_handle_drag(cx: &Context, handle: CaretHandle, pos: Pos2) {
+    let (grab, moving_byte) = match handle {
+        CaretHandle::Middle => {
+            let Some(caret) = caret_handle(cx.state, cx.focused) else {
+                return;
+            };
+            (Grab::Caret, caret)
+        }
+        CaretHandle::Start | CaretHandle::End => {
+            let Some(range) = selection_handles(cx.state) else {
+                return;
+            };
+            let (fixed, moving) = match handle {
+                CaretHandle::Start => (range.end, range.start),
+                _ => (range.start, range.end),
+            };
+            (
+                Grab::Selection(cx.state.with_core(|core| core.position(fixed))),
+                moving,
+            )
+        }
+    };
+    let offset = cx
+        .caret_rect_at(moving_byte)
+        .map_or(Vec2::ZERO, |caret| pos - caret.min);
+    cx.state.begin_grab(grab, offset);
+}
+
+fn drag_handle(cx: &Context, pos: Pos2) {
+    let Some(grab) = cx.state.grab() else {
+        return;
+    };
+    let offset = cx.state.grab_offset();
+    let (inside, beyond) = cx.inside(pos - offset);
+    let Some(target) = cx.hit(inside) else {
+        return;
+    };
+    let position = cx.state.with_core(|core| core.position(target));
+    cx.state.execute(match grab {
+        Grab::Selection(fixed) => EditorCommand::DragSelectionHandle { fixed, position },
+        Grab::Caret => EditorCommand::SetSelection {
+            anchor: position,
+            focus: position,
+        },
+    });
+    cx.step_beyond(
+        beyond,
+        match grab {
+            Grab::Selection(_) => MoveMode::Select,
+            Grab::Caret => MoveMode::Move,
+        },
+    );
+    cx.state.reveal_cursor();
+}
+
+fn press(cx: &Context, press: PointerPress) {
+    if cx.disabled.get_untracked() {
+        return;
+    }
+    cx.focused.set(true);
+    cx.state.set_touch_mode(press.touch);
+    cx.state.end_grab();
+    if press.touch
+        && let Some(handle) = cx.handle_at(press.pos)
+    {
+        begin_handle_drag(cx, handle, press.pos);
+        cx.on_toolbar.call(None);
+        return;
+    }
+    if !press.touch {
+        cx.state.set_caret_handle(false);
+    }
+    if let Some(widget) = cx.block_at(press.pos)
+        && cx.on_widget_press.call(widget)
+    {
+        cx.state.set_selecting(false);
+        return;
+    }
+    if let Some(line_start) = cx.fold_at(press.pos) {
+        let position = cx.state.with_core(|core| core.position(line_start));
+        cx.state.execute(EditorCommand::ToggleCollapseAt(position));
+        return;
+    }
+    if press.touch {
+        return;
+    }
+    select_at(
+        cx,
+        press.pos,
+        press.clicks,
+        press.modifiers.shift,
+        !cx.single_line && press.modifiers.alt != press.modifiers.ctrl,
+    );
+}
+
+fn tap(cx: &Context, press: PointerPress) {
+    if !press.touch || cx.disabled.get_untracked() {
+        return;
+    }
+    match cx.state.end_grab() {
+        Some(Grab::Caret) if cx.on_caret_handle(press.pos) => {
+            cx.show_toolbar();
+            return;
+        }
+        Some(Grab::Caret) => {}
+        Some(Grab::Selection(_)) => {
+            cx.show_toolbar();
+            return;
+        }
+        None => {}
+    }
+    let Some(target) = cx.hit(press.pos) else {
+        return;
+    };
+    if cx.state.selection_contains(target) {
+        cx.show_toolbar();
+        cx.state.set_selecting(false);
+        return;
+    }
+    cx.state.set_caret_handle(true);
+    select_at(cx, press.pos, press.clicks, false, false);
+    cx.state.set_selecting(false);
+    match press.clicks >= WORD_CLICKS {
+        true => cx.show_toolbar(),
+        false => cx.on_toolbar.call(None),
+    }
+}
+
+fn hold(cx: &Context, press: PointerPress) {
+    if !press.touch || cx.disabled.get_untracked() || cx.state.grab().is_some() {
+        return;
+    }
+    let inside = cx
+        .hit(press.pos)
+        .is_some_and(|target| cx.state.selection_contains(target));
+    if !inside {
+        cx.state.set_caret_handle(true);
+        select_at(cx, press.pos, WORD_CLICKS, false, false);
+        cx.state.set_selecting(false);
+    }
+    cx.show_toolbar();
+}
+
+fn select_at(cx: &Context, pos: Pos2, clicks: u32, extend: bool, syntax: bool) {
+    if let Some((entry, index, item)) = cx.inline_at(pos) {
+        match item.inline {
+            Inline::Widget(index) => {
+                let Some(widget) = cx.widgets.get_untracked().get(index).cloned() else {
+                    return;
+                };
+                let (anchor, focus) = cx.state.with_core(|core| {
+                    (
+                        core.position(widget.range.start),
+                        core.position(widget.range.end),
+                    )
+                });
+                cx.state
+                    .execute(EditorCommand::SetSelection { anchor, focus });
+                cx.state.set_selecting(false);
+                return;
+            }
+            Inline::Void => {
+                let Some(range) = entry.row().inline_source(index) else {
+                    return;
+                };
+                let (anchor, focus) = cx
+                    .state
+                    .with_core(|core| (core.position(range.start), core.position(range.end)));
+                cx.state
+                    .execute(EditorCommand::SetSelection { anchor, focus });
+                cx.state.set_selecting(false);
+                return;
+            }
+            Inline::Marker(_) | Inline::Quote => {}
+        }
+    }
+    let Some(target) = cx.hit(pos) else {
+        return;
+    };
+    if clicks >= SELECT_ALL_CLICKS {
+        cx.state.execute(EditorCommand::SelectAll);
+        cx.state.set_selecting(false);
+        return;
+    }
+    let mode = match clicks {
+        WORD_CLICKS => DragSelectionMode::select(CursorLeftRightStop::Word),
+        LINE_CLICKS => DragSelectionMode::select(CursorLeftRightStop::Line),
+        _ => DragSelectionMode::default(),
+    };
+    if clicks == 1 && !extend && cx.below_end(pos) {
+        let end = cx.state.with_core(|core| core.position(usize::MAX));
+        cx.state.execute(EditorCommand::SetSelection {
+            anchor: end,
+            focus: end,
+        });
+        cx.state.execute(EditorCommand::MoveCursorUpDown {
+            direction: UDDirection::Down,
+            mode: VerticalMoveMode::Move,
+            metric: CursorHorizontalPositionMetric::Byte,
+            stop: CursorLeftRightStop::UnicodeGraphemeCluster,
+        });
+        let Some(&caret) = cx.state.caret_indices().first() else {
+            return;
+        };
+        let position = cx.state.with_core(|core| core.position(caret));
+        cx.state.execute(EditorCommand::Click {
+            position,
+            mode,
+            extend: false,
+            select_syntax_node: syntax,
+        });
+        cx.state.set_selecting(true);
+        cx.state.reveal_cursor();
+        return;
+    }
+    let position = cx.state.with_core(|core| core.position(target));
+    cx.state.execute(EditorCommand::Click {
+        position,
+        mode,
+        extend,
+        select_syntax_node: syntax,
+    });
+    cx.state.set_selecting(true);
+    cx.state.reveal_cursor();
+}
+
+fn extend(cx: &Context, press: PointerPress) {
+    if cx.disabled.get_untracked() {
+        return;
+    }
+    if cx.state.grab().is_some() {
+        drag_handle(cx, press.pos);
+        return;
+    }
+    if !cx.state.selecting() || press.touch {
+        return;
+    }
+    let (inside, beyond) = cx.inside(press.pos);
+    let target = match cx.below_end(inside) {
+        true => usize::MAX,
+        false => {
+            let Some(target) = cx.hit(inside) else {
+                return;
+            };
+            target
+        }
+    };
+    let position = cx.state.with_core(|core| core.position(target));
+    cx.state.execute(EditorCommand::Drag(position));
+    cx.step_beyond(beyond, MoveMode::Select);
+    cx.state.reveal_cursor();
+}
+
+fn blur(cx: &Context) {
+    cx.on_toolbar.call(None);
+    cx.state
+        .execute(EditorCommand::Ime(ImeCommand::FinishComposing));
+    cx.state.end_grab();
+    cx.state.set_selecting(false);
+    cx.state.set_caret_handle(false);
+    cx.autoscroll.set(false);
+    cx.state.end_undo_group();
+}
+
+fn release(cx: &Context, active: bool) {
+    if active {
+        return;
+    }
+    if let Some(Grab::Selection(_)) = cx.state.end_grab() {
+        cx.show_toolbar();
+    }
+    cx.state.set_selecting(false);
+    cx.autoscroll.set(false);
+}
+
+/// A paste: an image to `on_image_paste`; text as a fragment, whose shape the
+/// core places, and of which a single line keeps the first line; `text/html`
+/// as the fragment the schema reads from it.
+fn paste(cx: &Context, pasted: ClipItem, on_image_paste: Callback<PickedFile>) {
+    if cx.locked.get_untracked() {
+        return;
+    }
+    if pasted.format == formats::PNG {
+        return on_image_paste.call(PickedFile {
+            name: PASTED_IMAGE.to_owned(),
+            data: pasted.data,
+        });
+    }
+    let fragment = match pasted.format.as_str() {
+        formats::HTML => cx
+            .state
+            .schema()
+            .html()
+            .map(|html| html.read_html(&String::from_utf8_lossy(&pasted.data))),
+        _ => TextFragment::of(&pasted),
+    };
+    let Some(fragment) = fragment else {
+        return;
+    };
+    if cx.single_line {
+        let text = fragment.plain_text();
+        return insert_text(cx, text.lines().next().unwrap_or_default());
+    }
+    cx.state.set_caret_handle(false);
+    cx.state.execute(EditorCommand::Paste(&fragment));
+    cx.state.reveal_cursor();
+}
+
+const PASTED_IMAGE: &str = "Pasted Image.png";
+
+fn insert_text(cx: &Context, text: &str) {
+    if cx.locked.get_untracked() {
+        return;
+    }
+    let text = match cx.single_line {
+        true => text.chars().filter(|letter| !letter.is_control()).collect(),
+        false if text == "\n" || text == "\r" => String::new(),
+        false => text.to_owned(),
+    };
+    if text.is_empty() {
+        return;
+    }
+    cx.state.set_caret_handle(false);
+    cx.state.execute(EditorCommand::InsertText(text.as_bytes()));
+    cx.state.reveal_cursor();
+}
+
+fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
+    if cx.locked.get_untracked() {
+        return;
+    }
+    let typed = |text: &str| -> String {
+        text.chars()
+            .filter(|letter| !letter.is_control() || (!cx.single_line && *letter == '\t'))
+            .collect()
+    };
+    let command = match &event {
+        ImeEvent::Enabled => return,
+        ImeEvent::Disabled | ImeEvent::FinishComposing => ImeCommand::FinishComposing,
+        ImeEvent::SetComposingText(text) => {
+            let text = typed(text);
+            cx.state
+                .execute(EditorCommand::Ime(ImeCommand::SetComposingText(&text)));
+            cx.state.set_caret_handle(false);
+            cx.state.reveal_cursor();
+            return;
+        }
+        ImeEvent::CommitText(text) => {
+            let mut lines = text.split('\n').peekable();
+            while let Some(line) = lines.next() {
+                let line = typed(line);
+                cx.state
+                    .execute(EditorCommand::Ime(ImeCommand::CommitText(&line)));
+                if lines.peek().is_some() {
+                    for pressed in [true, false] {
+                        key(KeyPress {
+                            key: Key::Enter,
+                            pressed,
+                            repeat: false,
+                            modifiers: Default::default(),
+                        });
+                    }
+                }
+            }
+            cx.state.set_caret_handle(false);
+            cx.state.reveal_cursor();
+            return;
+        }
+        ImeEvent::SetComposingRegion(range) => ImeCommand::SetComposingRegion(range.clone()),
+        ImeEvent::ReplaceText { range, text } => {
+            let text = typed(text);
+            cx.state
+                .execute(EditorCommand::Ime(ImeCommand::ReplaceText {
+                    range: range.clone(),
+                    text: &text,
+                }));
+            cx.state.set_caret_handle(false);
+            cx.state.reveal_cursor();
+            return;
+        }
+        ImeEvent::DeleteSurrounding { before, after } => ImeCommand::DeleteSurrounding {
+            before: *before,
+            after: *after,
+        },
+        ImeEvent::SetSelection { anchor, focus } => ImeCommand::SetSelection {
+            anchor: *anchor,
+            focus: *focus,
+        },
+    };
+    cx.state.execute(EditorCommand::Ime(command));
+    cx.state.reveal_cursor();
+}
+
+fn field_key(cx: &Context, press: KeyPress) -> bool {
+    !cx.disabled.get_untracked()
+        && !keys::leaves_on_tab(cx, press)
+        && (cx.completion_key(press) || keys::key(cx, press))
+}
+
+/// The gutter's width, which holds `GUTTER_DIGITS` digits whatever the line count, so the text
+/// does not move as lines are added; a longer number is cut to its last digits
+/// (`lines::gutter_number`).
+fn gutter_width(font_size: f32, document: &DocumentGeometry, pixels_per_point: f32) -> f32 {
+    let font = FontId::monospace(font_size);
+    let digit = lay_out_text("0", font, TextLayout::DEFAULT, pixels_per_point)
+        .map_or(font_size * 0.6, |line| line.size().x);
+    document.gutter + digit * GUTTER_DIGITS as f32
+}
+
+#[derive(Clone, Copy)]
+struct Field {
+    cx: Context,
+    described: Memo<Node>,
+    frame: Stored<RefCell<Option<Render<NodeId, NodeId>>>>,
+    inner: NodeRef,
+    size: Signal<Vec2>,
+    cursor: Memo<CursorIcon>,
+    hover_cursor: Signal<CursorIcon>,
+    autoscroll: ReadSignal<bool>,
+    tab_stop: Memo<bool>,
+    keyboard_on_focus: bool,
+    ime_cursor: Memo<Option<ImeCursor>>,
+    ime_text: Memo<Option<ImeText>>,
+    on_focus_change: Callback<bool>,
+    on_hover_change: Callback<bool>,
+    on_image_paste: Callback<PickedFile>,
+}
+
+/// What a [`TextArea`]'s `scroll` builds: a `Scroll` at `offset` around `content`, telling
+/// `on_change` where it is. Nothing that scrolls shows where the `gutter` ends, so its edge is
+/// drawn here.
+pub struct TextAreaScrollHandle {
+    pub gutter: Memo<f32>,
+    pub offset: ReadSignal<f32>,
+    pub on_change: Callback<ScrollPosition>,
+    pub content: NodeId,
+}
+
+/// Beyond the usual editing keys: Ctrl or Alt with Left/Right and
+/// Backspace/Delete go by a word; Alt+Up/Down grow and shrink the selection by
+/// syntax node; Ctrl+Alt+Up/Down add a cursor above or below; Ctrl+Enter and
+/// Ctrl+Shift+Enter insert a line below or above; Ctrl+Shift+Z and Ctrl+Y redo.
+/// Tab and Shift+Tab indent and outdent; Escape then Tab or Shift+Tab moves the
+/// focus out instead. Find (Ctrl+F), Find and replace (Ctrl+H), the next and
+/// previous match (Ctrl+G, Ctrl+Shift+G), Duplicate the line (Ctrl+Shift+D),
+/// Select the next occurrence (Ctrl+D) and folding (Ctrl+Shift+[) are actions
+/// that answer while the focus is in it; Escape closes Find. Ctrl with a letter
+/// runs the schema tool with that shortcut on the selected node.
+///
+/// Single-line (as `TextInput`), Up/Down move to the start and end, Enter calls
+/// `on_submit` or, without one, is left to what is around it (a dialog's
+/// confirm), and Tab, Escape, Alt+Up/Down and the Ctrl chords above are left
+/// alone. Space always inserts text.
+///
+/// `line_numbers` shows the gutter of line numbers (and folding arrows) for a document that is
+/// not rich text, with a `gutter` face; it holds four digits whatever the line count. `scroll_past_end` leaves room
+/// below the last line to scroll it up to the top of the view, as an editor that fills its
+/// place does; an area whose height follows its text must not, or it would grow with the room.
+#[component]
+pub fn TextArea(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<TextAreaApi>,
+    state: TextAreaState,
+    #[prop(default = false)] single_line: bool,
+    #[prop(default = true)] line_numbers: Prop<bool>,
+    #[prop(default = false)] scroll_past_end: bool,
+    #[prop(default = Vec::new())] widgets: Prop<Vec<TextWidget>>,
+    geometry: Prop<TextAreaGeometry>,
+    #[prop(default = DocumentGeometry::default())] document: Prop<DocumentGeometry>,
+    /// Draws each row's text.
+    text: RenderFn<TextRowHandle, NodeId>,
+    /// Draws a row's block around its text: a code block's background, a quote's bars, a rule.
+    line: Option<RenderFn<TextLineHandle, NodeId>>,
+    gutter: Option<RenderFn<TextGutterHandle, NodeId>>,
+    #[prop(default = Vec::new())] remote_cursors: Prop<Vec<RemoteTextCursor>>,
+    #[prop(default = None)] drop_caret: Prop<Option<usize>>,
+    #[prop(default = String::new())] placeholder: Prop<String>,
+    #[prop(default = false)] password: Prop<bool>,
+    #[prop(default = false)] focused: Prop<bool>,
+    #[prop(default = true)] keyboard_on_focus: bool,
+    #[prop(default = false)] disabled: Prop<bool>,
+    #[prop(default = false)] read_only: Prop<bool>,
+    #[prop(default = true)] find: bool,
+    #[prop(default = None)] prose: Prop<Option<Prose>>,
+    /// The scroll its text moves in, else one that shows nothing of itself.
+    scroll: Option<RenderFn<TextAreaScrollHandle, NodeId>>,
+    accessibility: Option<Prop<Node>>,
+    frame: Option<Render<NodeId, NodeId>>,
+    block: Option<RenderFn<usize, NodeId>>,
+    selected_widget: Option<RenderFn<usize, NodeId>>,
+    on_content_size: Callback<Vec2>,
+    /// The menu of the emoji a `:name` typed into prose may mean, without which it stays as typed.
+    emoji_menu: Option<CompletionMenu>,
+    on_widget_press: Callback<usize, bool>,
+    on_toolbar: Callback<Option<Rect>>,
+    on_submit: Callback<()>,
+    on_focus_change: Callback<bool>,
+    on_hover_change: Callback<bool>,
+    on_image_paste: Callback<PickedFile>,
+) -> NodeId {
+    let scroll = scroll.unwrap_or_else(|| {
+        RenderFn::new(|scroll: TextAreaScrollHandle| {
+            view! {
+                <PlainScroll scroll />
+            }
+        })
+    });
+    let line = line.unwrap_or_else(|| {
+        RenderFn::new(|line: TextLineHandle| {
+            view! {
+                <PlainLine line />
+            }
+        })
+    });
+    let gutter_face = gutter;
+    let focus_request = focused;
+    let completes = emoji_menu.is_some();
+    let size = create_signal(Vec2::ZERO);
+    let held = store(Held {
+        rows: RefCell::new(BTreeMap::new()),
+        registered: Cell::new(0),
+        reveal_attempts: Cell::new(0),
+        row_cache: RefCell::default(),
+    });
+    let scale = pixels_per_point();
+    let fonts = use_font_changes();
+    let scrolled = create_signal(ScrollPosition::ZERO);
+    let offset = create_signal(0.0_f32);
+    let shift = create_signal(0.0_f32);
+    let focused = create_signal(false);
+    let autoscroll = create_signal(false);
+    let viewport = NodeRef::new();
+    let (outer, inner) = match single_line {
+        true => (NodeRef::new(), viewport),
+        false => (viewport, NodeRef::new()),
+    };
+    let masked = create_memo(move || password.get());
+    let placeholder = create_memo(move || placeholder.get());
+    let disabled = create_memo(move || disabled.get());
+    let read_only = create_memo(move || read_only.get());
+    let locked = create_memo(move || disabled.get() || read_only.get());
+    let geometry = create_memo(move || geometry.get());
+    let document = create_memo(move || document.get());
+    let font_size = create_memo(move || geometry.get().font_size);
+    let prose = create_memo(move || prose.get());
+    let padding = create_memo(move || geometry.get().padding);
+    let widgets = create_memo(move || widgets.get());
+    let remote_cursors = create_memo(move || remote_cursors.get());
+    let drop_caret = create_memo(move || drop_caret.get());
+    let text_extent = create_signal(Vec2::ZERO);
+    let view_width = create_memo(move || size.get().x);
+
+    let role = match single_line {
+        true => Role::TextInput,
+        false => Role::MultilineTextInput,
+    };
+    let accessibility = accessibility.unwrap_or_else(|| Prop::Static(Node::new(role)));
+    let accessible = state.content();
+    let moved = state.cursors();
+    let described = create_memo(move || {
+        accessible.track();
+        let bytes = state.bytes();
+        if bytes.len() > ACCESSIBLE_TEXT_LIMIT {
+            moved.track();
+        }
+        let caret = state.caret_indices().first().copied().unwrap_or(0);
+        let mut node = accessibility.get();
+        let value = String::from_utf8_lossy(&bytes[accessible_range(&bytes, caret)]).into_owned();
+        node.set_value(match masked.get() {
+            true => rows::mask(&value),
+            false => value,
+        });
+        let placeholder = placeholder.get();
+        if !placeholder.is_empty() {
+            node.set_placeholder(placeholder);
+        }
+        // Where the others editing it are: what each selects, or where each caret is.
+        let masked = masked.get();
+        let told = remote_cursors.with(|remote| {
+            state.with_snapshot(|snapshot| others(&bytes, &snapshot.starts, remote, masked))
+        });
+        match told {
+            Some(others) => node.set_description(others),
+            None => node.clear_description(),
+        }
+        match disabled.get() {
+            true => node.set_disabled(),
+            false => node.clear_disabled(),
+        }
+        match read_only.get() && !disabled.get() {
+            true => node.set_read_only(),
+            false => node.clear_read_only(),
+        }
+        node
+    });
+
+    let content = state.content();
+    let starts = create_memo(move || {
+        content.track();
+        state.with_snapshot(|snapshot| match snapshot.starts.is_empty() {
+            true => Rc::new(vec![0]),
+            false => Rc::clone(&snapshot.starts),
+        })
+    });
+    let visible = create_memo(move || {
+        content.track();
+        let starts = starts.get();
+        state.with_snapshot(|snapshot| {
+            starts
+                .iter()
+                .enumerate()
+                .filter(|(_, start)| !snapshot.hidden.iter().any(|range| range.contains(*start)))
+                .map(|(line, _)| line)
+                .collect::<Vec<usize>>()
+        })
+    });
+    let cursors = create_set_selector(move || {
+        state.cursors().track();
+        focused.track();
+        state.touch_mode().track();
+        state.caret_handle().track();
+        let told = Told {
+            carets: state.caret_indices(),
+            selections: state.selection_ranges(),
+            handles: untrack(|| handles(state, focused)),
+            remote: remote_cursors.get(),
+            dropped: drop_caret.get(),
+        };
+        TextCursors::new(told, &starts.get())
+    });
+    let folds = create_memo(move || {
+        content.track();
+        let starts = starts.get();
+        let sections = state.sections().into_iter();
+        // Of several starting on one line, the first is the one its gutter folds.
+        sections
+            .rev()
+            .map(|section| {
+                let folded = section.collapsed || section.revealed;
+                (line_of(&starts, section.line_start), folded)
+            })
+            .collect::<HashMap<usize, bool>>()
+    });
+    let line_numbers = create_memo(move || line_numbers.get());
+    let gutter = create_memo(move || {
+        let pixels_per_point = scale.get();
+        fonts.track();
+        content.track();
+        let rich = state.with_snapshot(|snapshot| snapshot.language == TextLanguage::RichText);
+        match single_line || gutter_face.is_none() || !line_numbers.get() || rich {
+            true => 0.0,
+            false => gutter_width(font_size.get(), &document.get(), pixels_per_point),
+        }
+    });
+    let margin = create_memo(move || {
+        content.track();
+        let writes = state.with_snapshot(|snapshot| {
+            matches!(
+                snapshot.language,
+                TextLanguage::Markdown | TextLanguage::RichText
+            )
+        });
+        if !writes || prose.with(Option::is_some) || single_line {
+            return Margin::default();
+        }
+        let size = font_size.get();
+        let padding = padding.get();
+        let width = view_width.get() - gutter.get() - padding.left - padding.right;
+        // Beside the gutter, markers do not hang into a margin of their own: the gutter is the
+        // room at the text's side.
+        let document = document.get();
+        Margin::centered(
+            width,
+            size,
+            gutter.get() == 0.0 && view_width.get() >= size * document.margin_min_width_em,
+            &document,
+        )
+    });
+    let composition = create_memo(move || {
+        state.cursors().track();
+        state.content().track();
+        Some(Composition {
+            range: state.composition()?,
+        })
+    });
+    let completion = create_memo(move || {
+        state.cursors().track();
+        state.content().track();
+        if !completes || !focused.get() || locked.get() || state.composition().is_some() {
+            return None;
+        }
+        let prose = state.with_snapshot(|snapshot| {
+            matches!(
+                snapshot.language,
+                TextLanguage::PlainText | TextLanguage::Markdown | TextLanguage::RichText
+            )
+        });
+        prose.then(|| query(state)).flatten()
+    });
+    let completions = create_memo(move || {
+        let query = completion.get();
+        query.map_or_else(Vec::new, |query| search_emoji(&query.text))
+    });
+    let dismissed = create_signal(None::<usize>);
+    let completing = create_memo(move || {
+        let Some(query) = completion.get() else {
+            return false;
+        };
+        dismissed.get() != Some(query.range.start) && !completions.with(Vec::is_empty)
+    });
+    let highlighted = create_signal(0_usize);
+    create_effect(move || match completion.get() {
+        Some(_) => highlighted.set(0),
+        None => dismissed.set(None),
+    });
+    let caret_width = create_memo(move || Extent::px(geometry.get().caret_width));
+    let anchor = view! {
+        <Frame width=caret_width />
+    };
+
+    let cx = Surface {
+        state,
+        single_line,
+        scroll_past_end,
+        held,
+        starts,
+        visible,
+        cursors,
+        folds,
+        widgets,
+        geometry,
+        document,
+        composition,
+        placeholder,
+        font_size,
+        prose,
+        // The scale, and a count of the times it or the fonts changed: rows cached under other
+        // metrics were laid out in other fonts.
+        metrics: create_memo(move |previous: Option<&(f32, u64)>| {
+            fonts.track();
+            (scale.get(), previous.map_or(0, |(_, changes)| changes + 1))
+        }),
+        gutter,
+        margin,
+        padding,
+        scroll: scrolled.read_only(),
+        offset,
+        shift,
+        view_width,
+        view_height: create_memo(move || size.get().y),
+        focused,
+        keyboard: use_document_keyboard(),
+        autoscroll,
+        viewport,
+        list: NodeRef::new(),
+        anchor,
+        masked,
+        disabled,
+        locked,
+        remote_cursors,
+        text_extent,
+        block,
+        selected_widget,
+        text,
+        line,
+        gutter_face,
+        extents: create_signal(BTreeMap::new()),
+        on_content_size,
+        completion,
+        completions,
+        completing,
+        highlighted,
+        dismissed,
+        completion_layer: NodeRef::new(),
+        on_widget_press,
+        on_toolbar,
+        on_submit,
+    };
+    state.publish_layout(TextAreaLayout::new(Rc::new(cx)));
+
+    if single_line {
+        let content = state.content();
+        create_effect(move || {
+            let width = text_extent.get().x;
+            view_width.track();
+            content.track();
+            let empty = state.with_snapshot(|snapshot| snapshot.bytes.is_empty());
+            let room = untrack(|| cx.room());
+            let most = match empty {
+                true => 0.0,
+                false => (width - room).max(0.0),
+            };
+            if shift.get_untracked() > most {
+                shift.set(most);
+            }
+        });
+    }
+
+    let ime_cursor = create_memo(move || {
+        state.cursors().track();
+        if !focused.get() {
+            return None;
+        }
+        Some(ImeCursor {
+            node: anchor,
+            rect: None,
+        })
+    });
+    let ime_text = create_memo(move || {
+        state.cursors().track();
+        state.content().track();
+        if !focused.get() {
+            return None;
+        }
+        let surrounding = state.with_core(|core| core.ime_state())?;
+        Some(ImeText {
+            start: surrounding.start,
+            text: surrounding.text,
+            selection: surrounding.selection,
+            composing: surrounding.composing,
+        })
+    });
+
+    create_effect(move || {
+        if state.take_focus_request() {
+            focused.set(true);
+        }
+    });
+    let requested = StoredCell::new(false);
+    create_effect(move || {
+        let wanted = focus_request.get();
+        if requested.replace(wanted) || wanted {
+            focused.set(wanted);
+        }
+    });
+    let content = state.content();
+    let shown = create_memo(move || {
+        content.track();
+        let value = String::from_utf8_lossy(&state.bytes()).into_owned();
+        match (value.is_empty(), masked.get()) {
+            (true, _) => placeholder.get(),
+            (false, true) => rows::mask(&value),
+            (false, false) => value,
+        }
+    });
+    api.fill(TextAreaApi(Parts { cx, shown }));
+    let revealing = create_timer(move || {
+        cx.reveal_caret();
+        None
+    });
+    let reveals = state.reveals();
+    create_effect(move || {
+        reveals.track();
+        revealing.start(Duration::ZERO);
+    });
+    // `extents` changes as rows are laid out (each reports how far it reaches), so it stands for
+    // "rows laid out": what moves a pending `scroll_to` on once its line's row is built. It
+    // moves it on at once, in the layout that built the row, so the scroll settles in the frame
+    // that started it rather than in later frames that ask for no time.
+    let extents = cx.extents;
+    create_effect(move || {
+        let position = scrolled.get();
+        extents.track();
+        if single_line || position.viewport <= 0.0 {
+            return;
+        }
+        untrack(|| match state.pending_scroll() {
+            Some(anchor) => cx.scroll_to_anchor(anchor),
+            None => {
+                if let Some(anchor) = cx.top_anchor(position.clamped()) {
+                    state.set_scrolled(anchor);
+                }
+            }
+        });
+    });
+    create_effect_on(
+        move || scrolled.get(),
+        move |&position, was| {
+            cx.keep_caret_in_sight(position, was.map_or(0.0, |was| was.viewport));
+        },
+    );
+    let hover_cursor = create_signal(CursorIcon::Text);
+    let cursor = create_memo(move || match disabled.get() {
+        true => CursorIcon::Default,
+        false => hover_cursor.get(),
+    });
+    let tab_stop = create_memo(move || !disabled.get());
+    let field = Field {
+        described,
+        frame: store(RefCell::new(frame)),
+        inner,
+        size,
+        cx,
+        cursor,
+        hover_cursor,
+        autoscroll: autoscroll.read_only(),
+        tab_stop,
+        keyboard_on_focus,
+        ime_cursor,
+        ime_text,
+        on_focus_change,
+        on_hover_change,
+        on_image_paste,
+    };
+    let width = create_memo(move || size.get().x);
+    let height = create_memo(move || size.get().y);
+    if !single_line {
+        action_scope(&outer);
+        actions::register(state, locked, find);
+    }
+
+    let built = view! {
+        <Frame @node_ref=&outer>
+            <List spacing=0.0>
+                {match single_line {
+                    true => view! {
+                        <ListItem grow=1.0>
+                            <Editing field={field} />
+                        </ListItem>
+                    },
+                    false => view! {
+                        <ListItem grow=1.0>
+                            <Canvas width={width} height={height}>
+                                <CanvasItem x=0.0 y=0.0 width={width} height={height}>
+                                    {scroll.call(TextAreaScrollHandle {
+                                        gutter,
+                                        offset: offset.read_only(),
+                                        on_change: Callback::new(move |at: ScrollPosition| scrolled.set(at)),
+                                        content: view! {
+                                            <Editing field={field} />
+                                        },
+                                    })}
+                                </CanvasItem>
+                            </Canvas>
+                        </ListItem>
+                    },
+                }}
+                {emoji_menu.map(|menu| view! {
+                    <Show value={completing}>
+                        <Completions cx menu />
+                    </Show>
+                })}
+            </List>
+        </Frame>
+    };
+    if !single_line {
+        report_size(built, size);
+    }
+    built
+}
+
+#[component]
+fn PlainScroll(scroll: TextAreaScrollHandle) -> NodeId {
+    let TextAreaScrollHandle {
+        offset,
+        on_change,
+        content,
+        ..
+    } = scroll;
+    view! {
+        <Scroll offset on_change>|_: ScrollHandle|
+            <ScrollViewport>{content}</ScrollViewport>
+        </Scroll>
+    }
+}
+
+#[component]
+fn Editing(field: Field) -> NodeId {
+    let Field {
+        cx,
+        described,
+        frame,
+        inner,
+        size,
+        cursor,
+        hover_cursor: pointer_cursor,
+        autoscroll,
+        tab_stop,
+        keyboard_on_focus,
+        ime_cursor,
+        ime_text,
+        on_focus_change,
+        on_hover_change,
+        on_image_paste,
+    } = field;
+    let reads_html = cx.state.schema().html().is_some();
+    // An image is offered only to a text area that takes one.
+    let pastes_images = !on_image_paste.is_empty();
+    let pastes = [formats::PNG]
+        .into_iter()
+        .filter(|_| pastes_images)
+        .chain([formats::TEXT_FRAGMENT])
+        .chain([formats::HTML].into_iter().filter(|_| reads_html))
+        .chain([formats::TEXT])
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let focused = cx.focused;
+    let field_node = NodeRef::new();
+    beui_view::reactive::on_paste(field_node, pastes, move |pasted: ClipItem| {
+        paste(&cx, pasted, on_image_paste)
+    });
+    component_accessibility(described);
+    let single_line = cx.single_line;
+    let disabled = cx.disabled;
+    let locked = cx.locked;
+    let press = crate::Press::new()
+        .on_press(move |event: PointerPress| press(&cx, event))
+        .on_click_at(move |event: PointerPress| tap(&cx, event))
+        .on_secondary_press(move |event: PointerPress| {
+            hold(&cx, event);
+            false
+        });
+    let gesture = crate::Drag::new()
+        .on_drag(move |event: PointerPress| extend(&cx, event))
+        .repeat(autoscroll)
+        .press(press.on_pressed_change(move |active: bool| release(&cx, active)));
+    view! {
+        <Interactive
+            presses={gesture.presses()}
+            on_pointer={gesture.on_pointer()}
+            @node_ref=&field_node
+            focusable=true
+            focused
+            tab_stop
+            ime={move || !locked.get()}
+            keyboard={match keyboard_on_focus {
+                true => SoftKeyboard::OnFocus,
+                false => SoftKeyboard::OnPress,
+            }}
+            ime_cursor
+            ime_text
+            on_focus_change={move |is_focused: bool| {
+                focused.set(is_focused);
+                if !is_focused {
+                    blur(&cx);
+                }
+                on_focus_change.call(is_focused);
+            }}
+            on_text={move |typed: String| insert_text(&cx, &typed)}
+            on_ime={move |event: ImeEvent| {
+                ime(&cx, event, |press| field_key(&cx, press))
+            }}
+            on_key={move |press: KeyPress| {
+                cx.state.with_core(|core| core.composition()).is_some()
+                    || field_key(&cx, press)
+            }}
+            cursor
+            capture_presses={move || Area::when(!disabled.get())}
+            claims={move || match cx.disabled.get() {
+                true => Vec::new(),
+                false => vec![Claim::always(Area::CaretHandles)],
+            }}
+            on_hover_change={on_hover_change}
+            on_hover_move={move |event: PointerPress| {
+                pointer_cursor.set(hover_cursor(&cx, event.pos));
+            }}
+        >
+            {{
+                match single_line {
+                    false => view! {
+                        <Lines cx={cx} />
+                    },
+                    true => {
+                        let field = view! {
+                            <FieldFrame @node_ref=&inner size>
+                                <SingleLine cx={cx} />
+                            </FieldFrame>
+                        };
+                        match frame.value().borrow_mut().take() {
+                            Some(frame) => frame.call(field),
+                            None => field,
+                        }
+                    }
+                }
+            }}
+        </Interactive>
+    }
+}
+
+#[component]
+fn FieldFrame(size: Signal<Vec2>, children: Child) -> NodeId {
+    let built = view! {
+        <Frame>{children}</Frame>
+    };
+    report_size(built, size);
+    built
+}
+
+/// The area's own cursor. A checkbox marker's hook draws its own control, which shows its
+/// pointing hand and takes its clicks over exactly its rect; the rest of the marker's column is
+/// text, so it is not treated as part of the checkbox here.
+fn hover_cursor(cx: &Context, pos: Pos2) -> CursorIcon {
+    match cx.fold_at(pos).is_some() {
+        true => CursorIcon::PointingHand,
+        false => CursorIcon::Text,
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct TextAreaApi(Parts);
+
+impl TextAreaApi {
+    pub fn shown(&self) -> String {
+        self.0.shown.get_untracked()
+    }
+
+    pub fn index_at(&self, pos: Pos2) -> usize {
+        self.0.cx.hit(pos).unwrap_or(0)
+    }
+
+    pub fn remote_cursors(&self) -> Vec<RemoteTextCursor> {
+        self.0.cx.remote_cursors.get_untracked()
+    }
+
+    pub fn state(&self) -> TextAreaState {
+        self.0.cx.state
+    }
+
+    /// Where the handles in view are, each at the middle of what a finger takes.
+    pub fn handles(&self) -> Vec<Pos2> {
+        let cx = self.0.cx;
+        cx.shown_handles()
+            .into_iter()
+            .filter_map(|(handle, byte)| {
+                let center = handle_center(cx.caret_rect_at(byte)?, handle, cx.scale());
+                Some(Pos2::new(center.x, center.y))
+            })
+            .collect()
+    }
+}

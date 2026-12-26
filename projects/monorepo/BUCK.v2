@@ -1,0 +1,4 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+
+# The project's own package: its PACKAGE. Named BUCK.v2 as the root's is, beside buck/.
+package_fix()

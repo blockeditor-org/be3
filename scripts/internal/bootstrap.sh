@@ -1,9 +1,9 @@
 #!/bin/sh
 #
-# What every script in scripts/ runs: crates/be-tool-bootstrap's release for this
+# What every script in scripts/ runs: projects/monorepo/crates/be-tool-bootstrap's release for this
 # machine, as scripts/internal/pins names it, downloaded into
 # target/tools/bootstrap-<sha256>/, checked against that hash, then run with
-# the script's arguments (guides/bootstrap.md). With BE3_BOOTSTRAP=cargo, or
+# the script's arguments (projects/monorepo/guides/bootstrap.md). With BE3_BOOTSTRAP=cargo, or
 # while scripts/internal/pins has bootstrap_from='cargo', it builds the crate
 # with cargo instead and runs that: for when no release can be downloaded or
 # none is pinned for this machine, and while the checkout's bootstrap is newer
@@ -19,7 +19,7 @@ repository="$(cd "$(dirname "$0")/../.." && pwd)"
 fail() {
     echo "$1" >&2
     echo 'To build the bootstrap here instead, install Rust (rustup) and run the script again with' >&2
-    echo 'BE3_BOOTSTRAP=cargo set (guides/bootstrap.md, "Recovery").' >&2
+    echo 'BE3_BOOTSTRAP=cargo set (projects/monorepo/guides/bootstrap.md, "Recovery").' >&2
     exit 1
 }
 

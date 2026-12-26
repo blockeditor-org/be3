@@ -1,0 +1,19 @@
+[package]
+name = "tabletop-api"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-canonical-bindgen = { path = "../be-wasm-canonical-bindgen" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+rand = { workspace = true, features = ["alloc"] }
+rand_chacha.workspace = true
+uuid.workspace = true
+wit-bindgen = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+
+package_fix()
+
+# The build's identity, build-info.json: the hash of the tree it builds and any fields
+# ./scripts/deploy's target adds, which ./scripts/buck writes before each command
+# (write_build_id in projects/monorepo/crates/be-tool-bootstrap) and git ignores. A reference
+# rather than a copy, so a rule sees it as a source file, which changes with every change to the
+# working tree.
+export_file(
+    name = "build-info.json",
+    mode = "reference",
+    visibility = ["PUBLIC"],
+)

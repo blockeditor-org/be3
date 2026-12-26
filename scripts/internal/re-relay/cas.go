@@ -11,11 +11,14 @@ package main
 //   - the blobs some caller was just told are missing, which it is uploading: another caller asking about one waits
 //     for that upload instead of hearing "missing" and sending it again.
 //
-// A blob is remembered for presentFor, after which the server is asked again, in case it lost it. A caller that never
-// uploads what it was told is missing (it failed, or did not need it) holds the others back for at most pendingFor.
+// A blob is remembered for presentFor, after which the server is asked again, in case it lost it. A caller told a blob
+// is missing holds the others back for startFor, and once its upload starts, until it ends or for at most pendingFor. A
+// caller can be told a blob is missing and never upload it: buck2 asks about a download's digest only to learn whether
+// it can skip the download, and asks again before it uploads the file; a build can also fail or be cancelled. Held back
+// for long, that second question would wait on itself.
 //
 // A FindMissingBlobs the relay answers itself does not reach the server, so does not keep the blob from its eviction;
-// but its cache is 450 GB (re-storage's --max-gb, servers/build/default.nix), far more than goes through it in presentFor, and an action
+// but its cache is 450 GB (re-storage's --max-gb, projects/monorepo/servers/build/default.nix), far more than goes through it in presentFor, and an action
 // that reads a blob keeps it anyway.
 //
 // When the server lost a blob sooner (it evicted it, or its disk was wiped), the cache would go on answering that it
@@ -34,6 +37,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,7 +54,10 @@ const (
 	executePath     = "/build.bazel.remote.execution.v2.Execution/Execute"
 	waitPath        = "/build.bazel.remote.execution.v2.Execution/WaitExecution"
 	presentFor      = 10 * time.Minute
+	startFor        = 15 * time.Second
 	pendingFor      = 5 * time.Minute
+	// FindMissingBlobsResponse's missing_blob_digests.
+	missingDigestsField = 2
 )
 
 // A digest as the cache keys it: "hash/size".
@@ -71,7 +78,7 @@ type casCache struct {
 }
 
 // A blob some caller was told is missing: done is closed when its upload ends, either way, and nobody waits for it
-// past until.
+// past until, which an upload starting moves on (c.mu guards it).
 type upload struct {
 	done  chan struct{}
 	until time.Time
@@ -132,6 +139,20 @@ func (c *casCache) end(key blobKey) {
 	}
 }
 
+// An upload of these is starting: whoever asks about them waits for it to end, for at most pendingFor.
+func (c *casCache) uploading(keys ...blobKey) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	until := c.now().Add(pendingFor)
+	for _, key := range keys {
+		if pending, ok := c.pending[key]; ok {
+			pending.until = until
+		} else {
+			c.pending[key] = &upload{done: make(chan struct{}), until: until}
+		}
+	}
+}
+
 // Nobody is uploading these after all: whoever waits on them asks the server itself.
 func (c *casCache) release(keys ...blobKey) {
 	c.mu.Lock()
@@ -159,7 +180,7 @@ func (c *casCache) claim(keys []blobKey) (ask []blobKey, waits map[blobKey]*uplo
 			}
 			c.end(key) // its uploader never finished: this caller asks instead
 		}
-		c.pending[key] = &upload{done: make(chan struct{}), until: now.Add(pendingFor)}
+		c.pending[key] = &upload{done: make(chan struct{}), until: now.Add(startFor)}
 		ask = append(ask, key)
 	}
 	return ask, waits
@@ -170,15 +191,9 @@ func (c *casCache) claim(keys []blobKey) (ask []blobKey, waits map[blobKey]*uplo
 func (c *casCache) await(stop <-chan struct{}, waits map[blobKey]*upload) ([]blobKey, error) {
 	var again []blobKey
 	for key, pending := range waits {
-		timer := time.NewTimer(time.Until(pending.until))
-		select {
-		case <-pending.done:
-		case <-timer.C:
-		case <-stop:
-			timer.Stop()
-			return nil, errors.New("the call was cancelled")
+		if err := c.waitFor(stop, pending); err != nil {
+			return nil, err
 		}
-		timer.Stop()
 		c.mu.Lock()
 		held := c.isPresent(key)
 		c.mu.Unlock()
@@ -187,6 +202,28 @@ func (c *casCache) await(stop <-chan struct{}, waits map[blobKey]*upload) ([]blo
 		}
 	}
 	return again, nil
+}
+
+// Waits until an upload ends, or its deadline passes, which may move on while it waits.
+func (c *casCache) waitFor(stop <-chan struct{}, pending *upload) error {
+	for {
+		c.mu.Lock()
+		left := pending.until.Sub(c.now())
+		c.mu.Unlock()
+		if left <= 0 {
+			return nil
+		}
+		timer := time.NewTimer(left)
+		select {
+		case <-pending.done:
+			timer.Stop()
+			return nil
+		case <-timer.C:
+		case <-stop:
+			timer.Stop()
+			return errors.New("the call was cancelled")
+		}
+	}
 }
 
 // The relay's answer to FindMissingBlobs: from the cache where it can, the server for the rest. A caller told a blob
@@ -232,7 +269,7 @@ func (c *casCache) findMissing(stop <-chan struct{}, request []byte, ask func([]
 		c.release(unknown...)
 		return nil, err
 	}
-	_, missingDigests, err := splitRepeated(answer, 1)
+	_, missingDigests, err := splitRepeated(answer, missingDigestsField)
 	if err != nil {
 		c.release(unknown...)
 		return nil, err
@@ -336,7 +373,7 @@ func writeKey(firstMessage []byte) (blobKey, bool, error) {
 // Whether a Write's answer says the server holds the whole blob: committed_size is its size, or for a compressed
 // upload -1 (the server had it already) or every byte sent, with the write finished. A call cut short, or a server
 // that took only part of it, says less.
-func writeCommitted(key blobKey, compressed bool, messages [][]byte, reply []byte) bool {
+func writeCommitted(key blobKey, compressed bool, last, reply []byte) bool {
 	committed, err := firstVarintField(reply, 1)
 	if err != nil || reply == nil {
 		return false
@@ -348,7 +385,6 @@ func writeCommitted(key blobKey, compressed bool, messages [][]byte, reply []byt
 	if int64(committed) == -1 {
 		return true
 	}
-	last := messages[len(messages)-1]
 	finished, _ := firstVarintField(last, 3)
 	offset, _ := firstVarintField(last, 2)
 	data, _ := firstBytesField(last, 4)
@@ -358,7 +394,7 @@ func writeCommitted(key blobKey, compressed bool, messages [][]byte, reply []byt
 // Handles the calls the cache takes part in, and reports whether it did; any other call is the relay's to make.
 func (c *casCache) handle(w http.ResponseWriter, r *http.Request, body []byte, send func([]byte) (*http.Response, string)) bool {
 	switch r.URL.Path {
-	case findMissingPath, batchUpdatePath, writePath:
+	case findMissingPath, batchUpdatePath:
 	default:
 		return false
 	}
@@ -397,6 +433,7 @@ func (c *casCache) handle(w http.ResponseWriter, r *http.Request, body []byte, s
 		if err != nil || len(messages) != 1 {
 			return false
 		}
+		c.uploading(keys...)
 		reply, code, failure := unary(send, body)
 		if failure != "" || code != "0" {
 			c.release(keys...)
@@ -411,25 +448,69 @@ func (c *casCache) handle(w http.ResponseWriter, r *http.Request, body []byte, s
 		c.markPresent(accepted...)
 		c.release(keys...)
 		writeUnary(w, reply)
-	case writePath:
-		key, compressed, err := writeKey(messages[0])
-		if err != nil {
-			return false
-		}
-		reply, code, failure := unary(send, body)
-		if failure != "" || code != "0" {
-			c.release(key)
-			passFailure(w, code, failure)
-			return true
-		}
-		if writeCommitted(key, compressed, messages, reply) {
-			c.markPresent(key)
-		} else {
-			c.release(key)
-		}
-		writeUnary(w, reply)
 	}
 	return true
+}
+
+// Handles a Write. Its request is read whole first, like any other (see attempts), but into a file: a blob buck2
+// uploads can be a linked binary of hundreds of megabytes, and it uploads several at once.
+func (c *casCache) write(w http.ResponseWriter, r *http.Request, send func(io.ReaderAt, int64) (*http.Response, string)) {
+	// Beside the relay itself, which is on a disk: the system's temporary directory may be in memory.
+	self, _ := os.Executable()
+	file, err := os.CreateTemp(filepath.Dir(self), "write-")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "re-relay: %s an upload has nowhere to wait: %v\n", time.Now().Format(time.RFC3339), err)
+		grpcError(w, 14, "re-relay: "+err.Error())
+		return
+	}
+	// Unlinked at once, so a relay that is killed leaves nothing; Windows removes only a closed file.
+	os.Remove(file.Name())
+	defer os.Remove(file.Name())
+	defer file.Close()
+	first, last, size, err := spool(file, r.Body)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "re-relay: %s an upload was not read whole: %v\n", time.Now().Format(time.RFC3339), err)
+		grpcError(w, 14, "re-relay: reading the request: "+err.Error())
+		return
+	}
+	key, compressed, err := writeKey(first)
+	known := err == nil
+	if known {
+		c.uploading(key)
+	}
+	reply, code, failure := unary(func([]byte) (*http.Response, string) { return send(file, size) }, nil)
+	if known && failure == "" && code == "0" && writeCommitted(key, compressed, last, reply) {
+		c.markPresent(key)
+	} else if known {
+		c.release(key)
+	}
+	if failure != "" || code != "0" {
+		passFailure(w, code, failure)
+		return
+	}
+	writeUnary(w, reply)
+}
+
+// Copies a request's framed messages to file, and returns its first and last message and its size.
+func spool(file io.Writer, request io.Reader) (first, last []byte, size int64, err error) {
+	messages := bufio.NewReader(request)
+	for {
+		framed, err := readMessage(messages)
+		if err == io.EOF {
+			return first, last, size, nil
+		}
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		if _, err := file.Write(framed); err != nil {
+			return nil, nil, 0, err
+		}
+		size += int64(len(framed))
+		last = framed[5:]
+		if first == nil {
+			first = last
+		}
+	}
 }
 
 // What the server answers a call the cache does not take, watched for word that a blob it was taken to hold is

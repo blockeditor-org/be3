@@ -1,0 +1,10 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "app_tests")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
+
+cargo_package()
+
+cargo_library()
+
+# This crate's instance only exists in the wasm guest, so its tests only exist
+# compiled to wasm and run the way an app's are.
+app_tests()

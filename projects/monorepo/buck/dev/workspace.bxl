@@ -1,0 +1,51 @@
+load("@root//:platforms.bzl", "PLANS")
+load("@root//projects/monorepo/buck/dev:verify.bzl", "EVERY_PLATFORM")
+load("@root//projects/monorepo/buck/rust:checks.bxl", "rust_targets")
+
+# One subtarget of every first-party Rust target in the configurations the
+# tests build, the wasm ones included through transitions; prints
+# "label<TAB>path" per target, such as clippy.txt's, which ./scripts/verify
+# does not build (its check pass is rust_checks in projects/monorepo/buck/rust/checks.bxl).
+#
+#   ./scripts/buck bxl //projects/monorepo/buck/dev/workspace.bxl:subtarget -- --subtarget clippy.txt
+
+# The platforms ./scripts/verify's tests compile on (verified, @root//:platforms.bzl).
+# Everything else - release copies, the cross platforms, the other plans' platforms - is left
+# to the manual broad check (broad.bxl), since each is another compile of most of the workspace
+# for a change that seldom breaks only there.
+_PLATFORMS = [plan["platform"] for plan in PLANS if plan["verified"]]
+
+# Each platform's configuration, as a target with no transition of its own
+# has it there, by name: a configuration's name is its platform's label and
+# the hash of its constraints, and Configuration itself has no equality.
+def _configurations(ctx: bxl.Context) -> dict[str, bool]:
+    return {str(ctx.configured_targets("root//:clippy.toml", target_platform = platform).label.config()): True for platform in _PLATFORMS}
+
+# Every first-party Rust target on those platforms (rust_targets). A target labelled
+# EVERY_PLATFORM, which configures what it builds for every platform, such as a deploy, is left
+# out of the universe.
+def _rust_targets(ctx: bxl.Context) -> list:
+    configurations = _configurations(ctx)
+    everything = ctx.uquery().eval("//projects/...")
+    universe = ctx.target_universe(everything - ctx.uquery().attrfilter("labels", EVERY_PLATFORM, everything))
+    first_party = {str(target.label): True for target in rust_targets(ctx)}
+    targets = ctx.cquery().kind("^rust_(library|binary)$", universe.lookup("//projects/..."))
+    return [target for target in targets if str(target.label.config()) in configurations and str(target.label.raw_target()) in first_party]
+
+def _impl(ctx: bxl.Context):
+    name = ctx.cli_args.subtarget
+    targets = _rust_targets(ctx)
+    outputs = {}
+    for target in targets:
+        sub_targets = ctx.analysis(target).providers()[DefaultInfo].sub_targets
+        if name not in sub_targets:
+            continue
+        outputs[str(target.label)] = sub_targets[name][DefaultInfo].default_outputs[0]
+    paths = ctx.output.ensure_multiple(outputs.values())
+    for label, path in zip(outputs.keys(), paths):
+        ctx.output.print(label, path.abs_path(), sep = "\t")
+
+subtarget = bxl_main(
+    cli_args = {"subtarget": cli_args.string()},
+    impl = _impl,
+)

@@ -1,0 +1,21 @@
+[package]
+name = "beui-platform-web-conformance"
+description = "The window contract's conformance cases (be-lib-window-conformance) on beui-platform-web, in a page Chromium runs with trusted input"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+be-lib-window-conformance = { path = "../be-lib-window-conformance" }
+be-lib-window-system = { path = "../be-lib-window-system" }
+be-wasm-threads = { path = "../be-wasm-threads" }
+beui-platform-web = { path = "../beui-platform-web" }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["console"] }
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-load("@root//buck/tools:defs.bzl", "configured_once")
+load("@root//projects/monorepo/buck/tools:defs.bzl", "configured_once")
 load("@root//third-party:dependencies.bzl", "dependency_file", "dependency_files", "mirrored")
 
 # The rules behind third-party/sysroot/BUCK.
@@ -31,7 +31,7 @@ deb_lock = rule(
         "indexes": attrs.dict(attrs.string(), attrs.source()),
         "sets": attrs.dict(attrs.string(), attrs.tuple(attrs.string(), attrs.list(attrs.string()))),
         "snapshot": attrs.string(),
-        "_resolver": attrs.default_only(attrs.exec_dep(default = "root//crates/be-tool-buck:bin", providers = [RunInfo])),
+        "_resolver": attrs.default_only(attrs.exec_dep(default = "root//projects/monorepo/crates/be-tool-buck:bin", providers = [RunInfo])),
     },
     impl = _deb_lock_impl,
 )
@@ -137,7 +137,7 @@ def deb_downloads(packages):
     for target, (url, sha256, size_bytes) in sorted(downloads.items()):
         native.http_file(name = target, sha256 = sha256, size_bytes = size_bytes, urls = [mirrored(sha256)])
 
-# A set's sysroot, configured once (buck/tools/defs.bzl), so every
+# A set's sysroot, configured once (projects/monorepo/buck/tools/defs.bzl), so every
 # configuration that compiles C or links shares its download and unpacking.
 def sysroot(name, set_name, packages, **kwargs):
     configured_once(

@@ -1,7 +1,7 @@
-load("@root//buck/platforms:cross.bzl", "cross_setting")
+load("@root//projects/monorepo/buck/platforms:cross.bzl", "cross_setting")
 load("@root//third-party:dependencies.bzl", "dependency_file")
 
-# V8 as rusty_v8 builds it, which every wasm guest runs on (decisions/guests_run_on_v8.md):
+# V8 as rusty_v8 builds it, which every wasm guest runs on (projects/be3/decisions/guests_run_on_v8.md):
 # the `v8` crate's static library, prebuilt per platform from the rusty_v8
 # release its version names (third-party/dependencies.json), as cargo's build
 # script would download it. third-party/rust/overlays/v8/build.rs links the one

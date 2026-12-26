@@ -1,0 +1,86 @@
+load("@root//projects/be3/buck/program:defs.bzl", "program")
+load("@root//projects/be3/buck/program:drive.bzl", "page_test")
+load("@root//projects/be3/buck/wasm:defs.bzl", "wasi_program_module", "web_library")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+
+cargo_package()
+
+# The page be-wasm-root-host's web half runs the pure root on in Chromium
+# (src/lib.rs), and serves a guest the sandbox for modules from bytes.
+web_library(
+    role = "program",
+    target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"],
+)
+
+wasi_program_module(
+    name = "web-module",
+    library = ":be-wasm-root-web-testing",
+    module = "root_web_testing",
+)
+
+# The pure echo guest, by the name the page's root holds it by, beside the
+# echo guest linked against its library.
+genrule(
+    name = "echo-pure.wasm",
+    cmd = "cp $(location //projects/be3/crates/be-wasm-guest-echo:module) $OUT",
+    out = "echo-pure.wasm",
+)
+
+# The page's module through wasm-bindgen, with the shims, and what the root's
+# child needs in its worker: the echo guest and be-wasm-capabilities-testing
+# with the base library they link, and be-host's worker.js,
+# which links them through app.js against the gpu shim, which opens no device
+# for them; be-root, a root the page links the same way; and the pure root
+# (be-wasm-root-testing, which imports no gpu here).
+program(
+    name = "web",
+    bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
+    files = [
+        "//projects/be3/crates/be-host:app.js",
+        "//projects/be3/crates/be-host:dylink.js",
+        "//projects/be3/crates/be-host:env.js",
+        "//projects/be3/crates/be-host:files.js",
+        "//projects/be3/crates/be-host:thread.js",
+        "//projects/be3/crates/be-host:threads.js",
+        "//projects/be3/crates/be-host:wasi.js",
+        "//projects/be3/crates/be-host:worker.js",
+        ":echo-pure.wasm",
+        "//projects/be3/crates/be-wasm-root-testing:gpuless-module",
+    ],
+    linked = [
+        "//projects/be3/crates/be-root:module",
+        "//projects/be3/crates/be-wasm-capabilities-testing:app",
+        "//projects/be3/crates/be-wasm-guest-echo:app",
+    ],
+    manifests = [],
+    modules = [],
+    wasm_bindgen = "//projects/monorepo/buck/rust:wasm-bindgen",
+)
+
+# The pure guests be-wasm-host's tests run natively (src/tests/pure_wasi.wat) lie beside the
+# bundle.
+# The page's checks are split in page tests (`run` in src/lib.rs), so each
+# stays well inside page-test.mjs's timeout on a loaded worker: what
+# be-wasm-sandbox-host's tests too hold every sandbox to, of the one the root,
+# an app and an app's child hold, and everything else (`rest`).
+PAGE = {
+    "bundle": ":web",
+    "fetched.txt": "web/fetched.txt",
+    "index.html": "web/index.html",
+    "pure-wasi.wasm": "//projects/be3/crates/be-wasm-host:pure_wasi.wasm",
+    "reads-a-file.wasm": "//projects/be3/crates/be-wasm-host:reads_a_file.wasm",
+    "unruly.wasm": "//projects/be3/crates/be-wasm-host:unruly.wasm",
+}
+
+[
+    page_test(
+        name = "web-test-sandbox-" + holder,
+        files = PAGE | {"group.txt": "web/{}.txt".format(holder)},
+    )
+    for holder in ["root", "app", "child"]
+]
+
+page_test(
+    name = "web-test",
+    files = PAGE | {"group.txt": "web/rest.txt"},
+)

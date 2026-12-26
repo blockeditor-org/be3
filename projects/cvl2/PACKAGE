@@ -1,0 +1,4 @@
+load("@root//projects/monorepo/buck:project.bzl", "project")
+
+# cvl2's settings for the build's rules, which projects/monorepo/buck/project.bzl describes.
+project()

@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The root on the web</title>
+<link rel="icon" href="data:,">
+<!-- The bundle is beside this page, under bundle/: every relative URL, the
+     staged apps' and the workers' scripts among them, resolves there. -->
+<base href="bundle/">
+<script type="importmap">
+{ "imports": { "wasi_snapshot_preview1": "./wasi.js", "wasi": "./threads.js" } }
+</script>
+<script type="module">
+import { bindMemory } from "./wasi.js";
+import { bindThreads } from "./threads.js";
+import init, { run } from "./root_web_testing.js";
+
+globalThis.outcome = (async () => {
+    try {
+        const module = await WebAssembly.compileStreaming(fetch("./root_web_testing_bg.wasm"));
+        const wasm = await init({ module_or_path: module });
+        bindMemory(wasm.memory);
+        bindThreads(module, wasm.memory);
+        // Which checks this page runs: its page test stages the group's name beside it.
+        const group = (await (await fetch("../group.txt")).text()).trim();
+        // A library exports every symbol it defines, some hundred thousand names. The page links
+        // its root by the plan that was made as it was built, so it reads those of none.
+        const { exports } = WebAssembly.Module;
+        let read = 0;
+        WebAssembly.Module.exports = (module) => {
+            read += [...(globalThis.be3Libraries?.values() ?? [])].some((library) => library.module === module);
+            return exports(module);
+        };
+        const message = await run(group);
+        if (read > 0) throw new Error(`the page read what a library exports ${read} times`);
+        return { passed: true, message };
+    } catch (error) {
+        return { error: String(error?.stack ?? error) };
+    }
+})();
+</script>

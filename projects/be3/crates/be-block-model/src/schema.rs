@@ -1,0 +1,106 @@
+//! What a `Model` is made of (`Kind`), and its bytes as the derive gives them to
+//! be-wasm-schema: a model is a `Schema` type, whose `Encode` and `Decode` go through a tree.
+
+use be_wasm_schema::{Decode, Describer, Encode, Error, ErrorKind, ListForm, Reader, Wire, Writer};
+
+use crate::{Field, Model, ObjectId, Tree, Value, stored};
+
+#[doc(hidden)]
+pub use be_wasm_schema;
+
+pub struct Kind {
+    /// The type's path, which tells one kind of object from another.
+    pub name: &'static str,
+    pub blank: fn() -> Vec<Value>,
+    pub properties: Vec<Property>,
+    /// The ids of the fields it no longer has, skipped when read.
+    pub retired: Vec<u32>,
+}
+
+pub struct Property {
+    /// The field's id in the stored form, from the crate's `schema.lock`.
+    pub id: u32,
+    /// `#[schema(critical)]`: a build that does not know the field locks the object it is set
+    /// in.
+    pub critical: bool,
+    /// On a `List` (`#[model(merge_appends)]`): an offline merge keeps theirs (the published
+    /// head) as it is and puts the items only ours added after all of it, in our order, rather
+    /// than after the sibling each was inserted after. For lists that grow at the end, such as
+    /// a chat's messages: what others have already seen stays put, and neither side's run is
+    /// interleaved with the other's.
+    pub merge_appends: bool,
+    pub shape: Shape,
+}
+
+pub enum Shape {
+    Register {
+        accepts: fn(&[u8]) -> bool,
+    },
+    Count,
+    Text,
+    Rich,
+    List(fn() -> Kind),
+    Map,
+    Grid,
+    Latest,
+    /// How a list of its items is written, and the wire type of one.
+    Series {
+        form: ListForm,
+        wire: Wire,
+    },
+}
+
+impl Shape {
+    /// Whether `value` is of the kind a field of this shape holds.
+    pub(crate) fn holds(&self, value: &Value) -> bool {
+        matches!(
+            (self, value),
+            (Self::Register { .. }, Value::Register(_))
+                | (Self::Count, Value::Count(_))
+                | (Self::Text, Value::Text(_))
+                | (Self::Rich, Value::Rich(_))
+                | (Self::List(_), Value::List(_))
+                | (Self::Map, Value::Map(_))
+                | (Self::Grid, Value::Grid(_))
+                | (Self::Latest, Value::Latest(_))
+                | (Self::Series { .. }, Value::Series(_))
+        )
+    }
+}
+
+pub(crate) fn accepts<T: for<'a> Decode<'a>>(bytes: &[u8]) -> bool {
+    stored::decode::<T>(bytes).is_some()
+}
+
+/// The fields of `model`, as its document's root holds them.
+pub fn encode<M: Model>(model: &M, w: &mut Writer) -> Result<(), Error> {
+    let mut objects = Vec::new();
+    model.write(ObjectId::ROOT, None, &mut objects);
+    w.bytes(&stored::document(&Tree::from_objects(objects), M::kind())?);
+    Ok(())
+}
+
+pub fn decode<M: Model>(value: be_wasm_schema::Value<'_>) -> Result<M, Error> {
+    let fields = match value {
+        be_wasm_schema::Value::Message(fields) => fields.bytes,
+        other => {
+            Reader::of(other)?;
+            &[]
+        }
+    };
+    let tree = stored::load(fields, M::kind()).map_err(|_| Error::new(ErrorKind::Truncated))?;
+    Ok(M::read(&tree, ObjectId::ROOT))
+}
+
+/// What field `F`'s bytes are.
+pub fn describe<F: Field>(d: &mut Describer) -> be_wasm_schema::Shape {
+    F::Stored::describe(d)
+}
+
+/// An example of field `F` for a frozen record.
+pub fn example<F: Field>(depth: u32) -> F {
+    match be_wasm_schema::example::<F::Stored>(depth) {
+        Some(stored) => F::from_stored(stored),
+        None => F::read(&Tree::default(), &F::blank()),
+    }
+}

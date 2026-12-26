@@ -1,0 +1,27 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+# The smoke test runs Monado's service from the XR runtime set with its null
+# compositor, which draws through lavapipe as the test does, and shows frames
+# to it through the runtime's own library, named by monado_runtime.json. Its
+# OpenCV links LAPACK and BLAS, and its audio PulseAudio, which Ubuntu keeps in
+# directories of their own.
+cargo_test(
+    env = {
+        "LD_LIBRARY_PATH": ":".join([
+            "$(location //third-party/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu",
+            "$(location //third-party/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu/lapack",
+            "$(location //third-party/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu/blas",
+            "$(location //third-party/sysroot:amd64-xr)/usr/lib/x86_64-linux-gnu/pulseaudio",
+            "$(location //third-party/sysroot:amd64-xr)/usr/lib",
+            "$(location //third-party/sysroot:amd64)/usr/lib/x86_64-linux-gnu",
+        ]),
+        "MONADO_SERVICE": "$(location //third-party/sysroot:amd64-xr)/usr/bin/monado-service",
+        "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
+        "XR_RUNTIME_JSON": "$(location //third-party/sysroot:monado_runtime.json)",
+    },
+    target_compatible_with = ["prelude//os:linux"],
+)

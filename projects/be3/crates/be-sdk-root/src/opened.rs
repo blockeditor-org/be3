@@ -1,0 +1,80 @@
+//! The windows a root opens beside its host's own: it asks with be-lib-ui-types' `WindowRequest`s
+//! (be3:root's `frame-done.window-requests`), draws each in its layer list under the id it chose, and hears
+//! what came of them in its next frame (`frame-request.windows` and `reports`).
+
+use std::collections::BTreeMap;
+
+use be_lib_geometry::Vec2;
+use be_lib_ui_types::window::{
+    WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRequest, WindowRole,
+};
+use be_wasm_root_api::{FrameRequest, ShownWindow};
+
+/// The windows the root has open, as their host last showed them, and what it asked of them
+/// since its last frame.
+#[derive(Default)]
+pub struct OpenedWindows {
+    /// Each window asked open and not yet closed, as the host last showed it.
+    open: BTreeMap<WindowId, Option<ShownWindow>>,
+    asked: Vec<WindowRequest>,
+}
+
+impl OpenedWindows {
+    /// Asks its host to open `window`, `size` points across, at `placement`: one on a display
+    /// (`frame-request.displays`). An id the root holds open already, or the host's own, the host
+    /// closes again.
+    pub fn open(&mut self, window: WindowId, placement: WindowPlacement, size: Vec2) {
+        self.open.insert(window, None);
+        self.asked.push(WindowRequest::Open {
+            window,
+            placement,
+            size,
+            role: WindowRole::Normal,
+            level: WindowLevel::Normal,
+        });
+    }
+
+    /// Asks its host to close `window`, which it no longer draws.
+    pub fn close(&mut self, window: WindowId) {
+        if self.open.remove(&window).is_some() {
+            self.asked.push(WindowRequest::Close(window));
+        }
+    }
+
+    pub fn is_open(&self, window: WindowId) -> bool {
+        self.open.contains_key(&window)
+    }
+
+    /// `window` as its host shows it this frame, once it shows it.
+    pub fn shown(&self, window: WindowId) -> Option<ShownWindow> {
+        self.open.get(&window).copied().flatten()
+    }
+
+    /// Takes in what `request` says of its windows: the size each open one is shown at, and
+    /// those the host closed, or would not open, which it answers. Says what could not be read.
+    pub fn heard(&mut self, request: &FrameRequest) -> Result<Vec<WindowId>, String> {
+        let mut closed = Vec::new();
+        for report in WindowReport::decode_all(&request.reports)? {
+            if let WindowReport::Closed(window) = report {
+                self.open.remove(&window);
+                closed.push(window);
+            }
+        }
+        for shown in &request.windows {
+            if let Some(window) = shown.window.map(WindowId::from_raw)
+                && let Some(held) = self.open.get_mut(&window)
+            {
+                *held = Some(*shown);
+            }
+        }
+        Ok(closed)
+    }
+
+    /// What it asked of its windows since the last call, for `frame-done.window-requests`.
+    pub fn take_requests(&mut self) -> Vec<u8> {
+        WindowRequest::encode_all(&std::mem::take(&mut self.asked))
+    }
+}
+
+#[cfg(test)]
+mod tests;

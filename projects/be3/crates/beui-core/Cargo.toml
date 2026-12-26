@@ -1,0 +1,26 @@
+[package]
+name = "beui-core"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-window-system = { path = "../be-lib-window-system" }
+beui-text-layout = { path = "../beui-text-layout" }
+beui-types = { path = "../beui-types" }
+accesskit.workspace = true
+beui-tree = { path = "../beui-tree" }
+foldhash.workspace = true
+be-lib-geometry = { path = "../be-lib-geometry" }
+kurbo.workspace = true
+beui-paint-format = { path = "../beui-paint-format" }
+raw-window-handle = { workspace = true, features = ["alloc"] }
+beui-reactive = { path = "../beui-reactive" }
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+thumbhash.workspace = true
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+be-lib-input-router = { path = "../be-lib-input-router" }
+beui-lucide = { path = "../beui-lucide" }
+
+[lints]
+workspace = true

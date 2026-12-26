@@ -1,0 +1,9 @@
+# Back carries the page off the edge, does what it is for once it's gone, and brings the next
+# page in to rest.
+clock stop
+wait 'value="Back 0"'
+wait '#back_slide.page'
+back
+pause 400
+wait 'value="Back 1"'
+wait '#back_slide.page'

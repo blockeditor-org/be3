@@ -1,0 +1,295 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct Blob
+  1 data
+
+struct Borrowed
+  1 name
+  2 data
+
+enum ClosedShape
+  1 Dot
+  2 Circle
+
+struct Config
+  1 enabled
+  2 retries
+
+struct ConfigLater
+  1 enabled
+  2 retries
+
+newtype CountV1
+
+newtype CountV2
+
+struct Drawing
+  1 shape
+
+enum Edit
+  1 Select
+  2 Caret
+
+struct Edit#Caret
+  1 at
+  2 marks
+
+enum EditWire
+  1 Select
+
+struct Everything
+  1 flag
+  2 small
+  3 negative
+  4 huge
+  5 letter
+  6 ratio
+  7 id
+  8 key
+  9 chunks
+  10 names
+  11 counts
+  12 seen
+  13 tags
+  14 pair
+  15 triple
+  16 pairs
+  17 shape
+  18 boxed
+  19 shared
+  20 nothing
+  21 unit
+  22 nonzero
+  23 waited
+  24 uuid
+  25 letters
+  26 flags
+  27 wide
+
+struct FrozenPoint
+  frozen from 3
+  1 y
+  2 x
+  3 label
+
+struct FuzzBorrowed
+  1 name
+  2 data
+  3 numbers
+  4 later
+
+struct FuzzKeeping
+  1 flag
+
+enum FuzzOpen
+  1 Dot
+
+struct FuzzRecord
+  1 flag
+  2 small
+  3 wide
+  4 signed
+  5 ratio
+  6 letter
+  7 name
+  8 data
+  9 numbers
+  10 floats
+  11 maybe
+  12 nested
+  13 map
+  14 set
+  15 pair
+  16 link
+  17 tries
+  18 shape
+  19 children
+
+enum FuzzShape
+  1 Dot
+  2 Circle
+  3 Label
+  4 Boxed
+
+struct FuzzShape#Label
+  1 text
+  2 size
+
+enum Grown
+  1 Dot
+
+struct Grown#Dot
+  1 radius
+
+struct HasOldSetting
+  1 setting
+
+struct HasSetting
+  1 setting
+
+struct Holder
+  1 shape
+
+struct HolderOfHolder
+  1 holder
+
+struct Host
+  1 address
+  2 index
+
+newtype Id
+
+struct KeepsAll
+
+struct KeepsSetting
+  1 setting
+
+struct Linked
+  1 to
+  2 many
+  3 child
+
+enum ModeCritical
+  1 Off
+  2 On
+
+enum ModeGrown
+  1 Off
+  2 On
+
+enum ModeRetired
+  1 Off
+  2 retired On
+
+enum ModeV1
+  1 Off
+
+enum ModeV2
+  1 Off
+  2 On
+  3 Strict
+
+struct Narrow
+  1 count
+  2 ratio
+  3 offsets
+
+struct Nothing
+
+newtype OctetsWire
+
+enum OpKind
+  1 Awaited
+  2 Standing
+  3 Told
+
+struct Opt
+  1 count
+  2 nested
+
+struct Pair
+  1 first
+  2 second
+
+struct PersonKeeping
+  1 name
+  2 age
+
+struct PersonRetired
+  1 name
+  2 age
+  3 retired email
+  4 tags
+
+struct PersonV1
+  1 name
+  2 age
+
+struct PersonV2
+  1 name
+  2 age
+  3 email
+  4 tags
+
+struct Pinned
+  1 everything
+  2 critical
+  3 numbers
+  4 names
+  5 dot
+  6 worked
+  7 failed
+  8 maybe
+  9 nested
+  10 wide
+  11 block
+  12 left_out
+
+struct SettingFlagged
+  1 name
+  2 checksum
+
+struct SettingKeeping
+  1 name
+
+struct SettingLinked
+  1 name
+  2 to
+
+struct SettingRetired
+  1 name
+  2 retired unit
+
+struct SettingV1
+  1 name
+
+struct SettingV2
+  1 name
+  2 unit
+
+struct SettingV3
+  1 name
+  2 checksum
+
+enum ShapeOtherDefault
+  1 Dot
+  2 Circle
+  3 Square
+
+struct ShapeOtherDefault#Square
+  1 side
+  2 label
+
+enum ShapeV1
+  1 Dot
+  2 Circle
+
+enum ShapeV2
+  1 Dot
+  2 Circle
+  3 Square
+
+struct ShapeV2#Square
+  1 side
+  2 label
+
+struct Tree
+  1 value
+  2 children
+
+enum Unit
+  1 Dot
+
+struct Wide
+  1 count
+  2 ratio
+  3 offsets
+
+newtype Wrap
+
+newtype WrapByte
+
+struct Wrapper
+  1 inner

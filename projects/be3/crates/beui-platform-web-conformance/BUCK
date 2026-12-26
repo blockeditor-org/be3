@@ -1,0 +1,27 @@
+load("@root//projects/be3/buck/program:drive.bzl", "page_test")
+load("@root//projects/be3/buck/wasm:defs.bzl", "web_library", "web_program")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+
+cargo_package()
+
+# The window contract's conformance cases on the web platform (projects/be3/guides/beui/platforms.md,
+# Conformance): web/index.html starts the module's recorder in the page and puts each case's
+# steps in through page-test.mjs's putInput, which Playwright makes trusted input of.
+web_library(
+    role = "program",
+    target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"],
+)
+
+web_program(
+    name = "web",
+    module = "conformance",
+    role = "program",
+)
+
+page_test(
+    name = "web-test",
+    files = {
+        "bundle": ":web",
+        "index.html": "web/index.html",
+    },
+)

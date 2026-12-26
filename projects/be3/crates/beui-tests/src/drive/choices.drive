@@ -1,0 +1,12 @@
+# Radio groups and segments choose by pointer and move their choice with
+# the arrow keys.
+clock stop
+wait 'value="Mode Automatic period Week"'
+click 'RadioButton "Manual"'
+wait 'value="Mode Manual period Week"'
+key down
+wait 'value="Mode Scheduled period Week"'
+click 'RadioButton "Month"'
+wait 'value="Mode Scheduled period Month"'
+key left
+wait 'value="Mode Scheduled period Week"'

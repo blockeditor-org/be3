@@ -1,0 +1,11 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+# The counter's type module as wasm, which a test runs in rounds (be-sim).
+cargo_test(
+    env = {"COUNTER_TYPES_WASM": "$(location //projects/be3/crates/be-type-example-counter:module)"},
+    thorough = ["each_edit_counts_once_wherever_a_network_or_a_process_stops"],
+)

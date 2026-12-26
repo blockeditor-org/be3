@@ -1,0 +1,40 @@
+use super::*;
+use be_type_database::database::{Database, DatabaseContent};
+
+/// An open database's unsealed prefix and a name another device gave it are each within the
+/// server's metadata limit, and their merge is over it. The replica makes it once, no copy is
+/// set aside, as the server's journal holds the prefix, and a shorter one saves both.
+#[test]
+fn a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass()
+ {
+    let harness = Harness::relayed().on_manual_clock();
+    harness.connect();
+    let block = Uuid::new_v4();
+    open(block, DatabaseContent::CONTENT_TYPE);
+    let mut editor = Editor::<DatabaseContent>::attach(block);
+    editor.wait("was sent the database", |_| true);
+    editor.operate(Database::set_prefix("A"));
+    wait_until("owes a seal for the first prefix", |shared| {
+        shared.owing > 0
+    });
+    flush_and_send();
+    editor.operate(Database::set_prefix(
+        "p".repeat(be_block_content::metadata::MAX_NAME_BYTES),
+    ));
+    wait_until("owes a seal for the long prefix", |shared| shared.owing > 0);
+
+    let mut sends = Sends::of(&harness, block);
+    let name = name_with_little_room(&harness, block);
+    sends.stand(block, "told the merge was refused");
+
+    editor.operate(Database::set_prefix("ROW"));
+    wait_until("owes a seal for the shorter prefix", |shared| {
+        sends.due(shared)
+    });
+    flush_and_send();
+    assert_eq!(unsent_commits(block), 0);
+    assert_eq!(
+        named_and_prefixed(&harness, block),
+        (Some(name), Some("ROW".to_owned()))
+    );
+}

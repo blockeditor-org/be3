@@ -1,0 +1,12 @@
+[package]
+name = "be-lib-ui-preferences"
+description = "The preferences and the display and pointer settings that beui, the app protocol and settings blocks share, with no geometry"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+
+[lints]
+workspace = true
