@@ -4,7 +4,7 @@ use be_lib_layers::{LayerId, LayerList, Surface};
 use be_wasm_guest_host::thread::paced;
 use be_wasm_host::{Stored, library_file_name};
 use be_wasm_root_testing::{
-    CHILD_LAYER, CHILD_ORIGIN, HANGS_CHILD, HEARD_LAYER, PAINTER_LAYER, PAINTS, ROOT_LAYER, SPINS,
+    CHILD_LAYER, CHILD_ORIGIN, HANGS_CHILD, HEARD_LAYER, LOOPS, PAINTER_LAYER, PAINTS, ROOT_LAYER, SPINS,
 };
 use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules};
 
@@ -24,6 +24,7 @@ mod a_root_has_its_host_keep_statistics_only_while_it_watches_them;
 mod a_root_names_what_its_child_presented_only_by_handle;
 mod a_root_shares_through_its_hosts_share_sheet_where_it_has_one;
 mod a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience;
+mod a_root_that_never_ends_a_step_is_interrupted;
 mod a_root_that_never_rests_holds_up_a_host_going_away_no_longer_than_it_waits;
 mod a_root_whose_every_step_outlasts_its_patience_draws_its_frame_late;
 mod a_roots_watch_of_program_windows_hears_each_change_once;

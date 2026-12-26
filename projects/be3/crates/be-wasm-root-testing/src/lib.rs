@@ -67,6 +67,9 @@ pub const HANGS_CHILD: u64 = u64::MAX;
 /// root stuck in a busy loop of its own would.
 pub const SPINS: u64 = u64::MAX - 1;
 
+/// A frame at this time never ends its step: the root loops in it.
+pub const LOOPS: u64 = u64::MAX - 2;
+
 /// A frame at this time answers at once, showing the root alone, and the root wakes itself in
 /// the step that answers it: it has something to step for once the frame ends.
 pub const WAKES_ONCE: u64 = u64::MAX - 3;
@@ -302,6 +305,11 @@ impl frames::exports::Guest for Frames {
         if request.time == SPINS {
             self.spinning.set(true);
             return Box::pin(std::future::pending());
+        }
+        if request.time == LOOPS {
+            loop {
+                std::hint::spin_loop();
+            }
         }
         if request.time == WATCHES_WINDOWS {
             let heard = self.watch_windows();
