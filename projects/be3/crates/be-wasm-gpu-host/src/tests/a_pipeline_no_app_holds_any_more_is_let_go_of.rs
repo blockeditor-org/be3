@@ -12,9 +12,9 @@ fn a_pipeline_no_app_holds_any_more_is_let_go_of() {
     };
     let held = ask(&mut first, own);
     ask(&mut second, theirs);
-    assert_eq!(shared.held(), 1);
+    assert_eq!(shared.live(), 1);
     first.gpu_render_pipeline_drop(held);
-    assert_eq!(shared.held(), 1, "the other app still holds it");
+    assert_eq!(shared.live(), 1, "the other app still holds it");
     drop(second);
-    assert_eq!(shared.held(), 0, "it went with the last app that held it");
+    assert_eq!(shared.live(), 0, "it went with the last app that held it");
 }

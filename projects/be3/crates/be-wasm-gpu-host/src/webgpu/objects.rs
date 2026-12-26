@@ -8,7 +8,7 @@ use be_wasm_gpu_convert::{Convert, TryConvert, webgpu as convert};
 
 use super::pipelines::{ComputeParts, Job, RenderParts};
 use super::shared::LayoutKey;
-use super::{Failure, GroupLayout, Held, Kind, Module, PipelineLayout, limits};
+use super::{AppPipeline, Failure, GroupLayout, Kind, Module, PipelineLayout, limits};
 use crate::Gpu;
 use crate::queries::QuerySet;
 use crate::tables::Table;
@@ -309,7 +309,7 @@ impl Gpu {
         &mut self,
         device: u32,
         descriptor: &web::GpuRenderPipelineDescriptor,
-    ) -> Result<Held<wgpu::RenderPipeline>, Failure> {
+    ) -> Result<AppPipeline<wgpu::RenderPipeline>, Failure> {
         self.render_parts(device, descriptor)?
             .make(&self.device, &self.shared)
     }
@@ -337,7 +337,7 @@ impl Gpu {
     pub(super) fn try_compute_pipeline(
         &mut self,
         descriptor: &web::GpuComputePipelineDescriptor,
-    ) -> Result<Held<wgpu::ComputePipeline>, Failure> {
+    ) -> Result<AppPipeline<wgpu::ComputePipeline>, Failure> {
         self.compute_parts(descriptor)?
             .make(&self.device, &self.shared)
     }

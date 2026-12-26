@@ -12,6 +12,8 @@ fn a_pipeline_that_differs_in_anything_it_is_made_of_is_its_own() {
     let both = layout(&mut gpu, device, both);
     let fragment = group_layout(&mut gpu, device, GpuShaderStage::FRAGMENT);
     let fragment = layout(&mut gpu, device, fragment);
+    let compute_only = group_layout(&mut gpu, device, GpuShaderStage::COMPUTE);
+    let compute_only = layout(&mut gpu, device, compute_only);
     let shader = module(&mut gpu, device, SHADER);
     let twin = module(&mut gpu, device, SHADER);
     let other = module(&mut gpu, device, &SHADER.replace("0.5", "0.25"));
@@ -41,13 +43,36 @@ fn a_pipeline_that_differs_in_anything_it_is_made_of_is_its_own() {
             .unwrap()
             .write_mask = Some(GpuColorWrite::RED);
     });
-    vary(&|it| {
-        it.vertex.buffers = Some(vec![Some(GpuVertexBufferLayout {
-            array_stride: 4,
-            step_mode: None,
-            attributes: Vec::new(),
-        })]);
-    });
+    let component = |operation| GpuBlendComponent {
+        operation: Some(operation),
+        src_factor: Some(GpuBlendFactor::One),
+        dst_factor: Some(GpuBlendFactor::One),
+    };
+    for operation in [GpuBlendOperation::Add, GpuBlendOperation::Subtract] {
+        vary(&|it| {
+            it.fragment.as_mut().unwrap().targets[0]
+                .as_mut()
+                .unwrap()
+                .blend = Some(GpuBlendState {
+                color: component(operation),
+                alpha: component(GpuBlendOperation::Add),
+            });
+        });
+    }
+    let attribute = |shader_location| GpuVertexAttribute {
+        format: GpuVertexFormat::Float32,
+        offset: 0,
+        shader_location,
+    };
+    for attributes in [vec![], vec![attribute(0)], vec![attribute(1)]] {
+        vary(&|it| {
+            it.vertex.buffers = Some(vec![Some(GpuVertexBufferLayout {
+                array_stride: 4,
+                step_mode: None,
+                attributes: attributes.clone(),
+            })]);
+        });
+    }
     vary(&|it| {
         it.primitive = Some(GpuPrimitiveState {
             topology: Some(GpuPrimitiveTopology::LineList),
@@ -86,7 +111,28 @@ fn a_pipeline_that_differs_in_anything_it_is_made_of_is_its_own() {
         made.push(pipeline);
     }
 
-    let again = gpu.gpu_device_create_render_pipeline(device, render(twin, both));
+    let again = gpu.gpu_device_create_render_pipeline(device, render(twin, both.clone()));
     assert_eq!(wgpu_render(&gpu, again), made[0], "an equal one is shared");
+
+    let compute = compute(shader, both);
+    let variants: [&dyn Fn(&mut GpuComputePipelineDescriptor); 5] = [
+        &|_| {},
+        &|it| it.label = Some("labelled".to_owned()),
+        &|it| it.layout = compute_only.clone(),
+        &|it| it.compute.module = other,
+        &|it| it.compute.entry_point = Some("again".to_owned()),
+    ];
+    let mut made: Vec<wgpu::ComputePipeline> = Vec::new();
+    for (index, change) in variants.into_iter().enumerate() {
+        let mut varied = compute.clone();
+        change(&mut varied);
+        let pipeline = gpu.gpu_device_create_compute_pipeline(device, varied);
+        let held = gpu.compute_pipelines.get(pipeline.0, "pipeline").unwrap();
+        assert!(
+            !made.contains(&held.pipeline),
+            "compute variant {index} is its own"
+        );
+        made.push(held.pipeline.clone());
+    }
     assert_eq!(gpu.take_logged(), Vec::<String>::new());
 }
