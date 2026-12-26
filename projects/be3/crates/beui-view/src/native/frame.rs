@@ -41,7 +41,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         fade_edges,
         raised,
         collapsed,
-        accessibility_hidden,
+        inert,
         takes_insets,
         on_insets,
         surface,
@@ -65,11 +65,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
     bind(frame, opacity, Document::set_frame_opacity);
     bind(frame, fade_edges, Document::set_frame_fade_edges);
     bind(frame, collapsed, Document::set_frame_collapsed);
-    bind(
-        frame,
-        accessibility_hidden,
-        Document::set_frame_accessibility_hidden,
-    );
+    bind(frame, inert, Document::set_frame_inert);
     if !matches!(raised, Prop::Static(false)) {
         create_binding(move || {
             let raised = raised.get();

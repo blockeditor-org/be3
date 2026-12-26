@@ -521,7 +521,7 @@ fn TableItem(
     });
     let face = match piece {
         true => view! {
-            <Frame accessibility_hidden={move || !on_top.get()}>
+            <Frame inert={move || !on_top.get()}>
                 <PieceStop id layout on_top play lift_from>{drawing}</PieceStop>
             </Frame>
         },

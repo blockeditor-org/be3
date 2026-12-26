@@ -340,8 +340,8 @@ fn focus_outline(
 
 /// A frame: a box with a fill, a rounded corner, an outline, padding and a size. `focus`
 /// draws the keyboard focus ring around it, `focus_offset` outside its edge, in place of its
-/// border while the ring shows. `accessibility_hidden` keeps it and what it holds out of the
-/// accessibility tree, and `takes_insets` reaches out over the padding around it, as the base
+/// border while the ring shows. `inert` keeps it and what it holds from being
+/// read, reached with Tab or pressed, and `takes_insets` reaches out over the padding around it, as the base
 /// frame's do.
 #[component]
 pub fn Frame(
@@ -360,7 +360,7 @@ pub fn Frame(
     #[prop(default = 0.0)] rotate: Prop<f32>,
     #[prop(default = 1.0)] opacity: Prop<f32>,
     #[prop(default = Sides::ZERO)] fade_edges: Prop<Sides>,
-    #[prop(default = false)] accessibility_hidden: Prop<bool>,
+    #[prop(default = false)] inert: Prop<bool>,
     #[prop(default = InsetSides::NONE)] takes_insets: Prop<InsetSides>,
     children: Option<Child>,
 ) -> NodeId {
@@ -389,7 +389,7 @@ pub fn Frame(
                 rotate
                 opacity
                 fade_edges
-                accessibility_hidden
+                inert
                 takes_insets
             >
                 {child}
@@ -409,7 +409,7 @@ pub fn Frame(
                 rotate
                 opacity
                 fade_edges
-                accessibility_hidden
+                inert
                 takes_insets
             />
         },

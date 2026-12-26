@@ -43,9 +43,19 @@ fn swiping_back_in_a_folder_shows_the_one_above_it() {
         }),
         Input::Back(BackGesture::Progressed(1.0)),
     ]);
+    let above = format!("file-tree.{notes}.row");
+    let beneath = {
+        let document = fixture.test.document();
+        let row = document.find_test_id(&above);
+        row.and_then(|row| document.node_rect(row))
+    };
     assert!(
-        fixture.test.shown(&format!("file-tree.{notes}.row")),
-        "the page goes as one, with the page it goes back to beneath"
+        beneath.is_some_and(|row| row.is_positive()),
+        "the page goes as one, with the page it goes back to beneath: {beneath:?}"
+    );
+    assert!(
+        !fixture.test.shown(&above),
+        "which is not to be used until back is let go"
     );
     fixture
         .test
