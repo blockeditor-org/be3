@@ -100,9 +100,16 @@ impl Item {
         }
     }
 
-    /// Where it may paint in its space: its bounds, with a pixel to spare, within its clip.
+    /// Where it may paint in its space: its bounds, with a pixel to spare but for a plain fill,
+    /// within its clip.
     fn reach(&self) -> [f32; 4] {
         let bounds = match self {
+            Self::Rect {
+                rect,
+                stroke: 0.0,
+                turn: Turn::NONE,
+                ..
+            } => return crate::overlap(*rect, self.clip()),
             Self::Rect { rect, turn, .. }
             | Self::Glyph { rect, turn, .. }
             | Self::Image { rect, turn, .. }
