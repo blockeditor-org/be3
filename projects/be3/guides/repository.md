@@ -30,17 +30,20 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   `be-host-stack`, `be-host-shipped` (the files shipped with the host, which it reads by path),
   `be-host-staged` (the staged apps' manifests, as the block stack and `be` find them),
   `be-host-grants` (what a host grants the instances its root spawns), `be-host-recorder` (records
-  guests and replays them, projects/be3/guides/apps/runtime.md, Recording a guest), `be-host-core` (the person's accounts, organizations, keys and what they
+  guests and replays them, and keeps the reports a person marks, projects/be3/guides/apps/runtime.md,
+  Recording a guest and Reports), `be-host-core` (the person's accounts, organizations, keys and what they
   share, as the block stack keeps them) and `be-host-server` (be-server on a thread, which tests
   start to sign in against) have no beui, and `be-host-services` (the Linux D-Bus services) and `be-host-programs` (the desktop's
   installed programs and icons) only beui's types; `be-host-root` starts the
   root for whatever runs one (be-host, the test host, and `be`, which hosts a block with no
-  display) and runs another beside it on a thread of its own (`aside`), `be-host-space` hands the one
+  display) and runs another beside it on a thread of its own (`aside`), `be-host-recording` is
+  be-host with that recorder in it, as every native build but a deployed one runs it, `be-host-space` hands the one
   that shows another's windows their pictures (projects/be3/guides/beui/space.md), and `be-host-audio` is the device's sound output the root grants its
   apps (`be3:capabilities`' `audio`), playing the PCM they decoded themselves
   (be-lib-audio-play);
   `be-host-desktop` holds the desktop hosts; `be-host-testing` and `be-host-tests` are its test
   harness and host tests.
+- `be-reports`: the root that shows those reports beside be-root.
 - `be-root-*`: the root be-host runs (`be-root`), a guest on the apps'
   platform (projects/be3/guides/apps/runtime.md), and its parts
   (`be-root-accounts-ui`, the account picker, and `be-root-desk`, the desk it shows a session's

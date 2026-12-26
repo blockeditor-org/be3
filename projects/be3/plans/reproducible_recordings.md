@@ -100,84 +100,21 @@ today (be-tool-local/BUCK:60). Two checks hold it: a graph check in `./scripts/v
 deployed depends on the crate, and the deploy refusing a binary that holds the crate's marker
 string.
 
-## The strip, the list, and marking
+## Marks and reports
 
-**The strip** is the top 20 points of the host's main window, below its safe area, while recording
-is on, on every platform; in a login session it is on the first display. Tapping it marks. It says
-that it records, or what it does not, how many reports there are, and "Marked 14:32" for a moment.
-Its end, "Reports", opens the list over the whole window. **Ctrl+Shift+F12** marks too, in any of
-be-host's windows.
+The strip, the list, the marks and saving are built (projects/be3/guides/apps/runtime.md, Reports).
+What recordings add to them:
 
-**One small guest draws both**, be-reports, a root module of its own over beui (be-sdk-beui-root).
-The host already runs a second root for Space, and that code is used again:
-`be_host_root::start_over` (be-host-root/src/lib.rs:156) starts a root that can spawn nothing,
-`be_host_space::Space` (be-host-space/src/lib.rs:213, 300-340) runs it on a thread of its own, hands
-it input and takes its frames, and `RootShell::frame_over` (be-host/src/root/space.rs:550) shows
-them. The general part of that thread moves out of be-host-space, which keeps what is Space's.
-be-reports is never recorded, so what is typed in it is not either, and it works when be-root does
-not. While recording is on it costs a V8 isolate, a thread and about 20 MB (what the smallest beui
-apps hold), and no CPU while it shows nothing new.
-
-Rejected: a panel in be-root (what is typed there is in the root's recording, and it goes when the
-root does); beui natively in be-host-recorder (the least code, but no UI is to be built in the host
-again: projects/be3/plans/host_as_platform_adapter.md, 31a, and `COMPONENT_USERS`,
-projects/be3/buck/layers.bzl:145).
-
-**The root is unaware.** `RootShell::update` (be-host/src/root.rs:2125) hands `frame` an area less
-the strip and the top safe area. The root's size and safe area (root.rs:1469-1483), its tree (1589),
-its input method's area (1859), its layers, and the first display and where its points start
-(root/window.rs:512-540) all follow that area. `RootShell::input` (root.rs:2288) hears all input
-before the root does: what begins in the strip goes to be-reports until it is let go, the rest moves
-up by the strip, and the key's press and release stay with the host. While the list is open all
-input is be-reports', and the root hears its pointers cancelled and its focus gone, as from a window
-that lost it.
-
-**When something is stuck.** An app that is stuck does not hold the root's frame past its deadline,
-so the strip answers. A slow or stuck root does: it is stepped on the frame's thread, and nothing in
-the window answers until its step ends. Today nothing ends a root's step that never does:
-`STEP_TIMEOUT` is only looked at between its steps (be-wasm-root-host/src/lib.rs:1440-1455), and
-only apps on threads have an `Interrupter` (be-wasm-host/src/lib.rs:237). So the root gets one too,
-in every build: a watching thread interrupts a step after `STEP_TIMEOUT` (10 s), and that marks
-itself.
-
-A tap that waited still marks, with the time it carries (`Taken::Input`): when the finger touched on
-Android and in a login session, and when it was read under winit, which gives no other
-(beui-platform-winit/src/lib.rs:376). For that the host has to outlive its root, where today it
-closes the window as the root stops (root.rs:1001, 2258). While recording is on, be-reports then
-fills the window, says the root stopped and shows the list, and the host exits as the person closes
-it.
-
-**A mark** keeps the time, the step each guest is in, the performance report (be-host/src/report.rs)
-and a picture. The recorder's thread ends the current files, which the report names, so no recording
-is copied. A step under way is included as far as it got. The report reaches back over all that is
-kept, at least a minute unless the guest started later. A guest that stops by a fault (panic, trap,
-out of memory, interrupted) marks itself, once per module a run. A run that ended neither closed nor
-in the background, where a system may end it, is offered as a report at the next start.
-
-**The picture** is the renderer's read-back of what it last showed, on every platform: the recorder
-is a runner `Layer` that asks for a capture (`wants_capture`, `captured`,
-beui-runner/src/layer.rs:98-102; beui-renderer-wgpu/src/present.rs:453). One frame after the mark
-waits for the copy and may be late. There is none while a guest is private.
-
-**The switch**, "Record for bug reports", is in be-root's Performance panel, with a "Reports" button
-that opens the list. They are three calls of `be3:root` (`recording`, `record`, `show-reports`),
-refused by a host without the recorder, so the panel does not offer them. The switch takes effect at
-the next start, which the panel offers, since a log begins with its guest. Turning it off removes
-the strip and the logs and keeps the reports. The host keeps it beside the reports, not in an
-account.
-
-**The list** shows each report's picture and time, with a text field that may stay empty and a
-button to delete it, over an interface of its own served as `compositor` is
-(be-wasm-root-host/src/lib.rs:1625). Reports stay under `reports/` in the host's data directory
-until deleted. Each holds its text and picture, the performance report, the build's id, each
-module's SHA-256, the device and the recordings.
-
-**Save** makes one `reports.zip` of the chosen reports (all, to begin with), opens the save-file
-dialog there already is (be-host-base/src/host.rs:524), and then offers to delete them. The person
-sends the file as they like. A login session has no such dialog (beui-platform-drm does not
-implement be-lib-window-system/src/platform.rs:179): there, as wherever saving fails, the zip stays
-in `reports/` and the list shows its path. The zip is at most 25 MB: past it recordings go, oldest
-report first, and the list and the zip say which. Text and pictures always fit.
+- The strip says what is not recorded, if anything is not.
+- A mark keeps the step each guest is in. The recorder's thread ends the current files, which the
+  report names, so no recording is copied. A step under way is included as far as it got. The report
+  reaches back over all that is kept, at least a minute unless the guest started later.
+- A run that ended neither closed nor in the background, where a system may end it, is offered as a
+  report at the next start.
+- There is no picture while a guest is private.
+- Turning recording off removes the logs.
+- Past 25 MB recordings leave the zip, oldest report first, before pictures do, and the list and the
+  zip say which.
 
 ## Replaying
 
@@ -218,19 +155,6 @@ recorder drops to marks alone, and says so, when its thread falls 4 MB behind.
 ## Steps
 
 In order, by one builder; each leans on those before.
-
-### 2. The strip, marks and the list, without recordings
-be-reports (new), be-host-space, be-host-root, be-host, be-host-recorder, be-wasm-root-api,
-be-wasm-root-host, be-root, be-tool-local. All of "The strip, the list, and marking" but recordings,
-and both checks on deployed builds: the person can use it from here. A mark also times copying,
-hashing and compressing the root's memory into its report (x86-64: 32 MB copied in 5-13 ms, zstd
-60-95), so the first zip from a phone says whether step 6 fits it, and whether the chat takes the
-file.
-Done when: host tests mark by tap and by key, also with an app held in a step; a root in an endless
-loop is interrupted and marks itself, and a tap that waited marks with its own time; a text is
-written later and read from the saved zip; no input the root had holds a tap on the strip, the key
-or that text; the root paints as in a window that much shorter; paintings show the strip, the list
-empty and filled, and a stopped root's.
 
 ### 3. Frames that carry secrets say so
 be-wasm-password, be-wasm-schema, be-wasm-ops, be-sdk-api, be-sdk-beui, be-sdk-root, beui-core. The
