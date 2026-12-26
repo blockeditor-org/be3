@@ -1,7 +1,8 @@
 use super::*;
 
 /// A canvas's card goes over the files as the block it shows: dropped on a folder there, the
-/// block moves into the folder and its card leaves the canvas.
+/// block moves into the folder and its card leaves the canvas. An undo on the canvas puts the card
+/// back and takes the block out of the folder again.
 #[test]
 fn a_card_dragged_out_of_a_canvas_onto_a_folder_moves_its_block_there() {
     let mut host = HostTest::start(Options::default());
@@ -46,5 +47,15 @@ fn a_card_dragged_out_of_a_canvas_onto_a_folder_moves_its_block_there() {
         host.key("ArrowRight");
     }
     host.wait("TreeItem \"Checklist\"");
+
+    let canvas = host.place("#infinite-canvas.canvas");
+    let empty = (canvas.0 + canvas.2 * 0.8, canvas.1 + canvas.3 * 0.75);
+    host.run(&["click", &format!("{},{}", empty.0, empty.1)]);
+    host.key("ctrl+z");
+    host.wait("TreeItem \"Archive\" description=\"0 items\"");
+    host.run(&["settle"]);
+    let back = cards(&mut host);
+    assert_eq!(back.len(), 1, "the card is back:\n{}", host.tree());
+    assert_eq!(back[0].1, *card, "where it was");
     host.close();
 }

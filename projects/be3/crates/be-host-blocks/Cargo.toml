@@ -45,6 +45,7 @@ be-block-store = { path = "../be-block-store" }
 be-type-checklist = { path = "../be-type-checklist" }
 be-type-database = { path = "../be-type-database" }
 be-type-example-counter = { path = "../be-type-example-counter" }
+be-type-presentation = { path = "../be-type-presentation" }
 be-type-text = { path = "../be-type-text" }
 be-type-workspace = { path = "../be-type-workspace" }
 

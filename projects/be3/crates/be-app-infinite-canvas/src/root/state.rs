@@ -12,7 +12,7 @@ use std::rc::Rc;
 use crate::presence::{CanvasCaret, CanvasCursor};
 use be_sdk_beui::StoredFile;
 use be_sdk_beui::be_block_content::presence::{PresenceColor, pick_free_color};
-use be_sdk_beui::be_block_content::{Edit, ObjectId};
+use be_sdk_beui::be_block_content::{BlockMove, DeletedFrom, Edit, MovedBlock, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::icons::{
     ICON_BRUSH, ICON_CIRCLE, ICON_DIAMOND, ICON_ERASER, ICON_LASSO_SELECT, ICON_MOUSE_POINTER_2,
@@ -54,8 +54,9 @@ struct Pasting {
     entities: Vec<CanvasEntity>,
     /// Where they are dropped; none pastes them (`paste_center`).
     at: Option<CanvasPoint>,
-    /// Whether they are taken out of `canvas` once they are here, as a drop that moves does.
-    moves: bool,
+    /// Whether they are taken out of `canvas` once they are here, as a drop that moves does, and
+    /// if so the blocks among them.
+    moves: Option<Vec<MovedBlock>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -2690,14 +2691,14 @@ impl CanvasState {
                     .iter()
                     .filter_map(|entity| entity.block)
                     .collect::<Vec<_>>();
-                let paste = move |entities| Pasting {
+                let paste = move |entities, moved| Pasting {
                     canvas,
                     entities,
                     at,
-                    moves,
+                    moves: moves.then_some(moved),
                 };
                 if blocks.is_empty() {
-                    return pasting.set(Some(paste(entities)));
+                    return pasting.set(Some(paste(entities, Vec::new())));
                 }
                 // As a cut and a paste do: the blocks that are the other canvas's come along.
                 if moves {
@@ -2720,8 +2721,12 @@ impl CanvasState {
                         .into_iter()
                         .filter(|entity| entity.block.is_none_or(|block| allowed.contains(&block)))
                         .collect::<Vec<_>>();
+                    let moved = pasted.iter().map(|pasted| MovedBlock {
+                        block: pasted.block,
+                        parent: pasted.moved.then_some(DeletedFrom::Block(canvas)),
+                    });
                     if !entities.is_empty() {
-                        pasting.set(Some(paste(entities)));
+                        pasting.set(Some(paste(entities, moved.collect())));
                     }
                 });
             }
@@ -3463,7 +3468,7 @@ impl CanvasState {
         // Whether the canvas a drop takes items out of can be changed: they are copied from one
         // that cannot.
         let source = create_memo(move || {
-            let paste = pasting.get().filter(|paste| paste.moves)?;
+            let paste = pasting.get().filter(|paste| paste.moves.is_some())?;
             Some(paste.canvas)
         });
         let access = create_memo(move || {
@@ -3501,13 +3506,36 @@ impl CanvasState {
                     })
                     .map(|entity| entity.id)
                     .collect();
+                let Some(from) = taken_from else {
+                    return state.place_pasted(paste.entities, &rasters, paste.at);
+                };
+                // One move, which an undo in either canvas takes back in both, once blocks move:
+                // the host steps it with them.
+                let blocks = paste.moves.unwrap_or_default();
+                let of = (!blocks.is_empty()).then(|| BlockMove {
+                    id: Uuid::now_v7(),
+                    blocks,
+                    from: Some(paste.canvas),
+                    to: state.block_id(),
+                });
+                let begin = |content: &ContentProjection<CanvasContent>| match &of {
+                    Some(of) => content.begin_move(of.clone()),
+                    None => content.begin_gesture(),
+                };
+                state.commit_writes();
+                let content = state.content();
+                let writing = &state.cells.value().writing;
+                let written = writing.replace(Some(begin(&content)));
                 state.place_pasted(paste.entities, &rasters, paste.at);
+                if let Some(group) = writing.replace(written) {
+                    content.commit_gesture(group);
+                }
                 // Added here first, so a move cut short leaves a copy, never nothing.
-                if let Some(from) = taken_from {
-                    let remove = InfiniteCanvasOperation::Remove { ids };
-                    if let Ok(edit) = from.read(|canvas| Canvas::edit_in(canvas, &remove)) {
-                        from.operate(edit);
-                    }
+                let remove = InfiniteCanvasOperation::Remove { ids };
+                if let Ok(edit) = from.read(|canvas| Canvas::edit_in(canvas, &remove)) {
+                    let group = begin(&from);
+                    from.operate_in(group, edit);
+                    from.commit_gesture(group);
                 }
             });
         });

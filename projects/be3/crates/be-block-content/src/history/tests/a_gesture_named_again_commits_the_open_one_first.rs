@@ -3,9 +3,9 @@ use super::*;
 #[test]
 fn a_gesture_named_again_commits_the_open_one_first() {
     let mut desk = Desk::default();
-    desk.begin(1, 0, GestureKind::Group);
+    desk.begin(1, 0, GestureKind::Group(None));
     desk.set(1, Some(0), 1, 10);
-    desk.begin(1, 0, GestureKind::Group);
+    desk.begin(1, 0, GestureKind::Group(None));
     desk.set(1, Some(0), 1, 11);
     desk.commit(1, 0);
 

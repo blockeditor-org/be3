@@ -1,5 +1,7 @@
 use super::*;
 
+use be_block_content::ChildChange;
+
 use crate::{KeptCarried, KeptChange, KeptEdit, OpenEdits};
 
 /// Kept edits are be-wasm-schema's bytes, sealed: they open as they were kept. One a later
@@ -17,10 +19,10 @@ async fn a_kept_edit_a_later_build_wrote_is_never_replayed() {
             editor: 1,
             bytes: b"typed".to_vec(),
         },
-        KeptEdit::Change(KeptChange::ReorderChild {
+        KeptEdit::Change(KeptChange::Child(ChildChange::Reorder {
             block: Uuid::from_u128(2),
             after: None,
-        }),
+        })),
     ];
     let carried = vec![KeptCarried {
         through: 2,

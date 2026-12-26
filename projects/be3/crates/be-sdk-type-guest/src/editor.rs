@@ -1,16 +1,19 @@
 use be_wasm_schema::{Decode, Encode, Schema};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use be_block_content::{Landed, LiveEdit, Settling, Touched};
+use be_block_content::{BlockMove, Landed, LiveEdit, Settling, Touched};
 use be_sdk_type_api::ClientId;
 use uuid::Uuid;
 
 /// What a `FromEditor::Gesture` does to the gesture it names.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Gesture {
     /// Opens an undo group: its edits are written as they happen and undo as one step.
     Begin,
+    /// Opens an undo group of the block's part of a move of blocks between it and another
+    /// container, whose own part the editor writes too: an undo in either takes both back.
+    BeginMove(BlockMove),
     /// Opens a tentative gesture: its edits are shown at once but held from peers and the
     /// journal until it commits (projects/be3/decisions/tentative_edits_wait_for_release.md).
     BeginTentative,
@@ -856,7 +859,7 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
     /// that does: none to end one the replica ended, which this already cancelled.
     pub fn gesture(&mut self, id: u64, gesture: Gesture) -> Option<FromEditor> {
         match gesture {
-            Gesture::Begin | Gesture::BeginTentative => {
+            Gesture::Begin | Gesture::BeginMove(_) | Gesture::BeginTentative => {
                 self.voided.remove(&id);
                 self.committed.remove(&id);
                 self.gesturing.insert(id);

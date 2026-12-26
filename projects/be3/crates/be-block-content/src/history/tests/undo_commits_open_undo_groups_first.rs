@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn undo_commits_open_undo_groups_first() {
     let mut desk = Desk::default();
-    desk.begin(1, 0, GestureKind::Group);
-    desk.begin(2, 0, GestureKind::Group);
+    desk.begin(1, 0, GestureKind::Group(None));
+    desk.begin(2, 0, GestureKind::Group(None));
     desk.set(1, Some(0), 1, 10);
     desk.set(2, Some(0), 2, 20);
     assert!(desk.undo());

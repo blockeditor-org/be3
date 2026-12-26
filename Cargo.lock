@@ -1724,6 +1724,7 @@ dependencies = [
  "be-type-checklist",
  "be-type-database",
  "be-type-example-counter",
+ "be-type-presentation",
  "be-type-text",
  "be-type-workspace",
  "be-wasm-capabilities-api",

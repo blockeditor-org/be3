@@ -7,6 +7,7 @@ use std::sync::Mutex;
 
 use std::path::PathBuf;
 
+use be_sdk_type_api::Change;
 use uuid::Uuid;
 
 pub mod accounts;
@@ -1254,27 +1255,24 @@ impl ChildChanged {
 /// none if that was lost.
 pub(crate) type ChildReply = replies::Reply<Option<bool>>;
 
-/// Sets a `ChildChanged`'s answer on the page. One dropped unanswered (the stack stopped before
-/// the type answered, or the command was never run) answers that it was lost, so nothing waits on
-/// it for good.
-struct Answering(Arc<OnceLock<ChildAnswer>>);
+/// Sets an answer polled on the page once dropped: what it was told (`answer`), or, dropped
+/// without (the stack stopped before the type answered, or the command was never run), what it
+/// started with, so nothing waits on it for good.
+struct Answering<T: Clone> {
+    page: Arc<OnceLock<T>>,
+    answer: T,
+}
 
-impl Answering {
-    fn answer(self, made: Option<bool>) {
-        let _ = self.0.set(match made {
-            Some(true) => ChildAnswer::Made,
-            Some(false) => ChildAnswer::Refused,
-            None => ChildAnswer::Lost,
-        });
-        be_host_base::host::wake();
+impl<T: Clone> Answering<T> {
+    fn answer(mut self, answer: T) {
+        self.answer = answer;
     }
 }
 
-impl Drop for Answering {
+impl<T: Clone> Drop for Answering<T> {
     fn drop(&mut self) {
-        if self.0.set(ChildAnswer::Lost).is_ok() {
-            be_host_base::host::wake();
-        }
+        let _ = self.page.set(self.answer.clone());
+        be_host_base::host::wake();
     }
 }
 
@@ -1286,6 +1284,22 @@ pub fn change_child(
     content_type: Uuid,
     change: be_block_content::ChildChange,
 ) -> Option<ChildChanged> {
+    change_container(block, content_type, Change::Child(change))
+}
+
+/// Makes `block`'s part of the move `of`, or takes it back or makes it again (`step`), as
+/// `change_child`: `change` where its history has no step of the move.
+pub fn change_for_move(
+    block: Uuid,
+    content_type: Uuid,
+    change: be_block_content::ChildChange,
+    of: be_block_content::BlockMove,
+    step: be_block_content::MoveStep,
+) -> Option<ChildChanged> {
+    change_container(block, content_type, Change::Move { change, of, step })
+}
+
+fn change_container(block: Uuid, content_type: Uuid, change: Change) -> Option<ChildChanged> {
     if !is_known(content_type) {
         return None;
     }
@@ -1298,7 +1312,7 @@ pub fn change_child(
 fn send_child_change(
     block: Uuid,
     content_type: Uuid,
-    change: be_block_content::ChildChange,
+    change: Change,
     copying: Option<Uuid>,
 ) -> ChildChanged {
     let answer = Arc::new(OnceLock::new());
@@ -1308,8 +1322,17 @@ fn send_child_change(
         change,
         copying,
         reply: {
-            let answer = Answering(Arc::clone(&answer));
-            replies::expect(move |made| answer.answer(made))
+            let answering = Answering {
+                page: Arc::clone(&answer),
+                answer: ChildAnswer::Lost,
+            };
+            replies::expect(move |made| {
+                answering.answer(match made {
+                    Some(true) => ChildAnswer::Made,
+                    Some(false) => ChildAnswer::Refused,
+                    None => ChildAnswer::Lost,
+                });
+            })
         },
     });
     ChildChanged(answer)
@@ -1339,7 +1362,12 @@ pub fn replace_with_copy(
         old: source,
         new: copy,
     };
-    Some(send_child_change(block, content_type, change, Some(source)))
+    Some(send_child_change(
+        block,
+        content_type,
+        Change::Child(change),
+        Some(source),
+    ))
 }
 
 /// Makes the copy `replace_with_copy` put in `block`, once its type did: whether it was made. One
@@ -1352,7 +1380,7 @@ pub(crate) fn copied_in_place(block: Uuid, content_type: Uuid, source: Uuid, cop
         old: copy,
         new: source,
     };
-    send_child_change(block, content_type, back, None);
+    send_child_change(block, content_type, Change::Child(back), None);
     false
 }
 
@@ -1736,12 +1764,38 @@ pub fn history(block: Uuid) -> History {
         .unwrap_or_default()
 }
 
-pub fn undo(block: Uuid) {
-    send(Command::History { block, redo: false });
+/// What an undo or a redo came to: none until the block's replica answered. Polled on a frame;
+/// the host is woken when it answers. One that came to a move of a block edited nothing: both of
+/// its containers step it (`change_for_move`).
+#[derive(Clone, Debug)]
+pub struct Stepped(Arc<OnceLock<Option<be_block_content::BlockMove>>>);
+
+impl Stepped {
+    pub fn answer(&self) -> Option<Option<be_block_content::BlockMove>> {
+        self.0.get().cloned()
+    }
 }
 
-pub fn redo(block: Uuid) {
-    send(Command::History { block, redo: true });
+pub fn undo(block: Uuid) -> Stepped {
+    step_history(block, false)
+}
+
+pub fn redo(block: Uuid) -> Stepped {
+    step_history(block, true)
+}
+
+fn step_history(block: Uuid, redo: bool) -> Stepped {
+    let answer = Arc::new(OnceLock::new());
+    let answering = Answering {
+        page: Arc::clone(&answer),
+        answer: None,
+    };
+    send(Command::History {
+        block,
+        redo,
+        reply: replies::expect(move |moved| answering.answer(moved)),
+    });
+    Stepped(answer)
 }
 
 /// Copies `from` into a new block `to` (a fresh id, `Uuid::now_v7`), detached, and answers its

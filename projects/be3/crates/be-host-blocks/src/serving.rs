@@ -866,9 +866,9 @@ impl Serving {
         match &message {
             Some(FromEditor::Gesture {
                 id,
-                gesture: begun @ (Gesture::Begin | Gesture::BeginTentative),
+                gesture: begun @ (Gesture::Begin | Gesture::BeginMove(_) | Gesture::BeginTentative),
             }) => {
-                link.gestures.insert(*id, *begun);
+                link.gestures.insert(*id, begun.clone());
             }
             Some(FromEditor::Gesture {
                 id,
