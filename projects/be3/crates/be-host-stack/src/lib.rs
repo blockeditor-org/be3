@@ -195,11 +195,10 @@ pub struct Status {
     pub blocks: usize,
     pub wakes: u64,
     /// Open blocks with edits this device does not keep yet (neither a journal holds them nor
-    /// its kept edits, `refs::OpenEdits`), plus commands sent and not yet carried out that may
+    /// its kept edits, `refs::OpenEdits`), those `unwritten`, plus commands sent and not yet carried out that may
     /// change what the person made (not a held clock or a flush, `Command::changes_nothing`), and
     /// unfinished imports. A kept edit survives a restart and is not counted, though the server
-    /// may not hold it yet (projects/be3/guides/blocks/host.md). Those `unwritten` count while
-    /// `write_error` keeps them so.
+    /// may not hold it yet (projects/be3/guides/blocks/host.md).
     pub unsaved: usize,
     /// Open blocks with edits this device writes within a moment, which the server does not hold
     /// (`Seen::unwritten`).
@@ -1974,10 +1973,6 @@ pub fn status() -> Status {
         true => 0,
         false => shared.unsealed(),
     };
-    let unwritten = match shared.write_error {
-        Some(_) => shared.unwritten,
-        None => 0,
-    };
     Status {
         running: true,
         connected: shared.connected,
@@ -1985,7 +1980,7 @@ pub fn status() -> Status {
         connecting: !shared.connected && !shared.reached,
         blocks: shared.blocks.len(),
         wakes: shared.wakes,
-        unsaved: shared.undurable + unwritten + pending + shared.importing,
+        unsaved: shared.undurable + shared.unwritten + pending + shared.importing,
         kept: shared.waiting,
         saves: shared.saves,
         conflicts: shared.conflicts.values().map(Vec::len).sum(),
@@ -2197,7 +2192,10 @@ pub fn could_end_now() -> bool {
             && view.undurable == 0
     })
     .unwrap_or(true)
-        && status().unsaved == 0
+        && {
+            let status = status();
+            status.unsaved == status.unwritten
+        }
 }
 
 /// Whether everything the block store is busy with (`busy`) waits behind its server: a request

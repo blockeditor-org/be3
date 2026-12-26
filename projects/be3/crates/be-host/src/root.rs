@@ -2539,6 +2539,11 @@ impl beui::native::Program for RootShell {
     fn exiting(&mut self) {
         #[cfg(target_os = "android")]
         crate::android_push::left();
+        // Its window went, or its frame panicked, with nobody asking the root.
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.core.root_closes {
+            self.leave();
+        }
         // Stops the root and every instance it spawned first, which draw on the window's device
         // and are served by the host; then the desktop host, and what V8 compiled is kept.
         #[cfg(target_arch = "wasm32")]

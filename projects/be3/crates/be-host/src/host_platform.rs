@@ -42,6 +42,9 @@ pub(crate) struct Platform {
     /// (`HostCommand::DeleteDeviceData`).
     #[cfg(not(target_arch = "wasm32"))]
     deletes_data: bool,
+    /// Whether the root closes the host (`HostCommand::Close`), having seen to what is not saved
+    /// yet: whatever else ends it has it save first (`RootShell::exiting`).
+    pub(crate) root_closes: bool,
     pub(crate) data_dir: PathBuf,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) _handoffs: Option<host::Mailbox>,
@@ -100,6 +103,7 @@ impl Platform {
             programs: be_host_desktop::programs::Programs::default(),
             #[cfg(not(target_arch = "wasm32"))]
             deletes_data: false,
+            root_closes: false,
             data_dir: PathBuf::new(),
             #[cfg(not(target_arch = "wasm32"))]
             _handoffs: None,
@@ -629,11 +633,9 @@ impl Platform {
                     "Clear this site's data in the browser to delete what it keeps.".to_owned(),
                 );
             }
-            #[cfg(not(target_arch = "wasm32"))]
-            HostCommand::Exit => crate::leave(1),
-            #[cfg(target_arch = "wasm32")]
             HostCommand::Exit => context.windows().close(),
             HostCommand::Close => {
+                self.root_closes = true;
                 // The root asked the person about the changes not saved yet: closing asks the
                 // login session's power still, but not again about them.
                 if self.close_requested() {
