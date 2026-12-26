@@ -68,6 +68,7 @@ use std::{
     time::Duration,
 };
 
+use crate::visits;
 use crate::camera::{CameraSpec, PlacedPanner};
 use be_lib_geometry::{Pos2, Rect, pos2};
 use be_lib_layers::{Affine, Area, Hole, Layer, LayerId, LayerInput, Surface};
@@ -2113,6 +2114,7 @@ impl Children {
         let mut nested = above.to_vec();
         let placer_app = self.instance;
         for child in &mut self.shown {
+            visits::note(|visits| visits.settled += 1);
             child.framing = child.placed
                 && taking.iter().any(|(editor, view, id, _)| {
                     (*editor, *view, *id) == (child.placer, child.view, child.child)
@@ -3587,6 +3589,7 @@ impl Children {
         layers: &mut Vec<Layer>,
         escaping: &mut Escaping,
     ) {
+        visits::note(|visits| visits.layered += 1);
         let mut stack = Stack::new(layer);
         let to_window = stack.to_window;
         let shown = stack.shown;
