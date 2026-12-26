@@ -1173,6 +1173,7 @@ enum HostPanel
 struct HostPreferenceSources
   1 system
   2 developer
+  3 effects
 
 struct HostPreferencesWatchNewArgs
 
