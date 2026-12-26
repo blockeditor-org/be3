@@ -1193,6 +1193,8 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 // its field before the finger lifts.
                 && (focused == session.pressed_focus || Some(focused) == session.focus)
                 && let Some(target) = session.focus
+                // What it pressed may have gone since it went down.
+                && target.is_none_or(|target| doc.contains(target))
             {
                 doc.press_focus(target);
             }
