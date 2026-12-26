@@ -1666,6 +1666,17 @@ impl Embedded {
         }
     }
 
+    /// Drops what it said for those that would show it, as nothing shows a headless app: nobody
+    /// takes that from it, which it would owe its root a frame for ever (`State::read_owed`).
+    pub(crate) fn unshown(&self) {
+        let mut state = self.state.quietly();
+        state.placing = false;
+        state.docks.clear();
+        state.told.clear();
+        state.drags.clear();
+        state.dropped.clear();
+    }
+
     /// Whether its module loaded and its next frame starts its session (`frame`).
     pub(crate) fn starts(&self) -> bool {
         let state = self.state.borrow();
