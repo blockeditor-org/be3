@@ -12,11 +12,12 @@ mod modifier_drag;
 mod reveal;
 mod switch;
 mod tab_menu;
+mod turning;
 #[cfg(test)]
 mod tests;
 
 use be_lib_stable_hash::HashMap;
-use beui_view::types::AboveEmbeds;
+use beui_view::types::{AboveEmbeds, BackGesture};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -34,6 +35,7 @@ use beui_components_unstyled::Window;
 use beui_components_unstyled::back_slide::BackSlide;
 use beui_components_unstyled::context_menu::ContextMenu;
 use beui_components_unstyled::drawn_child;
+use beui_components_unstyled::layer_stack::on_back;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
 use beui_components_unstyled::menu_popup::MenuPopup;
 use beui_components_unstyled::{
@@ -71,6 +73,7 @@ pub use fullscreen::DockAwayHandle;
 use hosting::holding_area;
 use hosting::manager::{floating_surface, hide_floating};
 pub use hosting::{DockArea, DockDisplay, DockHost, DockHostLayout, DockWindowActions};
+use turning::turn_pages;
 use modifier_drag::{Resized, modifier_resize};
 pub use reveal::HiddenBand;
 pub use switch::DockSwitchHandle;
@@ -322,6 +325,7 @@ struct State {
     empty: RenderFn<LeafId, NodeId>,
     fullscreen: RenderFn<NodeId, NodeId>,
     away: RenderFn<DockAwayHandle, NodeId>,
+    loading: Option<BuildFn<NodeId>>,
     chrome: RenderFn<DockChromeHandle, NodeId>,
     bar: RenderFn<DockBarHandle, NodeId>,
     splitter: RenderFn<DockSplitterHandle, NodeId>,
@@ -910,6 +914,20 @@ impl State {
         self.panels.with(|panels| !panels.contains_key(&tab)) || self.opening(tab)
     }
 
+    /// Whether the page of the stack that shows `tab` has its whole picture.
+    fn whole(&self, tab: TabId) -> bool {
+        self.state.with(|state| {
+            let seen = |tab: Option<TabId>| tab.is_none_or(|tab| !self.unopened(tab));
+            match state.compact_tree_of(tab) {
+                Some(tree) => {
+                    let gathered = state.gathered_shown(tree).filter(|_| !state.is_folded(tree));
+                    seen(state.stage_tab(tree)) && seen(gathered)
+                }
+                None => state.fullscreen() == Some(tab) || seen(Some(tab)),
+            }
+        })
+    }
+
     fn opening(&self, tab: TabId) -> bool {
         self.openings
             .with(|openings| openings.iter().any(|(held, _)| *held == tab))
@@ -1193,8 +1211,22 @@ impl State {
     /// (`DockState::left_going_back`).
     fn closed_going_back(&self, visit: DockVisit) -> Option<(TabId, Vec<TabId>)> {
         let left = self.state.with(|state| state.left_going_back(visit));
-        let closes = self.closable.call(left.0) && self.back_closes.call(left.0);
-        closes.then_some(left)
+        self.closes_going_back(left.0).then_some(left)
+    }
+
+    fn closes_going_back(&self, tab: TabId) -> bool {
+        self.closable.call(tab) && self.back_closes.call(tab)
+    }
+
+    /// The dock as undoing `visit` leaves it.
+    fn gone_back(&self, visit: DockVisit) -> DockState {
+        let closed = untrack(|| self.closed_going_back(visit));
+        let mut after = self.state.get_untracked();
+        after.go_back();
+        for tab in closed.into_iter().flat_map(|(_, tabs)| tabs) {
+            after.close(tab);
+        }
+        after
     }
 
     fn go_back(&self) {
@@ -1767,6 +1799,7 @@ pub(crate) struct DockConfig {
     pub(crate) empty: RenderFn<LeafId, NodeId>,
     pub(crate) fullscreen: Option<RenderFn<NodeId, NodeId>>,
     pub(crate) away: Option<RenderFn<DockAwayHandle, NodeId>>,
+    pub(crate) loading: Option<BuildFn<NodeId>>,
     pub(crate) chrome: Option<RenderFn<DockChromeHandle, NodeId>>,
     pub(crate) bar: Option<RenderFn<DockBarHandle, NodeId>>,
     pub(crate) splitter: Option<RenderFn<DockSplitterHandle, NodeId>>,
@@ -1838,6 +1871,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         empty,
         fullscreen,
         away,
+        loading,
         chrome,
         bar,
         splitter,
@@ -2024,6 +2058,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
                 }
             })
         }),
+        loading,
         away: away.unwrap_or_else(|| {
             RenderFn::new(|_| {
                 view! {
@@ -2275,7 +2310,9 @@ fn DockFullscreenView(dock: State) -> NodeId {
 #[component]
 fn DockStack(dock: State) -> NodeId {
     let state = dock.state;
-    let stacked = create_memo(move || state.with(DockState::stacked_tab));
+    let turning = turn_pages(dock);
+    let (coming, loading, arrived) = (turning.coming, turning.loading, turning.arrived);
+    let stacked = turning.page;
     let staged = create_memo(move || {
         let tab = stacked.get()?;
         state.with(|state| state.compact_tree_of(tab))
@@ -2307,31 +2344,44 @@ fn DockStack(dock: State) -> NodeId {
             panel.set(tab);
         },
     );
-    let vacant = create_memo(move || shown.with(Option::is_none));
     let occupied = create_memo(move || shown.with(Option::is_some));
-    let backward = create_memo(move || state.with(|state| state.back().is_some()));
+    // While a page is waited for, the bar is still that of the one shown: as going back would leave it.
+    let chrome = create_memo(move || {
+        let visit = state.with(DockState::back).filter(|_| coming.get().is_some());
+        match visit {
+            Some(visit) => stack_chrome(&dock.gone_back(visit)),
+            None => state.with(stack_chrome),
+        }
+    });
+    let backward = create_memo(move || chrome.with(|chrome| chrome.0));
     // What the page sliding away goes back from. Its slide is over once another page is shown.
     let leaving = create_signal(None::<DockVisit>);
     let sliding = create_memo(move || {
         let back = state.with(DockState::back);
-        back.is_some() && leaving.get().is_none_or(|leaving| back == Some(leaving))
+        coming.with(Option::is_none)
+            && back.is_some()
+            && leaving.get().is_none_or(|leaving| back == Some(leaving))
     });
+    // Going back while a page is waited for leaves that one, which nobody saw.
+    on_back(
+        move || coming.with(Option::is_some) && state.with(|state| state.back().is_some()),
+        move |gesture| {
+            if gesture == BackGesture::Invoked {
+                dock.go_back();
+            }
+        },
+    );
     let switching = create_signal(false);
-    let tabs = create_memo(move || {
-        state.with(|state| one_per_document(state, state.switchable(state.recent_tabs())))
+    let tabs = create_memo(move || chrome.with(|chrome| chrome.1.clone()));
+    let bar = dock.stack.map(|stack| {
+        stack.call(stack_handle(
+            dock, shown, loading, backward, tabs, switching,
+        ))
     });
-    let bar = dock
-        .stack
-        .map(|stack| stack.call(stack_handle(dock, shown, backward, tabs, switching)));
     let switcher = dock
         .switcher
         .map(|switcher| switcher.call(switcher_handle(dock, shown, tabs, switching)));
     let barred = create_memo(move || bar.is_some() && occupied.get());
-    let gone = dock.away_from(shown);
-    let left = create_memo(move || gone.with(Option::is_some) && staged.with(Option::is_none));
-    let here = create_memo(move || {
-        occupied.get() && gone.with(Option::is_none) && staged.with(Option::is_none)
-    });
     give_keyboard_once_shown(dock, panel, given);
     // The page that back leads to is opened beneath the one shown, once that one opened, however
     // the dock came to show it: a page kept (`DockState::all_tabs`) then stays open, unseen, so going
@@ -2339,7 +2389,7 @@ fn DockStack(dock: State) -> NodeId {
     let ahead = create_memo(move || {
         let tab = state.with(DockState::back)?.from;
         let kept = state.with(|state| state.all_tabs().contains(&tab));
-        let over = shown.get().is_some_and(|shown| dock.unopened(shown));
+        let over = coming.with(Option::is_some) || !shown.get().is_none_or(|tab| dock.whole(tab));
         (kept && !over && leaving.with(Option::is_none) && dock.unopened(tab)).then_some(tab)
     });
     let holding = dock.holding_page;
@@ -2351,6 +2401,7 @@ fn DockStack(dock: State) -> NodeId {
     let slide = view! {
         <BackSlide
             enabled={sliding}
+            arrived={arrived}
             behind={move |cover: ReadSignal<f32>| {
                 let dock = dock;
                 leaving.set(state.with_untracked(DockState::back));
@@ -2372,31 +2423,14 @@ fn DockStack(dock: State) -> NodeId {
                 <Show value={barred}>
                     <Portal node={bar} />
                 </Show>
-                <Show value={vacant}>
-                    <ListItem grow=1.0>
-                        <EmptyPane dock leaf={state.with_untracked(vacant_leaf)} />
-                    </ListItem>
-                </Show>
-                <Show value={here}>
-                    <ListItem grow=1.0>
-                        <DockBarred dock holder={BarHolder::Tab(shown)}>
-                            <DockPanel dock tab={panel} />
-                        </DockBarred>
-                    </ListItem>
-                </Show>
-                <Show value={left}>
-                    <ListItem grow=1.0>
-                        <DockAway dock gone />
-                    </ListItem>
-                </Show>
-                <Dynamic value={staged} fallback=()>|tree: Tree| {
-                    let dock = dock;
-                    view! {
-                        <ListItem grow=1.0>
-                            <DockCompactView dock tree />
-                        </ListItem>
-                    }
-                }</Dynamic>
+                <ListItem grow=1.0>
+                    <Layers>
+                        <DockStackBody dock shown staged panel={panel.read_only()} />
+                        <Show value={loading}>
+                            {dock.loading.map(|loading| loading.call())}
+                        </Show>
+                    </Layers>
+                </ListItem>
                 {switcher}
             </List>
         </BackSlide>
@@ -2406,7 +2440,18 @@ fn DockStack(dock: State) -> NodeId {
             <Dynamic value={ahead} fallback=()>|_: TabId| {
                 let dock = dock;
                 view! {
-                    <BackPreview dock switching />
+                    <Frame accessibility_hidden=true>
+                        <BackPreview dock switching />
+                    </Frame>
+                }
+            }</Dynamic>
+            <Dynamic value={coming} fallback=()>|tab: TabId| {
+                let dock = dock;
+                let chrome = create_memo(move || state.with(stack_chrome));
+                view! {
+                    <Frame accessibility_hidden=true>
+                        <PageBeneath dock tab chrome switching />
+                    </Frame>
                 }
             }</Dynamic>
             {slide}
@@ -2421,25 +2466,91 @@ fn BackPreview(dock: State, switching: Signal<bool>) -> NodeId {
             <Frame />
         };
     };
-    let closed = untrack(|| dock.closed_going_back(visit));
-    let mut after = dock.state.get_untracked();
-    after.go_back();
-    for tab in closed.into_iter().flat_map(|(_, tabs)| tabs) {
-        after.close(tab);
+    let after = stack_chrome(&dock.gone_back(visit));
+    let chrome = create_memo(move || after.clone());
+    view! {
+        <PageBeneath dock tab={visit.from} chrome switching />
     }
-    let behind = visit.from;
-    let shown = create_memo(move || Some(behind));
-    let backward = after.back().is_some();
-    let backward = create_memo(move || backward);
-    let tabs = one_per_document(&after, after.switchable(after.recent_tabs()));
-    let tabs = create_memo(move || tabs.clone());
+}
+
+/// What the stack's bar shows of `state` besides its page: whether back leads anywhere, and the
+/// open tabs it counts.
+fn stack_chrome(state: &DockState) -> (bool, Vec<TabId>) {
+    let tabs = one_per_document(state, state.switchable(state.recent_tabs()));
+    (state.back().is_some(), tabs)
+}
+
+/// The page of `tab` under the one shown, laid out as it is once shown, its bar with it.
+#[component]
+fn PageBeneath(
+    dock: State,
+    tab: TabId,
+    chrome: Memo<(bool, Vec<TabId>)>,
+    switching: Signal<bool>,
+) -> NodeId {
+    let state = dock.state;
+    let staged = create_memo(move || state.with(|state| state.compact_tree_of(tab)));
+    let shown = create_memo(move || Some(tab));
+    let backward = create_memo(move || chrome.with(|chrome| chrome.0));
+    let tabs = create_memo(move || chrome.with(|chrome| chrome.1.clone()));
+    let whole = create_signal(false).read_only();
     let bar = dock
         .stack
-        .map(|stack| stack.call(stack_handle(dock, shown, backward, tabs, switching)));
+        .map(|stack| stack.call(stack_handle(dock, shown, whole, backward, tabs, switching)));
     view! {
         <List spacing=0.0>
             {bar}
-            <ListItem grow=1.0>{dock.kept(Held::Panel(behind), None)}</ListItem>
+            <ListItem grow=1.0>
+                <DockStackBody dock shown staged panel=shown />
+            </ListItem>
+        </List>
+    }
+}
+
+/// What a page of the stack shows under its bar, `panel` where it is one tab alone.
+#[component]
+fn DockStackBody(
+    dock: State,
+    shown: Memo<Option<TabId>>,
+    staged: Memo<Option<Tree>>,
+    panel: Prop<Option<TabId>>,
+) -> NodeId {
+    let state = dock.state;
+    let vacant = create_memo(move || shown.with(Option::is_none));
+    let occupied = create_memo(move || shown.with(Option::is_some));
+    let panel = create_memo(move || panel.get());
+    let gone = dock.away_from(shown);
+    let left = create_memo(move || gone.with(Option::is_some) && staged.with(Option::is_none));
+    let here = create_memo(move || {
+        occupied.get() && gone.with(Option::is_none) && staged.with(Option::is_none)
+    });
+    view! {
+        <List spacing=0.0>
+            <Show value={vacant}>
+                <ListItem grow=1.0>
+                    <EmptyPane dock leaf={state.with_untracked(vacant_leaf)} />
+                </ListItem>
+            </Show>
+            <Show value={here}>
+                <ListItem grow=1.0>
+                    <DockBarred dock holder={BarHolder::Tab(shown)}>
+                        <DockPanel dock tab={panel} />
+                    </DockBarred>
+                </ListItem>
+            </Show>
+            <Show value={left}>
+                <ListItem grow=1.0>
+                    <DockAway dock gone />
+                </ListItem>
+            </Show>
+            <Dynamic value={staged} fallback=()>|tree: Tree| {
+                let dock = dock;
+                view! {
+                    <ListItem grow=1.0>
+                        <DockCompactView dock tree />
+                    </ListItem>
+                }
+            }</Dynamic>
         </List>
     }
 }
@@ -2447,6 +2558,7 @@ fn BackPreview(dock: State, switching: Signal<bool>) -> NodeId {
 fn stack_handle(
     dock: State,
     shown: Memo<Option<TabId>>,
+    loading: ReadSignal<bool>,
     backward: Memo<bool>,
     tabs: Memo<Vec<TabId>>,
     switching: Signal<bool>,
@@ -2464,7 +2576,11 @@ fn stack_handle(
     let notice = create_memo(move || standing.get().and_then(|tab| dock.notice(tab)));
     let icon = create_memo(move || standing.get().map(|tab| dock.icon(tab)).unwrap_or_default());
     let menus = dock.menus;
-    let menu = create_memo(move || dock_menu_items(menus.read_only(), shown.get()));
+    // It comes with the page: a page that loads shows no tools yet.
+    let menu = create_memo(move || match loading.get() {
+        true => Vec::new(),
+        false => dock_menu_items(menus.read_only(), shown.get()),
+    });
     // The badge counts what the switcher lists as open, its cards: not the tabs that are always
     // there (the files list, settings), which it lists as rows.
     let open_tabs = create_memo(move || {

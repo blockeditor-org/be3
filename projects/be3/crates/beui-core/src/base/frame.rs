@@ -685,7 +685,8 @@ impl Document {
         }
     }
 
-    /// Whether `node` is a frame kept out of the accessibility tree with what it holds.
+    /// Whether `node` is a frame kept out of the accessibility tree and the Tab order with what it
+    /// holds.
     pub fn hides_from_accessibility(&self, node: NodeId) -> bool {
         let node = self.arena.get(node).as_any();
         let frame = node.downcast_ref::<FrameNode>();

@@ -54,9 +54,14 @@ pub(crate) fn Launcher(model: Model) -> NodeId {
             <KeepAlive>
                 <Show
                     value={listing}
-                    fallback={move || view! {
+                    fallback={move || {
+                        // It slides in once it is there.
+                        let arrived = create_signal(0);
+                        create_effect(move || arrived.set(1));
+                        view! {
                         <ListItem grow=1.0>
                             <BackSlide
+                                arrived
                                 on_back={back}
                                 behind={move || view! {
                                     <KeptSidebar model />
@@ -92,6 +97,7 @@ pub(crate) fn Launcher(model: Model) -> NodeId {
                                 </Frame>
                             </BackSlide>
                         </ListItem>
+                        }
                     }}
                 >
                     <ListItem grow=1.0>

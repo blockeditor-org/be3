@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use be_lib_motion::{Spring, SpringMotion};
 use beui_view::reactive::{provide_context, use_context};
 
@@ -31,3 +33,7 @@ impl Settle {
         }
     }
 }
+
+/// How long what is on its way may take before a loading display says so, so that what comes quickly
+/// has nothing flash up before it.
+pub const LOADING_GRACE: Duration = Duration::from_millis(250);

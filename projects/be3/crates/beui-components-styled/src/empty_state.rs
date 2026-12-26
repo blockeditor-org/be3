@@ -1,5 +1,4 @@
-use std::time::Duration;
-
+use beui_components_unstyled::settle::LOADING_GRACE;
 use beui_view::reactive::*;
 use beui_view::types::{Align, TextAlign};
 
@@ -12,7 +11,6 @@ use crate::tokens::{Padding, Space};
 const PADDING: Padding = Padding::all(Space::Lg);
 const SPACING: Space = Space::Md;
 const TEXT_SPACING: Space = Space::Xs;
-const GRACE: Duration = Duration::from_millis(300);
 
 /// What a place that has nothing to show says instead: `title` that there is nothing, `message`
 /// what would be there or how to get it, and a button for that, if one does it. In the middle of
@@ -55,15 +53,34 @@ pub fn LoadingState(label: Prop<String>) -> NodeId {
         late.set(true);
         None
     });
-    grace.start(GRACE);
+    grace.start(LOADING_GRACE);
+    view! {
+        <LoadingRoom>
+            <List spacing=Space::None>
+                <Show value={late}>
+                    <Progress label={label} />
+                </Show>
+            </List>
+        </LoadingRoom>
+    }
+}
+
+/// `LoadingState` from the first, for a place that was held back that moment already.
+#[component]
+pub fn LoadingLate(label: Prop<String>) -> NodeId {
+    view! {
+        <LoadingRoom>
+            <Progress label />
+        </LoadingRoom>
+    }
+}
+
+#[component]
+fn LoadingRoom(children: Child) -> NodeId {
     view! {
         <Frame align=Align::Center padding=PADDING>
             <Frame width=INLINE_PROGRESS_WIDTH height=HEIGHT>
-                <List spacing=Space::None>
-                    <Show value={late}>
-                        <Progress label={label} />
-                    </Show>
-                </List>
+                {children}
             </Frame>
         </Frame>
     }

@@ -22,8 +22,8 @@ use crate::types::Vec2;
 /// `Show`, which removes it).
 ///
 /// `accessibility_hidden` keeps the frame and everything in it out of the accessibility tree
-/// (HTML's `aria-hidden`), for what is drawn twice: a row a list draws again as the item
-/// being carried.
+/// and the Tab order (HTML's `inert`), for what nobody is to use yet: a row a list draws again as
+/// the item being carried, a page beneath the one shown.
 ///
 /// `translate`, `rotate`, `opacity` and `fade_edges` leave the space the frame takes alone.
 /// `translate` snaps to the pixel grid and paints nothing while off screen. Opacity and
