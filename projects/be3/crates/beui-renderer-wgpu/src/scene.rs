@@ -322,13 +322,15 @@ fn turned(base: Affine, turn: Turn) -> Affine {
 }
 
 /// Draws `items`, placed in `space`, onto the scene, whose pixels are the target's: the
-/// document's pixel `origin` lies at its top left corner.
+/// document's pixel `origin` lies at its top left corner. Only `drawn`, some of the target's
+/// pixels, are drawn.
 pub(crate) fn run(
     canvas: &mut Gpu<'_>,
     space: &Space,
     items: &[Item],
     origin: [f32; 2],
     textures: &Textures,
+    drawn: &[[u32; 4]],
 ) {
     if items.is_empty() {
         return;
@@ -337,22 +339,119 @@ pub(crate) fn run(
         space.translation[0] - origin[0],
         space.translation[1] - origin[1],
     ];
-    let base = Affine::translate((f64::from(shift[0]), f64::from(shift[1])));
     let bound = shifted(space.clip, [-origin[0], -origin[1]]);
     let fade = Fade {
         rect: shifted(space.fade, [-origin[0], -origin[1]]),
         widths: space.widths,
     };
+    if !fade.fades() {
+        placed(canvas, space, items, shift, textures, bound);
+        return;
+    }
+    // Only what lies on a ramp is faded, on a layer: between the ramps, where the fade changes
+    // nothing, the items are drawn as they are. A hole erases what the layer holds and nothing
+    // beneath it, so items with one stay on one layer.
+    let punched = items.iter().any(|item| matches!(item, Item::Punch { .. }));
+    let between = match punched {
+        true => [0.0; 4],
+        false => between_ramps(fade),
+    };
+    let (between, ramps) = split(bound, between);
+    if let Some(between) = between.and_then(|between| reached(between, drawn)) {
+        placed(canvas, space, items, shift, textures, between);
+    }
+    for ramp in ramps {
+        let Some(ramp) = reached(ramp, drawn) else {
+            continue;
+        };
+        canvas.set_transform(Affine::IDENTITY);
+        canvas.push_clip_rect(&beui_vello::rect(ramp));
+        beui_vello::begin_fade(canvas);
+        placed(canvas, space, items, shift, textures, ramp);
+        beui_vello::end_fade(canvas, fade, ramp);
+        canvas.pop_clip();
+    }
+}
+
+/// The whole pixels a fade leaves as they are: past the ramp of each edge that has one.
+fn between_ramps(Fade { rect, widths }: Fade) -> [f32; 4] {
+    let inner = |axis: usize| match widths[axis] > 0.0 {
+        true if axis < 2 => (rect[axis] + widths[axis]).ceil(),
+        true => (rect[axis] - widths[axis]).floor(),
+        false if axis < 2 => f32::NEG_INFINITY,
+        false => f32::INFINITY,
+    };
+    std::array::from_fn(inner)
+}
+
+/// What of `bound` lies in `inner`, and what lies above it, below it, and to its sides.
+fn split(bound: [f32; 4], inner: [f32; 4]) -> (Option<[f32; 4]>, Vec<[f32; 4]>) {
+    let within = crate::overlap(bound, inner);
+    let [left, top, right, bottom] = within;
+    if left >= right || top >= bottom {
+        return (None, vec![bound]);
+    }
+    let around = [
+        [bound[0], bound[1], bound[2], top],
+        [bound[0], bottom, bound[2], bound[3]],
+        [bound[0], top, left, bottom],
+        [right, top, bound[2], bottom],
+    ];
+    let around = around
+        .into_iter()
+        .filter(|[left, top, right, bottom]| left < right && top < bottom);
+    (Some(within), around.collect())
+}
+
+/// The part of `area` around all that `drawn` holds of it, if it holds any.
+fn reached(area: [f32; 4], drawn: &[[u32; 4]]) -> Option<[f32; 4]> {
+    drawn
+        .iter()
+        .map(|[left, top, width, height]| {
+            let drawn = [*left, *top, left + width, top + height];
+            crate::overlap(area, drawn.map(|edge| edge as f32))
+        })
+        .filter(|[left, top, right, bottom]| left < right && top < bottom)
+        .reduce(|one, other| {
+            [
+                one[0].min(other[0]),
+                one[1].min(other[1]),
+                one[2].max(other[2]),
+                one[3].max(other[3]),
+            ]
+        })
+}
+
+/// Draws what `bound` holds of `items`, shifted by `shift`.
+fn placed(
+    canvas: &mut Gpu<'_>,
+    space: &Space,
+    items: &[Item],
+    shift: [f32; 2],
+    textures: &Textures,
+    bound: [f32; 4],
+) {
+    let base = Affine::translate((f64::from(shift[0]), f64::from(shift[1])));
     canvas.set_transform(Affine::IDENTITY);
     canvas.push_clip_rect(&beui_vello::rect(bound));
-    if fade.fades() {
-        beui_vello::begin_fade(canvas);
-    }
     let mut clipped = None;
     let mut at = 0;
     while at < items.len() {
         let item = &items[at];
+        let joined = items[at + 1..]
+            .iter()
+            .take_while(|next| seamed_together(item, next))
+            .count();
         let clip = shifted(item.clip(), shift);
+        // One item is passed over where it does not reach.
+        let area = match item.area() {
+            Some(area) if joined == 0 => crate::overlap(shifted(area, shift), clip),
+            _ => clip,
+        };
+        if !crate::overlaps(area, bound) {
+            at += 1 + joined;
+            continue;
+        }
         if clipped != Some(clip) {
             if clipped.is_some() {
                 canvas.pop_clip();
@@ -361,10 +460,6 @@ pub(crate) fn run(
             canvas.push_clip_rect(&beui_vello::rect(clip));
             clipped = Some(clip);
         }
-        let joined = items[at + 1..]
-            .iter()
-            .take_while(|next| seamed_together(item, next))
-            .count();
         match joined {
             0 => draw(canvas, item, base, space.opacity, textures),
             _ => {
@@ -389,9 +484,6 @@ pub(crate) fn run(
     }
     if clipped.is_some() {
         canvas.pop_clip();
-    }
-    if fade.fades() {
-        beui_vello::end_fade(canvas, fade, bound);
     }
     canvas.pop_clip();
 }

@@ -1793,12 +1793,14 @@ impl Renderer {
                                 {
                                     let before = &rest[..at];
                                     onto.uncover(canvas, &space, before, origin);
-                                    scene::run(canvas, &space, before, origin, &self.textures);
+                                    let (textures, pixels) = (&self.textures, onto.pixels());
+                                    scene::run(canvas, &space, before, origin, textures, pixels);
                                     onto.pass_hole();
                                     rest = &rest[at + 1..];
                                 }
                                 onto.uncover(canvas, &space, rest, origin);
-                                scene::run(canvas, &space, rest, origin, &self.textures);
+                                let (textures, pixels) = (&self.textures, onto.pixels());
+                                scene::run(canvas, &space, rest, origin, textures, pixels);
                                 onto.drawn = true;
                             }
                             Run::Drawing(drawing, at) => {
@@ -2182,6 +2184,8 @@ struct Onto<'a> {
     clear: Option<[u8; 4]>,
     /// The pixels drawn (left, top, width, height), or none for the whole target.
     clip: Option<Vec<[u32; 4]>>,
+    /// The whole target.
+    whole: [[u32; 4]; 1],
     /// Whether the next scene is the first, which clears what it draws.
     first: bool,
     /// Whether the scene being built holds anything.
@@ -2208,12 +2212,18 @@ impl<'a> Onto<'a> {
             size,
             clear,
             clip,
+            whole: [[0, 0, size.0, size.1]],
             first: true,
             drawn: false,
             holes: VecDeque::new(),
             passed: Vec::new(),
             clipped: false,
         }
+    }
+
+    /// The pixels drawn.
+    fn pixels(&self) -> &[[u32; 4]] {
+        self.clip.as_deref().unwrap_or(&self.whole)
     }
 
     /// Clips the scene to what it draws, around the holes to come.
@@ -2226,10 +2236,7 @@ impl<'a> Onto<'a> {
         if !self.clipped {
             return;
         }
-        let mut rects = match &self.clip {
-            Some(clip) => clip.clone(),
-            None => vec![[0, 0, self.size.0, self.size.1]],
-        };
+        let mut rects = self.pixels().to_vec();
         for hole in &self.holes {
             rects = rects
                 .into_iter()

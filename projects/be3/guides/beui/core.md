@@ -573,9 +573,15 @@ them:
   onto a layer of its own (`group.rs`), which is painted at the opacity. A group
   holding one shape that cannot overlap itself takes the opacity into its colour
   when the display is recorded (`paint.rs`, `folded`) instead. A punch inside a
-  group also erases the target beneath it at the group's opacity. Edge fades
-  (`fade_edges`) are one isolated layer holding what is faded, with a
-  destination-in gradient across each faded edge.
+  group also erases the target beneath it at the group's opacity. A Vello
+  layer costs textures as large as itself and draws what it holds twice, so the
+  renderer keeps to layers for what needs one. A square hole on whole pixels at
+  full strength takes none: what lies before it in the scene is clipped around
+  it (`Onto::holes`). A rounded, turned, half-covering or fractional hole, one
+  in a group or a fade, is erased destination-out, on layers of the damage's
+  size. Edge fades (`fade_edges`) put only what lies on a ramp, and within the
+  damage, on an isolated layer, with a destination-in gradient across each faded
+  edge (`scene::run`); between the ramps the items are drawn as they are.
 - **Checking paint.** Tests install beui-devtools' `PaintVerifier` on their
   thread (`beui_core::paint_tools::install_paint_tools`): every frame then
   paints again from scratch and fails when the retained painting differs or

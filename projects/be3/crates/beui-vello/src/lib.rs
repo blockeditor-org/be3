@@ -328,21 +328,43 @@ pub fn begin_fade(canvas: &mut impl Canvas) {
     canvas.push_layer(None, None);
 }
 
-/// Ends the layer `begin_fade` began, fading it by `fade` within `bounds`: for each faded edge,
-/// a layer blended destination-in holding the edge's ramp.
+/// Ends the layer `begin_fade` began, fading it by `fade` within `bounds`: for each faded edge
+/// that ramps there, a layer blended destination-in holding the edge's ramp.
 pub fn end_fade(canvas: &mut impl Canvas, fade: Fade, bounds: [f32; 4]) {
     let [left, top, right, bottom] = fade.rect.map(f64::from);
     let [near_x, near_y, far_x, far_y] = fade.widths.map(f64::from);
+    let [from_x, from_y, to_x, to_y] = bounds.map(f64::from);
+    // An edge whose ramp ends before `bounds` leaves them as they are.
     let ramps = [
-        (near_x, (left, 0.0), (left + near_x, 0.0)),
-        (near_y, (0.0, top), (0.0, top + near_y)),
-        (far_x, (right, 0.0), (right - far_x, 0.0)),
-        (far_y, (0.0, bottom), (0.0, bottom - far_y)),
+        (
+            from_x < left + near_x,
+            near_x,
+            (left, 0.0),
+            (left + near_x, 0.0),
+        ),
+        (
+            from_y < top + near_y,
+            near_y,
+            (0.0, top),
+            (0.0, top + near_y),
+        ),
+        (
+            to_x > right - far_x,
+            far_x,
+            (right, 0.0),
+            (right - far_x, 0.0),
+        ),
+        (
+            to_y > bottom - far_y,
+            far_y,
+            (0.0, bottom),
+            (0.0, bottom - far_y),
+        ),
     ];
     let clear = Color::from_rgba8(0, 0, 0, 0);
     let opaque = Color::from_rgba8(0, 0, 0, 255);
-    for (width, from, to) in ramps {
-        if width <= 0.0 {
+    for (reaches, width, from, to) in ramps {
+        if width <= 0.0 || !reaches {
             continue;
         }
         canvas.push_layer(Some(BlendMode::new(Mix::Normal, Compose::DestIn)), None);
