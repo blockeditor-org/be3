@@ -563,3 +563,16 @@ Crate splits and cut edges measured for what an edit rebuilds, and how to measur
 projects/be3/decisions/no_crate_splits_inside_dependency_chains.md,
 projects/be3/decisions/app_tests_compile_with_their_app.md,
 projects/be3/decisions/native_test_binaries_link_statically.md.
+
+**What a start compiles.** V8 keeps only optimised code (be-wasm-host's `cache.rs`), so a warm start
+compiles some 30,000 functions with Liftoff in the background, 2 to 3 s summed over its threads. Measured in
+December 2026 (`app-starts`, short sessions, three cores) and left as it is:
+
+- A start really calls 25,000 of them, so listing only those the last start called saved nothing
+  measurable, and needs V8's private entry layout. After a long, varied session, or with fewer cores, it might.
+- Compiling none ahead moves the work onto the threads that draw: frames of 200 ms instead of 40.
+- No crate or step of the start stands out: beui_reactive's closures, one set for each component, are a
+  quarter of the functions and 15 % of the time, be_host_stack and be_block_client 4 %, and wasmparser, which
+  wasmi reads a game's rules with, under 1 %.
+- V8 undoes optimised code that met another indirect call's target 2 to 4 times a start, 1 ms or so each.
+  What `--no-wasm-deopt` costs in every frame was not measured.
