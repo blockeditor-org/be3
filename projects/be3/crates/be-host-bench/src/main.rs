@@ -19,6 +19,7 @@ mod measured;
 mod phone;
 mod power;
 mod server;
+mod starts;
 
 const SIZE: &str = "1100x720";
 const LATENCY: &str = "30";
@@ -65,6 +66,7 @@ fn main() -> ExitCode {
         [gestures, latency] if gestures == "gestures" => run(latency, gestures::measure),
         [board] if board == "board" => board::measure(LATENCY),
         [board, latency] if board == "board" => board::measure(latency),
+        [starts] if starts == "starts" => run(LATENCY, starts::measure),
         [phone] if phone == "phone" => run(LATENCY, phone::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
     };
