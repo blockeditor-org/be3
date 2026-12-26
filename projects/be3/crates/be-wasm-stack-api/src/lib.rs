@@ -17,7 +17,7 @@ pub const STAGED_ENTRY: &str = "stack.wasm";
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once, which `be3:root` names too where the root and its host speak of the same.
 pub mod types {
-    use be_lib_ui_types::{DisplayConfig, InputConfig, PreferenceLayer};
+    use be_lib_ui_types::{DisplayConfig, GlassUse, InputConfig, PreferenceLayer};
     use be_wasm_host_types::{PictureSize, ViewSize, WindowState};
     use be_wasm_ops::ids::AccountId;
     use be_wasm_ops::ids::BlockId;
@@ -713,6 +713,8 @@ pub mod types {
         pub displays: DisplayConfig,
         /// The person's preferences over the system's.
         pub preferences: PreferenceLayer,
+        /// Whether window frames, bars and menus are drawn as glass.
+        pub glass: GlassUse,
         /// How large the windows are drawn, and how much of a window's height
         /// the host's on-screen keyboard takes, in percent.
         #[schema(default = be_lib_ui_types::DEFAULT_SCALE_PERCENT)]
@@ -732,6 +734,7 @@ pub mod types {
             Self {
                 displays: DisplayConfig::default(),
                 preferences: PreferenceLayer::default(),
+                glass: GlassUse::default(),
                 scale: be_lib_ui_types::DEFAULT_SCALE_PERCENT,
                 keyboard_height: be_lib_ui_types::DEFAULT_KEYBOARD_PERCENT,
                 displays_off_after: DEFAULT_IDLE,
@@ -1981,13 +1984,13 @@ pub use types::{
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
     CoreView, CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp,
     HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands,
-    Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps, KeptOrganization, Leaving, MemberRole,
-    MemberRow, MembersArea, NewAccount, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
-    OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PlacedAfter, PreviewPicture, PreviewedHead,
-    PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState,
-    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside,
-    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownPreview, ShownWindow, SigningIn, StackStateShown, StackStopped, StoredThumbnail,
-    SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
+    Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps, KeptOrganization, Leaving,
+    MemberRole, MemberRow, MembersArea, NewAccount, NotOpened, OpenableBlock, OpenedEditor,
+    OpenedIn, Opening, OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea,
+    OrganizationsListed, PairingApproval, PairingRequest, PanMode, PlacedAfter, PreviewPicture,
+    PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange,
+    SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow, SessionSettings,
+    SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
+    ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StackStateShown, StackStopped,
+    StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
 };
