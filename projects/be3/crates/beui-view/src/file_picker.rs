@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-pub use crate::types::files::{DroppedFile, FileFilter, FilePick};
+pub use crate::types::files::{DroppedFile, FileFilter, FilePick, FileSource};
 
 use crate::reactive::{Get, ReadSignal, ScopeContext, Set, Signal, create_signal, owner_scope};
 

@@ -21,6 +21,10 @@ import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 
 public class BeuiActivity extends Activity {
@@ -256,6 +260,7 @@ public class BeuiActivity extends Activity {
                 // never held whole.
                 ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r");
                 if (file == null) throw new IllegalStateException("it could not be opened");
+                if (file.getStatSize() < 0) file = copied(file);
                 BeuiView.nativeFilePicked(id, displayName(uri), file.detachFd(), null);
             } catch (Throwable error) {
                 BeuiView.nativeFilePicked(id, null, -1, "Could not read the chosen file: " + error);
@@ -263,11 +268,29 @@ public class BeuiActivity extends Activity {
         }, "beui-file-picker").start();
     }
 
+    /**
+     * What a provider sends through a pipe, as one does a file it has yet to download, has no size
+     * and is read once from its start: a copy of it, which goes as whoever reads it closes it.
+     */
+    private ParcelFileDescriptor copied(ParcelFileDescriptor pipe) throws IOException {
+        File copy = File.createTempFile("picked", null, getCacheDir());
+        try (InputStream from = new ParcelFileDescriptor.AutoCloseInputStream(pipe);
+                OutputStream to = new FileOutputStream(copy)) {
+            byte[] some = new byte[1 << 16];
+            for (int count; (count = from.read(some)) >= 0; ) to.write(some, 0, count);
+            pipe.checkError();
+            return ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY);
+        } finally {
+            copy.delete();
+        }
+    }
+
     private String displayName(Uri uri) {
         String[] columns = { OpenableColumns.DISPLAY_NAME };
         try (Cursor cursor = getContentResolver().query(uri, columns, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
-                String name = cursor.getString(0);
+                // By its name, as some providers answer with more columns than asked for.
+                String name = cursor.getString(cursor.getColumnIndexOrThrow(columns[0]));
                 if (name != null && !name.isEmpty()) return name;
             }
         } catch (Exception ignored) {}

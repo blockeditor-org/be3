@@ -23,12 +23,12 @@ use beui_runner::renderer::Capture;
 use beui_runner::{Above, Incoming, Layer, LayerFrame, Shown};
 use beui_types::ActionGroup;
 use beui_types::ClipItem;
-use beui_types::DroppedFile;
 use beui_types::FileSave;
 use beui_types::Keyboard;
 use beui_types::WindowId;
 use beui_types::clipboard::formats;
 use beui_types::drive;
+use beui_types::{DroppedFile, FileSource};
 use beui_types::{Input, PointerButton, TouchPhase, WindowReport};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
@@ -1267,9 +1267,7 @@ impl Session {
                             .unwrap_or_default();
                         answer.send(Ok(Some(DroppedFile {
                             name,
-                            path: Some(file.clone()),
-                            bytes: None,
-                            kept: None,
+                            source: FileSource::Path(file.clone()),
                         })));
                         active.phase = Phase::Settling;
                         return;
@@ -2081,9 +2079,7 @@ impl Session {
                                 .file_name()
                                 .map(|name| name.to_string_lossy().into_owned())
                                 .unwrap_or_default(),
-                            path: Some(path),
-                            bytes: None,
-                            kept: None,
+                            source: FileSource::Path(path),
                         }
                     })
                     .collect();

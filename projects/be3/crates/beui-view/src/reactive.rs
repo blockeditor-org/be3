@@ -16,7 +16,9 @@ pub use crate::animation::{
 pub use crate::colors::{color_scheme, define_colors, resolve_color};
 pub use crate::component_ref::ComponentRef;
 pub use crate::components::list::ListItem;
-pub use crate::file_picker::{FileFilter, FilePick, FilePicker, create_file_picker, pick_file};
+pub use crate::file_picker::{
+    FileFilter, FilePick, FilePicker, FileSource, create_file_picker, pick_file,
+};
 pub use crate::file_saver::{FileSave, SavedFile, save_file};
 pub use crate::measure::{
     LineBox, TextGeometry, TextGeometrySignal, follow_window_rect, lay_out_text, measure,

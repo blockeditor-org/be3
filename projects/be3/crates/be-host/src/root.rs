@@ -808,7 +808,7 @@ impl RootShell {
                 file_dialogs::Answered::Pick(picked) => {
                     let picked = picked.and_then(|picked| {
                         picked
-                            .map(|file| match dropped_size(&file) {
+                            .map(|file| match crate::dropped::size(&file.source) {
                                 size @ Some(_) => Ok(keep_file(
                                     &mut self.dropped,
                                     &mut self.last_dropped,
@@ -839,7 +839,7 @@ impl RootShell {
         };
         for file in root.take_dropped_let_go() {
             if let Some(file) = self.dropped.remove(&file) {
-                let_go(&file);
+                crate::dropped::let_go(file.source);
             }
         }
         let started = self.roots_started;
@@ -864,7 +864,9 @@ impl RootShell {
                 be_host_base::host::wake();
             };
             match self.dropped.get(&ask.file) {
-                Some(file) => read_dropped(file.clone(), ask.offset, ask.length, deliver),
+                Some(file) => {
+                    crate::dropped::read(file.source.clone(), ask.offset, ask.length, deliver)
+                }
                 None => deliver(Err("the dropped file was let go of".to_owned())),
             }
         }
@@ -2329,7 +2331,7 @@ impl beui::native::Program for RootShell {
                     &mut self.dropped,
                     &mut self.last_dropped,
                     file.clone(),
-                    dropped_size(file),
+                    crate::dropped::size(&file.source),
                 );
                 if let Some(Taken::Files(_, FileDrag::Dropped(held))) =
                     self.window_input().last_mut()
@@ -2643,7 +2645,7 @@ fn given(
         FileDrag::Dropped(dropped) => {
             let mut said: Vec<Said> = (dropped.iter())
                 .filter_map(|file| files.remove(&file.id))
-                .filter(|file| file.path.is_some())
+                .filter(|file| matches!(file.source, beui::FileSource::Path(_)))
                 .map(Said::Dropped)
                 .collect();
             if said.is_empty() {
@@ -2652,112 +2654,4 @@ fn given(
             said
         }
     }
-}
-
-/// How many bytes a dropped file holds, or none for one that cannot be read (a folder, or one
-/// it may not read).
-fn dropped_size(file: &beui::DroppedFile) -> Option<u64> {
-    match (&file.bytes, file.kept) {
-        (Some(bytes), _) => Some(bytes.len() as u64),
-        (None, Some(kept)) => Some(kept.size),
-        (None, None) => size_at(file.path.as_ref()?),
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn size_at(path: &std::path::Path) -> Option<u64> {
-    let metadata = std::fs::metadata(path).ok()?;
-    metadata.is_file().then_some(metadata.len())
-}
-
-/// A browser hands a dropped file's bytes over, and the web's page reads no files
-/// (projects/be3/decisions/the_web_page_never_waits.md).
-#[cfg(target_arch = "wasm32")]
-fn size_at(_path: &std::path::Path) -> Option<u64> {
-    None
-}
-
-/// Reads up to `length` bytes from `offset` of the dropped `file`, off the frame's thread where
-/// it is read from where it is.
-fn read_dropped(
-    file: beui::DroppedFile,
-    offset: u64,
-    length: u32,
-    deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
-) {
-    match (&file.bytes, file.path) {
-        (Some(bytes), _) => {
-            let start = usize::try_from(offset)
-                .unwrap_or(usize::MAX)
-                .min(bytes.len());
-            let end = start.saturating_add(length as usize).min(bytes.len());
-            deliver(Ok(bytes[start..end].to_vec()));
-        }
-        (None, Some(path)) => read_at(path, offset, length, deliver),
-        (None, None) => match file.kept {
-            Some(kept) => read_kept(kept.id, offset, length, deliver),
-            None => deliver(Err("the dropped file is nowhere to read".to_owned())),
-        },
-    }
-}
-
-/// Reads a file the page keeps for the host (beui-platform-web's `read_kept`).
-#[cfg(target_arch = "wasm32")]
-fn read_kept(
-    id: u64,
-    offset: u64,
-    length: u32,
-    deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
-) {
-    beui_host::native::read_kept(id, offset, length, deliver);
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn read_kept(
-    _id: u64,
-    _offset: u64,
-    _length: u32,
-    deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
-) {
-    deliver(Err("only the web's page keeps files".to_owned()));
-}
-
-/// Lets go of what the platform keeps of `file`, which the root let go of.
-fn let_go(file: &beui::DroppedFile) {
-    #[cfg(target_arch = "wasm32")]
-    if let Some(kept) = file.kept {
-        beui_host::native::let_go_kept(kept.id);
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = file;
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn read_at(
-    path: std::path::PathBuf,
-    offset: u64,
-    length: u32,
-    deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
-) {
-    std::thread::spawn(move || {
-        use std::io::{Read, Seek};
-        let read = (|| {
-            let mut opened = std::fs::File::open(&path)?;
-            opened.seek(std::io::SeekFrom::Start(offset))?;
-            let mut read = Vec::with_capacity(length as usize);
-            opened.take(u64::from(length)).read_to_end(&mut read)?;
-            Ok::<_, std::io::Error>(read)
-        })();
-        deliver(read.map_err(|error| format!("{}: {error}", path.display())));
-    });
-}
-
-#[cfg(target_arch = "wasm32")]
-fn read_at(
-    _path: std::path::PathBuf,
-    _offset: u64,
-    _length: u32,
-    deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
-) {
-    deliver(Err("the web's page reads no files".to_owned()));
 }

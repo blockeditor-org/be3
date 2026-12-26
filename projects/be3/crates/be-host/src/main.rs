@@ -5,6 +5,7 @@ mod android_push;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod arguments;
 mod display;
+mod dropped;
 mod frame;
 mod frame_threads;
 mod host_files;

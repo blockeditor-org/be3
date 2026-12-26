@@ -4,7 +4,7 @@ use std::rc::Rc;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::HtmlInputElement;
 
-use be_lib_ui_types::{DroppedFile, FileFilter, FilePick};
+use be_lib_ui_types::{DroppedFile, FileFilter, FilePick, FileSource};
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 
 pub(crate) fn open(request: FilePickRequest, answer: FilePickAnswer) {
@@ -74,9 +74,7 @@ fn accept(filter: &FileFilter) -> String {
 fn kept(file: web_sys::File) -> DroppedFile {
     DroppedFile {
         name: file.name(),
-        path: None,
-        bytes: None,
-        kept: Some(crate::kept::keep(file)),
+        source: FileSource::Kept(crate::kept::keep(file)),
     }
 }
 

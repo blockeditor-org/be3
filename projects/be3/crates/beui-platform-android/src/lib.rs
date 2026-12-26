@@ -33,7 +33,7 @@ use be_lib_ui_types::{
     BackEdge, BackGesture, ImeArea, ImeEvent, ImeText, Input, Key, Keyboard, Keystroke, Modifiers,
     Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
 };
-use be_lib_ui_types::{DroppedFile, FilePick};
+use be_lib_ui_types::{DroppedFile, FilePick, FileSource};
 use be_lib_ui_types::{Motion, PreferenceLayer, ThemeKind};
 use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Waker};
 use be_lib_window_system::clip::Clip;
@@ -1573,25 +1573,26 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeFilePicked<'local>(
     file: jint,
     error: JString<'local>,
 ) {
+    // The activity opened it and handed it over: it closes with whoever holds it last, a pick
+    // nobody waits for among them.
+    let file = (file >= 0).then(|| unsafe { std::fs::File::from_raw_fd(file) });
     let pick = env
         .with_env(|env| -> Result<FilePick, JniError> {
             if !error.is_null() {
                 return Ok(Err(error.try_to_string(env)?));
             }
-            if file < 0 {
+            let Some(file) = file else {
                 return Ok(Ok(None));
-            }
+            };
             let name = match name.is_null() {
                 true => String::new(),
                 false => name.try_to_string(env)?,
             };
-            // The descriptor the activity opened and handed over, read where it is a range at a
-            // time as a native path is, so a large file is never held whole.
+            // Read by the descriptor alone: Android lets the app read another's file, not open
+            // it again (`/proc/self/fd`).
             Ok(Ok(Some(DroppedFile {
                 name,
-                path: Some(format!("/proc/self/fd/{file}").into()),
-                bytes: None,
-                kept: None,
+                source: FileSource::Open(file.into()),
             })))
         })
         .into_outcome();

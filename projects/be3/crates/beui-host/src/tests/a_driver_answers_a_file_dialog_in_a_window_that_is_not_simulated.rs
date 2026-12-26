@@ -11,11 +11,10 @@ fn a_driver_answers_a_file_dialog_in_a_window_that_is_not_simulated() {
         let picker = create_file_picker(move |file| {
             if let Ok(file) = file {
                 // A native dialog's file stays where it is.
-                let bytes = file
-                    .path
-                    .as_ref()
-                    .and_then(|path| std::fs::metadata(path).ok())
-                    .map_or(0, |metadata| metadata.len());
+                let bytes = match &file.source {
+                    FileSource::Path(path) => std::fs::metadata(path).map_or(0, |file| file.len()),
+                    _ => 0,
+                };
                 picked.set(format!("{} has {bytes} bytes", file.name));
             }
         });

@@ -13,9 +13,7 @@ fn files_dropped_on_a_window_are_its_own_though_the_pointer_moves_on_in_the_same
     let at = |pos| (Input::PointerMoved(pos), Instant::now());
     let file = beui::DroppedFile {
         name: "a.txt".into(),
-        path: Some("/home/me/a.txt".into()),
-        bytes: None,
-        kept: None,
+        source: beui::FileSource::Path("/home/me/a.txt".into()),
     };
 
     windows.deliver(first, [at(pos2(20.0, 20.0))], None);

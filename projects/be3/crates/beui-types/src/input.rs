@@ -335,7 +335,7 @@ pub enum KeyPhase {
     Held,
 }
 
-pub use be_lib_ui_types::files::DroppedFile;
+pub use be_lib_ui_types::files::{DroppedFile, FileSource};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Event {

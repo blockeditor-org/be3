@@ -51,8 +51,8 @@ pub use input::{
     TOUCH_DRAG_THRESHOLD, WHEEL_LATCH_SLOP, WHEEL_LATCH_TIMEOUT, WheelInput, ZoomGesture,
 };
 pub use input::{
-    DroppedFile, Event, Input, KeyChord, Keyboard, Keystroke, Pen, PenPhase, PointerEvent,
-    PointerPhase, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,
+    DroppedFile, Event, FileSource, Input, KeyChord, Keyboard, Keystroke, Pen, PenPhase,
+    PointerEvent, PointerPhase, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,
 };
 pub use insets::InsetSides;
 pub use keys::{KeyAt, KeyEvent, KeyInput, KeyReveal, KeyTarget};

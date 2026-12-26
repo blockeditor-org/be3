@@ -49,9 +49,7 @@ fn a_file_picker_hands_the_chosen_file_to_its_callback_without_waiting_for_it() 
     // Picked where it is, as a native dialog picks it.
     let photo = DroppedFile {
         name: "photo.png".into(),
-        path: Some(file),
-        bytes: None,
-        kept: None,
+        source: FileSource::Path(file),
     };
     assert_eq!(chosen.get_untracked(), [Ok(photo)]);
 

@@ -19,7 +19,7 @@ use be_lib_ui_types::{
     CursorIcon, ImeArea, ImeEvent, Input, Modifiers, Pen, PenPhase, PointerButton, TouchId,
     TouchPhase,
 };
-use be_lib_ui_types::{DroppedFile, Key};
+use be_lib_ui_types::{DroppedFile, FileSource, Key};
 use be_lib_ui_types::{Motion, PreferenceLayer, ThemeKind};
 use be_lib_window_system::app::{App, Lifecycle, SafeArea, Waker};
 use be_lib_window_system::clip::{Clip, HeldClip};
@@ -1135,9 +1135,7 @@ fn listen(
             for file in files {
                 push_drag(FileDrag::Dropped(DroppedFile {
                     name: file.name(),
-                    path: None,
-                    bytes: None,
-                    kept: Some(crate::kept::keep(file)),
+                    source: FileSource::Kept(crate::kept::keep(file)),
                 }));
             }
         }

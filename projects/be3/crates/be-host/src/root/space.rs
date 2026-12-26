@@ -588,7 +588,7 @@ impl RootShell {
         over.empty(&taken.withdrawn);
         for file in taken.let_go {
             if let Some(file) = self.dropped.remove(&file) {
-                super::let_go(&file);
+                crate::dropped::let_go(file.source);
             }
         }
         if let Some(painted) = taken.painted {

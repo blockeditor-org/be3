@@ -62,11 +62,11 @@ use winit::window::{
 use accessibility::{Accessibility, Request};
 use accesskit::TreeUpdate;
 use be_lib_geometry::{Pos2, Vec2, pos2, vec2};
-use be_lib_ui_types::DroppedFile;
 use be_lib_ui_types::{
     CursorIcon, ImeArea, ImeEvent, Input, Key, Keystroke, Modifiers, Pen, PenPhase, PointerButton,
     ScrollDelta, TouchId, TouchPhase,
 };
+use be_lib_ui_types::{DroppedFile, FileSource};
 use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
@@ -1000,9 +1000,7 @@ impl ApplicationHandler for Runner {
                         .to_owned();
                     self.push_drag(FileDrag::Dropped(DroppedFile {
                         name,
-                        path: Some(path),
-                        bytes: None,
-                        kept: None,
+                        source: FileSource::Path(path),
                     }));
                 }
             }

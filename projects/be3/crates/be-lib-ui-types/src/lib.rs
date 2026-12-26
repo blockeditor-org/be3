@@ -739,8 +739,8 @@ pub use devices::{
     PointerSetup, Pointing,
 };
 pub use files::{
-    DroppedFile, FileFilter, FilePick, FileSave, KeptFile, PickedFile, SavedFile, StoredFile,
-    StoredPick,
+    DroppedFile, FileFilter, FilePick, FileSave, FileSource, KeptFile, OpenFile, PickedFile,
+    SavedFile, StoredFile, StoredPick,
 };
 pub use input::{
     BackEdge, BackGesture, CursorIcon, ImeEvent, ImeText, Input, Key, KeyChord, KeyPress, Keyboard,

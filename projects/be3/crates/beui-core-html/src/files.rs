@@ -25,7 +25,7 @@ mod web {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use beui_types::files::{DroppedFile, FileFilter, FilePick, FileSave, SavedFile};
+    use beui_types::files::{DroppedFile, FileFilter, FilePick, FileSave, FileSource, SavedFile};
     use wasm_bindgen::JsCast;
     use wasm_bindgen::closure::Closure;
 
@@ -75,9 +75,7 @@ mod web {
                 let pick = match read.result() {
                     Ok(result) => Ok(Some(DroppedFile {
                         name,
-                        path: None,
-                        bytes: Some(js_sys::Uint8Array::new(&result).to_vec().into()),
-                        kept: None,
+                        source: FileSource::Bytes(js_sys::Uint8Array::new(&result).to_vec().into()),
                     })),
                     Err(_) => Err("the file could not be read".to_owned()),
                 };

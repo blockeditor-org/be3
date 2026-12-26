@@ -7,6 +7,7 @@ use std::sync::Arc;
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::event::FileDrag;
 use beui::ClipItem;
+use beui::FileSource;
 use beui::native::Context;
 
 use super::Compositor;
@@ -116,7 +117,11 @@ impl Compositor {
             match drag {
                 FileDrag::Hovered => state.file_hovered(),
                 FileDrag::Cancelled => state.file_drag_cancelled(),
-                FileDrag::Dropped(file) => dropped.extend(file.path.clone()),
+                FileDrag::Dropped(file) => {
+                    if let FileSource::Path(path) = &file.source {
+                        dropped.push(path.clone());
+                    }
+                }
             }
         }
         state.files_dropped(dropped);

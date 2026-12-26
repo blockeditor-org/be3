@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use be_lib_ui_types::{DroppedFile, FileFilter, FilePick};
+use be_lib_ui_types::{DroppedFile, FileFilter, FilePick, FileSource};
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 
 pub fn open(request: FilePickRequest, answer: FilePickAnswer) {
@@ -25,9 +25,7 @@ fn pick(filter: &FileFilter) -> FilePick {
     // Read where it is, by range, as a dropped file is: a large one is never held whole.
     Ok(Some(DroppedFile {
         name,
-        path: Some(path),
-        bytes: None,
-        kept: None,
+        source: FileSource::Path(path),
     }))
 }
 
