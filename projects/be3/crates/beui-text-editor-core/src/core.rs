@@ -263,10 +263,6 @@ pub enum EditorCommand<'a> {
         select_syntax_node: bool,
     },
     Drag(Position),
-    DragSelectionHandle {
-        fixed: Position,
-        position: Position,
-    },
     ReplaceWholeFile(&'a [u8]),
     Markdown(MarkdownCommand),
     SetMark(Name, Option<Value>),
@@ -805,9 +801,6 @@ impl Core {
                 select_syntax_node,
             } => self.click(position, mode, extend, select_syntax_node),
             EditorCommand::Drag(position) => self.drag(position),
-            EditorCommand::DragSelectionHandle { fixed, position } => {
-                self.select(Selection::range(fixed, position));
-            }
             EditorCommand::ReplaceWholeFile(bytes) => self.replace_whole_file(bytes),
             EditorCommand::Markdown(command) => self.markdown(command),
             EditorCommand::SetMark(key, value) => self.set_mark(&key, value),
@@ -867,18 +860,25 @@ impl Core {
         let mut opened = Vec::new();
         for cursor in &mut self.cursor_positions {
             let current = resolve_selection(&document, cursor.pos);
-            if current.left != current.right
-                && mode == MoveMode::Move
-                && stop != CursorLeftRightStop::Document
+            let selected = current.left != current.right && mode == MoveMode::Move;
+            let edge = match direction {
+                LRDirection::Left => current.left,
+                LRDirection::Right => current.right,
+            };
+            if selected
+                && !matches!(
+                    stop,
+                    CursorLeftRightStop::Line | CursorLeftRightStop::Document
+                )
             {
-                let index = match direction {
-                    LRDirection::Left => current.left,
-                    LRDirection::Right => current.right,
-                };
-                *cursor = CursorPosition::at(Position::at(&document, index));
+                *cursor = CursorPosition::at(Position::at(&document, edge));
                 continue;
             }
-            let focus = cursor.pos.focus.resolve(&document);
+            // Home and End go on from the selection's edge to its line's.
+            let focus = match selected && stop == CursorLeftRightStop::Line {
+                true => edge,
+                false => cursor.pos.focus.resolve(&document),
+            };
             if direction == LRDirection::Right
                 && stop != CursorLeftRightStop::Document
                 && let Some(section) = sections

@@ -26,12 +26,34 @@ pub const MAX_TOUCH_VELOCITY: f32 = 4_000.0;
 
 const MULTI_CLICK_DELAY: f32 = 0.3;
 const MULTI_CLICK_DISTANCE: f32 = 6.0;
+/// How far from the last tap a finger may land to tap again: less than the 100 Android gives it,
+/// so that tapping one row after another seldom counts as a double tap.
+const MULTI_TAP_DISTANCE: f32 = 48.0;
 const MULTI_CLICK_LIMIT: u32 = 4;
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ClickCounter {
     clicks: u32,
-    last: Option<(Instant, Pos2, crate::window::WindowId)>,
+    last: Option<Last>,
+}
+
+/// The last press counted.
+#[derive(Clone, Copy, Debug)]
+struct Last {
+    /// When it came, or for a finger's tap once it lifted, when that was.
+    when: Instant,
+    pos: Pos2,
+    window: crate::window::WindowId,
+    /// Whether it is a finger's, and how far that went: a drag or a hold is no tap, and the next
+    /// is a first one.
+    finger: Option<Tap>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Tap {
+    Down,
+    Lifted,
+    No,
 }
 
 impl ClickCounter {
@@ -41,17 +63,64 @@ impl ClickCounter {
     /// parent's frame shares its coordinates, so the press that went into it (replayed from the
     /// parent, `be-host`'s handoff) is not a second click.
     pub fn count(&mut self, pos: Pos2, window: crate::window::WindowId, now: Instant) -> u32 {
-        let repeated = self.last.is_some_and(|(when, at, was)| {
-            was == window
-                && now.saturating_duration_since(when).as_secs_f32() <= MULTI_CLICK_DELAY
-                && at.distance(pos) <= MULTI_CLICK_DISTANCE
+        self.counted(pos, window, now, None)
+    }
+
+    /// Counts a finger landing, as `count` does a press: again if it came soon after the last
+    /// tap lifted, however long that tap was, and near it.
+    pub fn count_tap(&mut self, pos: Pos2, window: crate::window::WindowId, now: Instant) -> u32 {
+        self.counted(pos, window, now, Some(Tap::Down))
+    }
+
+    fn counted(
+        &mut self,
+        pos: Pos2,
+        window: crate::window::WindowId,
+        now: Instant,
+        finger: Option<Tap>,
+    ) -> u32 {
+        let (before, near) = match finger {
+            Some(_) => (Some(Tap::Lifted), MULTI_TAP_DISTANCE),
+            None => (None, MULTI_CLICK_DISTANCE),
+        };
+        let repeated = self.last.is_some_and(|last| {
+            last.window == window
+                && last.finger == before
+                && now.saturating_duration_since(last.when).as_secs_f32() <= MULTI_CLICK_DELAY
+                && last.pos.distance(pos) <= near
         });
         self.clicks = match repeated {
             true => self.clicks % MULTI_CLICK_LIMIT + 1,
             false => 1,
         };
-        self.last = Some((now, pos, window));
+        self.last = Some(Last {
+            when: now,
+            pos,
+            window,
+            finger,
+        });
         self.clicks
+    }
+
+    /// The finger last counted is at `pos`: far enough from where it landed, it taps no more.
+    pub fn finger_moved(&mut self, pos: Pos2) {
+        let dragged = |last: &&mut Last| last.pos.distance(pos) >= TOUCH_DRAG_THRESHOLD;
+        if let Some(last) = self.last.as_mut().filter(dragged) {
+            last.finger = last.finger.and(Some(Tap::No));
+        }
+    }
+
+    /// The finger last counted lifted, or was `cancelled`.
+    pub fn finger_lifted(&mut self, cancelled: bool, now: Instant) {
+        let down = |last: &&mut Last| last.finger == Some(Tap::Down);
+        if let Some(last) = self.last.as_mut().filter(down) {
+            let held = now.saturating_duration_since(last.when) >= LONG_PRESS_DELAY;
+            last.finger = Some(match cancelled || held {
+                true => Tap::No,
+                false => Tap::Lifted,
+            });
+            last.when = now;
+        }
     }
 
     pub fn clicks(&self) -> u32 {
@@ -59,9 +128,10 @@ impl ClickCounter {
     }
 
     pub fn scale(&mut self, scale: impl Fn(Pos2) -> Pos2) {
-        self.last = self
-            .last
-            .map(|(when, pos, window)| (when, scale(pos), window));
+        self.last = self.last.map(|last| Last {
+            pos: scale(last.pos),
+            ..last
+        });
     }
 }
 

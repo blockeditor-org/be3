@@ -1,7 +1,7 @@
 use std::f32::consts::{FRAC_PI_4, SQRT_2};
 use std::ops::Range;
 
-use be_lib_geometry::{Rect, Vec2, pos2, vec2};
+use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 
 use crate::color::Color;
 use crate::layout::Corners;
@@ -236,6 +236,17 @@ pub fn toolbar_anchor(carets: Rect, scale: f32) -> Rect {
     )
 }
 
+/// How far a text is raised over the text around it by the handles it shows, which hang below
+/// their lines: not at all with none, and furthest by a selection's start, as the selection's end
+/// may be on the next line.
+pub fn handles_rise(handles: impl IntoIterator<Item = CaretHandle>) -> u8 {
+    let rises = handles.into_iter().map(|handle| match handle {
+        CaretHandle::Start => 2,
+        CaretHandle::Middle | CaretHandle::End => 1,
+    });
+    rises.max().unwrap_or(0)
+}
+
 pub fn handle_center(caret: Rect, handle: CaretHandle, scale: f32) -> Vec2 {
     let (gap, radius) = (HANDLE_GAP * scale, HANDLE_RADIUS * scale);
     let anchor = vec2(caret.min.x, caret.max.y + gap);
@@ -244,6 +255,25 @@ pub fn handle_center(caret: Rect, handle: CaretHandle, scale: f32) -> Vec2 {
         CaretHandle::End => anchor + vec2(radius, radius),
         CaretHandle::Middle => anchor + vec2(caret.width() / 2.0, radius * SQRT_2),
     }
+}
+
+/// How near a finger must be to a handle's middle, in points, to drag it.
+const HANDLE_REACH: f32 = 24.0;
+/// How far beside a handle as drawn a tap is still on it, in points.
+const HANDLE_TAP_SLACK: f32 = 4.0;
+
+/// How far a finger at `pos` is from the middle of a handle at `caret`, when it is near enough to
+/// drag it: below the caret, whose line's own presses are the text's.
+pub fn handle_reached(caret: Rect, handle: CaretHandle, scale: f32, pos: Pos2) -> Option<f32> {
+    let distance = (pos.to_vec2() - handle_center(caret, handle, scale)).length();
+    (pos.y >= caret.max.y && distance <= HANDLE_REACH).then_some(distance)
+}
+
+/// Whether `pos` is on a handle at `caret` as drawn: a finger beside one, though near enough to
+/// drag it, taps the text there.
+pub fn on_handle(caret: Rect, handle: CaretHandle, scale: f32, pos: Pos2) -> bool {
+    let distance = (pos.to_vec2() - handle_center(caret, handle, scale)).length();
+    distance <= HANDLE_RADIUS * scale + HANDLE_TAP_SLACK
 }
 
 pub fn handle_shape(caret: Rect, handle: CaretHandle) -> (Rect, Corners, f32) {

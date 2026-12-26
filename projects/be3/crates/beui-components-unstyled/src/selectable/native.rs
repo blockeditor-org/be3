@@ -23,9 +23,9 @@ use beui_view::types::KeyPhase;
 use beui_view::types::{Area, Claim};
 use beui_view::types::{KeyPress, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2};
-use beui_view::types::{handle_center, toolbar_anchor};
+use beui_view::types::{FingerClaim, handle_reached, on_handle, toolbar_anchor};
 
-const HANDLE_HIT_RADIUS: f32 = 24.0;
+const WORD_CLICKS: u32 = 2;
 const END: usize = usize::MAX;
 const AUTOSCROLL_RATE: f32 = 0.5;
 
@@ -86,6 +86,8 @@ enum Unit {
 struct Grab {
     fixed: Caret,
     offset: Vec2,
+    /// The one the finger holds.
+    handle: CaretHandle,
 }
 
 #[derive(Clone)]
@@ -535,15 +537,40 @@ impl State {
             .into_iter()
             .filter_map(|(handle, caret)| {
                 let rect = self.caret_rect(&caret)?;
-                if pos.y < rect.max.y {
-                    return None;
-                }
-                let center = handle_center(rect, handle, Self::caret_scale(&caret));
-                let distance = (pos.to_vec2() - center).length();
-                (distance <= HANDLE_HIT_RADIUS).then_some((handle, caret, distance))
+                let distance = handle_reached(rect, handle, Self::caret_scale(&caret), pos)?;
+                Some((handle, caret, distance))
             })
             .min_by(|left, right| left.2.total_cmp(&right.2))
             .map(|(handle, caret, _)| (handle, caret))
+    }
+
+    fn on_handle(&self, pos: Pos2) -> bool {
+        let handles = self.handles(&self.items());
+        handles.into_iter().any(|(handle, caret)| {
+            let scale = Self::caret_scale(&caret);
+            self.caret_rect(&caret)
+                .is_some_and(|rect| on_handle(rect, handle, scale, pos))
+        })
+    }
+
+    /// The end `grab` drags, at `caret`: a letter from the other end once it would cross it, or
+    /// nowhere if no letter of that text is there.
+    fn kept(&self, grab: &Grab, caret: Caret) -> Option<Caret> {
+        let items = self.items();
+        let fixed = &grab.fixed;
+        let (first, last) = match grab.handle {
+            CaretHandle::Start => (&caret, fixed),
+            _ => (fixed, &caret),
+        };
+        if precedes(&items, first, last) {
+            return Some(caret);
+        }
+        let content = Self::content(fixed)?;
+        let index = match grab.handle {
+            CaretHandle::Start => content[..fixed.index].char_indices().next_back()?.0,
+            _ => fixed.index + content[fixed.index..].chars().next()?.len_utf8(),
+        };
+        Some(fixed.at(index))
     }
 
     fn select(&self, anchor: Option<Caret>, focus: Option<Caret>) {
@@ -825,7 +852,14 @@ fn press(
 ) {
     if press.touch {
         *state.0.value().grab.borrow_mut() = None;
-        let Some((handle, moving)) = state.handle_at(press.pos) else {
+        let again = press.clicks >= WORD_CLICKS;
+        let handle = state.handle_at(press.pos);
+        let Some((handle, moving)) = handle.filter(|_| !again || state.on_handle(press.pos))
+        else {
+            // Selected as the finger lands, so its slip as it lifts takes nothing back.
+            if again {
+                state.select_word(press.pos);
+            }
             return;
         };
         let items = state.items();
@@ -839,7 +873,11 @@ fn press(
         let offset = state
             .caret_rect(&moving)
             .map_or(Vec2::ZERO, |caret| press.pos - caret.min);
-        *state.0.value().grab.borrow_mut() = Some(Grab { fixed, offset });
+        *state.0.value().grab.borrow_mut() = Some(Grab {
+            fixed,
+            offset,
+            handle,
+        });
         on_toolbar.call(None);
         return;
     }
@@ -875,7 +913,8 @@ fn press(
 fn drag(state: State, autoscroll: Signal<bool>, press: PointerPress) {
     let grab = state.0.value().grab.borrow().clone();
     if let Some(grab) = grab {
-        if let Some(caret) = state.caret_at(press.pos - grab.offset) {
+        let caret = state.caret_at(press.pos - grab.offset);
+        if let Some(caret) = caret.and_then(|caret| state.kept(&grab, caret)) {
             state.select(Some(grab.fixed), Some(caret));
         }
         return;
@@ -913,16 +952,8 @@ fn tap(state: State, on_toolbar: Callback<Option<Rect>>, press: PointerPress) {
     if !press.touch {
         return;
     }
-    if state.0.value().grab.borrow_mut().take().is_some() {
-        show_toolbar(state, on_toolbar);
-        return;
-    }
-    if press.clicks >= 2 {
-        state.select_word(press.pos);
-        show_toolbar(state, on_toolbar);
-        return;
-    }
-    if state.selected(press.pos) {
+    let grabbed = state.0.value().grab.borrow_mut().take().is_some();
+    if press.clicks >= WORD_CLICKS || (grabbed && state.on_handle(press.pos)) {
         show_toolbar(state, on_toolbar);
         return;
     }
@@ -997,6 +1028,7 @@ pub(super) fn NativeSelectable(
             @node_ref=&focusable
             tab_stop=false
             touch_target=false
+            takes={FingerClaim::after_hold().within(Area::CaretHandles)}
             claims={vec![Claim::always(Area::CaretHandles)]}
         >
             {children}
