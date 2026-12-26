@@ -2145,6 +2145,8 @@ impl beui::native::Program for RootShell {
         // count on. What the core asks of the window is read below.
         crate::frame::begin(context);
         self.report.begins();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.surfaces.glaze(&mut self.document);
         // What Android's push receiver asks of the root.
         #[cfg(target_os = "android")]
         crate::android_push::serve(self);
@@ -2406,6 +2408,7 @@ impl beui::native::Program for RootShell {
     fn memory(&self) -> Option<Vec<String>> {
         let mut lines = crate::memory::lines();
         lines.push(format!("pictures {}", window::pictures(&self.layers)));
+        lines.push(format!("glass {}", self.surfaces.glass_bytes()));
         Some(lines)
     }
 

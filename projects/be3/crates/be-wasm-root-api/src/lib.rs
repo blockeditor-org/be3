@@ -43,7 +43,7 @@ pub mod host {
         /// Whether the host runs as a desktop (be-host's `--desktop`), whose programs open their
         /// windows in it.
         pub desktop: bool,
-        /// The effects the host draws in its root's layers (be-lib-layers' `Surface::Effect`), by
+        /// The effects the host draws in its root's layers (be-lib-layers' `Layer::effect`), by
         /// name.
         pub effects: Vec<String>,
         /// The origin of the page the host runs in, on the web.

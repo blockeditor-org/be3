@@ -41,6 +41,14 @@ fn pane(x: f32, y: f32, width: f32, height: f32, look: GlassLook) -> GlassPane {
     }
 }
 
+fn slab(panes: Vec<GlassPane>) -> GlassSlab {
+    GlassSlab {
+        panes,
+        clip: EVERYWHERE,
+        opacity: 1.0,
+    }
+}
+
 fn plate() -> GlassLook {
     GlassLook {
         plate: true,
@@ -68,8 +76,8 @@ impl Bench {
     fn drawn_within(
         &self,
         behind: impl Fn(u32, u32) -> [u8; 4],
-        slabs: &[Vec<GlassPane>],
-        damage: [f32; 4],
+        slabs: &[GlassSlab],
+        damage: Rect,
     ) -> Pixels {
         let picture = self.glass.picture(SIZE);
         // The picture is copied into, so by way of one that may be.
@@ -106,7 +114,9 @@ impl Bench {
         );
         let laid = self.glass.lay(slabs, SIZE, 1.0);
         for slab in 0..slabs.len() {
-            self.glass.draw(&mut encoder, &picture, &laid, slab, damage, Some(EVERYWHERE));
+            let seen = damage.expand(REACH).intersect(EVERYWHERE);
+            self.glass
+                .draw(&mut encoder, &picture, &laid, slab, &[damage], &[seen]);
         }
         let read = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -143,13 +153,17 @@ impl Bench {
             .collect()
     }
 
-    fn drawn(&self, behind: impl Fn(u32, u32) -> [u8; 4], slabs: &[Vec<GlassPane>]) -> Pixels {
+    fn drawn(&self, behind: impl Fn(u32, u32) -> [u8; 4], slabs: &[GlassSlab]) -> Pixels {
         self.drawn_within(behind, slabs, EVERYWHERE)
     }
 }
 
-const EVERYWHERE: [f32; 4] = [0.0, 0.0, 1e6, 1e6];
+const EVERYWHERE: Rect = Rect {
+    min: pos2(0.0, 0.0),
+    max: pos2(SIZE.0 as f32, SIZE.1 as f32),
+};
 
+mod a_faded_slab_lets_what_it_lies_on_through;
 mod a_part_drawn_alone_is_as_it_is_in_the_whole;
 mod a_plate_shows_its_own_colour_and_leaves_what_is_outside_it_alone;
 mod a_slab_with_no_panes_draws_nothing;
@@ -158,4 +172,5 @@ mod black_behind_glass_that_does_not_reflect_stays_black;
 mod clear_glass_shows_what_is_behind_it;
 mod everything_shows_through_a_slab_but_the_insides_of_its_plates;
 mod frost_softens_an_edge_that_clear_glass_keeps_sharp;
+mod glass_looks_as_it_does_whatever_is_further_from_it_than_it_reaches;
 mod glass_shows_the_plate_of_the_slab_under_it;

@@ -32,7 +32,7 @@ impl LayerId {
     }
 
     /// The layer showing the slab numbered `slab` of those `layer`'s surface lies on
-    /// (`Surface::Effect`), hashed from it as `fill_of` is.
+    /// (`Layer::effect`), hashed from it as `fill_of` is.
     pub fn effect_of(layer: LayerId, slab: usize) -> Self {
         Self(std::hash::BuildHasher::hash_one(
             &be_lib_stable_hash::State::default(),
@@ -59,10 +59,6 @@ pub enum Surface {
     /// No surface: the layer shows only its fill (`Layer::fill`), as a child's place does before
     /// its app first draws it.
     Fill,
-    /// No surface: the layer is one slab of an effect such as glass (`Layer::effect`), which its
-    /// host draws over what lies under it, and which shows nothing where the host has no such
-    /// effect.
-    Effect,
 }
 
 impl Surface {
@@ -70,7 +66,7 @@ impl Surface {
     pub fn instance(self) -> Option<u64> {
         match self {
             Self::Screen { instance, .. } | Self::Anchored { instance, .. } => Some(instance),
-            Self::Root(_) | Self::Host(_) | Self::Fill | Self::Effect => None,
+            Self::Root(_) | Self::Host(_) | Self::Fill => None,
         }
     }
 }
@@ -316,7 +312,9 @@ pub struct Layer {
     /// The clip may reach past the surface's size there; the surface shows only within its size.
     /// Under a layer of no surface (`Surface::Fill`), it is all the layer shows.
     pub fill: Option<[u8; 4]>,
-    /// The slab of an effect the layer is (`Surface::Effect`), in the surface's pixels.
+    /// The slab of an effect such as glass the layer is, in the surface's pixels: a layer with no
+    /// surface, which its host draws over what lies under it, or if it draws no such effect, as
+    /// what fills each of the slab's panes.
     pub effect: Option<EffectSlab>,
     /// Whether it shows. A layer not shown still names its surface, whose host keeps what it
     /// shows (a root's last frame of a view it hid, which it shows again at once), and takes no
@@ -338,7 +336,7 @@ impl Layer {
             .fold(Rect::NOTHING, |whole, pane| whole.union(pane.rect));
         Self {
             id: LayerId::effect_of(layer.id, slab),
-            surface: Surface::Effect,
+            surface: Surface::Fill,
             clip: whole.intersect(layer.clip),
             corner_radius: 0.0,
             fill: None,

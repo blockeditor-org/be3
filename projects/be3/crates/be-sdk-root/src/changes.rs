@@ -113,7 +113,7 @@ pub(crate) fn take_described(surface: Surface) -> bool {
         Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
             (Some(instance), surface)
         }
-        Surface::Host(_) | Surface::Fill | Surface::Effect => return false,
+        Surface::Host(_) | Surface::Fill => return false,
     };
     DESCRIBED.with_borrow_mut(|described| described.remove(&key))
 }

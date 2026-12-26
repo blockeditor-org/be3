@@ -1,4 +1,4 @@
-use crate::root::window::{Change, Screen, changed_area};
+use crate::root::window::{Change, changed_area};
 use be_lib_glass::{GlassLook, NAME};
 use be_lib_layers::{Affine, Layer, LayerId, LayerInput, Surface};
 use be_lib_ui_types::effect::{EffectPane, EffectSlab};
@@ -12,12 +12,6 @@ mod glass_is_redrawn_where_what_changed_near_it_shows_through;
 mod keys_go_to_the_hosts_window_once_the_one_last_pressed_in_closed;
 mod the_root_window_redraws_only_the_layers_a_frame_changed;
 mod what_the_root_window_repaints_is_what_it_shows_drawn_whole;
-
-/// Glass shows what is under it 50 points past its edges.
-const SCREEN: Screen = Screen {
-    height: 250.0,
-    pixels_per_point: 1.0,
-};
 
 fn layer(id: u64, x: f32, size: f32) -> Layer {
     Layer {

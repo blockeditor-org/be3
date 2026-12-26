@@ -69,6 +69,7 @@ struct Gpu {
     queue: wgpu::Queue,
     display: be_wasm_host::Display,
     copier: Copier,
+    glazier: Rc<window::Glazier>,
     /// Names the pipelines the quads are drawn with (`Pipelines::of`).
     renderer: u64,
 }
@@ -144,12 +145,15 @@ impl Over {
         if !self.display.connect_beside(root) {
             window::connect_display(&self.display, setup, simulated);
         }
+        let glazier = Rc::new(window::Glazier::default());
+        glazier.wakes(setup.waker.clone());
         self.gpu = setup
             .get::<beui_renderer_wgpu::present::GpuSetup>()
             .map(|gpu| Gpu {
                 copier: self
                     .display
                     .making(|cache| Copier::new(&gpu.device, ENCODED, cache)),
+                glazier,
                 device: gpu.device.clone(),
                 queue: gpu.queue.clone(),
                 display: self.display.clone(),
@@ -248,6 +252,7 @@ impl Over {
             let mut windows = over.iter();
             windows.any(|shown| window_of(shown.window) == window)
         });
+        let glazed = self.gpu.as_ref().is_some_and(|gpu| gpu.glazier.newly_ready());
         for ShownWindow { window, size, .. } in self.asked_for.clone() {
             let layers = shown.remove(&window_of(window)).unwrap_or_default();
             let pictured = self.pictures.entry(window_of(window)).or_default();
@@ -257,6 +262,7 @@ impl Over {
                 layers,
                 (pixels(size.width), pixels(size.height)),
                 size.pixels_per_point,
+                glazed,
                 self.gpu.as_ref(),
                 &mut self.images,
             );
@@ -368,28 +374,31 @@ fn clear<'a>(
 type Offered = (Option<u64>, (u64, wgpu::Texture));
 
 impl Pictured {
-    /// Shows `layers` in the picture, `size` pixels, drawing it again only if they changed.
+    /// Shows `layers` in the picture, `size` pixels, drawing it again only if they changed, or if
+    /// what draws glass is `glazed` since.
     /// Answers the image to offer if it is another than before.
     fn draw(
         &mut self,
         layers: Vec<(Layer, Shown)>,
         size: (u32, u32),
         pixels_per_point: f32,
+        glazed: bool,
         gpu: Option<&Gpu>,
         images: &mut u64,
     ) -> Option<Offered> {
-        let screen = window::Screen {
-            height: size.1 as f32 / pixels_per_point,
-            pixels_per_point,
-        };
-        let changed = window::changed_area(&self.drawn.borrow(), &layers, Shown::change, screen)
-            .is_none_or(|area| !area.is_empty());
+        let was = self.drawn.borrow();
+        let changed = window::changed_area(&was, &layers, Shown::change, pixels_per_point);
+        drop(was);
+        let changed = glazed || changed.is_none_or(|area| !area.is_empty());
         *self.drawn.borrow_mut() = layers;
         let gpu = gpu?;
         let largest = gpu.device.limits().max_texture_dimension_2d;
         let size = (size.0.min(largest), size.1.min(largest));
         let same = |image: &&Image| (image.texture.width(), image.texture.height()) == size;
         let kept = self.image.as_ref().filter(same).is_some();
+        if let Some(image) = self.image.as_ref().filter(|_| changed) {
+            image.layers.moved();
+        }
         if kept && !changed {
             return None;
         }
@@ -432,6 +441,7 @@ impl Image {
                 Rc::clone(drawn),
                 Rc::default(),
                 gpu.display.clone(),
+                Rc::clone(&gpu.glazier),
                 Rc::default(),
             ),
         }

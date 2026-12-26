@@ -1,4 +1,5 @@
 use super::*;
+use be_lib_glass::REACH;
 
 #[test]
 fn glass_is_redrawn_where_what_changed_near_it_shows_through() {
@@ -29,13 +30,13 @@ fn glass_is_redrawn_where_what_changed_near_it_shows_through() {
             (layer(1, 0.0, 1000.0), (8, 7, Some(vec![part]))),
             (glass, (1, 0, None)),
         ];
-        changed_area(&drawn, &shown, change, SCREEN)
+        changed_area(&drawn, &shown, change, 1.0)
             .expect("the same layers")
             .bounds()
     };
     let near = changed(glass(pane(300.0, 600.0, false)), 280.0);
     assert_eq!(near.min.x, 278.0);
-    assert_eq!(near.max.x, 334.0, "as far into the glass as it reaches");
+    assert_eq!(near.max.x, 285.0 + REACH, "as far into the glass as it reaches");
     let far = changed(glass(pane(300.0, 600.0, false)), 100.0);
     assert_eq!(far.width(), 6.0, "glass further away is left as it is");
     let under = changed(glass(pane(300.0, 600.0, true)), 450.0);

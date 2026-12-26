@@ -4,14 +4,13 @@
 //!
 //! One eye sits before the middle of the picture, so glass bends what is behind it by where it is.
 //! `Glass::lay` places the slabs of a frame, bottom first; each is then drawn (`Glass::draw`) into
-//! the `Picture` once what lies under it is. How thick glass is, how it bends light and how its
+//! the `Picture` once what lies under it is. A pixel of glass shows nothing further from it than
+//! `REACH`, so only what is that near a change is drawn again. How thick glass is, how it bends light and how its
 //! edges shine are constants here and in `glass.wgsl`: all glass is one glass.
 
-use be_lib_geometry::{Rect, vec2};
+use be_lib_geometry::{Rect, pos2, vec2};
 use be_lib_ui_types::effect::EffectPane;
 use bytemuck::{Pod, Zeroable};
-use std::cell::RefCell;
-use std::rc::Rc;
 use wgpu::util::DeviceExt;
 
 /// How thick a slab is and how wide its bevels are, in points.
@@ -29,16 +28,19 @@ pub const SPILL: f32 = THICKNESS * 2.0;
 /// the face of the lowest slab is.
 const FOCAL: f32 = 1.2;
 const LOWEST: f32 = 5.5;
-/// How many halvings of the picture frost reads.
+/// How far from itself a pixel of glass shows what is behind it, in points.
+pub const REACH: f32 = 80.0;
+/// How far around a pixel the light its edges mirror is from, in points.
+const AROUND: f32 = 24.0;
+/// The furthest frost scatters light at the slab's face, in points, however high the picture is:
+/// as far as the samples of one pixel stay well within `REACH`.
+const SCATTER: f32 = 36.0;
+/// How many halvings of the picture frost may read, at most, and what a picture's sides are
+/// multiples of, so that each of them is exact.
 const LEVELS: u32 = 7;
-/// A plate at least this high, in points, is drawn as a quad but for its edges.
-const PLATE: f32 = 40.0;
+const STEP: u32 = 256;
 /// The format of a picture, which holds sRGB-encoded values.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
-
-/// How many renderers' pipelines a thread keeps (`Glass::of`).
-const KEPT_RENDERERS: usize = 4;
 
 pub use be_lib_glass_look::{GlassLook, GlassStain, NAME};
 
@@ -56,7 +58,8 @@ pub struct GlassPane {
 /// The panes of glass `panes` are. One whose parameters are no look is left out: a view may send
 /// anything.
 pub fn panes(panes: impl Iterator<Item = EffectPane>) -> impl Iterator<Item = GlassPane> {
-    panes.filter_map(|pane| {
+    let seen = panes.filter(|pane| pane.rect.is_positive());
+    seen.filter_map(|pane| {
         let [red, green, blue, _] = pane.fill;
         Some(GlassPane {
             rect: pane.rect,
@@ -67,33 +70,73 @@ pub fn panes(panes: impl Iterator<Item = EffectPane>) -> impl Iterator<Item = Gl
     })
 }
 
-/// Where what is behind the slab of `panes` shows through it, in points: all of it but the insides
-/// of its plates.
-pub fn sees(panes: &[GlassPane]) -> Vec<Rect> {
-    let plates = panes.iter().filter(|pane| pane.look.plate);
-    let insides: Vec<Rect> = plates
-        .flat_map(|pane| {
-            // Clear of its rounded corners, across and down.
-            let corner = pane.radii.into_iter().fold(RIM, f32::max);
-            [vec2(corner, RIM), vec2(RIM, corner)].map(|rim| pane.rect.expand2(-rim))
-        })
-        .collect();
-    let panes = panes.iter();
-    panes
-        .flat_map(|pane| pane.rect.subtract(&insides))
-        .collect()
+/// Panes of glass at one height.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GlassSlab {
+    pub panes: Vec<GlassPane>,
+    /// What shows of it.
+    pub clip: Rect,
+    pub opacity: f32,
 }
 
-/// The place of the slab of `panes`, in points.
-fn bounds(panes: &[GlassPane]) -> Rect {
-    let rects = panes.iter().map(|pane| pane.rect);
-    rects.fold(Rect::NOTHING, |whole, rect| whole.union(rect))
+/// `rect`, in points, in whole pixels: those it touches.
+pub fn pixels(rect: Rect, pixels_per_point: f32) -> Rect {
+    let rect = rect.scaled(pixels_per_point);
+    // One a rounding error past a pixel's edge does not touch the next.
+    let (low, high) = (|at: f32| (at + 0.01).floor(), |at: f32| (at - 0.01).ceil());
+    Rect::from_min_max(
+        pos2(low(rect.min.x), low(rect.min.y)),
+        pos2(high(rect.max.x), high(rect.max.y)),
+    )
 }
 
-/// How far past its own edges glass shows what is behind it, in points, in a picture `height`
-/// points high: a change that near it shows through it.
-pub fn reach(height: f32) -> f32 {
-    height * 0.2
+/// `rects` cut so that none lies over another.
+pub fn disjoint(rects: &[Rect]) -> Vec<Rect> {
+    let apart = |at: usize| rects[at].subtract(&rects[..at]);
+    (0..rects.len()).flat_map(apart).collect()
+}
+
+impl GlassSlab {
+    /// The insides of its plates, which show nothing but the plate, each with its pane.
+    fn insides(&self, pixels_per_point: f32) -> Vec<(usize, Rect)> {
+        let clip = pixels(self.clip, pixels_per_point);
+        let plates = self.panes.iter().enumerate();
+        plates
+            .filter(|(_, pane)| pane.look.plate)
+            .flat_map(|(at, pane)| {
+                // Clear of its rounded corners, across and down.
+                let corner = pane.radii.into_iter().fold(RIM, f32::max);
+                [vec2(corner, RIM), vec2(RIM, corner)].map(|rim| (at, pane.rect.expand2(-rim)))
+            })
+            .map(|(at, inside)| {
+                let inside = inside.scaled(pixels_per_point);
+                let whole = Rect::from_min_max(
+                    pos2(inside.min.x.ceil(), inside.min.y.ceil()),
+                    pos2(inside.max.x.floor(), inside.max.y.floor()),
+                );
+                (at, whole.intersect(clip))
+            })
+            .filter(|(_, inside)| inside.is_positive())
+            .collect()
+    }
+
+    /// Where what is behind it shows through it, in whole pixels, no part over another: all of its
+    /// panes but the insides of its plates.
+    pub fn sees(&self, pixels_per_point: f32) -> Vec<Rect> {
+        let insides = self.insides(pixels_per_point).into_iter();
+        self.around(insides.map(|(_, inside)| inside).collect(), pixels_per_point)
+    }
+
+    /// Its panes but for `insides`.
+    fn around(&self, insides: Vec<Rect>, pixels_per_point: f32) -> Vec<Rect> {
+        let panes = self.panes.iter().map(|pane| pixels(pane.rect, pixels_per_point));
+        let panes: Vec<Rect> = panes.filter(Rect::is_positive).collect();
+        let whole = panes.iter().fold(Rect::NOTHING, |whole, pane| whole.union(*pane));
+        let whole = whole.intersect(pixels(self.clip, pixels_per_point));
+        let mut without = whole.subtract(&panes);
+        without.extend(insides);
+        whole.subtract(&without)
+    }
 }
 
 /// How far away the face of each of `count` slabs is, bottom first: each lies right on the one
@@ -108,8 +151,8 @@ fn faces(count: usize, height: f32) -> impl Iterator<Item = f32> {
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Globals {
-    view: [f32; 4],
     size: [f32; 4],
+    reach: [f32; 4],
 }
 
 #[repr(C)]
@@ -143,15 +186,10 @@ pub struct Glass {
     clear: wgpu::RenderPipeline,
 }
 
-/// Makes a renderer's pipelines, from a driver's cache if one is kept.
-type Make<'a> = &'a dyn Fn(Option<&wgpu::PipelineCache>) -> Glass;
-
-thread_local! {
-    static RENDERERS: RefCell<Vec<(u64, Rc<Glass>)>> = const { RefCell::new(Vec::new()) };
-}
-
-/// What is drawn so far, which glass is drawn over, and the copy of it that glass reads.
+/// Where a frame is drawn as far as glass is drawn over it, and the copy of that which glass reads.
+/// It holds nothing between frames: whatever is shown of it is drawn first.
 pub struct Picture {
+    device: wgpu::Device,
     size: (u32, u32),
     texture: wgpu::Texture,
     view: wgpu::TextureView,
@@ -159,43 +197,44 @@ pub struct Picture {
     /// All of the copy, and each of its levels to draw into and to read.
     reads: wgpu::BindGroup,
     levels: Vec<(wgpu::TextureView, wgpu::BindGroup)>,
-    depth: wgpu::TextureView,
 }
 
 /// The slabs of one frame, where they are in a picture.
 pub struct Laid {
     scene: wgpu::BindGroup,
-    /// Where each slab may be drawn, in the picture's pixels.
-    bounds: Vec<[f32; 4]>,
-    /// The pieces of each slab whose insides are drawn as quads.
-    plates: Vec<Vec<u32>>,
+    /// The picture's pixels, of which it may have more.
+    size: (u32, u32),
+    /// How many halvings of the picture its glass reads.
+    levels: usize,
+    slabs: Vec<Parts>,
 }
 
-/// `[left, top, right, bottom]` as a scissor within `size`; none where it holds no pixel.
-fn scissor(rect: [f32; 4], size: (u32, u32)) -> Option<[u32; 4]> {
-    let within = |at: f32, most: u32| at.clamp(0.0, most as f32) as u32;
-    let (left, top) = (
-        within(rect[0].floor(), size.0),
-        within(rect[1].floor(), size.1),
-    );
-    let (right, bottom) = (
-        within(rect[2].ceil(), size.0),
-        within(rect[3].ceil(), size.1),
-    );
-    (right > left && bottom > top).then(|| [left, top, right - left, bottom - top])
+/// How a slab is drawn, in the picture's pixels.
+struct Parts {
+    opacity: f64,
+    sees: Vec<Rect>,
+    /// The insides of plates, which are but filled, each with its piece.
+    insides: Vec<(u32, Rect)>,
 }
 
-fn meet(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
-    [
-        a[0].max(b[0]),
-        a[1].max(b[1]),
-        a[2].min(b[2]),
-        a[3].min(b[3]),
-    ]
+impl Laid {
+    /// Where what is behind slab `slab` shows through it (`GlassSlab::sees`).
+    pub fn sees(&self, slab: usize) -> &[Rect] {
+        &self.slabs[slab].sees
+    }
 }
 
-fn grown(rect: [f32; 4], by: f32) -> [f32; 4] {
-    [rect[0] - by, rect[1] - by, rect[2] + by, rect[3] + by]
+/// Has `pass` draw in `rect` alone, unless that holds no pixel of `size`.
+fn within(pass: &mut wgpu::RenderPass<'_>, rect: Rect, size: (u32, u32)) -> bool {
+    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0 as f32, size.1 as f32));
+    let rect = pixels(rect.intersect(whole), 1.0);
+    if !rect.is_positive() {
+        return false;
+    }
+    let [left, top, width, height] =
+        [rect.min.x, rect.min.y, rect.width(), rect.height()].map(|side| side as u32);
+    pass.set_scissor_rect(left, top, width, height);
+    true
 }
 
 /// A pass that draws over what `view` holds.
@@ -212,8 +251,21 @@ fn onto(view: &wgpu::TextureView) -> wgpu::RenderPassColorAttachment<'_> {
 }
 
 impl Picture {
+    /// Its pixels, which may be more than those of the frames drawn into it.
     pub fn size(&self) -> (u32, u32) {
         self.size
+    }
+
+    /// How many bytes its textures take: itself, its copy and the halvings of that.
+    pub fn bytes(&self) -> u64 {
+        let pixels = u64::from(self.size.0) * u64::from(self.size.1);
+        let halved: u64 = (0..LEVELS).map(|level| pixels >> (2 * level)).sum();
+        4 * (pixels + halved)
+    }
+
+    /// Whether a frame of `size` pixels fits in it.
+    pub fn holds(&self, size: (u32, u32)) -> bool {
+        self.size.0 >= size.0 && self.size.1 >= size.1
     }
 
     pub fn texture(&self) -> &wgpu::Texture {
@@ -287,45 +339,48 @@ impl Glass {
             })
         };
         let bound = layout(&[Some(&scene), Some(&behind)]);
-        let pipeline = |layout, vertex, fragment, topology, depth: bool| {
+        // What is laid at an opacity keeps the rest of what it is laid on.
+        let laid = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::Constant,
+            dst_factor: wgpu::BlendFactor::OneMinusConstant,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let over = wgpu::BlendState {
+            color: laid,
+            alpha: laid,
+        };
+        let pipeline = |layout, fragment, blend| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment),
                 layout: Some(layout),
                 vertex: wgpu::VertexState {
                     module: &module,
-                    entry_point: Some(vertex),
+                    entry_point: Some("cover"),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     buffers: &[],
                 },
-                primitive: wgpu::PrimitiveState {
-                    topology,
-                    ..wgpu::PrimitiveState::default()
-                },
-                depth_stencil: depth.then(|| wgpu::DepthStencilState {
-                    format: DEPTH,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::Less),
-                    stencil: wgpu::StencilState::default(),
-                    bias: wgpu::DepthBiasState::default(),
-                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
                     entry_point: Some(fragment),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(FORMAT.into())],
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: FORMAT,
+                        blend,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
                 }),
                 multiview_mask: None,
                 cache,
             })
         };
-        let list = wgpu::PrimitiveTopology::TriangleList;
-        let strip = wgpu::PrimitiveTopology::TriangleStrip;
         Self {
-            plate: pipeline(&bound, "plate", "plateFragment", strip, true),
-            glass: pipeline(&bound, "cover", "glassFragment", list, true),
-            shrink: pipeline(&bound, "cover", "shrinkFragment", list, false),
-            clear: pipeline(&layout(&[]), "cover", "clearFragment", list, false),
+            plate: pipeline(&bound, "plateFragment", Some(over)),
+            glass: pipeline(&bound, "glassFragment", Some(over)),
+            shrink: pipeline(&bound, "shrinkFragment", None),
+            clear: pipeline(&layout(&[]), "clearFragment", None),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("behind glass"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -339,30 +394,18 @@ impl Glass {
         }
     }
 
-    /// The pipelines on `device` this thread keeps for the renderer `renderer`, made by `making` if
-    /// there are none yet, which is given what makes them from a driver's cache.
-    pub fn of(
-        device: &wgpu::Device,
-        renderer: u64,
-        making: impl FnOnce(Make<'_>) -> Self,
-    ) -> Rc<Self> {
-        RENDERERS.with_borrow_mut(|renderers| {
-            if let Some((_, glass)) = renderers.iter().find(|(id, _)| *id == renderer) {
-                return glass.clone();
-            }
-            let glass = Rc::new(making(&|cache| Self::new(device, cache)));
-            if renderers.len() == KEPT_RENDERERS {
-                renderers.remove(0);
-            }
-            renderers.push((renderer, glass.clone()));
-            glass
-        })
+    /// Whether `picture` is of its device.
+    pub fn made(&self, picture: &Picture) -> bool {
+        self.device == picture.device
     }
 
-    /// An empty picture of `size` pixels.
+    /// A picture for frames of `size` pixels, and some larger, so that a window being resized takes
+    /// a new one only now and then.
     pub fn picture(&self, size: (u32, u32)) -> Picture {
-        let size = (size.0.max(1), size.1.max(1));
-        let levels = LEVELS.min(size.0.max(size.1).ilog2() + 1);
+        let most = self.device.limits().max_texture_dimension_2d;
+        let side = |side: u32| side.max(1).next_multiple_of(STEP).min(most);
+        let size = (side(size.0), side(size.1));
+        let levels = LEVELS;
         let texture = |label, format, mip_level_count, usage| {
             self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
@@ -392,13 +435,6 @@ impl Glass {
             levels,
             drawn | wgpu::TextureUsages::COPY_DST,
         );
-        let depth = texture(
-            "glass plates",
-            DEPTH,
-            1,
-            // It holds nothing between passes, so a GPU that draws by tiles gives it no memory.
-            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT,
-        );
         let reads = |view: &wgpu::TextureView| {
             self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("behind glass"),
@@ -410,6 +446,7 @@ impl Glass {
             })
         };
         Picture {
+            device: self.device.clone(),
             size,
             view: picture.create_view(&wgpu::TextureViewDescriptor::default()),
             reads: reads(&behind.create_view(&wgpu::TextureViewDescriptor::default())),
@@ -424,22 +461,20 @@ impl Glass {
                     (view, reads)
                 })
                 .collect(),
-            depth: depth.create_view(&wgpu::TextureViewDescriptor::default()),
             texture: picture,
             behind,
         }
     }
 
-    /// Places `slabs`, bottom first, each the panes of one in points, in a picture of `size`
-    /// pixels at `pixels_per_point`, as an eye before its middle sees them.
-    pub fn lay(&self, slabs: &[Vec<GlassPane>], size: (u32, u32), pixels_per_point: f32) -> Laid {
+    /// Places `slabs`, bottom first, in points, in a picture of `size` pixels at
+    /// `pixels_per_point`, as an eye before its middle sees them.
+    pub fn lay(&self, slabs: &[GlassSlab], size: (u32, u32), pixels_per_point: f32) -> Laid {
         let (width, height) = (
             size.0 as f32 / pixels_per_point,
             size.1 as f32 / pixels_per_point,
         );
-        let (mut placed, mut pieces) = (Vec::new(), Vec::new());
-        let (mut bounds, mut plates) = (Vec::new(), Vec::new());
-        for (panes, face) in slabs.iter().zip(faces(slabs.len(), height)) {
+        let (mut placed, mut pieces, mut parts) = (Vec::new(), Vec::new(), Vec::new());
+        for (slab, face) in slabs.iter().zip(faces(slabs.len(), height)) {
             // Its face is as large as shows it on the panes' own places, however far away it is.
             let unit = face / FOCAL / height;
             let half = THICKNESS * unit / 2.0;
@@ -453,19 +488,11 @@ impl Glass {
                 ]
             };
             let first = pieces.len();
-            let panes: Vec<GlassPane> = panes
-                .iter()
-                .filter(|pane| pane.rect.is_positive())
-                .copied()
-                .collect();
-            let whole = self::bounds(&panes);
-            let mut quads = Vec::new();
-            for pane in &panes {
+            let panes = || slab.panes.iter();
+            let whole = panes().fold(Rect::NOTHING, |whole, pane| whole.union(pane.rect));
+            for pane in panes() {
                 let look = &pane.look;
-                let least = pane.rect.width().min(pane.rect.height()) / 2.0;
-                if look.plate && pane.rect.height() >= PLATE {
-                    quads.push(pieces.len() as u32);
-                }
+                let least = pane.rect.width().min(pane.rect.height()).max(0.0) / 2.0;
                 // From the top left clockwise to by rows.
                 let [top_left, top_right, bottom_right, bottom_left] =
                     pane.radii.map(|radius| radius.max(PIECE_RADIUS).min(least) * unit);
@@ -481,7 +508,7 @@ impl Glass {
                         f32::from(u8::from(look.plate)),
                         f32::from(u8::from(look.reflects)),
                     ],
-                    glow: [red, green, blue, look.frost],
+                    glow: [red, green, blue, look.frost.min(SCATTER * unit)],
                     edge: [
                         look.edge[0],
                         look.edge[1],
@@ -509,28 +536,29 @@ impl Glass {
                 }),
                 depth: [face + half, half, first as f32, count as f32],
             });
-            let edge = |at: f32| at * pixels_per_point;
-            bounds.push(match count {
-                0 => [0.0; 4],
-                _ => grown(
-                    [
-                        edge(whole.min.x),
-                        edge(whole.min.y),
-                        edge(whole.max.x),
-                        edge(whole.max.y),
-                    ],
-                    1.0,
-                ),
+            let insides = slab.insides(pixels_per_point);
+            let held = insides.iter().map(|(_, inside)| *inside).collect();
+            parts.push(Parts {
+                opacity: f64::from(slab.opacity),
+                sees: slab.around(held, pixels_per_point),
+                insides: insides
+                    .into_iter()
+                    .map(|(pane, inside)| ((first + pane) as u32, inside))
+                    .collect(),
             });
-            plates.push(quads);
         }
-        let samples = match pixels_per_point >= 1.5 {
-            true => 4.0,
-            false => 8.0,
-        };
+        // A pixel at a level of the copy is made of those of the picture up to two and a half times
+        // its own size away from where it is read: that and how far away it is read make the reach.
+        let reach = REACH * pixels_per_point;
+        let blurriest = (reach * 0.24).log2().floor().clamp(0.0, LEVELS as f32 - 1.0);
         let globals = Globals {
-            view: [width, height, pixels_per_point, samples],
-            size: [size.0 as f32, size.1 as f32, slabs.len() as f32, 0.0],
+            size: [width, height, size.0 as f32, size.1 as f32],
+            reach: [
+                reach - 2.5 * blurriest.exp2(),
+                blurriest,
+                AROUND * pixels_per_point,
+                SPILL * pixels_per_point,
+            ],
         };
         // A binding holds something, even where nothing is laid.
         if placed.is_empty() {
@@ -570,112 +598,102 @@ impl Glass {
                 layout: &self.scene,
                 entries: &entries,
             }),
-            bounds,
-            plates,
+            size,
+            levels: blurriest as usize,
+            slabs: parts,
         }
     }
 
-    /// Clears `picture` within `area`, in its pixels, to be drawn anew.
-    pub fn clear(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        picture: &Picture,
-        area: [f32; 4],
-    ) {
-        let Some(clip) = scissor(area, picture.size) else {
-            return;
-        };
+    /// Clears `picture` within `areas`, in its pixels, to be drawn anew.
+    pub fn clear(&self, encoder: &mut wgpu::CommandEncoder, picture: &Picture, areas: &[Rect]) {
         let mut pass = picture.pass(encoder);
-        pass.set_scissor_rect(clip[0], clip[1], clip[2], clip[3]);
         pass.set_pipeline(&self.clear);
-        pass.draw(0..3, 0..1);
+        for area in areas {
+            if within(&mut pass, *area, picture.size) {
+                pass.draw(0..3, 0..1);
+            }
+        }
     }
 
-    /// Draws slab `slab` of `laid` over what `picture` holds, within `damage`, in its pixels. All
-    /// that lies under the slab is drawn already, of which `seen` shows through it there, if
-    /// anything does.
+    /// Draws slab `slab` of `laid` over what `picture` holds, within `damage`, in whole pixels of
+    /// it, no part over another. All that lies under the slab is drawn already there and in `seen`,
+    /// which is as far around what is behind it shows through it there.
     pub fn draw(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         picture: &Picture,
         laid: &Laid,
         slab: usize,
-        damage: [f32; 4],
-        seen: Option<[f32; 4]>,
+        damage: &[Rect],
+        seen: &[Rect],
     ) {
-        let drawn = meet(laid.bounds[slab], damage);
-        let Some(clip) = scissor(drawn, picture.size) else {
-            return;
-        };
-        if let Some(seen) = seen {
-            self.copy_behind(encoder, picture, laid, seen);
-        }
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("glass"),
-            color_attachments: &[Some(onto(&picture.view))],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &picture.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Discard,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
+        self.copy_behind(encoder, picture, laid, seen);
+        let parts = &laid.slabs[slab];
+        let mut pass = picture.pass(encoder);
+        let opacity = parts.opacity;
+        pass.set_blend_constant(wgpu::Color {
+            r: opacity,
+            g: opacity,
+            b: opacity,
+            a: opacity,
         });
-        pass.set_scissor_rect(clip[0], clip[1], clip[2], clip[3]);
         pass.set_bind_group(0, &laid.scene, &[]);
         pass.set_bind_group(1, &picture.reads, &[]);
-        pass.set_pipeline(&self.plate);
-        for plate in &laid.plates[slab] {
-            pass.draw(0..4, *plate..*plate + 1);
+        let slab = slab as u32;
+        let mut fill = |pipeline, rect: &Rect, which: u32| {
+            for area in damage {
+                if within(&mut pass, rect.intersect(*area), laid.size) {
+                    pass.set_pipeline(pipeline);
+                    pass.draw(0..3, which..which + 1);
+                }
+            }
+        };
+        for (at, (piece, inside)) in parts.insides.iter().enumerate() {
+            // Those of one plate lie over another, and so may two plates.
+            let before = parts.insides[..at].iter().map(|(_, inside)| *inside);
+            for part in inside.subtract(&before.collect::<Vec<_>>()) {
+                fill(&self.plate, &part, *piece);
+            }
         }
-        pass.set_pipeline(&self.glass);
-        pass.draw(0..3, slab as u32..slab as u32 + 1);
+        for part in &parts.sees {
+            fill(&self.glass, part, slab);
+        }
     }
 
-    /// Copies what is drawn so far of `area` for glass to read, and halves it over and over.
+    /// Copies what is drawn so far of `areas` for glass to read, and halves it over and over.
     fn copy_behind(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         picture: &Picture,
         laid: &Laid,
-        area: [f32; 4],
+        areas: &[Rect],
     ) {
-        let Some([left, top, width, height]) = scissor(area, picture.size) else {
+        if areas.is_empty() {
             return;
-        };
-        let part = |texture| wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d {
-                x: left,
-                y: top,
-                z: 0,
-            },
-            aspect: wgpu::TextureAspect::All,
-        };
-        encoder.copy_texture_to_texture(
-            part(&picture.texture),
-            part(&picture.behind),
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        for (level, pair) in picture.levels.windows(2).enumerate() {
-            let [(_, larger), (view, _)] = pair else {
-                continue;
+        }
+        for area in areas {
+            let part = |texture| wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x: area.min.x as u32,
+                    y: area.min.y as u32,
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
             };
-            let scale = (2_u32 << level) as f32;
-            let size = (
-                (picture.size.0 >> (level + 1)).max(1),
-                (picture.size.1 >> (level + 1)).max(1),
+            encoder.copy_texture_to_texture(
+                part(&picture.texture),
+                part(&picture.behind),
+                wgpu::Extent3d {
+                    width: area.width() as u32,
+                    height: area.height() as u32,
+                    depth_or_array_layers: 1,
+                },
             );
-            let Some(clip) = scissor(area.map(|at| at / scale), size) else {
+        }
+        for (level, pair) in picture.levels.windows(2).take(laid.levels).enumerate() {
+            let [(_, larger), (view, _)] = pair else {
                 continue;
             };
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -686,11 +704,16 @@ impl Glass {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_scissor_rect(clip[0], clip[1], clip[2], clip[3]);
             pass.set_pipeline(&self.shrink);
             pass.set_bind_group(0, &laid.scene, &[]);
             pass.set_bind_group(1, larger, &[]);
-            pass.draw(0..3, 0..1);
+            let halved = 2_u32 << level;
+            let size = (picture.size.0 / halved, picture.size.1 / halved);
+            for area in areas {
+                if within(&mut pass, area.scaled(1.0 / halved as f32), size) {
+                    pass.draw(0..3, level as u32..level as u32 + 1);
+                }
+            }
         }
     }
 }

@@ -3,14 +3,15 @@
 // in units of the glass's own space: the eye is at the origin looking down +z, and a display's
 // height is 1 at distance FOCAL.
 struct Globals {
-  view: vec4f,   // width and height in points, pixels a point, the most rays a pixel takes
-  size: vec4f,   // the picture's size in pixels, slabs, -
+  size: vec4f,   // the picture's width and height in points, then in pixels
+  reach: vec4f,  // how far from the pixel it draws glass reads, the blurriest copy it reads, how far
+                 // `around` looks, how far light goes on sideways, in pixels
 };
 struct Slab { rect: vec4f, depth: vec4f };  // centre and half size; middle z, half thickness, first piece, pieces
 struct Piece {
   rect: vec4f,        // centre and half size
   corners: vec4f,     // top left, top right, bottom left, bottom right
-  shape: vec4f,       // bevel, one point, whether a plate, whether its face reflects
+  shape: vec4f,       // bevel, one pixel, whether a plate, whether its face reflects
   glow: vec4f,        // its light; frost
   edge: vec4f,        // its edges' colour; stain: over 0 at most, under 0 at least, 0 none
   absorption: vec4f,
@@ -21,20 +22,30 @@ const FLOOR = 6.15;
 const IOR = 1.52;
 const SHINE = 0.27;
 const NEVER = 1e5;
+// The most rays a pixel takes.
+const RAYS = 6u;
 @group(0) @binding(0) var<uniform> G: Globals;
 @group(0) @binding(1) var<storage, read> slabs: array<Slab>;
 @group(0) @binding(2) var<storage, read> pieces: array<Piece>;
 @group(0) @binding(3) var smooth_: sampler;
 @group(1) @binding(0) var behind: texture_2d<f32>;
-// Where the pixel being drawn is in the picture.
+// The pixel being drawn.
 var<private> here: vec2f;
 
 fn linear(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(2.2)); }
 fn encoded(c: vec3f) -> vec3f { return pow(clamp(c, vec3f(0.0), vec3f(1.0)), vec3f(0.4545)); }
 fn luminance(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
-fn smallest() -> f32 { return f32(textureNumLevels(behind)) - 1.0; }
-fn picture(uv: vec2f, lod: f32) -> vec3f {
-  return linear(textureSampleLevel(behind, smooth_, clamp(uv, vec2f(0.0), vec2f(1.0)), lod).rgb);
+// Whether `p` is further from the pixel than glass reads. Nothing shown may depend on what is there,
+// not even on whether a slab is, since the pixel is not drawn again when that changes.
+fn far(p: vec2f) -> bool { return any(abs(p - here) > vec2f(G.reach.x)); }
+// What is behind at the pixel `p`, or as near it as glass reads. The copy may be larger than the
+// picture, and holds nothing past its edges.
+fn picture(p: vec2f, lod: f32) -> vec3f {
+  let level = clamp(lod, 0.0, G.reach.y);
+  let near = clamp(p, here - G.reach.x, here + G.reach.x);
+  let last = max(G.size.zw - 0.5 * exp2(ceil(level)), vec2f(0.5));
+  let at = clamp(near, vec2f(0.0), last) / vec2f(textureDimensions(behind));
+  return linear(textureSampleLevel(behind, smooth_, at, level).rgb);
 }
 
 fn corner(p: vec2f, c: vec4f) -> f32 {
@@ -116,14 +127,14 @@ fn slabHit(ro: vec3f, rd: vec3f, slab: u32) -> Hit {
   return best;
 }
 
-fn uvOf(p: vec3f) -> vec2f {
-  let st = p.xy / p.z * FOCAL;
-  return vec2f(st.x * G.view.y / G.view.x + 0.5, 0.5 - st.y);
+// The pixel `p` is seen at.
+fn pixelOf(p: vec3f) -> vec2f {
+  return 0.5 * G.size.zw + vec2f(p.x, -p.y) / p.z * FOCAL * G.size.w;
 }
 // Glass has a cool cast, which a piece that doesn't reflect goes without.
 fn cool(c: vec3f, on: f32) -> vec3f { return mix(vec3f(luminance(c)), c, on); }
 // The light round about, from the colours near the pixel.
-fn around(rd: vec3f) -> vec3f { return picture(here + vec2f(rd.x, -rd.y) * 0.05, smallest()); }
+fn around(rd: vec3f) -> vec3f { return picture(here + vec2f(rd.x, -rd.y) * G.reach.z, G.reach.y); }
 fn softLight(rd: vec3f, tinted: f32) -> vec3f {
   let sky = smoothstep(-0.25, 0.65, rd.y);
   let strip = pow(max(dot(rd, normalize(vec3f(-0.5, 0.75, -0.35))), 0.0), 14.0);
@@ -146,7 +157,8 @@ fn landing(ro: vec3f, rd: vec3f, slab: u32) -> f32 {
     let r = slabs[k].rect;
     let D = slabs[k].depth;
     let t = (D.x - sign(dz) * D.y - ro.z) / dz;
-    if (t > 0.0 && all(abs(ro.xy + rd.xy * t - r.xy) < r.zw)) { return t; }
+    let p = ro + rd * t;
+    if (t > 0.0 && (all(abs(p.xy - r.xy) < r.zw) || p.z < 0.05 || far(pixelOf(p)))) { return t; }
   }
   return select(-1.0, (FLOOR - ro.z) / dz, rd.z > 0.001);
 }
@@ -154,21 +166,20 @@ fn beyond(ro: vec3f, rd: vec3f, slab: u32, tinted: f32) -> vec3f {
   let t = landing(ro, rd, slab);
   let p = ro + rd * t;
   if (t <= 0.0 || p.z < 0.05) { return softLight(rd, tinted); }
-  let uv = uvOf(p);
+  let at = pixelOf(p);
   // Far past the picture's edge there is only the light round about.
-  let past = max(abs(uv.x - 0.5), abs(uv.y - 0.5)) - 0.5;
-  if (past > 0.5) { return softLight(rd, tinted); }
-  return picture(uv, 0.0);
+  if (any(abs(at - 0.5 * G.size.zw) > G.size.zw)) { return softLight(rd, tinted); }
+  return picture(at, 0.0);
 }
 // Through clear glass, its colours apart where it bends light most.
 fn beyondClear(ro: vec3f, rd: vec3f, orig: vec3f, slab: u32, tinted: f32) -> vec3f {
   let t = landing(ro, rd, slab);
   let p = ro + rd * t;
   if (t <= 0.0 || p.z < 0.05) { return softLight(rd, tinted); }
-  let limit = vec2f(0.65) / G.view.y;
-  let shift = clamp((p.xy / p.z - orig.xy / orig.z) * FOCAL * 0.012, -limit, limit) * vec2f(G.view.y / G.view.x, -1.0);
-  let uv = uvOf(p);
-  return vec3f(picture(uv - shift, 0.0).x, picture(uv, 0.0).y, picture(uv + shift, 0.0).z);
+  let limit = vec2f(0.65) * G.size.w / G.size.y;
+  let at = pixelOf(p);
+  let shift = clamp((at - pixelOf(orig)) * 0.012, -limit, limit);
+  return vec3f(picture(at - shift, 0.0).x, picture(at, 0.0).y, picture(at + shift, 0.0).z);
 }
 // Frost scatters light, so each of its samples is a ray of its own that may meet another slab than
 // the rest do: one choice for them all would leave the edge of a window behind the frost sharp. They
@@ -186,8 +197,8 @@ fn scattered(i: i32, spread: f32) -> vec3f {
   return vec3f(cos(a), sin(a), 0.0) * r;
 }
 fn blurred(p: vec3f, radius: f32) -> vec3f {
-  let shown = radius / max(p.z, 0.05) * FOCAL * G.size.y;
-  return picture(uvOf(p), clamp(log2(max(shown * 0.45, 1.0)), 0.0, smallest()));
+  let shown = radius / max(p.z, 0.05) * FOCAL * G.size.w;
+  return picture(pixelOf(p), log2(max(shown * 0.45, 1.0)));
 }
 // How far what all the samples meet is, where no slab's edge is within their reach. Else -1.
 fn meets(ro: vec3f, rd: vec3f, slab: u32, spread: f32) -> f32 {
@@ -196,7 +207,9 @@ fn meets(ro: vec3f, rd: vec3f, slab: u32, spread: f32) -> f32 {
     let D = slabs[k].depth;
     let t = (D.x - D.y - ro.z) / rd.z;
     if (t <= 0.0) { return -1.0; }
-    let q = abs((ro + rd * t).xy - slabs[k].rect.xy) - slabs[k].rect.zw;
+    let p = ro + rd * t;
+    if (p.z < 0.05 || far(pixelOf(p))) { return -1.0; }
+    let q = abs(p.xy - slabs[k].rect.xy) - slabs[k].rect.zw;
     let d = max(q.x, q.y);
     if (abs(d) < spread * (1.0 + 0.35 * t) * 1.6) { return -1.0; }
     if (d < 0.0) { return t; }
@@ -224,7 +237,7 @@ fn beyondFrost(ro: vec3f, rd: vec3f, slab: u32, spread: f32, tinted: f32) -> vec
       if (t <= 0.0) { continue; }
       let radius = spread * (1.0 + 0.35 * t);
       let p = start + way * t;
-      let c = covers(p.xy, k, radius * 0.35);
+      let c = select(covers(p.xy, k, radius * 0.35), 1.0, p.z < 0.05 || far(pixelOf(p)));
       if (c > 0.0) { sum += left * c * blurred(p, radius); left *= 1.0 - c; }
     }
     if (left <= 0.01) { continue; }
@@ -263,12 +276,16 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
   var frost = 0.0;
   var stain = 0.0;
   var tinted = 1.0;
+  var entry = vec2f(0.0);
   for (var layer = 0; layer < 4; layer++) {
     let h = slabHit(ro, rd, slab);
     if (h.at.x >= NEVER) { if (layer == 0) { return Traced(vec3f(0.0), false); } break; }
     let P = pieces[h.piece];
     let n = h.at.yzw;
     let p = ro + rd * h.at.x;
+    if (layer == 0) { entry = p.xy; }
+    // Light that leaves one piece's side goes into another beside it, but no further along.
+    if (any(abs(p.xy - entry) > vec2f(G.reach.w * P.shape.y))) { break; }
     tinted = P.shape.w;
     // A plate keeps its own colour: nothing is reflected over it.
     if (P.shape.z > 0.5 && abs(n.z) > 0.9999 && within(p.xy, h.piece) < -P.shape.x) {
@@ -327,7 +344,7 @@ fn plain(rd: vec3f, slab: u32) -> bool {
   let h = slabHit(vec3f(0.0), rd, slab);
   if (h.at.x >= NEVER || abs(h.at.w) < 0.9999) { return false; }
   let shape = pieces[h.piece].shape;
-  let pixel = h.at.x / (FOCAL * G.size.y);
+  let pixel = h.at.x / (FOCAL * G.size.w);
   let edge = within((rd * h.at.x).xy, h.piece);
   if (shape.z > 0.5) { return edge < -shape.x - shape.y - pixel * 1.45; }
   let s = length(rd.xy) / IOR;
@@ -339,28 +356,19 @@ struct Vertex { @builtin(position) at: vec4f, @location(0) @interpolate(flat) wh
   let xy = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
   return Vertex(vec4f(xy[v], 0.5, 1.0), i);
 }
-// The flat inside of a plate, clear of its corners, which no ray goes through.
-@vertex fn plate(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Vertex {
-  let P = pieces[i];
-  let z = P.plate.w;
-  let inset = P.shape.x + max(2.5 * P.shape.y, 3.0 * z / (FOCAL * G.size.y));
-  let low = P.rect.xy - P.rect.zw + vec2f(inset, inset + max(P.corners.z, P.corners.w));
-  let high = max(P.rect.xy + P.rect.zw - vec2f(inset, inset + max(P.corners.x, P.corners.y)), low);
-  let p = vec2f(select(low.x, high.x, (v & 1u) == 1u), select(low.y, high.y, v > 1u)) / z * FOCAL * 2.0;
-  return Vertex(vec4f(p.x * G.view.y / G.view.x, p.y, 0.0, 1.0), i);
-}
+// The flat inside of a plate, which no ray goes through.
 @fragment fn plateFragment(in: Vertex) -> @location(0) vec4f {
   return vec4f(encoded(pieces[in.which].plate.rgb), 1.0);
 }
 fn ray(at: vec2f) -> vec3f {
-  let uv = at / G.size.xy;
-  return normalize(vec3f((uv.x - 0.5) * G.view.x / G.view.y, 0.5 - uv.y, FOCAL));
+  let off = at / G.size.w - 0.5 * vec2f(G.size.z / G.size.w, 1.0);
+  return normalize(vec3f(off.x, -off.y, FOCAL));
 }
 @fragment fn glassFragment(in: Vertex) -> @location(0) vec4f {
   let texel = textureLoad(behind, vec2i(in.at.xy), 0);
   let under = linear(texel.rgb);
-  here = in.at.xy / G.size.xy;
-  var count = u32(G.view.w);
+  here = in.at.xy;
+  var count = RAYS;
   if (plain(ray(in.at.xy), in.which)) { count = 1u; }
   var sum = vec3f(0.0);
   var low = vec3f(9.0);
@@ -384,11 +392,15 @@ fn ray(at: vec2f) -> vec3f {
   if (met == 0.0) { discard; }
   return vec4f(encoded(sum / taken), mix(texel.a, 1.0, met / taken));
 }
+// Halves the copy of what is behind that `which` halvings made, within the picture.
 @fragment fn shrinkFragment(in: Vertex) -> @location(0) vec4f {
-  let px = 1.0 / vec2f(textureDimensions(behind));
-  let at = in.at.xy * 2.0 * px;
-  return (textureSampleLevel(behind, smooth_, at - px, 0.0) + textureSampleLevel(behind, smooth_, at + px, 0.0)
-    + textureSampleLevel(behind, smooth_, at + px * vec2f(1.0, -1.0), 0.0)
-    + textureSampleLevel(behind, smooth_, at + px * vec2f(-1.0, 1.0), 0.0)) * 0.25;
+  let size = vec2f(textureDimensions(behind));
+  let last = ceil(G.size.zw / exp2(f32(in.which))) - 0.5;
+  var sum = vec4f(0.0);
+  for (var i = 0u; i < 4u; i++) {
+    let tap = in.at.xy * 2.0 + vec2f(select(-1.0, 1.0, (i & 1u) == 1u), select(-1.0, 1.0, i > 1u));
+    sum += textureSampleLevel(behind, smooth_, min(tap, last) / size, 0.0);
+  }
+  return sum * 0.25;
 }
 @fragment fn clearFragment() -> @location(0) vec4f { return vec4f(0.0); }

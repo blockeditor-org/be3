@@ -11,9 +11,6 @@ use beui_runner::renderer::Renderer as _;
 
 use crate::root::window::{Shown, Surfaces};
 
-/// A phone's.
-const SCALE: f32 = 2.625;
-const PIXELS: (u32, u32) = (160, 240);
 const BACKGROUND: Color32 = Color32::from_rgb(12, 14, 20);
 
 /// Numbers that look random, the same on each run.
@@ -166,8 +163,8 @@ fn layer(index: u32, surface: &Presents, at: Pos2, scale: f32) -> Layer {
 }
 
 /// A pane of glass anywhere on the root's own surface, in its pixels.
-fn pane(random: &mut Random) -> EffectPane {
-    let at = pos2(random.below(100) as f32, random.below(180) as f32);
+fn pane(random: &mut Random, (width, height): (u32, u32)) -> EffectPane {
+    let at = pos2(random.below(width - 60) as f32, random.below(height - 60) as f32);
     let size = vec2(20.0 + random.below(60) as f32, 16.0 + random.below(80) as f32);
     let look = GlassLook {
         plate: random.below(2) == 0,
@@ -184,15 +181,18 @@ fn pane(random: &mut Random) -> EffectPane {
 
 #[test]
 fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
-    repaints(false);
-    repaints(true);
+    // A phone's scale.
+    repaints((160, 240), 2.625, false);
+    // Larger than glass shows what is behind it from one side to the other.
+    repaints((480, 400), 1.0, true);
 }
 
-/// Repaints a window that changes over and over, with `glass` under the root's own surface or not.
-fn repaints(glass: bool) {
+/// Repaints a window of `pixels` at `scale` that changes over and over, with `glass` under the
+/// root's own surface or not.
+fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
     let mut window = beui_host_window::block_on(OffscreenSurface::new(
-        PIXELS.0,
-        PIXELS.1,
+        pixels.0,
+        pixels.1,
         OpenDevice::default(),
     ))
     .expect("a GPU draws the window");
@@ -205,21 +205,21 @@ fn repaints(glass: bool) {
     display.connect(gpu.device.clone(), gpu.queue.clone());
     surfaces.connect(&setup, &display);
     let context = beui_host::native::context();
-    context.set_pixels_per_point(SCALE);
-    let screen = Rect::from_min_size(Pos2::ZERO, vec2(PIXELS.0 as f32, PIXELS.1 as f32) / SCALE);
+    context.set_pixels_per_point(scale);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(pixels.0 as f32, pixels.1 as f32) / scale);
     let mut random = Random(0x51ed_270b);
     // An app's screen, the header over it, a second app's small view and the root's own surface.
     let mut presented =
-        [(150, 230), (160, 41), (60, 50), (160, 240)].map(|size| Presents::new(&gpu, size));
-    presented[3].present(&gpu, [0, 0, 160, 240], [0; 4]);
+        [(pixels.0 - 10, pixels.1 - 10), (pixels.0, 41), (60, 50), pixels].map(|size| Presents::new(&gpu, size));
+    presented[3].present(&gpu, [0, 0, pixels.0, pixels.1], [0; 4]);
     let mut layers: Vec<Layer> = presented
         .iter()
         .enumerate()
-        .map(|(index, surface)| layer(index as u32, surface, pos2(0.0, 0.0), SCALE.recip()))
+        .map(|(index, surface)| layer(index as u32, surface, pos2(0.0, 0.0), scale.recip()))
         .collect();
-    let mut panes: Vec<EffectPane> = (0..3).map(|_| pane(&mut random)).collect();
-    // Glass drawn in part reads what is behind it as blurred a little otherwise.
-    let (near, steps) = if glass { (8, 100) } else { (1, 150) };
+    let mut panes: Vec<EffectPane> = (0..6).map(|_| pane(&mut random, pixels)).collect();
+    let near = 1;
+    let steps = if glass { 100 } else { 150 };
     let mut wrong = Vec::new();
     let mut partly = 0;
     for step in 0..steps {
@@ -238,7 +238,7 @@ fn repaints(glass: bool) {
                         random.below(500) as f32 / 10.0,
                     );
                     let zoom = [1.0, 1.0, 1.0, 0.83, 1.31][random.below(5) as usize];
-                    layers[at] = layer(index, &presented[at], place, zoom / SCALE);
+                    layers[at] = layer(index, &presented[at], place, zoom / scale);
                     done.push(format!("{index} moved to {place:?} at {zoom}"));
                 }
                 6 => {
@@ -248,11 +248,11 @@ fn repaints(glass: bool) {
                 }
                 8 | 9 => {
                     // The root paints anew where a pane of its changes.
-                    let held = &mut panes[random.below(3) as usize];
-                    let was = std::mem::replace(held, pane(&mut random)).rect;
+                    let held = &mut panes[random.below(6) as usize];
+                    let was = std::mem::replace(held, pane(&mut random, pixels)).rect;
                     let place = was.union(held.rect).intersect(Rect::from_min_size(
                         Pos2::ZERO,
-                        vec2(PIXELS.0 as f32, PIXELS.1 as f32),
+                        vec2(pixels.0 as f32, pixels.1 as f32),
                     ));
                     let place = [place.min.x, place.min.y, place.width(), place.height()];
                     presented[3].present(&gpu, place.map(|side| side as u32), [0; 4]);
@@ -271,11 +271,15 @@ fn repaints(glass: bool) {
         }
         let mut stack = layers.clone();
         if glass {
-            let slab = EffectSlab {
-                effect: NAME.to_owned(),
-                panes: panes.clone(),
-            };
-            stack.insert(1, Layer::effect(&layers[3], 0, slab));
+            for (slab, (panes, at)) in panes.chunks(3).zip([1, 3]).enumerate() {
+                let effect = EffectSlab {
+                    effect: NAME.to_owned(),
+                    panes: panes.to_vec(),
+                };
+                let mut effect = Layer::effect(&layers[3], slab, effect);
+                effect.opacity = [1.0, 0.7][slab];
+                stack.insert(at, effect);
+            }
         }
         let list = LayerList {
             windows: vec![WindowLayers {
@@ -288,20 +292,25 @@ fn repaints(glass: bool) {
             _ => None,
         };
         surfaces.show(false, shown, list, &mut document);
+        // What it draws glass into is new, holding nothing of the frame before.
+        surfaces.hide();
         let output = context.run(|context| document.show(context, screen));
         let output = output.main();
         if output.damaged().is_none() {
             continue;
         }
+        if glass && step == 0 {
+            surfaces.glass_made(&gpu.device);
+        }
         partly += usize::from(!output.unmoved().rects().iter().any(|rect| *rect == screen));
         let mut whole = window
             .beside(
                 WindowSurface::Offscreen {
-                    width: PIXELS.0,
-                    height: PIXELS.1,
+                    width: pixels.0,
+                    height: pixels.1,
                 },
-                PIXELS.0,
-                PIXELS.1,
+                pixels.0,
+                pixels.1,
             )
             .expect("another is drawn beside it");
         let drawn = [
@@ -309,14 +318,14 @@ fn repaints(glass: bool) {
             &mut *whole,
         ]
         .map(|renderer| {
-            renderer.prepare(output, SCALE, BACKGROUND);
+            renderer.prepare(output, scale, BACKGROUND);
             renderer.present(BACKGROUND);
             renderer.capture().expect("it is read back").rgba
         });
         let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > near;
         let differs: Vec<usize> = (0..drawn[0].len()).filter(apart).collect();
         if let (Some(first), Some(last)) = (differs.first(), differs.last()) {
-            let place = |at: usize| (at / 4 % PIXELS.0 as usize, at / 4 / PIXELS.0 as usize);
+            let place = |at: usize| (at / 4 % pixels.0 as usize, at / 4 / pixels.0 as usize);
             wrong.push(format!(
                 "step {step} ({}): {} bytes from {:?} to {:?}",
                 done.join(", "),
