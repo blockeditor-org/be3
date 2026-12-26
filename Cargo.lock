@@ -2097,6 +2097,7 @@ dependencies = [
  "beui-layer-drive",
  "beui-paint-format",
  "beui-paint-snapshot",
+ "image",
  "tokio",
  "uuid",
  "wasmparser 0.257.1",
