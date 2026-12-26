@@ -390,7 +390,7 @@ nowhere in the host's copy: a memset over bytes it has just decoded, small next 
 
 ## Size
 
-What ships is `./scripts/deploy`'s `//projects/be3/crates/be-host:native`, as `-m release` builds it:
+What ships is `./scripts/deploy`'s `//projects/be3/crates/be-host:native-release`, as `-m release` builds it:
 be-host and the `.wasm` of every app, library and type module, which V8 compiles as they load. In
 October 2026 on Linux x86_64 the `.wasm` came to 198 MB (mostly apps, each instantiating beui's
 and `beui-reactive`'s generics for its own types; type modules about 1.8 MB each) and be-host to
