@@ -21,8 +21,8 @@ fn a_frame_drawn_again_asks_its_apps_in_the_rounds_it_has_left() {
         let frame = frame_rounds(Vec::new, settle, Duration::ZERO, left, deadline);
         let mut frame = std::pin::pin!(frame);
         loop {
-            if let Poll::Ready(in_time) = frame.as_mut().poll(&mut context) {
-                break in_time;
+            if let Poll::Ready(answers) = frame.as_mut().poll(&mut context) {
+                break answers == Answers::InTime;
             }
             opening.borrow_mut().take();
         }

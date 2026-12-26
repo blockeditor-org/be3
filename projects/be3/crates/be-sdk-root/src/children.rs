@@ -4972,47 +4972,64 @@ pub const FRAME_ROUNDS: usize = 8;
 /// the rounds it has `left` of its `FRAME_ROUNDS`: every app in the first, then, as long as there is
 /// time, those that `settle`, which takes in what they answered, told something, so a child shows at
 /// the size its placer gives it now and a tab's body with its tab. An editor `settle` had open is
-/// waited for too, though no app was told anything. Answers whether the frame has time for more:
-/// they were all in by its deadline.
+/// waited for too, though no app was told anything. Answers how the last round ended: the frame has
+/// time for more once they were all in by its deadline.
 pub async fn frame_rounds(
     apps: impl Fn() -> Vec<Embedded>,
     settle: impl Fn(),
     now: Duration,
     left: &mut usize,
     mut deadline: Pin<&mut impl Future>,
-) -> bool {
+) -> Answers {
     while *left > 0 {
         let mut asked = apps();
         if *left < FRAME_ROUNDS {
             asked.retain(Embedded::retold);
             if asked.is_empty() && !Opening::any() {
-                return true;
+                return Answers::InTime;
             }
         }
         *left -= 1;
-        let in_time = frames(asked, now, deadline.as_mut()).await;
-        if !in_time {
+        let answers = frames(asked, now, deadline.as_mut()).await;
+        if answers != Answers::InTime {
             Opening::leave();
         }
         settle();
-        if !in_time {
-            return false;
+        if answers != Answers::InTime {
+            return answers;
         }
     }
-    true
+    Answers::InTime
+}
+
+/// How a frame's wait for its apps ended.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Answers {
+    /// All were in by its deadline.
+    InTime,
+    /// Its deadline passed first. `picture` is whether the picture of an app that shows something
+    /// was among what it went without, which shows in the next frame.
+    Late { picture: bool },
 }
 
 /// Asks each of `apps` for a frame for the frame clock's `now` (`Embedded::frame`), and answers
 /// once each presented or needed none, and every child's editor being opened in an app that runs
-/// is open (`Opening`), or once `deadline` passed: whether they all did before it. What comes
-/// after it is taken in as any answer between frames is, and drawn in the next.
-async fn frames(apps: Vec<Embedded>, now: Duration, mut deadline: Pin<&mut impl Future>) -> bool {
-    let frames = apps
-        .iter()
-        .cloned()
-        .map(|app| -> Pin<Box<dyn Future<Output = ()>>> {
-            Box::pin(async move { app.frame(now).await })
-        });
+/// is open (`Opening`), or once `deadline` passed. What comes after it is taken in as any answer
+/// between frames is, and drawn in the next.
+async fn frames(
+    apps: Vec<Embedded>,
+    now: Duration,
+    mut deadline: Pin<&mut impl Future>,
+) -> Answers {
+    let drew: Vec<_> = apps.iter().map(|_| Rc::new(Cell::new(false))).collect();
+    let frames = apps.iter().cloned().zip(drew.iter().cloned()).map(
+        |(app, drew)| -> Pin<Box<dyn Future<Output = ()>>> {
+            Box::pin(async move {
+                app.frame(now).await;
+                drew.set(true);
+            })
+        },
+    );
     let opened: Pin<Box<dyn Future<Output = ()>>> = Box::pin(Opening::none_left());
     let mut all = All(frames.chain([opened]).collect());
     let in_time = std::future::poll_fn(|context| {
@@ -5022,10 +5039,13 @@ async fn frames(apps: Vec<Embedded>, now: Duration, mut deadline: Pin<&mut impl 
         deadline.as_mut().poll(context).map(|_| false)
     })
     .await;
-    if !in_time {
-        apps.iter().for_each(Embedded::missed);
+    if in_time {
+        return Answers::InTime;
     }
-    in_time
+    apps.iter().for_each(Embedded::missed);
+    // One waited for though a frame went out without its picture is one that shows something.
+    let picture = (apps.iter().zip(&drew)).any(|(app, drew)| !drew.get() && app.awaited());
+    Answers::Late { picture }
 }
 
 /// Every one of a list of futures, polled together until each finished.

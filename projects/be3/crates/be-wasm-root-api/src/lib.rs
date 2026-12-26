@@ -1088,6 +1088,10 @@ pub mod frames {
         /// to finish closing an editor: a close asks the person first, which a host that must
         /// answer at once (a browser tab's) answers from this.
         pub unsaved: bool,
+        /// Whether one the root spawned, which shows something, had yet to draw what the root asked
+        /// of it by the frame's deadline: the frame shows what was there, and that one shows a
+        /// frame late. Not one that starts, or has yet to show its first picture.
+        pub went_without: bool,
     }
 
     /// What the root asks of one window in a frame (`frame-done.windows`).

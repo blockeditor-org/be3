@@ -15,7 +15,7 @@ use be_sdk_api::{
     ViewportMetrics,
 };
 use be_sdk_root::{
-    AnchoredView, BlockSpawn, Children, Delivery, DisplayRoom, Embedded, Hosted, Kept,
+    AnchoredView, Answers, BlockSpawn, Children, Delivery, DisplayRoom, Embedded, Hosted, Kept,
     KeyboardMove, OwnSurface, PanelPlace, Pressed, SpawnFailure, Spawning, WindowRoom,
     display_screen,
 };
@@ -564,16 +564,15 @@ impl Root {
     /// The session's editor's app and the apps of the children it places, while it runs: each
     /// asked for a frame for `time`, which waits for them until the frame's `deadline` at the
     /// latest, or once it drew, those it told something since, in the `rounds` it has left. The
-    /// layers showing its screen and its children where it placed them, and whether it has time for
-    /// more.
+    /// layers showing its screen and its children where it placed them, and how the wait ended.
     pub(super) async fn session_frame(
         &self,
         time: Duration,
         rounds: &mut usize,
         deadline: Pin<&mut impl Future>,
-    ) -> (Vec<Layer>, bool) {
+    ) -> (Vec<Layer>, Answers) {
         if self.session_editor().is_none() {
-            return (Vec::new(), true);
+            return (Vec::new(), Answers::InTime);
         }
         let draws = self.asked_draws().await;
         // What the editors placed in the frames just awaited is settled before it is drawn, as
@@ -582,8 +581,8 @@ impl Root {
         // this frame or the next by how soon its placer's app answered on its thread.
         let settle = || self.settle_session(time, draws);
         let apps = || self.session_apps();
-        let in_time = be_sdk_root::frame_rounds(apps, settle, time, rounds, deadline).await;
-        (self.session_layers(), in_time)
+        let answers = be_sdk_root::frame_rounds(apps, settle, time, rounds, deadline).await;
+        (self.session_layers(), answers)
     }
 
     /// Whether an app of the session was told something since it was last asked for a frame.

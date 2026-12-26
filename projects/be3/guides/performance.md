@@ -298,6 +298,10 @@ device, the build and the apps, never what the person works on: keep it so when 
   20 worst frames with every part, the core each step's thread ended on, and each app's steps in
   wall and CPU time with the pixels they painted. A wall time far over its CPU time is a thread the system gave no core to; a
   long CPU time on a low core is a slow core; a long `present` waits on the display or the GPU.
+- `miss` counts the refreshes missed before a frame, and after a `+` the frames that went out by
+  their deadline without the next picture of an app that shows something
+  (`FrameDone::went_without`): that app shows one frame late, which a person sees as a stutter though
+  no refresh was missed. An app that starts, or has yet to show a picture, doesn't count.
 - The block stack's writes and syncs of its files are those the host does for it (`fd_write`,
   `fd_pwrite`, `fd_sync`); what a commit costs beside them is in the stack's own steps.
 
