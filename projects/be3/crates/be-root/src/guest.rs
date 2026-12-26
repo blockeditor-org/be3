@@ -136,6 +136,9 @@ struct Root {
     /// Whether its host's changes are saved, as its host said last, which a menu drawn next
     /// shows first.
     saving_now: Rc<RefCell<SavingState>>,
+    /// Whether that says something is not saved, or a stack the root reached has not said: what it
+    /// cannot say might be lost.
+    unsaved: Rc<Cell<bool>>,
     /// The host's notices and the stack's that document shows as toasts, the stack's numbered
     /// past the host's (`notices::STACK_NOTICES`).
     shown: Rc<Cell<Option<Signal<Vec<Notice>>>>>,
@@ -546,6 +549,7 @@ impl Root {
                 losing: 0,
                 sync: SyncState::Saved,
             })),
+            unsaved: Rc::default(),
             shown: Rc::default(),
             host_notices: Rc::default(),
             stack_notices: Rc::default(),
@@ -1175,7 +1179,13 @@ impl Root {
             |reach, seen| Some(reach.saving(seen)),
             |saving| saving.generation,
             move |heard| {
-                if let be_sdk_root::stack::Heard::Said(saving) = heard {
+                use be_sdk_root::stack::Heard;
+                self.unsaved.set(match &heard {
+                    Heard::Reached(stack) => stack.is_some(),
+                    Heard::Said(saving) => saving.unsaved,
+                    Heard::Failed(_) => true,
+                });
+                if let Heard::Said(saving) = heard {
                     self.saving_heard(saving);
                 }
             },
@@ -2592,6 +2602,7 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
         window_requests: Vec::new(),
         locked: false,
         loading: false,
+        unsaved: false,
     }
 }
 
@@ -3076,6 +3087,7 @@ impl frames::exports::Guest for Root {
                 window_requests: root.displays.borrow_mut().take_requests(),
                 locked: root.lock.borrow().is_some(),
                 loading: root.shows_loading(),
+                unsaved: root.unsaved.get() || be_sdk_root::closing_app().is_some(),
             }
         })
     }

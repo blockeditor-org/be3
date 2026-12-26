@@ -212,8 +212,9 @@ impl StackState {
             },
             showing: self.showing.map(Uuid::into_bytes),
             // Kept by whoever runs the host components (the stack's instance's editors), not
-            // this state.
+            // this state, as is whether it is connected.
             hosting: Vec::new(),
+            connected: false,
         }
     }
 }

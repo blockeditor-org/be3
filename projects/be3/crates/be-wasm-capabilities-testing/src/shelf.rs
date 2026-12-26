@@ -86,7 +86,7 @@ pub async fn serve(name: &str) -> Result<String, String> {
         if let Some(served) = serving.upgrade()
             && !answers.is_empty()
         {
-            served.send(answers).detach();
+            served.send(answers);
         }
     }
 }

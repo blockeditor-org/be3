@@ -180,6 +180,11 @@ struct Nothing
 
 newtype OctetsWire
 
+enum OpKind
+  1 Awaited
+  2 Standing
+  3 Told
+
 struct Opt
   1 count
   2 nested

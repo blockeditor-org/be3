@@ -137,7 +137,7 @@ impl Running {
 
     fn call(&self, job: Vec<u8>, answered: guest::Sender<Answered>) {
         self.waiting.borrow_mut().push_back(answered);
-        self.instance.send(vec![job]).detach();
+        self.instance.send(vec![job]);
     }
 
     /// Hands each answer to the call it answers, until the instance stops, which fails the rest.

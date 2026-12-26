@@ -1747,9 +1747,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 let _ = self.to(device, |host| clock.send(host, &now, |_| true));
                 self.devices[device].clock = Some(clock);
             }
-            Call::InStepAt { reply, .. } => {
-                self.to(device, |host| reply.send(host, &()));
-            }
+            Call::InStepAt { .. } | Call::LetGoRefused { .. } => {}
             Call::SleepUntil { reply, at } => {
                 self.devices[device].sleeping.push((at, reply));
                 self.devices[device].wake = self.devices[device]
@@ -1758,8 +1756,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     .map(|(at, _)| *at)
                     .min();
             }
-            Call::Send { reply, to, bytes } => {
-                self.to(device, |host| reply.send(host, &()));
+            Call::Send { to, bytes, .. } => {
                 // As the server: what the sender may not send reaches no one.
                 if !matches!(to, Recipients::One(Endpoint::Editor(_) | Endpoint::Host)) {
                     self.sent.push((device, bytes.clone()));
@@ -2017,10 +2014,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 });
                 self.log_item(item);
             }
-            Call::LetGoRefused { reply, .. } => self.to(device, |host| reply.send(host, &())),
-            Call::KeepCarried { reply, carried, .. } => {
+            Call::KeepCarried { carried, .. } => {
                 self.kept_carried.insert(device, carried);
-                self.to(device, |host| reply.send(host, &()))
             }
             Call::ReadLog { reply, from, limit } => {
                 let page = be_block_content::LogPage {
@@ -2105,8 +2100,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     false => self.to(device, |host| reply.send(host, &Ok(resume))),
                 }
             }
-            Call::Claim { reply } => {
-                self.to(device, |host| reply.send(host, &()));
+            Call::Claim { .. } => {
                 if !self.devices[device].may_edit {
                     return;
                 }
@@ -2169,8 +2163,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     reply.send(host, &be_sdk_type_api::host::Submitted::Held)
                 });
             }
-            Call::RebaseJournal { reply, journal, .. } => {
-                self.to(device, |host| reply.send(host, &()));
+            Call::RebaseJournal { journal, .. } => {
                 let base = JournalBase {
                     commit: journal.commit,
                     sequence: journal.sequence,
@@ -2184,33 +2177,28 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     self.trim(device, journal.run, base, head);
                 }
             }
-            Call::Rejoin { reply, .. } => {
-                self.to(device, |host| reply.send(host, &()));
+            Call::Rejoin { .. } => {
                 self.rejoins.push_back(device);
             }
-            Call::ReportStatus { reply, status } => {
-                self.to(device, |host| reply.send(host, &()));
+            Call::ReportStatus { status, .. } => {
                 if let Some(undo) = &status.undo {
                     self.devices[device].history = (undo.can_undo, undo.can_redo);
                     self.devices[device].undo = *undo;
                 }
                 self.devices[device].status = status;
             }
-            Call::Described { reply, description } => {
-                self.to(device, |host| reply.send(host, &()));
+            Call::Described { description, .. } => {
                 self.devices[device].described = Some(description);
             }
             Call::Conflict {
-                reply,
                 ours,
                 theirs,
                 count,
+                ..
             } => {
-                self.to(device, |host| reply.send(host, &()));
                 self.conflicts.push((device, ours, theirs, count as usize));
             }
-            Call::Error { reply, message } => {
-                self.to(device, |host| reply.send(host, &()));
+            Call::Error { message, .. } => {
                 self.errors.push((device, message));
             }
         }

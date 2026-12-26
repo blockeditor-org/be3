@@ -616,6 +616,17 @@ pub fn call<T, A: Encode>(method: Method, args: &A) -> Pending<T> {
     }
 }
 
+/// Tells the host `method` with `args`, which is never answered. Under a parent that ended it goes
+/// nowhere, as nobody is left to hear it.
+pub fn tell<A: Encode>(method: Method, args: &A) {
+    let inner = current();
+    let parent = inner.parent.get();
+    let mut connection = inner.connection.borrow_mut();
+    if parent.is_none_or(|parent| connection.live(parent)) {
+        connection.start(parent, method, encode(args));
+    }
+}
+
 /// Starts a stream of `method` with `args` at once: its `Start` frame is queued as this is
 /// called, before its first item is awaited, so it goes out in order with the calls made around
 /// it.

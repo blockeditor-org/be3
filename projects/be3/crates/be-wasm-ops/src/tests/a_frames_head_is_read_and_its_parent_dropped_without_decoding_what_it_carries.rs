@@ -8,12 +8,16 @@ use super::*;
 fn a_frames_head_is_read_and_its_parent_dropped_without_decoding_what_it_carries() {
     let args = vec![3; 16384];
     for parent in [None, Some(0), Some(u64::MAX)] {
-        for (method, standing) in [(0, false), (u32::MAX, true)] {
+        for (method, kind) in [
+            (0, OpKind::Awaited),
+            (1, OpKind::Told),
+            (u32::MAX, OpKind::Standing),
+        ] {
             let start = |parent| FrameHead::Start {
                 op: u64::MAX,
                 parent,
                 method,
-                standing,
+                kind,
             };
             let frame = start(parent).frame(&args);
             assert_eq!(

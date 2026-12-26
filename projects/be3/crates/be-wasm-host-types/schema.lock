@@ -14,7 +14,7 @@ struct InStep
   4 connected
   5 running
   6 on_server
-  7 unsaved
+  7 retired unsaved
 
 enum Lifecycle
   1 Background

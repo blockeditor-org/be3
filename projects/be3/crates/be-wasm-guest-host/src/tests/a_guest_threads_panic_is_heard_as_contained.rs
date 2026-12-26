@@ -26,10 +26,6 @@ impl Runnable for Panics {
         unreachable!("it never loads")
     }
 
-    fn take_wake(&mut self) -> bool {
-        false
-    }
-
     fn on_wake(&self, _: Wake) {}
 
     fn stop(&mut self) {}

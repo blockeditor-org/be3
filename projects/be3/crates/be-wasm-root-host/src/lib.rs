@@ -750,6 +750,15 @@ impl<G: Inline> Core<G> {
         Ok(())
     }
 
+    /// Lets go of what `ask_in_step` asked, answered or not, so what the root runs no longer
+    /// tells of each change of it.
+    fn let_go_in_step(&mut self) {
+        self.in_step_answered = None;
+        if let Some(asked) = self.in_step.take() {
+            self.connection.cancel(asked.op());
+        }
+    }
+
     /// What the root answered `ask_in_step` with, once it did, or why it could not be read.
     fn take_in_step(&mut self) -> Option<Result<be_wasm_host_types::InStep, String>> {
         self.in_step_answered.take()
