@@ -24,7 +24,7 @@ pub use be_wasm_capabilities_host::{
     OutputEvent, OutputEvents, Regrant, Role, Socket, SocketEvent, SocketEvents,
 };
 use be_wasm_guest_host::{
-    Produced, Wake,
+    Produced, StepTime, Wake,
     pipe::Crossing,
     thread::{HostSteps, Runnable},
 };
@@ -118,6 +118,8 @@ pub(crate) struct Capable<R> {
     heard_out: Arc<AtomicBool>,
     /// What its grants change by while it runs.
     regrants: Regrants,
+    /// Whether the guest woke itself since its last step began.
+    woken: Arc<AtomicBool>,
     /// How many of its spawner's frames it stepped on.
     seen: u64,
 }
@@ -162,6 +164,7 @@ impl<R> Capable<R> {
             changed: false,
             heard_out,
             regrants,
+            woken: Arc::default(),
             seen: 0,
         }
     }
@@ -210,7 +213,14 @@ impl<R: Runnable> Runnable for Capable<R> {
             }
             None => frames,
         };
-        let produced = self.guest.step(frames)?;
+        // Its interfaces ask for a step as anything of theirs moves on, which is often nothing the
+        // guest takes in (an instance it spawned is done with what it was sent): what they are
+        // doing is said without running it.
+        let woken = self.woken.swap(false, Ordering::AcqRel);
+        let produced = match frames.is_empty() && !woken {
+            true => Produced::sent(Vec::new(), StepTime::default()),
+            false => self.guest.step(frames)?,
+        };
         // Its calls of the step are taken first; what was given after its frames takes effect
         // then, before those sent after them.
         let produced = self.produced(produced);
@@ -226,7 +236,11 @@ impl<R: Runnable> Runnable for Capable<R> {
     }
 
     fn on_wake(&self, wake: Wake) {
-        self.guest.on_wake(wake);
+        let woken = Arc::clone(&self.woken);
+        self.guest.on_wake(Arc::new(move || {
+            woken.store(true, Ordering::Release);
+            wake();
+        }));
     }
 
     fn on_host_steps(&mut self, steps: HostSteps) {
