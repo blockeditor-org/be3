@@ -170,3 +170,12 @@ Each fails a whole `./scripts/verify` when it flakes.
   spare its buffers, about 10 MB each, but the keyboard, the screen reader and the insets go
   through its views. Not measured on a phone. Done when: a phone's trace says what a return
   waits for, and this is either worth it there or removed.
+
+## 86. A start that hung once
+
+- **be-host answered nothing for ten minutes as it started again on the data of a run before.** Seen
+  once in December 2026, under strace, in the phone bench (`host-bench phone`) at the second start
+  after its import: the process was idle, its main threads in `futex` and `epoll_wait`, its log empty,
+  and the first request drive made of it unanswered. It did not come back in 40 runs of the same, 15
+  of them with the processors loaded. The cause is not known, nor whether it is old. If it comes again,
+  take every thread's stack before ending it. Done when: the cause is found and fixed.
