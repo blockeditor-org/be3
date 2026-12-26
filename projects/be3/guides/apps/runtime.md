@@ -121,7 +121,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   the clock's thread firing sleeps)
   into its inbox, which asks the thread for one step of its own however many arrive before
   it runs (`HostSteps`); such a step
-  reaches the spawner's `Worker` as `Event::Ran`, which counts as no step in flight. An instance granted
+  reaches the spawner's `Worker` as `Event::Ran`, which counts as no step in flight. A step a
+  guest woke itself for its thread runs the same way; one straight after a step on the spawner's
+  frames is in flight as that was (`Produced::follows`). An instance granted
   anything has every capability call answered so; a call to a capability not granted is refused (`OpError::Denied`, and a socket that says
   `NOT_GRANTED` when asked whether it opened). A socket that did not open has ended so,
   which a waiting `next` hears. The network itself is a `Net` the host
@@ -257,6 +259,13 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `Root::on_wake` tells the host whenever the bell rings but while a frame is
   drawn, whose end rings for what is left to step the root for, so a host that
   draws on demand draws for both and counts as busy only while one is owed.
+  The bell rings for what the root is to be stepped with, and each step of its
+  is a frame of the window's, so what the root is told and shows nothing of
+  costs a frame: tell it with a call that wants no answer (`fn f(..);` in an
+  interface), and ask only while something reads the answer. An instance's step
+  that sends the root nothing rings it only while someone waits for the
+  instance to be done: the root itself (`Instance::settled`, `taken_in`), or a
+  driver, which be-host says (`Root::hear_apps_out`).
   What be-root's own state wants of a frame it asks for with `Redraw::ask`,
   which during a frame makes that frame's `next` at once: most of it is read
   only as a frame begins.
@@ -567,7 +576,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
     root;
   - closing it, the root lets go of its place at once and takes the grant back once the app
     answered, on which the instance drops what it held for the editor. Until then the root tells
-    its host something is unsaved (`InStep::unsaved`), so quitting asks the root, which waits
+    its host something is unsaved (`FrameDone::unsaved`), so quitting asks the root, which waits
     (`be_sdk_root::closes_answered`), then on the stack's instance, and once that takes a while says
     for what, with a way to close anyway. After half a minute the root gives up on the close and takes the grant back; a
     toast says the app's last changes may be lost, as when it stops without answering;

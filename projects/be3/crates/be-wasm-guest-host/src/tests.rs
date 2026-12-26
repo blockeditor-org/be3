@@ -33,6 +33,7 @@ fn polled(worker: &mut Worker<InProcess<Echo>>, steps: usize) -> Result<Vec<Vec<
 
 mod a_dropped_guest_thread_ends_though_its_host_holds_a_step;
 mod a_guest_acting_on_the_hosts_frames_in_a_step_it_woke_for_is_not_settled;
+mod a_guest_threads_own_steps_wake_its_host_only_for_what_they_send;
 mod a_guest_threads_panic_is_heard_as_contained;
 mod a_guests_own_quiet_steps_wake_its_host_only_while_the_hosts_frames_are_in_flight;
 mod an_in_process_guest_echoes_and_wakes;
