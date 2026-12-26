@@ -1965,8 +1965,8 @@ pub(crate) struct RootWindow {
 
 impl RootShell {
     /// Whether what the root runs has changes not saved yet, as its last frame said
-    /// (`FrameDone::unsaved`), which the page answers a tab's close with, as that cannot wait on the
-    /// root.
+    /// (`FrameDone::unsaved`), which the page answers a tab's close with, as that cannot wait on
+    /// the root.
     #[cfg(target_arch = "wasm32")]
     fn unsaved_here(&self) -> bool {
         self.unsaved

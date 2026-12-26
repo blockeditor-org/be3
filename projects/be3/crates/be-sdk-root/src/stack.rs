@@ -1372,7 +1372,8 @@ fn publish_in_step(said: InStep) {
 }
 
 impl InStepRelay {
-    /// Makes its value of what the stack said and the apps that stopped, counting a change in the root's generations.
+    /// Makes its value of what the stack said and the apps that stopped, counting a change in the
+    /// root's generations.
     fn publish(&mut self) {
         let generation = self.value.as_ref().map_or(0, |value| value.generation);
         let said = InStep {

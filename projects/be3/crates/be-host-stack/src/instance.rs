@@ -1563,8 +1563,8 @@ fn state_now() -> StackStateShown {
 }
 
 /// Whether the person's changes are saved now, with generation 0 (`Stack::count` counts it) and
-/// never slow (`saving::Telling`): none is while one of the `transfers` their editors asked for is under way
-/// (`Editors::transfers`).
+/// never slow (`saving::Telling`): none is while one of the `transfers` their editors asked for is
+/// under way (`Editors::transfers`).
 pub fn saving_now(transfers: usize) -> SavingState {
     let status = crate::status();
     let unsaved = status.unsaved + transfers;
