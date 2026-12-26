@@ -116,18 +116,22 @@ same VM, so it stands for how much work each thing is and not for a phone's spee
 | --- | --- | --- | --- | --- |
 | Start | 1,220–1,295 / 1,119–1,138 | 70–113 / 61–72 | 68–83 / 66–68 | 2,597–2,626 / 2,042–2,090 |
 | Scroll the list | 24 / 20 | 5.2–5.9 / 3.7–4.0 | 67 / 67 | 232–257 / 251–304 |
-| Open a note | 383–413 / 36–37 | 62–68 / 9.7–11 | 36–84 / 21 | 847–935 / 110–121 |
-| Open a long note | 36–37 / 136–171 | 9.3–9.9 / 18–20 | 12 / 18–25 | 70–81 / 332–410 |
+| Open a note | 385–463 / 150–167 | 51–73 / 15–17 | 37–48 / 22–23 | 859–1,027 / 372–456 |
+| Open a long note | 141–174 / 116–139 | 13–16 / 14–17 | 26–28 / 22–24 | 354–406 / 290–324 |
 | Fling a long note | 21–22 / 21–22 | 4.7–5.0 / 2.9–5.4 | 114–117 / 112–114 | 1,499–1,538 / 1,239–1,362 |
 | The keyboard comes | 52 / 52 | 3.8–4.9 / 2.7–3.2 | 9 / 9 | 23–29 / 24–25 |
 | Type a letter | 11 / 6.7–7.6 | 8.5–9.2 / 5.0–5.4 | 9–24 / 8–9 | 50–62 / 39–43 |
 | Type a page, a word at a time: settled | 8,514–8,722 | 31–41 | 4,997–5,104 | 10,029–10,425 |
-| Back to the list | 72–88 / 88–90 | 3.2–3.4 / 3.0–3.3 | 15 / 15–16 | 83–85 / 86–90 |
+| Back to the list | 70–71 / 70–87 | 3.8–3.9 / 3.0–3.9 | 20 / 20–21 | 89–107 / 97–139 |
 | Search for a note | 35–52 | 21–22 | 13–16 | 73–75 |
 | Bring the app back | 35 | 0.5–1.3 | 5 | 3.5–5.1 |
-| Open a note offline | 127–153 / 51–52 | 14–18 / 4.8–4.9 | 18–22 / 8 | 255–295 / 52–58 |
+| Open a note offline | 235–293 / 106–123 | 14–16 / 9.0–14 | 27–31 / 22–26 | 425–443 / 180–215 |
 | Type a letter offline | 4.9–5.8 / 5.5–6.2 | 3.4–4.1 / 3.7–3.9 | 11–18 / 8 | 34–38 / 39–42 |
 | Come back online | 55–60 | 3.2–4.8 | 100–106 | 284–333 |
+
+An opened page moves in the frame after the tap and slides for about 176, so what is shown above is its
+content, which loads beside the slide. A slide's frame takes 3.4–4.3 (median), and the longest, as the tap is
+answered or the content comes, 18–28; one of a note opened first, while its app starts, 7–9.
 
 | A minute alone | Frames | Wakeups | CPU |
 | --- | --- | --- | --- |
