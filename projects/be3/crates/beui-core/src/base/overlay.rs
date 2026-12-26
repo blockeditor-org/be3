@@ -428,7 +428,7 @@ impl OverlayNode {
             .and_then(|frame| out.get(&frame.id()))
             .map(|frame| self.inner(frame));
         let style = frame.map_or_else(FrameStyle::default, |frame| {
-            doc.arena.get_as::<FrameNode>(frame).style
+            doc.arena.get_as::<FrameNode>(frame).style.clone()
         });
         let reach = doc.arena.get_as::<BeakNode>(beak).reach;
         let pointing = placed.and_then(|rect| {
@@ -819,7 +819,7 @@ impl Document {
         if node.scrim_radius != radius {
             self.arena.get_mut_as::<OverlayNode>(overlay).scrim_radius = radius;
         }
-        let style = self.arena.get_as::<FrameNode>(scrim).style;
+        let style = self.arena.get_as::<FrameNode>(scrim).style.clone();
         self.set_frame_style(
             scrim,
             FrameStyle {
