@@ -22,6 +22,8 @@ use beui_types::geometry::Region;
 use beui_types::{FontId, TextLayout};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
+use crate::base::offset::OffsetNode;
+use crate::base::text::TextNode;
 use crate::display::Display;
 use crate::interact;
 use crate::layout;
@@ -99,6 +101,10 @@ pub struct Document {
     /// The nodes with `press_focus` off.
     pub(crate) focus_keepers: HashSet<NodeId>,
     raised: HashSet<NodeId>,
+    /// The texts that show a selection's or a caret's handles.
+    handled_texts: HashSet<NodeId>,
+    /// What those handles raise, and how far (`raise_handled`).
+    handled: HashMap<NodeId, u8>,
     pub(crate) drawing_surfaces: HashSet<NodeId>,
     pub(crate) every_sample_surfaces: HashSet<NodeId>,
     pub(crate) outside_watchers: HashSet<NodeId>,
@@ -288,6 +294,8 @@ impl Document {
             press_claimants: HashSet::default(),
             focus_keepers: HashSet::default(),
             raised: HashSet::default(),
+            handled_texts: HashSet::default(),
+            handled: HashMap::default(),
             drawing_surfaces: HashSet::default(),
             every_sample_surfaces: HashSet::default(),
             outside_watchers: HashSet::default(),
@@ -623,8 +631,8 @@ impl Document {
     /// raised one is drawn over those after it (`paint::paint_raised_last`).
     pub(crate) fn children_as_drawn(&self, id: NodeId) -> Vec<NodeId> {
         let mut children = self.arena.get(id).pointer_children();
-        if !self.raised.is_empty() {
-            children.sort_by_key(|child| self.is_raised(*child));
+        if !self.raised.is_empty() || !self.handled.is_empty() {
+            children.sort_by_key(|child| self.rise(*child));
         }
         children
     }
@@ -1099,8 +1107,58 @@ impl Document {
         }
     }
 
-    pub(crate) fn is_raised(&self, node: NodeId) -> bool {
-        !self.raised.is_empty() && self.raised.contains(&node)
+    /// How far `node` is raised over its siblings: 0 is not at all.
+    pub(crate) fn rise(&self, node: NodeId) -> u8 {
+        let raised = !self.raised.is_empty() && self.raised.contains(&node);
+        let handled = match self.handled.is_empty() {
+            true => 0,
+            false => self.handled.get(&node).copied().unwrap_or(0),
+        };
+        handled.max(u8::from(raised))
+    }
+
+    pub(crate) fn handled_texts(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.handled_texts.iter().copied()
+    }
+
+    pub(crate) fn note_text_handles(&mut self, text: NodeId, shown: bool) {
+        match shown {
+            true => self.handled_texts.insert(text),
+            false => self.handled_texts.remove(&text),
+        };
+    }
+
+    /// Raises each text that shows handles, and what holds it up to what scrolls it, since a handle
+    /// hangs below its line: the text that follows, its selection too, would be drawn over it. The
+    /// one with a selection's start goes over the one with its end, which may follow it.
+    fn raise_handled(&mut self) {
+        if self.handled_texts.is_empty() && self.handled.is_empty() {
+            return;
+        }
+        let mut handled: HashMap<NodeId, u8> = HashMap::default();
+        for text in &self.handled_texts {
+            let rise = self.arena.get_as::<TextNode>(NodeOf::assumed(*text)).rise();
+            let mut above = Some(*text);
+            while let Some(id) = above {
+                let raised = handled.entry(id).or_default();
+                *raised = rise.max(*raised);
+                above = self.arena.parent(id).filter(|parent| {
+                    let parent = self.arena.get(*parent).as_any();
+                    !parent.is::<OffsetNode>()
+                });
+            }
+        }
+        let before = std::mem::replace(&mut self.handled, handled);
+        let moved = (self.handled.iter())
+            .filter(|(id, rise)| before.get(id) != Some(rise))
+            .chain((before.iter()).filter(|(id, _)| !self.handled.contains_key(id)));
+        for (id, _) in moved {
+            if self.arena.contains(*id)
+                && let Some(parent) = self.arena.parent(*id)
+            {
+                self.arena.repaint_node(parent);
+            }
+        }
     }
 
     /// Runs `report` after the layout walk. Reports run together, and whatever they

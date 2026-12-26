@@ -432,7 +432,7 @@ impl TextModel {
             return;
         }
         crate::document::set_style(self.node, "position", Some("relative".to_owned()));
-        crate::document::set_style(self.node, "z-index", Some("0".to_owned()));
+        self.raise();
         crate::document::set_attribute(self.node, "data-beui-decorated", Some(String::new()));
         let overlay = Node::element("div");
         overlay.set_attribute("class", Some("beui-text-decor".to_owned()));
@@ -453,6 +453,16 @@ impl TextModel {
         }
     }
 
+    /// Raises the text over those around it by the handles it shows, as the native core does.
+    fn raise(&self) {
+        let rise = {
+            let decor = self.decor.borrow();
+            let handles = decor.carets.iter().chain(&decor.handles);
+            beui_types::text::handles_rise(handles.filter_map(|caret| caret.handle))
+        };
+        crate::document::set_style(self.node, "z-index", Some(rise.to_string()));
+    }
+
     pub fn set_hang(&self, hang: usize) {
         self.decor.borrow_mut().hang = hang;
     }
@@ -463,6 +473,7 @@ impl TextModel {
 
     pub fn set_carets(&self, carets: Vec<TextCaret>) {
         self.decor.borrow_mut().carets = carets;
+        self.raise();
     }
 
     pub fn set_selection(self: &Rc<Self>, selection: Option<TextMark>) {
@@ -480,6 +491,7 @@ impl TextModel {
         }
         self.decorate();
         self.decor.borrow_mut().handles = handles;
+        self.raise();
         crate::frame::request_frame();
     }
 

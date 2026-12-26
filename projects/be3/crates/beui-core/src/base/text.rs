@@ -322,6 +322,13 @@ enum Flow<'a> {
 }
 
 impl TextNode {
+    /// How far the handles it shows raise it (`Document::rise`).
+    pub(crate) fn rise(&self) -> u8 {
+        let carets = self.carets.iter().filter_map(|caret| caret.handle);
+        let ends = self.handles.iter().map(|(_, handle, _)| *handle);
+        beui_types::text::handles_rise(carets.chain(ends))
+    }
+
     pub(crate) fn laid_text(&self, node: NodeOf<TextNode>) -> Option<LaidText> {
         self.placed.borrow().as_ref().map(|placed| LaidText {
             node,
@@ -1212,6 +1219,11 @@ impl Document {
         }
     }
 
+    fn note_handles(&mut self, text: NodeOf<TextNode>) {
+        let shown = self.arena.get_as::<TextNode>(text).rise() > 0;
+        self.note_text_handles(text.id(), shown);
+    }
+
     pub fn set_text_selection_handles(
         &mut self,
         text: NodeOf<TextNode>,
@@ -1219,6 +1231,7 @@ impl Document {
     ) {
         if self.arena.get_as::<TextNode>(text).handles != handles {
             self.arena.paint_mut_as::<TextNode>(text).handles = handles;
+            self.note_handles(text);
         }
     }
 
@@ -1383,6 +1396,7 @@ impl Document {
         let node = self.arena.paint_mut_as::<TextNode>(text);
         node.carets = carets;
         node.since.set(now);
+        self.note_handles(text);
     }
 
     pub fn set_text_glyphs(&mut self, text: NodeOf<TextNode>, glyphs: Vec<TextGlyph>) {
@@ -1542,17 +1556,9 @@ impl TextGeometry {
 }
 
 pub(crate) fn handle_under(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> bool {
-    let mut stack = vec![id];
-    while let Some(node) = stack.pop() {
-        if !doc.arena.contains(node) {
-            continue;
-        }
-        doc.arena
-            .get(node)
-            .for_each_child(&mut |child| stack.push(child));
-        let Some(text) = doc.arena.kind_of::<TextNode>(node) else {
-            continue;
-        };
+    let texts = doc.handled_texts();
+    for node in texts.filter(|text| doc.is_within(*text, id)) {
+        let text = NodeOf::<TextNode>::assumed(node);
         let Some(visible) = rects.visible(&node) else {
             continue;
         };
@@ -1579,11 +1585,7 @@ pub(crate) fn handle_under(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2)
                 && caret.min.y < visible.max.y
                 && (visible.min.x - HANDLE_SLACK..=visible.max.x + HANDLE_SLACK)
                     .contains(&caret.min.x);
-            if !shown || pos.y < caret.max.y {
-                continue;
-            }
-            let center = beui_types::handle_center(caret, handle, scale);
-            if (pos.to_vec2() - center).length() <= HANDLE_HIT_RADIUS {
+            if shown && beui_types::handle_reached(caret, handle, scale, pos).is_some() {
                 return true;
             }
         }
@@ -1591,5 +1593,4 @@ pub(crate) fn handle_under(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2)
     false
 }
 
-const HANDLE_HIT_RADIUS: f32 = 24.0;
 const HANDLE_SLACK: f32 = 0.5;

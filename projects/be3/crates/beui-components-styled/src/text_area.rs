@@ -101,59 +101,54 @@ pub fn TextArea(
     let block = block.unwrap_or_else(blank_widget);
     let selected_widget = selected_widget.unwrap_or_else(blank_widget);
     view! {
-        <List spacing=Space::None>
-            {find.then(|| view! {
-                <FindBar state={state} read_only />
-            })}
-            <ListItem grow=1.0>
-                <unstyled::TextContextMenu
+        <unstyled::TextContextMenu
+            state={state}
+            disabled
+            read_only
+        >|open_menu: Callback<Option<Rect>>|
+            <TextMenuParts grow=1.0>
+                <unstyled::TextArea
+                    @node_ref=&surface
                     state={state}
+                    widgets
+                    geometry={move || text_area_geometry(size.get(), padding.get())}
+                    document={document_geometry()}
+                    text={move |row: TextRowHandle| view! {
+                        <DocumentText row />
+                    }}
+                    line={|line: TextLineHandle| view! {
+                        <DocumentLine line />
+                    }}
+                    gutter={|gutter: TextGutterHandle| view! {
+                        <DocumentGutter gutter />
+                    }}
+                    prose
                     disabled
                     read_only
-                >|open_menu: Callback<Option<Rect>>|
-                    <TextMenuParts grow=1.0>
-                        <unstyled::TextArea
-                            @node_ref=&surface
-                            state={state}
-                            widgets
-                            geometry={move || text_area_geometry(size.get(), padding.get())}
-                            document={document_geometry()}
-                            text={move |row: TextRowHandle| view! {
-                                <DocumentText row />
-                            }}
-                            line={|line: TextLineHandle| view! {
-                                <DocumentLine line />
-                            }}
-                            gutter={|gutter: TextGutterHandle| view! {
-                                <DocumentGutter gutter />
-                            }}
-                            prose
-                            disabled
-                            read_only
-                            focused
-                            keyboard_on_focus
-                            line_numbers
-                            scroll_past_end
-                            find
-                            on_content_size
-                            remote_cursors
-                            drop_caret
-                            placeholder
-                            scroll={|scroll: TextAreaScrollHandle| view! {
-                                <DocumentScroll scroll />
-                            }}
-                            on_widget_press={on_widget_press}
-                            on_focus_change={on_focus_change}
-                            on_image_paste={on_image_paste}
-                            on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
-                            block={block}
-                            selected_widget={selected_widget}
-                            emoji_menu={emoji_menu()}
-                        />
-                    </TextMenuParts>
-                </unstyled::TextContextMenu>
-            </ListItem>
-        </List>
+                    focused
+                    keyboard_on_focus
+                    line_numbers
+                    scroll_past_end
+                    find={find.then(|| Build::new(move || view! {
+                        <FindBar state={state} read_only />
+                    }))}
+                    on_content_size
+                    remote_cursors
+                    drop_caret
+                    placeholder
+                    scroll={|scroll: TextAreaScrollHandle| view! {
+                        <DocumentScroll scroll />
+                    }}
+                    on_widget_press={on_widget_press}
+                    on_focus_change={on_focus_change}
+                    on_image_paste={on_image_paste}
+                    on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
+                    block={block}
+                    selected_widget={selected_widget}
+                    emoji_menu={emoji_menu()}
+                />
+            </TextMenuParts>
+        </unstyled::TextContextMenu>
     }
 }
 

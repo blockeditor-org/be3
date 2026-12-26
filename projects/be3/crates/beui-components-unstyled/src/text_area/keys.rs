@@ -73,10 +73,6 @@ fn command(cx: &Context, press: KeyPress) -> bool {
     let modifiers = press.modifiers;
     let command = modifiers.ctrl;
     match press.key {
-        Key::Escape if state.find_open().get_untracked() => {
-            state.close_find();
-            return true;
-        }
         Key::C | Key::X if command && cx.masked.get_untracked() => return true,
         Key::C if command => {
             state.copy_to_clipboard(CopyMode::Copy);

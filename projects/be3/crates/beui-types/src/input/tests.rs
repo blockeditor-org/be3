@@ -1,3 +1,5 @@
 use super::*;
 
+mod a_finger_taps_again_soon_after_it_lifted_and_near_where_it_was;
+mod a_mouse_click_and_a_tap_are_no_double_click;
 mod presses_in_two_windows_are_never_one_double_click;

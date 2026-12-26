@@ -1261,22 +1261,22 @@ pub fn paint(doc: &Document, painter: &Painter, rects: &Rects, id: NodeId) {
     painter.paint_child(id, at);
 }
 
-pub fn paint_raised_last<I: Iterator<Item = NodeId>>(
+/// Paints `children`, those raised over the others (`Document::rise`).
+pub fn paint_raised_last(
     doc: &Document,
     painter: &Painter,
     rects: &Rects,
-    children: impl Fn() -> I,
+    children: impl Iterator<Item = NodeId>,
 ) {
-    let mut raised = false;
-    for child in children() {
-        match doc.is_raised(child) {
-            true => raised = true,
-            false => paint(doc, painter, rects, child),
+    let mut raised = Vec::new();
+    for child in children {
+        match doc.rise(child) {
+            0 => paint(doc, painter, rects, child),
+            rise => raised.push((rise, child)),
         }
     }
-    if raised {
-        for child in children().filter(|child| doc.is_raised(*child)) {
-            paint(doc, painter, rects, child);
-        }
+    raised.sort_by_key(|(rise, _)| *rise);
+    for (_, child) in raised {
+        paint(doc, painter, rects, child);
     }
 }

@@ -23,6 +23,8 @@ struct Finger {
     /// The window `pos` is in.
     over: beui_types::WindowId,
     pos: Pos2,
+    /// Whether its landing was counted as a press, as the first in its window is.
+    counted: bool,
 }
 
 /// When each of a frame's `events` happened: by the next `Event::Time` after it, else `now`, and
@@ -426,8 +428,9 @@ impl InputState {
         match (phase, held) {
             (TouchPhase::Start, None) => {
                 let window = self.window;
-                if !self.touches.iter().any(|finger| finger.touched == window) {
-                    self.pointer.count_click(pos, window, now);
+                let counted = !self.touches.iter().any(|finger| finger.touched == window);
+                if counted {
+                    self.pointer.clicks.count_tap(pos, window, now);
                 }
                 if self.touches.is_empty() {
                     let pointer = &mut self.pointer;
@@ -440,6 +443,7 @@ impl InputState {
                     touched: window,
                     over: window,
                     pos,
+                    counted,
                 });
                 self.emit(
                     PointerId::Touch(id),
@@ -449,6 +453,9 @@ impl InputState {
             }
             // Over another window than the one it touched, as a drag is, its place is in that one.
             (TouchPhase::Move, Some(index)) => {
+                if self.touches[index].counted {
+                    self.pointer.clicks.finger_moved(pos);
+                }
                 self.touches[index].over = self.window;
                 self.touches[index].pos = pos;
                 if first == Some(id) {
@@ -458,7 +465,10 @@ impl InputState {
                 self.emit(PointerId::Touch(id), PointerPhase::Move, pos);
             }
             (TouchPhase::End | TouchPhase::Cancel, Some(index)) => {
-                self.touches.remove(index);
+                if self.touches.remove(index).counted {
+                    let cancelled = phase == TouchPhase::Cancel;
+                    self.pointer.clicks.finger_lifted(cancelled, now);
+                }
                 if first == Some(id) {
                     self.pointer.pos = (phase != TouchPhase::Cancel).then_some(pos);
                 }
