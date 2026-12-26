@@ -1451,8 +1451,9 @@ struct Open {
     /// kept as not submitted is kept again before it goes (`Open::owes_keep`).
     kept_last: u64,
     kept_submitted_through: u64,
-    /// Whether this device keeps the run its edits are numbered in (`Numbering::next_run`):
-    /// until it does none goes anywhere, as a crash would have the next opening number others so.
+    /// Whether this device keeps the run its edits are numbered in (`Numbering::next_run`) and
+    /// the restarts they are kept under (`restarts`): until it does none goes anywhere. After a
+    /// crash the next opening would number others so, or drop them as made before a restart.
     run_kept: bool,
     /// What its replica's local edits became as it carried them over a restart of the order, oldest
     /// first, while `replay` holds them (`opening.carried`).
@@ -2110,6 +2111,10 @@ pub struct Replicas<H: Host> {
     /// What the next submission fails as before it is sent, if it does.
     #[cfg(test)]
     pub(crate) failing_submit: Option<ClientError>,
+    /// Told as the next submission is about to be sent, in a pass that then never ends: a test
+    /// lets go of the replicas there, as a crash would.
+    #[cfg(test)]
+    pub(crate) stuck_submit: Option<tokio::sync::oneshot::Sender<()>>,
     /// What every join, first or again, fails as while it is set, once the connection is in the
     /// block's session: as one whose journal does not open does.
     #[cfg(test)]
@@ -2244,6 +2249,8 @@ impl<H: Host> Replicas<H> {
             failing_seals: 0,
             #[cfg(test)]
             failing_submit: None,
+            #[cfg(test)]
+            stuck_submit: None,
             #[cfg(test)]
             failing_joins: None,
             #[cfg(test)]
@@ -7605,10 +7612,9 @@ impl<H: Host> Replicas<H> {
         // replica gives (`Call::KeepCarried`). One that reports fewer restarts has not loaded yet.
         if status.restarts > open.restarts {
             open.restarts = status.restarts;
-            if !open.carried.is_empty() {
-                open.carried.clear();
-                open.edits_changed = true;
-            }
+            open.carried.clear();
+            open.edits_changed = true;
+            open.run_kept = false;
         }
         let became_unreadable = status.unreadable.is_some() && open.status.unreadable.is_none();
         open.status = status.clone();
@@ -8154,6 +8160,11 @@ impl<H: Host> Replicas<H> {
         {
             kept = open.keep(peer).await.map(|_| ());
             open.edits_changed &= kept.is_err();
+        }
+        #[cfg(test)]
+        if let Some(stuck) = self.stuck_submit.take() {
+            let _ = stuck.send(());
+            std::future::pending::<()>().await;
         }
         #[cfg(test)]
         if let Some(failing) = self.failing_submit.take() {

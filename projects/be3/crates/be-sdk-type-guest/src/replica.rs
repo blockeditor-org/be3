@@ -4289,6 +4289,10 @@ where
         self.read_on();
         self.check_build();
         self.start_over();
+        // The host keeps its edits under the restarts it is told of, and one goes no sooner.
+        if self.restarts > self.kept_restart {
+            self.report();
+        }
     }
 
     /// Applies an entry of the journal opened on, as the order applies it: an operation, or a
