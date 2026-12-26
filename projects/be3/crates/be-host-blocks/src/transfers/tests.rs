@@ -158,11 +158,11 @@ fn answered(transfers: &Transfers) -> bool {
     copies && moves && reorders && steps
 }
 
-/// Takes `moved` back, or makes it again, as an undo or a redo that comes to it does.
-fn step_move(moved: &BlockMove, step: MoveStep, transfers: &mut Transfers, host: &mut Typed) {
+/// Takes `moved` back (`undone`), or makes it again, as an undo or a redo that comes to it does.
+fn step_whole(moved: &BlockMove, undone: bool, transfers: &mut Transfers, host: &mut Typed) {
     transfers.steps.push(PendingStep {
         container: moved.to,
-        step,
+        undone,
         moved: Some(moved.clone()),
         stage: StepStage::Check,
         stalled_since: None,
@@ -212,6 +212,7 @@ mod a_block_placed_before_the_graph_lists_it_is_checked_once_it_does;
 mod a_move_its_source_refuses_leaves_the_block_where_it_was;
 mod a_move_of_several_blocks_is_taken_back_whole;
 mod a_move_one_of_whose_blocks_went_on_is_not_taken_back;
+mod a_move_out_of_a_container_in_a_checkout_is_taken_back;
 mod a_move_out_of_a_deleted_container_is_not_taken_back;
 mod a_move_stopped_after_any_of_its_steps_leaves_the_block_in_a_folder;
 mod a_move_whose_answer_never_comes_undoes_nothing;

@@ -26,8 +26,8 @@ fn a_move_of_several_blocks_is_taken_back_whole() {
         from: Some(from),
         to,
     };
-    for (step, holds, empty) in [(MoveStep::Undone, from, to), (MoveStep::Redone, to, from)] {
-        step_move(&moved, step, &mut transfers, &mut host);
+    for (undone, holds, empty) in [(true, from, to), (false, to, from)] {
+        step_whole(&moved, undone, &mut transfers, &mut host);
         wait_lists(holds, &all);
         wait_lists(empty, &[]);
         for note in notes {

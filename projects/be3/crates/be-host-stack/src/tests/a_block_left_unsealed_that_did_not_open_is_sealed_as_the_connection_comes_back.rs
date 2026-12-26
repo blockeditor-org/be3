@@ -1,10 +1,8 @@
 use super::*;
 
-use std::sync::atomic::Ordering;
-
 #[test]
 fn a_block_left_unsealed_that_did_not_open_is_sealed_as_the_connection_comes_back() {
-    let mut harness = Harness::start();
+    let harness = Harness::relayed();
     harness.connect();
     let block = Uuid::new_v4();
     open(block, CounterContent::CONTENT_TYPE);
@@ -14,15 +12,21 @@ fn a_block_left_unsealed_that_did_not_open_is_sealed_as_the_connection_comes_bac
     wait_for_count(block, 5);
     kill();
 
-    crate::worker::OPENS_NOTHING.store(true, Ordering::SeqCst);
+    let joins = |method: be_wasm_ops::MethodId, args: &[u8]| {
+        method == be_block_protocol::server::__args::SERVER_READ
+            && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerReadArgs>(args)
+                .is_some_and(|asked| {
+                    matches!(asked.query, be_block_protocol::Query::Session { .. })
+                })
+    };
+    harness.relay().refuse(Some(std::sync::Arc::new(joins)));
     harness.connect();
     wait_until("tried to open it", |shared| {
-        shared.connected && shared.left_by_earlier_run == (0, 1)
+        shared.left_by_earlier_run == (0, 1)
     });
-    crate::worker::OPENS_NOTHING.store(false, Ordering::SeqCst);
-    harness.stop_server();
     wait_until("noticed the server was gone", |shared| !shared.connected);
-    harness.start_server();
+    harness.relay().refuse(None);
+    retry_now();
     sent_what_was_left();
     stop();
 

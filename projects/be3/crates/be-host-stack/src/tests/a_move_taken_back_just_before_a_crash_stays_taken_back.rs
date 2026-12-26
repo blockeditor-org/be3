@@ -39,14 +39,8 @@ fn a_move_taken_back_just_before_a_crash_stays_taken_back() {
     flush_and_send();
 
     harness.relay().stall();
-    let undone = change_for_move(
-        block,
-        CounterContent::CONTENT_TYPE,
-        of,
-        MoveStep::Undone,
-        true,
-    )
-    .expect("its type is known");
+    let undone = change_for_move(block, CounterContent::CONTENT_TYPE, of, MoveStep::Undone)
+        .expect("its type is known");
     wait_until("it is taken back", |_| undone.answer().is_some());
     assert_eq!(undone.answer(), Some(ChildAnswer::Made));
     crash();
