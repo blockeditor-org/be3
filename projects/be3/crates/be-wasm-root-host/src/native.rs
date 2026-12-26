@@ -341,13 +341,12 @@ impl Root {
     }
 
     /// Watches how what the root runs stands (`status.in-step`), each answer taken with
-    /// `take_in_step`, until `let_go_in_step`, unless it does. A root that stopped says why.
+    /// `take_in_step`, until `let_go_in_step`, if it is not yet. A root that stopped says why.
     pub fn watch_in_step(&mut self) -> Result<(), String> {
         self.core.watch_in_step()
     }
 
-    /// Ends `watch_in_step`: what the root runs then steps it
-    /// for none of it.
+    /// Ends `watch_in_step`: what the root runs then steps it for none of it.
     pub fn let_go_in_step(&mut self) {
         self.core.let_go_in_step();
     }

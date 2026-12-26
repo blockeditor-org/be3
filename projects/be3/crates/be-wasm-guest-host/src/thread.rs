@@ -242,7 +242,8 @@ impl HostSteps {
 }
 
 /// What the guest's thread runs next: a step on the spawner's frames, one its host asked for, one
-/// the guest woke itself for, or nothing more, once the spawner let go of it (the guest's host may hold a sender still).
+/// the guest woke itself for, or nothing more, once the spawner let go of it (the guest's host may
+/// hold a sender still).
 enum Order {
     Spawner(Vec<Vec<u8>>),
     Host,
