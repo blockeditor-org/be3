@@ -1644,8 +1644,6 @@ impl Renderer {
             })
     }
 
-    /// Starts the scene for `onto`, which draws `runs` and then `steps`: clipped to what it draws,
-    /// and over its background when it is cleared whole.
     /// Whether the scene that draws `runs` and then `steps` lays an opaque colour over all that is
     /// drawn, so that what was there shows nowhere but in its square holes. A hole on a layer
     /// leaves some of it at the hole's edge.
@@ -1662,6 +1660,8 @@ impl Renderer {
             .any(|(space, item)| scene::ragged(space, item, self.origin, onto.size))
     }
 
+    /// Starts the scene for `onto`, which draws `runs` and then `steps`: over its background when
+    /// it is cleared whole, around the holes to come.
     fn begin_scene(&mut self, onto: &mut Onto<'_>, runs: &[Run], steps: &[Step]) {
         let (origin, size) = (self.origin, onto.size);
         onto.holes = self
