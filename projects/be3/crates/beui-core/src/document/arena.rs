@@ -114,6 +114,7 @@ impl Document {
         self.press_claimants.remove(&id);
         self.focus_keepers.remove(&id);
         self.raised.remove(&id);
+        self.handled_texts.remove(&id);
         self.drawing_surfaces.remove(&id);
         self.every_sample_surfaces.remove(&id);
         self.outside_watchers.remove(&id);

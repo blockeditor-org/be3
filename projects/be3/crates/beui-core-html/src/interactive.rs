@@ -287,10 +287,23 @@ mod web {
     fn clicks(event: &web_sys::MouseEvent, pos: Pos2) -> u32 {
         CLICKS.with(|clicks| {
             let (counter, counted) = &mut *clicks.borrow_mut();
-            let stamp = event.time_stamp();
-            if event.type_() == "pointerdown" && event.button() == 0 && *counted != Some(stamp) {
-                *counted = Some(stamp);
-                counter.count(pos, beui_types::WindowId::MAIN, crate::frame::now());
+            let (stamp, now) = (event.time_stamp(), crate::frame::now());
+            let finger = event
+                .dyn_ref::<web_sys::PointerEvent>()
+                .filter(|event| event.pointer_type() == "touch");
+            let main = finger.is_none_or(web_sys::PointerEvent::is_primary);
+            match event.type_().as_str() {
+                "pointerdown" if main && event.button() == 0 && *counted != Some(stamp) => {
+                    *counted = Some(stamp);
+                    let window = beui_types::WindowId::MAIN;
+                    match finger {
+                        Some(_) => counter.count_tap(pos, window, now),
+                        None => counter.count(pos, window, now),
+                    };
+                }
+                "pointermove" if main && finger.is_some() => counter.finger_moved(pos),
+                "pointerup" if main && finger.is_some() => counter.finger_lifted(false, now),
+                _ => {}
             }
             counter.clicks().max(1)
         })

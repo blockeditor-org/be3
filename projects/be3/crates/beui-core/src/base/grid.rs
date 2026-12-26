@@ -218,9 +218,8 @@ impl Element for GridNode {
     }
 
     fn paint(&self, doc: &Document, painter: &Painter, rects: &Rects, _rect: Rect) {
-        for item in self.items.iter() {
-            crate::paint::paint(doc, painter, rects, item.child);
-        }
+        let children = self.items.iter().map(|item| item.child);
+        crate::paint::paint_raised_last(doc, painter, rects, children);
     }
 
     fn children(&self) -> Vec<NodeId> {

@@ -1,5 +1,5 @@
 use crate::frame::{ColorRole, Frame};
-use beui_components_unstyled::on_back;
+use beui_components_unstyled::{TextInputApi, on_back};
 
 use beui_text_editor_core::FindDirection;
 
@@ -54,7 +54,14 @@ fn FindBarRows(state: TextAreaState, read_only: Memo<bool>) -> NodeId {
 
     let query = state.find().query;
     let case_sensitive = state.find().case_sensitive;
-    let focus_query = state.find().focus_query;
+    let field = ComponentRef::new();
+    let asked = state.find().asked;
+    create_effect(move || {
+        asked.track();
+        let field: TextInputApi = field.get();
+        field.state().focus();
+        untrack(|| field.set_selection(0..field.value().len()));
+    });
     let show_replace = state.find().show_replace;
     view! {
         <Frame fill=ColorRole::Surface>
@@ -69,7 +76,8 @@ fn FindBarRows(state: TextAreaState, read_only: Memo<bool>) -> NodeId {
                                 value={Binding::new(query, move |value: String| state.set_find_query(value))}
                                 placeholder="Find"
                                 label="Find"
-                                focused={focus_query}
+                                api={field}
+                                select_on_focus=true
                                 @test_id={"text.find.query"}
                                 on_submit={move |_: String| state.find_step(FindDirection::Next)}
                             />
