@@ -184,7 +184,8 @@ Each fails a whole `./scripts/verify` when it flakes.
   put behind 1.4 s after its first start since signing in, and every later start of that run opened
   on History rather than Files: the layout kept had none of the files pane's tabs, and those put
   back came in as the one shown. The last part is fixed (a restored layout's missing tabs are placed
-  behind). It did not come back in 15 more emulator rounds, put behind before the first frame to
+  behind, December 2026). The user's phone opened on History for no reason too, on a build before
+  that. It did not come back in 15 more emulator rounds, put behind before the first frame to
   6 s after it, nor in some 60 kills and restarts on Linux, and a layout kept after any of the first
   eight frames is whole. If one turns up, keep the app's files before starting it again. Done when:
   what writes a layout before the workspace's panels are in it is found and fixed.
