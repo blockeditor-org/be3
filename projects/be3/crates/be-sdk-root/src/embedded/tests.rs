@@ -1,3 +1,4 @@
+use be_sdk_api::{LayoutCommit, ScreenLayout};
 use be_sdk_app_host::pacing::{Ask, Asking};
 
 use super::*;
@@ -26,4 +27,107 @@ fn asked(pacing: &mut Pacing) {
         holds_input: false,
     });
     assert_eq!(ask, Ask::Draw, "a frame needed is asked for");
+}
+
+/// An app that runs, embedded for `editors`, each shown on its main screen, as its host told it
+/// and it answered: with no host, what it is sent goes nowhere.
+pub(crate) fn running(app: &str, editors: &[u64]) -> Embedded {
+    let embedded = Embedded::spawn_app(
+        app.to_owned(),
+        format!("{app}.wasm"),
+        Vec::new(),
+        SurfaceSpec {
+            format: be_sdk_api::SurfaceFormat::Rgba8Unorm,
+            render: true,
+        },
+        Rc::new(Fonts {
+            replace: false,
+            faces: Vec::new(),
+        }),
+        Duration::ZERO,
+    );
+    let mut state = embedded.state.borrow_mut();
+    state.loaded = true;
+    state.heard(Heard::Hello(be_sdk_api::Hello {
+        app: be_sdk_api::AppIdentity {
+            id: app.to_owned(),
+            name: app.to_owned(),
+            version: String::new(),
+        },
+        surface: be_sdk_api::SurfaceSupport::Texture,
+    }));
+    for editor in editors {
+        state.open(EditorInstanceId(*editor));
+    }
+    drop(state);
+    embedded
+}
+
+/// Has `app` lay out the screens it is asked for, placing `children` in them, and draw them.
+pub(crate) fn draws(app: &Embedded, children: Vec<ChildPlacements>) {
+    let mut state = app.state.borrow_mut();
+    let screens: Vec<ScreenPlacement> = (state.run.screens.iter())
+        .zip(1..)
+        .map(|(asked, surface)| ScreenPlacement {
+            screen: asked.screen,
+            instance: asked.instance,
+            view: asked.view,
+            surface,
+            width: asked.metrics.pixel_width,
+            height: asked.metrics.pixel_height,
+            scale_factor_millis: 1000,
+            raster_millis: 1000,
+        })
+        .collect();
+    if state.run.layout().screens != screens {
+        state.heard(Heard::Layout(ScreenLayout {
+            screens: screens.clone(),
+        }));
+    }
+    let serial = state.configured;
+    let reports = screens.iter().map(|screen| report(screen.screen)).collect();
+    state.heard(Heard::LaidOut(Box::new(LayoutCommit {
+        serial,
+        sizes: Vec::new(),
+        reports,
+        windows: Vec::new(),
+        children,
+        window_requests: Vec::new(),
+        docks: Vec::new(),
+        editors: Vec::new(),
+        views: Vec::new(),
+    })));
+    let sequence = state.present_serial + 1;
+    state.heard(Heard::Presented(be_sdk_api::PresentCommit {
+        serial,
+        repaint_after_micros: None,
+        animating: false,
+        presented: Some(be_sdk_api::PresentedFrame {
+            sequence,
+            painted: screens,
+            loading: Vec::new(),
+        }),
+        input_waiting: false,
+    }));
+}
+
+/// What `screen` says of a frame that only looks different.
+fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
+    be_sdk_api::FrameReport {
+        screen,
+        content: None,
+        painted: Vec::new(),
+        floating: Vec::new(),
+        floating_painted: Vec::new(),
+        marks: Vec::new(),
+        marks_painted: Vec::new(),
+        scrims: Vec::new(),
+        drawing: Vec::new(),
+        claims: Vec::new(),
+        keeps_focus: Vec::new(),
+        description: None,
+        anchored: None,
+        backdrop: None,
+        laid_view: None,
+    }
 }

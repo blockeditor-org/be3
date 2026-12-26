@@ -79,6 +79,7 @@ pub mod settings;
 pub mod stack;
 pub mod staged;
 mod unheard;
+mod visits;
 mod windows;
 
 pub use children::{
@@ -97,6 +98,7 @@ pub use embedded::{
 pub use intercept::Interceptor;
 pub use own::OwnSurface;
 use unheard::Unheard;
+pub use visits::{Visits, visits};
 pub use windows::{Delivery, Windows};
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
@@ -1831,6 +1833,7 @@ impl Embedding {
         // those, the one grafted last, drawn over the rest, holds it.
         let mut inner = None;
         for &(focused, own, ref layer) in &layers {
+            visits::note(|visits| visits.described += 1);
             // A surface's pixel (0, 0) is drawn at its layer's origin: each screen and each of
             // the root's own surfaces is a surface of its own.
             let placing = Placing {

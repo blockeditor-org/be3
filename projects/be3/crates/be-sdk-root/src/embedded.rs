@@ -4401,4 +4401,4 @@ fn release_frames_kept(run: &mut Run<()>, painted: &mut HashMap<ScreenId, Screen
 mod presenting;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
