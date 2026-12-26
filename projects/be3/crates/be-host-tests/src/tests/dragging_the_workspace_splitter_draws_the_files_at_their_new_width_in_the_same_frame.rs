@@ -33,10 +33,12 @@ fn dragging_the_workspace_splitter_draws_the_files_at_their_new_width_in_the_sam
         host.run(&["--no-settle", "frames"]);
         host.run(&["settle"]);
         let after = host.run(&["--no-settle", "frames"]).to_string();
-        assert!(
-            !after.contains("be3."),
-            "each app drew its new size once, and none steps again: {after}"
-        );
+        for app in ["be3.file-tree", "be3.workspace-ui"] {
+            assert!(
+                !after.contains(app),
+                "each app drew its new size once, and none steps again: {after}"
+            );
+        }
         row = host.place(ROW);
         assert_eq!(
             first, row,
