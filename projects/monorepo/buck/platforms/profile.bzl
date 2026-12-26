@@ -201,6 +201,12 @@ def _local_build() -> bool:
 
 LOCAL_BUILD = _local_build()
 
+# Whether this command's actions run on this machine, with the build server as their cache: it answers
+# what it holds, and is sent what runs here. ./scripts/buck and ./scripts/test ask for it on a builder's
+# machine (projects/monorepo/crates/be-tool-bootstrap/src/here.rs). Unlike a local build it changes no
+# action, so every build shares one cache.
+RUN_HERE = not LOCAL_BUILD and read_root_config("monorepo", "run_here", "false") == "true"
+
 # The priority of every action this build sends the build server, lower first. Buildbarn's scheduler shares free
 # slots between the buck2 commands with actions queued, each command's share weighed by 2^-0.01 for each step of its
 # priority: CI's builds send 1000 (projects/monorepo/crates/be-tool-bootstrap's server.rs writes monorepo.remote_priority into the generated

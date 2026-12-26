@@ -36,6 +36,30 @@ so its addresses and header are not mixed into the person's; it refuses one that
 image `worker_properties` (projects/monorepo/buck/tools/defs.bzl) names; nothing in the rules depends on which
 server it is.
 
+## A builder's own builds
+
+On a builder's machine, one with the file `~/.config/be3/builder`
+(projects/monorepo/guides/parallel_agents/protocol.md), `./scripts/buck` and `./scripts/test` run their
+actions there, with the server as the cache: buck2 looks each action up there first, and uploads what it
+ran. `./scripts/verify`, `./scripts/ci`, `./scripts/deploy`, CI, which runs pull requests' code, and every
+other machine build on the server
+(projects/monorepo/decisions/builders_build_on_their_own_machines.md). The bootstrap decides in its
+`here.rs`, which passes `-c monorepo.run_here=true`; `RUN_HERE` in
+projects/monorepo/buck/platforms/profile.bzl is what the execution platform and the tests read. It
+changes no action's digest, so all of them share one cache. Changing between the two costs a running
+daemon about 6 seconds.
+
+- An action must therefore depend on nothing but its inputs: a tool, library or environment variable it finds
+  on one machine and not on another puts a wrong result in everyone's cache. A third-party crate's build script
+  is run by `_sealed` (projects/monorepo/buck/rust/third_party.bzl), without git, pkg-config or the checkout's path.
+- A genrule that runs here is not uploaded: buck2's prelude allows that only for one that must run locally.
+- Its tests' results are found by the next `./scripts/test`, but not by verify, which runs each test as an
+  action of its own (projects/monorepo/guides/buck2.md) on the binaries it finds.
+- The first build after a change to beui downloads about 4.5 GB of what it links against, and `buck-out` grows
+  to 11 to 14 GB.
+- When the server refuses connections, the same command builds everything here, uncached. When the relay is
+  up and the server behind it is not, buck2 waits for the relay's retries.
+
 ## nl.be3.pfg.pw
 
 One Hetzner CPX62 (16 shared AMD EPYC Genoa vCPUs, 32 GB, 643 GB of local disk, in Helsinki, €111 a month) runs

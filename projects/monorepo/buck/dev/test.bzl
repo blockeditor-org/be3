@@ -1,6 +1,6 @@
 load("@prelude//test/inject_test_run_info.bzl", "inject_test_run_info")
 load("@root//projects/monorepo/buck:project.bzl", "project_settings")
-load("@root//projects/monorepo/buck/platforms:profile.bzl", "LOCAL_BUILD", "REMOTE_PRIORITY")
+load("@root//projects/monorepo/buck/platforms:profile.bzl", "LOCAL_BUILD", "REMOTE_PRIORITY", "RUN_HERE")
 load("@root//projects/monorepo/buck/tools:defs.bzl", "worker_properties")
 
 # How long a test may run before projects/monorepo/crates/be-tool-run-test stops it. A test that
@@ -69,16 +69,17 @@ TestRunInfo = provider(
 )
 
 # Where buck2 test runs a test: a worker, which can answer a test that passed
-# from its cache, or this machine, for a local build and for a test that must
-# run here.
+# from its cache, or this machine, for a local build, for a test that must run
+# here, and with that same cache when the command's actions run here (RUN_HERE).
 def _executor(local: bool):
     if local or LOCAL_BUILD:
         return CommandExecutorConfig(local_enabled = True, remote_enabled = False)
     return CommandExecutorConfig(
-        local_enabled = False,
+        allow_cache_uploads = RUN_HERE,
+        local_enabled = RUN_HERE,
         priority = REMOTE_PRIORITY,
         remote_cache_enabled = True,
-        remote_enabled = True,
+        remote_enabled = not RUN_HERE,
         remote_execution_properties = worker_properties(),
         remote_execution_use_case = "buck2-default",
     )
