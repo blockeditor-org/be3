@@ -960,14 +960,13 @@ impl Root {
             return be_wasm_guest_host::thread::paced(pacer, || self.begin_in_rounds(request));
         }
         let clock_stopped = request.clock_stopped;
-        self.core.begin(request, deadline)?;
         // With the clock stopped, what an instance that serves the root between its passes sent
         // before this one is taken in as it starts, and what it sends during the pass waits for the
         // next, or for the frame to wait for it (`hear_held`), as be-host served the root between
         // passes: so an answer of such an instance's never reaches an app part way through its
         // frame, by how fast it ran.
         self.pass_starts(clock_stopped);
-        Ok(())
+        self.core.begin(request, deadline)
     }
 
     /// Whether a frame begun (`begin_frame`) is still being drawn.
@@ -1157,12 +1156,13 @@ impl Root {
     }
 
     /// Whether an instance the root spawned owes it something after its frame: still stepping on
-    /// what the frame sent it, or with frames the root has yet to take in (`Server::owes_guest`).
+    /// what the frame sent it, or with frames the root has yet to take in (`Server::owes_guest`)
+    /// or to be stepped with, as the frame's end took them in (`ring_if_owed`).
     /// With a stopped clock, be-host steps the root again in the same host frame then
     /// (`RootShell::frame`), as for what it served the root itself, so one instance's answer to
     /// another reaches the app in the frame the app asked.
     pub fn instances_owe(&mut self) -> bool {
-        self.core.sandbox.owes_guest()
+        self.core.unstepped || self.core.sandbox.owes_guest()
     }
 
     /// How long the last frame (`frame`) waited on what the root waits on, its apps among them:
