@@ -522,7 +522,7 @@ fn ButtonLabel(
     };
     view! {
         <List spacing=Space::None>
-            <Frame height={Size::Custom(0.0)} opacity=0.0 accessibility_hidden=true>
+            <Frame height={Size::Custom(0.0)} opacity=0.0 inert=true>
                 <Text size={size}>{widest}</Text>
             </Frame>
             {shown}

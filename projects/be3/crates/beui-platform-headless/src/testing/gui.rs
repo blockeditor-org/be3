@@ -587,7 +587,7 @@ fn collect_text(document: &Document, node: NodeId, collected: &mut Vec<String>) 
             collected.push(text.to_owned());
         }
     }
-    if document.hides_from_accessibility(node) {
+    if document.is_inert(node) {
         return;
     }
     for child in document.children(node) {

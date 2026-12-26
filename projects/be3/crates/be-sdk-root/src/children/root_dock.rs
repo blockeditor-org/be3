@@ -178,7 +178,8 @@ impl Children {
     }
 
     /// The bodies of the root's dock that opened since they were placed as yet to
-    /// (`RootBody::opened`): laid out, and each child placed in one drawn once, or failed.
+    /// (`RootBody::opened`): laid out, and each child placed in one drawn with its content, or
+    /// failed. One whose child has a dock to join opens as that gives its tab way to the joined ones.
     pub fn take_opened_docked(&mut self) -> Vec<ChildId> {
         let opening = &self.root_dock.opening;
         let Some((app, _)) = (self.root_dock.session.as_ref()).filter(|_| !opening.is_empty())
@@ -191,9 +192,27 @@ impl Children {
                     && (child.placer, child.view) == (body.editor, ViewId(body.tab))
                     && match &*child.editor.showing.borrow() {
                         Showing::Opening => true,
-                        Showing::Shown { .. } => !child.shows_frame(),
+                        Showing::Shown { hosted, .. } => {
+                            hosted.app.failure().is_none()
+                                && (!child.shows_frame()
+                                    || hosted.app.loading(child.screen(hosted.editor))
+                                    || self.docks.joined(hosted.editor))
+                        }
                         Showing::Label | Showing::Failed(_) => false,
                     }
+            }) || self.bodies.iter().any(|ask| {
+                (ask.editor, ask.view) == (body.editor, ViewId(body.tab))
+                    && self.owner(ask.editor, &ask.via).is_some_and(|owner| {
+                        let app = owner.hosted().map(|(app, _)| app);
+                        let Some(app) = app.filter(|app| app.failure().is_none()) else {
+                            return false;
+                        };
+                        let tabs = owner.tabs.borrow();
+                        let shown = tabs.iter().find(|tab| tab.tab == ask.tab);
+                        shown.is_none_or(|tab| {
+                            app.painted_size(tab.screen).is_none() || app.loading(tab.screen)
+                        })
+                    })
             })
         };
         // A view that placed something was laid out before it is painted.

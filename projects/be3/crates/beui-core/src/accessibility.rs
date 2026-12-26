@@ -703,7 +703,7 @@ impl Pass<'_> {
             return;
         };
         let element = document.arena.get(id);
-        if document.hides_from_accessibility(id) {
+        if document.is_inert(id) {
             return;
         }
         let overlay = element.as_any().downcast_ref::<OverlayNode>();

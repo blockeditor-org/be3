@@ -274,7 +274,7 @@ fn claiming(
     held: Modifiers,
     lines: &HashSet<NodeId>,
 ) -> Option<NodeId> {
-    if !doc.arena.contains(id) || doc.is_culled(id) {
+    if !doc.arena.contains(id) || doc.is_culled(id) || doc.is_inert(id) {
         return None;
     }
     if !lines.contains(&id) && !bounds(doc, rects, id).contains_half_open(pos) {
@@ -358,7 +358,7 @@ fn nearest(doc: &mut Document, rects: &Rects, top: NodeId, pos: Pos2) -> Option<
 }
 
 fn walk(doc: &mut Document, rects: &Rects, id: NodeId, pos: Pos2) -> Walk {
-    if !doc.arena.contains(id) || doc.is_culled(id) {
+    if !doc.arena.contains(id) || doc.is_culled(id) || doc.is_inert(id) {
         return Walk::Nothing;
     }
     if !bounds(doc, rects, id).contains_half_open(pos) {
@@ -438,7 +438,7 @@ fn nearest_press(
     clip: Rect,
     nearest: &mut Option<(f32, Pos2)>,
 ) {
-    if !doc.arena.contains(id) || doc.is_culled(id) {
+    if !doc.arena.contains(id) || doc.is_culled(id) || doc.is_inert(id) {
         return;
     }
     let Some(rect) = rects.visible(&id).map(|rect| rect.intersect(clip)) else {

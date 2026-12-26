@@ -52,7 +52,7 @@ pub struct FrameNode {
     /// Laid out at no size, drawing nothing, and given no spacing in a list (`Element::collapsed`).
     pub collapsed: bool,
     /// Left out of the accessibility tree, with all it holds.
-    pub accessibility_hidden: bool,
+    pub inert: bool,
     /// Whether it passes on no insets from outside it (`FrameInsets::surface`).
     pub(crate) surface: bool,
     /// The sides it takes the insets it is offered on.
@@ -229,7 +229,7 @@ impl Default for FrameNode {
             opacity: 1.0,
             fade_edges: Sides::ZERO,
             collapsed: false,
-            accessibility_hidden: false,
+            inert: false,
             surface: false,
             takes_insets: InsetSides::NONE,
             insets_taken: Sides::ZERO,
@@ -685,20 +685,19 @@ impl Document {
         }
     }
 
-    /// Whether `node` is a frame kept out of the accessibility tree with what it holds.
-    pub fn hides_from_accessibility(&self, node: NodeId) -> bool {
+    /// Whether `node` is a frame kept with what it holds from being read, reached with Tab or
+    /// pressed.
+    pub fn is_inert(&self, node: NodeId) -> bool {
         let node = self.arena.get(node).as_any();
         let frame = node.downcast_ref::<FrameNode>();
-        frame.is_some_and(|frame| frame.accessibility_hidden)
+        frame.is_some_and(|frame| frame.inert)
     }
 
-    pub fn set_frame_accessibility_hidden(&mut self, frame: NodeOf<FrameNode>, hidden: bool) {
-        if self.arena.get_as::<FrameNode>(frame).accessibility_hidden != hidden {
-            self.arena
-                .get_mut_as::<FrameNode>(frame)
-                .accessibility_hidden = hidden;
+    pub fn set_frame_inert(&mut self, frame: NodeOf<FrameNode>, inert: bool) {
+        if self.arena.get_as::<FrameNode>(frame).inert != inert {
+            self.arena.get_mut_as::<FrameNode>(frame).inert = inert;
             // Every node within is described again: what the tree kept of them while the
-            // frame was hidden (or shown) no longer holds.
+            // frame was inert (or was not) no longer holds.
             let mut within = vec![frame.id()];
             while let Some(node) = within.pop() {
                 self.accessibility_tree.get_mut().mark(node, &self.arena);

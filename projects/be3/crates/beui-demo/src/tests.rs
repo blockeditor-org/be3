@@ -263,6 +263,10 @@ fn open(test: &mut DocumentTest, page: Page) {
         if shown {
             test.click(&row);
             test.frame(Vec::new());
+            // On a phone the page slides in.
+            if test.document().find_test_id("dock.back").is_some() {
+                settle(test);
+            }
             return;
         }
         test.scroll(pos2(CATALOG_X, bottom / 2.0), Vec2::new(0.0, REVEAL_STEP));

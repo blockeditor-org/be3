@@ -597,9 +597,10 @@ impl Embedding {
         self.forward(told).own
     }
 
-    /// Has `place` place what the session shows. While `carries`, as a window is moved or resized,
-    /// no app hears of its screens' places but one with a view anchored to one (a menu, a sheet),
-    /// which follows it. The rest hear where they went once `place` lets it go, each once.
+    /// Has `place` place what the session shows. While `carries`, as a window is moved or resized or
+    /// a page slides, no app hears of its screens' places but one with a view anchored to one (a
+    /// menu, a sheet), which follows it. The rest hear where they went once `place` lets it go, each
+    /// once.
     pub fn place_carried(&mut self, carries: impl Fn() -> bool, place: impl FnOnce(&mut Self)) {
         let hold = |embedding: &mut Self, held| {
             for app in &embedding.apps {
