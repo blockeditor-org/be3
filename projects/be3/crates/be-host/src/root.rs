@@ -444,9 +444,10 @@ pub struct RootShell {
     /// How the root said last what it runs stands (`status.in-step`), which drive's `busy`,
     /// `synced` and `offline` wait on. None until it first answers.
     in_step: Option<be_wasm_host_types::InStep>,
-    /// Whether a driver waits on how what the root runs stands, which the root is asked only then
-    /// (`beui`'s `Drive::waits`): it changes with each edit, and each answer steps the root.
-    driver_waits: bool,
+    /// Whether the root is asked how what it runs stands, which is only while a driver waits on it
+    /// (`beui`'s `Drive::waits`) or the page has yet to settle: it changes with each edit, and
+    /// each answer steps the root.
+    asks_in_step: bool,
     /// Whether some change is not saved to this device yet, as the root's last frame said.
     #[cfg(target_arch = "wasm32")]
     unsaved: bool,
@@ -779,7 +780,7 @@ impl RootShell {
             saves_held: false,
             pastes_held: false,
             in_step: None,
-            driver_waits: false,
+            asks_in_step: false,
             #[cfg(target_arch = "wasm32")]
             unsaved: false,
             #[cfg(target_arch = "wasm32")]
@@ -1149,16 +1150,19 @@ impl RootShell {
         let driver = context.drive().waits();
         #[cfg(not(target_arch = "wasm32"))]
         root.hear_apps_out(driver);
-        let waited = std::mem::replace(&mut self.driver_waits, driver);
-        if driver {
-            if !waited {
+        let asks = driver;
+        #[cfg(target_arch = "wasm32")]
+        let asks = asks || !self.settled;
+        let asked = std::mem::replace(&mut self.asks_in_step, asks);
+        if asks {
+            if !asked {
                 // What it said before is not how it stands now.
                 self.in_step = None;
             }
             if let Err(why) = root.watch_in_step() {
                 return self.stopped(&why);
             }
-        } else if waited {
+        } else if asked {
             root.let_go_in_step();
         }
         let origin = *self.origin.get_or_insert_with(Instant::now);
@@ -2001,7 +2005,7 @@ impl RootShell {
                 behind.clone_from(&said.busy);
             }
         }
-        if self.root.is_some() && self.driver_waits && self.in_step.is_none() {
+        if self.root.is_some() && self.asks_in_step && self.in_step.is_none() {
             busy.push("the root has yet to say how what it runs stands".to_owned());
         }
         busy.extend(Host::busy());
@@ -2409,8 +2413,8 @@ impl beui::native::Program for RootShell {
         self.hit.take()
     }
 
-    fn connected(&self) -> Option<bool> {
-        Some(self.in_step.as_ref().is_some_and(|said| said.connected))
+    fn offline(&self) -> Option<bool> {
+        Some(self.in_step.as_ref().is_some_and(|said| said.offline))
     }
 
     /// The soonest sleep of the instances the root spawned to serve it between its passes, their

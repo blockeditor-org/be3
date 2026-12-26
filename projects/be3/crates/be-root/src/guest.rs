@@ -1301,6 +1301,15 @@ impl Root {
             waits.stops.close();
         }
         self.close_discards.set(false);
+        // The stack was told the app went away, so that it saves at once.
+        if matches!(command, HostCommand::StayOpen)
+            && let Some(stack) = be_sdk_root::stack::reach()
+        {
+            be_wasm_ops::guest::spawn(async move {
+                let back = be_wasm_host_types::Lifecycle::Foreground;
+                let _ = stack.lifecycle(back).await;
+            });
+        }
         ask_host(command);
     }
 

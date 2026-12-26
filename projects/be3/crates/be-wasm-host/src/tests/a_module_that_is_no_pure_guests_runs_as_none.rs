@@ -18,6 +18,7 @@ fn a_module_that_is_no_pure_guests_runs_as_none() {
         grants: Default::default(),
         pure: Some([0; 32]),
         shipped: Arc::new(|path| Err(format!("nothing is shipped as {path}"))),
+        waited_for: Arc::new(true.into()),
     };
     let error = sandbox::spawn(sandbox::Source::Compiled(module), config, Arc::new(|| {}))
         .and_then(|mut instance| {

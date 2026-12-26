@@ -28,6 +28,7 @@ fn spawn(directory: std::path::PathBuf) -> (Instance, mpsc::Receiver<()>) {
             memory_limit: 1 << 30,
             display: None,
             clock: be_wasm_host::Clock::default(),
+            waited_for: Arc::new(true.into()),
             grants: Grants {
                 net: Some(Arc::new(be_lib_net::Native::default())),
                 timers: true,

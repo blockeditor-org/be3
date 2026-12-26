@@ -206,8 +206,8 @@ pub struct Worker<C: Channel> {
     /// How many frames it was handed in all (`queued`).
     queued: u64,
     waiting: Arc<AtomicBool>,
-    /// Whether the host waits for the guest to be done with what it sent it (`heard_out`).
-    heard_out: Arc<AtomicBool>,
+    /// Whether the host waits for the guest to be done with what it sent it (`waited_for`).
+    waited_for: Arc<AtomicBool>,
     received: Vec<Vec<u8>>,
     ready: bool,
     stepping: bool,
@@ -238,7 +238,7 @@ impl<C: Channel> Worker<C> {
             barriers: std::collections::VecDeque::new(),
             queued: 0,
             waiting,
-            heard_out: Arc::new(AtomicBool::new(true)),
+            waited_for: Arc::new(AtomicBool::new(true)),
             received: Vec::new(),
             ready: false,
             stepping: false,
@@ -256,11 +256,11 @@ impl<C: Channel> Worker<C> {
         }
     }
 
-    /// Has the guest wake the host as it is done with what the host sent it only while `heard_out`,
+    /// Has the guest wake the host as it is done with what the host sent it only while `waited_for`,
     /// which many workers may share, and otherwise only for what it sends, or once frames wait for
     /// a step to end. A host that sets it polls each after, so none that ended before goes unheard.
-    pub fn heard_out(mut self, heard_out: Arc<AtomicBool>) -> Self {
-        self.heard_out = heard_out;
+    pub fn waited_for(mut self, waited_for: Arc<AtomicBool>) -> Self {
+        self.waited_for = waited_for;
         self
     }
 
@@ -268,7 +268,7 @@ impl<C: Channel> Worker<C> {
     /// waits for it, or while it hears the guest out.
     fn waits(&self) {
         let waits =
-            !self.pending.is_empty() || (self.carrying && self.heard_out.load(Ordering::SeqCst));
+            !self.pending.is_empty() || (self.carrying && self.waited_for.load(Ordering::SeqCst));
         self.waiting.store(waits, Ordering::SeqCst);
     }
 

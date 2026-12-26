@@ -91,7 +91,7 @@ pub const USAGE: &str = "Session:
                             nothing left to send and everything it missed asked for; an error for a
                             program with nothing outside to keep in step with
   offline                   wait until the program says it is not connected to what it keeps in step
-                            with (Program::connected), as after its network went away
+                            with (Program::offline), as after its network went away
   help                      this
 Reading the program:
   tree                      the accessibility tree, one node per line
@@ -432,8 +432,8 @@ struct Settled {
     painting: bool,
     /// While `synced` waits: what keeps the program from being in step with its server.
     out_of_step: Vec<String>,
-    /// While `offline` waits: whether the program is connected.
-    connected: Option<bool>,
+    /// While `offline` waits: whether the program knows it is not connected.
+    offline: Option<bool>,
     /// What the program answered a `hit` asked of it, once it did (`Program::take_hit`).
     hit: Option<String>,
 }
@@ -1115,11 +1115,11 @@ impl Session {
             drawing: frame.program.drawing(),
             painting: frame.program.painting_pending(),
             out_of_step,
-            connected: match &self.active {
+            offline: match &self.active {
                 Some(Active {
                     phase: Phase::Offline,
                     ..
-                }) => frame.program.connected(),
+                }) => frame.program.offline(),
                 _ => None,
             },
             hit: frame.program.take_hit(),
@@ -1329,9 +1329,7 @@ impl Session {
                 Phase::Syncing if quiet && settled.out_of_step.is_empty() => {
                     Some(Reply::Text(String::new()))
                 }
-                Phase::Offline if settled.connected == Some(false) => {
-                    Some(Reply::Text(String::new()))
-                }
+                Phase::Offline if settled.offline == Some(true) => Some(Reply::Text(String::new())),
                 Phase::Waiting {
                     text,
                     present,
@@ -1676,7 +1674,7 @@ impl Session {
                 Some(_) => Ok(Started::Phase(Phase::Syncing)),
                 None => Err(NOTHING_OUTSIDE.to_owned()),
             },
-            "offline" => match frame.program.connected() {
+            "offline" => match frame.program.offline() {
                 Some(_) => Ok(Started::Phase(Phase::Offline)),
                 None => Err(NOTHING_OUTSIDE.to_owned()),
             },

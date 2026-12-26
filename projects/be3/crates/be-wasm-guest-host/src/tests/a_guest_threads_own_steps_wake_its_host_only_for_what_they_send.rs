@@ -67,7 +67,7 @@ fn woken(hears: bool) -> usize {
         || Ok(Working::default()),
     )
     .unwrap();
-    let mut worker = Worker::new(channel, waiting).heard_out(Arc::new(AtomicBool::new(hears)));
+    let mut worker = Worker::new(channel, waiting).waited_for(Arc::new(AtomicBool::new(hears)));
     let mut heard = |until: &dyn Fn(&mut Worker<_>) -> bool| {
         let deadline = Deadline::after(Duration::from_secs(60));
         while !until(&mut worker) {

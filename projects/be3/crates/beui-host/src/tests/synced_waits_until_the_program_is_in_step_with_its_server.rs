@@ -20,8 +20,8 @@ impl Program for Behind {
         }
     }
 
-    fn connected(&self) -> Option<bool> {
-        Some(self.online)
+    fn offline(&self) -> Option<bool> {
+        Some(!self.online)
     }
 
     fn out_of_step(&self) -> Option<Vec<String>> {

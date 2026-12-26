@@ -27,6 +27,7 @@ fn a_module_from_bytes_compiles_once_and_each_instance_runs_on_its_own() {
         clock: Clock::default(),
         pure: Some([0; 32]),
         shipped: Arc::new(|path| Err(format!("nothing is shipped as {path}"))),
+        waited_for: Arc::new(true.into()),
     };
     let mut one = sandbox::spawn(
         sandbox::Source::Compiled(first.clone()),
