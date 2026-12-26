@@ -21,6 +21,7 @@ fn a_window_asks_for_what_the_screens_it_shows_ask_of_theirs() {
     let mut asked = WindowRequests {
         cursor: CursorIcon::Crosshair,
         every_sample: true,
+        masked: Masked(true),
         ..WindowRequests::default()
     };
     let requests_now = |windows: &Windows, asked: &WindowRequests| {
@@ -35,6 +36,7 @@ fn a_window_asks_for_what_the_screens_it_shows_ask_of_theirs() {
             cursor: CursorIcon::Default,
             pointer_locked: false,
             every_sample: true,
+            masked: Masked(true),
             cursor_window: None,
         },
         "the pointer is over nothing yet, but the screen shown wants every sample"

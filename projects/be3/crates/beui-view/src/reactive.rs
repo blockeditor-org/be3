@@ -428,6 +428,14 @@ pub fn on_paste<M1>(
     core::on_paste(at, formats.into_prop_value(), handler);
 }
 
+/// Says a secret is typed in the view asking, from when `secret` says so until it is gone, which its
+/// document's window asks say from the frame it appears in (`WindowRequests::masked`). A text input
+/// that masks what is typed does; a view whose field shows a secret as typed (a link, a recovery
+/// phrase) says so itself.
+pub fn takes_secret(secret: crate::reactive::Memo<bool>) {
+    core::takes_secret(secret);
+}
+
 pub fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     core::on_finger_tap(tap);
 }

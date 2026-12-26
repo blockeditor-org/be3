@@ -190,6 +190,8 @@ impl Document {
     /// What layout placed that the frame hands on: escapes, embeds, windows, the keyboard's
     /// window and the input method's area.
     fn place_after_layout(&mut self, ctx: &Context) {
+        // After layout, in which a field may have come to be.
+        ctx.requests().show_masked(self.masked_fields.get() > 0);
         self.sync_escapes();
         crate::current::run_in(self, Document::refresh_inert_embeds);
         self.ask_for_windows(ctx);

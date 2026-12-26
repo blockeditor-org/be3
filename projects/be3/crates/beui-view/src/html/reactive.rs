@@ -98,6 +98,9 @@ pub(crate) fn on_key(
     beui_core_html::keys::listen(at, phase, handler);
 }
 
+/// A page asks nothing of its window for a secret: its text is the browser's own.
+pub(crate) fn takes_secret(_secret: crate::reactive::Memo<bool>) {}
+
 pub(crate) fn on_paste(
     at: crate::types::NodeRef,
     formats: Prop<Vec<String>>,
