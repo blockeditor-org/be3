@@ -34,11 +34,7 @@ fn a_keyboard_carry_whose_item_changes_size_is_placed_again_at_once() {
                         focusable=true
                     >
                         <beui::styled::CarryFace carried={drag_source.clone()}>
-                            <Frame
-                                width={wide}
-                                height=40.0
-                                fill=Color32::from_rgb(200, 30, 30)
-                            />
+                            <Frame width={wide} height=40.0 fill=Color32::from_rgb(200, 30, 30) />
                         </beui::styled::CarryFace>
                     </Interactive>
                 </List>

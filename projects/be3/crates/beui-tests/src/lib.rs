@@ -1771,7 +1771,9 @@ fn OwnPlaceFixture() -> NodeId {
                 <CanvasItem x=20.0 y=10.0 width=20.0 height=20.0 scales=true>{item}</CanvasItem>
                 <CanvasItem x=60.0 y=10.0 width=20.0 height=20.0 scales=true>
                     <Canvas>
-                        <CanvasItem x=4.0 y=6.0 width=8.0 height=8.0 scales=true>{within}</CanvasItem>
+                        <CanvasItem x=4.0 y=6.0 width=8.0 height=8.0 scales=true>
+                            {within}
+                        </CanvasItem>
                     </Canvas>
                 </CanvasItem>
             </Canvas>

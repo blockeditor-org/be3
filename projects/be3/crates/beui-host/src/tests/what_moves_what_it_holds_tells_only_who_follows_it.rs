@@ -35,7 +35,9 @@ fn moved(mover: Mover, rows: usize) -> [usize; 3] {
                         Some(CanvasView::new(pos2(0.0, by.get()), 1.0))
                     })}
                 >
-                    <CanvasItem x=0.0 y=0.0 width=100.0 height={rows as f32 * 10.0}>{content}</CanvasItem>
+                    <CanvasItem x=0.0 y=0.0 width=100.0 height={rows as f32 * 10.0}>
+                        {content}
+                    </CanvasItem>
                 </Canvas>
             },
             Mover::Translate => view! {
