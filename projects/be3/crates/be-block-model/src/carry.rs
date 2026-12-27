@@ -3,6 +3,8 @@
 //! content loaded afresh has new positions, so whatever names positions travels as what it
 //! visibly did.
 
+use std::ops::Range;
+
 use be_lib_sequence::marks::{Mark, Marks, Rich, Seed};
 use be_lib_sequence::{SeqOp, Sequence, Splice};
 
@@ -20,7 +22,7 @@ impl<R: Model> crate::Document<R> {
         let mut before = before.clone();
         let mut after = after.clone();
         let mut carried = Vec::new();
-        for change in &edit.0 {
+        for (index, change) in edit.0.iter().enumerate() {
             let moved = match change {
                 Change::Text { object, field, op } => {
                     let (Some(old), Some(new)) = (
@@ -95,9 +97,12 @@ impl<R: Model> crate::Document<R> {
                     _ => vec![change.clone()],
                 },
             };
-            before.change(change);
-            for change in &moved {
-                after.change(change);
+            // The last has none after it to be made on it, and a large text is not copied for it.
+            if index + 1 < edit.0.len() {
+                before.change(change);
+                for change in &moved {
+                    after.change(change);
+                }
             }
             carried.extend(moved);
         }
@@ -108,7 +113,7 @@ impl<R: Model> crate::Document<R> {
     /// what it was made on, though it may change nothing there.
     pub fn holds(&self, edit: &Edit) -> bool {
         let mut on = self.clone();
-        edit.0.iter().all(|change| {
+        edit.0.iter().enumerate().all(|(index, change)| {
             let found = match change {
                 Change::Text { object, field, op } => {
                     text_of(on.tree.value(*object, *field)).is_some_and(|text| text.knows(op))
@@ -118,7 +123,9 @@ impl<R: Model> crate::Document<R> {
                 }
                 change => target(change).is_none_or(|object| on.tree.contains(object)),
             };
-            on.change(change);
+            if index + 1 < edit.0.len() {
+                on.change(change);
+            }
             found
         })
     }
@@ -155,12 +162,34 @@ fn text_of(value: Option<&Value>) -> Option<&Sequence<u8>> {
     }
 }
 
-/// Where an item of the content after an operation came from: the visible content before it,
-/// or what one of its splices showed.
-#[derive(Clone, Copy)]
-enum Came {
-    Kept,
-    Shown(usize),
+/// What a splice showed that the splices after it left, in order.
+struct Shown {
+    splice: usize,
+    range: Range<usize>,
+}
+
+/// Moves `shown` as `splice` moves what is after it, and cuts out what it removes.
+fn spliced(shown: Vec<Shown>, splice: &Splice) -> Vec<Shown> {
+    let cut = splice.at..splice.at + splice.removed;
+    let mut left = Vec::new();
+    for Shown { splice: from, range } in shown {
+        let before = range.start..range.end.min(cut.start);
+        let after = range.start.max(cut.end)..range.end;
+        let moved = |at: usize| at - splice.removed + splice.inserted;
+        if !before.is_empty() {
+            left.push(Shown {
+                splice: from,
+                range: before,
+            });
+        }
+        if !after.is_empty() {
+            left.push(Shown {
+                splice: from,
+                range: moved(after.start)..moved(after.end),
+            });
+        }
+    }
+    left
 }
 
 /// `op` on `old` as operations on `new`, which shows the same items: each visible splice it
@@ -173,17 +202,19 @@ fn rebuilt<T: Clone>(
 ) -> Vec<SeqOp<T>> {
     let mut old = old.clone();
     let mut new = new.clone();
-    let mut mirror = vec![Came::Kept; old.len()];
     let Some(splices) = old.apply(op) else {
         return Vec::new();
     };
+    let mut shown = Vec::new();
     for (index, splice) in splices.iter().enumerate() {
-        mirror.splice(
-            splice.at..splice.at + splice.removed,
-            std::iter::repeat_n(Came::Shown(index), splice.inserted),
-        );
+        shown = spliced(shown, splice);
+        shown.push(Shown {
+            splice: index,
+            range: splice.at..splice.at + splice.inserted,
+        });
     }
-    let shown = old.items();
+    shown.sort_by_key(|shown| shown.range.start);
+    let visible = old.visible();
     let mut ops = Vec::new();
     for (index, Splice { at, removed, .. }) in splices.into_iter().enumerate() {
         if removed > 0
@@ -192,11 +223,10 @@ fn rebuilt<T: Clone>(
             new.apply(&delete);
             ops.push(delete);
         }
-        let items: Vec<T> = mirror
+        let items: Vec<T> = shown
             .iter()
-            .zip(&shown)
-            .filter(|(came, _)| matches!(came, Came::Shown(from) if *from == index))
-            .map(|(_, item)| item.clone())
+            .filter(|shown| shown.splice == index)
+            .flat_map(|shown| visible[shown.range.clone()].iter().cloned())
             .collect();
         if let Some(insert) = new.insert(client, at, items) {
             new.apply(&insert);
