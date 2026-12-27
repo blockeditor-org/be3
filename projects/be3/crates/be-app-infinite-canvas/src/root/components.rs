@@ -106,6 +106,14 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
         }
         shared.unwrap_or_default()
     });
+    let unread = create_memo(move || {
+        let selected = state.selected_entities();
+        let components = selected.iter().flat_map(|entity| &entity.components);
+        components
+            .filter(|component| component.schema_id == schema_id)
+            .flat_map(|component| component.unread.iter().copied())
+            .collect::<Vec<Uuid>>()
+    });
     let labels = create_memo(move || {
         let mut labels = ValueLabels::new();
         for entity in state.selected_entities().iter() {
@@ -122,6 +130,9 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
         labels
     });
     let read_only = state.editor().read_only();
+    let read_only = create_memo(move || {
+        read_only.get() || state.selected_entities().iter().any(|entity| entity.unread)
+    });
     let add_all = move || {
         state.edit_components(|entities, selected| {
             attach_component(entities, selected, schema_id);
@@ -172,6 +183,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
                 <DatabaseValueEditor
                     fields={fields}
                     values={values}
+                    unread={unread}
                     labels={Reader::from(labels)}
                     disabled={read_only}
                     prefix={prefix.clone()}

@@ -3215,12 +3215,24 @@ pub mod blocks {
         /// The host is offline and holds no version of the block's content whole, so the block
         /// can be neither opened nor changed until it reconnects.
         pub out_of_reach: bool,
-        /// What the block holds was had and does not read (it is damaged or gone for good, or
-        /// another version saved it), so its editors show nothing until its head moves.
-        pub unreadable: bool,
+        /// What of the block's content was had and does not read.
+        pub unreadable: Option<Unreadable>,
         /// How many things in the block's content this account has not read, for a type
         /// that counts them (a chat's new messages); zero otherwise.
         pub unread: u32,
+    }
+
+    /// How much of a block's content does not read.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Unreadable {
+        /// None of it reads (it is damaged or gone for good, or another version saved it), so its
+        /// editors show nothing until its head moves.
+        Whole,
+        /// A newer version made some of it: that is kept, and what it is part of takes no change.
+        PartNewer,
+        /// As `PartNewer`, for what is damaged.
+        PartDamaged,
     }
 
     /// What a block takes on the server. Apart from its `block-info`, as an edit in a block
@@ -5525,7 +5537,7 @@ pub use be_wasm_password::{HoldsSecrets, SecretText};
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
     BlockSize, ConflictSide, ReplicaFrame, SearchHit, SearchLocation, SearchResults, StoredHead,
-    VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
+    Unreadable, VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
     VersionOperation, VersionStatus,
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};

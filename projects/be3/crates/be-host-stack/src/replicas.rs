@@ -123,7 +123,7 @@ impl be_block_type_host::Host for Shared {
         held.peer_messages.remove(&block);
         held.touch(block);
         drop(held);
-        super::worker::set_unreadable(shared, block, None);
+        super::worker::set_unreadable(shared, block, None, None);
         crate::hosting::left(shared, block);
     }
 
@@ -183,7 +183,8 @@ impl be_block_type_host::Host for Shared {
             held.locked.contains(&block)
         };
         if !locked || status.unreadable.is_none() {
-            super::worker::set_unreadable(shared, block, status.unreadable.clone());
+            let part = status.misread.filter(|_| status.unreadable.is_none());
+            super::worker::set_unreadable(shared, block, status.unreadable.clone(), part);
         }
     }
 

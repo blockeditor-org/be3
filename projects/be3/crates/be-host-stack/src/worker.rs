@@ -4582,12 +4582,21 @@ pub(super) fn set_marked(shared: &Arc<Mutex<Shared>>, block: Uuid, marked: bool)
     }
 }
 
-pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, error: Option<String>) {
+pub(super) fn set_unreadable(
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+    error: Option<String>,
+    part: Option<be_block_content::Misread>,
+) {
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     let changed = match error {
         Some(error) => held.unreadable.insert(block, error.clone()) != Some(error),
         None => held.unreadable.remove(&block).is_some(),
     };
+    let changed = match part {
+        Some(misread) => held.part_unread.insert(block, misread) != Some(misread),
+        None => held.part_unread.remove(&block).is_some(),
+    } || changed;
     if changed {
         // Apps are told of it (`BlockInfo::unreadable`), so they ask again.
         held.graph.revision += 1;

@@ -2178,7 +2178,7 @@ impl ContentStore {
             deleted: false,
             sets_access: false,
             out_of_reach: false,
-            unreadable: false,
+            unreadable: None,
             unread: 0,
         });
         {

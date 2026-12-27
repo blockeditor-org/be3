@@ -635,7 +635,19 @@ impl ViewData {
             .with_untracked(|inverses| inverses.iter().any(|inverse| inverse.id == field))
     }
 
+    /// Whether `row`'s cell of `field` takes no change, as this build does not read all of it or
+    /// of its field.
+    pub fn is_unread(&self, row: ObjectId, field: Uuid) -> bool {
+        let known = self
+            .fields
+            .with(|fields| fields.iter().any(|known| known.id == field && known.unread));
+        known || self.row(row).is_some_and(|row| row.is_unread(field))
+    }
+
     pub fn set_value(&self, row: ObjectId, field: Uuid, value: Option<DatabaseValue>) {
+        if untrack(|| self.is_unread(row, field)) {
+            return;
+        }
         let inverse = self.inverses.with_untracked(|inverses| {
             inverses.iter().find(|inverse| inverse.id == field).cloned()
         });
@@ -752,6 +764,9 @@ impl ViewData {
 
     /// The blank line where the row was, if it was the last with something in it and is gone.
     fn clear_cell(&self, row: ObjectId, field: Uuid) -> Option<Line> {
+        if untrack(|| self.is_unread(row, field)) {
+            return None;
+        }
         let mut edit = self.links_edit(row, field, &[])?;
         let index = untrack(|| self.index(Line::Row(row)));
         let cleared = self
