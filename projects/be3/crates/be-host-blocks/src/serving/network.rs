@@ -12,11 +12,11 @@ use be_sdk_api::EditorInstanceId;
 use be_sdk_api::Failure;
 use be_sdk_api::network::ResponseHead;
 use be_sdk_api::network::embed::Call;
+use be_sdk_api::ops::Carried;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
-use be_sdk_api::ops::encode;
 use futures_util::future::{Either, select};
 use tokio::sync::oneshot;
 
@@ -50,7 +50,7 @@ struct Fetching {
     /// The `body` stream, once the app asked for it.
     body: Option<OpId>,
     /// Encoded body items not yet yielded.
-    items: VecDeque<Vec<u8>>,
+    items: VecDeque<Carried>,
     /// The body is whole, or failed: once `items` drains, the stream completes.
     ended: bool,
 }
@@ -82,7 +82,7 @@ impl Fetching {
             return;
         }
         let item: BodyItem = Err(failure.clone());
-        self.items.push_back(encode::<BodyItem>(&item));
+        self.items.push_back(Carried::of::<BodyItem>(&item));
         self.head.get_or_insert(Err(failure));
         self.ended = true;
     }
@@ -180,7 +180,7 @@ impl Serving {
     /// and answers the streams whose body is whole.
     pub fn stream_fetches(
         &mut self,
-        mut send: impl FnMut(OpId, &[u8]) -> bool,
+        mut send: impl FnMut(OpId, &Carried) -> bool,
     ) -> Vec<(OpId, Outcome)> {
         let mut finished = Vec::new();
         for fetching in self.fetches.held.values_mut() {
@@ -244,7 +244,7 @@ impl Serving {
                 fetching.head = Some(Ok(head));
                 fetching.items.extend(
                     body.chunks(CHUNK_BYTES)
-                        .map(|chunk| encode::<BodyItem>(&Ok(chunk.to_vec()))),
+                        .map(|chunk| Carried::of::<BodyItem>(&Ok(chunk.to_vec()))),
                 );
                 fetching.ended = true;
             }

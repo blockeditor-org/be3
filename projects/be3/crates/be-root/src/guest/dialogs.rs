@@ -192,6 +192,8 @@ pub(super) fn PairingDialog(core: Signal<RootView>, id: u64, done: Callback<Clos
         })
     });
     let refused = create_memo(move || request.with(|request| request.as_ref()?.refused.clone()));
+    // Shown as typed, and a secret all the same.
+    takes_secret(create_memo(|| true));
     let code = create_signal(String::new());
     let cannot = create_memo(move || code.with(|code| code.trim().is_empty()));
     let approve = move || {
@@ -798,6 +800,8 @@ pub(super) fn ContactsDialog(
     let made = create_memo(move || {
         link.with(|link| link.as_ref().and_then(Held::link).map(str::to_owned))
     });
+    // Shown as typed, and a secret all the same.
+    takes_secret(create_memo(|| true));
     let pasted = create_signal(String::new());
     let cannot_open = create_memo(move || busy.get() || pasted.with(|it| it.trim().is_empty()));
     let open_link = move || {
@@ -1041,6 +1045,8 @@ pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) ->
         })
     });
     let offer = create_memo(move || offer.get().unwrap_or_default());
+    // Shown as typed, and a secret all the same.
+    takes_secret(create_memo(|| true));
     let pasted = create_signal(String::new());
     let cannot_open = create_memo(move || busy.get() || pasted.with(|it| it.trim().is_empty()));
     let open_link = move || {

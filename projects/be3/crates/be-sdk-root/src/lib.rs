@@ -108,7 +108,7 @@ use be_lib_input_router::{Drag, Pointer};
 use be_lib_layers::{Layer, LayerId, LayerList, Surface, WindowLayers};
 use be_lib_stable_hash::HashSet;
 use be_lib_ui_types::input::BackGesture;
-use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, WindowRequests, input};
+use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, Masked, WindowRequests, input};
 use be_sdk_api::{
     ClipItem, DropAction, EditorInstanceId, Pos2 as ViewPos2,
     clipboard::{ClipFormat, StoredFile, StoredFiles},
@@ -2056,8 +2056,9 @@ impl Embedding {
 
     /// What `window` asks of its host for the apps it shows, as `be3:root`'s `frame-done`
     /// carries it: the cursor shape of the screen under the pointer, the pointer lock while the
-    /// focused screen holds it (`drew` grants it), and every sample of the pointer's moves while
-    /// a screen it shows asks for them. `own` says what a surface of the root's own asks.
+    /// focused screen holds it (`drew` grants it), every sample of the pointer's moves while a
+    /// screen it shows asks for them, and whether one shows a field a secret is typed in. `own` says
+    /// what a surface of the root's own asks.
     pub fn requests(
         &self,
         window: Option<u64>,
@@ -2433,6 +2434,8 @@ pub struct Requests {
     /// Whether the window hands the root every sample of the pointer's moves, rather than
     /// merging a frame's into its last.
     pub every_sample: bool,
+    /// Whether a surface it shows says it shows a masked field.
+    pub masked: Masked,
     /// The program window the pointer is over (a surface the host owns), whose own cursor the
     /// host shows in place of `cursor`.
     pub cursor_window: Option<u64>,
@@ -2461,8 +2464,11 @@ pub(crate) fn requests(
         .iter()
         .filter(|layer| layer.shown)
         .any(|layer| asks(&layer.surface).is_some_and(|asked| asked.every_sample));
+    let mut layers = windows.layers(window).iter();
+    let masked = layers.any(|layer| asks(&layer.surface).is_some_and(|asked| asked.masked.0));
     Requests {
         cursor,
+        masked: Masked(masked),
         pointer_locked,
         every_sample,
         cursor_window,
