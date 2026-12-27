@@ -1,17 +1,4 @@
 use super::*;
-use beui_types::ItemSize;
-
-fn asked(document: &Document, typed_into: NodeId) -> Vec<NodeId> {
-    document.press_keeps_focus(WindowId::MAIN);
-    let held = document.press_focus.borrow();
-    let above = held.typed_into[&typed_into].as_ref();
-    above.expect("it is in the tree").keepers.clone()
-}
-
-fn holds(document: &Document, typed_into: NodeId) -> bool {
-    let held = document.press_focus.borrow();
-    held.moves == document.arena.moves() && held.typed_into[&typed_into].is_some()
-}
 
 #[test]
 fn what_is_typed_into_finds_its_keepers_again_only_when_they_may_have_changed() {
@@ -20,13 +7,11 @@ fn what_is_typed_into_finds_its_keepers_again_only_when_they_may_have_changed() 
     let list = document.create_list(Direction::Vertical, 0.0);
     document.set_root(list.id());
     let [bar, other] = [(); 2].map(|()| {
-        let bar = document.create_interactive(false);
-        document.set_interactive_press_focus(bar, false);
+        let bar = keeper(&mut document);
         document.append_child(list, bar.id(), ItemSize::Intrinsic);
         bar
     });
-    let field = document.create_interactive(true);
-    document.set_interactive_on_text(field, Callback::new(|_: String| {}));
+    let [field, row] = [(); 2].map(|()| field(&mut document));
     document.press_keeps_focus(WindowId::MAIN);
     assert!(!holds(&document, field.id()), "it is in no tree yet");
 
@@ -35,8 +20,6 @@ fn what_is_typed_into_finds_its_keepers_again_only_when_they_may_have_changed() 
     document.set_interactive_child(bar, within.id());
     assert_eq!(asked(&document, field.id()), vec![bar.id()]);
 
-    let row = document.create_interactive(true);
-    document.set_interactive_on_text(row, Callback::new(|_: String| {}));
     document.append_child(list, row.id(), ItemSize::Intrinsic);
     assert!(holds(&document, field.id()), "a row came");
     assert_eq!(asked(&document, row.id()), Vec::new());

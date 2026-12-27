@@ -1224,8 +1224,17 @@ impl Arena {
         self.reparented.replace(false)
     }
 
-    /// How often a node was found to have gone from one parent to another: what was read off the
-    /// nodes above one up to the root holds until the next.
+    /// Has what was read off the nodes above one be read again, as `node`, which may be one of them,
+    /// changed: not for one in no tree yet, above which nothing was read.
+    pub(crate) fn changed_above(&self, node: NodeId, root: Option<NodeId>) {
+        if self.parent(node).is_some() || root == Some(node) {
+            self.moves.set(self.moves.get() + 1);
+        }
+    }
+
+    /// How often a node was found to have gone from one parent to another, or to have changed for
+    /// what is in it (`changed_above`): what was read off the nodes above one up to the root holds
+    /// until the next.
     pub(crate) fn moves(&self) -> u64 {
         self.adopt();
         self.moves.get()

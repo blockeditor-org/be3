@@ -696,7 +696,7 @@ impl Document {
     pub fn set_frame_inert(&mut self, frame: NodeOf<FrameNode>, inert: bool) {
         if self.arena.get_as::<FrameNode>(frame).inert != inert {
             self.arena.get_mut_as::<FrameNode>(frame).inert = inert;
-            self.press_focus.get_mut().look_again();
+            self.arena.changed_above(frame.id(), self.root);
             // Every node within is described again: what the tree kept of them while the
             // frame was inert (or was not) no longer holds.
             let mut within = vec![frame.id()];

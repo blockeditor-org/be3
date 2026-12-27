@@ -371,8 +371,8 @@ impl Element for InteractiveNode {
 /// What `Document::press_keeps_focus` answers from: the nodes with `press_focus` off and the
 /// focusable ones that hear text typed, each with what is above it. What was found holds until a
 /// node moves in the tree (`Arena::moves`) or one in it comes to have, or no longer has,
-/// `press_focus` off or `inert` on (`look_again`), so a frame that only scrolls or draws climbs no
-/// tree.
+/// `press_focus` off or `inert` on (`Arena::changed_above`), so a frame that only scrolls or draws
+/// climbs no tree.
 #[derive(Default)]
 pub(crate) struct PressFocus {
     keepers: HashMap<NodeId, Option<Above>>,
@@ -389,13 +389,6 @@ struct Above {
 }
 
 impl PressFocus {
-    pub(crate) fn look_again(&mut self) {
-        let above = self.keepers.values_mut();
-        above
-            .chain(self.typed_into.values_mut())
-            .for_each(|above| *above = None);
-    }
-
     pub(crate) fn forget(&mut self, id: NodeId) {
         self.keepers.remove(&id);
         self.typed_into.remove(&id);
@@ -504,15 +497,11 @@ impl Document {
     pub fn set_interactive_press_focus(&mut self, id: NodeOf<InteractiveNode>, press_focus: bool) {
         if self.arena.get_as::<InteractiveNode>(id).press_focus != press_focus {
             self.arena.touch_mut_as::<InteractiveNode>(id).press_focus = press_focus;
-            let in_tree = self.arena.parent(id.id()).is_some();
+            self.arena.changed_above(id.id(), self.root);
             let held = self.press_focus.get_mut();
             match press_focus {
                 true => _ = held.keepers.remove(&id.id()),
                 false => _ = held.keepers.insert(id.id(), None),
-            }
-            // Nothing was found yet for what is within one that is in no tree.
-            if in_tree {
-                held.look_again();
             }
         }
     }
@@ -737,6 +726,9 @@ impl Document {
     /// Where a press leaves the focus where it is: the nodes of `window` with `press_focus` off,
     /// but for what is typed into inside them, which takes it (`interact::pointer::focus_target`).
     pub fn press_keeps_focus(&self, window: WindowId) -> Vec<Rect> {
+        if self.press_focus.borrow().keepers.is_empty() {
+            return Vec::new();
+        }
         self.look_above();
         let held = self.press_focus.borrow();
         let mut typed_within: HashMap<NodeId, Vec<Rect>> = HashMap::default();
@@ -762,14 +754,16 @@ impl Document {
     fn look_above(&self) {
         let moves = self.arena.moves();
         let mut held = self.press_focus.borrow_mut();
-        if std::mem::replace(&mut held.moves, moves) != moves {
-            held.look_again();
-        }
+        let changed = std::mem::replace(&mut held.moves, moves) != moves;
         let PressFocus {
             keepers,
             typed_into,
             ..
         } = &mut *held;
+        if changed {
+            let above = keepers.values_mut().chain(typed_into.values_mut());
+            above.for_each(|above| *above = None);
+        }
         for (id, above) in typed_into.iter_mut().filter(|(_, above)| above.is_none()) {
             *above = self.above(*id, |id| keepers.contains_key(&id));
         }
