@@ -1,12 +1,11 @@
 use crate::list::List;
-use crate::place::{Place, Placed};
+use crate::place::InRow;
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::text::TextColor;
 use crate::tokens::{Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::MainPointer;
 use beui_view::types::icons::Glyph;
 use beui_view::types::{Align, Direction};
 
@@ -75,29 +74,22 @@ pub fn ActionRow(
 /// as large as on a page, for a finger.
 #[component]
 pub fn RowWithControls(controls: Build<Children<ListItem>>, children: Child) -> NodeId {
-    let pointer = use_main_pointer();
-    let place = create_memo(move || match pointer.get() {
-        MainPointer::Fine => Place::Row,
-        MainPointer::Coarse => Place::Line,
-    });
     view! {
         <List direction=Direction::Horizontal align=Align::Stretch spacing=CONTROL_SPACING>
             <ListItem grow=1.0>{children}</ListItem>
             <List spacing=Space::None>
                 <ListItem grow=1.0 max={CONTROLS_WITHIN.px()}>
-                    <Controls place>|| { controls.call() }</Controls>
+                    <InRow>||
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=CONTROL_SPACING
+                        >
+                            {controls.call()}
+                        </List>
+                    </InRow>
                 </ListItem>
             </List>
-        </List>
-    }
-}
-
-#[component]
-fn Controls(place: Memo<Place>, #[prop(children)] controls: Build<Children<ListItem>>) -> NodeId {
-    Placed::Changing(place).provide();
-    view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=CONTROL_SPACING>
-            {controls.call()}
         </List>
     }
 }

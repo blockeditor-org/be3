@@ -24,14 +24,7 @@ fn tab(test: &mut DocumentTest) {
 fn tabbing_through_every_page_shows_each_focus_ring_whole() {
     let mut cut = Vec::new();
     for page in PAGES {
-        let mut test = match page {
-            Page::Docking => {
-                let mut test = demo(WIDE);
-                open(&mut test, page);
-                test
-            }
-            _ => alone(WIDE, page),
-        };
+        let mut test = shown(WIDE, page);
         let mut visited = Vec::new();
         for _ in 0..MOST_STOPS {
             tab(&mut test);

@@ -62,6 +62,7 @@ fn Grid(
                 .collect::<HashMap<usize, usize>>()
         })
     });
+    let row = use_tap_room(ROW_HEIGHT);
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
@@ -72,8 +73,8 @@ fn Grid(
                                 <HeaderRow data={header} />
                                 <VirtualList
                                     value={display}
-                                    item_size=ROW_HEIGHT
-                                    overscan={ROW_HEIGHT * 2.0}
+                                    item_size={move || row.get().px()}
+                                    overscan={move || row.get().px() * 2.0}
                                 >|index: ReadSignal<usize>|
                                     <Row data={data} positions={positions} index={index} />
                                 </VirtualList>
@@ -96,7 +97,7 @@ fn HeaderRow(data: Data) -> NodeId {
         <List direction=Direction::Horizontal spacing=Space::None>
             <Frame
                 width={Size::Custom(ROW_HEADER_WIDTH)}
-                height={Size::Custom(ROW_HEIGHT)}
+                height={use_tap_room(ROW_HEIGHT)}
                 fill=ColorRole::Surface
                 border={Border::new(ColorRole::Border)}
             />
@@ -151,7 +152,7 @@ fn HeaderCell(
     view! {
         <Frame
             width=width
-            height={Size::Custom(ROW_HEIGHT)}
+            height={use_tap_room(ROW_HEIGHT)}
             fill=ColorRole::Surface
             border={Border::new(ColorRole::Border)}
         >
@@ -204,7 +205,7 @@ fn Row(data: Data, positions: Memo<HashMap<usize, usize>>, index: ReadSignal<usi
         <List direction=Direction::Horizontal spacing=Space::None>
             <ListItem length=ROW_HEADER_WIDTH>
                 <Frame
-                    height={Size::Custom(ROW_HEIGHT)}
+                    height={use_tap_room(ROW_HEIGHT)}
                     fill={header_fill}
                     border={Border::new(ColorRole::Border)}
                 >
@@ -318,7 +319,7 @@ fn Cell(
         <Frame
             @node_ref=&shown
             width=width
-            height={Size::Custom(ROW_HEIGHT)}
+            height={use_tap_room(ROW_HEIGHT)}
             fill={fill}
             border={move || Some(Border::new(outline()))}
         >

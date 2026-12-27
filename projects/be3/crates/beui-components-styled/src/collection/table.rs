@@ -32,13 +32,14 @@ pub fn CollectionCell<K>(key: K) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
 {
+    let pointer = use_main_pointer();
     // The caller's own `test_id` is the cell's.
     let unnamed: Func<K, String> = Func::new(|_| String::new());
     view! {
         <Row
             key={Prop::Static(key)}
             entry_test_id=unnamed
-            size=RowSize::Cell
+            size={move || RowSize::Cell(pointer.get())}
             content={Some(RenderFn::new(|handle: CollectionEntryHandle<K>| {
                 let item = handle.item;
                 let label = create_memo(move || item.with(|item| item.label.clone()));

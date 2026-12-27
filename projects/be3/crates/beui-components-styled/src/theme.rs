@@ -536,18 +536,19 @@ fn tree_theme_store() -> ThemeStore {
     })
 }
 
-/// How tall a field is: `Size::Field`, or under `MainPointer::Coarse` tall enough to tap.
-pub(crate) fn use_field_height() -> Memo<Size> {
+/// How tall something of one line that is pressed is, a field or a row: `compact`, or under
+/// `MainPointer::Coarse` tall enough to tap, and with the room the person's larger text needs.
+pub fn use_tap_room(compact: Size) -> Memo<Size> {
     let pointer = use_main_pointer();
     use_text_room(create_memo(move || match pointer.get() {
-        MainPointer::Fine => Size::Field,
-        MainPointer::Coarse => Size::Touch,
+        MainPointer::Coarse if compact.px() < Size::Touch.px() => Size::Touch,
+        _ => compact,
     }))
 }
 
 /// The least height of what is pressed and is otherwise as tall as its content: enough to tap under
 /// `MainPointer::Coarse`.
-pub(crate) fn use_tap_height() -> Memo<Length> {
+pub fn use_tap_height() -> Memo<Length> {
     let pointer = use_main_pointer();
     create_memo(move || match pointer.get() {
         MainPointer::Fine => Length::INTRINSIC,

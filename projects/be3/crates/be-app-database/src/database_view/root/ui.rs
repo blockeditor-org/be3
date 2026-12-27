@@ -53,9 +53,10 @@ fn ViewEditor(editor: Editor) -> NodeId {
 #[component]
 pub(crate) fn EditorBody(data: Data) -> NodeId {
     let editor = data.editor();
+    let row = use_tap_room(ROW_HEIGHT);
     create_effect(move || {
         let size = match data.kind.get() {
-            DatabaseViewKind::Spreadsheet => Some(spreadsheet_size(data)),
+            DatabaseViewKind::Spreadsheet => Some(spreadsheet_size(data, row)),
             DatabaseViewKind::Kanban
             | DatabaseViewKind::Scatter
             | DatabaseViewKind::List
@@ -263,7 +264,7 @@ fn selected_field(data: Data) -> Memo<Option<DatabaseField>> {
     })
 }
 
-fn spreadsheet_size(data: Data) -> Vec2 {
+fn spreadsheet_size(data: Data, row: Memo<Size>) -> Vec2 {
     let width = ROW_HEADER_WIDTH
         + data.fields.with(|fields| {
             fields
@@ -272,5 +273,5 @@ fn spreadsheet_size(data: Data) -> Vec2 {
                 .sum::<f32>()
         });
     let rows = data.rows.with(Vec::len) + 2;
-    Vec2::new(width, ROW_HEIGHT * rows as f32)
+    Vec2::new(width, row.get().px() * rows as f32)
 }

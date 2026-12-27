@@ -2019,14 +2019,16 @@ fn EditorActions() -> NodeId {
                  too. One down a side shows a labelled action by its icon, and one with no icon \
                  (Publish) in the menu."
             </Text>
-            <Toolbar actions={menu.clone()} test_prefix={"bar".to_owned()} />
+            <Toolbar label="A document" actions={menu.clone()} test_prefix={"bar".to_owned()} />
             <Toolbar
+                label="A document on a phone"
                 actions={menu.clone()}
                 room=ToolbarRoom::Phone
                 test_prefix={"bar.narrow".to_owned()}
             />
             <List direction=Direction::Horizontal spacing=Space::None>
                 <Toolbar
+                    label="A document down a side"
                     actions={menu}
                     direction=Direction::Vertical
                     test_prefix={"bar.icons".to_owned()}
@@ -3811,6 +3813,8 @@ fn ScrollRowFace(
             fill={fill_color}
             focus={focused}
             radius=Radius::Md
+            height={use_tap_height()}
+            align={beui::Align2::new(Align::Stretch, Align::Center)}
             padding={move || Padding::symmetric(ROW_PADDING_HORIZONTAL, vertical.get())}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Lg>
