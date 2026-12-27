@@ -2000,10 +2000,19 @@ fn fills_window(state: &DockState, leaf: LeafId) -> bool {
         if state.window_rect(surface).is_some() && state.splits_around(leaf).is_empty())
 }
 
-/// Whether the shown tab of `leaf` has the accent line of the focused pane: not in a floating
-/// window of its own, whose outline says so.
+/// Whether the shown tab of `leaf` has the accent line of the focused pane: not where it is the
+/// only pane of a floating window, also as that of a tab, for the window's outline says so.
 fn lines_focus(state: &DockState, leaf: LeafId) -> bool {
-    state.focused_bar() == Some(leaf) && !fills_window(state, leaf)
+    fn alone(state: &DockState, leaf: LeafId) -> bool {
+        match state.tree_of(leaf) {
+            Some(Tree::Group(group)) => {
+                state.splits_around(leaf).is_empty()
+                    && (state.holder(group)).is_some_and(|(holder, _)| alone(state, holder))
+            }
+            _ => fills_window(state, leaf),
+        }
+    }
+    state.focused_bar() == Some(leaf) && !alone(state, leaf)
 }
 
 /// Whether `leaf` shows no bar at all, holding nothing and hiding its bar while it does.
