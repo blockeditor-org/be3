@@ -1119,14 +1119,9 @@ writes what it hears, and its `Replay` steps the same module through that with n
   recorded up to then.
 
 A host test records its guests with `Options::reports` (`HostTest::recordings`).
+projects/be3/guides/running/replay.md replays a person's.
 
 **The recordings are files**, `reports/logs/{run}-{guest}-{part}`, each zstd frames of whole entries.
-A guest writes to a buffer; the recorder's one background thread appends the buffers about a second
-after the first of them was written to, so it sleeps while nothing runs, a host that is killed loses a
-second, and `logs::unpack` reads a file cut short up to its last whole frame. A mark ends each guest's
-part, so a report names files that no longer change. A file goes once no guest of this run nor report
-needs it, and past 256 MB in all those of the guests that ended first go too.
-
 A guest writes to a buffer; the recorder's one background thread appends the buffers a second after
 4 KB wait and at once from 256 KB, and fewer after 20 s, so the disk rests while nobody does anything,
 a host that is killed loses little, and `logs::unpack` reads a file cut short up to its last whole
@@ -1135,34 +1130,40 @@ run (`{run}-large-{hash}`), which the reports name with the parts. A mark ends e
 report names files that no longer change. A file goes once no guest of this run nor report needs it,
 and past 256 MB in all go those of the guests that ended first, of which no report names any before
 the others; the list says of a report that its recording is gone.
+
+A guest is recorded from its start until it ends, or until one of these, after which it is recorded
+again only once it starts again. The strip says which guests are not recorded and why:
+
+- It is given a frame that says it is secret, or sends one that says a secret may follow: its memory
+  may hold the secret from then on. What came before is kept, but for what it was given since it last
+  sent anything, as the person may have typed already, and no picture is while it runs.
 - It sends a secret with no such word before: the person typed or pasted it as ordinary input. Then
   nothing is kept of it and of the root, through which its input came, nor any picture of this run,
   earlier marks included.
-- 32 MB are kept of it, 32 MB wait for the thread, or the disk refuses it.
+- 32 MB are kept of it, 4 MB of all guests are not on the disk yet, or the disk refuses it.
 
-  may hold the secret from then on. What came before is kept, but for what it was given since it last
-  sent anything, as the person may have typed already, and no picture is while it runs.
+**A frame says how secret it is** (`be_wasm_ops::secrecy`, two bits of its first byte), so whoever
 keeps frames can tell without decoding them. What it carries says so by its type, as it is encoded,
 however deep: be-wasm-password's `Password` that it holds one (`Secrecy::Held`), and its `Masked`,
 while it is true, that one may follow (`Secrecy::Ahead`). Every secret on a protocol is therefore a
-- 32 MB are kept of it, 4 MB of all guests are not on the disk yet, or the disk refuses it.
-
-- A view that shows a masked field says so in each of its window's asks from the frame the field
-  appears in (`window-requests.masked`), before anything is typed there: beui counts them
-  (`shows_masked`, which its text area calls), an app with another framework sets it itself. The root
-  passes it on for its own surfaces and its apps' (`asked-of-window.masked`).
 `Password`, or a `SecretText` where it is kept and shown, never a `String`.
-  which is as secret as the most secret of them. What instances send each other that is no call, a worker's
-  jobs and answers, is a frame with no head (`Carried::alone`), which says so too.
-- A host test hears which frames say so with `Options::secrets` (`HostTest::secrets`).
 
-## Reports
 - A view that shows a field a secret is typed in says so in each of its window's asks from the frame
   the field appears in (`window-requests.masked`), before anything is typed there: beui counts them
+  (`takes_secret`, which its text area calls where it masks what is typed, and a view whose field
+  shows a secret as typed calls itself), an app with another framework sets it itself. The root
+  passes it on for its own surfaces and its apps' (`asked-of-window.masked`).
+- Frames handed on for others are `be_wasm_ops::Frames` (`Instance::send` and `next`, a `Served`'s),
   which is as secret as the most secret of them. What instances send each other that is no call, a
   worker's jobs and answers, is a frame with no head (`Carried::alone`), which says so too.
 - A value that is encoded within another (`be_wasm_ops::encode`) holds none: a build with debug
   assertions stops at one, any other says of all that thread sends from then on that it is secret.
+- A host test hears which frames say so with `Options::secrets` (`HostTest::secrets`).
+
+## Reports
+
+A development build's be-host keeps what a person says went wrong, for whoever looks into it. A
+deployed one holds none of it: be-host knows only `be_host_root::keeper`'s `Keeper`, and
 be-host-recording runs be-host with be-host-recorder's `Reports` as that. `be-host:native`, `:dev`,
 `:android` and `:android-dist` are of be-host-recording; `:native-release` and `:android-release`,
 which a deploy ships, are be-host alone (`LAYER_USERS` in projects/be3/buck/layers.bzl), and a deploy
@@ -1178,30 +1179,30 @@ Then every guest is recorded (Recording a guest), and:
   of its own (`be_host_root::aside`), so it answers whatever an app or be-root does, and what is
   typed in it is in no recording. While the list is open it has the window and all its input.
 - **A mark** keeps the time of the press, the performance report, the device, the build, each
-  guest's recording so far with its module's SHA-256 and its step, what copying, hashing and compressing the root's memory cost, and what the window
-  showed (`Program::wants_capture`). A guest that stops by itself marks one too, once a module a run.
+  guest's recording so far with its module's SHA-256 and its step, what copying, hashing and
+  compressing the root's memory cost, and what the window showed (`Program::wants_capture`). A guest
+  that stops by itself marks one too, once a module a run, of which the last ten nobody wrote in are
+  kept.
 - **A run that ended by itself in front of the person** is a report at the next start: `Keeper::in_front`
   keeps `reports/logs/{run}.json` until the host closes or goes to the background, where a phone's
   system ends what it likes.
 - **A root that stopped** leaves be-host running: the list then fills the window until the person
   closes it.
 - **Saving** makes one `reports.zip` through the save dialog, or in `reports/` where that fails. Past
-  guest's recording so far with its module's SHA-256 and its step, what copying, hashing and
-  compressing the root's memory cost, and what the window showed (`Program::wants_capture`). A guest
-  that stops by itself marks one too, once a module a run, of which the last ten nobody wrote in are
-  kept.
+  25 MB it leaves out the recordings of the oldest reports, which it and the list name, and then holds
+  the pictures as the list shows them.
 
-The performance report's `recorder:` line says what recording costs. Reports are directories of `reports/` in the host's data directory, and stay until deleted; the file
-`reports/recording` is the switch.
+The performance report's `recorder:` line says what recording costs. Reports are directories of
+`reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the
+switch.
 
 ## When an app stops
 
 An app that panics stops alone. be-wasm-guest-abi's panic hook hands the
 message to the host through `be3:guest/host`'s `panic` (a guest's stderr does not
 reach the host), and the root logs that it stopped and why. A wasm trap, a failed session, a step not
-The performance report's `recorder:` line says what recording costs. Reports are directories of
-`reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the
-switch.
+finished within `STEP_TIMEOUT`, and an accessibility tree that is not one
+(projects/be3/guides/apps/editor.md, Accessibility) stop that app the same way. A trap
 does not say that the guest's memory ran out; the line Rust's standard library writes
 before it does, which the host listens for (`OutOfMemory` in be-wasm-host's wasi.rs,
 `outOfMemory` in be-wasm-guest-host's guest.js).
