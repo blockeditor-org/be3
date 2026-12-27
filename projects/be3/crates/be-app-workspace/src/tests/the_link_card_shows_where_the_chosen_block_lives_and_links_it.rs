@@ -35,7 +35,7 @@ fn the_link_card_shows_where_the_chosen_block_lives_and_links_it() {
             block_id: places.minutes.into_bytes(),
             block_type: SHOWN_TYPE.into_bytes(),
             linked: true,
-            named: true,
+            name: Some("Minutes".to_owned()),
             placed: false,
         }))],
         "the block chosen is the one linked"

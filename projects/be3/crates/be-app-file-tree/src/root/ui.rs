@@ -1286,7 +1286,7 @@ fn picker(
     let picked: Picked = std::rc::Rc::new(move |picked, parent| {
         let block_type = Uuid::from_bytes(picked.block_type);
         let container = editor.block_types().press(block_type) == Press::Zoom;
-        if !picked.named && (container || !phone.get_untracked()) {
+        if picked.wants_a_name() && (container || !phone.get_untracked()) {
             renaming.rename_when_shown(picked.id(), Some(parent));
         }
         if !picked.placed {

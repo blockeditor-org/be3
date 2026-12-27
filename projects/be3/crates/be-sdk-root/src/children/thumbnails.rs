@@ -27,7 +27,9 @@ use super::{
 /// How many renders run at once, so a folder of many blocks never starts their apps together.
 pub(super) const RENDERS_AT_ONCE: usize = 2;
 
-/// How long a render waits for a frame with nothing left to load before it gives up.
+/// How long a render keeps its turn waiting for a frame with nothing left to load. One whose app
+/// has drawn nothing yet gives up then; one whose view says that it still loads (its content is on
+/// its way, or could not be read yet) goes on without a turn, and is kept once that has come.
 pub(super) const RENDER_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The most pixels along a thumbnail's longer side (be-block's `THUMBNAIL_PIXELS`).
@@ -64,8 +66,9 @@ pub(super) enum Thumb {
         /// it draws leave the kept picture stale, not wrongly current.
         source: Vec<u8>,
         keeping: bool,
-        /// Its place among the renders running, freed as it ends or its editor goes.
-        _slot: Slot,
+        /// Its place among the renders running, freed as it ends or its editor goes, or once it
+        /// has waited for `RENDER_TIMEOUT`.
+        slot: Option<Slot>,
     },
     /// Its render ended: the next settle closes its editor and shows the picture kept, offered
     /// as `kept`, or else its stale one.
@@ -458,27 +461,34 @@ pub(super) fn start_next(now: Duration) -> Option<(std::rc::Rc<Editor>, EditorAp
         app: app.app.clone(),
         source,
         keeping: false,
-        _slot: Slot,
+        slot: Some(Slot),
     };
     Some((editor, app))
 }
 
 /// Gives up `editor`'s render if it has run past `RENDER_TIMEOUT` by the frame clock's `now`,
-/// its keep under way or not: an app may never answer for its picture. Answers whether it did.
-pub(super) fn gave_up(editor: &Editor, now: Duration) -> bool {
-    let overdue = matches!(
-        &*editor.thumbnail.borrow(),
-        Thumb::Rendering { started, .. } if now.saturating_sub(*started) > RENDER_TIMEOUT
-    );
-    if overdue {
-        kept_as(editor, None);
+/// its keep under way or not: an app may never answer for its picture. One whose view is still
+/// `loading` only gives its turn to the next. Answers whether it gave up.
+pub(super) fn gave_up(editor: &Editor, now: Duration, loading: bool) -> bool {
+    match &mut *editor.thumbnail.quietly() {
+        Thumb::Rendering {
+            started,
+            slot: slot @ Some(_),
+            ..
+        } if now.saturating_sub(*started) > RENDER_TIMEOUT => {
+            if loading {
+                *slot = None;
+                return false;
+            }
+        }
+        _ => return false,
     }
-    overdue
+    kept_as(editor, None)
 }
 
 /// Moves `child`'s render on, in a settle: keeps a frame of its preview with nothing left to
-/// load, gives up past `RENDER_TIMEOUT`, and once it ended closes its editor and asks for the
-/// kept thumbnail again.
+/// load, gives up past `RENDER_TIMEOUT` if its app drew nothing, and once it ended closes its
+/// editor and asks for the kept thumbnail again.
 pub(super) fn step(
     child: &Child,
     placer: u64,
@@ -518,7 +528,10 @@ pub(super) fn step(
         _ => {}
     }
     drop(thumbnail);
-    if !gave_up(editor, now)
+    let loading = child
+        .hosted()
+        .is_some_and(|(embedded, opened)| embedded.loading(preview_screen_of(opened)));
+    if !gave_up(editor, now, loading)
         && let Thumb::Rendering {
             app,
             source,
@@ -539,7 +552,7 @@ pub(super) fn step(
         if let Some((surface, _)) = embedded.presented(screen)
             && let Some((width, height)) = asked
             && embedded.painted_size(screen) == asked
-            && !embedded.loading(screen)
+            && !loading
         {
             *keeping = true;
             keep(

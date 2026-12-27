@@ -45,12 +45,11 @@ pub(crate) fn SettingsDialog(state: State, open: Signal<bool>) -> NodeId {
 
 /// Embeds a block picked, or made, at the caret: in the frame's menu and on the format bar.
 pub(crate) fn insert_action(state: State) -> Action {
-    let hex = state.hex_view;
     Action::new("text.insert-block", "Insert a block", move || {
         pick_block(state)
     })
     .glyph(ICON_PICTURE_IN_PICTURE)
-    .enabled(move || !hex.get())
+    .enabled(state.text_edits())
     .register()
 }
 
@@ -147,10 +146,10 @@ const FORMATS: [(&str, &str, Glyph, MarkdownCommand, Option<Chord>); 9] = [
 
 pub(crate) fn format_actions(state: State) -> Vec<Action> {
     let content = state.text.content();
-    let hex = state.hex_view;
+    let edits = state.text_edits();
     let markdown = create_memo(move || {
         content.track();
-        !hex.get() && state.text.language() == TextLanguage::Markdown
+        edits.get() && state.text.language() == TextLanguage::Markdown
     });
     FORMATS
         .iter()
@@ -342,7 +341,20 @@ fn TextSettings(state: State) -> NodeId {
     }
 }
 
+/// Gives the text the keyboard again as it goes, for a person whose finger it was typed with.
+struct TypeOnAfter(State);
+
+impl Drop for TypeOnAfter {
+    fn drop(&mut self) {
+        if self.0.is_alive() && self.0.text.touch_mode().get_untracked() {
+            self.0.text.type_on();
+        }
+    }
+}
+
 fn pick_block(state: State) {
+    // Dropped with the callback, once the picker answered or was closed without one.
+    let after = TypeOnAfter(state);
     let caret = state.text.caret_indices().first().copied();
     let anchor = caret.and_then(|caret| state.text.layout().get_untracked().caret_rect(caret));
     state.editor.pick_block(
@@ -355,7 +367,9 @@ fn pick_block(state: State) {
         },
         anchor,
         move |block| {
-            if !state.is_alive() {
+            let _after = after;
+            // The text may have been closed, or shared for reading only, while the picker was open.
+            if !state.is_alive() || !state.editor.editable().get_untracked() {
                 return;
             }
             state
@@ -363,9 +377,10 @@ fn pick_block(state: State) {
                 .client
                 .set_parent(block.id(), BlockParent::Block(state.block_id));
             let types = state.host().block_types();
-            let name = match state.inner().client.info(block.id()) {
-                Some(info) => info.label(types.as_ref()).name,
-                None => {
+            let name = match (block.name.clone(), state.inner().client.info(block.id())) {
+                (Some(name), _) => name,
+                (None, Some(info)) => info.label(types.as_ref()).name,
+                (None, None) => {
                     BlockLabel::new(
                         types.as_ref(),
                         uuid::Uuid::from_bytes(block.block_type),

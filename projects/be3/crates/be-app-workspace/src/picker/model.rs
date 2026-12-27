@@ -9,7 +9,7 @@ use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry};
 use be_sdk_beui::sections::{is_workspace, shared_with_me, workspaces};
 use be_sdk_beui::{
     BlockFilter, BlockInfo, BlockParent, BlockPick, BlockQuery, ChildId, CreationProgress, Failure,
-    PickedBlock, PickerRequest, label_glyph,
+    ImportedBlock, PickedBlock, PickerRequest, label_glyph,
 };
 use be_type_workspace::FolderContent;
 use uuid::Uuid;
@@ -92,7 +92,8 @@ pub(crate) enum PickAction {
     Select(TreeKey),
     Unfold(TreeKey, bool),
     UnfoldPlace(TreeKey, bool),
-    Link(Uuid, Uuid),
+    /// A block that is there already: its id, its type and the name it shows.
+    Link(Uuid, Uuid, String),
     Import,
     CopyTemplate(Uuid),
     Create,
@@ -209,13 +210,13 @@ impl Pick {
                     return self.act(PickAction::Create);
                 }
             }
-            PickAction::Link(id, block_type) => {
+            PickAction::Link(id, block_type, name) => {
                 return PickOutcome::Answered(
                     Ok(Some(PickedBlock {
                         block_id: id.into_bytes(),
                         block_type: block_type.into_bytes(),
                         linked: true,
-                        named: true,
+                        name: Some(name),
                         placed: false,
                     })),
                     None,
@@ -251,7 +252,7 @@ impl Pick {
         match progress {
             CreationProgress::Created(block) => {
                 let block_type = creating.template.block_type;
-                self.made(Uuid::from_bytes(*block), block_type, false)
+                self.made(Uuid::from_bytes(*block), block_type, None)
             }
             CreationProgress::Failed(error) => {
                 self.creating = None;
@@ -266,13 +267,14 @@ impl Pick {
 
     pub(crate) fn imported(
         mut self,
-        imported: Result<Option<(Uuid, Uuid)>, Failure>,
-        named: bool,
+        imported: Result<Option<ImportedBlock>, Failure>,
     ) -> PickOutcome {
         self.importing = None;
         match imported {
-            Ok(Some((block, block_type))) if self.allowed(block_type) => {
-                self.made(block, block_type, named)
+            Ok(Some(imported)) if self.allowed(Uuid::from_bytes(imported.block_type)) => {
+                let block = Uuid::from_bytes(imported.block_id);
+                let block_type = Uuid::from_bytes(imported.block_type);
+                self.made(block, block_type, imported.name)
             }
             Ok(Some(_)) => {
                 self.error = Some(PickError::failed("The imported block can't be used here."));
@@ -286,8 +288,8 @@ impl Pick {
         }
     }
 
-    /// Answers the pick with a block made here; `named` when it came with a name (an imported file).
-    fn made(&self, block: Uuid, block_type: Uuid, named: bool) -> PickOutcome {
+    /// Answers the pick with a block made here; with the `name` it came with (an imported file's).
+    fn made(&self, block: Uuid, block_type: Uuid, name: Option<String>) -> PickOutcome {
         let into = match self.place {
             Some(BlockParent::Block(container)) => Some((block, block_type, container)),
             Some(BlockParent::Root | BlockParent::Detached | BlockParent::Unfiled) | None => None,
@@ -297,7 +299,7 @@ impl Pick {
                 block_id: block.into_bytes(),
                 block_type: block_type.into_bytes(),
                 linked: false,
-                named,
+                name,
                 placed: self.place.is_some(),
             })),
             into,

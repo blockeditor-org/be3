@@ -743,7 +743,7 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
     let name = create_memo(move || selected.get().map(|row| row.name).unwrap_or_default());
     let link = move |row: TreeRow| {
         if let (true, Some(id)) = (row.enabled, row.key.id()) {
-            act.call(PickAction::Link(id, row.block_type));
+            act.call(PickAction::Link(id, row.block_type, row.name));
         }
     };
     let item = move |key: TreeKey| {

@@ -135,6 +135,12 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                         </ListItem>
                     }}
                 >|target: ChildTarget| {
+                    let held = FocusedEmbed { id: target.id, widget };
+                    on_cleanup(move || {
+                        if state.is_alive() {
+                            state.inner().embed_children.borrow_mut().remove(&held);
+                        }
+                    });
                     view! {
                         <ListItem grow=1.0>
                             <ChildBlock

@@ -62,6 +62,7 @@ fn importing_a_block_file_in_the_picker_answers_the_pick() {
         Ok(Some(ImportedBlock {
             block_id: imported.into_bytes(),
             block_type: SHOWN_TYPE.into_bytes(),
+            name: Some("Notes".to_owned()),
         })),
     );
     fixture.settle();
@@ -72,7 +73,7 @@ fn importing_a_block_file_in_the_picker_answers_the_pick() {
             block_id: imported.into_bytes(),
             block_type: SHOWN_TYPE.into_bytes(),
             linked: false,
-            named: true,
+            name: Some("Notes".to_owned()),
             placed: false,
         }))]
     );

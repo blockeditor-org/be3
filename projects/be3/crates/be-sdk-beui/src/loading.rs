@@ -34,19 +34,13 @@ impl Loads {
             on_cleanup(move || held.set(held.get().saturating_sub(1)));
         }
     }
-
-    /// As `hold`, for what only a preview's picture waits for.
-    pub(crate) fn hold_picture() {
-        if use_context::<Self>().is_some_and(|loads| loads.pictures) {
-            Self::hold();
-        }
-    }
 }
 
 /// Leaves the preview it is called in waiting while `waits` answers so: a frame it draws until
-/// then is not kept as its block's thumbnail. An editor's own content and a blob's payload are
-/// waited for already (`Editor::block_content`, `ContentProjection::payload`): this is for what
-/// is made from them later than the frame they arrive in.
+/// then is not kept as its block's thumbnail. What could not be read yet (offline, or a part this
+/// device does not hold) is waited for too, as it may still come. An editor's own content and a
+/// blob's payload are waited for already (`Editor::block_content`, `ContentProjection::payload`):
+/// this is for what is made from them later than the frame they arrive in.
 pub fn hold_picture_while(waits: impl Fn() -> bool + 'static) {
     if !use_context::<Loads>().is_some_and(|loads| loads.pictures) {
         return;
@@ -77,8 +71,11 @@ pub fn LoadingPane(label: Prop<String>) -> NodeId {
     }
 }
 
+/// Why something cannot be shown. A preview with one waits, so that it is not kept as its block's
+/// thumbnail.
 #[component]
 pub fn FailedPane(error: String) -> NodeId {
+    hold_picture_while(|| true);
     view! {
         <Frame @test_id={"editor.failed"}>
             <EmptyState title={error} />

@@ -508,16 +508,15 @@ pub mod types {
         pub place: Option<BlockLocation>,
     }
 
-    /// A block chosen in a pick, and whether it was linked or placed. `named`
-    /// is set when the block has its name already (linked, or imported from a
-    /// file), so the editor that asked does not start renaming it.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    /// A block chosen in a pick, and whether it was linked or placed. `name` is
+    /// the one it has already (linked, or imported from a file).
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct PickedBlock {
         pub block_id: BlockId,
         pub block_type: BlockTypeId,
         pub linked: bool,
-        pub named: bool,
+        pub name: Option<String>,
         pub placed: bool,
     }
 
@@ -3945,12 +3944,14 @@ pub mod host_services {
         pub line: String,
     }
 
-    /// A block a file was imported into.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    /// A block a file was imported into, named as the file is, or a copy of
+    /// one, which has no `name` here.
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct ImportedBlock {
         pub block_id: BlockId,
         pub block_type: BlockTypeId,
+        pub name: Option<String>,
     }
 
     /// A read-only block showing `block` as it was at `commit`, which the
@@ -5535,6 +5536,12 @@ pub const MAX_LISTED_BLOCKS: usize = 16 * 1024;
 impl PickedBlock {
     pub fn id(&self) -> uuid::Uuid {
         uuid::Uuid::from_bytes(self.block_id)
+    }
+
+    /// Whether the editor that asked should start naming it: it was made just now, and has no
+    /// name yet.
+    pub fn wants_a_name(&self) -> bool {
+        !self.linked && self.name.is_none()
     }
 }
 

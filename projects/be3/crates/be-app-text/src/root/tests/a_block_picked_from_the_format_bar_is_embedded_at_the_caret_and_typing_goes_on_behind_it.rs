@@ -10,10 +10,11 @@ const KIND: Uuid = Uuid::from_u128(10);
 #[test]
 fn a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_on_behind_it() {
     for (block_type, before, after) in [
-        (ImageContent::CONTENT_TYPE, "one\n![", ")\nx"),
-        (KIND, "one![", ")x"),
+        (ImageContent::CONTENT_TYPE, "one\n![Blue.png](", ")\nx"),
+        (KIND, "one![Blue.png](", ")x"),
     ] {
         let mut editor = editor("one");
+        editor.store().keep_history::<TextContent>(None);
         editor.run();
         editor.click("text.surface");
         editor.key(Key::End, Modifiers::NONE);
@@ -23,7 +24,7 @@ fn a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_o
             block_id: Uuid::from_u128(9).into_bytes(),
             block_type: block_type.into_bytes(),
             linked: true,
-            named: true,
+            name: Some("Blue.png".to_owned()),
             placed: false,
         })));
         editor.run();
@@ -33,5 +34,18 @@ fn a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_o
             written.starts_with(before) && written.ends_with(after),
             "{written:?}"
         );
+        let block = editor.block_id().expect("the editor has a block");
+        editor.host().undo(block);
+        editor.run();
+        assert_eq!(
+            text(&editor),
+            written
+                .strip_suffix('x')
+                .expect("it ends in what was typed"),
+            "the words typed behind it are undone without it"
+        );
+        editor.host().undo(block);
+        editor.run();
+        assert_eq!(text(&editor), "one");
     }
 }

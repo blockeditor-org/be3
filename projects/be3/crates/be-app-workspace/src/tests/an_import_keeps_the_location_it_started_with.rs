@@ -50,6 +50,7 @@ fn an_import_keeps_the_location_it_started_with() {
         Ok(Some(ImportedBlock {
             block_id: imported.into_bytes(),
             block_type: SHOWN_TYPE.into_bytes(),
+            name: Some("Notes".to_owned()),
         })),
     );
     fixture.settle();
@@ -60,7 +61,7 @@ fn an_import_keeps_the_location_it_started_with() {
             block_id: imported.into_bytes(),
             block_type: SHOWN_TYPE.into_bytes(),
             linked: false,
-            named: true,
+            name: Some("Notes".to_owned()),
             placed: true,
         }))]
     );

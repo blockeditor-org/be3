@@ -126,7 +126,8 @@ painted while their view still waited for something it shows
 (`presented-frame.loading`: for a preview view, be-sdk-beui's `Loads`, held by
 each `LoadingPane`, each child preview still waiting for its picture, the editor's own
 content and a blob's payload until they arrive, and whatever an app holds one for with
-`hold_picture_while`, as a PDF does until its page is rendered), which
+`hold_picture_while`, as a PDF does until its page is rendered; what could not be read,
+offline say, holds one too, so a failure is never kept), which
 be-sdk-root reads as `Embedded::loading`, so a picture kept as a thumbnail is
 taken from a frame that shows the content. The web's sandbox offers no
 pictures yet, so there a root's preview stays waiting. One whose editor draws no
