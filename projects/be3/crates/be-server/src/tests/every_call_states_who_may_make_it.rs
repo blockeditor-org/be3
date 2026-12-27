@@ -551,6 +551,7 @@ impl TestClient {
                     id: commit,
                     parents: Vec::new(),
                     held: objects_change(&[], Vec::new()),
+                    whole: false,
                     time: 1_000,
                     pinned: false,
                     objects: vec![b"an object".to_vec()],

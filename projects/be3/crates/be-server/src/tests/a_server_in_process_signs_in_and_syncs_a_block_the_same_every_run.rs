@@ -137,6 +137,7 @@ fn run() -> Vec<u8> {
                     id: commit,
                     parents: Vec::new(),
                     held: objects_change(&[], chunks.clone()),
+                    whole: false,
                     time: STARTS_AT,
                     pinned: false,
                     objects,

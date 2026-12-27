@@ -35,6 +35,7 @@ fn an_edit_set_aside_or_restored_leaves_the_head_on_what_was_made_since() {
                 chunks: Vec::new(),
                 time: 0,
                 pinned: false,
+                whole: false,
                 references: Vec::new(),
                 metadata: Vec::new(),
                 journal: None,

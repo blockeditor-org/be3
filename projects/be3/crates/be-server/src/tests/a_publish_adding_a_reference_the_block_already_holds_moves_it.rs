@@ -25,6 +25,7 @@ async fn publish_references(
                     id: commit,
                     parents: expected.into_iter().collect(),
                     held: objects_change(&before, chunks),
+                    whole: false,
                     time,
                     pinned: false,
                     objects: Vec::new(),

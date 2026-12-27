@@ -48,6 +48,11 @@ impl NewContent {
             derived: derived_metadata(content),
         }
     }
+
+    fn write_on(&self, content_type: Uuid, expected: Option<CommitId>) -> Write<'_> {
+        Write::encoded(content_type, self.parts.clone(), expected)
+            .described(self.references.clone(), self.derived.clone())
+    }
 }
 
 impl<S: ObjectStore> Peer<S> {
@@ -75,7 +80,7 @@ impl<S: ObjectStore> Peer<S> {
                 return Ok(None);
             };
             match self
-                .write_change(block, content_type, &change, head)
+                .write(block, change.write_on(content_type, head))
                 .await?
             {
                 Saved::Rejected { .. } => continue,
@@ -87,7 +92,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// `update`'s force form: writes `change` as it is, against the newest head and, when
     /// another write landed first, against the head that write left, whatever that holds. For
-    /// content that replaces the block's whole (a reset to blank, a revision restored).
+    /// content that replaces the block's whole (a revision restored).
     pub async fn force_update(
         &self,
         block: Uuid,
@@ -97,12 +102,31 @@ impl<S: ObjectStore> Peer<S> {
         let mut head = self.newest_head(block).await?;
         for refused in 0..UPDATE_ATTEMPTS {
             self.back_off(refused).await;
-            match self.write_change(block, content_type, change, head).await? {
+            match self
+                .write(block, change.write_on(content_type, head))
+                .await?
+            {
                 Saved::Rejected { head: newer } => head = newer,
                 saved => return Ok(saved),
             }
         }
         Err(ClientError::Contended)
+    }
+
+    /// Writes `blank` over `damaged`, a head whose content does not open, and over no other: what
+    /// another write left (`Saved::Rejected`) may open. Nothing here can tell what such a head
+    /// holds and references, so the server is told all the new commit does (`Write::whole`) and
+    /// lets go of the rest. Any other write needs the content it goes on: one that fails as that
+    /// does not open is to fail, never to be written this way instead.
+    pub async fn reset(
+        &self,
+        block: Uuid,
+        content_type: Uuid,
+        damaged: Option<CommitId>,
+        blank: &NewContent,
+    ) -> Result<Saved, ClientError> {
+        let write = blank.write_on(content_type, damaged).whole(true);
+        self.write(block, write).await
     }
 
     /// `update` for content this device decodes: `ops` gets the content as read and answers the
@@ -193,17 +217,5 @@ impl<S: ObjectStore> Peer<S> {
         if !wait.is_zero() && clock.is_real() {
             clock.sleep(wait).await;
         }
-    }
-
-    async fn write_change(
-        &self,
-        block: Uuid,
-        content_type: Uuid,
-        change: &NewContent,
-        expected: Option<CommitId>,
-    ) -> Result<Saved, ClientError> {
-        let write = Write::encoded(content_type, change.parts.clone(), expected)
-            .described(change.references.clone(), change.derived.clone());
-        self.write(block, write).await
     }
 }

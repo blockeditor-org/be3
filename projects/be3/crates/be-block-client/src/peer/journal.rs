@@ -128,6 +128,7 @@ impl<S: ObjectStore> Peer<S> {
                     id: head,
                     parents: vec![head],
                     held: Default::default(),
+                    whole: false,
                     time: 0,
                     pinned: false,
                     objects: Vec::new(),

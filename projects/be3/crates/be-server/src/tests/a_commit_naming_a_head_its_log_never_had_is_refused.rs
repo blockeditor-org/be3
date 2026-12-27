@@ -80,6 +80,7 @@ async fn publish(
                     id: head,
                     parents: Vec::new(),
                     held: objects_change(&[], chunks),
+                    whole: false,
                     time: 1_000,
                     pinned: false,
                     objects: Vec::new(),

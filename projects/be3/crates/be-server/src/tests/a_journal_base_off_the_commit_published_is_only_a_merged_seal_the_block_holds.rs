@@ -223,6 +223,7 @@ async fn merge(
                     id: commit,
                     parents: vec![theirs, ours],
                     held: objects_change(&before, held),
+                    whole: false,
                     time: 3_000,
                     pinned: false,
                     objects: Vec::new(),

@@ -51,6 +51,7 @@ fn a_block_this_account_lost_is_forgotten_once_what_was_set_aside_is_discarded()
         chunks: Vec::new(),
         time: 0,
         pinned: false,
+        whole: false,
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,

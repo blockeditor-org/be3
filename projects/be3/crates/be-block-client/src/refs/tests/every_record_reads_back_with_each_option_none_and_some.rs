@@ -52,6 +52,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             chunks: vec![Hash::of(b"chunk")],
             time: 5,
             pinned: some,
+            whole: false,
             references: vec![Uuid::new_v4()],
             metadata: vec![6],
             journal: some.then_some(be_block_protocol::JournalSeal {

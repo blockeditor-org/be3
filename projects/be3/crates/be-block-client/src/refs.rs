@@ -492,6 +492,8 @@ pub struct Pending {
     pub chunks: Vec<Hash>,
     pub time: i64,
     pub pinned: bool,
+    /// Whether it is told whole to the server (`Write::whole`).
+    pub whole: bool,
     pub references: Vec<Uuid>,
     pub metadata: Vec<u8>,
     /// For a seal of the block's live session, the journal base it trims the server's journal

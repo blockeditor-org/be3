@@ -28,6 +28,7 @@ fn discarding_puts_the_head_back_on_the_servers() {
         chunks: Vec::new(),
         time: 0,
         pinned: false,
+        whole: false,
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,

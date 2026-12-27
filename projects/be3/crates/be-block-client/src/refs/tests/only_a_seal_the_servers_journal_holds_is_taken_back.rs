@@ -36,6 +36,7 @@ fn only_a_seal_the_servers_journal_holds_is_taken_back() {
             chunks: Vec::new(),
             time: 0,
             pinned: false,
+            whole: false,
             references: Vec::new(),
             metadata: Vec::new(),
             journal: None,

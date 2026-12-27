@@ -7860,8 +7860,15 @@ impl<H: Host> Replicas<H> {
             if status.misread == Some(Misread::Newer) {
                 H::newer_notice();
             } else if !kind.frozen {
-                match reset::<H>(peer, block, &kind).await {
-                    Ok(()) => {
+                match reset::<H>(peer, block, &kind, status.head).await {
+                    // It opens on the head another device left, or on that without a journal that
+                    // needs the commit that does not open.
+                    Ok(false) => {
+                        self.gone.extend(status.head.map(|head| (block, head)));
+                        self.reopen(block);
+                        return true;
+                    }
+                    Ok(true) => {
                         if let Some(open) = self.open.get_mut(&replica) {
                             open.reopen = true;
                             open.closing = true;
@@ -9579,35 +9586,45 @@ fn ahead<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -> Option<
     }
 }
 
+/// Writes a blank over `damaged`, the head of `block` that does not open. False when the block's
+/// head is another commit, which is left as it is: it may open.
 async fn reset<H: Host>(
     peer: &Peer<H::Store>,
     block: Uuid,
     kind: &types::Kind,
-) -> Result<(), ClientError> {
+    damaged: Option<CommitId>,
+) -> Result<bool, ClientError> {
     // All a block the server lacks has is this device's: nothing else to reset to, and its
     // creation is not set aside.
     if peer.uncreated(block) {
-        return Ok(());
+        return Ok(true);
     }
     // What this device kept of the block and has not sent is set aside among the unsent edits,
     // to be restored or discarded, before the blank is written, rather than waiting ahead of it
     // to be merged into it.
+    let head = peer.remote_head(block).await?;
     if !peer.pending_commits(block).is_empty() {
-        let remote = peer.remote_head(block).await?;
         peer.move_to_unsent(block, None)?;
-        if let Some(head) = remote {
+        if let Some(head) = head {
             peer.remember(block, head)?;
         }
     }
-    // The blank goes over whatever another write left.
+    if head != damaged {
+        return Ok(false);
+    }
     let blank = be_block_client::NewContent {
         parts: kind.blank.clone().into(),
         references: kind.described.references.clone(),
         derived: kind.described.derived.clone(),
     };
-    peer.force_update(block, kind.content_type, &blank).await?;
+    let saved = peer
+        .reset(block, kind.content_type, damaged, &blank)
+        .await?;
+    if let Saved::Rejected { .. } = saved {
+        return Ok(false);
+    }
     H::reset_notice();
-    Ok(())
+    Ok(true)
 }
 
 /// The commits of `block` the server refused that this device set aside in the unsent area, and

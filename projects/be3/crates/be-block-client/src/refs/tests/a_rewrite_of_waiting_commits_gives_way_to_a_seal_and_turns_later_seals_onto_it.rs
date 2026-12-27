@@ -15,6 +15,7 @@ fn pending(block: Uuid, commit: CommitId, on: CommitId) -> Pending {
         chunks: Vec::new(),
         time: 0,
         pinned: false,
+        whole: false,
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,

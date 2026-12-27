@@ -53,6 +53,7 @@ fn an_unsent_block_made_editable_again_moves_its_revision() {
         chunks: Vec::new(),
         time: 0,
         pinned: false,
+        whole: false,
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,

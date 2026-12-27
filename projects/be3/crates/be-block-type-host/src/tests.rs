@@ -43,7 +43,9 @@ mod a_first_join_that_fails_while_connected_is_made_again;
 mod a_followers_offline_edit_merges_against_the_holders_seal_the_server_pruned;
 mod a_head_a_newer_version_saved_is_unreadable_and_not_reset;
 mod a_head_gone_everywhere_opens_once_more_then_is_unreadable;
+mod a_head_saved_as_a_damaged_one_opens_is_not_reset;
 mod a_head_that_does_not_open_is_reset;
+mod a_head_whose_root_does_not_open_is_reset;
 mod a_head_written_on_a_seal_with_no_replica_open_is_merged_into_what_this_device_numbered;
 mod a_head_written_with_no_replica_open_is_merged_into_what_this_device_numbered;
 mod a_held_block_locked_as_it_loads_reads_once_its_key_comes_and_is_not_reset;
@@ -111,6 +113,7 @@ mod a_stream_of_relays_under_keys_that_cannot_be_got_costs_one_search_per_key;
 mod a_submission_heard_after_its_replica_rejoined_lands_once;
 mod a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash;
 mod a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel;
+mod a_write_on_a_head_whose_root_does_not_open_fails;
 mod an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server;
 mod an_edit_carried_over_a_restart_goes_again_as_it_was_carried_after_a_crash;
 mod an_edit_carried_over_a_restart_offline_is_numbered_here;
@@ -886,16 +889,19 @@ async fn block(peer: &Peer<MemoryStore>) -> Uuid {
         .expect("the block is made")
 }
 
-/// Opens a block of `Sections` once `spoil` did something to the first chunk of its head's
-/// content, which a replica loads: why it is unreadable, or `None` once a blank is written over it.
-async fn opened_on_a_spoiled_head(
-    (peer, shared): (&Arc<Peer<MemoryStore>>, &Arc<Mutex<Quiet>>),
-    replicas: &mut Replicas<Quiet>,
-    spoil: impl FnOnce(&MemoryStore, be_lib_parts::Hash),
-) -> Option<String> {
+/// A block of `Sections` that references itself, and its head, once `spoil` did something to an
+/// object of the head's content, given its root node and its first chunk, which a replica loads.
+async fn spoiled_head(
+    peer: &Peer<MemoryStore>,
+    spoil: impl FnOnce(&MemoryStore, [be_lib_parts::Hash; 2]),
+) -> (Uuid, CommitId) {
     let block = block(peer).await;
+    let content = be_block_client::NewContent {
+        references: vec![block],
+        ..be_block_client::NewContent::of(&base(), peer.organization())
+    };
     let saved = peer
-        .save(block, &base(), None)
+        .force_update(block, Sections::CONTENT_TYPE, &content)
         .await
         .expect("the block is written");
     let be_block_client::Saved::Published(head) = saved else {
@@ -908,9 +914,27 @@ async fn opened_on_a_spoiled_head(
     };
     assert_eq!(root, loaded.manifest.root.expect("it has content").hash());
     let store = DEVICE_STORE.take().expect("a device signed in");
-    spoil(&store, chunk);
+    spoil(&store, [root, chunk]);
     DEVICE_STORE.set(Some(store));
+    (block, head)
+}
 
+/// Breaks the seal of `object`.
+fn damage(store: &MemoryStore, object: be_lib_parts::Hash) {
+    use be_block_store::ObjectStore;
+    let mut sealed = store.get(object).expect("the store reads").expect("held");
+    *sealed.last_mut().expect("it has bytes") ^= 1;
+    store.answer(object, sealed);
+}
+
+/// Opens a block at a head `spoil` did something to (`spoiled_head`): the block, and why it is
+/// unreadable, or `None` once a blank is written over it.
+async fn opened_on_a_spoiled_head(
+    (peer, shared): (&Arc<Peer<MemoryStore>>, &Arc<Mutex<Quiet>>),
+    replicas: &mut Replicas<Quiet>,
+    spoil: impl FnOnce(&MemoryStore, [be_lib_parts::Hash; 2]),
+) -> (Uuid, Option<String>) {
+    let (block, head) = spoiled_head(peer, spoil).await;
     replicas
         .open((peer, shared), block, Sections::CONTENT_TYPE, true)
         .await
@@ -918,10 +942,10 @@ async fn opened_on_a_spoiled_head(
     loop {
         let unreadable = replicas.status(block).and_then(|status| status.unreadable);
         if peer.remote_head(block).await.expect("the server answers") != Some(head) {
-            return None;
+            return (block, None);
         }
         if unreadable.is_some() {
-            return unreadable;
+            return (block, unreadable);
         }
         replicas.woken().await;
         replicas.pump((peer, shared)).await;

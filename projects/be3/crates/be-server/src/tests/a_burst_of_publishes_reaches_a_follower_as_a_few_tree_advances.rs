@@ -34,6 +34,7 @@ async fn a_burst_of_publishes_reaches_a_follower_as_a_few_tree_advances() {
                     id: head,
                     parents: expected.into_iter().collect(),
                     held: objects_change(&before, chunks),
+                    whole: false,
                     time: 1_000 + index,
                     pinned: false,
                     objects: Vec::new(),
