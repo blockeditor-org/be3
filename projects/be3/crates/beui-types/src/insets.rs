@@ -91,8 +91,18 @@ pub struct FrameInsets {
 
 impl FrameInsets {
     /// What it offers its child, `offered` insets itself: its padding, and what it leaves of them
-    /// along a side of its own that is as long as its place.
+    /// along a side of its own that is as long as its place. A surface that takes insets keeps the
+    /// padding that is its own clear, and offers of it what it took.
     pub fn passed(self, offered: Sides) -> Sides {
+        if self.surface && self.takes != InsetSides::NONE {
+            let taken = self.takes.of(offered);
+            return Sides::new(
+                self.padding.left.clamp(0.0, taken.left.max(0.0)),
+                self.padding.top.clamp(0.0, taken.top.max(0.0)),
+                self.padding.right.clamp(0.0, taken.right.max(0.0)),
+                self.padding.bottom.clamp(0.0, taken.bottom.max(0.0)),
+            );
+        }
         let passes = |length: Extent| !self.surface && length.fills();
         let passes = InsetSides::new(passes(self.width), passes(self.height));
         let left = kept(offered + -self.takes.of(offered), passes);

@@ -18,8 +18,9 @@ fn hands_a_canvas_frame_to_the_editor_on_it() {
     host.run(&["click", &inside]);
     host.run(&["settle"]);
     host.snapshot("be_root_hands_a_canvas_frame_to_the_editor_on_it");
-    // The Cards panel's close button, where the editor draws it in the frame it took.
-    host.run(&["click", "461,60"]);
+    // The Cards panel's close button, which the editor draws in the frame it took.
+    host.click("#dock.sidebar.close");
+    host.gone("#dock.sidebar.close");
     host.run(&["settle"]);
     host.snapshot("be_root_keeps_an_editor_in_place_as_its_panel_closes");
     host.close();
