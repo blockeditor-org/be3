@@ -271,6 +271,7 @@ fn DockAwayFace(handle: DockAwayHandle) -> NodeId {
 
 #[component]
 fn DockTabFace(handle: DockTabHandle) -> NodeId {
+    provide_on_glass(true);
     let DockTabHandle {
         entry,
         title,
@@ -355,7 +356,6 @@ fn TabPiece(
     noticed: Memo<bool>,
     children: NodeId,
 ) -> NodeId {
-    provide_on_glass(true);
     let height = match vertical {
         true => row_height(),
         false => piece_height(move || selected.get()),
@@ -1021,6 +1021,7 @@ fn rest_height(direction: Direction) -> Prop<Length> {
 
 #[component]
 fn DockStrip(handle: DockStripHandle) -> NodeId {
+    provide_on_glass(true);
     let DockStripHandle {
         direction,
         tabs,
@@ -1268,6 +1269,7 @@ fn CloseWindow(
 
 #[component]
 fn DockGrip(handle: DockGripHandle) -> NodeId {
+    provide_on_glass(true);
     let DockGripHandle {
         floating,
         vertical,

@@ -1313,6 +1313,7 @@ mod text_in_a_zoomed_canvas_wraps_where_it_did_at_every_zoom;
 mod text_in_a_zooming_canvas_scales_with_it_before_its_glyphs_are_rasterised_again;
 mod text_laid_out_in_a_drawing_measures_what_it_draws;
 mod text_laid_out_to_an_alignment_indents_each_line_to_it;
+mod text_on_a_docks_bars_and_menus_is_drawn_to_be_read_on_glass;
 mod text_that_does_not_fit_ends_in_an_ellipsis;
 mod text_widgets_sit_in_the_text_and_blocks_below_their_line;
 mod text_with_spans_wraps_places_inline_items_and_answers_where_indices_are;
@@ -2664,6 +2665,19 @@ pub(crate) fn track_within(harness: &Harness, bar: NodeId) -> Rect {
         .expect("the face shows the bar");
     let inset = document.children(shown)[0];
     harness.rect(document.children(inset)[0])
+}
+
+pub(crate) fn right_click(harness: &mut Harness, dock: NodeId, title: &str) {
+    let pos = harness.center(dock_tab(harness.document(), dock, title));
+    harness.frame(vec![Input::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        harness.frame(vec![Input::PointerButton {
+            pos,
+            button: PointerButton::Secondary,
+            pressed,
+        }]);
+    }
+    harness.frame(Vec::new());
 }
 
 pub(crate) fn thumb_painted(output: &crate::native::FrameOutput, track: Rect) -> bool {

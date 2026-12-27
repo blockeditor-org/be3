@@ -47,8 +47,9 @@ fn a_dock_window_is_one_plate_with_its_shown_tab() {
     assert!(tab.rect.min.y < body.rect.min.y && tab.rect.max.y > body.rect.min.y);
     assert_eq!(body.rect.min.x, window.min.x);
     assert_eq!(body.rect.max, window.max);
-    assert_eq!(body.radii, [0.0, 0.0, 9.0, 9.0]);
-    let corner = |pane: &&EffectPane, corner: usize| pane.radii[corner] == 9.0;
+    let rounded = styled::Radius::Lg.px();
+    assert_eq!(body.radii, [0.0, 0.0, rounded, rounded]);
+    let corner = |pane: &&EffectPane, corner: usize| pane.radii[corner] == rounded;
     assert!(
         own.iter()
             .any(|pane| corner(&pane, 0) && pane.rect.min == window.min)
