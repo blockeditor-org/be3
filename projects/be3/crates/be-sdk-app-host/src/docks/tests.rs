@@ -77,6 +77,7 @@ fn declaration(tabs: &[(u64, &str)]) -> DockDeclaration {
                 back_closes: true,
                 unread: 0,
                 side_pane_of: None,
+                badge: None,
                 group: None,
                 notice: None,
                 picture: None,

@@ -281,6 +281,7 @@ fn made_in_chat(chat: &mut Harness, block: Uuid, name: &str) {
         children: ChildOperations::default(),
         press: Press::Open,
         plain_file: true,
+        frozen: true,
     }]);
     let mut info = BlockInfo::new(block, TEXT, BlockParent::Block(CHAT));
     info.set_name(name);

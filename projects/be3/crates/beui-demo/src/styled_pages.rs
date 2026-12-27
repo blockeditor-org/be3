@@ -7,14 +7,14 @@ use beui::canvas::{Canvas, CanvasItem, Interactive, PanZoom, PanZoomHandle, PanZ
 use beui::icons::Glyph;
 use beui::icons::{
     ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
-    ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER, ICON_IMAGE, ICON_INFO,
-    ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE, ICON_SQUARE, ICON_STAR,
-    ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
-    ICON_ZOOM_IN, ICON_ZOOM_OUT,
+    ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FLASK_CONICAL, ICON_FOLDER,
+    ICON_IMAGE, ICON_INFO, ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE,
+    ICON_SQUARE, ICON_STAR, ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT,
+    ICON_UNDO_2, ICON_WIFI, ICON_ZOOM_IN, ICON_ZOOM_OUT,
 };
 use beui::keyboard::styled::SoftwareKeyboard;
 use beui::text::Phrase;
-use beui::{Align, CanvasView, Extent};
+use beui::{Align, Badge, CanvasView, Extent};
 use beui_components_styled::state_shade::StateShade;
 
 const RECIPES_HEIGHT: Size = Size::Custom(160.0);
@@ -531,6 +531,9 @@ pub(crate) fn TextPage() -> NodeId {
             <Sample title="Count badges" code={vec![CountBadges::SOURCE]}>
                 <CountBadges />
             </Sample>
+            <Sample title="Badge icons" code={vec![BadgeIcons::SOURCE]}>
+                <BadgeIcons />
+            </Sample>
             <Sample title="Shortcuts" code={vec![Shortcuts::SOURCE]}>
                 <Shortcuts />
             </Sample>
@@ -700,6 +703,21 @@ fn CountBadges() -> NodeId {
             <CountBadge count=250 />
             <Text>"Read"</Text>
             <CountBadge count=0 />
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn BadgeIcons() -> NodeId {
+    let early = create_signal(Badge {
+        glyph: ICON_FLASK_CONICAL,
+        label: "Early: this may change".to_owned(),
+    });
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+            <Text>"Whiteboard"</Text>
+            <BadgeIcon badge={early.read_only()} />
         </List>
     }
 }

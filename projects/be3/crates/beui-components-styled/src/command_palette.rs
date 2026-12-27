@@ -150,6 +150,7 @@ fn CommandPaletteRow(key: String) -> NodeId {
                     size={move || RowSize::Palette(pointer.get())}
                     label={row.label}
                     detail={row.detail}
+                    badge={row.badge}
                     glyph={row.glyph}
                     glyph_color={move || row.glyph_color.get().map(TextColor::Custom)}
                     image={row.image}

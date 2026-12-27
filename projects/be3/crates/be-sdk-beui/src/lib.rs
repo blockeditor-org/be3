@@ -17,6 +17,7 @@ mod content;
 mod dialog;
 mod docked;
 mod drags;
+mod early_badge;
 mod editor;
 mod export;
 mod file_chooser;
@@ -44,6 +45,7 @@ pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, narrow_chrome};
 pub use content::{ContentProjection, DragHold, Lacking, Payload, keep};
 pub use docked::SavedDockLayout;
 pub use drags::Arrival;
+pub use early_badge::early_badge;
 pub use editor::{
     EditorExt, KindsAbove, OrganizationLayers, OwnHistory, SetKind, SettingsExt, ViewStateHandle,
 };

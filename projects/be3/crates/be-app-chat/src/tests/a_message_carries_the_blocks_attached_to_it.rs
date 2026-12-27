@@ -25,6 +25,7 @@ fn a_message_carries_the_blocks_attached_to_it() {
         children: ChildOperations::default(),
         press: Press::Open,
         plain_file: true,
+        frozen: true,
     }]);
     let rosas = chat.seq(0);
     assert!(

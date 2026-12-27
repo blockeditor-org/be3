@@ -81,6 +81,8 @@ pub struct BlockTypeDescriptor {
     pub children: ChildOperations,
     pub press: Press,
     pub plain_file: bool,
+    /// Every later build reads the blocks of the type (projects/be3/guides/frozen_formats.md).
+    pub frozen: bool,
 }
 
 /// Where a picker lists a template: among every block, among the ones

@@ -1,3 +1,4 @@
+use crate::badge_icon::BadgeIcon;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::place::{AtPlace, Place, Placed};
 use crate::state_shade::StateShade;
@@ -27,7 +28,7 @@ use beui_view::types::Track;
 use beui_view::types::icons::{
     ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_DOT,
 };
-use beui_view::types::{Align, Align2, Direction, Justify};
+use beui_view::types::{Align, Align2, Badge, Direction, Justify};
 use beui_view::types::{Pos2, Vec2};
 
 const PADDING_HORIZONTAL: Space = Space::Lg;
@@ -300,6 +301,7 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
         lead,
         glyph_color,
         detail,
+        badge,
         radio,
         mark,
         end_mark,
@@ -344,6 +346,7 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
     let glyph = create_memo(move || mark_glyph(mark.get(), tick));
     let lead = lead.memo();
     let detail = detail.memo();
+    let badge = badge.memo();
     let chevron_color = TextColor::Muted;
     let fill_color = create_memo(move || row_background(focused.get(), pointed.get()));
     let row = use_tap_room(MENU_ROW);
@@ -390,6 +393,9 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                             </Show>
                         </List>
                     </ListItem>
+                    <Show value={badge}>|badge: ReadSignal<Badge>|
+                        <BadgeIcon badge />
+                    </Show>
                     <Show value={move || !shortcut.with(String::is_empty)}>
                         <ListItem gap={SHORTCUT_SPACING.px()}>
                             <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
@@ -611,6 +617,7 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
         lead,
         glyph_color,
         detail,
+        badge,
         radio,
         mark,
         end_mark,
@@ -655,6 +662,7 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
                 glyph
                 glyph_color
                 detail
+                badge
                 leading
                 trailing={trailing}
                 depth

@@ -6,7 +6,7 @@ use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::Glyph;
-use beui_view::types::{Color, Image};
+use beui_view::types::{Badge, Color, Image};
 
 use crate::search_list::{SearchList, SearchListApi, SearchListRow, SearchListRowHandle};
 use crate::window::{Window, WindowAnchor};
@@ -19,6 +19,8 @@ pub struct CommandPaletteItem {
     pub key: String,
     pub title: String,
     pub detail: String,
+    /// Marks the item at the end of its row.
+    pub badge: Option<Badge>,
     pub terms: Vec<String>,
     /// The heading it is listed under with those beside it of the same group, while nothing is
     /// typed: what is typed orders the items by how well they answer it. Empty is under none.
@@ -184,6 +186,7 @@ pub fn CommandPaletteList(
 pub struct CommandPaletteRowHandle {
     pub label: Memo<String>,
     pub detail: Memo<String>,
+    pub badge: Memo<Option<Badge>>,
     pub glyph: Memo<Option<Glyph>>,
     pub glyph_color: Memo<Option<Color>>,
     pub image: Memo<Option<Image>>,
@@ -216,6 +219,7 @@ pub fn CommandPaletteRow(
             face.call(CommandPaletteRowHandle {
                 label,
                 detail: text(|item| item.detail.clone()),
+                badge: create_memo(move || item.with(|item| item.as_ref()?.badge.clone())),
                 glyph: create_memo(move || item.with(|item| item.as_ref()?.glyph)),
                 glyph_color: create_memo(move || item.with(|item| item.as_ref()?.glyph_color)),
                 image: create_memo(move || item.with(|item| item.as_ref()?.image.clone())),
