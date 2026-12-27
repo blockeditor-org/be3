@@ -3669,11 +3669,11 @@ fn DockShownBody(dock: State, shown: Memo<Option<TabId>>) -> NodeId {
         <List spacing=0.0>
             <Show value={occupied}>
                 <ListItem grow=1.0>
-                    <DockBarred dock holder={BarHolder::Tab(shown)}>
-                        <fluid::DockHeldSize dock>
+                    <fluid::DockHeldSize dock>
+                        <DockBarred dock holder={BarHolder::Tab(shown)}>
                             <DockPanel dock tab={panel} />
-                        </fluid::DockHeldSize>
-                    </DockBarred>
+                        </DockBarred>
+                    </fluid::DockHeldSize>
                 </ListItem>
             </Show>
             <Show value={left}>
