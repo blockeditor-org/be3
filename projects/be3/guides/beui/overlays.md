@@ -105,8 +105,8 @@ narrow app region. The exception is a window with a layer space, below.
 ## Content and lifetime
 
 An `Overlay`'s content is built on open and removed on close, like `Show`: a
-closed menu or tooltip costs only its overlay node and nothing in it is
-focusable, hit, or described. Every overlay component (`Modal`, `Anchored` and
+closed one costs only its overlay node (an `Anchored` one, such as a menu or
+tooltip, not even that) and nothing in it is focusable, hit, or described. Every overlay component (`Modal`, `Anchored` and
 the popups on it, `Dialog`, `DockDialog`) builds its body fresh on each open, so
 it never shows values left over from the last one. A caller that wants its
 content kept, with its state, while closed wraps its own body in a `Kept` with

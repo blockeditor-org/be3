@@ -58,7 +58,6 @@ pub(super) struct CollectionEntryRoot {
     hovered: Signal<bool>,
     active: Signal<bool>,
     finish: Callback<Finish>,
-    menu: Stored<Option<ItemContextMenu>>,
 }
 
 impl CollectionEntryRoot {
@@ -195,7 +194,6 @@ where
         hovered,
         active,
         finish: Callback::new(move |finish| finish_edit(root, &key.value(), item, finish)),
-        menu: store(menu.clone()),
     });
     let held = match (root.many, has_menu) {
         (true, _) => Held::Selects {
@@ -274,7 +272,7 @@ where
                     roving.typeahead(&key.value(), &text, |key| root.item.call(key.clone()).label);
                 }}
             >|handle: CompositeEntryHandle| {
-                let face = face.call(CollectionEntryHandle {
+                let handle = CollectionEntryHandle {
                     key: handle_key,
                     item,
                     selected: create_memo(move || selected.get() || highlighted.get()),
@@ -286,9 +284,9 @@ where
                     active: active.read_only(),
                     editing,
                     has_menu,
-                });
+                };
                 view! {
-                    <WithMenu face=face menu />
+                    <WithMenu menu>|| { face.call(handle) }</WithMenu>
                 }
             }</CompositeEntry>
         </DraggedRow>
@@ -340,15 +338,19 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
     }
 }
 
+const MENU_BUTTON_LABEL: &str = "More actions";
+
 /// A button opening the menu of the [`CollectionEntry`] it is placed in, which has one.
 #[component]
 pub fn CollectionEntryMenuButton(#[prop(children)] face: Render<ButtonHandle, NodeId>) -> NodeId {
-    let menu = CollectionEntryRoot::of("CollectionEntryMenuButton")
-        .menu
-        .with(Option::clone)
-        .expect("a `CollectionEntryMenuButton` is placed in an entry that has a menu");
     view! {
-        <MoreButton menu tab_stop=false face />
+        <Button
+            opens=Opens::Menu
+            label=MENU_BUTTON_LABEL
+            icon_only=true
+            tab_stop=false
+            face
+        />
     }
 }
 
@@ -369,7 +371,7 @@ pub(super) fn MoreButton(
             built
         >||
             <List spacing=0.0>
-                <Button opens=Opens::Menu label="More actions" icon_only=true tab_stop face />
+                <Button opens=Opens::Menu label=MENU_BUTTON_LABEL icon_only=true tab_stop face />
                 <MenuPopup face=popup />
             </List>
         </Menu>

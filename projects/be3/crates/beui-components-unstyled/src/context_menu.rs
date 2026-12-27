@@ -8,7 +8,7 @@ use std::rc::Rc;
 use crate as unstyled;
 use crate::button::ButtonHandle;
 use crate::menu::MenuItem;
-use crate::menu_popup::{MenuRoot, on_menu_key};
+use crate::menu_popup::{MenuRoot, OpenedFrom, on_menu_key};
 use crate::registered::Placed;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -34,11 +34,11 @@ struct MenuToolbarRoot {
 }
 
 impl MenuToolbarRoot {
-    /// The toolbar of the menu `root`, which its More opens `at` a point.
+    /// The toolbar of the menu `root`, which its More opens at a point.
     fn new(
         root: &MenuRoot,
         selected: Binding<Option<Rect>>,
-        at: Signal<Option<Pos2>>,
+        from: Signal<OpenedFrom>,
         disabled: Prop<bool>,
     ) -> Self {
         let (open, focusing) = (root.open, root.focusing);
@@ -66,7 +66,7 @@ impl MenuToolbarRoot {
             bar: NodeRef::new(),
             more: NodeRef::new(),
             on_more: Callback::new(move |point: Pos2| {
-                at.set(Some(point));
+                from.set(OpenedFrom::Press(point));
                 focusing.set(false);
                 open.set(true);
                 on_close.call(());
@@ -101,7 +101,8 @@ impl MenuToolbarRoot {
 /// The root of a menu that opens over what it builds, on a secondary press (at the pointer)
 /// or, with the focus inside it or on the control it belongs to, on Shift+F10 or the Menu key
 /// (beneath it); Ctrl or Alt with either is left alone. Among what it
-/// builds is a `MenuPopup`, whose keys are its `MenuContent`'s.
+/// builds is a `MenuPopup`, whose keys are its `MenuContent`'s, and maybe a `Button` that `opens`
+/// the menu at itself.
 ///
 /// Over a text with a selection it is given `toolbar_at`: where a toolbar is asked for, the
 /// [`MenuToolbar`] among what it builds, and written `None` as that closes. A finger held on the
@@ -118,15 +119,15 @@ pub fn ContextMenu(
     toolbar_at: Option<Binding<Option<Rect>>>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    let (open, at) = (create_signal(false), create_signal(None));
-    let root = MenuRoot::new(items, built, open.into(), at.into_prop());
+    let (open, from) = (create_signal(false), create_signal(OpenedFrom::Keys));
+    let root = MenuRoot::over(items, built, open, from);
     let holder = root.anchor;
     on_menu_key(holder, disabled.clone(), move || {
-        at.set(None);
+        from.set(OpenedFrom::Keys);
         open.set(true);
     });
     let toolbar =
-        toolbar_at.map(|selected| MenuToolbarRoot::new(&root, selected, at, disabled.clone()));
+        toolbar_at.map(|selected| MenuToolbarRoot::new(&root, selected, from, disabled.clone()));
     api.fill(ContextMenuApi {
         overlay: root.overlay,
         list: root.list,
@@ -142,7 +143,7 @@ pub fn ContextMenu(
         }
         // A finger held on a text selects a word there, and its toolbar opens this.
         if !press.touch || toolbar.is_none() {
-            at.set(Some(press.pos));
+            from.set(OpenedFrom::Press(press.pos));
             open.set(true);
         }
         true

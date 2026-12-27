@@ -3,6 +3,23 @@
 # and Shift+F10 open the focused row's menu beneath it, over the next row.
 clock stop
 wait 'value="Selected nothing rows 5"'
+# The first right click, held finger and drag a row hears each do their work: what they open
+# and draw is made then.
+click '#tree.main.rs.row' right
+wait 'MenuItem "Rename"'
+key Escape
+wait not 'MenuItem "Rename"'
+touch down '#tree.docs.row'
+pause 600
+touch up
+pause 300
+wait 'MenuItem "Rename"'
+key Escape
+pause 600
+wait not 'MenuItem "Rename"'
+drag '#tree.lib.rs.row' '#tree.bin' 4
+wait 'value="Dropped lib.rs"'
+wait 'value="Selected nothing rows 5"'
 click '#tree.lib.rs.row'
 wait 'value="Selected lib.rs rows 5"'
 key down

@@ -92,25 +92,6 @@ pub fn Tooltip(
     );
 
     let warmth = Warmth::get();
-    let counted = Rc::new(Cell::new(false));
-    create_effect({
-        let (warmth, counted) = (warmth.clone(), counted.clone());
-        move || {
-            let now = showing.get();
-            if counted.replace(now) != now {
-                warmth.shown(now);
-            }
-        }
-    });
-    on_cleanup({
-        let warmth = warmth.clone();
-        move || {
-            if counted.replace(false) {
-                warmth.shown(false);
-            }
-        }
-    });
-
     let hovered = create_signal(false);
     let keyed = focus_ring(holds_focus(anchor));
     let dwell = create_timer(move || {
@@ -152,24 +133,11 @@ pub fn Tooltip(
         }
         true
     };
-    create_effect(move || {
-        if !showing.get() {
-            return;
-        }
-        untrack(|| {
-            on_key(
-                KeyAt::Control(anchor),
-                KeyPhase::Bubble,
-                KeyReveal::Nothing,
-                escape,
-            );
-            on_key(KeyAt::Window, KeyPhase::Bubble, KeyReveal::Nothing, escape);
-        });
-    });
+    let warm = warmth.clone();
     let hover = move |now: bool| {
         hovered.set(now);
         match now {
-            true if warmth.warm() => open.set(true),
+            true if warm.warm() => open.set(true),
             true => dwell.restart(delay),
             false => {
                 dwell.stop();
@@ -200,6 +168,16 @@ pub fn Tooltip(
                     contains_focus=false
                     open={shown}
                 >|popup: PopupHandle| {
+                    on_key(
+                        KeyAt::Control(anchor),
+                        KeyPhase::Bubble,
+                        KeyReveal::Nothing,
+                        escape,
+                    );
+                    on_key(KeyAt::Window, KeyPhase::Bubble, KeyReveal::Nothing, escape);
+                    warmth.shown(true);
+                    let warmth = warmth.clone();
+                    on_cleanup(move || warmth.shown(false));
                     face.call(TooltipHandle { label: label.clone(), open: popup.open })
                 }</Anchored>
             </List>
