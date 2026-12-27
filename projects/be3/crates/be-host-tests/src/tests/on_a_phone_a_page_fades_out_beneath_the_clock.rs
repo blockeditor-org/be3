@@ -6,7 +6,7 @@ use super::*;
 fn on_a_phone_a_page_fades_out_beneath_the_clock() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
-    host.run(&["click", "#text.surface"]);
+    host.click("#text.surface");
     let lines: Vec<String> = (1..=60).map(|line| format!("Line {line}")).collect();
     host.run(&["type", &lines.join("\n")]);
     host.run(&["settle"]);

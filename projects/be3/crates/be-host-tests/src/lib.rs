@@ -71,6 +71,8 @@ pub struct HostTest {
     editors: Option<String>,
     /// Whether apps may stop in it (`expect_stops`).
     expects_stops: bool,
+    /// Whether its window is a phone's, which `click` taps.
+    phone: bool,
     device: Option<Device>,
     /// The programs it started in the desktop's compositor (`open_test_window`), stopped as it
     /// ends.
@@ -402,6 +404,7 @@ impl HostTest {
         if let Err(error) = touched {
             self.fail(&format!("the host is not pointed at by finger: {error}"));
         }
+        self.phone = true;
         self.run(&["resize", size]);
     }
 
@@ -417,6 +420,7 @@ impl HostTest {
         if let Err(error) = put {
             self.fail(&format!("the host was not put on a phone: {error}"));
         }
+        self.phone = true;
         self.restart_to(shown);
     }
 
@@ -439,6 +443,7 @@ impl HostTest {
         if let Err(error) = started {
             self.fail(&format!("the host did not start on a phone: {error}"));
         }
+        self.phone = true;
     }
 
     /// Each different picture the window showed since its recorded start, in order, in grey.
@@ -738,6 +743,7 @@ impl HostTest {
             programs: Vec::new(),
             editors: std::env::var("HOST_TEST_APPS").ok(),
             expects_stops: false,
+            phone: false,
             device,
         };
         test.wait(ready);
@@ -842,10 +848,15 @@ impl HostTest {
         self.run(&["wait", "not", target]);
     }
 
-    /// Clicks at once when the target is on screen, and otherwise waits for it first. A gesture
+    /// Clicks at once when the target is on screen, and otherwise waits for it first. On a phone it
+    /// is a finger's tap. A gesture
     /// that needs a point takes it from [`HostTest::place`] and sends it with [`HostTest::run`].
     pub fn click(&mut self, target: &str) -> String {
-        self.when_shown(target, &["click", target])
+        let verb = match self.phone {
+            true => "tap",
+            false => "click",
+        };
+        self.when_shown(target, &[verb, target])
     }
 
     pub fn double_click(&mut self, target: &str) -> String {
