@@ -6,11 +6,13 @@
 //! Zeroing covers this value only: the text field it was typed into, the buffers that encoded
 //! it and the frames that carried it are not scrubbed by it.
 
+use be_wasm_schema::Secrecy;
+
 /// A password as typed. It is neither cloned nor compared: the host checks it against the
 /// platform and drops it. It travels as its bytes, in a frame that says it
-/// carries a secret (`be_wasm_ops::is_secret`).
+/// holds a secret (`be_wasm_ops::secrecy`).
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, secret = |_| true)]
+#[schema(unfrozen, secrecy = |_| Secrecy::Held)]
 pub struct Password(Vec<u8>);
 
 // unsafe(memory)
@@ -57,11 +59,43 @@ impl std::fmt::Debug for Password {
     }
 }
 
-/// Whether a view shows a masked field: one typed in as a password is, of which it shows no more
-/// than its length. A frame that says so says it carries a secret (`be_wasm_ops::is_secret`), as
-/// what comes after it may be what is typed there.
+/// A text that is a secret and yet kept and shown, as an app does a link that lets in whoever has
+/// it, which it lists, compares and has copied: empty where there is none. A frame that carries one
+/// says so as it does of a `Password`, which is for what is handed over once.
+#[derive(Clone, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, secrecy = |secret| match secret.0.is_empty() {
+    true => Secrecy::Open,
+    false => Secrecy::Held,
+})]
+pub struct SecretText(pub String);
+
+impl From<String> for SecretText {
+    fn from(secret: String) -> Self {
+        Self(secret)
+    }
+}
+
+impl std::ops::Deref for SecretText {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for SecretText {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("SecretText(..)")
+    }
+}
+
+/// Whether a view shows a field a secret is typed in, masked or not. A frame that says so says that
+/// a secret may follow (`be_wasm_ops::secrecy`): what is typed there.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, secret = |masked| masked.0)]
+#[schema(unfrozen, secrecy = |masked| match masked.0 {
+    true => Secrecy::Ahead,
+    false => Secrecy::Open,
+})]
 pub struct Masked(pub bool);
 
 #[cfg(test)]
