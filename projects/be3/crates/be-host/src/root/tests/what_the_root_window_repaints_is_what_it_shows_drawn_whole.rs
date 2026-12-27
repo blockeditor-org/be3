@@ -251,15 +251,22 @@ fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
                 PIXELS.1,
             )
             .expect("another is drawn beside it");
+        window.prepare(output, SCALE, BACKGROUND);
+        // An app told that its last picture was taken draws its next one, on its other texture,
+        // before the window that shows the last is submitted. The window shows that one next.
+        if random.below(2) == 0 {
+            let ahead = random.below(4) as usize;
+            presented[ahead].present_part(&gpu, &mut random);
+            done.push(format!("{ahead} drew ahead {:?}", presented[ahead].changed));
+        }
+        window.present(BACKGROUND);
+        whole.prepare(output, SCALE, BACKGROUND);
+        whole.present(BACKGROUND);
         let drawn = [
             &mut window as &mut dyn beui_runner::renderer::Renderer,
             &mut *whole,
         ]
-        .map(|renderer| {
-            renderer.prepare(output, SCALE, BACKGROUND);
-            renderer.present(BACKGROUND);
-            renderer.capture().expect("it is read back").rgba
-        });
+        .map(|renderer| renderer.capture().expect("it is read back").rgba);
         let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > 1;
         let differs: Vec<usize> = (0..drawn[0].len()).filter(apart).collect();
         if let (Some(first), Some(last)) = (differs.first(), differs.last()) {
