@@ -255,6 +255,8 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
     let strip = dock.strip.call(DockStripHandle {
         direction,
         tabs: list,
+        last: create_memo(|| false),
+        bare: create_memo(move || entries.with(Vec::is_empty)),
         menu,
         // It gathers the tabs of several panes, so it has no one pane to be named by: it takes
         // its bar's name, so its ids never meet a pane strip's.

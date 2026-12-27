@@ -860,6 +860,7 @@ mod a_window_drawn_at_a_new_raster_keeps_its_layout_and_lays_out_nothing;
 mod a_window_given_the_keyboard_leaves_another_windows_focus_kept_until_it_returns;
 mod a_window_has_the_keyboard_only_once_its_host_names_it;
 mod a_window_hosting_layer_sizes_the_main_window_and_shows_what_it_composes;
+mod a_window_is_larger_than_its_page_by_its_title_bar_at_any_text_size_and_pointer;
 mod a_window_larger_than_the_dock_is_drawn_no_larger_than_it;
 mod a_window_lays_out_and_paints_at_the_pixels_per_point_its_host_reports;
 mod a_window_of_its_own_beside_a_node_blocks_its_owner_not_itself;
@@ -4565,6 +4566,17 @@ impl Docks {
             .rect(self.harness.find(&format!("content.{id}")))
     }
 }
+/// Whether `content` is all that `pane` shows below its row, but for the pane's edge around it.
+fn fills(content: Rect, pane: Rect) -> bool {
+    let edges = [
+        content.left() - pane.left(),
+        pane.right() - content.right(),
+        pane.bottom() - content.bottom(),
+    ];
+    let edge = dock::styled::PLATE_EDGE.px();
+    edges.iter().all(|gap| (0.0..=edge).contains(gap))
+}
+
 /// `deep` points into `page` from its `side`.
 fn in_from(page: Rect, side: Side, deep: f32) -> Pos2 {
     let middle = page.center();
@@ -4583,8 +4595,10 @@ fn lands(several: bool, at: impl FnOnce(&Docks) -> Pos2) -> Docks {
     let at = at(&docks);
     let opening = docks.land(at);
     let content = docks.content(2);
-    assert_eq!(content.left_bottom(), opening.left_bottom());
-    assert_eq!(content.width(), opening.width(), "as wide as previewed");
+    assert!(
+        fills(content, opening),
+        "where it was previewed: {content:?} in {opening:?}"
+    );
     let row = opening.height() - content.height();
     assert!(
         row > 20.0 && row < 60.0,

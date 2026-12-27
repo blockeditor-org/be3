@@ -20,7 +20,7 @@ fn a_tab_carried_over_a_windows_bar_parts_it_where_it_would_land() {
     let floated = dock_tab_extent(&harness, dock, "Tab 2", 2);
 
     let tab = harness.center(dock_tab(harness.document(), dock, "Tab 1"));
-    let over = pos2(floated.left() - 10.0, floated.center().y);
+    let over = pos2(floated.left() - 4.0, floated.center().y);
     harness.down(tab, PointerButton::Primary);
     harness.frame(vec![Input::PointerMoved(over)]);
     harness.frames_to_settle();

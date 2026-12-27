@@ -59,7 +59,8 @@ impl Material {
 
 /// A piece of a window's frame or a bar, made of a [`Material`], beside others with a seam
 /// between. `corners` are those rounded by `radius`; the others, where it meets the pieces beside
-/// it, are square. `focus` draws the keyboard focus ring at its edge.
+/// it, are square. `focus` draws the keyboard focus ring at its edge, and `fill_insets` is the
+/// [`Frame`]'s.
 #[component]
 pub fn Pane(
     material: Prop<Material>,
@@ -72,15 +73,18 @@ pub fn Pane(
     #[prop(default = Radius::None)] radius: Prop<Radius>,
     #[prop(default = CornerSet::NONE)] corners: Prop<CornerSet>,
     #[prop(default = None)] border: Prop<Option<Border>>,
+    #[prop(default = false)] fill_insets: bool,
     children: Option<Child>,
 ) -> NodeId {
     let fill = Prop::dynamic(move || material.get().fill(hovered.get()));
     match children {
         Some(child) => view! {
-            <Frame width height padding align fill radius corners border focus>{child}</Frame>
+            <Frame width height padding align fill radius corners border focus fill_insets>
+                {child}
+            </Frame>
         },
         None => view! {
-            <Frame width height padding align fill radius corners border focus />
+            <Frame width height padding align fill radius corners border focus fill_insets />
         },
     }
 }

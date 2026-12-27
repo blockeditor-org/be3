@@ -25,8 +25,6 @@ pub struct Theme {
     pub hover: Color32,
     pub pressed: Color32,
     pub border: Color32,
-    /// Between the panes of a window and the pieces of its bars.
-    pub seam: Color32,
     /// Around a floating window, to tell it from one beneath it.
     pub window_edge: Color32,
     pub text: Color32,
@@ -91,7 +89,6 @@ impl Theme {
         hover: Color32::from_rgb(36, 43, 56),
         pressed: Color32::from_rgb(42, 50, 64),
         border: Color32::from_rgb(42, 50, 64),
-        seam: Color32::from_rgb(42, 50, 64),
         window_edge: Color32::from_rgb(74, 87, 112),
         text: Color32::from_rgb(230, 235, 243),
         text_muted: Color32::from_rgb(141, 153, 174),
@@ -140,7 +137,6 @@ impl Theme {
         hover: Color32::from_rgb(24, 27, 33),
         pressed: Color32::from_rgb(36, 41, 50),
         border: Color32::from_rgb(40, 45, 55),
-        seam: Color32::from_rgb(40, 45, 55),
         window_edge: Color32::from_rgb(72, 82, 102),
         text: Color32::from_rgb(230, 235, 243),
         text_muted: Color32::from_rgb(141, 153, 174),
@@ -189,7 +185,6 @@ impl Theme {
         hover: Color32::from_rgb(228, 232, 238),
         pressed: Color32::from_rgb(214, 219, 228),
         border: Color32::from_rgb(208, 214, 224),
-        seam: Color32::from_rgb(208, 214, 224),
         window_edge: Color32::from_rgb(150, 160, 178),
         text: Color32::from_rgb(24, 29, 38),
         text_muted: Color32::from_rgb(92, 102, 120),
@@ -238,7 +233,6 @@ impl Theme {
         hover: Color32::from_gray(232),
         pressed: Color32::from_gray(200),
         border: Color32::BLACK,
-        seam: Color32::BLACK,
         window_edge: Color32::BLACK,
         text: Color32::BLACK,
         text_muted: Color32::from_gray(80),
@@ -427,7 +421,7 @@ pub type ThemeStore = ThemeTokensStore;
 
 color_roles! {
     roles: [
-        background, surface, control, shade, hover, pressed, border, seam, window_edge, text, text_muted, accent,
+        background, surface, control, shade, hover, pressed, border, window_edge, text, text_muted, accent,
         accent_hover, accent_active, accent_soft, accent_soft_hover, on_accent, danger, danger_fill,
         danger_fill_hover, danger_fill_active, danger_soft, on_danger, warning, success, chart_1,
         chart_2, chart_3, chart_4, chart_5, chart_6,
