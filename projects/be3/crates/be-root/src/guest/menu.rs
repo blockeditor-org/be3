@@ -6,7 +6,7 @@ use beui::icons::{
     ICON_ARCHIVE_RESTORE, ICON_ARROW_LEFT_RIGHT, ICON_BOT, ICON_BUG, ICON_CLOUD_ALERT,
     ICON_CLOUD_CHECK, ICON_CLOUD_OFF, ICON_CLOUD_SYNC, ICON_CONTACT, ICON_GAUGE, ICON_INFO,
     ICON_KEY, ICON_LAYERS, ICON_LAYOUT_PANEL_LEFT, ICON_LINK, ICON_MAIL, ICON_POWER, ICON_PUZZLE,
-    ICON_RADIO_TOWER, ICON_SHIELD_ALERT, ICON_USER_COG, ICON_USER_PLUS, ICON_USERS,
+    ICON_RADIO_TOWER, ICON_SETTINGS, ICON_SHIELD_ALERT, ICON_USER_COG, ICON_USER_PLUS, ICON_USERS,
 };
 use beui::{ScrollPosition, Vec2};
 
@@ -109,7 +109,7 @@ pub(super) enum MenuShape {
 /// The root's menu, the organization's: how its changes sync; its unsent edits while there are
 /// some; why the escrow key is not trusted yet, while it is not; the blocks it keeps hosting, each
 /// to stop; contacts and opening a share link; inviting a member to a company's organization, and
-/// its members and invitations for an administrator; agents, sessions, switching organization or
+/// its members and invitations for an administrator; agents, the account's settings, sessions, switching organization or
 /// account, and a new recovery phrase; About, and Close be-host where the host can close; every
 /// host panel, and the host's inspector. Each row has be-host's test id.
 #[component]
@@ -169,6 +169,7 @@ pub(super) fn HostMenu(
                 .unwrap_or_default()
         })
     });
+    let settings = create_memo(move || core.with(|view| view.stack.settings.clone()));
     let company = create_memo(move || core.with(|view| view.stack.company));
     let served = create_memo(move || core.with(|view| !view.stack.local));
     let administrator = create_memo(move || core.with(|view| view.stack.administrator));
@@ -265,9 +266,21 @@ pub(super) fn HostMenu(
                 on_click={move || want.call(Asking::Agents)}
             />
         </Show>
+        <Show value={settings}>|settings: ReadSignal<OpenableBlock>|
+            <MenuItem
+                @test_id={"host.menu.settings"}
+                label="Settings"
+                glyph=ICON_SETTINGS
+                separated=true
+                on_click={move || {
+                    open_block(None, settings.get_untracked());
+                    done.call(());
+                }}
+            />
+        </Show>
         <MenuItem
             @test_id={"host.menu.switch-session".to_owned()}
-            separated={move || !served.get() && !company.get() && !administrator.get()}
+            separated={move || settings.with(Option::is_none) && !served.get() && !company.get() && !administrator.get()}
             label="Sessions and profiles"
             glyph=ICON_LAYOUT_PANEL_LEFT
             on_click={move || command(CoreCommand::ChooseSession)}

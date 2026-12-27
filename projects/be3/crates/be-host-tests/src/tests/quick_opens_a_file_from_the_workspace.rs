@@ -72,10 +72,9 @@ fn quick_opens_a_file_from_the_workspace() {
     host.type_text("settings");
     host.run(&["settle"]);
     let rows = listed(&mut host);
-    // The root keys a row by the instance and editor it runs, then the action's id.
     assert!(
-        rows.iter().any(|key| key.ends_with("/workspace.settings")),
-        "the workspace's Settings is listed from a text's tab: {rows:?}"
+        rows.iter().any(|key| key == "host/host.settings"),
+        "Settings is listed from a text's tab: {rows:?}"
     );
     host.key("ctrl+a");
     host.type_text("theme");

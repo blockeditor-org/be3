@@ -11,8 +11,8 @@ fn new_session(host: &mut HostTest) {
 #[test]
 fn floats_a_window_the_desktop_opens() {
     // The desktop's Apps panel opens a session in a window of its own, pressed by name: a tab
-    // of the desktop's dock window, whose workspace's dock joins the window's, its Files,
-    // Settings and History tabs and its editors' area in it. The root floats the windows the
+    // of the desktop's dock window, whose workspace's dock joins the window's, its Files
+    // and its editors' area in it. The root floats the windows the
     // desktop opens.
     let mut host = HostTest::start(Options {
         desktop: true,

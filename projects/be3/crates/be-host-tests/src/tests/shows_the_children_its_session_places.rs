@@ -1,8 +1,5 @@
 use super::*;
 
-/// The workspace's Settings tab, above its side panel, in the window's points.
-const SETTINGS_TAB: &str = "145,19";
-
 #[test]
 fn shows_the_children_its_session_places() {
     // The workspace the root shows places the Files in its side panel as a child: the root
@@ -11,11 +8,9 @@ fn shows_the_children_its_session_places() {
     // its loading bar.
     let mut host = HostTest::start(Options::default());
     host.run(&["settle"]);
-    // A press on the workspace's own Settings tab reaches the workspace, which places the
-    // settings in the side panel in place of the Files: the root lets go of the Files' editor
-    // and shows the settings' there.
-    host.click(SETTINGS_TAB);
+    // Its menu's Settings has the workspace place the settings, which the root shows beside them.
+    open_settings(&mut host);
     host.run(&["settle"]);
-    host.snapshot("be_root_shows_its_sessions_children_replaced");
+    host.snapshot("be_root_shows_the_children_its_session_places");
     host.close();
 }

@@ -9,7 +9,7 @@ use std::rc::Rc;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
-    DockEntry, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, DockWindowPlace,
+    DockEntry, DockId, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, DockWindowPlace,
     DockingLayout, TabId,
 };
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
@@ -37,12 +37,6 @@ const FIRST_BLOCK_TAB: u64 = 2;
 const MAX_OPENED_VIA_HOPS: usize = 64;
 
 type Tabs = HashMap<TabId, TabItem>;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Focus {
-    pub shown: Option<TabId>,
-    pub active: Option<TabItem>,
-}
 
 struct State {
     layout: DockingLayout<TabId>,
@@ -81,7 +75,6 @@ pub struct Workspace {
     setting_mutes: Signal<HashMap<Uuid, (NotifyMode, bool)>>,
     routes: Trigger,
     pub(crate) phone: Signal<bool>,
-    focus: Signal<Focus>,
     pub(crate) dialog: Signal<Option<OpenDialog>>,
     pub(crate) share: Signal<Option<Share>>,
     /// Who has access to the block the share dialog shows, as the host lists it, with the
@@ -204,7 +197,6 @@ impl Workspace {
             setting_mutes: create_signal(HashMap::new()),
             routes,
             phone,
-            focus: create_signal(Focus::default()),
             default_editors,
             dialog,
             share,
@@ -370,10 +362,6 @@ impl Workspace {
         self.ready.read_only()
     }
 
-    pub fn focus(&self) -> ReadSignal<Focus> {
-        self.focus.read_only()
-    }
-
     /// The displays but the first the layout it restored has bars of, by their names.
     pub fn bar_homes(&self) -> ReadSignal<Vec<String>> {
         self.bar_homes.read_only()
@@ -493,14 +481,11 @@ impl Workspace {
             self.show_panel(panel);
         }
         for request in self.host().take_history_requests() {
-            let shown = self.tabs.with_untracked(|tabs| {
-                tabs.iter()
-                    .find(|(_, item)| item.id == request.block_id)
-                    .map(|(tab, _)| *tab)
-            });
-            if let Some(tab) = shown {
-                self.layout().open(&tab);
-            }
+            let block_type = self.info(request.block_id).map(|info| info.block_type);
+            let Some(block_type) = block_type.or_else(|| self.known_type(request.block_id)) else {
+                continue;
+            };
+            self.open(TabItem::new(request.block_id, block_type), None);
             self.history_request.set(Some(request));
         }
         for request in self.host().take_show_requests() {
@@ -516,10 +501,12 @@ impl Workspace {
                 self.reveal(request.block_id, request.block_type, request.via);
                 continue;
             }
+            let own = request.from == Some(request.block_id);
             self.open(
                 TabItem::new(request.block_id, request.block_type)
                     .edited_with(request.editor)
-                    .opened_in(request.from.and_then(|from| self.tab_showing(from))),
+                    .page(own && request.editor.is_some())
+                    .after(request.from.and_then(|from| self.tab_showing(from))),
                 request.via,
             );
         }
@@ -1063,9 +1050,16 @@ impl Workspace {
             true => inner.layout.shown(),
             false => inner.layout.focused(),
         };
-        let current = shown
-            .and_then(|tab| self.tabs.with(|tabs| tabs.get(&tab).copied()))
-            .map(|item| item.id);
+        let current = shown.and_then(|tab| self.tab(tab));
+        // The tab shown is the one meant, of a block and its pages.
+        let editor = |id| match current.filter(|item| item.id == id) {
+            Some(item) => item.editor,
+            None => self.tabs.with(|tabs| {
+                let mut items = tabs.values();
+                items.find(|item| item.id == id && !item.page)?.editor
+            }),
+        };
+        let current = current.map(|item| item.id);
         self.routes.track();
         // A revealed container holds the focus until a block's tab other than the one shown
         // when it was revealed is shown.
@@ -1081,15 +1075,6 @@ impl Workspace {
         }));
         let active = revealed.or(current).or_else(|| inner.active.get());
         inner.active.set(active);
-        let focus = Focus {
-            shown,
-            active: self.tabs.with(|tabs| {
-                active.and_then(|id| tabs.values().find(|item| item.id == id).copied())
-            }),
-        };
-        if self.focus.with_untracked(|held| *held != focus) {
-            untrack(|| self.focus.set(focus));
-        }
         let focused = active.and_then(|id| {
             let block_type = inner.block_types.borrow().get(&id).copied()?;
             Some((id, block_type))
@@ -1100,7 +1085,7 @@ impl Workspace {
         self.host().report_focus(FocusedBlock {
             block_id: focused.map(|(id, _)| id),
             block_type: focused.map_or_else(Uuid::nil, |(_, block_type)| block_type),
-            editor: focus.active.and_then(|item| item.editor),
+            editor: active.and_then(editor),
             via: focused.map_or_else(Vec::new, |(id, _)| self.via_chain(id)),
         });
     }
@@ -1206,12 +1191,18 @@ impl Workspace {
         let inner = self.state.value();
         self.record_via(item.id, via);
         self.record_type(item.id, item.block_type);
-        if let Some(tab) = self.tab_showing(item.id) {
+        let shown = match item.page {
+            true => {
+                self.tab_where(|held| held.page && (held.id, held.editor) == (item.id, item.editor))
+            }
+            false => self.tab_showing(item.id),
+        };
+        if let Some(tab) = shown {
             if item.editor.is_some() {
                 self.switch_editor(tab, item);
             }
-            match item.opened_in {
-                Some(from) => inner.layout.open_from(&tab, &from),
+            match item.opens_in {
+                Some(opens) => inner.layout.open_from(&tab, &opens.document()),
                 None => inner.layout.open(&tab),
             }
             inner.active.set(Some(item.id));
@@ -1285,11 +1276,15 @@ impl Workspace {
             .or_else(|| types.own_editor(item.block_type, file_name))
     }
 
+    /// The tab of the block `id` itself, not of a page of it.
     pub fn tab_showing(&self, id: Uuid) -> Option<TabId> {
+        self.tab_where(|item| item.id == id && !item.page)
+    }
+
+    fn tab_where(&self, is: impl Fn(&TabItem) -> bool) -> Option<TabId> {
         self.tabs.with_untracked(|tabs| {
-            tabs.iter()
-                .find(|(_, item)| item.id == id)
-                .map(|(tab, _)| *tab)
+            let mut tabs = tabs.iter();
+            tabs.find(|(_, item)| is(item)).map(|(tab, _)| *tab)
         })
     }
 
@@ -1529,6 +1524,7 @@ pub fn BlockTab(
     bar: Option<BuildFn<NodeId>>,
     #[prop(default = None)] preview: Prop<Option<ChildTarget>>,
     on_details: Callback<()>,
+    on_history: Option<Callback<()>>,
     #[prop(default = false)] may_hide: bool,
 ) -> DockEntry {
     let title = workspace.tab_title(tab);
@@ -1545,8 +1541,8 @@ pub fn BlockTab(
             .tab(tab)
             .map(|item| format!("block:{}", item.block_type))
     });
-    let opens_in = untrack(|| workspace.tab(tab)).and_then(|item| item.opened_in);
-    let opens_in = opens_in.map(|tab| beui::dock::DockId::of(&tab));
+    let opens_in = untrack(|| workspace.tab(tab)).and_then(|item| item.opens_in);
+    let opens_in = opens_in.map(|opens| opens.map(|tab| DockId::of(&tab)));
     view! {
         <DockTab
             id=tab
@@ -1558,7 +1554,7 @@ pub fn BlockTab(
             opens_in
             on_close={move || workspace.close(tab)}
         >
-            <BlockPanel workspace={workspace} tab bar={move || bar.call(())} preview on_details />
+            <BlockPanel workspace={workspace} tab bar={move || bar.call(())} preview on_details on_history />
         </DockTab>
     }
 }

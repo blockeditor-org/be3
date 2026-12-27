@@ -43,8 +43,7 @@ fn a_revision_saved_behind_another_tab_is_shown_once_it_is_listed() {
     saved(&mut fixture, opened, 1);
     fixture.show_history();
     list(&mut fixture, opened, &[1]);
-    fixture.click_text("Settings");
-    fixture.settle();
+    show(&mut fixture, Uuid::new_v4(), None);
     saved(&mut fixture, opened, 2);
     fixture.host.history_requested(HistoryRequest {
         block_id: opened,

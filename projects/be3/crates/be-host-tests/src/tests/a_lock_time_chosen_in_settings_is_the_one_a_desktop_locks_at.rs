@@ -13,9 +13,7 @@ fn a_lock_time_chosen_in_settings_is_the_one_a_desktop_locks_at() {
         ..Options::default()
     });
     const LOCKED: &str = "TextInput \"Password\"";
-    host.click("#desktop.apps");
-    host.click("#desktop.apps.sessions.new");
-    host.click("Tab \"Settings\"");
+    open_the_desktops_settings(&mut host);
     host.click("#settings.display");
     host.click("#display.lock-after");
     host.key("Home");

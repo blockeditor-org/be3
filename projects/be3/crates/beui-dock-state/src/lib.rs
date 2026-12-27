@@ -29,7 +29,7 @@ pub use joined::{
 pub use names::is_made;
 pub use openers::{DockGoingBack, DockOpener, DockStep};
 pub use spec::{
-    DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
+    DockOpensIn, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
     DockWindowOpening,
 };
 pub use switch::DockSwitch;
@@ -1174,7 +1174,10 @@ impl DockState {
         let index = index.min(target.entries.len());
         target.entries.insert(index, entry);
         target.active = index;
-        let shown = self.shown_tab(entry).and_then(|tab| self.find(tab));
+        // A group's stage is empty while what stands in it is still where it was before.
+        let shown = self.shown_tab(entry);
+        let shown = shown.or_else(|| self.entry_tabs(entry).first().copied());
+        let shown = shown.and_then(|tab| self.find(tab));
         self.focus(shown.map_or(leaf, |shown| shown.leaf));
     }
 

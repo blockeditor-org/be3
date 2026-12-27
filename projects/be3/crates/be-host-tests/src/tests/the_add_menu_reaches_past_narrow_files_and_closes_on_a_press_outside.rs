@@ -15,11 +15,11 @@ fn the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside() {
     );
     host.snapshot("the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside");
 
-    host.click("Tab \"Settings\"");
+    host.click("SearchInput \"Filter files\"");
     host.gone("#picker.more");
     assert!(
-        host.shown("Tab \"Settings\" selected"),
-        "the press outside that closes the menu goes on to the tab it landed on"
+        host.shown("SearchInput \"Filter files\" focused"),
+        "the press outside that closes the menu goes on to what it landed on"
     );
     host.close();
 }

@@ -1,18 +1,15 @@
 use be_sdk_beui::be_block_content::EditorViewContent;
 use be_wasm_schema::Schema;
 
-use be_sdk_beui::be_block::{FILES_EDITOR, SettingsContent};
+use be_sdk_beui::be_block::FILES_EDITOR;
 use be_sdk_beui::be_block_content::{BlockContent, ViewRef, ViewStateKind};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
     DockEntry, DockMode, DockPane, DockSplit, DockTab, Docking, SplitSize, TabId,
 };
-use be_sdk_beui::beui::icons::{
-    ICON_FILE_PLUS_CORNER, ICON_FOLDER, ICON_ROTATE_CCW_CLOCK, ICON_SEARCH, ICON_SETTINGS,
-};
+use be_sdk_beui::beui::icons::{ICON_FILE_PLUS_CORNER, ICON_FOLDER, ICON_SEARCH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::root_settings::own_settings_blocks;
 use be_sdk_beui::{
     ChildBlock, ChildBlockHandle, ChildMode, ChildTarget, Editor, HostPanel, HostWindowId, Loaded,
     TopBar,
@@ -25,11 +22,9 @@ use beui::Key;
 use uuid::Uuid;
 
 use crate::phone::{DetailsSheet, PhoneSheet};
-use crate::revisions::{RevisionHistory, RevisionHistoryPanel, RevisionPreviewBar};
+use crate::revisions::{HistoryTab, RevisionHistory, RevisionPreviewBar};
 
 pub(crate) const FILES: TabId = TabId::new(1);
-pub(crate) const SETTINGS: TabId = TabId::new(1 << 39);
-pub(crate) const REVISIONS: TabId = TabId::new((1 << 39) + 1);
 /// The view block of the files pane, kept so the pane reopens as it was left.
 #[derive(PartialEq, Schema)]
 #[schema(unfrozen)]
@@ -65,7 +60,6 @@ fn WorkspaceShell(editor: Editor) -> NodeId {
         sheet: create_signal(PhoneSheet::Closed),
         files: create_signal(None),
     };
-    create_effect(move || shell.follow_focus());
     create_effect(move || shell.open_files());
     let asked = workspace.history_request();
     create_effect(move || {
@@ -94,23 +88,13 @@ struct Shell {
 }
 
 impl Shell {
-    fn follow_focus(self) {
-        let focus = self.workspace.focus().get();
-        let target = match focus.shown {
-            Some(tab) if tab == FILES || tab == SETTINGS || tab == REVISIONS => self
-                .history
-                .target()
-                .filter(|item| self.workspace.holds(item.id)),
-            Some(tab) => self.workspace.tab(tab),
-            None => focus.active,
-        };
-        untrack(|| self.history.follow(target));
-    }
-
     /// Shows a block's version history, at a commit when the request names one, as the
     /// frame's "Can't undo past here" asks.
     fn show_history(self, request: be_sdk_beui::HistoryRequest) {
-        self.workspace.layout().open(&REVISIONS);
+        let Some(tab) = self.workspace.tab_showing(request.block_id) else {
+            return;
+        };
+        self.history.open(tab);
         if let Some(commit) = request.commit {
             self.history.show_at(request.block_id, commit);
         }
@@ -176,6 +160,7 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
     });
     let dialog_windows = workspace.dialogs();
     let panels = workspace.panels();
+    let histories = create_memo(move || Vec::from_iter(history.open_of()));
     view! {
         <Frame @node_ref={&surface}>
             <List spacing=Space::None>
@@ -185,12 +170,6 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
                             <DockPane id="files" locked=true>
                                 <DockTab id=FILES title="Files" icon=ICON_FOLDER>
                                     <FilesPanel workspace files={shell.files} />
-                                </DockTab>
-                                <DockTab id=SETTINGS title="Settings" icon=ICON_SETTINGS>
-                                    <SettingsPanel workspace />
-                                </DockTab>
-                                <DockTab id=REVISIONS title="History" icon=ICON_ROTATE_CCW_CLOCK>
-                                    <RevisionHistoryPanel workspace history />
                                 </DockTab>
                             </DockPane>
                             <DockPane
@@ -202,6 +181,9 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
                             >
                                 <ForEach value={block_tabs}>|tab: TabId|
                                     <WorkspaceBlockTab shell tab />
+                                </ForEach>
+                                <ForEach value={histories}>|of: TabId|
+                                    <HistoryTab history of />
                                 </ForEach>
                                 <ForEach value={tabbed}>|tab: TabId|
                                     <ProgramTab workspace tab />
@@ -239,11 +221,6 @@ fn workspace_actions(workspace: Workspace) {
     .glyph(ICON_SEARCH)
     .shortcut(Chord::ctrl(Key::P))
     .register();
-    Action::new("workspace.settings", "Settings", move || {
-        workspace.layout().open(&SETTINGS)
-    })
-    .glyph(ICON_SETTINGS)
-    .register();
     Action::new("workspace.files", "Show files", move || {
         workspace.show(FILES)
     })
@@ -274,6 +251,7 @@ fn WorkspaceBlockTab(shell: Shell, tab: TabId) -> DockEntry {
             }}
             preview
             on_details={move || sheet.set(PhoneSheet::Details(tab))}
+            on_history={move || history.open(tab)}
         />
     }
 }
@@ -287,30 +265,6 @@ fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
                 .viewed_by(id)
         })
     });
-    view! {
-        <SidePanel workspace target loading="Loading the files" id="workspace.files" />
-    }
-}
-
-#[component]
-fn SettingsPanel(workspace: Workspace) -> NodeId {
-    let editor = workspace.editor();
-    let target = create_memo(move || {
-        let settings = own_settings_blocks(&editor)?.first().copied()?;
-        Some(ChildTarget::new(settings, SettingsContent::CONTENT_TYPE))
-    });
-    view! {
-        <SidePanel workspace target loading="Loading the settings" id="workspace.settings" />
-    }
-}
-
-#[component]
-fn SidePanel(
-    workspace: Workspace,
-    target: Memo<Option<ChildTarget>>,
-    loading: &'static str,
-    id: &'static str,
-) -> NodeId {
     let editor = workspace.editor();
     view! {
         <List spacing=Space::None>
@@ -321,9 +275,9 @@ fn SidePanel(
                     mode=ChildMode::Live
                     own_frame=true
                     top_bar=TopBar::Hidden
-                    @test_id={id}
+                    @test_id={"workspace.files"}
                 >|handle: ChildBlockHandle|
-                    <PanelStatus editor state={handle.state} loading={loading.to_owned()} />
+                    <PanelStatus editor state={handle.state} loading="Loading the files" />
                 </ChildBlock>
             </ListItem>
         </List>

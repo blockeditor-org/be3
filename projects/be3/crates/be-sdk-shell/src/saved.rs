@@ -38,6 +38,7 @@ struct SavedTab {
     block: Uuid,
     block_type: Uuid,
     editor: Option<Uuid>,
+    page: bool,
 }
 
 pub(crate) struct Restored {
@@ -65,6 +66,7 @@ pub(crate) fn save(
                 block: item.id,
                 block_type: item.block_type,
                 editor: item.editor,
+                page: item.page,
             })
         })
         .collect();
@@ -96,7 +98,9 @@ pub(crate) fn restore(saved: SavedLayout) -> Restored {
         .tabs
         .iter()
         .filter_map(|tab| {
-            let item = TabItem::new(tab.block, tab.block_type).edited_with(tab.editor);
+            let item = TabItem::new(tab.block, tab.block_type)
+                .edited_with(tab.editor)
+                .page(tab.page);
             Some((TabId::new(tab.tab), (item, tab.view.block()?)))
         })
         .collect();
