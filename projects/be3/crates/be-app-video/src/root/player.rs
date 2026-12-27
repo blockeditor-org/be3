@@ -39,7 +39,12 @@ pub(crate) fn Player(state: VideoState) -> NodeId {
                     }}
                 >
                     <ListItem grow=1.0>
-                        <EmptyState title="No clip at the playhead" />
+                        <EmptyState
+                            title={create_memo(move || match edit.with(|video| video.clips().is_empty()) {
+                                true => "No clips yet".to_owned(),
+                                false => "No clip at the playhead".to_owned(),
+                            })}
+                        />
                     </ListItem>
                 </Show>
             </List>
