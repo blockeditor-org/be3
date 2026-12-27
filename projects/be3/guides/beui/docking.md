@@ -404,13 +404,14 @@ for a tab from another pane, `part_for_bar`), each tree canvas lays its panes an
 as the place's state would (`State::previewed`) and springs every rect from where it is drawn
 (`Parting`, as `provide_settle` says): a pane that would close shrinks into its edge away from the
 neighbour taking its room, and a pane that only the drop makes grows out of its edge. A pane's panel
-with the tool bars around it keeps the size it was laid out at while the dock carries anything
-(`DockHeldSize`), clipped by the pane as it moves (a bar at an edge the pane draws in from is out of sight), and once dropped has the size it comes to rest at, though the pane has yet to
-spring there (`Springing`). Its bars keep their size, and what they cover of it, until all is at
-rest. The root holds back where the screens in it are meanwhile (`DockHostLayout::carries`,
+keeps the size it was laid out at while the dock carries anything (`DockHeldSize`), clipped by
+the pane as it moves, and once dropped has the size it comes to rest at, though the pane has yet to
+spring there (`Springing`). Its bars go with the edge they are at, laid out once for the length they
+have where the pane comes to rest (`rest_growth`), carried or dropped, so they are seen as the drop
+leaves them; what they cover of the panel is as it was until all is at rest. The root holds back where the screens in it are meanwhile (`DockHostLayout::carries`,
 `Embedding::place_carried`), a tab gliding home, a gap closing in a bar and a stacked page that slides
-counted with the panes (`moving`). So no app or program in it lays out or draws until the drop commits, and
-once then; a panel
+counted with the panes (`moving`). So no app or program in it lays out or draws a panel until the drop commits, and
+once then, and a bar once for each place; a panel
 dropped into another pane moves there through its `Kept`, built once, and an app in it is placed
 at its new size once, never unplaced on the way (a window resized mid-carry resizes its panels only then too); its
 docked tool bars are the pane's and move with it. Nothing is said in

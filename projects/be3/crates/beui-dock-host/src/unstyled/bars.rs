@@ -33,6 +33,7 @@ use beui_dock::{
     BarAutoHide, DockBarControl, DockBarDriver, DockBarMove, DockDragStage, DockRequest, bar_menu,
 };
 
+use super::fluid::Springing;
 use super::reveal::DockEdgeBand;
 use super::{
     DockAlign, DockBand, DockBarPlacement, DockDragged, DockEdge, DockMode, DockState, Entry,
@@ -1245,19 +1246,29 @@ pub(super) fn DockBarRun(
     }
 }
 
-/// The size `slot`, a bar's in its line, keeps for as long as panes move about: the one it had
-/// when they began to, so that no app draws its bar again for each size its pane has on the way.
-fn held_size(dock: State, slot: NodeRef) -> Signal<Option<Vec2>> {
-    let held = create_signal(None);
-    create_effect_on(
-        move || dock.in_motion.get(),
-        move |&moving, _| {
-            let laid = moving.then(|| slot.try_get()).flatten();
-            let laid = laid.and_then(|slot| measure(slot).get_untracked());
-            held.set(laid.map(|laid| laid.size()));
-        },
-    );
-    held
+/// How much longer than `area`, a pane's, the bars along it in `direction` are laid out while the
+/// panes spring: as long as the pane comes to rest, so that no app draws its bar again for each
+/// size its pane has on the way. A pane that closes keeps them as they were.
+fn rest_growth(area: ReadSignal<Option<Rect>>, direction: Direction) -> Memo<f32> {
+    let within = use_context::<Springing>();
+    let scale = pixels_per_point();
+    let length = StoredCell::new(0.0_f32);
+    create_memo(move || {
+        let Some(area) = area.get() else {
+            return 0.0;
+        };
+        let now = direction.main(area.size());
+        let Some(within) = within.filter(Springing::moves) else {
+            length.set(now);
+            return 0.0;
+        };
+        let scale = scale.get();
+        let rests = now + direction.main(within.grows());
+        if rests > 0.5 {
+            length.set((rests * scale).round() / scale);
+        }
+        length.get() - now
+    })
 }
 
 #[component]
@@ -1271,21 +1282,16 @@ fn DockBarLine(
     held: NodeRef,
 ) -> NodeId {
     let (edge, align) = (placement.edge(), placement.align());
+    let scale = pixels_per_point();
     let padding = create_signal(Sides::all(margin));
     let built = view! {
         <Frame align={float_align(edge, align)} padding={padding}>
             <List @node_ref=&held direction={direction} spacing={margin}>
                 <ForEach value={bars}>|bar: TabId| {
                     let dock = dock;
-                    let slot = NodeRef::new();
-                    let held = held_size(dock, slot);
-                    let width = create_memo(move || held.get().map(|held| held.x));
-                    let height = create_memo(move || held.get().map(|held| held.y));
                     view! {
-                        <ListItem shrink={move || f32::from(held.get().is_none())}>
-                            <Frame @node_ref=&slot width height>
-                                <DockBarSlot dock bar placement />
-                            </Frame>
+                        <ListItem shrink=1.0>
+                            <DockBarSlot dock bar placement />
                         </ListItem>
                     }
                 }</ForEach>
@@ -1297,9 +1303,25 @@ fn DockBarLine(
     };
     let area = measure(built);
     let covered = measure(list);
-    let along = move |size: Vec2| match edge.direction() {
-        Direction::Horizontal => size.x,
-        Direction::Vertical => size.y,
+    let run = edge.direction();
+    let along = move |size: Vec2| run.main(size);
+    let growth = rest_growth(area, run);
+    // Laid out for where the pane comes to rest, the line goes with the edge it is aligned to.
+    let resting = move |mut sides: Sides| {
+        let growth = growth.get();
+        let scale = scale.get();
+        let before = match align {
+            DockAlign::Start => 0.0,
+            DockAlign::Center => (growth / 2.0 * scale).round() / scale,
+            DockAlign::End => growth,
+        };
+        let (start, end) = match run {
+            Direction::Horizontal => (&mut sides.left, &mut sides.right),
+            Direction::Vertical => (&mut sides.top, &mut sides.bottom),
+        };
+        *start -= before;
+        *end -= growth - before;
+        sides
     };
     match align {
         DockAlign::Center => create_effect(move || {
@@ -1309,10 +1331,10 @@ fn DockBarLine(
             };
             let length = along(own.size());
             if length <= 0.0 {
-                padding.set(Sides::all(margin));
+                padding.set(resting(Sides::all(margin)));
                 return;
             }
-            let room = along(area.size()) - margin * 2.0;
+            let room = along(area.size()) + growth.get() - margin * 2.0;
             // Never more than there is, or the room kept for the others would widen the pane.
             let start = start.min(room);
             let end = end.min(room - start);
@@ -1335,7 +1357,7 @@ fn DockBarLine(
                 (Direction::Vertical, false, true) => sides.top += shift,
                 (Direction::Vertical, false, false) => sides.bottom -= shift,
             }
-            padding.set(sides);
+            padding.set(resting(sides));
         }),
         // The two ends share the edge: each leaves the other the room it takes, up to half of it.
         DockAlign::Start | DockAlign::End => create_effect(move || {
@@ -1348,7 +1370,7 @@ fn DockBarLine(
             if ends.with_untracked(|ends| ends[side] != extent) {
                 ends.update(|ends| ends[side] = extent);
             }
-            let room = area.get().map_or(0.0, |area| along(area.size()));
+            let room = area.get().map_or(0.0, |area| along(area.size())) + growth.get();
             let left = ends.get()[1 - side].min((room - margin * 2.0).max(0.0) / 2.0);
             let mut sides = Sides::all(margin);
             match (edge.direction(), align) {
@@ -1357,7 +1379,7 @@ fn DockBarLine(
                 (Direction::Vertical, DockAlign::Start) => sides.bottom += left,
                 (Direction::Vertical, _) => sides.top += left,
             }
-            padding.set(sides);
+            padding.set(resting(sides));
         }),
     };
     built
