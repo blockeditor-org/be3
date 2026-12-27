@@ -40,7 +40,8 @@ pub struct DocumentGeometry {
     pub marker_gap_em: f32,
     /// A quote level's column.
     pub quote_indent_em: f32,
-    /// The margin markers (a heading's six marks at the longest) hang into at the left of a text at least `margin_min_width_em` wide.
+    /// The margin markers (a heading's six marks at the longest) hang into at the left of a text at
+    /// least `margin_min_width_em` wide.
     pub margin_em: f32,
     pub margin_min_width_em: f32,
     /// The longest line of a document, centred in anything wider.

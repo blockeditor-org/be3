@@ -223,7 +223,7 @@ fn WidgetPill(widget: TextWidgetHandle) -> NodeId {
         <Frame height={use_text_room(WIDGET_HEIGHT)} fill radius=WIDGET_RADIUS>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <Show value={move || icon.with(Option::is_some)}>
-                    <Frame width=WIDGET_ICON_WIDTH>
+                    <Frame width={use_text_room(WIDGET_ICON_WIDTH)}>
                         <primitives::Text font={icon_font} color align=TextAlign::Center>
                             <primitives::Icon glyph={icon} />
                         </primitives::Text>
@@ -249,6 +249,7 @@ pub fn DocumentGutter(gutter: TextGutterHandle) -> NodeId {
         ..
     } = gutter;
     let theme = use_theme();
+    let scale = use_text_scale();
     let padding =
         create_memo(move || Padding::horizontal(GUTTER_PADDING).top(Space::Custom(above.get())));
     let height = create_memo(move || Size::Custom(height.get()));
@@ -262,9 +263,12 @@ pub fn DocumentGutter(gutter: TextGutterHandle) -> NodeId {
         <Frame padding>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <TextFold gutter>
-                    <Frame width={Size::Custom(GUTTER_ARROW.px())} height>
+                    <Frame
+                        width={create_memo(move || Size::Custom(GUTTER_ARROW.at(scale.get())))}
+                        height
+                    >
                         <primitives::Text
-                            font={FontId::proportional(GUTTER_ARROW.px())}
+                            font={move || FontId::proportional(GUTTER_ARROW.at(scale.get()))}
                             color={theme.text_muted}
                             align=TextAlign::Center
                             vertical_align=TextAlign::Center

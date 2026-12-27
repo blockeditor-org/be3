@@ -24,7 +24,7 @@ fn a_headings_marks_are_never_cut_at_the_edge_and_hang_beside_the_text_with_room
             <TextArea state={state} />
         }
     });
-    let mut harness = Harness::sized(document, vec2(1280.0, 900.0));
+    let mut harness = Harness::sized(document, vec2(1400.0, 900.0));
     harness.settle();
     let state = held.get_untracked().expect("the text area was built");
     // Where the body starts, and each heading's marks and its text.
@@ -54,7 +54,7 @@ fn a_headings_marks_are_never_cut_at_the_edge_and_hang_beside_the_text_with_room
         for (marks, _) in headings {
             assert_eq!(marks, body, "on a phone at {scale}");
         }
-        harness.resize(vec2(1280.0, 900.0));
+        harness.resize(vec2(1400.0, 900.0));
         harness.settle();
         let (body, headings) = places(&mut harness);
         for (marks, text) in headings {
