@@ -33,6 +33,19 @@ const CHORE = {
   haul: (c, t) => { const h = tall(c), a = swing9(t, 2.4, 1), b = -a; hold9(c, 0, -.05, .36 + a * .1, .93 * h, null, { still: 1, twist: .5 }); armTo(1, h, .1, .36 + b * .1, .95 * h, .5); watch(c, 0, .5, .9); },
   /** Cutting and tying what grows at the height of the hands. */
   prune: (c, t) => { const h = tall(c), u = beat(t, 7), k = between01(u, .1, .3) * (1 - between01(u, .6, .8)), s = nth(c, t, 7, 5) * .09 - .18; hold9(c, 0, s - .05, .3 + k * .22, .82 * h - k * .1 + swing9(t, 5, .01) * k, 'knife', { still: 1, twist: .3 }); armTo(1, h, s + .16, .3 + k * .2, .8 * h - k * .08, .5); watch(c, s, .55, .7 * h); },
+  // what they do for themselves, see game/days/pastimes.js
+  /** Both hands on the keys, wandering up and down them. */
+  play: (c, t, b, o) => { const f = Math.floor(t * 4.5), y = b.y + .06, v = b.d + .09, u = swing9(t, .5, .12); handTo(c, 0, u - .17 + .05 * hash1(f), v, y + .025 * hash1(f + .5), { ...o, still: 1, twist: .2 }); armTo(1, tall(c), .17 + swing9(t, .37, .1) - .05 * hash1(f + .3), v, y + .025 * hash1(f + .8), .2); TARGET[14] = .05 * Math.sin(t * 1.1); TARGET[17] = .3; },
+  /** A long look, then a move. */
+  ponder: (c, t, b, o) => { const u = beat(t + c.id * 7, 16), k = between01(u, .78, .84) * (1 - between01(u, .92, .98)), M9 = mouth(c), h = tall(c); handTo(c, 0, lerp(M9[0] - .03, -.08 + .16 * hash1(Math.floor(t / 16) + c.id), k), lerp(M9[1] + .03, b.d + .16, k), lerp(M9[2] - .09, b.y + .1, k), { ...o, still: 1, twist: .5 }); armTo(1, h, .16, b.d + .05, b.y + .05, .7); watch(c, 0, b.d + .16, b.y); },
+  /** Small parts, close before the eyes. */
+  build: (c, t, b, o) => { const v = b.d + .13, e = swing9(t, 1.3, .02), y = b.y + .07; hold9(c, 0, -.05 + e, v, y + .03 + .012 * swing9(t, 4), 'driver', { ...o, still: 1, twist: .5 + .3 * swing9(t, 3.4) }); armTo(1, tall(c), .07, v + .01, y, .5); watch(c, 0, v, b.y); },
+  /** Water for one, a leaf off the next. */
+  plant: (c, t, b, o) => { const n = nth(c, t, 9, 4), u = (n - 1.5) * .16, v = b.d + .15; if (n & 1) { hold9(c, 0, u - .04, v - .02, b.y + .24 + swing9(t, 6, .008), 'spray', o); armTo(1, tall(c), .2, b.d + .05, b.y + .05, .6); } else { hold9(c, 0, u - .05, v, b.y + .16 + swing9(t, 2, .02), 'scissors', o); armTo(1, tall(c), u + .09, v, b.y + .13, .5); } watch(c, u, v, b.y + .12); },
+  /** A brush on the picture that stands on the table. */
+  touch: (c, t, b, o) => { const u = swing9(t, 1.2, .1), y = b.y + .24 + swing9(t, .8, .07); hold9(c, 0, u - .03, b.d + .17, y, 'brush', o); armTo(1, tall(c), .2, b.d + .06, b.y + .05, .6); watch(c, u, b.d + .3, y); },
+  /** Round and round, both palms on the clay. */
+  mould: (c, t, b, o) => { const a = t * 2.2, v = b.d + .15; handTo(c, 0, -.09 + Math.sin(a) * .012, v + Math.cos(a) * .02, b.y + .1 + swing9(t, .6, .035), { ...o, still: 1, twist: .9 }); armTo(1, tall(c), .09 + Math.sin(a) * .012, v - Math.cos(a) * .02, b.y + .1 + swing9(t, .6, .035), .9); watch(c, 0, v, b.y + .05); },
   teach: (c, t) => { const h = tall(c), up = nth(c, t, 5, 3); if (up) { armR(1.35 + .15 * Math.sin(t * 1.1), .4, .5, .1); } else armR(.45 + .1 * Math.sin(t), .1, 1.3, .4); give(c, 'chalk', 0); armTo(1, h, .16, .24, .98 * h, .6); give(c, 'pad', 1); },
 };
 /** What lies on the bench to be mended: something somebody left there, or a piece of the shop's own. */
@@ -57,6 +70,7 @@ function busyWith(c, q, S, amp, t, m, does, x, y, z, yaw) {
     const b = tableAt(S); if (b === null) return false; if (does & DOES.meal || q.ev?.k === 'meal') { if (/drink/.test(act)) { CHORE.drink(c, t, b, o); return true; } if (q.ev?.k !== 'meal' && b) lay(c, 'eating', 0, b.d + .24, b.y + .002); CHORE.eat(c, t, b, o); return true; }
     if (S.k === 'desk' && act === 'at work' || act === 'at school') { if (!b) return false; if (act === 'at school' && hash1(Math.floor(t / 9) * 3.7 + c.id) < .04) return false; const n = nth(c, t, 17, 5); CHORE[act === 'at school' ? n ? 'write' : 'read' : n < 3 ? 'type' : n < 4 ? 'write' : 'drink'](c, t, b, o); return true; }
     if (act === 'reading') { CHORE.read(c, t, b, o); return true; } if (/pictures|treatment|friends|chatting|meeting/.test(act)) { if (nth(c, t, 40, 4) || !b) return false; CHORE.drink(c, t, b, o); return true; }
+    if (S.k === 'pastime') { const w = HOBBY[S.for?.[1]]?.[1] || 'read'; if (nth(c, t, 53, 7) === 3) CHORE.drink(c, t, null, o); else CHORE[w](c, t, b || IDLE9, o); return true; }
     if (/relaxing|resting|at home|taking the air|at the door/.test(act)) { const n = Math.floor(hash1(c.id * 1.9 + Math.floor((c.T ?? 0) / 170)) * 9), w = ['read', 'drink', 'knit', 'game', 'read', 'letter', 'drink'][n]; if (!w || w === 'knit' && c.age < 11) return false; CHORE[w](c, t, w === 'drink' && S.k === 'sofa' ? null : b, o); return true; } return false;
   }
   if (does & DOES.off || act !== 'at work') { if (act === 'reading') { CHORE.read(c, t, null, o); return true; } if (does & DOES.meal) { CHORE.eat(c, t, null, o); return true; } return false; } const job = c.job?.t || '';
