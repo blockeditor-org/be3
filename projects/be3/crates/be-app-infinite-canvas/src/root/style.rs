@@ -83,7 +83,7 @@ const CLEAN: Roughness = Roughness {
 };
 
 const ROUGHNESSES: [(&str, Roughness); 4] = [
-    ("Clean", CLEAN),
+    ("None", CLEAN),
     (
         "Low",
         Roughness {
@@ -92,7 +92,7 @@ const ROUGHNESSES: [(&str, Roughness); 4] = [
         },
     ),
     (
-        "Medium",
+        "Mid",
         Roughness {
             look: CanvasLook::HandDrawn,
             roughness: 1.0,

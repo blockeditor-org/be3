@@ -35,6 +35,8 @@ impl PopoverRoot {
     }
 }
 
+const PLACEMENT: Placement = Placement::BELOW_START.margin(8);
+
 /// The root of a popover, which lays out nothing itself: among what it builds are a
 /// `Button` that `opens` it and, after it, a [`PopoverPopup`] whose face places its content in a
 /// [`PopoverContent`]. Without a trigger there is no button: the popup hangs from its `anchor`,
@@ -77,7 +79,8 @@ pub fn Popover(
 #[component]
 pub fn PopoverPopup(
     anchor: Option<Prop<OverlayAnchor>>,
-    /// Below what it hangs from, unless given or its `PopupArea` says otherwise.
+    /// Below what it hangs from and clear of the window's edges, unless given or its `PopupArea`
+    /// says otherwise.
     placement: Option<Prop<Placement>>,
     #[prop(default = false)] beak: Prop<bool>,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
@@ -91,9 +94,8 @@ pub fn PopoverPopup(
     let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(trigger)));
     let held = anchor.clone();
     let placement = placement.unwrap_or_else(|| {
-        use_context::<PopupArea>().map_or(Prop::Static(Placement::BELOW_START), |place| {
-            place.placement.into_prop()
-        })
+        use_context::<PopupArea>()
+            .map_or(Prop::Static(PLACEMENT), |place| place.placement.into_prop())
     });
     let pressed = create_memo(move || match triggered.any() {
         true => Some(trigger),
