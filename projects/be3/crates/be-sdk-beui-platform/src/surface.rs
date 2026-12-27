@@ -140,7 +140,8 @@ pub(crate) fn paint(
 ) -> Option<Vec<SurfaceRect>> {
     let output = painter.output.as_ref()?;
     let scale = output.pixels_per_point;
-    let (region, moved) = planned(damage, (width, height), scale)?;
+    let (region, moved) =
+        planned(damage, (width, height), scale).unwrap_or((Some(Region::NOTHING), None));
     let screen = vec2(width as f32, height as f32);
     let frame = Rect::from_min_size(Pos2::ZERO, screen / scale);
     let background = painter

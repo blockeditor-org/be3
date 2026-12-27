@@ -265,7 +265,7 @@ impl<R: Regions> ViewHandler for Driver<R> {
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn paint(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Vec<SurfaceRect> {
+    fn paint(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Option<Vec<SurfaceRect>> {
         if self.gpu.is_none() {
             self.gpu = crate::surface_gpu();
         }
@@ -274,10 +274,7 @@ impl<R: Regions> ViewHandler for Driver<R> {
                 surface.size = (target.width, target.height);
                 surface
             }
-            None => match self.surfaces.get_mut(region) {
-                Some(surface) => surface,
-                None => return Vec::new(),
-            },
+            None => self.surfaces.get_mut(region)?,
         };
         surface.paint(target, |painter, target, size, repaint| {
             R::paint(painter, self.gpu.as_ref()?, target, size, repaint)

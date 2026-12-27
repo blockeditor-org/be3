@@ -564,9 +564,9 @@ them:
   (`Renderer::shift`), an app's surface (be-sdk's `Damage::Moved`) and a root's
   own from the texture shown to the one drawn next (`Renderer::draw_onto`),
   since those are drawn on two in turn; what that one lacks besides is painted
-  with the frame's own damage, which alone is told as changed. A move meeting other
-  damage not yet painted is painted where it landed. `settle_moves` checks whole pixels at the window's scale
-  only, so a presenter drawing at a scale of its own (a mirrored DRM screen)
+  with the frame's own damage. Told as changed are that damage and where a move
+  landed. A move meeting other damage not yet painted is painted where it
+  landed. `settle_moves` checks whole pixels at the window's scale only, so a presenter drawing at a scale of its own (a mirrored DRM screen)
   checks again at that scale and paints the move again when it is not whole.
   An app's view erased under its overlays paints a move meeting one again. A
   frame's `opacity` records a `Group::Mask` that fades its

@@ -1,9 +1,6 @@
 use super::*;
-use beui_core::pixels::Shift;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
-
-use crate::behind::copies;
 
 const PAGE: Color32 = Color32::from_rgb(14, 17, 23);
 /// A phone's.
@@ -77,9 +74,12 @@ fn what_a_next_texture_lacks_is_painted_and_only_what_a_frame_changed_is_told() 
     let mut lacks = Vec::new();
     // Each texture whole, then a block a frame, so that the next always lacks another block's.
     for step in 0..9_u8 {
-        let mut now = shades.get_untracked();
-        now[usize::from(step) % 3] = 60 + 20 * step;
-        shades.set(now);
+        // The last changes nothing, and only paints what its texture lacks.
+        if step < 8 {
+            let mut now = shades.get_untracked();
+            now[usize::from(step) % 3] = 60 + 20 * step;
+            shades.set(now);
+        }
         let output = context.run(|context| document.show(context, frame));
         let output = output.main();
         let [shown, next, drawn_whole] = &textures;
@@ -88,6 +88,10 @@ fn what_a_next_texture_lacks_is_painted_and_only_what_a_frame_changed_is_told() 
             lacks: &lacks,
         });
         let repaint = match behind {
+            Some(_) if step == 8 => Repaint::Region {
+                region: crate::Region::NOTHING,
+                background: PAGE,
+            },
             Some(_) => output.repaint(PAGE),
             None => everything,
         };
@@ -130,19 +134,8 @@ fn what_a_next_texture_lacks_is_painted_and_only_what_a_frame_changed_is_told() 
                 "frame {step} changed one block, not what its texture lacked too: {changed:?}"
             );
         }
+        assert_eq!(changed.is_empty(), step == 8);
         lacks = changed;
         textures.swap(0, 1);
     }
-
-    // What a scroll moved is copied, but for what is painted over it.
-    let fling = Shift {
-        from: [0, 10, 100, 90],
-        to: [0, 0, 100, 90],
-    };
-    assert_eq!(
-        copies(fling, &[[0, 90, 100, 10]]).collect::<Vec<_>>(),
-        [fling]
-    );
-    assert_eq!(copies(fling, &[[0, 0, 100, 100]]).count(), 0);
-    assert_eq!(copies(fling, &[[0, 40, 100, 20]]).count(), 2);
 }

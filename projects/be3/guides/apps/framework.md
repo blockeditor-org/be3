@@ -48,7 +48,8 @@ every shown view, so a view just asked for is drawn in that call), and
 was last painted; at age 0 the core cleared it and the handler paints
 everything, otherwise only what changed. The texture may be larger than the
 canvas (`PaintTarget::texture`): the handler lays out and paints the canvas
-(`width`, `height`) at its top left. `paint` returns the rectangles it drew,
+(`width`, `height`) at its top left. `paint` returns the rectangles it changed (`None` if
+it painted nothing at all, and the view then shows nothing),
 which the core reports as the frame's damage and passes to be3:gpu's
 `present` as what changed, so a host redraws only those of where it shows
 the surface (be-host's root window, `root::window::changed_area`).

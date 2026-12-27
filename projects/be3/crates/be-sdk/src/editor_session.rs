@@ -1079,11 +1079,10 @@ impl EditorSession {
         &mut self,
         view: ViewId,
         target: &PaintTarget<'_>,
-    ) -> Vec<be_sdk_api::SurfaceRect> {
+    ) -> Option<Vec<be_sdk_api::SurfaceRect>> {
         let id = self.id(view);
         self.module
-            .with_handler(|handler| handler.paint(id, target))
-            .unwrap_or_default()
+            .with_handler(|handler| handler.paint(id, target))?
     }
 
     pub(crate) fn dismiss_anchored(&mut self, view: ViewId, anchored: &[ViewId]) {

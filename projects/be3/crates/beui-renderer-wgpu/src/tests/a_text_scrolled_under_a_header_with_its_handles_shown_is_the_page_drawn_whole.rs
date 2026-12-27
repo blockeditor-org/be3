@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use super::*;
 use beui_core::frame_output::WindowOutput;
 use beui_types::{Align, Align2, CaretHandle, Direction, TextCaret, TextMark};
@@ -259,11 +261,17 @@ impl Random {
 }
 
 /// Where the pictures differ: how many pixels, by how much at most, and the first and last row.
-/// Text on a fade's ramp rounds up to two steps apart by what of the ramp is painted with it.
-fn differing([shown, whole]: &[Vec<u8>; 2]) -> Option<String> {
+/// Text on a fade's ramp, in the rows `ramps`, rounds up to two steps apart by what of the ramp is
+/// painted with it; everything else is the same.
+fn differing([shown, whole]: &[Vec<u8>; 2], ramps: &[Range<usize>]) -> Option<String> {
     let row = PIXELS.0 as usize * 4;
     let apart = |at: usize| shown[at].abs_diff(whole[at]);
-    let wrong: Vec<usize> = (0..whole.len()).filter(|at| apart(*at) > 2).collect();
+    let wrong: Vec<usize> = (0..whole.len())
+        .filter(|at| {
+            let on_ramp = ramps.iter().any(|rows| rows.contains(&(at / row)));
+            apart(*at) > if on_ramp { 2 } else { 0 }
+        })
+        .collect();
     let (first, last) = (wrong.first()?, wrong.last()?);
     let most = wrong.iter().map(|at| apart(*at)).max()?;
     let left = wrong.iter().map(|at| at % row / 4).min()?;
@@ -299,6 +307,12 @@ fn a_text_scrolled_under_a_header_with_its_handles_shown_is_the_page_drawn_whole
         let scroll = document.find_test_id("page").expect("the page is built");
         let mut offset = 0.0_f32;
         picture.frames = 0;
+        let top = if floats { 0.0 } else { header };
+        let ramps = [top, screen.y - fade].map(|start| {
+            let [start, end] = [start, start + fade].map(|edge| edge * SCALE);
+            start.floor() as usize..end.ceil() as usize
+        });
+        let ramps = if fade > 0.0 { &ramps[..] } else { &[] };
         for step in 0..25 {
             let mut done = Vec::new();
             for _ in 0..1 + random.below(2) {
@@ -348,7 +362,7 @@ fn a_text_scrolled_under_a_header_with_its_handles_shown_is_the_page_drawn_whole
                 continue;
             }
             moves += usize::from(picture.draw(output.main()));
-            if let Some(differing) = differing(&picture.read()) {
+            if let Some(differing) = differing(&picture.read(), ramps) {
                 wrong.push(format!(
                     "page {seed}, step {step} ({}): {differing}",
                     done.join(", ")

@@ -108,8 +108,10 @@ pub trait ViewHandler: std::any::Any {
         Vec::new()
     }
 
+    /// Paints the view on `target`, and answers what of it changed, nothing or not. None if it
+    /// painted nothing at all, not what the target lacks either: the view then shows nothing.
     #[cfg(target_arch = "wasm32")]
-    fn paint(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Vec<SurfaceRect>;
+    fn paint(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Option<Vec<SurfaceRect>>;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -221,8 +223,9 @@ pub struct PaintTarget<'a> {
     /// The size of `buffer`, which holds the canvas and may be larger: a
     /// renderer whose attachments must match its target renders at this size.
     pub texture: (u32, u32),
-    /// The texture to paint, which a painter that paints less than all of it first brings up to
-    /// what the surface shows: `behind` is what it lacks, none when it is painted whole.
+    /// The texture to paint, which a painter that paints less than all of it, or nothing, also
+    /// brings up to what the surface shows: `behind` is what it lacks, none when it is painted
+    /// whole.
     pub buffer: &'a wgpu::Texture,
     pub behind: Option<&'a be_wasm_gpu_guest::Behind>,
 }

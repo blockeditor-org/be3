@@ -192,7 +192,7 @@ impl ViewHandler for AnchoringViews {
         &mut self,
         region: ViewRef,
         target: &crate::PaintTarget<'_>,
-    ) -> Vec<be_sdk_api::SurfaceRect> {
+    ) -> Option<Vec<be_sdk_api::SurfaceRect>> {
         if self
             .shared
             .open
@@ -207,7 +207,7 @@ impl ViewHandler for AnchoringViews {
                 .painted
                 .push((region.view, size));
         }
-        target.whole()
+        Some(target.whole())
     }
 }
 
