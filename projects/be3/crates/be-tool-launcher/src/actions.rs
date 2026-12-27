@@ -245,7 +245,7 @@ fn SlotLog(model: Model, slot: Slot) -> DynamicSegment<ListItem> {
             <Button
                 label="Show the log"
                 glyph=ICON_TERMINAL
-                on_click={move || model.show_tab(crate::model::Tab::Log)}
+                on_click={move || model.open_tab(crate::model::Tab::Log)}
             />
         </Show>
     }

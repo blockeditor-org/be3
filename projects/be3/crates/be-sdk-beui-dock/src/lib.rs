@@ -194,7 +194,7 @@ impl Hosting {
         }
     }
 
-    /// Asks `link` what the child asked, except to arrange bars the dock has yet to have.
+    /// Asks `link` what the child asked, except to arrange bars and tabs the dock has yet to have.
     fn ask(&mut self, link: &dyn DockHostLink, hosted: Option<&DockHosted>, paths: &mut Paths) {
         let mut waiting = Vec::new();
         for request in std::mem::take(&mut self.asked) {
@@ -210,8 +210,18 @@ impl Hosting {
                 looks.is_some_and(|looks| looks.bar(&bar.bar).is_some())
                     && !(there.as_ref()).is_some_and(|bars| bars.contains(&paths.tab(&bar.bar)))
             };
+            let awaited = |tab: &DockTabPath, paths: &mut Paths| {
+                let looks = self.looks.as_ref();
+                looks.is_some_and(|looks| looks.tab(tab).is_some())
+                    && !hosted.is_some_and(|hosted| {
+                        hosted.state.contains(hosted.state.shown_of(paths.tab(tab)))
+                    })
+            };
+            let waits = arranged.bars.iter().any(|bar| missing(bar, paths))
+                || (arranged.openers.iter())
+                    .any(|opener| awaited(&opener.tab, paths) || awaited(&opener.from, paths));
             match hosted {
-                Some(hosted) if !arranged.bars.iter().any(|bar| missing(bar, paths)) => {
+                Some(hosted) if !waits => {
                     let state = arrange_root(&hosted.state, arranged, paths);
                     link.request(DockRequest::Restore(state));
                 }

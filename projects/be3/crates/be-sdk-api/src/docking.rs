@@ -204,7 +204,12 @@ impl DockArranged {
         self.compact.iter().try_for_each(DockCompact::validate)?;
         collection(self.auto_hidden.iter().flatten().count())?;
         let mut bands = self.auto_hidden.iter().flatten();
-        bands.try_for_each(|band| named(&band.display))
+        bands.try_for_each(|band| named(&band.display))?;
+        collection(self.openers.len())?;
+        self.openers.iter().try_for_each(|opener| {
+            opener.tab.validate()?;
+            opener.from.validate()
+        })
     }
 }
 
@@ -330,7 +335,7 @@ impl DockHosted {
 impl DockRequest {
     pub fn validate(&self) -> Result<(), DecodeError> {
         match self {
-            Self::Show(tab) => tab.validate(),
+            Self::Show(tab) | Self::Open(tab) => tab.validate(),
             Self::Arrange(arranged) => arranged.validate(),
             Self::Fullscreen(tab) => tab.as_ref().map_or(Ok(()), DockTabPath::validate),
             Self::PlaceBar(place) => {

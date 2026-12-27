@@ -11,7 +11,7 @@ use beui_view::types::icons::{
 };
 use beui_view::types::{Pos2, Rect, Vec2};
 
-use super::{DockHostLayout, DockSnap, DockState, DockWindowPlace, TabId, standing_in};
+use super::{DockHostLayout, DockSnap, DockState, DockWindowPlace, TabId};
 use beui_dock_state::SurfaceId;
 
 pub struct DockWindowActions {
@@ -97,7 +97,7 @@ fn moved_onto(window: Rect, from: Rect, to: Rect) -> Pos2 {
 }
 
 pub(crate) fn floating_surface(state: &DockState, tab: TabId) -> Option<SurfaceId> {
-    let surface = state.find(standing_in(state, tab))?.surface;
+    let surface = state.find(state.shown_of(tab))?.surface;
     state.window_rect(surface).map(|_| surface)
 }
 
@@ -258,7 +258,7 @@ impl DockHostLayout {
         let windows: Vec<(Vec<TabId>, bool)> = self.state.with(|state| {
             let mut hosts = HashMap::<SurfaceId, Vec<TabId>>::default();
             for (_, host) in state.joined_groups() {
-                if let Some(place) = state.find(standing_in(state, host)) {
+                if let Some(place) = state.find(state.shown_of(host)) {
                     hosts.entry(place.surface).or_default().push(host);
                 }
             }

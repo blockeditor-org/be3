@@ -116,8 +116,8 @@ where
         })
     }
 
-    /// Shows the document if it is open; otherwise replaces the slot shown last, unless `beside`
-    /// (Ctrl or Cmd held) asks for a new slot.
+    /// Goes to the document if it is open, as one opened from the tab shown; otherwise replaces the
+    /// slot shown last, unless `beside` (Ctrl or Cmd held) asks for a new slot.
     pub fn open(&self, content: T, beside: bool) -> DockOpened<T> {
         let identity = self.identity(&content);
         let opened = match untrack(|| self.find(&identity)) {
@@ -138,7 +138,7 @@ where
                 }
             },
         };
-        self.layout.show(&self.key(opened.slot()));
+        self.layout.open(&self.key(opened.slot()));
         opened
     }
 

@@ -46,7 +46,6 @@ impl Documents {
         self.host.declare_dock(Some(DockDeclaration {
             tabs: tabs.collect(),
             focus: None,
-            root: None,
             groups: Vec::new(),
             dialogs: Vec::new(),
             bars: Vec::new(),

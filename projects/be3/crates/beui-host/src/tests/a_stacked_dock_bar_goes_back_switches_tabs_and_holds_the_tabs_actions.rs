@@ -143,22 +143,20 @@ fn a_stacked_dock_bar_goes_back_switches_tabs_and_holds_the_tabs_actions() {
         "choosing a tab closes the switcher"
     );
     assert!(
-        laid_out(&harness, "dock.back"),
-        "a tab switched to can go back"
+        !laid_out(&harness, "dock.back"),
+        "nothing opened the first tab, so it has no back however it is reached"
     );
 
     harness.key(Key::BrowserBack, Modifiers::NONE);
     harness.settle();
     assert!(
-        laid_out(&harness, "content.2"),
-        "the back gesture returns to the tab switched away from"
-    );
-    assert_eq!(
-        closed.get_untracked(),
-        vec![TabId::new(3)],
-        "and keeps open the tab it leaves, which was only switched to"
+        laid_out(&harness, "content.1"),
+        "and the system's goes nowhere"
     );
 
+    tap(&mut harness, "dock.switch");
+    tap(&mut harness, "dock.switcher.tab.2");
+    assert!(laid_out(&harness, "content.2"));
     tap(&mut harness, "dock.back");
     assert_eq!(closed.get_untracked(), vec![TabId::new(3), TabId::new(2)]);
     assert!(laid_out(&harness, "content.1"));

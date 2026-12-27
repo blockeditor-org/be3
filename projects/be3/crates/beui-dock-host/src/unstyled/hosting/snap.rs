@@ -1,7 +1,7 @@
 use beui_view::reactive::*;
 use beui_view::types::{Pos2, Rect};
 
-use super::{DockHostLayout, DockSnap, TabId, standing_in};
+use super::{DockHostLayout, DockSnap, TabId};
 
 const SNAP_SLACK: f32 = 0.5;
 
@@ -84,7 +84,7 @@ impl DockHostLayout {
 
     pub(super) fn own_rect(&self, tab: TabId) -> Option<Rect> {
         self.state.with(|state| {
-            let surface = state.find(standing_in(state, tab))?.surface;
+            let surface = state.find(state.shown_of(tab))?.surface;
             state.window_rect(surface)
         })
     }
@@ -100,10 +100,7 @@ impl DockHostLayout {
     pub(super) fn place_window(&self, tab: TabId, rect: Rect) {
         let rect = self.to_own(rect);
         self.state.update(|state| {
-            let Some(surface) = state
-                .find(standing_in(state, tab))
-                .map(|found| found.surface)
-            else {
+            let Some(surface) = state.find(state.shown_of(tab)).map(|found| found.surface) else {
                 return;
             };
             if state.window_rect(surface).is_some() {

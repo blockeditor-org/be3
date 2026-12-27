@@ -19,8 +19,8 @@ pub struct DockSpec {
     pub main: Option<DockSpecNode>,
     pub windows: Vec<DockSpecWindow>,
     pub focus: Option<TabId>,
-    /// The tab at the bottom of the stack a narrow dock shows one tab of (`DockState::back`).
-    pub root: Option<TabId>,
+    /// What each page was opened from (`DockState::openers`).
+    pub openers: BTreeMap<TabId, TabId>,
     pub see_through: Vec<TabId>,
     pub bars: Vec<DockSpecBar>,
     pub outside: Vec<DockOutside>,
@@ -379,7 +379,6 @@ impl DockState {
 
     pub fn reconcile(&mut self, spec: &DockSpec) {
         let restored = std::mem::take(&mut self.restored);
-        self.root = spec.root;
         self.see_through.clone_from(&spec.see_through);
         self.declared_in = spec.pinned_tabs();
         self.reconcile_bars(spec);
@@ -387,12 +386,14 @@ impl DockState {
             self.seed(spec);
             return;
         }
+        let known = self.known_pages();
         let declared: HashSet<TabId> = spec.tabs().into_iter().collect();
         for tab in self.all_tabs() {
             if !declared.contains(&tab) {
                 self.close(tab);
             }
         }
+        let before = self.stacked_tab();
         let sites = spec.sites();
         self.forget_keys(&spec.keys());
         self.sync(spec, &sites);
@@ -404,6 +405,13 @@ impl DockState {
         self.settle_areas(&sites);
         self.normalize();
         self.settle_focus();
+        self.forget_gone_pages();
+        // A tab just declared that came to the front was opened from the one shown.
+        if let (Some(tab), Some(from)) = (self.stacked_tab(), before)
+            && !known.contains(&self.page_beside(tab, from))
+        {
+            self.opened(tab, from);
+        }
     }
 
     fn reconcile_bars(&mut self, spec: &DockSpec) {
@@ -445,7 +453,7 @@ impl DockState {
         self.groups.clear();
         self.unlocked.clear();
         self.recent.clear();
-        self.history.clear();
+        self.openers.clear();
         self.surfaces.retain(|surface| surface.id == main);
         let root = match &spec.main {
             Some(node) => self.build_spec(node, &|_| true),
@@ -852,7 +860,6 @@ impl DockState {
         }
         let focused = self.focused_tab();
         let recent = self.recent.clone();
-        let history = self.history.clone();
         self.place_missing(sites);
         let declared: BTreeMap<LeafId, Entry> = sites
             .iter()
@@ -899,7 +906,6 @@ impl DockState {
             return;
         }
         self.recent = recent;
-        self.history = history;
         let front = focused.or(focus).and_then(|tab| self.find(tab));
         self.focus = front.map(|found| found.leaf).or_else(|| {
             let leaves = self.leaves(self.main());

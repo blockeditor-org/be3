@@ -83,7 +83,6 @@ pub fn declaration_to_api(
     });
     api::DockDeclaration {
         focus: declaration.spec.focus.map(own),
-        root: declaration.spec.root.map(own),
         groups: groups.collect(),
         tabs: declaration
             .described()
@@ -176,7 +175,6 @@ pub(crate) fn declaration_from_api(
     };
     let spec = DockSpec {
         focus: declaration.focus.as_ref().map(|focus| paths.tab(focus)),
-        root: declaration.root.as_ref().map(|root| paths.tab(root)),
         ..spec
     };
     let mut tabs: Vec<DockDeclaredTab> = declaration
@@ -311,6 +309,16 @@ fn arranged_to_api(spec: &DockSpec, path: PathOf<'_>) -> api::DockArranged {
             })
             .collect(),
         auto_hidden: Some(bands.collect()),
+        openers: spec
+            .openers
+            .iter()
+            .filter_map(|(page, opener)| {
+                Some(api::DockOpener {
+                    tab: path(*page)?,
+                    from: path(*opener)?,
+                })
+            })
+            .collect(),
     }
 }
 
@@ -354,6 +362,11 @@ fn arrange_from_api(arranged: &api::DockArranged, tab: TabOf<'_>, spec: DockSpec
             })
             .collect(),
         auto_hidden: bands.collect(),
+        openers: arranged
+            .openers
+            .iter()
+            .filter_map(|opener| Some((tab(&opener.tab)?, tab(&opener.from)?)))
+            .collect(),
         ..spec
     }
 }
@@ -399,7 +412,9 @@ pub(crate) fn arrange_root(
     if arranged.auto_hidden.is_some() {
         spec.auto_hidden = asked.auto_hidden;
     }
-    state.clone().arranged(&spec)
+    let mut state = state.clone().arranged(&spec);
+    state.set_openers(asked.openers);
+    state
 }
 
 /// What the root says it holds of an instance's own dock, whose tree is laid out as `state`.
@@ -513,6 +528,7 @@ pub(crate) fn hosted_to_api(hosted: &DockHosted, path: PathOf<'_>) -> api::DockH
 pub fn request_to_api(request: &DockRequest) -> Option<api::DockRequest> {
     Some(match request {
         DockRequest::Show(tab) => api::DockRequest::Show(own(*tab)),
+        DockRequest::Open(tab) => api::DockRequest::Open(own(*tab)),
         DockRequest::Restore(_) => return None,
         DockRequest::Fullscreen(None) => api::DockRequest::Fullscreen(None),
         DockRequest::Fullscreen(Some(tab)) => api::DockRequest::Fullscreen(Some(own(*tab))),
@@ -548,6 +564,7 @@ pub(crate) fn request_from_api(
 ) -> Option<DockRequest> {
     Some(match request {
         api::DockRequest::Show(tab) => DockRequest::Show(paths.tab(tab)),
+        api::DockRequest::Open(tab) => DockRequest::Open(paths.tab(tab)),
         api::DockRequest::Arrange(_) => return None,
         api::DockRequest::Fullscreen(None) => DockRequest::Fullscreen(None),
         api::DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(paths.tab(tab))),

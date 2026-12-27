@@ -1261,7 +1261,6 @@ fn empty_declaration() -> DockDeclaration {
     DockDeclaration {
         tabs: Vec::new(),
         focus: None,
-        root: None,
         groups: Vec::new(),
         dialogs: Vec::new(),
         bars: Vec::new(),
