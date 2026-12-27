@@ -96,6 +96,13 @@ fn a_text_scrolled_and_edited_under_its_fades_is_the_page_drawn_whole() {
         }
         assert!(moves > 5, "a scroll copies what stays: {moves}");
 
+        // The surface's next texture still lacks what the last scroll drew on the ramps, which is
+        // painted with the first edit and not again with those after.
+        for marked in [true, false] {
+            mark.set(marked);
+            let (shown, ..) = step(&mut document);
+            same(shown, 64.0, marked);
+        }
         mark.set(true);
         let (shown, _, layers) = step(&mut document);
         assert_eq!(layers > 0, layered, "line {edited} edited");

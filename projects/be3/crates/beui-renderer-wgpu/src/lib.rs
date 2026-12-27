@@ -873,6 +873,21 @@ impl Renderer {
         pixels_per_point: f32,
         repaint: Repaint,
     ) {
+        self.prepare_behind(queue, output, screen, pixels_per_point, repaint, &[]);
+    }
+
+    /// Prepares a frame that also paints what its target `lacks`, in the target's pixels. Returns
+    /// how many of the `scissors`, the first ones, are what `repaint` asks: all when it is drawn
+    /// whole.
+    fn prepare_behind(
+        &mut self,
+        queue: &wgpu::Queue,
+        output: &WindowOutput,
+        screen: Vec2,
+        pixels_per_point: f32,
+        repaint: Repaint,
+        lacks: &[[u32; 4]],
+    ) -> usize {
         {
             let mut shared = self.resources.0.borrow_mut();
             if shared.full() {
@@ -898,23 +913,44 @@ impl Renderer {
                 );
             }
         }
+        let widened = |region: [f32; 4]| {
+            prepared
+                .iter()
+                .fold(region, |region, prepared| prepared.widen(region))
+        };
+        let mut asked = usize::MAX;
         let damaged: Option<Vec<[f32; 4]>> = match repaint {
             Repaint::Everything => None,
             Repaint::Region { region, .. } => {
-                let regions = region
+                let mut damaged: Vec<[f32; 4]> = region
                     .rects()
                     .iter()
                     .map(|rect| physical(*rect, self.origin, screen, pixels_per_point))
-                    .chain(restyled);
-                Some(
-                    regions
-                        .map(|region: [f32; 4]| {
-                            prepared
-                                .iter()
-                                .fold(region, |region, prepared| prepared.widen(region))
-                        })
-                        .collect(),
-                )
+                    .chain(restyled)
+                    .map(widened)
+                    .collect();
+                asked = damaged.len();
+                let origin = [self.origin.x, self.origin.y];
+                let mut covered: Vec<[u32; 4]> = damaged
+                    .iter()
+                    .map(|damaged| scissor(*damaged, self.origin))
+                    .collect();
+                for lacked in lacks {
+                    damaged.extend(behind::uncovered(*lacked, &covered).map(
+                        |[x, y, width, height]| {
+                            let [x, y] = [x as f32, y as f32];
+                            let part = [
+                                x,
+                                y,
+                                (x + width as f32).min(screen.x).max(x),
+                                (y + height as f32).min(screen.y).max(y),
+                            ];
+                            widened(translated(part, origin))
+                        },
+                    ));
+                    covered.push(*lacked);
+                }
+                Some(damaged)
             }
         };
         let mut frame = Frame {
@@ -959,6 +995,7 @@ impl Renderer {
         };
         self.steps = steps;
         self.filters = prepared;
+        asked
     }
 
     fn emit(&mut self, frame: &mut Frame, output: &WindowOutput, repaint: Repaint) -> Vec<Step> {
@@ -1511,9 +1548,10 @@ impl Renderer {
         self.scissors.as_deref()
     }
 
-    /// Draws `output`, `screen` pixels at `pixels_per_point`, onto `target`, brought up to what
-    /// is shown first with what `moved` moved copied to where it landed, unless `repaint` paints
-    /// over it. Returns what of the target then differs from what is shown; none for all of it.
+    /// Draws `output`, `screen` pixels at `pixels_per_point`, onto `target`: what `moved` moved is
+    /// copied from what is shown to where it landed, unless `repaint` paints over it, and what
+    /// `target` lacks besides is painted with what `repaint` asks. Returns what of the target then
+    /// differs from what is shown; none for all of it.
     /// How a guest draws a document into a surface's texture (be-sdk-beui-platform's screens,
     /// be-sdk-beui-root's surfaces).
     #[allow(clippy::too_many_arguments)]
@@ -1528,29 +1566,49 @@ impl Renderer {
         behind: Option<Behind<'_>>,
         moved: Option<Moved>,
     ) -> Option<Vec<[u32; 4]>> {
-        self.prepare(queue, output, screen, pixels_per_point, repaint);
+        let size = (target.width(), target.height());
+        let shift = behind.zip(moved).and_then(|(behind, moved)| {
+            let shift = shift_on(size, self.origin, self.bounds, moved, pixels_per_point)?;
+            Some((behind.shown, shift))
+        });
+        let landed: Vec<[u32; 4]> = shift.iter().map(|(_, shift)| shift.to).collect();
+        let lacks: Vec<[u32; 4]> = behind
+            .iter()
+            .flat_map(|behind| behind.lacks)
+            .flat_map(|lacked| behind::uncovered(*lacked, &landed))
+            .collect();
+        let asked = self.prepare_behind(queue, output, screen, pixels_per_point, repaint, &lacks);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let landed = match (behind, &self.scissors) {
-            (Some(behind), Some(painted)) => behind.bring_up(
-                &mut encoder,
-                target,
-                (moved, self.origin, self.bounds),
-                pixels_per_point,
-                painted,
-            ),
-            _ => Vec::new(),
-        };
+        if let (Some((shown, shift)), Some(painted)) = (shift, &self.scissors) {
+            for Shift { from, to } in behind::copies(shift, painted) {
+                encoder.copy_texture_to_texture(
+                    at(shown, from[0], from[1]),
+                    at(target, to[0], to[1]),
+                    wgpu::Extent3d {
+                        width: from[2],
+                        height: from[3],
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+        }
         self.render(
             device,
             queue,
             &mut encoder,
             &target.create_view(&wgpu::TextureViewDescriptor::default()),
-            (target.width(), target.height()),
+            size,
             wgpu::LoadOp::Load,
         );
         queue.submit([encoder.finish()]);
-        let painted = self.scissors.as_ref()?;
-        Some(painted.iter().copied().chain(landed).collect())
+        let mut changed = self.scissors.as_ref()?.clone();
+        changed.truncate(asked);
+        let moved: Vec<[u32; 4]> = landed
+            .into_iter()
+            .flat_map(|landed| behind::uncovered(landed, &changed))
+            .collect();
+        changed.extend(moved);
+        Some(changed)
     }
 
     /// Renders the prepared frame into `target`: what lies between the drawings and filters, and
