@@ -1,0 +1,61 @@
+use super::*;
+
+/// The type of the blocks made here, which an app's editor shows.
+const NOTE: Uuid = Uuid::from_u128(7);
+
+/// A table with no server behind it, whose blocks are numbered.
+fn table() -> Names {
+    Names {
+        types: HashMap::from([(NOTE, "Note".to_owned())]),
+        ..Names::default()
+    }
+}
+
+/// Puts block `id`, named `name`, in `parent`, or at the top.
+fn put(names: &mut Names, id: u128, parent: Option<u128>, name: &str) {
+    let summary = BlockSummary {
+        id: Uuid::from_u128(id),
+        content_type: NOTE,
+        access: be_block_graph::Access::View,
+        author: None,
+        parent: Some(parent.map_or(BlockParent::Root, |parent| {
+            BlockParent::Block(Uuid::from_u128(parent))
+        })),
+        head: None,
+        metadata: Vec::new(),
+        version: None,
+        key: None,
+        scope: None,
+        changed: 0,
+        entry: None,
+        held: true,
+        unplaced: None,
+        opens_inside: false,
+        sets_access: false,
+        size: 0,
+        tree_size: 0,
+        owner_only: false,
+    };
+    names.put(&summary, Some(name.to_owned()));
+}
+
+/// What a find for `text` answers, each as its path.
+fn found(names: &Names, text: &str) -> Vec<String> {
+    names
+        .find(text, |_| None)
+        .into_iter()
+        .map(|block| [block.folders, vec![block.name]].concat().join("/"))
+        .collect()
+}
+
+/// How many rows and words a find for `text` looks at.
+fn looked(names: &Names, text: &str) -> usize {
+    names.looked.set(0);
+    names.find(text, |_| None);
+    names.looked.get()
+}
+
+mod a_find_looks_at_what_matches_and_not_the_table;
+mod a_folder_renamed_or_moved_changes_the_path_of_what_is_in_it;
+mod the_best_matches_come_first;
+mod words_match_a_blocks_name_or_a_folder_above_it;

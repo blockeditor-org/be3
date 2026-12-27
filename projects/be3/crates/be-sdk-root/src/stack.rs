@@ -791,7 +791,7 @@ impl Stack {
     }
 
     /// The blocks quick open offers for `text`, once the stack's search index answered it.
-    pub fn find_blocks(&self, text: String) -> Answer<Vec<be_wasm_stack_api::OpenableBlock>> {
+    pub fn find_blocks(&self, text: String) -> Answer<be_wasm_stack_api::FoundBlocks> {
         self.ask(|connection| stack::find_blocks(connection, text))
     }
 

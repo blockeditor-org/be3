@@ -285,9 +285,10 @@ chords do not reach it while a child has the focus
 `open-palette(instance, blocks)` is quick open: the workspace's Ctrl+P (while
 the workspace itself has the focus) asks for it, and the palette lists the
 blocks the stack's instance finds for what is typed (`stack.find-blocks`,
-be-host-blocks' `quick_open`: the graph's blocks an editor shows, open ones
-first, ranked fuzzily by name, then the search index's hits; projects/be3/guides/blocks/host.md,
-"Search"), and opens the one chosen as that editor asked to (`stack.open-block`). The workspace's other commands (Settings, Show files, New file) are its
+be-host-blocks' `quick_open`: the blocks an editor shows whose names or
+folders match, of all the account may view, then the search index's hits, or
+with nothing typed the graph's blocks, open ones first;
+projects/be3/guides/blocks/host.md, "The table of names" and "Search"), and opens the one chosen as that editor asked to (`stack.open-block`). The workspace's other commands (Settings, Show files, New file) are its
 own actions, and the tab keys and Split right, Split down and Close tab are
 beui-dock-host's (projects/be3/guides/beui/docking.md).
 
