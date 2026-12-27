@@ -192,6 +192,10 @@ only if used:
 - one memory, not shared (a guest is single-threaded,
   projects/be3/decisions/guests_are_single_threaded.md), and `wasi_snapshot_preview1`.
 
+Nothing keeps such an app's page clear of what is drawn over its edges (a phone's bar): it
+reads `screen-request.insets` and lays out what is read and pressed inside them, filling the
+rest of its view.
+
 Any other import is answered by a function that fails when called. A Rust
 guest implements `be_wasm_guest_abi::Guest` and exports it with
 `be_wasm_guest_abi::guest!`; be-sdk's `app!` is one.
