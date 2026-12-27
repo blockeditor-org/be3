@@ -2,7 +2,7 @@ use std::fmt;
 
 use be_block_store::Manifest;
 use be_lib_parts::Hash;
-use be_wasm_schema::Schema;
+use be_wasm_schema::{Schema, UnknownVariant};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -76,18 +76,23 @@ impl fmt::Debug for ChangeId {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen)]
 pub enum CommitKind {
     Autosave,
     Bookmark(String),
     Merge,
     Import,
     Snapshot(String),
+    /// One only a newer build knows, whose commit is read all the same.
+    #[schema(unknown)]
+    Other(UnknownVariant),
 }
 
 impl CommitKind {
+    /// Whether the history keeps the commit however it is thinned. One of a kind this build does
+    /// not know may be.
     pub fn is_pinned(&self) -> bool {
-        matches!(self, Self::Bookmark(_))
+        matches!(self, Self::Bookmark(_) | Self::Other(_))
     }
 }
 

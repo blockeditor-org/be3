@@ -6,6 +6,7 @@ use crate::{commit::Commit, merge::merge_lines, retention::*};
 
 mod a_change_keeps_its_id_across_rewrites_and_an_older_commit_is_its_own_change;
 mod a_commit_chain_walks_to_its_root;
+mod a_commit_of_a_kind_only_a_newer_build_knows_is_read_and_written_as_it_was;
 mod a_common_ancestor_is_found_across_a_fork;
 mod a_cut_and_paste_conflicts_instead_of_interleaving;
 mod a_descent_is_told_though_nothing_behind_the_ancestor_opens;

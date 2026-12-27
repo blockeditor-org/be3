@@ -28,7 +28,7 @@ impl PartialEq for TextLanguage {
 impl Eq for TextLanguage {}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum TextIndentation {
     Tabs,
     Spaces {

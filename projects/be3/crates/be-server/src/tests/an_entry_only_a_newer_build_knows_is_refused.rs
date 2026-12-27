@@ -59,7 +59,7 @@ fn with_unknown_record(entry: Vec<u8>) -> Vec<u8> {
 /// `entry` with a field to be understood that `AccessEntry` does not have.
 fn with_critical_field(entry: Vec<u8>) -> Vec<u8> {
     #[derive(be_wasm_schema::Schema)]
-    #[schema(unfrozen)]
+    #[schema(unfrozen, grows)]
     struct Newer {
         log: LogId,
         #[schema(with = Vec<u8>)]
@@ -71,7 +71,7 @@ fn with_critical_field(entry: Vec<u8>) -> Vec<u8> {
         until: Option<u64>,
     }
     #[derive(be_wasm_schema::Schema)]
-    #[schema(unfrozen, closed)]
+    #[schema(unfrozen, grows)]
     enum Statement {
         Access(Newer),
     }
