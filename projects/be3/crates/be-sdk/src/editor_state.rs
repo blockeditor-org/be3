@@ -173,6 +173,7 @@ pub struct ShownEditor {
     pub frame_anchor: Option<Rect>,
     pub editable: bool,
     pub presenting: bool,
+    pub on_canvas: bool,
     pub placed: Rect,
     pub canvas: Option<CanvasView>,
     pub world: Option<Vec2>,
@@ -191,6 +192,7 @@ impl ShownEditor {
             frame_anchor: None,
             editable: host.editable(),
             presenting: false,
+            on_canvas: false,
             placed: Rect::ZERO,
             canvas: None,
             world: None,
@@ -678,6 +680,7 @@ impl EditorCore {
             shown.frame_anchor = host.frame_anchor().map(|rect| rect.scaled(ratio));
             shown.editable = host.editable();
             shown.presenting = host.presenting();
+            shown.on_canvas = host.on_canvas();
         }
         if pushed {
             let scale = self.view_scale();

@@ -317,6 +317,11 @@ pub mod types {
         /// Whether it is presented full screen, itself or within an editor that
         /// is.
         pub presenting: bool,
+        /// Lies in a world its placer pans (`child-placement.follows-view`), as
+        /// a block on a canvas does, or within an editor that does. Everyone
+        /// sees the same amount of it: its text is at its usual size, whatever
+        /// text size the person has.
+        pub on_canvas: bool,
         /// Placed with a size of its own, the size it is laid out at, once the
         /// person or its placer sized it.
         pub size: Option<be_lib_geometry::Vec2>,
