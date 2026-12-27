@@ -26,8 +26,8 @@ use be_sdk_api::{
     ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
     EditorInstanceId, EditorState, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId,
     ImportedBlock, LinkAdmits, NotifyMode, Occluder, ParentView, PerformanceMeasurement,
-    RevisionsPage, ShareLink, ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement,
-    ViewState, ViewTarget, Watched,
+    RevisionsPage, SecretText, ShareLink, ShellDialog, TerminalHostBe, ViewChange, ViewId,
+    ViewPlacement, ViewState, ViewTarget, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};
@@ -2335,7 +2335,7 @@ impl EditorHost {
         block_id: Uuid,
         access: AccessLevel,
         admits: LinkAdmits,
-    ) -> Asked<Result<String, Failure>> {
+    ) -> Asked<Result<SecretText, Failure>> {
         Asked::of(
             self.ask(|| host_services::make_share_link(block_id.into_bytes(), access, admits)),
         )
@@ -2353,7 +2353,7 @@ impl EditorHost {
         &self,
         block_id: Uuid,
         access: AccessLevel,
-    ) -> Asked<Result<String, Failure>> {
+    ) -> Asked<Result<SecretText, Failure>> {
         Asked::of(self.ask(|| host_services::make_contact_link(block_id.into_bytes(), access)))
     }
 
@@ -2370,7 +2370,7 @@ impl EditorHost {
     }
 
     /// A new token for an agent `create_block_agent` made; every older one stops signing in.
-    pub fn rotate_agent_token(&self, agent: Uuid) -> Asked<Result<String, Failure>> {
+    pub fn rotate_agent_token(&self, agent: Uuid) -> Asked<Result<SecretText, Failure>> {
         Asked::of(self.ask(|| host_services::rotate_agent_token(agent.into_bytes())))
     }
 

@@ -42,7 +42,8 @@ fn a_running_terminal_is_left_alone_and_a_failing_one_is_put_right() {
         boat.label(&format!("boat.sandbox.{RUNNING}.terminal.status")),
         "Terminal offline, reconnecting…"
     );
-    boat.test.answer(reply, Ok("second-token".to_owned()));
+    boat.test
+        .answer(reply, Ok("second-token".to_owned().into()));
     boat.test.run();
     boat.ran("uname -m", UNAME);
     boat.answer_be(TerminalHostSource::Download(TerminalHostDownload {

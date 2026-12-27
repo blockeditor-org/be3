@@ -1,7 +1,7 @@
 use super::*;
 
 use crate::HostCall;
-use be_sdk_beui::{BlockAgent, Failure};
+use be_sdk_beui::{BlockAgent, Failure, SecretText};
 
 struct AgentRoot;
 
@@ -17,13 +17,13 @@ impl BeuiRoot for AgentRoot {
                 Err(failure) => status.set(failure.to_string()),
                 Ok(made) => {
                     let agent = Uuid::from_bytes(made.agent);
-                    status.set(format!("made {}", made.credentials));
+                    status.set(format!("made {}", made.credentials.0));
                     editor.then(
                         editor.host().rotate_agent_token(agent),
-                        move |rotated: Result<String, Failure>| match rotated {
+                        move |rotated: Result<SecretText, Failure>| match rotated {
                             Err(failure) => status.set(failure.to_string()),
                             Ok(token) => {
-                                status.set(format!("rotated {token}"));
+                                status.set(format!("rotated {}", token.0));
                                 editor.then(
                                     editor.host().remove_agent(agent),
                                     move |removed: Result<(), Failure>| {
@@ -70,7 +70,7 @@ fn a_blocks_agent_is_made_rotated_and_removed_through_the_host() {
         made,
         Ok(BlockAgent {
             agent: agent.into_bytes(),
-            credentials: r#"{"token":"first"}"#.to_owned(),
+            credentials: r#"{"token":"first"}"#.to_owned().into(),
         }),
     );
     test.settle();
@@ -87,7 +87,7 @@ fn a_blocks_agent_is_made_rotated_and_removed_through_the_host() {
             _ => None,
         })
         .expect("the editor rotates the agent's token");
-    test.answer(rotated, Ok("second".to_owned()));
+    test.answer(rotated, Ok(SecretText::from("second".to_owned())));
     test.settle();
     assert_eq!(test.label("agent.status"), "rotated second");
 
