@@ -33,5 +33,12 @@ fn on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_
     host.snapshot(
         "on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage",
     );
+    host.run(&["scroll", "4,30", "50"]);
+    host.run(&["settle"]);
+    let moved = pan_zoom_world(&mut host);
+    assert!(
+        (moved.1 - world.1).abs() > 10.0,
+        "what shows of the world beside the bar is the camera's too, {world:?} {moved:?}"
+    );
     host.close();
 }

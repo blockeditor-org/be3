@@ -788,16 +788,10 @@ impl Editor {
                     be_lib_geometry::Pos2::ZERO,
                     be_lib_geometry::vec2(size.x, size.y),
                 );
-                let area = match app.content(request.screen) {
-                    Some(insets) => be_lib_geometry::Rect::from_min_max(
-                        be_lib_geometry::pos2(whole.min.x + insets.left, whole.min.y + insets.top),
-                        be_lib_geometry::pos2(
-                            whole.max.x - insets.right,
-                            whole.max.y - insets.bottom,
-                        ),
-                    ),
-                    None => whole,
-                };
+                let area = app
+                    .content(request.screen)
+                    .map_or(whole, |insets| insets.inside(whole));
+                let reach = beneath_covers(area, whole, request.insets);
                 let block = match &self.shown {
                     Shown::Block(shown) => Some(shown.block),
                     Shown::Dialog(_) => None,
@@ -817,6 +811,7 @@ impl Editor {
                         placed,
                         layer: app.layer_id(request.screen),
                         area,
+                        reach,
                         floating,
                         pan,
                         raster: request.metrics.raster,
@@ -4307,6 +4302,30 @@ fn in_view(placement: &ChildPlacement, view: ViewId) -> ChildPlacement {
         placement.mode = ChildMode::Preview;
     }
     placement
+}
+
+/// `area` of the screen `whole`, on out to its edges where only what its placer draws over them
+/// (`covers`) cuts it short of them.
+fn beneath_covers(
+    area: be_lib_geometry::Rect,
+    whole: be_lib_geometry::Rect,
+    covers: Insets,
+) -> be_lib_geometry::Rect {
+    let clear = covers.inside(whole);
+    let out = |area: f32, clear: f32, whole: f32| match (area - clear).abs() < 0.5 {
+        true => whole,
+        false => area,
+    };
+    be_lib_geometry::Rect::from_min_max(
+        be_lib_geometry::pos2(
+            out(area.min.x, clear.min.x, whole.min.x),
+            out(area.min.y, clear.min.y, whole.min.y),
+        ),
+        be_lib_geometry::pos2(
+            out(area.max.x, clear.max.x, whole.max.x),
+            out(area.max.y, clear.max.y, whole.max.y),
+        ),
+    )
 }
 
 /// Whether a child placed in `mode` takes the input where it is placed rather than leaving it to
