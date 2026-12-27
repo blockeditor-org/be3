@@ -63,14 +63,18 @@ pub trait Host: Sized + 'static {
     /// attached, so a `false` means its editors' edits are taken.
     fn set_marked(_shared: &Arc<Mutex<Self>>, _block: Uuid, _marked: bool) {}
 
-    /// Whether this device holds `block` as its own (its settings), so a replica that cannot
-    /// read all of it resets it. None by default.
+    /// Whether this device holds `block` as its own (its settings), so a replica that finds some of
+    /// it damaged resets it. None by default.
     fn owned(_shared: &Arc<Mutex<Self>>, _block: Uuid) -> bool {
         false
     }
 
     /// Tells the person that an `owned` block was reset.
     fn reset_notice() {}
+
+    /// Tells the person that an `owned` block holds what a newer build wrote, which this one leaves
+    /// as it is.
+    fn newer_notice() {}
 
     /// A head of `block` the host heard of beyond the server's, which an opening replica merges
     /// in. None by default.

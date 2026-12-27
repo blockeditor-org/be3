@@ -80,7 +80,7 @@ impl<R: Root> BlockContent for Document<R> {
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
-        Document::from_bytes(bytes).map_err(|_| ContentError::Malformed("model document"))
+        Document::from_bytes(bytes).map_err(|misread| ContentError::of("model document", misread))
     }
 
     fn parts(&self) -> crate::Part<'_> {
@@ -92,11 +92,11 @@ impl<R: Root> BlockContent for Document<R> {
     }
 
     fn from_stored(stored: &crate::Stored) -> Result<Self, ContentError> {
-        Document::from_stored(stored).map_err(|_| ContentError::Malformed("model document"))
+        Document::from_stored(stored).map_err(|misread| ContentError::of("model document", misread))
     }
 
-    fn reads_whole(&self) -> bool {
-        Document::reads_whole(self)
+    fn misread(&self) -> Option<crate::Misread> {
+        Document::misread(self)
     }
 
     /// Cut to what a block's name may be (`metadata::clip_name`), whatever the content holds.

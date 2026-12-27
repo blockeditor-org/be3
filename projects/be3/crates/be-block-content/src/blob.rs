@@ -278,7 +278,7 @@ fn decode_streamed<H: for<'a> Decode<'a>>(bytes: &[u8]) -> Result<(H, Vec<u8>), 
         return Err(ContentError::Truncated);
     }
     let header = be_wasm_schema::decode(&bytes[HEADER_PREFIX_BYTES..start])
-        .map_err(|_| ContentError::Malformed("header"))?;
+        .map_err(|error| ContentError::of("header", crate::Misread::of(&error)))?;
     Ok((header, bytes[start..].to_vec()))
 }
 

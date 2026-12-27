@@ -7,7 +7,7 @@ use std::{
 
 use be_block_commit::MergeResult;
 use be_block_content::{
-    BlockContent, ChildChange, LiveEdit, Loads, Merge, MergeParts, PartReader, PartRef,
+    BlockContent, ChildChange, LiveEdit, Loads, Merge, MergeParts, Misread, PartReader, PartRef,
     SearchDocument, Undo, Unread, history::History,
 };
 use be_block_protocol::{Journal, JournalEntry};
@@ -922,13 +922,14 @@ impl Module {
                     // A call the host did not answer (unsupported, refused, cancelled with the
                     // replica) never will: no wait would end it.
                     result: result
-                        .map_err(be_sdk_type_api::LoadError::Unreadable)
+                        .map_err(be_sdk_type_api::LoadError::Unhad)
                         .and_then(|loaded| loaded)
                         .and_then(|loaded| {
                             loaded.into_stored().ok_or_else(|| {
-                                be_sdk_type_api::LoadError::Unreadable(
-                                    "the host loaded parts that form no tree".to_owned(),
-                                )
+                                be_sdk_type_api::LoadError::Unreadable {
+                                    why: "the host loaded parts that form no tree".to_owned(),
+                                    misread: Misread::Damaged,
+                                }
                             })
                         }),
                 });

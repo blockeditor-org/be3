@@ -72,7 +72,13 @@ impl be_block_type_host::Host for Shared {
 
     fn reset_notice() {
         crate::seen::notice(crate::seen::Notice::Report(
-            "Some of this device's settings were saved by another build of be-host, so they were reset."
+            "Some of this device's settings could not be read, so they were reset.".to_owned(),
+        ));
+    }
+
+    fn newer_notice() {
+        crate::seen::notice(crate::seen::Notice::Report(
+            "Some of your settings were changed by a newer version of be-host. Update this device to use and change them here."
                 .to_owned(),
         ));
     }

@@ -9,7 +9,7 @@ use std::sync::PoisonError;
 
 use be_block_client::{Answer, ClientError, Event, Peer, Reconciled, Saved, Sealed, Write};
 use be_block_commit::CommitId;
-use be_block_content::Signer;
+use be_block_content::{Misread, Signer};
 use be_block_graph::BlockParent;
 use be_block_protocol::{ClientId, ErrorCode, Participant, SessionState};
 use be_block_session::Membership;
@@ -19,6 +19,7 @@ use be_sdk_type_api::Description;
 use be_sdk_type_api::EditorId;
 use be_sdk_type_api::Endpoint;
 use be_sdk_type_api::Entries;
+use be_sdk_type_api::LoadError;
 use be_sdk_type_api::Opening;
 use be_sdk_type_api::PlainFile;
 use be_sdk_type_api::Publication;
@@ -593,8 +594,8 @@ pub(crate) const HELD_RELAYS: usize = 64;
 
 pub enum Answered {
     Load(
-        Reply<Result<be_sdk_type_api::Loaded, be_sdk_type_api::LoadError>>,
-        Result<be_sdk_type_api::Loaded, be_sdk_type_api::LoadError>,
+        Reply<Result<be_sdk_type_api::Loaded, LoadError>>,
+        Result<be_sdk_type_api::Loaded, LoadError>,
     ),
     ReadPart(Reply<Result<Vec<u8>, String>>, Result<Vec<u8>, String>),
     /// A `part-writer.write`, answered once its bytes are sealed.
@@ -1505,6 +1506,9 @@ struct Open {
     /// The head the server last told, which it opens again on if it turns out not to read what
     /// it loaded before.
     newer: Option<CommitId>,
+    /// Keys arrived for a read that lacked one, and it could not open again then (`read_again`): it
+    /// does if it turns out to have loaded without.
+    keyed: bool,
     /// When following its log, which failed for now, is tried again.
     log_retry: be_sdk_type_guest::Retry,
     /// Whether `replay`'s local edits or the counts beside them changed since they were kept
@@ -3833,6 +3837,7 @@ impl<H: Host> Replicas<H> {
                 heard_through: journal_through(opening_journal.as_ref()),
                 log_through: None,
                 newer: None,
+                keyed: false,
                 log_retry: be_sdk_type_guest::Retry::default(),
                 trace: std::collections::VecDeque::new(),
                 // A block opened for the first time on this device keeps its origin at once.
@@ -4747,7 +4752,16 @@ impl<H: Host> Replicas<H> {
     /// Keys arrived for `block`, which was found locked and is open: it reads again, and a join
     /// that failed for the missing key (`join_locked`) is made again if its replica stays open.
     fn unlocked(&mut self, ctx: Ctx<'_, H>, block: Uuid, join_locked: bool) {
-        if !self.read_again(block) && join_locked {
+        if self.read_again(block) {
+            return;
+        }
+        if let Some(open) = self.blocks.get(&block).and_then(|it| self.open.get_mut(it)) {
+            if open.status.unreadable.is_some() && !open.closing {
+                return self.reopen(block);
+            }
+            open.keyed = true;
+        }
+        if join_locked {
             self.rejoin_block(ctx, block);
         }
     }
@@ -7780,11 +7794,12 @@ impl<H: Host> Replicas<H> {
             open.reported_clean(status.sealed_taken);
         }
         open.journaled_taken = status.journaled_taken;
-        let unread = |status: &Status| status.unreadable.is_some() || status.reads_in_part;
-        let became_unread = unread(&status) && !unread(&open.status);
+        let misread = |status: &Status| status.unreadable.is_some() || status.misread.is_some();
+        let became_misread = misread(&status) && !misread(&open.status);
         if status.unreadable.is_some()
             && !open.closing
-            && (open.newer.take()).is_some_and(|newer| Some(newer) != status.head)
+            && (std::mem::take(&mut open.keyed)
+                || (open.newer.take()).is_some_and(|newer| Some(newer) != status.head))
         {
             self.reopen(block);
             return true;
@@ -7794,24 +7809,27 @@ impl<H: Host> Replicas<H> {
         if !open.joining && (status.undo.is_some() || status.unreadable.is_some()) {
             open.leaving = false;
         }
-        // A block this device holds as its own is reset when it does not read, in part too: a
-        // value kept unread would take no change, and nobody would be told why.
+        // A block this device holds as its own is reset when it is damaged, in part too: a value
+        // kept unread would take no change, and nobody would be told why. What a newer build
+        // wrote stays: the devices share it, and the person is told this one needs an update.
         //
         // A commit gone for good says nothing of the content's format: the block is no more reset
         // for it than for a lost connection. It opens again on its head while that is another
         // commit, and stays unreadable otherwise.
-        let gone = (self.gone.get(&block).copied()).filter(|_| status.unreadable.is_some());
-        if became_unread && gone.is_some() {
-            if opens_past(peer, block, gone).is_some() {
+        let unhad = status.unreadable.is_some() && status.misread.is_none();
+        let gone = (self.gone.get(&block).copied()).filter(|_| unhad);
+        if became_misread && unhad {
+            if gone.is_some() && opens_past(peer, block, gone).is_some() {
                 self.reopen(block);
                 return true;
             }
-        } else if became_unread {
-            let owned = H::owned(shared, block);
-            if let Some(kind) = types::kind_of(content_type)
-                && owned
-                && !kind.frozen
-            {
+        } else if became_misread
+            && H::owned(shared, block)
+            && let Some(kind) = types::kind_of(content_type)
+        {
+            if status.misread == Some(Misread::Newer) {
+                H::newer_notice();
+            } else if !kind.frozen {
                 match reset::<H>(peer, block, &kind).await {
                     Ok(()) => {
                         if let Some(open) = self.open.get_mut(&replica) {
@@ -8686,16 +8704,14 @@ impl<H: Host> Replicas<H> {
                         let failed = match error {
                             ClientError::MissingObject(_) if retried => {
                                 let _ = io.send(Io::Gone { replica, commit });
-                                return be_sdk_type_api::LoadError::Unreadable(why);
+                                return LoadError::Unhad(why);
                             }
                             ClientError::MissingObject(_) => None,
-                            error
-                                if error.is_unreadable()
-                                    || matches!(error, ClientError::Locked(_)) =>
-                            {
-                                return be_sdk_type_api::LoadError::Unreadable(why);
-                            }
-                            error => Some(error),
+                            ClientError::Locked(_) => return LoadError::Unhad(why),
+                            error => match error.misread() {
+                                Some(misread) => return LoadError::Unreadable { why, misread },
+                                None => Some(error),
+                            },
                         };
                         let _ = io.send(Io::NotYet {
                             replica,
@@ -8703,7 +8719,7 @@ impl<H: Host> Replicas<H> {
                             head: known,
                             failed,
                         });
-                        be_sdk_type_api::LoadError::NotYet(why)
+                        LoadError::NotYet(why)
                     });
                     if tried && result.is_ok() {
                         let _ = io.send(Io::Retried { replica, commit });

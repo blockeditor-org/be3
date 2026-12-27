@@ -1,6 +1,6 @@
 use std::{error::Error, fmt};
 
-use be_block_content::ContentError;
+use be_block_content::{ContentError, Misread};
 use be_block_protocol::ErrorCode;
 use be_block_store::StoreError;
 use be_lib_parts::Hash;
@@ -259,14 +259,16 @@ impl ClientError {
         matches!(self, Self::Refused(code, _) if peer::lost_access(*code))
     }
 
-    /// Whether the bytes asked for were had and are at fault, so that reading them again fails
-    /// the same.
-    pub fn is_unreadable(&self) -> bool {
+    /// Why the bytes asked for do not read, where they were had and are at fault, so that reading
+    /// them again fails the same.
+    pub fn misread(&self) -> Option<Misread> {
         use StoreError::{ChunkTooLarge, Corrupt, Encoding};
-        matches!(
-            self,
-            Self::Content(_) | Self::Store(Corrupt | Encoding(_) | ChunkTooLarge)
-        )
+        match self {
+            Self::Content(error) => Some(error.misread()),
+            Self::Store(Encoding(error)) => Some(Misread::of(error)),
+            Self::Store(Corrupt | ChunkTooLarge) => Some(Misread::Damaged),
+            _ => None,
+        }
     }
 
     /// Whether asking the same again later may answer: the server is out of reach, or refused
