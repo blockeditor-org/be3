@@ -14,6 +14,7 @@ mod board;
 mod cores;
 mod documents;
 mod drags;
+mod fresh;
 mod gestures;
 mod letters;
 mod measured;
@@ -68,6 +69,7 @@ fn main() -> ExitCode {
         [board] if board == "board" => board::measure(LATENCY),
         [board, latency] if board == "board" => board::measure(latency),
         [starts] if starts == "starts" => run(LATENCY, starts::measure),
+        [fresh] if fresh == "fresh" => run(LATENCY, fresh::measure),
         [letters] if letters == "letters" => run(LATENCY, letters::measure),
         [phone] if phone == "phone" => run(LATENCY, phone::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
@@ -412,10 +414,10 @@ impl Host {
     }
 
     /// Signs in to a new account on `server` and opens its files, sending nothing till asked.
-    fn signs_in(&mut self, server: &server::Server) -> Result<documents::Author, String> {
+    /// Answers the words that recover the account.
+    fn signs_in(&mut self, server: &server::Server) -> Result<Vec<String>, String> {
         self.add_account(server, &server.url)?;
-        let phrase = self.save_phrase()?.join(" ");
-        let phrase = RecoveryPhrase::parse(&phrase).map_err(|error| error.to_string())?;
+        let phrase = self.save_phrase()?;
         self.click("Button \"Personal\"")?;
         self.wait("Pane \"Files\"")?;
         self.run(&["settle"])?;
@@ -423,10 +425,7 @@ impl Host {
         // That no browser opened to sign in with, which covers a small window's toolbar.
         self.click("Button \"Dismiss\"")?;
         self.run(&["wait", "not", "Button \"Dismiss\""])?;
-        Ok(documents::Author {
-            account: server.account,
-            secret: phrase.secret(),
-        })
+        Ok(phrase)
     }
 
     /// Imports the block file `file` as the gesture `name`, then waits until its folder `folder`

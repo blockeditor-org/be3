@@ -2,7 +2,7 @@ use be_block_client::ExportedEntry;
 use be_block_client::transfer::{SavedBlock, encode};
 use be_block_content::be_block_model::RichText;
 use be_block_content::{BlockContent, BlockMetadata};
-use be_block_keys::RecoverySecret;
+use be_block_keys::{RecoveryPhrase, RecoverySecret};
 use be_type_chat::{ChatContent, ChatEntry};
 use be_type_database::{
     Database, DatabaseContent, DatabaseSchema, DatabaseSchemaContent, DatabaseView,
@@ -28,6 +28,17 @@ const CHAT_APP: &str = "be3.chat";
 pub struct Author {
     pub account: Uuid,
     pub secret: RecoverySecret,
+}
+
+impl Author {
+    /// The account that the words of `phrase` recover.
+    pub fn of(account: Uuid, phrase: &[String]) -> Result<Self, String> {
+        let phrase = RecoveryPhrase::parse(&phrase.join(" ")).map_err(|error| error.to_string())?;
+        Ok(Self {
+            account,
+            secret: phrase.secret(),
+        })
+    }
 }
 
 /// A block file of a folder holding a small and a large block of each kind people open most:

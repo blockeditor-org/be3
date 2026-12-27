@@ -84,6 +84,11 @@ earlier runs left, the code cache with it, until the workspace shows with nothin
 canvas does that was open. Look at its CPU time as well as its wall time: V8's threads compile beside the
 app, and on a phone they take the cores it draws with.
 
+The suite's `app-on-a-new-device` (`host-bench fresh`) imports 3,000 notes on one device, then signs in
+on another: until its files show, and what it takes the workspace in with. Look at `longest-app-step`,
+`import` among them: whatever asks the block stack for something waits for the step it is in. It is CPU
+time, so a step that waits for the disk is longer than it says.
+
 The suite's `app-letters` (`host-bench letters`) types a sentence at ten letters a second in a note of
 1 KB, of 100 KB and of 1 MB, and says the CPU time and frames a letter costs, by the host's thread, the text app and be3.stack (without
 drawing). What grows with the note is a cost by its length. A letter costs the window a frame for
