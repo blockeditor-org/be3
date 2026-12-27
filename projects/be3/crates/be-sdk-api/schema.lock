@@ -587,6 +587,7 @@ struct DockArranged
   1 bars
   2 compact
   3 auto_hidden
+  4 openers
 
 struct DockBand
   1 display
@@ -673,7 +674,7 @@ struct DockDeclaration
   2 tabs
   3 dialogs
   4 bars
-  5 root
+  5 retired root
   6 focus
   7 groups
 
@@ -815,6 +816,10 @@ enum DockNodePlace
   3 Side
   4 Free
 
+struct DockOpener
+  1 tab
+  2 from
+
 struct DockParent
   1 up
   2 id
@@ -845,6 +850,7 @@ enum DockRequest
   6 HideBar
   7 PlaceWindow
   8 Arrange
+  9 Open
 
 struct DockSide
   1 second

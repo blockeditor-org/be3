@@ -17,7 +17,7 @@ struct SavedDock
 struct SavedDockLayout
   1 retired layout
   2 recent
-  3 history
+  3 retired history
   4 bars
   5 nodes
   6 arranged
