@@ -6,7 +6,9 @@ use be_sdk_beui::beui::dock::{DockJoin, TabId, dock_menu};
 use be_sdk_beui::beui::icons::{ICON_CLOUD_OFF, ICON_LOCK};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{AccessLevel, BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, Pushed};
+use be_sdk_beui::{
+    AccessLevel, BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, Pushed, Unreadable,
+};
 use be_sdk_beui::{
     ArtifactState, ChildBlock, ChildBlockHandle, ChildDockTab, ChildMode, ChildTarget, Editor,
     TopBar,
@@ -67,8 +69,8 @@ pub struct TabInfo {
     pub deleted: Option<Deleted>,
     /// The host is offline and holds no version of the block's content, so it cannot open it.
     pub out_of_reach: bool,
-    /// What the block holds cannot be read here (`BlockInfo::unreadable`).
-    pub unreadable: bool,
+    /// What the block holds that cannot be read here (`BlockInfo::unreadable`).
+    pub unreadable: Option<Unreadable>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -144,7 +146,7 @@ fn read_item_info(
     let ceiling = workspace.ceiling(item.id);
     let own = workspace.info(item.id);
     let out_of_reach = own.as_ref().is_some_and(|info| info.out_of_reach);
-    let unreadable = own.as_ref().is_some_and(|info| info.unreadable);
+    let unreadable = own.as_ref().and_then(|info| info.unreadable);
     let parent = own.as_ref().and_then(|info| info.parent);
     let parents = refs(watched.parents.as_ref());
     let mut references = refs(watched.references.as_ref());

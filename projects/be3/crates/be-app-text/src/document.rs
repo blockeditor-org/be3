@@ -26,8 +26,13 @@ impl TextField for TextBody {
     }
 
     fn settings(&self, content: &Content<TextBlock>) -> Option<(TextLanguage, TextIndentation)> {
+        // One of a language only a newer version knows is shown as it is written.
+        let language = match content.is_unread(ObjectId::ROOT, TextBlock::LANGUAGE) {
+            true => TextLanguage::PlainText,
+            false => editor_language(content.field(ObjectId::ROOT, TextBlock::LANGUAGE)),
+        };
         Some((
-            editor_language(content.field(ObjectId::ROOT, TextBlock::LANGUAGE)),
+            language,
             editor_indentation(content.field(ObjectId::ROOT, TextBlock::INDENTATION)),
         ))
     }

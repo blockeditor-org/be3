@@ -17,6 +17,8 @@ be-type-text = { path = "../be-type-text" }
 uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
+be-block-model = { path = "../be-block-model" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-sdk-test = { path = "../be-sdk-test" }
 
 [lints]

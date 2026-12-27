@@ -45,7 +45,8 @@ fn a_block_another_build_saved_is_unreadable_until_one_that_reads_is_saved() {
     });
     let told = || {
         let info = crate::app_graph::answer(be_sdk_api::BlockQuery::Block(shown.into_bytes()));
-        info.first().is_some_and(|info| info.unreadable)
+        info.first()
+            .is_some_and(|info| info.unreadable == Some(be_sdk_api::Unreadable::Whole))
     };
     for _ in 0..2 {
         open(shown, CounterContent::CONTENT_TYPE);

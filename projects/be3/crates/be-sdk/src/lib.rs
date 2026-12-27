@@ -75,7 +75,7 @@ pub use be_sdk_api::{
     StorageUsageWatch, SurfaceRect, TemplateCategory, TemplateDescriptor, TerminalHostBe,
     TerminalHostDownload, TerminalHostFile, TerminalHostSource, TimedInput, TopBar, TouchPhase,
     TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest, TrayStatus, TrayToggle, TrayWatch,
-    VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
+    Unreadable, VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
     VersionOperation, VersionStatus, ViewChange, ViewState, Watched, WheelTurn, WifiLink,
     WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WifiWatch, WindowKind, WindowOrigin,
     WindowRequests, WindowsWatch,

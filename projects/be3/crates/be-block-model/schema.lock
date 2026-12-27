@@ -54,6 +54,16 @@ struct Card
   1 text
   2 done
 
+enum Cell
+  1 Number
+
+struct CellRow
+  1 cells
+  2 name
+
+struct Cells
+  1 rows
+
 enum Change
   1 Set
   2 SetIf
@@ -307,6 +317,10 @@ struct Look
   1 theme
   2 scale
 
+struct Mark
+  1 x
+  2 y
+
 struct Mentions
   1 blocks
 
@@ -331,6 +345,17 @@ struct Mixed
 struct NestedRow
   1 cells
   2 under
+
+enum NewerCell
+  1 Number
+  2 Money
+
+struct NewerCellRow
+  1 cells
+  2 name
+
+struct NewerCells
+  1 rows
 
 struct NewerFolder
   1 name
@@ -402,6 +427,9 @@ struct Paint
 
 struct PartedLinks
   1 links
+
+struct Path
+  1 points
 
 struct Picture
   1 pixels

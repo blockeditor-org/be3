@@ -60,6 +60,8 @@ uuid = { workspace = true, features = ["default", "v4", "v7"] }
 ureq.workspace = true
 
 [dev-dependencies]
+be-block-model = { path = "../be-block-model" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-fault-relay = { path = "../be-block-fault-relay" }
 be-host-server = { path = "../be-host-server" }
 be-lib-test-pause = { path = "../be-lib-test-pause" }
