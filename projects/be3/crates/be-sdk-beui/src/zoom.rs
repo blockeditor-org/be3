@@ -13,6 +13,7 @@ use beui::styled::ZOOM_STEP;
 use beui::styled::*;
 
 use crate::Editor;
+use crate::chrome::narrow_chrome;
 
 /// The frame's zoom actions for one editor.
 #[derive(Clone)]
@@ -90,6 +91,8 @@ pub(crate) fn register(editor: Editor, live: Memo<bool>) -> ZoomActions {
 
 /// The widest zoom the bar shows, up to 3200%: 4 is the font's widest digit.
 const WIDEST: &str = "2444%";
+/// The widest it keeps room for where there is little.
+const WIDEST_NARROW: &str = "444%";
 
 /// The frame's zoom actions as a bar: out, the zoom (which resets it to 100%), in, and fit
 /// where the editor has one. Empty for an editor that is not pan-and-zoom.
@@ -97,6 +100,11 @@ const WIDEST: &str = "2444%";
 pub fn ZoomBar(editor: Editor) -> NodeId {
     let actions = editor.zoom_actions();
     let scale = editor.scale();
+    let narrow = narrow_chrome();
+    let widest = create_memo(move || match narrow.get() {
+        true => WIDEST_NARROW.to_owned(),
+        false => WIDEST.to_owned(),
+    });
     let readout = create_memo(move || format!("{:.0}%", scale.get() * 100.0));
     view! {
         <Frame>
@@ -120,7 +128,7 @@ pub fn ZoomBar(editor: Editor) -> NodeId {
                         />
                         <Button
                             label={readout}
-                            widest={WIDEST.to_owned()}
+                            widest
                             on_click={move || {
                                 reset.run();
                             }}
