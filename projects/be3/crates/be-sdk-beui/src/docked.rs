@@ -956,6 +956,7 @@ impl HostsChildren for EditorDocks {
 pub(crate) fn bridge_child_dock(
     editor: Editor,
     link: Rc<dyn DockHostLink>,
+    placed: Memo<Option<crate::SubregionContent>>,
     state: ReadSignal<crate::ChildState>,
     docked_tab: Option<RenderFn<ChildDockTab, NodeId>>,
 ) {
@@ -975,6 +976,19 @@ pub(crate) fn bridge_child_dock(
             child.set(placed);
         }
     });
+    let (letting_go, withdrawn) = (host.clone(), Rc::clone(&link));
+    // The dock has the child's place, where another it is to show would be placed: the child goes
+    // and the place is back.
+    create_effect_on_change(
+        move || placed.get(),
+        move |_, _| {
+            if let Some(before) = child.get_untracked() {
+                letting_go.host_child_dock(before, api::DockHold::Released);
+                child.set(None);
+                withdrawn.withdraw();
+            }
+        },
+    );
     let docks: Rc<dyn HostsChildren> = Rc::new(EditorDocks(host));
     let bars = Rc::clone(&docks);
     let body = RenderFn::new(move |ChildBody { shown, of, owner }: ChildBody| {
