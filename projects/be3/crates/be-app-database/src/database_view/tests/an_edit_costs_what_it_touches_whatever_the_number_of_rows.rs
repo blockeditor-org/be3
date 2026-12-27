@@ -101,8 +101,7 @@ fn an_edit_costs_what_it_touches_whatever_the_number_of_rows() {
     ] {
         let (few, many) = (costs(kind, 100), costs(kind, 1_600));
         for ((edit, few), many) in EDITS.into_iter().zip(few).zip(many) {
-            // Where a group ends is found by halving: 16 times the rows take 4 steps more.
-            assert!(many <= few + 16, "{kind:?}, {edit}: {few} then {many}");
+            assert_eq!(few, many, "{kind:?}, {edit}");
         }
     }
 }

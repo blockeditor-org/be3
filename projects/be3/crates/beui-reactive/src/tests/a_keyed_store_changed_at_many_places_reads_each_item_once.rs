@@ -13,12 +13,15 @@ fn a_keyed_store_changed_at_many_places_reads_each_item_once() {
         })
     });
     store.reconcile_owned((0..1000).map(|key| (key, key * 7 % 1000)));
+    let sorted = move || {
+        sorted.with_untracked(|sorted| sorted.iter().map(|item| item.key).collect::<Vec<u32>>())
+    };
     let ordered = || {
         let mut keys = store.keys().get_untracked();
         keys.sort_by_key(|key| store.get(key).get_untracked());
         keys
     };
-    assert_eq!(sorted.get_untracked(), ordered(), "read at once, no flush");
+    assert_eq!(sorted(), ordered(), "read at once, no flush");
     assert!(calls.get() < 1100, "{} reads", calls.get());
 
     calls.set(0);
@@ -26,7 +29,7 @@ fn a_keyed_store_changed_at_many_places_reads_each_item_once() {
         store.remove(&3);
         store.set(5, 2000);
     });
-    assert_eq!(sorted.get_untracked(), ordered());
+    assert_eq!(sorted(), ordered());
     assert_eq!(calls.get(), 1, "a few changes are taken in one by one");
 
     let mut keys = store.keys().get_untracked();
@@ -35,6 +38,6 @@ fn a_keyed_store_changed_at_many_places_reads_each_item_once() {
     calls.set(0);
     store.arrange(keys.clone());
     assert_eq!(store.keys().get_untracked(), keys);
-    assert_eq!(sorted.get_untracked(), ordered());
+    assert_eq!(sorted(), ordered());
     assert_eq!(calls.get(), 0, "an order reads no item");
 }

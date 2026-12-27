@@ -81,6 +81,7 @@ pub struct ViewData {
     /// Each row as the database's content holds it, under a signal of its own.
     pub rows: KeyedStore<ObjectId, Rc<DatabaseRow>>,
     placing: Placing,
+    order: Memo<Vec<SortedItem<ObjectId, Place>>>,
     pub prefix: Memo<String>,
     pub title_field: Memo<Option<Uuid>>,
     pub fields: Memo<Vec<DatabaseField>>,
@@ -103,6 +104,8 @@ pub struct ViewData {
     pub calendar_start: Memo<Option<Uuid>>,
     pub calendar_end: Memo<Option<Uuid>>,
     pub selected: Signal<Option<Selection>>,
+    /// Where the selected line is among `lines`, or was when it left them.
+    selected_at: Signal<usize>,
     pub read_only: Memo<bool>,
     pub reorderable: Memo<bool>,
     pub sharing_prefix: Memo<Vec<Uuid>>,
@@ -236,13 +239,9 @@ impl ViewData {
         let order = rows.sorted_by_key(move |id, row| placing.place(*id, row));
         let groups = create_memo(move || {
             let show_empty = show_empty_groups.get() || kind.get() == DatabaseViewKind::Kanban;
-            let place = |id: ObjectId| {
-                let row = rows.try_get(&id)?;
-                Some(row.with(|row| placing.place(id, row)))
-            };
             arrangement.with(|arrangement| {
                 placing.with_labels(arrangement, |labels| {
-                    order.with(|order| arrangement.groups(order, place, labels, show_empty))
+                    order.with(|order| arrangement.groups(order, labels, show_empty))
                 })
             })
         });
@@ -261,6 +260,25 @@ impl ViewData {
             })
         });
 
+        let selected_at = create_signal(0);
+        create_effect(move || {
+            let Some(Selection { line, .. }) = selected.get() else {
+                return;
+            };
+            if let Line::Row(row) = line {
+                rows.keys().track();
+                if !rows.contains(&row) {
+                    // Someone else removed it, or an undo did.
+                    selected.set(None);
+                    return;
+                }
+            }
+            let at = lines.with(|lines| lines.iter().position(|shown| *shown == line));
+            if let Some(at) = at {
+                selected_at.set(at);
+            }
+        });
+
         let read_only = editor.read_only();
         let reorderable = create_memo(move || !read_only.get() && sort.get().is_none());
 
@@ -273,6 +291,7 @@ impl ViewData {
             inverses,
             rows,
             placing,
+            order,
             prefix,
             title_field,
             fields,
@@ -295,6 +314,7 @@ impl ViewData {
             calendar_start,
             calendar_end,
             selected,
+            selected_at,
             read_only,
             reorderable,
             sharing_prefix,
@@ -335,7 +355,8 @@ impl ViewData {
         self.selected.set(Some(Selection { line, field }));
     }
 
-    /// Selects the cell `rows` down and `columns` across, or the first with none selected.
+    /// Selects the cell `rows` down and `columns` across, or the first with none selected. From a
+    /// row that left the view, down is the line now in its place.
     pub fn step_selection(&self, rows: isize, columns: isize) {
         let fields = self.fields.get_untracked();
         let step = |at: Option<usize>, by: isize, count: usize| match at {
@@ -348,13 +369,20 @@ impl ViewData {
             selected.field.and_then(column).unwrap_or(0)
         });
         let line = self.lines.with_untracked(|lines| {
-            let at = selected.map(|selected| {
-                lines
-                    .iter()
-                    .position(|line| *line == selected.line)
-                    .unwrap_or(0)
-            });
-            lines.get(step(at, rows, lines.len())).copied()
+            let Some(selected) = selected else {
+                return lines.first().copied();
+            };
+            if rows == 0 {
+                return Some(selected.line);
+            }
+            let (at, rows) = match lines.iter().position(|line| *line == selected.line) {
+                Some(at) => (at, rows),
+                None => (
+                    self.selected_at.get_untracked(),
+                    rows - rows.max(0).signum(),
+                ),
+            };
+            lines.get(step(Some(at), rows, lines.len())).copied()
         });
         if let (Some(line), Some(field)) = (line, fields.get(step(field, columns, fields.len()))) {
             self.select(line, Some(field.id));
@@ -536,12 +564,15 @@ impl ViewData {
         let field = self.group_by.get_untracked()?;
         let (value, others) = self.groups.with_untracked(|groups| {
             let group = groups.iter().find(|held| held.key == group)?;
-            let others: Vec<ObjectId> = group
-                .rows
-                .iter()
-                .copied()
-                .filter(|shown| *shown != row)
-                .collect();
+            let others = self.order.with_untracked(|order| {
+                let first = group.rows.first();
+                let start = order.iter().position(|shown| Some(&shown.key) == first);
+                let shown = &order[start.unwrap_or(0)..][..group.rows.len()];
+                let others = shown.iter().filter(|shown| shown.key != row);
+                others
+                    .cloned()
+                    .collect::<Vec<SortedItem<ObjectId, Place>>>()
+            });
             Some((group.value(), others))
         })?;
         untrack(|| {
@@ -556,13 +587,9 @@ impl ViewData {
             let target = self.placing.place(row, &Rc::new(moved));
             let index = self.index(Line::Row(row));
             (!target.hidden).then(|| {
-                others.partition_point(|id| {
-                    let other = self.rows.get(id);
-                    let other = other.with(|other| self.placing.place(*id, other));
-                    match other.sort.cmp(&target.sort) {
-                        Ordering::Equal => self.index(Line::Row(*id)) < index,
-                        order => order.is_lt(),
-                    }
+                others.partition_point(|other| match other.sort.sort.cmp(&target.sort) {
+                    Ordering::Equal => self.index(Line::Row(other.key)) < index,
+                    order => order.is_lt(),
                 })
             })
         })
@@ -684,39 +711,51 @@ impl ViewData {
         }
     }
 
-    pub fn set_cell(&self, line: Line, field_id: Uuid, value: Option<DatabaseValue>) {
-        match (line, value) {
-            (Line::Row(row), Some(value)) => self.set_value(row, field_id, Some(value)),
-            (Line::New(_), Some(DatabaseValue::Links(_)) | None) => {}
-            (Line::Row(row), None) => {
-                let unlinked = self.links_edit(row, field_id, &[]);
-                if let Some(unlinked) = unlinked.filter(|edit| !edit.0.is_empty()) {
-                    self.database.operate(unlinked);
-                }
-                self.set_cell_at(line, field_id, None);
+    /// Sets the cell, or clears it. The selection follows the line it is on: a blank one typed
+    /// in is a row then, and the last row, once blank, a blank line.
+    pub fn set_cell(&self, line: Line, field: Uuid, value: Option<DatabaseValue>) {
+        let now = match (line, value) {
+            (Line::Row(row), Some(value)) => {
+                self.set_value(row, field, Some(value));
+                None
             }
-            (Line::New(_), value) => {
-                let at = untrack(|| self.index(line));
-                self.set_cell_at(line, field_id, value);
-                let made = self.rows.keys().with_untracked(|ids| ids.get(at).copied());
-                let selected = self.selected.get_untracked();
-                if let Some(selected) = selected.filter(|selected| selected.line == line)
-                    && let Some(made) = made
-                {
-                    self.select(Line::Row(made), selected.field);
-                }
-            }
+            (Line::Row(row), None) => self.clear_cell(row, field),
+            (Line::New(_), Some(DatabaseValue::Links(_)) | None) => None,
+            (Line::New(at), Some(value)) => self.fill_line(at, field, value),
+        };
+        let selected = self.selected.get_untracked();
+        if let Some(selected) = selected.filter(|selected| selected.line == line)
+            && let Some(now) = now
+        {
+            self.select(now, selected.field);
         }
     }
 
-    fn set_cell_at(&self, line: Line, field_id: Uuid, value: Option<DatabaseValue>) {
-        let index = untrack(|| self.index(line));
+    /// The blank line where the row was, if it was the last with something in it and is gone.
+    fn clear_cell(&self, row: ObjectId, field: Uuid) -> Option<Line> {
+        let mut edit = self.links_edit(row, field, &[])?;
+        let index = untrack(|| self.index(Line::Row(row)));
+        let cleared = self
+            .database
+            .read(|database| Database::set_cell(database, index, field, None))?;
+        edit.0.extend(cleared.0);
+        self.database.operate(edit);
+        let left = self.rows.keys().with_untracked(Vec::len);
+        (!self.rows.contains(&row)).then(|| Line::New(index - left))
+    }
+
+    /// The row made of the blank line, with those the lines before it became.
+    fn fill_line(&self, at: usize, field: Uuid, value: DatabaseValue) -> Option<Line> {
+        let index = untrack(|| self.index(Line::New(at)));
         let edit = self
             .database
-            .read(|database| Database::set_cell(database, index, field_id, value));
-        if let Some(edit) = edit {
-            self.database.operate(edit);
-        }
+            .read(|database| Database::set_cell(database, index, field, Some(value)))?;
+        self.database.operate(edit);
+        let made = self
+            .rows
+            .keys()
+            .with_untracked(|ids| ids.get(index).copied());
+        made.map(Line::Row)
     }
 
     pub fn pick_value(&self, line: Line, request: DatabaseBlockPickRequest) {

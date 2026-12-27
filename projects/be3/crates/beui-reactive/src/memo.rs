@@ -55,10 +55,7 @@ pub fn create_memo<T: PartialEq + 'static, M>(
         output.source.producer.replace(Rc::downgrade(&computation));
         computation.watch(probed.read, probed.owner);
     }
-    Memo {
-        key: arena::insert_owned_tracked(output),
-        ty: PhantomData,
-    }
+    Memo::from_key(arena::insert_owned_tracked(output))
 }
 
 /// What `create_memo` and `create_linked_signal` take: a closure computing the value,
@@ -84,6 +81,15 @@ impl<T, F: FnMut() -> T> Compute<T, Fresh> for F {
 impl<T, F: FnMut(Option<&T>) -> T> Compute<T, FromPrevious> for F {
     fn compute(&mut self, previous: Option<&T>) -> T {
         self(previous)
+    }
+}
+
+impl<T> Memo<T> {
+    pub(crate) fn from_key(key: Key) -> Self {
+        Self {
+            key,
+            ty: PhantomData,
+        }
     }
 }
 

@@ -46,7 +46,7 @@ pub(crate) struct RevisionHistory {
     /// later one fails for the same block: a page writes only the rows it changes.
     rows: KeyedStore<[u8; 32], Revision>,
     /// `rows`' keys in the order the host lists them.
-    order: ReadSignal<Vec<[u8; 32]>>,
+    order: Memo<Vec<[u8; 32]>>,
     /// The block `rows` are of.
     shown: Signal<Option<Uuid>>,
     /// The commit of the revision previewed, which only its row and the one before it hear.
@@ -107,7 +107,10 @@ impl RevisionHistory {
             }
         });
         let rows = KeyedStore::new();
-        let order = rows.sorted_by_key(|_, revision| listed_order(revision));
+        let sorted = rows.sorted_by_key(|_, revision| listed_order(revision));
+        let order = create_memo(move || {
+            sorted.with(|sorted| sorted.iter().map(|item| item.key).collect::<Vec<_>>())
+        });
         let shown = create_signal(None::<Uuid>);
         let selected = create_signal(None::<Selected>);
         let previewed = create_selector(move || selected.get().map(|selected| selected.commit));

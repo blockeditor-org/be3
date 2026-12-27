@@ -33,7 +33,7 @@ pub use computation::{
     Effect, create_binding, create_effect, create_effect_on, create_effect_on_change,
     create_linked_signal,
 };
-pub use keyed::{KeyedItems, KeyedStore, Mapping, OwnedKeyedStore, numbered};
+pub use keyed::{KeyedItems, KeyedStore, Mapping, OwnedKeyedStore, SortedItem, numbered};
 pub use loading::{Boundary, ErrorBoundary, Pending, Ready, hold};
 pub use memo::{Compute, Fresh, FromPrevious, Memo, create_memo};
 pub use reader::Reader;

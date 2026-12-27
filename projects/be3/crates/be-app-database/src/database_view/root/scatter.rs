@@ -5,7 +5,6 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Pos2, TextAlign, Vec2};
 use be_type_database::database::{DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::DatabaseField;
-use std::rc::Rc;
 use uuid::Uuid;
 
 use crate::database_view::root::data::{Data, Line};
@@ -19,6 +18,9 @@ const POINT: f32 = 8.0;
 const SELECTED_POINT: f32 = 14.0;
 const HIT_RADIUS: f32 = 12.0;
 const LABEL_HEIGHT: f32 = 16.0;
+
+/// A row with both fields set, and what they are.
+type Values = (ObjectId, f64, f64);
 
 #[derive(Clone, Copy, PartialEq)]
 struct Point {
@@ -56,22 +58,25 @@ pub fn Scatter(data: Data) -> NodeId {
 #[component]
 fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeId {
     let size = create_signal(Vec2::ZERO);
-    let bounds = create_memo(move || {
-        let (x_field, y_field) = axes.get()?;
-        plot_bounds(&data.shown_rows(), x_field.id, y_field.id)
-    });
-    let placed = create_memo(move || {
-        let (Some((x_field, y_field)), Some(bounds)) = (axes.get(), bounds.get()) else {
+    let values = create_memo(move || {
+        let Some((x_field, y_field)) = axes.get() else {
             return Vec::new();
         };
-        let area = size.get();
-        place_points(
-            &data.shown_rows(),
-            x_field.id,
-            y_field.id,
-            bounds,
-            plot_area(area),
-        )
+        data.shown_rows()
+            .into_iter()
+            .filter_map(|(row, values)| {
+                let x = number_value(&values, x_field.id)?;
+                Some((row, x, number_value(&values, y_field.id)?))
+            })
+            .collect::<Vec<Values>>()
+    });
+    let bounds = create_memo(move || values.with(|values| plot_bounds(values)));
+    let placed = create_memo(move || match bounds.get() {
+        Some(bounds) => {
+            let area = plot_area(size.get());
+            values.with(|values| place_points(values, bounds, area))
+        }
+        None => Vec::new(),
     });
     let plot_height = create_memo(move || plot_area(size.get()).1);
     let plot_width = create_memo(move || plot_area(size.get()).0);
@@ -224,39 +229,26 @@ fn number_value(row: &DatabaseRow, field_id: Uuid) -> Option<f64> {
     }
 }
 
-fn plot_bounds(
-    rows: &[(ObjectId, Rc<DatabaseRow>)],
-    x: Uuid,
-    y: Uuid,
-) -> Option<(f64, f64, f64, f64)> {
-    let values: Vec<(f64, f64)> = rows
-        .iter()
-        .filter_map(|(_, row)| Some((number_value(row, x)?, number_value(row, y)?)))
-        .collect();
+fn plot_bounds(values: &[Values]) -> Option<(f64, f64, f64, f64)> {
     if values.is_empty() {
         return None;
     }
-    let (x_min, x_max) = bounds(values.iter().map(|(x, _)| *x));
-    let (y_min, y_max) = bounds(values.iter().map(|(_, y)| *y));
+    let (x_min, x_max) = bounds(values.iter().map(|(_, x, _)| *x));
+    let (y_min, y_max) = bounds(values.iter().map(|(_, _, y)| *y));
     Some((x_min, x_max, y_min, y_max))
 }
 
 fn place_points(
-    rows: &[(ObjectId, Rc<DatabaseRow>)],
-    x_field: Uuid,
-    y_field: Uuid,
+    values: &[Values],
     (x_min, x_max, y_min, y_max): (f64, f64, f64, f64),
     (width, height): (f32, f32),
 ) -> Vec<Point> {
-    rows.iter()
-        .filter_map(|(row, values)| {
-            let x = number_value(values, x_field)?;
-            let y = number_value(values, y_field)?;
-            Some(Point {
-                row: *row,
-                x: AXIS_LEFT + normalize(x, x_min, x_max) as f32 * width,
-                y: AXIS_TOP + height - normalize(y, y_min, y_max) as f32 * height,
-            })
+    values
+        .iter()
+        .map(|(row, x, y)| Point {
+            row: *row,
+            x: AXIS_LEFT + normalize(*x, x_min, x_max) as f32 * width,
+            y: AXIS_TOP + height - normalize(*y, y_min, y_max) as f32 * height,
         })
         .collect()
 }

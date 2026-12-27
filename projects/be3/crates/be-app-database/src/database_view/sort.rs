@@ -1,4 +1,5 @@
 use std::cmp::{Ordering, Reverse};
+use std::rc::Rc;
 
 use be_sdk_ui_database::block_reference_text;
 use be_type_database::database::{DatabaseRow, DatabaseValue, RowRef};
@@ -38,15 +39,15 @@ pub enum SortPlace {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SortValue {
-    Text(String),
+    Text(Rc<str>),
     Number(OrderedNumber),
     /// By the place of its option among the field's, one that is gone after them all.
     Option(usize),
     Boolean(bool),
     Color([u8; 4]),
     Datetime(i64),
-    Block(String, Uuid),
-    Relation(String, RowRef),
+    Block(Rc<str>, Uuid),
+    Relation(Rc<str>, RowRef),
     Links,
     None,
 }
@@ -93,7 +94,7 @@ pub fn sort_place(
 
 pub fn sort_value(value: &DatabaseValue, field: &DatabaseField, labels: &BlockLabels) -> SortValue {
     match value {
-        DatabaseValue::String(text) => SortValue::Text(text.clone()),
+        DatabaseValue::String(text) => SortValue::Text(text.as_str().into()),
         DatabaseValue::Number(number) => SortValue::Number(OrderedNumber(*number)),
         DatabaseValue::Enum(id) => {
             let place = field.enum_options.iter().position(|held| held.id == *id);
@@ -104,9 +105,11 @@ pub fn sort_value(value: &DatabaseValue, field: &DatabaseField, labels: &BlockLa
             SortValue::Color([color.red, color.green, color.blue, color.alpha])
         }
         DatabaseValue::Datetime(at) => SortValue::Datetime(*at),
-        DatabaseValue::Block(id) => SortValue::Block(block_reference_text(id, &labels.blocks), *id),
+        DatabaseValue::Block(id) => {
+            SortValue::Block(block_reference_text(id, &labels.blocks).into(), *id)
+        }
         DatabaseValue::Relation(link) => {
-            SortValue::Relation(labels.row(link).to_lowercase(), *link)
+            SortValue::Relation(labels.row(link).to_lowercase().into(), *link)
         }
         DatabaseValue::Links(_) => SortValue::Links,
     }

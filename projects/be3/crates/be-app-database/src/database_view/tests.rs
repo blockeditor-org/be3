@@ -21,7 +21,7 @@ use be_type_database::database_view::{DatabaseView, DatabaseViewContent, Databas
 use uuid::Uuid;
 
 use crate::database_view::groups::GroupKey;
-use crate::database_view::root::data::{Data, ViewData};
+use crate::database_view::root::data::{Data, Line, ViewData};
 use crate::database_view::root::ui::EditorBody;
 use crate::database_view::root::{DatabaseViewRoot, value_block_filter};
 use crate::database_view::sort::{BlockLabels, sort_value};
@@ -44,15 +44,18 @@ mod a_prefix_is_listed_in_the_workspaces_prefixes_and_a_shared_one_says_so;
 mod a_relation_cell_shows_the_title_of_the_row_it_links_to;
 mod a_row_added_leaves_the_list_scrolled_where_it_is;
 mod a_row_scrolled_into_a_reused_line_opens_the_row_it_shows;
+mod a_selected_row_someone_else_deletes_is_deselected;
 mod a_sorted_kanban_moves_cards_between_columns_but_not_within_one;
 mod a_sorted_view_refuses_manual_ordering;
 mod a_tie_in_a_sorted_column_lands_where_the_list_order_breaks_it;
+mod a_view_kept_through_random_edits_is_as_one_made_anew;
 mod adding_a_page_links_a_new_text_block_to_the_row;
 mod an_edit_costs_what_it_touches_whatever_the_number_of_rows;
 mod arrow_keys_walk_the_spreadsheet_and_enter_steps_down;
 mod block_values_sort_by_resolved_label_then_reference;
 mod cards_sit_in_the_kanban_column_their_status_names;
 mod changing_one_row_of_many_derives_and_lays_out_only_that_row;
+mod clearing_the_last_row_selects_the_blank_line_in_its_place;
 mod clicking_a_day_in_the_calendar_adds_a_row_on_it;
 mod ctrl_shift_and_an_arrow_move_a_card_and_a_list_row;
 mod dragging_a_kanban_card_moves_it_to_the_column_it_lands_in;
@@ -63,8 +66,10 @@ mod moving_a_row_reorders_the_list_view;
 mod new_starts_a_row_and_typing_names_it;
 mod new_type_cells_render_and_a_boolean_cell_toggles;
 mod new_values_sort_by_their_typed_order;
+mod searching_a_table_keeps_the_rows_whose_title_matches;
 mod searching_keeps_the_rows_whose_title_or_id_matches;
 mod selected_row_string_edit_updates_the_database;
+mod stepping_from_a_row_that_left_the_view_goes_on_from_its_place;
 mod switching_to_kanban_stores_the_kind;
 mod the_filter_menu_keeps_only_the_rows_of_the_values_ticked;
 mod the_scatter_plot_places_and_selects_a_point_for_each_row;
@@ -230,6 +235,21 @@ fn open(fields: &[(&str, DatabaseFieldType)], keep_data: bool) -> Fixture {
         fields: ids,
         data,
     }
+}
+
+/// A table of rows with these names, one a line.
+fn named_table(names: &[&str]) -> Fixture {
+    let mut fixture = viewed(&[
+        ("Name", DatabaseFieldType::String),
+        ("Note", DatabaseFieldType::String),
+    ]);
+    let name = fixture.fields[0];
+    for (row, title) in names.iter().enumerate() {
+        fixture.set(row, name, DatabaseValue::String((*title).into()));
+    }
+    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Spreadsheet));
+    fixture.settle();
+    fixture
 }
 
 fn text_editor() -> Fixture {
