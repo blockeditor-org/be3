@@ -336,6 +336,17 @@ struct NestedRow
   1 cells
   2 under
 
+enum NewerCell
+  1 Number
+  2 Linked
+
+struct NewerCellRow
+  1 cells
+  2 name
+
+struct NewerCells
+  1 rows
+
 struct NewerFolder
   1 name
   2 items
