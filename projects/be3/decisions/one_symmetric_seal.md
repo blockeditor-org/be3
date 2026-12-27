@@ -4,7 +4,7 @@ Every symmetric seal is `be_block_keys::aead`: XChaCha20-Poly1305 with a 24-byte
 nonce and associated data. Its callers differ only in what they bind and how
 they choose the nonce:
 
-- the vault (`be_block_store::Vault`): its header (`be3K` and the key id) and
+- the vault (`be_block_store::Vault`): its header (`be3K`, the key id and how what is sealed is packed) and
   the block the key is of, which the keyring records beside each key, so a
   relabelled header or a key placed in another block opens nothing; a derived
   or a random nonce (projects/be3/decisions/deterministic_seal_nonce.md);

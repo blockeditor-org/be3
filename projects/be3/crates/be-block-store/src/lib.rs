@@ -3,6 +3,8 @@ use std::{error::Error, fmt, io};
 
 pub mod chunker;
 pub mod manifest;
+#[cfg(feature = "vault")]
+mod packing;
 pub mod store;
 #[cfg(feature = "vault")]
 pub mod vault;
@@ -21,7 +23,7 @@ pub enum StoreError {
     MissingObject(Hash),
     MissingKey(uuid::Uuid),
     Corrupt,
-    /// Stored in a form only a newer build knows.
+    /// Stored, sealed or packed in a form only a newer build knows.
     Newer,
     ChunkTooLarge,
     Encoding(be_wasm_schema::Error),

@@ -1,42 +1,27 @@
-# Compression
+# Compressing the server connection
 
 Depends on: none.
 
 Set aside until the user picks it up.
 
-The format is fast rather than small: numbers in fixed little-endian widths, so a field or a packed
-list decodes as a copy (projects/be3/decisions/numbers_are_written_in_the_fewest_fixed_bytes.md,
-which measured varints). Compression is where size is won back, as a layer of its own, outside the
-format, so the compressor can change without the format changing.
+Stored content is compressed before it is sealed
+(projects/be3/decisions/chunks_are_packed_with_zstd_before_they_are_sealed.md). What crosses the
+server connection beside it is not: edits, presence and answers, each too small to compress alone.
 
-## Where
-
-- **Stored parts**: each block-store part compressed before it is sealed (sealed bytes do not
-  compress). Parts are 16–64 KiB, small for a compressor alone; a zstd dictionary trained on
-  typical parts, versioned as data, makes up much of that.
-- **The server connection**: one streaming compressor per connection, keeping its context
-  across messages, since a single live edit or presence update is too small to compress alone.
+- **One streaming compressor per connection**, keeping its context across messages. Measure it on
+  real traffic first: what is sealed on its own (an edit's payload, metadata, a journal's entries)
+  does not compress, so only the frames around it gain, or edits sealed several at a time.
 - **Not host↔guest frames or other local IPC**, where a copy is cheaper than compressing.
-
-## Rules
-
-- A part's hash is of its uncompressed canonical encoding, never of compressed bytes, so its
-  identity does not depend on the compressor's version or level.
-- Sealing is deterministic (projects/be3/decisions/deterministic_seal_nonce.md), so the same content sealed
-  after compressing differently is different bytes, and the server keeps both. Pin the
-  compressor and level for stored parts, or accept duplicates after a change of either.
-- Measure first, on real documents and op streams, zstd against LZ4 (which has no entropy
-  coding, so gains less on skewed bytes). What no compressor finds is arithmetic: sorted ids,
-  offsets and times shrink most by delta encoding, which could be a per-field option of the format
-  (`#[schema(delta)]`) if they show up.
+- What no compressor finds is arithmetic: sorted ids, offsets and times shrink most by delta
+  encoding, which could be a per-field option of the format (`#[schema(delta)]`) if they show up.
 
 ## Sizes that leak, set aside
 
-Every block is compressed, hosted ones included; nothing is built against the following, which
-the user judged theoretical: it needs a malicious server, which could more easily serve a
+Every block's content is compressed, hosted ones included; nothing is built against the following,
+which the user judged theoretical: it needs a malicious server, which could more easily serve a
 client that reads everything.
 
-Compressing before sealing makes a sealed part's size depend on how well its content compresses
+Compressing before sealing makes a sealed chunk's size depend on how well its content compresses
 (the CRIME and BREACH attacks): someone who can put chosen text into the same compressed unit as
 a secret, and see the sealed size each time, can confirm guesses about the secret. Whoever holds
 a block's key gains nothing from it, but a Join member of a hosted block (projects/be3/guides/blocks/hosted.md)

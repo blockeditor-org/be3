@@ -932,9 +932,17 @@ async fn note(owner: &Peer<MemoryStore>) -> Uuid {
         .unwrap()
 }
 
-/// A text too large to travel inside a publish, so its objects move through URLs.
+/// A text too large to travel inside a publish (`CARRIED_BYTES`), so its objects move through
+/// URLs. Its letters are random so that it stays so once packed: a text that packs small would
+/// travel inside the publish, and nothing would go by the URLs these tests are about.
 fn large_text() -> String {
-    (0..400_000).map(|line| format!("line {line}\n")).collect()
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .";
+    let random = pseudorandom(6_400_000, 9);
+    let line = |line: &[u8]| {
+        let letter = |byte: &u8| char::from(LETTERS[usize::from(byte % 64)]);
+        line.iter().map(letter).chain(['\n']).collect::<String>()
+    };
+    random.chunks(64).map(line).collect()
 }
 
 /// Moves `account` from `old` to a new phrase, leaving a key change in each contact's mailbox.

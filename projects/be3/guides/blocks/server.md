@@ -14,7 +14,11 @@ the server are in projects/be3/guides/blocks/keys.md.
   bytes handed over in pieces, so `Vault::part_writer` seals a part a chunk at a
   time as it is written, holding at most one chunk, and answers the `PartRef` a
   whole write of the same bytes would (`write` seals every `Part::Bytes` through
-  it). A `Manifest` (`{content_type, root}`) names
+  it). A chunk is packed with zstd as it is sealed, where that makes it smaller
+  (projects/be3/decisions/chunks_are_packed_with_zstd_before_they_are_sealed.md;
+  packing.rs pins the level and says why); chunks are cut, hashed for their parts
+  and named by length (`ChunkRef::length`) as unpacked, and unpacked whole, so a
+  range costs the chunks it overlaps. A `Manifest` (`{content_type, root}`) names
   the root of a tree of sealed `Node`s over the chunks, in the shape of the
   content's parts (projects/be3/guides/blocks/content_types.md, "Parts"); a leaf split over
   many chunks is grouped under nodes chosen by the chunks' hashes. Unchanged

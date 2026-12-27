@@ -1467,6 +1467,7 @@ dependencies = [
  "be-wasm-schema",
  "libc",
  "uuid",
+ "zstd",
 ]
 
 [[package]]
