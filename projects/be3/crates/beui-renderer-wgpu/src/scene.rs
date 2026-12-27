@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use beui_core::draw::Turn;
+use beui_types::geometry::Region;
 use beui_types::{Image, ImageId, Vec2};
 use beui_vello::vello_common::kurbo::{Affine, BezPath, PathEl, Rect, Shape, Stroke, flatten};
 use beui_vello::vello_common::paint::{ImageSource, PaintType, TextureRegion, Tint};
@@ -496,11 +497,11 @@ pub(crate) fn fill(canvas: &mut Gpu<'_>, pixels: &[[u32; 4]], holes: &[[u32; 4]]
     );
 }
 
-/// How many rects are each drawn by itself: as many as damage of a few rects
-/// (`be_lib_geometry::Region` keeps four) and a hole beside them come to. Each costs a look at
-/// every shape of the run, where a path clip costs each shape its strips. More, as where four
-/// rects of damage cross or several holes lie near a run, draw right too, by the path.
-const APART: usize = 8;
+/// How many rects are each drawn by itself: twice what damage has, since rects of damage that cross
+/// are cut where they do, and by a hole that reaches them. Each costs a look at every shape of the
+/// run, where a path clip costs each shape its strips. More, as where several holes lie near a run,
+/// draw right too, by the path.
+const APART: usize = 2 * Region::MOST;
 
 /// Has `draw` draw what lies in `extent` of `pixels`, but for `holes`: in the rects it is given,
 /// each drawn by itself, since what is clipped to a rect is drawn as rects and what is clipped to

@@ -16,10 +16,10 @@ fn what_lies_around_many_holes_is_clipped_to_one_path() {
                     painter.rect_filled(everything(), 0.0, Color32::from_rgb(20, 40, 90));
                     let white = Color32::from_rgba_unmultiplied(255, 255, 255, 120);
                     disc(painter, pos2(32.0, 32.0), 27.4, white);
-                    for at in 0..9 {
-                        let (column, row) = ((at % 3) as f32, (at / 3) as f32);
-                        let corner = pos2(6.0 + 20.0 * column, 5.0 + 19.0 * row);
-                        painter.punch(Rect::from_min_size(corner, vec2(11.0, 8.0)), radius);
+                    for at in 0..16 {
+                        let (column, row) = ((at % 4) as f32, (at / 4) as f32);
+                        let corner = pos2(6.0 + 14.0 * column, 5.0 + 14.0 * row);
+                        painter.punch(Rect::from_min_size(corner, vec2(8.0, 6.0)), radius);
                     }
                 },
             );
