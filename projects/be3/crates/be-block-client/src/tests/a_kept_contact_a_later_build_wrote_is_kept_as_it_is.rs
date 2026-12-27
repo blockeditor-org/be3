@@ -14,7 +14,11 @@ async fn a_kept_contact_a_later_build_wrote_is_kept_as_it_is() {
 
     // Variant 9 of what the block keeps of a contact, which this build does not know.
     let mut w = be_wasm_schema::Writer::new();
-    w.empty(be_wasm_schema::Key::flagged(9, false, false));
+    w.message(be_wasm_schema::Key::new(1), |w| {
+        w.empty(be_wasm_schema::Key::new(9));
+        Ok(())
+    })
+    .unwrap();
     let later = w.into_bytes();
     assert!(matches!(
         KeptContact::decode(&later, rosa.account()),

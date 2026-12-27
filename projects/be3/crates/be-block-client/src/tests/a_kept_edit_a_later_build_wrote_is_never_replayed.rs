@@ -44,7 +44,11 @@ async fn a_kept_edit_a_later_build_wrote_is_never_replayed() {
 
     // Variant 99 of a kept edit, which this build does not know.
     let mut w = be_wasm_schema::Writer::new();
-    w.empty(be_wasm_schema::Key::flagged(99, false, false));
+    w.message(be_wasm_schema::Key::new(1), |w| {
+        w.empty(be_wasm_schema::Key::new(99));
+        Ok(())
+    })
+    .unwrap();
     let later: KeptEdit = be_wasm_schema::decode(&w.into_bytes()).unwrap();
     assert!(later.is_later());
     owner
@@ -63,9 +67,11 @@ async fn a_kept_edit_a_later_build_wrote_is_never_replayed() {
 
     // A change only a later build knows, inside a change: variant 99 inside variant 2.
     let mut w = be_wasm_schema::Writer::new();
-    w.message(be_wasm_schema::Key::flagged(2, false, false), |w| {
-        w.empty(be_wasm_schema::Key::flagged(99, false, false));
-        Ok(())
+    w.message(be_wasm_schema::Key::new(1), |w| {
+        w.message(be_wasm_schema::Key::new(2), |w| {
+            w.empty(be_wasm_schema::Key::new(99));
+            Ok(())
+        })
     })
     .unwrap();
     let later_change: KeptEdit = be_wasm_schema::decode(&w.into_bytes()).unwrap();

@@ -26,19 +26,33 @@
 //! does, `#[schema(with = Via)]` (`Via`).
 //!
 //! The encoding is tagged, as protobuf's is, and made to decode fast rather than to be small
-//! (compression, a layer of its own, wins size back: projects/be3/plans/deferred/compression.md). A message
-//! is fields, each a key and a value. The key is a varint of
-//! `id << 6 | no_copy << 5 | critical << 4 | wire`, and the wire type (`Wire`) says how to read or
-//! skip the value: nothing, 1, 2, 4, 8 or 16 bytes little-endian, a block reference, or a 4-byte
-//! little-endian length and that many bytes of bytes, a message, a list, packed numbers or the
-//! hashes of the parts a value was stored in. Four of the sixteen wire types are spare. Lengths
-//! are fixed-width so the encoder writes every byte where it ends up. So:
+//! (compression, a layer of its own, wins size back: projects/be3/plans/deferred/compression.md). A
+//! message is fields, each a key and a value, and a value alone (`encode`) is field 1 of one, so
+//! what is outermost can change as a field does. What follows was measured
+//! (projects/be3/decisions/numbers_are_written_in_the_fewest_fixed_bytes.md):
 //!
-//! - **Numbers are fixed-width.** A `u64` is 8 bytes, a `u16` 2, signed ones two's complement;
-//!   a number decodes from any narrower width of its signedness, so widening a field reads old
-//!   data. A list of numbers is packed: a byte naming the element type, then their memory,
+//! - **A key** is a byte, `id << 4 | wire`. A field whose id is above 15 or which has a flag has an
+//!   id of 0 there, then a varint of `id << 2 | no_copy << 1 | critical`.
+//! - **The wire type** (`Wire`) says how to read or skip the value: nothing, 1, 2, 4, 8 or 16
+//!   bytes little-endian, a block reference, or a length and that many bytes of bytes, a message, a
+//!   list, packed numbers or the hashes of the parts a value was stored in. Four of the sixteen
+//!   are spare.
+//! - **A length**, or a list's count, is a byte up to 252. Else the byte is 253, 254 or 255 and the
+//!   length is in the 2, 4 or 8 bytes after it, little-endian. Only its shortest form is read. It
+//!   is held against the bytes there are before anything is allocated for it. The encoder leaves a
+//!   byte for each and moves what is after the longer ones once, at the end, however deep they nest.
+//! - **A field's integer** is in the fewest of 1, 2, 4, 8 or 16 bytes from which widening gives it
+//!   back: with zeros, or with the sign bit when it is signed (so -1 is one byte, and 200 two in an
+//!   `i64`). It decodes from any width up to its type's, so widening a field reads old data; a
+//!   signed one never reads as unsigned, or the reverse, in a frozen type (`compatible`). A float
+//!   keeps its type's width.
+//! - **A list of numbers is packed**: a byte naming the element type, then their memory,
 //!   little-endian, so on a little-endian machine (every one be3 runs on) it encodes and decodes
-//!   as one copy. `Vec<u8>` and the like are bytes.
+//!   as one copy. `Vec<u8>` and the like are bytes. An integer that is any other list's or set's
+//!   item keeps its type's width.
+//!
+//! So:
+//!
 //! - **Unknown data can be walked without the schema**: a message, a list and bytes have wire
 //!   types of their own, so `references` finds every block reference (`Reference`) in a value a
 //!   newer build wrote, and `dump` prints any value.
@@ -53,10 +67,12 @@
 //!   the field's own `#[schema(default = ...)]`. A field added to a frozen type must have one.
 //! - **`Kept<T>`** holds a value's bytes and decodes them on demand, keeping them when they do
 //!   not decode, so one value an older build cannot read does not fail the whole.
-//! - **Encoding is canonical**: fields by id, a field equal to its default left out, an empty
-//!   message written as nothing, map entries and set elements sorted by their encoded bytes, NaN
-//!   as one bit pattern; the same value is always the same bytes, so encoded values can be
-//!   hashed and signed, and `decode_canonical` refuses any other bytes.
+//! - **Encoding is canonical**: fields by id, a field equal to its default left out (but a value
+//!   alone, a variant's and what `Some` holds are always written), integers and lengths in their
+//!   fewest bytes, an empty message written as nothing, map entries and set elements sorted by their
+//!   encoded bytes, NaN as one bit pattern, and -0.0 as itself, which is not the default 0.0; the
+//!   same value is always the same bytes, so encoded values can be hashed and signed, and
+//!   `decode_canonical` refuses any other bytes.
 //! - **Decoding borrows where it can**: `&'de str` and `&'de [u8]` point into the input.
 //! - **Untrusted input is safe to decode**: values nest at most `MAX_DEPTH` deep, in encoding as
 //!   in decoding; no length is trusted before the bytes it claims are there; and what decoding
@@ -155,7 +171,8 @@ pub mod fuzz;
 
 /// How deep values may nest: a message or a list holding another counts a level, in encoding as
 /// in decoding. Deeper is refused, as `ErrorKind::TooDeep`. Fixed, since data nested deeper
-/// than one build allows would be unreadable by it.
+/// than one build allows would be unreadable by it: it may rise, never fall. A wasm guest's stack
+/// holds some eight times as many.
 pub const MAX_DEPTH: u32 = 128;
 
 /// What a decode may allocate when no budget is given: this much, plus `BUDGET_PER_BYTE` for
@@ -202,7 +219,7 @@ pub enum ErrorKind {
     Utf8,
     /// Values nested deeper than `MAX_DEPTH`.
     TooDeep,
-    /// A value of 4 GiB or more, which no length can say.
+    /// A length past what this machine can address.
     TooLarge,
     /// Decoding would allocate more than its budget.
     OverBudget,
@@ -292,19 +309,25 @@ pub enum Integer {
 
 impl Integer {
     /// The wire type of the fewest bytes that hold the integer `bytes` are, little-endian.
+    #[inline]
     pub(crate) fn narrowest(self, bytes: &[u8]) -> Wire {
-        let filled = match (self, bytes.last()) {
-            (Integer::Signed, Some(last)) if last & 0x80 != 0 => 0xff,
-            _ => 0,
+        let mut wide = [0; 16];
+        wide[..bytes.len()].copy_from_slice(bytes);
+        let wide = u128::from_le_bytes(wide);
+        let unused = u128::BITS - 8 * bytes.len() as u32;
+        let bits = match self {
+            Integer::Unsigned => u128::BITS - wide.leading_zeros(),
+            // The bits after its sign bit's last repeat, and one to hold the sign.
+            Integer::Signed => {
+                let value = (wide << unused).cast_signed() >> unused;
+                u128::BITS + 1 - (value ^ (value >> 127)).leading_zeros()
+            }
         };
-        let used = bytes.iter().rposition(|byte| *byte != filled);
-        // A signed one's highest bit is its sign.
-        let signed = |at: usize| self == Integer::Signed && (bytes[at] ^ filled) & 0x80 != 0;
-        match used.map_or(1, |at| at + 1 + usize::from(signed(at))) {
-            0..=1 => Wire::Fixed8,
-            2 => Wire::Fixed16,
-            3..=4 => Wire::Fixed32,
-            5..=8 => Wire::Fixed64,
+        match bits {
+            0..=8 => Wire::Fixed8,
+            9..=16 => Wire::Fixed16,
+            17..=32 => Wire::Fixed32,
+            33..=64 => Wire::Fixed64,
             _ => Wire::Fixed128,
         }
     }

@@ -196,9 +196,8 @@ impl Writer {
     ) -> Result<(), Error> {
         let at = self.at();
         self.key(key, T::WIRE);
-        let start = self.len;
         value.encode(self)?;
-        let size = self.len - start;
+        let size = T::WIRE.fixed_size().unwrap_or_default();
         let written = match &self.bytes {
             Some(out) => &out[out.len() - size..],
             None => &self.last[..size],

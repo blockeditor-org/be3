@@ -4,10 +4,10 @@ Depends on: none.
 
 Set aside until the user picks it up.
 
-projects/be3/plans/unified_serialization.md makes the format fast rather than small: fixed-width
-little-endian numbers, so a field or a packed list decodes as a copy. Compression is where size
-is won back, as a layer of its own, outside the format, so the compressor can change without
-the format changing.
+The format is fast rather than small: numbers in fixed little-endian widths, so a field or a packed
+list decodes as a copy (projects/be3/decisions/numbers_are_written_in_the_fewest_fixed_bytes.md,
+which measured varints). Compression is where size is won back, as a layer of its own, outside the
+format, so the compressor can change without the format changing.
 
 ## Where
 
@@ -25,11 +25,10 @@ the format changing.
 - Sealing is deterministic (projects/be3/decisions/deterministic_seal_nonce.md), so the same content sealed
   after compressing differently is different bytes, and the server keeps both. Pin the
   compressor and level for stored parts, or accept duplicates after a change of either.
-- Measure first, on real documents and op streams: fixed-width numbers against varints, both
-  compressed with zstd (and LZ4, which has no entropy coding, so gains less on skewed bytes).
-  What no compressor finds is arithmetic: sorted ids, offsets and times shrink most by delta
-  encoding, which could be a per-field option of the format (`#[schema(delta)]`) if they show
-  up.
+- Measure first, on real documents and op streams, zstd against LZ4 (which has no entropy
+  coding, so gains less on skewed bytes). What no compressor finds is arithmetic: sorted ids,
+  offsets and times shrink most by delta encoding, which could be a per-field option of the format
+  (`#[schema(delta)]`) if they show up.
 
 ## Sizes that leak, set aside
 

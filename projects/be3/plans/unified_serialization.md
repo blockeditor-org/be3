@@ -11,8 +11,8 @@ marker, with every rule an older build relies on already in place.
 
 ## Design
 
-- **What an older build refuses.** A widened number, or a unit variant become a struct variant,
-  is readable by newer builds only: an older build given the new value refuses the whole value
+- **What an older build refuses.** A number too large for the width it was widened from, or a unit
+  variant become a struct variant, is readable by newer builds only: an older build given the new value refuses the whole value
   it is in (a `Wire` mismatch), not just the field, unless it is held in a `Kept<T>`. Types read
   by builds of both ages hold such fields as `Kept<T>`, or wait to write them until older
   builds are gone.
@@ -45,10 +45,6 @@ marker, with every rule an older build relies on already in place.
 - **Ids of a frozen type can collide across branches** (decided: accepted): two branches that
   each add a field take the same id. projects/be3/guides/frozen_formats.md says so.
 - **Unfrozen types keep retired ids**, so their ids only grow (decided: expected).
-- **Fields by position were set aside**: each value still needs its wire type so a reader can
-  skip what it does not know, so a slot costs a byte either way, a field left out (canonical
-  encoding leaves out defaults) or retired would cost a byte as a hole instead of nothing, and
-  ids stay in `schema.lock` regardless, since members reorder freely.
 
 ## Steps
 
@@ -86,23 +82,6 @@ examples.
    and the credentials of a block's agent, which be-sdk-api's `BlockAgent` holds as a `String`.
    Frames held as `ZeroedBytes` from where they are encoded to where they are decoded do most of
    it, in place of `ZeroedFrames` and the calls of `scrub`.
-10. **The bytes' layout**, permanent after the first freeze:
-    - the outer message every top-level value (a stored document's root, a protocol message) is
-      a field of, so a root can migrate as a field does, and which changes every top-level
-      encoding;
-    - fixed-width numbers against varints, measured on real documents and edit streams, with
-      compression (projects/be3/plans/deferred/compression.md); one of them, not a choice;
-    - one-byte keys for small ids: a key is a varint of `id << 6 | flags | wire`, so only ids 0
-      and 1 fit in one byte (protobuf's fit 1 to 15). Rework the layout so the common small ids
-      take one byte (fewer bits for flags that are rarely set, such as an escape form for
-      `no_copy` and `critical`, or fewer wire types), measured in the same run;
-    - lengths over 4 GiB, for every length: a large payload is inside messages and lists whose own
-      lengths are 32-bit too. A length of `u32::MAX` says that a u64 follows, refused where 32 bits
-      would do;
-    - `MAX_DEPTH`, measured against how deep a wasm guest's stack can go (a list, a map entry
-      and an `Option` each cost a level): it can be raised later, not lowered.
-
-    Step 15 comes with it, as parts.rs writes this layout by hand.
 
 Steps 11 to 14, 16 and 17 change bytes, so what an earlier build saved is deleted. Steps 11 to 14 come
 before any storage is frozen (projects/be3/plans/freezing_block_types.md); 16 and 17 may come at any time.
@@ -124,11 +103,10 @@ before any storage is frozen (projects/be3/plans/freezing_block_types.md); 16 an
 
     Seals to an account, to oneself and to an invitation gain a byte that names their scheme, so a new
     cipher, or compression, can be told apart. Then drop the postcard dependency.
-    Depends on: step 10.
 12. **Block files.** be-block-client's transfer.rs writes a `.block` file by hand and refuses any
     version but its own. After its magic, make it one message of `SavedBlock`s, which already derives
     `Schema`. It holds content over 4 GiB today, and must after.
-    Depends on: steps 10 and 11.
+    Depends on: step 11.
 13. **Files and the search index.** Both are a length, a header in the format, then the raw payload
     (be-block-content's blob.rs, be-block-search-index), so a reader finds the payload without loading
     it. Make a file a struct of exactly two fields, the header, a message, and the payload: a field
@@ -137,14 +115,10 @@ before any storage is frozen (projects/be3/plans/freezing_block_types.md); 16 an
     gains reading a message's first field from a prefix of it, saying where the next one's contents
     start (also when they are empty and left out), and writing all but the last field's contents. The
     payload stays a part of its own, so changing the header still uploads only the header.
-    Depends on: step 10.
 14. **Row keys of the refs database.** One key type a table, encoded, in place of UUIDs joined to
     big-endian numbers and `encode_raw` with a UUID after it. `edits_wait` finds a block's keys by their
     first 16 bytes: block becomes each such key's first field, and it looks for that field's encoding.
-    Depends on: steps 10 and 11 (both change refs.rs).
-15. **Document parts.** be-block-model's parts.rs writes and reads the headers of values and lists by
-    hand, in the layout be-wasm-schema gives them. Have it call be-wasm-schema, so the layout is
-    defined once, in one change with step 10.
+    Depends on: step 11, which changes refs.rs too.
 16. **No JSON for saved types.** Delete be-wasm-schema-json, once neither user is left:
     - a standalone beui program's `preferences.json` (beui-host-window) becomes a file in the format;
     - app manifests are compiled. `ManifestDocument` (the source) gets serde types of its own for the
