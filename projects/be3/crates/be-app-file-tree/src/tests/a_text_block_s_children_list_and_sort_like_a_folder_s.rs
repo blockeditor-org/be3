@@ -23,6 +23,7 @@ fn a_text_block_s_children_list_and_sort_like_a_folder_s() {
             children,
             press,
             plain_file: false,
+            frozen: true,
         }
     };
     fixture.test.catalog(Catalog {

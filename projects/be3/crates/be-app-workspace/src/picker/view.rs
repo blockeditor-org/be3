@@ -11,7 +11,7 @@ use be_sdk_beui::be_sdk_ui::TemplateEntry;
 use be_sdk_beui::beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId, TextAlign, Vec2};
 use be_sdk_beui::{
     BlockParent, ChildMode, ChildState, DialogAnswer, Subregion, SubregionContent,
-    block_icon_color, label_glyph,
+    block_icon_color, early_badge, label_glyph,
 };
 use uuid::Uuid;
 
@@ -276,7 +276,7 @@ fn TypeItems(
             value={common}
             key={tile_key}
         >|entry: ReadSignal<TemplateEntry>, index: ReadSignal<usize>|
-            <TypeItem act entry separated={move || placing && index.get() == 0} />
+            <TypeItem picker act entry separated={move || placing && index.get() == 0} />
         </ForEach>
         <MoreItem act label="More blocks…" />
         <Show value={templated}>
@@ -318,7 +318,7 @@ fn SlideItems(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> Children<Me
         <MenuCaption label={caption} />
         <MenuGrid @test_id="picker.slides">
             <ForEach value={slides} key={tile_key}>|entry: ReadSignal<TemplateEntry>|
-                <TypeItem act entry />
+                <TypeItem picker act entry />
             </ForEach>
         </MenuGrid>
         <MoreItem act label="Other blocks…" />
@@ -328,6 +328,7 @@ fn SlideItems(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> Children<Me
 
 #[component]
 fn TypeItem(
+    picker: Picker,
     act: Act,
     entry: ReadSignal<TemplateEntry>,
     #[prop(default = false)] separated: Prop<bool>,
@@ -341,6 +342,9 @@ fn TypeItem(
             glyph_color={move || {
                 let color = entry.with(|entry| entry.color)?;
                 Some(block_icon_color(&theme, Some(color)).resolve(&theme))
+            }}
+            badge={move || {
+                early_badge(&picker.types(), entry.with(|entry| entry.block_type))
             }}
             separated
             then=MenuThen::Stay
@@ -664,11 +668,13 @@ fn MoreBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
         })
     });
     let items = create_memo(move || {
+        let types = picker.types();
         offered.with(|offered| {
             let item = |(group, entry): &(&str, TemplateEntry)| CommandPaletteItem {
                 key: tile_key(entry),
                 title: entry.name.clone(),
                 group: (*group).to_owned(),
+                badge: early_badge(&types, entry.block_type),
                 glyph: entry.icon,
                 glyph_color: entry
                     .color

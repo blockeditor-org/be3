@@ -63,9 +63,6 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 
 ## Steps
 
-2. **The warning.** A block of an unfrozen type shows a standing badge that it may not survive an
-   update, and so does its entry in the add menu; the host knows which types are frozen
-   (`kind.frozen`).
 3. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
    snapshot and a `.block` fixture in be-tool-frozen, both from the same build. A text's language is blank for Markdown, which
    it means for good. Update
@@ -76,7 +73,6 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    opened by, and wherever one kind is told from the rest an unknown one would pass for the rest.
    How a saved part is named never gains a kind
    (projects/be3/decisions/the_kinds_of_a_saved_part_are_closed.md).
-   Depends on: step 2.
 4. **The database types, tidied and frozen**, with a new snapshot. A relation has three stored forms
    (`DatabaseValue::Relation`, `DatabaseValue::Links` and the `links` map); keep one that a canvas's
    components, which hold values and no such map, can hold too. A `RowRef` and a relation
