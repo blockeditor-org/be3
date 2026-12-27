@@ -651,7 +651,8 @@ impl Shared {
     /// Deletes the recordings nobody has a use for, and the oldest past what all may hold.
     fn tidy(&self) {
         let guests = self.guests.all();
-        let ours = guests.iter().map(|guest| (guest.id.clone(), guest.runs()));
+        let ours = guests.iter();
+        let ours = ours.filter_map(|guest| Some((guest.id.clone(), guest.runs()?)));
         let recordings = lock(&self.state).recordings.clone();
         let named = recordings.into_values().flatten();
         let named = named.flat_map(|recorded| recorded.files).collect();

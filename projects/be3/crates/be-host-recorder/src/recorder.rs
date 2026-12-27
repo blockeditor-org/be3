@@ -165,9 +165,10 @@ impl Guest {
         }
     }
 
-    /// Whether it still runs.
-    pub(crate) fn runs(&self) -> bool {
-        !lock(&self.log).ended
+    /// Whether it still runs, if anything is kept of it.
+    pub(crate) fn runs(&self) -> Option<bool> {
+        let log = lock(&self.log);
+        (!log.gone).then_some(!log.ended)
     }
 
     /// Counts `bytes` more that the disk holds of it, and answers how many it does.
@@ -199,11 +200,9 @@ impl Guests {
 
     /// Nothing more is recorded of them.
     pub(crate) fn end(&self) {
-        let mut all = lock(&self.all);
+        let all = lock(&self.all);
         self.over.store(true, Ordering::SeqCst);
-        let ended = std::mem::take(&mut *all);
-        drop(all);
-        self.forget(&ended);
+        self.forget(&all);
     }
 
     /// Keeps nothing of `guests` here, nor ever will.
