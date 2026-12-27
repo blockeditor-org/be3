@@ -2,6 +2,8 @@
 //! pre-order, a part kept as it is named by its ref (`Part::Reused`). A type module hands its
 //! writes to the host in it, and an editor the content it hands the host.
 
+use be_wasm_password::HoldsSecrets;
+
 use crate::{Part, PartRef};
 
 /// One part of a written form, in pre-order: a part of its next this-many bytes, a node, or a
@@ -100,6 +102,8 @@ fn take_part<'a>(
 pub struct WrittenContent {
     pub bytes: Vec<u8>,
     pub parts: Vec<WrittenPart>,
+    /// Whether its kind holds secrets (`BlockContent::written` says).
+    pub secrets: HoldsSecrets,
 }
 
 impl WrittenContent {
@@ -108,12 +112,17 @@ impl WrittenContent {
         Self {
             bytes,
             parts: Vec::new(),
+            secrets: HoldsSecrets(false),
         }
     }
 
     /// `part` in its written form, or none for a part too long to describe.
     pub fn of(part: &Part<'_>) -> Option<Self> {
-        written_shape(part).map(|(bytes, parts)| Self { bytes, parts })
+        written_shape(part).map(|(bytes, parts)| Self {
+            bytes,
+            parts,
+            secrets: HoldsSecrets(false),
+        })
     }
 
     /// The parts it is saved in (`written_parts`).

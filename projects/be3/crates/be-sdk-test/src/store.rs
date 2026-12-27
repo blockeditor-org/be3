@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use be_block_store::{ChunkerConfig, ContentKey, Keyring, Manifest, MemoryStore, Vault};
 use be_lib_parts::Hash;
-use be_sdk_api::{BlockCommand, EditorInstanceId, StoredHead};
+use be_sdk_api::{BlockCommand, EditorInstanceId, HoldsSecrets, ReplicaFrame, StoredHead};
 use be_sdk_beui::be_block_content::{Landed, LiveEdit, Merge, Undo};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, BlockSize, EditorHost, SeededContent};
 use be_sdk_type_guest::api::{
@@ -2261,7 +2261,7 @@ impl ContentStore {
     pub(crate) fn outgoing(
         &self,
         instance: EditorInstanceId,
-        mut relay: impl FnMut(Uuid, &Vec<u8>) -> bool,
+        mut relay: impl FnMut(Uuid, &ReplicaFrame) -> bool,
     ) -> Outgoing {
         let mut outgoing = Outgoing::default();
         {
@@ -2276,7 +2276,7 @@ impl ContentStore {
                 let Some(message) = ToEditor::decode(&frame) else {
                     continue;
                 };
-                if !relay(block, &message.encode()) {
+                if !relay(block, &message.encode().into()) {
                     blocked.insert(block);
                     inner.outbox.push((block, editor, frame));
                 }
@@ -2296,6 +2296,7 @@ impl ContentStore {
                         commit,
                         content_type: content_type.into_bytes(),
                         bytes,
+                        secrets: HoldsSecrets(false),
                     }
                 });
                 outgoing.heads.push((block, Ok(head)));

@@ -1,4 +1,5 @@
 use super::*;
+use be_sdk_api::ReplicaFrame;
 use be_sdk_api::blocks::BlockHistory;
 use be_sdk_api::blocks::embed as wire;
 use be_sdk_api::ops::Connection;
@@ -80,7 +81,7 @@ impl BlockStore for Recorded {
         true
     }
 
-    fn replica_sent(&mut self, _: EditorInstanceId, block: Uuid, _: Vec<u8>) -> bool {
+    fn replica_sent(&mut self, _: EditorInstanceId, block: Uuid, _: &[u8]) -> bool {
         self.heard.push(format!("sent {block}"));
         true
     }
@@ -130,7 +131,7 @@ fn send(store: &mut Recorded, replica: OpId, op: OpId) -> Dispatched {
         INSTANCE,
         Call::ReplicaSend {
             this: wire::Replica(replica),
-            frame: Vec::new(),
+            frame: ReplicaFrame::default(),
             reply: reply(op),
         },
     )
