@@ -1163,6 +1163,7 @@ struct HostFontsWatchNewArgs
 struct HostFontsWatchNextArgs
 
 struct HostFrameNeededArgs
+  1 for_another_app
 
 struct HostImage
   1 width

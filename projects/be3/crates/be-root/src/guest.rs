@@ -2625,6 +2625,7 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
         shows: be_wasm_root_api::Shows::Nothing,
         unsaved: false,
         went_without: false,
+        rounds: 0,
     }
 }
 
@@ -3137,6 +3138,7 @@ impl frames::exports::Guest for Root {
                 shows: root.shows(),
                 unsaved: root.unsaved.get() || be_sdk_root::closing_app().is_some(),
                 went_without,
+                rounds: u32::try_from(be_sdk_root::FRAME_ROUNDS - rounds).unwrap_or(u32::MAX),
             }
         })
     }
