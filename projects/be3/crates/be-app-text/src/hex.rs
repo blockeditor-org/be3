@@ -167,7 +167,7 @@ fn commit_byte(state: State, byte_index: usize, byte: u8) {
 /// Whether the block takes edits: a read-only block's bytes can be selected and
 /// copied, as in the text view, but typing, pasting, deleting and undo do nothing.
 fn editable(state: State) -> bool {
-    state.editor.editable().get_untracked()
+    state.editable().get_untracked()
 }
 
 fn type_nibble(state: State, digit: u8) {

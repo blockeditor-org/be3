@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use be_block_model::{
     Anchor, BlockRef, Bounds, Change, Document, Edit, Grid, List, Map, Model, ObjectId, RichText,
@@ -489,6 +489,8 @@ impl CanvasPointsFrame {
 pub struct CanvasComponent {
     pub schema_id: Uuid,
     pub values: BTreeMap<Uuid, DatabaseValue>,
+    /// The fields whose value this build does not read.
+    pub unread: BTreeSet<Uuid>,
 }
 
 #[derive(Clone, Debug, PartialEq, Schema)]
@@ -511,6 +513,9 @@ pub struct CanvasEntity {
     pub hidden: bool,
     pub group_id: Option<Uuid>,
     pub locked: bool,
+    /// Whether this build does not read all the entity is, so it takes no change here but to be
+    /// removed. One whose shape is not read is a dashed box that says so.
+    pub unread: bool,
     pub components: Vec<CanvasComponent>,
 }
 
@@ -654,6 +659,8 @@ pub struct Entity {
     pub components: List<Component>,
     pub points_frame: Option<CanvasPointsFrame>,
     pub pixels: Grid<[u8; 4]>,
+    #[schema(unknown)]
+    pub unread: bool,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -699,6 +706,7 @@ impl Entity {
             components: entity.components.iter().map(Component::of).collect(),
             points_frame: entity.points_frame,
             pixels: Grid::default(),
+            unread: false,
         }
     }
 
@@ -741,10 +749,26 @@ impl Entity {
     }
 
     pub fn view(&self, id: ObjectId) -> Option<CanvasEntity> {
+        let transform = CanvasTransform::new(self.center, self.size, self.rotation);
+        let Some(shape) = self.shape else {
+            return self.unread.then(|| CanvasEntity {
+                id: id.as_uuid(),
+                placeholder: be_block_content::NEWER.to_owned(),
+                style: CanvasStyle {
+                    stroke_style: CanvasStrokeStyle::Dashed,
+                    ..CanvasStyle::default()
+                },
+                hidden: self.hidden,
+                group_id: self.group_id,
+                locked: true,
+                unread: true,
+                ..CanvasEntity::new(CanvasShape::Rectangle, transform)
+            });
+        };
         Some(CanvasEntity {
             id: id.as_uuid(),
-            transform: CanvasTransform::new(self.center, self.size, self.rotation),
-            shape: self.shape?,
+            transform,
+            shape,
             block: self.block.map(|block| block.0),
             scale: self.scale,
             points: self.points.to_vec(),
@@ -771,7 +795,8 @@ impl Entity {
             },
             hidden: self.hidden,
             group_id: self.group_id,
-            locked: self.locked,
+            locked: self.locked || self.unread,
+            unread: self.unread,
             components: self
                 .components
                 .iter()
@@ -801,6 +826,7 @@ impl Component {
                 .iter()
                 .map(|(field, value)| (*field, value.clone()))
                 .collect(),
+            unread: self.values.unread().copied().collect(),
         })
     }
 }
@@ -1487,6 +1513,7 @@ impl CanvasEntity {
             hidden: false,
             group_id: None,
             locked: false,
+            unread: false,
             components: Vec::new(),
         }
     }

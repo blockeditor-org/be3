@@ -1,6 +1,5 @@
 mod artifact;
 mod block_menu;
-mod damaged;
 mod deleted;
 mod dialogs;
 mod host_panel;
@@ -12,6 +11,7 @@ mod program;
 mod saved;
 mod share;
 mod tab;
+mod unreadable;
 mod window_picker;
 mod workspace;
 

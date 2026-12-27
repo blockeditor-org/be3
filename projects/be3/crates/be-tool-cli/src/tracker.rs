@@ -872,7 +872,15 @@ impl<S: ObjectStore> Tracker<S> {
             .into_iter()
             .filter(|field| Some(field.id) != title_field)
             .filter_map(|field| {
-                let value = entry.as_ref()?.get(field.id)?;
+                let entry = entry.as_ref()?;
+                if entry.is_unread(field.id) {
+                    return Some(FieldView {
+                        name: field.name.clone(),
+                        text: be_block_content::NEWER.to_owned(),
+                        links: Vec::new(),
+                    });
+                }
+                let value = entry.get(field.id)?;
                 let links = match &value {
                     DatabaseValue::Links(links) => links.clone(),
                     DatabaseValue::Relation(link) => vec![*link],
@@ -1422,6 +1430,12 @@ impl<S: ObjectStore> Tracker<S> {
         assignment: &Assignment,
         labels: &Labels,
     ) -> Result<be_block_content::Edit, String> {
+        if field.unread || current.is_unread(field.id) {
+            return Err(format!(
+                "{} holds what only a newer version reads",
+                field.name
+            ));
+        }
         if field.field_type == DatabaseFieldType::Relation && field.relation_options.multiple {
             let wanted = self.wanted_links(current, field, assignment, labels)?;
             return Ok(current.set_links(row, field.id, &wanted));

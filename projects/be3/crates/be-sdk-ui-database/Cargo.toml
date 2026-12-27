@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-block-content = { path = "../be-block-content" }
 be-lib-datetime = { path = "../be-lib-datetime" }
 be-sdk-ui = { path = "../be-sdk-ui" }
 be-type-database = { path = "../be-type-database" }

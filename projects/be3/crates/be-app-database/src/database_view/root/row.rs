@@ -78,10 +78,16 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
             }
         });
     };
+    let title_unread = create_memo(move || {
+        (data.title_field.get()).is_some_and(|field| data.is_unread(row, field))
+    });
     let retitled = move |text: String| {
         let Some(field) = data.title_field.get_untracked() else {
             return;
         };
+        if title_unread.get_untracked() {
+            return;
+        }
         data.set_value(row, field, Some(DatabaseValue::String(text.clone())));
         if let Some(page) = page.get_untracked() {
             // The page's name is its title, cut to what a name holds.
@@ -99,7 +105,8 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
         page.get()
             .map(|page| ChildTarget::new(page, TextContent::CONTENT_TYPE))
     });
-    let (title_off, page_off, delete_off) = (data.read_only, data.read_only, data.read_only);
+    let title_off = create_memo(move || data.read_only.get() || title_unread.get());
+    let (page_off, delete_off) = (data.read_only, data.read_only);
     let editor = data.editor();
     let row = view! {
         <Frame fill=ColorRole::Background fill_insets=true>
@@ -221,12 +228,14 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                 .unwrap_or_default()
         })
     });
+    let unread = create_memo(move || data.is_unread(row, field));
     let choice = create_memo(move || {
-        known.with(|known| {
-            known
-                .as_ref()
-                .is_some_and(|known| known.field_type == DatabaseFieldType::Enum)
-        })
+        !unread.get()
+            && known.with(|known| {
+                known
+                    .as_ref()
+                    .is_some_and(|known| known.field_type == DatabaseFieldType::Enum)
+            })
     });
     let values = create_memo(move || data.row(row).map(|row| row.cells()).unwrap_or_default());
     let chosen = create_memo(move || {
@@ -260,6 +269,7 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                             <DatabaseValueEditor
                                 fields={move || known.get().into_iter().collect::<Vec<_>>()}
                                 values={values}
+                                unread={move || unread.get().then_some(field).into_iter().collect::<Vec<_>>()}
                                 labels={labels}
                                 disabled={value_off}
                                 prefix="database-view.detail"
@@ -334,7 +344,7 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
         wanted.push(link);
         data.set_value(row, field, Some(DatabaseValue::Links(wanted)));
     };
-    let add_off = data.read_only;
+    let add_off = create_memo(move || data.read_only.get() || data.is_unread(row, field));
     view! {
         <List spacing=Space::Xs>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
