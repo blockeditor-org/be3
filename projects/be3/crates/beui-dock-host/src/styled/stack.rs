@@ -14,7 +14,6 @@ use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize, TextStyle};
 use beui_components_styled::theme::{ThemeKind, use_theme};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
-use beui_components_styled::toolbar::ToolbarRoom;
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::title_action;
@@ -208,7 +207,6 @@ fn DockStackFace(
                     <DockMenu
                         menu
                         tab={title}
-                        room=ToolbarRoom::Phone
                         test_prefix={"dock".to_owned()}
                     />
                 </List>
