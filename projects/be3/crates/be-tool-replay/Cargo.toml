@@ -12,8 +12,10 @@ be-lib-layers = { path = "../be-lib-layers" }
 be-lib-git = { path = "../../../monorepo/crates/be-lib-git" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-sdk-api = { path = "../be-sdk-api" }
+be-sim-host = { path = "../be-sim-host" }
 be-tool-build-helper-protocol = { path = "../be-tool-build-helper-protocol" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
+be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-schema = { path = "../be-wasm-schema" }
@@ -27,6 +29,11 @@ beui-types = { path = "../beui-types" }
 serde_json.workspace = true
 wasmparser.workspace = true
 zip = { workspace = true, features = ["deflate"] }
+
+[dev-dependencies]
+be-host-root = { path = "../be-host-root" }
+wat.workspace = true
+wgpu = { workspace = true, features = ["noop"] }
 
 [lints]
 workspace = true

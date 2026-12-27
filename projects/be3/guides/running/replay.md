@@ -9,6 +9,7 @@ often as you like:
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 3 --to 41.5
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 window --to 41.5
+    ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 3 --test target/replays
 
 The first lists the reports with what the person wrote or what stopped, the second the guests of
 report 2, the third each step of its guest 3 up to 41.5 seconds after that guest began: when, how
@@ -44,3 +45,24 @@ that step), and neither does the root of a recording made while `drive` held the
 
 A replay holds no fault of the host, the renderer, the platform, the block stack or the server: of
 those a report has the picture and the performance report.
+
+## As a test
+
+`--test DIR` writes what an app was given, to `--to` or the end, as `DIR/REPORT-GUEST.json`:
+be-sim-host's `fixture::Fixture`, a step at a time the frames, what its clocks said and the random
+bytes it drew. Each frame says in words what it is. A test gives them to any build of the app:
+
+    let fixture = Fixture::parse(&std::fs::read_to_string(path)?)?;
+    let mut ran = fixture.run(|host| host.load_from(entry, be_host_shipped::open))?;
+    assert_eq!(ran.failure, None);
+
+`Ran::ask` asks it for what one of its own methods answers then (its paintings). Where a replay stops
+at the first step that differs, a fixture goes on: an answer goes to the call it was the answer to, by
+its method and how many of that came before, so a fix that calls its host in another order still
+hears its own, and `Ran::unasked` counts those whose calls were not made. A build that asks what the
+recorded one did not is left waiting. The root is no fixture, nor is a recording that begins with a
+copy of its guest's memory.
+
+Use it to see a fault fail and its fix pass, and to find the steps that matter. Then write the test
+by hand (projects/be3/guides/testing_a_gui.md) and throw the fixture away: never check one in, as it
+holds what a person typed and goes stale with the protocols.
