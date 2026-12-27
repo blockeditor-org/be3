@@ -79,6 +79,10 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
 
     const FROZEN: bool = false;
 
+    /// Whether what it holds may be a secret, such as a key to a service: a frame that carries it
+    /// then says so (`be_wasm_password::HoldsSecrets`), so no recording keeps it.
+    const HOLDS_SECRETS: bool = false;
+
     fn schema() -> String {
         String::new()
     }
@@ -100,10 +104,14 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
     /// else whole, as one part, which a replica loading only the first part reads all of.
     fn written(&self) -> be_lib_parts::WrittenContent {
         let parts = self.parts();
-        match parts.flatten() {
+        let written = match parts.flatten() {
             Some(whole) => be_lib_parts::WrittenContent::whole(whole),
             None => be_lib_parts::WrittenContent::of(&parts)
                 .unwrap_or_else(|| be_lib_parts::WrittenContent::whole(self.encode())),
+        };
+        be_lib_parts::WrittenContent {
+            secrets: be_wasm_password::HoldsSecrets(Self::HOLDS_SECRETS),
+            ..written
         }
     }
 
