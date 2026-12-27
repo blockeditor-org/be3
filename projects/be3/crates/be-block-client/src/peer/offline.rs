@@ -1302,7 +1302,7 @@ impl<S: ObjectStore> Peer<S> {
                 )?;
                 // Taken before its row goes, so a listing laid over between the two never
                 // misses it (`Peer::with_outbox`).
-                self.taken(block);
+                self.taken(block, summary.parent);
                 self.refs.remove(&[sequence])?;
                 self.keys.made_taken(block);
                 self.note(std::slice::from_ref(&summary));
@@ -1319,7 +1319,7 @@ impl<S: ObjectStore> Peer<S> {
                     self.made_as(block, &served)?;
                     let summary = self.asked_summary(block).await?;
                     self.note(std::slice::from_ref(&summary));
-                    self.taken(block);
+                    self.taken(block, summary.parent);
                     self.refs.remove(&[sequence])?;
                     self.keys.made_taken(block);
                     return Ok(Drained::Created { block });
@@ -1382,7 +1382,7 @@ impl<S: ObjectStore> Peer<S> {
         let block = moving.block;
         match self.send_parent(block, moving.parent).await {
             Ok(()) => {
-                self.taken(block);
+                self.taken(block, Some(moving.parent));
                 self.refs.remove(&[sequence])?;
                 let _ = self
                     .follow_prefixes(block, moving.from, moving.parent)

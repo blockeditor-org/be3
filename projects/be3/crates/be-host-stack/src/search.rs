@@ -2692,8 +2692,14 @@ async fn catch_up(
         block: Uuid::max(),
     };
     loop {
+        let asked = peer.sent_since();
         let page = peer.changed_page(root, after, PAGE, false).await?;
         peer.learn(&page.summaries).await?;
+        let nodes: Vec<_> = page
+            .summaries
+            .iter()
+            .map(|summary| super::worker::answered(peer, summary, asked))
+            .collect();
         let blocks: Vec<(Uuid, ListedBlock)> = page
             .summaries
             .iter()
@@ -2723,12 +2729,10 @@ async fn catch_up(
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             // The page may tell of a move before the mirror has heard of it, and a block is
             // indexed where the mirror holds it.
-            for summary in &page.summaries {
-                if held.graph.get(summary.id).is_some() {
-                    let summary = peer.summary_with_outbox(summary.clone());
-                    let changed = summary.changed;
-                    held.graph
-                        .put(super::worker::node_of(peer, &summary), changed);
+            for node in nodes {
+                if held.graph.get(node.id).is_some() {
+                    let changed = node.changed;
+                    held.graph.put(node, changed);
                 }
             }
             // What a live edit put before is not what this page lists.
