@@ -342,14 +342,17 @@ struct RowEnv {
     options: RowOptions,
 }
 
-const ROW_CACHE_LIMIT: usize = 1024;
+/// How much text the rows held for a line that comes back hold in all, in bytes: a line typed on
+/// is a row of its own for each letter, so a bound on their number would hold copies of a long one.
+const ROW_CACHE_BYTES: usize = 1 << 16;
 const TABLE_CACHE_LIMIT: usize = 64;
 
 #[derive(Default)]
 pub(super) struct RowCache {
     env: Option<RowEnv>,
     rows: HashMap<u64, Vec<(RowKey, Rc<Row>)>>,
-    count: usize,
+    /// The bytes of the lines in `rows`, and a few for what any row takes.
+    bytes: usize,
     tables: HashMap<usize, (u64, Rc<TableColumns>)>,
 }
 
@@ -361,7 +364,7 @@ impl RowCache {
         self.env = Some(env.clone());
         self.rows.clear();
         self.tables.clear();
-        self.count = 0;
+        self.bytes = 0;
         true
     }
 
@@ -398,11 +401,12 @@ impl RowCache {
     }
 
     fn remember(&mut self, key: RowKey, row: Rc<Row>) {
-        if self.count >= ROW_CACHE_LIMIT {
+        let adds = key.bytes().len() + 64;
+        if self.bytes + adds > ROW_CACHE_BYTES {
             self.rows.clear();
-            self.count = 0;
+            self.bytes = 0;
         }
-        self.count += 1;
+        self.bytes += adds;
         self.rows
             .entry(bytes_hash(key.bytes()))
             .or_default()
