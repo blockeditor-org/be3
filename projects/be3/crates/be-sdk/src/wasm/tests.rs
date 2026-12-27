@@ -55,11 +55,10 @@ use std::rc::Rc;
 
 use be_lib_geometry::{Rect, pos2, vec2};
 use be_sdk_api::{
-    Insets,
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, EditorInstanceId,
-    HelloAccepted, HostTransform, LayoutCommit, OpenBlock, Opening, OpeningKind, ParentView,
-    ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, Vec2, View,
-    ViewAnchor, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
+    HelloAccepted, HostTransform, Insets, LayoutCommit, OpenBlock, Opening, OpeningKind,
+    ParentView, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, Vec2,
+    View, ViewAnchor, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
 };
 use uuid::Uuid;
 

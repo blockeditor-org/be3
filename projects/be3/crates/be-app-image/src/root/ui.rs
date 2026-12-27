@@ -118,17 +118,21 @@ fn Artwork(
     let canvas = NodeRef::new();
     editor.name_canvas(&canvas);
     let built = view! {
-        <Frame><Bleed><Canvas @node_ref=&canvas view={editor.canvas()}>
-            <CanvasItem
-                x={move || shape.get().left()}
-                y={move || shape.get().top()}
-                width={move || shape.get().width()}
-                height={move || shape.get().height()}
-                @test_id={"image.picture"}
-            >
-                <Picture image={image} thumbhash={thumbhash} fit=ImageFit::Fill />
-            </CanvasItem>
-        </Canvas></Bleed></Frame>
+        <Frame>
+            <Bleed>
+                <Canvas @node_ref=&canvas view={editor.canvas()}>
+                    <CanvasItem
+                        x={move || shape.get().left()}
+                        y={move || shape.get().top()}
+                        width={move || shape.get().width()}
+                        height={move || shape.get().height()}
+                        @test_id={"image.picture"}
+                    >
+                        <Picture image={image} thumbhash={thumbhash} fit=ImageFit::Fill />
+                    </CanvasItem>
+                </Canvas>
+            </Bleed>
+        </Frame>
     };
     report_size(built, room);
     built

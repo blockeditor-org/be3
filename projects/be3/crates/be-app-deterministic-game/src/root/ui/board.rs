@@ -413,30 +413,34 @@ pub(crate) fn Stage(
                     <Layers @node_ref=&stage>
                         <List spacing=Space::None>
                             <ListItem grow=1.0>
-                                <Frame @node_ref={&content}><Bleed><Canvas view={canvas} @node_ref=&table>
-                                    <ForEach value={item_keys}>|id: ItemId|
-                                        <TableItem
-                                            id
-                                            layout={layout}
-                                            faces
-                                            play={play}
-                                            hidden={hidden}
-                                            lift_from
-                                        />
-                                    </ForEach>
-                                    <ForEach value={spot_keys}>|spot: Spot|
-                                        <SpotItem spot layout={layout} play={play} />
-                                    </ForEach>
-                                    <CanvasItem
-                                        x=0.0
-                                        y=0.0
-                                        width={move || bounds.get().width().max(1.0)}
-                                        height={move || bounds.get().height().max(1.0)}
-                                        @test_id={"game.board"}
-                                    >
-                                        <Drawing draw={marks_draw} />
-                                    </CanvasItem>
-                                </Canvas></Bleed></Frame>
+                                <Frame @node_ref={&content}>
+                                    <Bleed>
+                                        <Canvas view={canvas} @node_ref=&table>
+                                            <ForEach value={item_keys}>|id: ItemId|
+                                                <TableItem
+                                                    id
+                                                    layout={layout}
+                                                    faces
+                                                    play={play}
+                                                    hidden={hidden}
+                                                    lift_from
+                                                />
+                                            </ForEach>
+                                            <ForEach value={spot_keys}>|spot: Spot|
+                                                <SpotItem spot layout={layout} play={play} />
+                                            </ForEach>
+                                            <CanvasItem
+                                                x=0.0
+                                                y=0.0
+                                                width={move || bounds.get().width().max(1.0)}
+                                                height={move || bounds.get().height().max(1.0)}
+                                                @test_id={"game.board"}
+                                            >
+                                                <Drawing draw={marks_draw} />
+                                            </CanvasItem>
+                                        </Canvas>
+                                    </Bleed>
+                                </Frame>
                             </ListItem>
                             <HandBar hand bar play={play} hidden />
                         </List>

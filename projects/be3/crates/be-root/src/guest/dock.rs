@@ -17,7 +17,8 @@ use be_sdk_api::shell_types::ActionOf;
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildTree,
     DockDeclaration, DockHold, DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabPath,
-    DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Insets, Occluder, TopBar, Vec2 as ViewVec2,
+    DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Insets, Occluder, TopBar,
+    Vec2 as ViewVec2,
 };
 use be_sdk_beui_dock::{
     BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,
@@ -25,13 +26,13 @@ use be_sdk_beui_dock::{
 };
 use be_sdk_beui_root::{Canvas, CanvasPart};
 use be_sdk_root::{DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk};
-use beui::{InsetSides, Sides, WindowId};
 use beui::dock::{
-    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, use_dock_pane,
-    use_dock_bar, use_dock_tab,
+    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, use_dock_bar,
+    use_dock_pane, use_dock_tab,
 };
 use beui::dock_host::styled::DockDisplay;
 use beui::native::{Embed, EmbedSlot};
+use beui::{Sides, WindowId};
 
 use super::*;
 use crate::{DOCK_SURFACE, dock_surface};
@@ -754,14 +755,14 @@ fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>)
         let mut bodies = held.bodies.borrow_mut();
         bodies.retain(|built| !Rc::ptr_eq(built, &body));
     });
-    // The room around a bar is its own to keep.
-    let takes = match use_dock_bar() {
-        Some(_) => InsetSides::NONE,
-        None => InsetSides::ALL,
+    let embed = view! {
+        <Embed slot />
     };
-    view! {
-        <beui::primitives::Frame takes_insets=takes on_insets={covered}>
-            <Embed slot />
-        </beui::primitives::Frame>
+    // The room around a bar is its own to keep.
+    match use_dock_bar() {
+        Some(_) => embed,
+        None => view! {
+            <beui::canvas::Bleed on_insets={covered}>{embed}</beui::canvas::Bleed>
+        },
     }
 }

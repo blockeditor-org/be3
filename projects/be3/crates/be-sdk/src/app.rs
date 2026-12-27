@@ -4,9 +4,8 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 #[cfg(target_arch = "wasm32")]
 use be_sdk_api::SurfaceRect;
 use be_sdk_api::{
-    Insets,
-    AnchorSpace, AnchoredPlacement, EditorInstanceId, FrameChrome, FrameSpec, TimedInput, View,
-    ViewId, ViewRef, WindowRequests,
+    AnchorSpace, AnchoredPlacement, EditorInstanceId, FrameChrome, FrameSpec, Insets, TimedInput,
+    View, ViewId, ViewRef, WindowRequests,
 };
 use uuid::Uuid;
 

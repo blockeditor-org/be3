@@ -202,7 +202,9 @@ impl<A: BeuiRoot> Parts<A> {
             });
             let content = content.call(window);
             beui::reactive::view! {
-                <beui::primitives::Frame padding={cover}>{content}</beui::primitives::Frame>
+                <beui::styled::Frame padding={move || beui::styled::Padding::custom(cover.get())}>
+                    {content}
+                </beui::styled::Frame>
             }
         })
     }

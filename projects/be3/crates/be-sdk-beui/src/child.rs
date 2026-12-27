@@ -228,7 +228,8 @@ fn SubregionView(
     let fills = tab.is_some()
         && beui::dock::use_dock_bar().is_none()
         && (docks
-            || placed.with_untracked(|placed| matches!(placed, Some(SubregionContent::DockTab(_)))));
+            || placed
+                .with_untracked(|placed| matches!(placed, Some(SubregionContent::DockTab(_)))));
     let insets = create_signal(beui::Sides::ZERO);
     let link = join.filter(|_| docks).and_then(|join| join.claim());
     let docks = docks && (docked.is_some() || link.is_some());
@@ -344,9 +345,7 @@ fn SubregionView(
     };
     match fills {
         true => view! {
-            <beui::primitives::Frame takes_insets=beui::InsetSides::ALL on_insets={insets}>
-                {embed}
-            </beui::primitives::Frame>
+            <beui::canvas::Bleed on_insets={insets}>{embed}</beui::canvas::Bleed>
         },
         false => embed,
     }

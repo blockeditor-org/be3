@@ -86,19 +86,24 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
                                         </CanvasItem>
                                         <CanvasItem arranged={GATHERED}>
                                             <Frame padding={of_gathered}>
-                                                <DockGathered dock tree vertical=false folded=false />
+                                                <DockGathered
+                                                    dock
+                                                    tree
+                                                    vertical=false
+                                                    folded=false
+                                                />
                                             </Frame>
                                         </CanvasItem>
-                                    <CanvasItem arranged={SPLITTER}>
-                                        <DockCompactSplitter
-                                            dock
-                                            tree
-                                            direction
-                                            wanted
-                                            area={area.read_only()}
-                                        />
-                                    </CanvasItem>
-                                </Canvas>
+                                        <CanvasItem arranged={SPLITTER}>
+                                            <DockCompactSplitter
+                                                dock
+                                                tree
+                                                direction
+                                                wanted
+                                                area={area.read_only()}
+                                            />
+                                        </CanvasItem>
+                                    </Canvas>
                                 </Frame>
                             </ListItem>
                         }

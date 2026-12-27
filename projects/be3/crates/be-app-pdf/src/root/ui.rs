@@ -252,7 +252,9 @@ fn Viewer(editor: Editor, content: NodeRef, shown: Memo<Shown>) -> NodeId {
                 on_pointer={press.on_pointer()}
                 on_wheel={pan.wheel}
             >
-                <Bleed><PageCanvas shown={shown} view={editor.canvas()} canvas /></Bleed>
+                <Bleed>
+                    <PageCanvas shown={shown} view={editor.canvas()} canvas />
+                </Bleed>
             </Interactive>
         </Frame>
     }

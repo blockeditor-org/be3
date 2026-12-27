@@ -148,43 +148,47 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         );
     let reaching = NodeRef::new();
     let built = view! {
-        <Frame><Bleed @node_ref=&reaching><CanvasMenu disabled={previewing}>
-            <Frame padding={inset} fill={outside_frames}>
-                <CanvasSurface state={state}>
-                    <Canvas
-                        @node_ref=&canvas
-                        view={camera}
-                        on_reveal={reveal_by(state.editor())}
-                        @test_id={"infinite-canvas.canvas"}
-                    >
-                        <ForEach value={frame_ids}>|id: Uuid| {
-                            let camera = camera;
-                            view! {
-                                <FrameBackdropItem state id camera />
-                            }
-                        }</ForEach>
-                        <ForEach value={tiles}>|tile: GridTile|
-                            <GridTileItem tile look={grid} frames />
-                        </ForEach>
-                        <ForEach
-                            value={pieces}
-                            key={|piece: &Piece| piece.key()}
-                        >|piece: ReadSignal<Piece>|
-                            <PieceItem state piece />
-                        </ForEach>
-                        <ForEach value={embedding}>|id: Uuid|
-                            <EntityEmbed state id scale />
-                        </ForEach>
-                        {(!previewing).then(|| view! {
-                            <CanvasHint state={state} camera={camera} stage />
-                            <ArrivingCard state={state} />
-                            <CanvasOverlay state={state} camera={camera} />
-                            <LiveOverlay state={state} camera={camera} stage={seen} />
-                        })}
-                    </Canvas>
-                </CanvasSurface>
-            </Frame>
-        </CanvasMenu></Bleed></Frame>
+        <Frame>
+            <Bleed @node_ref=&reaching>
+                <CanvasMenu disabled={previewing}>
+                    <Frame padding={inset} fill={outside_frames}>
+                        <CanvasSurface state={state}>
+                            <Canvas
+                                @node_ref=&canvas
+                                view={camera}
+                                on_reveal={reveal_by(state.editor())}
+                                @test_id={"infinite-canvas.canvas"}
+                            >
+                                <ForEach value={frame_ids}>|id: Uuid| {
+                                    let camera = camera;
+                                    view! {
+                                        <FrameBackdropItem state id camera />
+                                    }
+                                }</ForEach>
+                                <ForEach value={tiles}>|tile: GridTile|
+                                    <GridTileItem tile look={grid} frames />
+                                </ForEach>
+                                <ForEach
+                                    value={pieces}
+                                    key={|piece: &Piece| piece.key()}
+                                >|piece: ReadSignal<Piece>|
+                                    <PieceItem state piece />
+                                </ForEach>
+                                <ForEach value={embedding}>|id: Uuid|
+                                    <EntityEmbed state id scale />
+                                </ForEach>
+                                {(!previewing).then(|| view! {
+                                    <CanvasHint state={state} camera={camera} stage />
+                                    <ArrivingCard state={state} />
+                                    <CanvasOverlay state={state} camera={camera} />
+                                    <LiveOverlay state={state} camera={camera} stage={seen} />
+                                })}
+                            </Canvas>
+                        </CanvasSurface>
+                    </Frame>
+                </CanvasMenu>
+            </Bleed>
+        </Frame>
     };
     create_effect(move || {
         if let Some(shown) = follow_window_rect(built) {
