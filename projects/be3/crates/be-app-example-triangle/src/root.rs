@@ -204,7 +204,7 @@ impl ViewHandler for TriangleViews {
             .collect()
     }
 
-    fn paint(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Vec<SurfaceRect> {
+    fn paint(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Option<Vec<SurfaceRect>> {
         self.paint_triangle(region, target)
     }
 }
@@ -225,11 +225,15 @@ impl TriangleViews {
         })
     }
 
-    fn paint_triangle(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Vec<SurfaceRect> {
+    fn paint_triangle(
+        &mut self,
+        region: ViewRef,
+        target: &PaintTarget<'_>,
+    ) -> Option<Vec<SurfaceRect>> {
         let (width, height) = (target.width, target.height);
         let side = width.min(height);
         if side == 0 {
-            return Vec::new();
+            return None;
         }
         let pipeline = match &self.pipeline {
             Some((format, pipeline)) if *format == target.format => pipeline,
@@ -274,7 +278,7 @@ impl TriangleViews {
         }
         target.queue.submit([encoder.finish()]);
         self.painted.insert(region, true);
-        target.whole()
+        Some(target.whole())
     }
 }
 

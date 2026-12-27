@@ -45,7 +45,7 @@ impl ViewHandler for UnpaintedViews {
         &mut self,
         _region: ViewRef,
         _target: &crate::PaintTarget<'_>,
-    ) -> Vec<be_sdk_api::SurfaceRect> {
+    ) -> Option<Vec<be_sdk_api::SurfaceRect>> {
         panic!("a surface the host does not render was painted")
     }
 }
