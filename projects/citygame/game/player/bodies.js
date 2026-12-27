@@ -128,7 +128,7 @@ function sendFolk(player) { folk.each.forEach((e, k) => { const n = e.sent = fol
 /** The player, seen only as a shadow. */
 const SELF = { id: LOOKS / 4 - 1, name: 'You', p: 0, age: 30, segs: [{ act: '', s: {} }], i: 0 };
 /** Everybody at home, at work and dressed: what follows once the city stands. */
-function bringLife() { census(); for (const p of PS) buildNet(p); seatSlots(); populate(); if (game.planErr) console.error(game.planErr); dressAll(); setLook(lookNo(SELF), outfit(SELF, false)); }
+function bringLife() { census(); for (const p of PS) buildNet(p); seatSlots(); populate(); if (game.planErr) console.error(game.planErr); settleTraces(typeof addMesh === 'function' ? addMesh : g => new THREE.Mesh(g)); dressAll(); setLook(lookNo(SELF), outfit(SELF, false)); }
 function myShadow() { const v = P.bob > .02 ? Math.min(3, Math.hypot(P.vx, P.vz)) : 0; TARGET.fill(0); if (v > .2) gait(SELF, game.bt || 0, v, manner(SELF)); else standing(SELF, 0, manner(SELF)); GLIDE.fill(0); drawFolk(0, P.x + Math.sin(P.yaw) * .12, P.y, P.z + Math.cos(P.yaw) * .12, P.yaw + Math.PI, TARGET, lookNo(SELF), P.air?.room || 0, 0, 0, true); }
 // ---------- babies
 const BABE = new Float32Array(20);

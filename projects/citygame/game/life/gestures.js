@@ -23,7 +23,7 @@ function gait(c, ph, v, m) {
 /** Somebody's eyes wander: a few seconds here, a few there. */
 function glance(c, t, wide = .7) { const n = Math.floor(t / 2.7 + c.id * .618), q = hash1(n + c.id * 3.3); if (q < .55) return 0; return (hash1(n * 1.7 + c.id) - .5) * 2 * wide; }
 /** What goes with an activity, worked out once a stay: worth talking over, a meal, hands free all the same, a break from work, a time to be quiet. */
-const DOES = { talk: 1, meal: 2, idle: 4, off: 8, quiet: 16 }, WORDS = [[/looking out|chatting|with friends|meeting|drink|air|break|lunch|supper/, 1], [/lunch|supper|breakfast|drink/, 2], [/chatting|friends|meeting|air|drink/, 4], [/break/, 8], [/school|pictures|reading/, 16]];
+const DOES = { talk: 1, meal: 2, idle: 4, off: 8, quiet: 16 }, WORDS = [[/at the door|looking out|chatting|with friends|meeting|drink|air|break|lunch|supper/, 1], [/lunch|supper|breakfast|drink/, 2], [/chatting|friends|meeting|air|drink|at the door/, 4], [/break/, 8], [/school|pictures|reading/, 16]];
 const doing = q => q.does ??= WORDS.reduce((m, [w, b]) => w.test(q.act || '') ? m | b : m, 0);
 const roomOf = s => s.pl.ch ? s.pl.ch.spots[s.i]?.room || 0 : s.room || 0;
 /** Whoever is with somebody at place s: the nearest one in the same room who is there for the same kind of reason. Looked up once in a while. */
