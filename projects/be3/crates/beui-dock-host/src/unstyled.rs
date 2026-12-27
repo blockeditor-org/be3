@@ -2237,6 +2237,14 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
             })
         }),
     };
+    create_effect_on(
+        move || stacks.get(),
+        move |&stacks, stacked| {
+            if stacks && stacked == Some(&false) {
+                dock.edit(DockState::keep_side_panes);
+            }
+        },
+    );
     dock.bring_forward_when_shown();
     let carries = dock.counts_moving();
     let carrying = create_memo(move || dock.carried().is_some());

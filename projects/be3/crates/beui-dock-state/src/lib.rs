@@ -1746,14 +1746,19 @@ impl DockState {
         Some(self.hosted_by(of).map_or(Entry::Tab(of), Entry::Group))
     }
 
-    /// The tab showing the document that `tab` is a side pane of in its tab, or else `tab`.
+    /// The tab that shows the document `tab` is a side pane of in its tab (of a joined dock, its
+    /// stage), or else `tab`.
     pub fn document_of(&self, tab: TabId) -> TabId {
         let of = self.side_panes.get(&tab);
         let of = of.filter(|_| {
             let top = self.top_entry(tab);
             top.is_some_and(|top| !self.documents(top).contains(&Entry::Tab(tab)))
         });
-        of.map_or(tab, |of| self.shown_of(*of))
+        let shown = |of| match self.hosted_by(of) {
+            Some(group) => self.shown_tab(Entry::Group(group)),
+            None => Some(of),
+        };
+        of.and_then(|of| shown(*of)).unwrap_or(tab)
     }
 
     /// `documents`, and their side panes.

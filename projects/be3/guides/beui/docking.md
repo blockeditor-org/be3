@@ -223,7 +223,7 @@ narrowing hides the shown tab.
 
 Back goes from a page to what it was opened from (`DockState::openers`), closing the page it leaves
 unless its tab says `back_closes=false` (a program's window, whose close ends the program), both are
-documents of one tab, or it was open before it was opened from there (`DockGoingBack::Stays`). With it
+documents of one tab (not a document's side pane, below), or it was open before it was opened from there (`DockGoingBack::Stays`). With it
 close the documents opened from it, and from them, that are still in its tab. Where a dock joined in a tab's place, the page is that whole document, seen from outside it
 (`DockState::left_going_back`). **Opening** and **switching** are two things:
 
@@ -309,7 +309,9 @@ and no level.
 
 A tab that `opens_in` `Beside` a document (below) is a side pane of it while both are in one tab, and no document
 there (`DockSpec::side_panes`, in the root's dock too): it gives the tab no name, icon or count, and a
-phone's switcher neither lists nor counts it. Whoever declares it closes it with its document.
+phone's switcher neither lists nor counts it. Whoever declares it closes it with its document, and
+back from it closes it, unless it was open beside the document before the dock showed one tab at a time
+(`DockState::keep_side_panes`).
 
 `DockState::documents` lists a tab's, `shown_document` is the one it shows or showed last, which its
 title is made from ("Trip plan +2"; the person cannot name it) and which has the focus when the tab

@@ -240,13 +240,25 @@ impl DockState {
     }
 
     /// Whether the page `step` goes back from stays open: it was open before it was opened from
-    /// there, or both are documents of one tab.
+    /// there, or both are documents of one tab. A document's side pane is none, and no switcher
+    /// lists it, so it closes.
     pub fn stays_going_back(&self, step: DockStep) -> bool {
         let mut pages = self.pages_of(step.to).into_iter();
         let page = pages.find(|page| self.opened_by(*page, step));
         let opener = page.and_then(|page| self.openers.get(&page));
         opener.is_some_and(|opener| opener.going_back == DockGoingBack::Stays)
-            || self.top_entry(step.from) == self.top_entry(step.to)
+            || (self.top_entry(step.from) == self.top_entry(step.to)
+                && self.document_of(step.to) == step.to)
+    }
+
+    /// Has the side panes open now stay open going back from them, as the dock, which showed them
+    /// beside their documents, comes to show one tab at a time.
+    pub fn keep_side_panes(&mut self) {
+        for pane in self.side_panes.keys() {
+            if let Some(opener) = self.openers.get_mut(pane) {
+                opener.going_back = DockGoingBack::Stays;
+            }
+        }
     }
 
     /// Goes back from a page that `closes` as it is left, which its owner sees to, or stays open.
