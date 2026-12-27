@@ -23,8 +23,7 @@ fn dropped_pictures_leave_the_device_no_memory_it_does_not_use() {
         })
     };
     // Pictures of 10 MB, each with one of a megabyte.
-    let (pictures, kept): (Vec<_>, Vec<_>) =
-        (0..12).map(|_| (picture(2560), picture(256))).unzip();
+    let (pictures, kept): (Vec<_>, Vec<_>) = (0..12).map(|_| (picture(2560), picture(256))).unzip();
     drop(pictures);
     gpu.device
         .poll(wgpu::PollType::wait_indefinitely())

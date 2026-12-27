@@ -183,13 +183,8 @@ impl renderer::Renderer for CanvasSurface {
         if !(output.changed || stale) {
             return false;
         }
-        self.renderer.prepare(
-            &self.queue,
-            output,
-            physical,
-            scale,
-            Repaint::Everything,
-        );
+        self.renderer
+            .prepare(&self.queue, output, physical, scale, Repaint::Everything);
         self.prepared = Some((physical, scale, background));
         true
     }

@@ -662,13 +662,8 @@ impl Target {
         };
         if !unpainted.encoded {
             let physical = vec2(self.config.width as f32, self.config.height as f32);
-            gpu.renderer.prepare(
-                &gpu.queue,
-                output,
-                physical,
-                scale,
-                unpainted.repaint,
-            );
+            gpu.renderer
+                .prepare(&gpu.queue, output, physical, scale, unpainted.repaint);
             unpainted.encoded = true;
         }
         true
