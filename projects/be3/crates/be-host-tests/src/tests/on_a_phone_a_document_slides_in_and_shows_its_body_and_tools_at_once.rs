@@ -5,7 +5,7 @@ const OPENING: usize = 4;
 /// More frames than the slide takes.
 const SLIDING: usize = 13;
 /// A tool of the text's own bar and one it puts on the page's.
-const TOOLS: [&str; 2] = ["Button \"Bold\"", "Button \"Undo\""];
+const TOOLS: [&str; 2] = ["Button \"Bold\"", "#dock.pin.editor.undo"];
 
 /// Where `target` starts across the window.
 fn left(tree: &str, target: &str) -> Option<f32> {
