@@ -34,7 +34,7 @@ fn a_lowering_this_device_appended_outdates_its_epochs_before_any_log_shows_it()
 
     let book = crate::KeyBook::new(creator_id, Uuid::new_v4(), creator.clone(), Keyring::new());
     book.pin_root(block, root.hash());
-    book.note_log(block, &check(&log), &log);
+    book.note_log(block, &check(&log), &log, book.marks());
     let (scope, _) = book.mint_scope(block, None).unwrap();
     assert!(!book.outdated(scope, block));
 
@@ -67,7 +67,7 @@ fn a_lowering_this_device_appended_outdates_its_epochs_before_any_log_shows_it()
         book.served(block, &check(&after)),
         crate::keys::Served::Take
     ));
-    book.note_log(block, &check(&after), &after);
+    book.note_log(block, &check(&after), &after, book.marks());
     assert!(
         book.logs_to_read(scope, block).is_empty(),
         "a log holding the revocation is read again"

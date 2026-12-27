@@ -17,7 +17,9 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -28,7 +30,9 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -39,7 +43,9 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -50,7 +56,9 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -61,7 +69,9 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -72,7 +82,9 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},
@@ -83,7 +95,9 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:tokio-1.52.3",
             ],
             "examples": {},

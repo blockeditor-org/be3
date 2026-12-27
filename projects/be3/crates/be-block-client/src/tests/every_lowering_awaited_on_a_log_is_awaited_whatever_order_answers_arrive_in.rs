@@ -49,7 +49,7 @@ fn every_lowering_awaited_on_a_log_is_awaited_whatever_order_answers_arrive_in()
     for answers in [[&x, &a], [&a, &x]] {
         let book = crate::KeyBook::new(creator_id, Uuid::new_v4(), creator.clone(), Keyring::new());
         book.pin_root(block, root.hash());
-        book.note_log(block, &check(&log), &log);
+        book.note_log(block, &check(&log), &log, book.marks());
         for answered in answers {
             assert_eq!(book.appended(&answered.encode()), Some(block));
         }
@@ -61,7 +61,7 @@ fn every_lowering_awaited_on_a_log_is_awaited_whatever_order_answers_arrive_in()
             ),
             "a log holding only the older lowering was taken"
         );
-        book.note_log(block, &check(&after_a), &after_a);
+        book.note_log(block, &check(&after_a), &after_a, book.marks());
         assert!(
             book.awaited(block).is_empty(),
             "a log holding both still awaits"

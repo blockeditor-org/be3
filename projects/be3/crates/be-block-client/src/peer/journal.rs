@@ -21,9 +21,10 @@ pub enum Submitted {
 
 impl<S: ObjectStore> Peer<S> {
     /// `sealing_key` for an edit: refused, as the server refuses the edit, where this account may
-    /// no longer edit `block`, rather than have it wait for keys, which would not send it.
-    async fn key_to_edit(&self, block: Uuid) -> Result<Uuid, ClientError> {
-        match self.sealing_key(block).await {
+    /// no longer edit `block`, rather than have it wait for keys, which would not send it. One
+    /// for what stays on this `device` is `sealing_key_kept`'s.
+    async fn key_to_edit(&self, block: Uuid, device: bool) -> Result<Uuid, ClientError> {
+        match self.sealing_key_for(block, device).await {
             Err(ClientError::Locked(key)) => match self.asked_summary(block).await {
                 Ok(summary) if !summary.access.can_edit() => Err(ClientError::Refused(
                     be_block_protocol::ErrorCode::PermissionDenied,
@@ -45,7 +46,7 @@ impl<S: ObjectStore> Peer<S> {
         submission: Submission,
         online: bool,
     ) -> Result<Submitted, ClientError> {
-        let key = self.key_to_edit(block).await?;
+        let key = self.key_to_edit(block, false).await?;
         let submission = Submission {
             payload: self.commits.vault().seal(key, &submission.payload)?,
             ..submission
@@ -179,7 +180,8 @@ impl<S: ObjectStore> Peer<S> {
         let mut sealed = Vec::with_capacity(added.len());
         let mut sealed_carried = Vec::with_capacity(carried.len());
         if !added.is_empty() || !carried.is_empty() {
-            let key = self.key_to_edit(block).await?;
+            // Submitted once the replica opens again, sealed again then.
+            let key = self.key_to_edit(block, true).await?;
             for (sequence, edit) in &added {
                 let encoded = be_wasm_schema::encode(edit)
                     .map_err(|error| ClientError::Encoding(error.to_string()))?;

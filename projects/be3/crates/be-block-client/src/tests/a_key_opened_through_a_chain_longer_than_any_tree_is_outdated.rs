@@ -18,7 +18,7 @@ fn a_key_opened_through_a_chain_longer_than_any_tree_is_outdated() {
     book.pin_root(block, root.hash());
     let checked =
         be_block_keys::check_log(log_of(block), root.hash(), &[root.clone()], &|_| None).unwrap();
-    book.note_log(block, &checked, &[root.clone().into()]);
+    book.note_log(block, &checked, &[root.clone().into()], book.marks());
     let (scope, _) = book.mint_scope(block, None).unwrap();
 
     // Each key wrapped under the one before, the first under the scope key.

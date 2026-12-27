@@ -68,7 +68,7 @@ fn a_tail_the_server_makes_up_after_a_proof_path_is_not_kept() {
     let book = crate::KeyBook::new(reader_id, Uuid::new_v4(), reader.clone(), Keyring::new());
     book.pin_root(block, root.hash());
     let kept = book
-        .note_log(block, &check(&made_up), &made_up)
+        .note_log(block, &check(&made_up), &made_up, book.marks())
         .expect("a first path is kept");
     assert_eq!(
         kept.head,

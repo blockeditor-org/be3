@@ -2481,7 +2481,8 @@ impl<H: Host> Replicas<H> {
     ) {
         let answer = match sent {
             Ok(answer) => answer,
-            Err(error) if unreachable(&error) => return,
+            // What is relayed is of use only now, so while nothing can be sealed it is let go.
+            Err(error) if error.keeps_waiting() => return,
             Err(error) => return H::record(shared, error),
         };
         self.relaying += 1;
@@ -2615,7 +2616,7 @@ impl<H: Host> Replicas<H> {
                 Err(error) => Err(error),
             };
             if let Err(error) = told
-                && !unreachable(&error)
+                && !error.keeps_waiting()
             {
                 H::record(&shared, error);
             }
