@@ -41,7 +41,7 @@ fn a_restart_in_flight_as_a_head_moves_leaves_every_replica_in_the_same_run() {
         sim.settle();
         for device in 0..3 {
             assert_eq!(prose(&sim.content(device)), "y x start\nEND", "{device}");
-            assert_eq!(sim.devices[device].status.restarts, 1, "{device}");
+            assert_eq!(sim.devices[device].status.positions.restarts, 1, "{device}");
         }
 
         let holder = usize::from(claimed);

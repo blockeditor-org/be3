@@ -835,12 +835,14 @@ until operations change what it shows, and carries it across the reopen, even wh
 editor is attached editable where it was read-only: editability is not in the snapshot, and
 the host tells an app editor that itself (`EditorContext::editable`, projects/be3/guides/blocks/apps.md). A `Resend` is always
 answered. A reload other than a replacement may give what an editor's edits
-name new identities (a restart does): each snapshot carries how many the
+name new identities (a restart does, and so may a reopening, `status.positions`): each snapshot carries how many the
 replica took (`Snapshot::reloads`), the mirror answers a new count with
 `FromEditor::Shown`, which must reach the replica, and an edit an editor sent
 before it said so, made on what it showed before a reload, goes as what it
-visibly did there (`LiveEdit::carry_over`) when it would otherwise apply as
-nothing. The carry is positional: it lands at the same place, not where its
+visibly did there (`LiveEdit::carry_over`): always after one that counts positions
+anew, where the ids it names may be other text's, and otherwise only when it would apply as
+nothing. `LiveEdit::follow` first brings what the editor showed up to what is visible, so that the
+edit lands beside the text it was made beside, wherever that moved. Otherwise the carry is positional: it lands at the same place, not where its
 meaning moved. The replica keeps what the editors showed before each reload
 one of them may still show. Detaching forgets the count. On the app protocol both directions travel
 through the editor's `replica` resource (projects/be3/guides/blocks/apps.md, Content on the app protocol); `editor::EditorMirror` is the editor's side,

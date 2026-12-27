@@ -191,7 +191,10 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 origin: 1,
                 numbering: be_block_session::Numbering::default().next_run(2),
                 submitted_through: 3,
-                restarts: 4,
+                positions: be_block_session::Positions {
+                    commit: None,
+                    restarts: 4,
+                },
                 edits: std::collections::BTreeMap::from([(1, vec![5])]),
                 carried: vec![vec![6]],
             }),
