@@ -237,9 +237,13 @@ impl Document {
         self.real_window(overlay).or_else(|| self.shown_in(overlay))
     }
 
-    /// `window_of` a node with `overlays` above it, nearest first.
+    /// `window_of` a node with `overlays` above it, nearest first, some of which may be gone.
     pub(crate) fn window_within(&self, overlays: &[NodeOf<OverlayNode>]) -> WindowId {
-        let mut overlays = overlays.iter().filter(|_| self.opens_windows());
+        let held = |overlay: &&NodeOf<OverlayNode>| self.arena.contains(**overlay);
+        let mut overlays = overlays
+            .iter()
+            .filter(|_| self.opens_windows())
+            .filter(held);
         let window = overlays.find_map(|overlay| self.window_by(*overlay));
         window.unwrap_or(WindowId::MAIN)
     }

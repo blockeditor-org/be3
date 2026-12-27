@@ -389,7 +389,7 @@ impl Document {
             }
             self.arena.invalidate();
             self.root = Some(id);
-            self.press_focus.get_mut().look_again();
+            self.arena.changed_above(id, self.root);
         }
     }
 
