@@ -42,12 +42,13 @@ use beui_dock::styled::BAND_FILL;
 use beui_dock::{DockEdge, DockHostLink, DockMode, Entry};
 use beui_view::component_ref::ComponentRef;
 use beui_view::measure::measure;
-use beui_view::primitives::Interactive;
+use beui_view::primitives::{self, Interactive};
 use beui_view::types::Align2;
 use beui_view::types::PointerPress;
 use beui_view::types::ScrollPosition;
 use beui_view::types::Vec2;
 use beui_view::types::{Align, Direction};
+use beui_view::types::{Color, Sides};
 use std::rc::Rc;
 
 use beui_view::primitives::{Layers, Spacer};
@@ -624,19 +625,25 @@ fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
             inset(edges.bottom),
         )
     });
+    // What reaches past the dock is offered on to the body, but not the plate's edge, which
+    // nothing lies over: given a fill, a frame passes on its own padding alone.
+    let reached = create_signal(Sides::ZERO);
     view! {
-        <Pane
-            material={move || match see_through.get() {
-                true => Material::None,
-                false => Material::Plate,
-            }}
-            radius=WINDOW_RADIUS
-            corners
-            padding
-            fill_insets=true
-        >
-            {body}
-        </Pane>
+        <unstyled::Bleed on_insets={move |sides| reached.set(sides)}>
+            <Pane
+                material={move || match see_through.get() {
+                    true => Material::None,
+                    false => Material::Plate,
+                }}
+                radius=WINDOW_RADIUS
+                corners
+                padding
+            >
+                <primitives::Frame fill={move || Color::TRANSPARENT} padding={reached}>
+                    {body}
+                </primitives::Frame>
+            </Pane>
+        </unstyled::Bleed>
     }
 }
 
