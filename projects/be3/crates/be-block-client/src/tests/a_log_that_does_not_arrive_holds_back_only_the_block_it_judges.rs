@@ -73,12 +73,8 @@ async fn a_log_that_does_not_arrive_holds_back_only_the_block_it_judges() {
         }
     }
     .unwrap();
-    let failed = Drained::Failed { block: lost.note };
-    assert_eq!(
-        drained.iter().filter(|outcome| **outcome == failed).count(),
-        2,
-        "{drained:?}"
-    );
+    let failed = |outcome: &&Drained| matches!(outcome, Drained::Failed { block, .. } if *block == lost.note);
+    assert_eq!(drained.iter().filter(failed).count(), 2, "{drained:?}");
     assert!(
         drained
             .iter()

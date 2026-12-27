@@ -2963,13 +2963,13 @@ async fn drain_outbox(
                             ),
                         )
                     }
-                    be_block_client::Drained::Failed { block } => {
+                    be_block_client::Drained::Failed { block, why } => {
                         let named = named_block(peer, block);
                         shared
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .sync_error =
-                            Some(format!("a change to {named} could not be sent yet"));
+                            Some(format!("a change to {named} could not be sent yet: {why}"));
                     }
                     _ => {}
                 }

@@ -35,7 +35,12 @@ struct State {
     /// How long each read from the server waits before it goes on to the client
     /// (`delay_answers`).
     answer_delay: Mutex<std::time::Duration>,
+    rewriting: Arc<Mutex<Option<Rewrite>>>,
 }
+
+/// The bytes to find in what the server answers, and what goes to the client in their place
+/// (`Relay::rewrite_answers`).
+type Rewrite = (Vec<u8>, Vec<u8>);
 
 /// The requests a test's network refuses or holds back, by method and encoded arguments
 /// (`Relay::refuse`, `Relay::hold_requests_at`).
@@ -59,6 +64,7 @@ struct Link {
     /// The relay's count of the bytes held back from the server (`State::held`).
     held: watch::Sender<u64>,
     answer_delay: std::time::Duration,
+    rewriting: Arc<Mutex<Option<Rewrite>>>,
 }
 
 impl Relay {
@@ -95,6 +101,7 @@ impl Relay {
             refusing: Mutex::new(None),
             holding_at: Mutex::new(None),
             answer_delay: Mutex::new(std::time::Duration::ZERO),
+            rewriting: Arc::default(),
         });
         runtime.spawn(accept(listener, Arc::clone(&state)));
         Self {
@@ -224,6 +231,21 @@ impl Relay {
         let _ = held.wait_for(|held| *held > bytes).await;
     }
 
+    /// Gives clients `to` wherever the server answers `from`, as long as it so frames keep their
+    /// lengths: a server of another build, whose answers say what this one's never do. `from` is
+    /// found only within one read, so it is short, and nothing else is on its way with it. `None`
+    /// gives them what the server answers again.
+    pub fn rewrite_answers(&self, rewrite: Option<(Vec<u8>, Vec<u8>)>) {
+        if let Some((from, to)) = &rewrite {
+            assert_eq!(from.len(), to.len(), "a frame keeps its length");
+        }
+        *self
+            .state
+            .rewriting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = rewrite;
+    }
+
     /// Ends each connection on which a client sends a request `refused` matches, before it
     /// reaches the server, as a network that drops it: the client's call fails as its
     /// connection goes. `None` refuses nothing again.
@@ -280,6 +302,7 @@ async fn accept(listener: TcpListener, state: Arc<State>) {
                 .answer_delay
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner),
+            rewriting: Arc::clone(&state.rewriting),
         };
         {
             // Checked under the links' lock, which `offline` takes to cut them after setting
@@ -468,6 +491,20 @@ async fn pump(
                         count.send_modify(|count| *count += matched as u64);
                     }
                 }
+            }
+        }
+        if heard.is_none()
+            && let Some((from, to)) = &*link
+                .rewriting
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+        {
+            let answered = &mut buffer[..read];
+            while let Some(at) = answered
+                .windows(from.len())
+                .position(|answer| answer == from)
+            {
+                answered[at..at + to.len()].copy_from_slice(to);
             }
         }
         if *link.stalled.borrow() {

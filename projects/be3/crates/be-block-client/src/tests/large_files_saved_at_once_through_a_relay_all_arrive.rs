@@ -3,12 +3,7 @@ use super::*;
 #[tokio::test]
 async fn large_files_saved_at_once_through_a_relay_all_arrive() {
     let harness = Harness::start().await;
-    let server = harness
-        .url
-        .trim_start_matches("ws://")
-        .parse()
-        .expect("the server listens on an address");
-    let relay = be_block_fault_relay::Relay::start(server);
+    let relay = harness.relay();
     let email = "large@example.com";
     let author = Peer::connect(
         PeerConfig::new(

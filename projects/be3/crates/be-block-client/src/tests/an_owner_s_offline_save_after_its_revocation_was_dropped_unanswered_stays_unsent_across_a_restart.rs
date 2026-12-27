@@ -21,9 +21,8 @@ async fn an_owner_s_offline_save_after_its_revocation_was_dropped_unanswered_sta
     lost.reconnect().await;
     let revocation = withhold_newest(&lost.harness, lost.tablet.organization(), Some(lost.team));
     let grant = withhold_newest(&lost.harness, lost.tablet.organization(), Some(lost.team));
-    assert_eq!(
-        lost.tablet.drain(|_| false).await.unwrap(),
-        [Drained::Failed { block: lost.note }],
+    assert!(
+        matches!(lost.tablet.drain(|_| false).await.unwrap().as_slice(), [Drained::Failed { block, .. }] if *block == lost.note),
         "an edit judged by the log kept from before the revocation was sent"
     );
     assert_eq!(

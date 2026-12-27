@@ -29,6 +29,11 @@ pub type EntryHash = [u8; 32];
 /// A record in an access log. One a build does not know stops it at that entry, as the record may
 /// be the one that removes somebody (`KeyError::Newer`): so must a field a record gains that
 /// limits what it gives (`#[schema(critical)]`).
+///
+/// A device goes on from the logs it kept as checked (`Checked::resume`) without reading their
+/// entries again, so a field a newer build starts to act on, of entries an older one skipped it
+/// in, is not acted on until the log is checked from its root: such a build must check its kept
+/// logs again.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum Record {
@@ -96,6 +101,7 @@ impl Record {
 
 /// Whoever views a block inside may read this kind of settings (`Level::View`), or no longer
 /// (`Level::None`), and where the signer's right to say so comes from.
+/// A new field that narrows what it gives is `#[schema(critical)]` (`Record`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Opening {
@@ -131,6 +137,7 @@ pub enum Admits {
 /// (`InviteCode::share_key`), signs the grant of whoever opens it, at `level` at most, while it
 /// is `open`. Made and revoked by a member with Manage, as `authority` says; revoking it lowers
 /// everyone granted through it.
+/// A new field that narrows what it gives is `#[schema(critical)]` (`Record`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct ShareLink {
@@ -151,7 +158,7 @@ pub struct Opened {
     pub identity: PublicIdentity,
     pub level: Level,
     pub key: SigningPublic,
-    pub endorsement: Vec<u8>,
+    pub endorsement: SignedBytes,
 }
 
 /// What the former owner keeps once an owner record moves ownership on: they may still edit, but
@@ -202,6 +209,7 @@ pub enum Level {
 
 /// `grantee`'s access, with the keys the granter verified for them, which a device seals to,
 /// and where the granter's own right to grant it comes from.
+/// A new field that narrows what it gives is `#[schema(critical)]` (`Record`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Grant {
@@ -298,7 +306,7 @@ pub struct Member {
 #[schema(unfrozen)]
 pub struct Invited {
     pub key: SigningPublic,
-    pub endorsement: Vec<u8>,
+    pub endorsement: SignedBytes,
 }
 
 /// An invitation into the organization, as an administrator opened it (`open`) or ended it: its
@@ -306,6 +314,7 @@ pub struct Invited {
 /// accepts it, as an editor. Its signer must still administer the organization then; one used,
 /// ended or never opened signs no one. Expiry is the server's alone: no device can check the time
 /// a server keeps.
+/// A new field that narrows what it gives is `#[schema(critical)]` (`Record`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Invitation {
@@ -353,7 +362,7 @@ pub struct Retirement {
     pub account: [u8; 16],
     pub old: SigningPublic,
     pub new: PublicIdentity,
-    pub endorsement: Vec<u8>,
+    pub endorsement: SignedBytes,
     pub administrator: bool,
 }
 
@@ -411,7 +420,8 @@ pub struct Root {
     pub identity: PublicIdentity,
 }
 
-/// What an entry of an access log says, signed.
+/// What an entry of an access log says, signed. A new field that narrows what an entry gives is
+/// `#[schema(critical)]` (`Record`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct AccessEntry {
@@ -427,7 +437,8 @@ pub struct AccessEntry {
 
 /// What an entry says of itself to a reader served it reduced (`Reduced`,
 /// projects/be3/guides/blocks/keys.md, "Who is served what"), which hides whom it is about: its signer
-/// writes it, and any that its record gives the lie to makes the log refused.
+/// writes it, and any that its record gives the lie to makes the log refused. A new field that
+/// narrows what a reader takes from the entry is `#[schema(critical)]` (`Record`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Outline {
@@ -590,7 +601,7 @@ impl Entry {
         previous: EntryHash,
         administrator: bool,
     ) -> Self {
-        let endorsement = old.sign(&Statement::Retires {
+        let endorsement = old.endorse(Statement::Retires {
             log,
             account,
             new: new.identity(),
@@ -625,7 +636,7 @@ impl Entry {
         let key = code.invitation_signing(organization);
         let public = SigningPublic(key.verifying_key().to_bytes());
         let identity = secret.identity();
-        let endorsement = secret.sign(&Statement::Accepts {
+        let endorsement = secret.endorse(Statement::Accepts {
             organization,
             account,
             identity,
@@ -670,7 +681,7 @@ impl Entry {
             organization,
             block,
         };
-        let endorsement = secret.sign(&Statement::Opens {
+        let endorsement = secret.endorse(Statement::Opens {
             log,
             previous: Some(previous),
             grantee: account,
@@ -1667,13 +1678,12 @@ impl Checked {
                     }
                     let endorsed_by_current = retirement.account == entry.signer
                         && retirement.old == current
-                        && current.verifies(
-                            &Statement::Retires {
-                                log,
-                                account: retirement.account,
-                                new: retirement.new,
-                            },
-                            &retirement.endorsement,
+                        && matches!(
+                            retirement.endorsement.said_by(&current)?,
+                            Statement::Retires { log: of, account, new }
+                                if of == log
+                                    && account == retirement.account
+                                    && new == retirement.new
                         );
                     if !endorsed_by_current || !entry.signed_by(&retirement.new.signing) {
                         return Err(KeyError::Record);
@@ -1916,16 +1926,15 @@ impl Checked {
                         && most.is_some_and(|most| opened.level <= most)
                         && opened.level > before
                         && entry.signed_by(&opened.key)
-                        && opened.identity.signing.verifies(
-                            &Statement::Opens {
-                                log,
-                                previous: entry.outline.previous,
-                                grantee: opened.grantee,
-                                identity: opened.identity,
-                                key: opened.key,
-                                level: opened.level,
-                            },
-                            &opened.endorsement,
+                        && matches!(
+                            opened.endorsement.said_by(&opened.identity.signing)?,
+                            Statement::Opens { log: of, previous, grantee, identity, key, level }
+                                if of == log
+                                    && previous == entry.outline.previous
+                                    && grantee == opened.grantee
+                                    && identity == opened.identity
+                                    && key == opened.key
+                                    && level == opened.level
                         );
                     if !may {
                         return Err(KeyError::Record);
@@ -2001,14 +2010,17 @@ impl Checked {
                         && !state.members.contains_key(account)
                         && !state.administrators.contains_key(account)
                         && entry.signed_by(key)
-                        && identity.signing.verifies(
-                            &Statement::Accepts {
-                                organization,
-                                account: *account,
-                                identity: *identity,
-                                key: *key,
-                            },
-                            endorsement,
+                        && matches!(
+                            endorsement.said_by(&identity.signing)?,
+                            Statement::Accepts {
+                                organization: of,
+                                account: accepts,
+                                identity: holds,
+                                key: with,
+                            } if of == organization
+                                && accepts == *account
+                                && holds == *identity
+                                && with == *key
                         );
                     if !may {
                         return Err(KeyError::Record);

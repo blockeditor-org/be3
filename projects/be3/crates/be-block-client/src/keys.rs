@@ -97,7 +97,8 @@ struct Roots {
     /// Each block's log as this device last checked it (`KeyBook::note_log`): the heads a key
     /// minted here names, and what a contact's seal is checked against (`sender_may`).
     logs: HashMap<Uuid, Checked>,
-    /// Those of `logs` checked on an earlier connection: who lost access since is not known, so
+    /// Those of `logs` checked on an earlier connection, or whose later read stopped at what only
+    /// a newer build knows (`KeyBook::stopped`): who lost access since is not known, so
     /// each is read again before a key is judged by it (`KeyBook::logs_to_read`).
     earlier: HashSet<Uuid>,
     /// The entries of each of `logs`, root first: what a stale answer is replaced by
@@ -1842,10 +1843,17 @@ impl KeyBook {
         roots.earlier = roots.logs.keys().copied().collect();
     }
 
+    /// Notes that a read of `log` stopped at what only a newer build knows
+    /// (`ClientError::Newer`): what this device checked of it before is behind (`earlier`).
+    pub fn stopped(&self, log: Uuid) {
+        self.roots.lock().unwrap().earlier.insert(log);
+    }
+
     /// The scopes whose logs `outdated` judges `key`, of `block`'s scope, by, that this device
-    /// has not checked on this connection, or whose log does not reach the head the key there names: what
-    /// `Peer::outdated` reads first. The organization's among them, by its id, when it has a log
-    /// and a key on the path names a head of it this device does not hold.
+    /// has not checked on this connection or could not read to its end (`earlier`), or whose log
+    /// does not reach the head the key there names: what `Peer::outdated` reads first. The
+    /// organization's among them, by its id, when it has a log and a key on the path names a head
+    /// of it this device does not hold.
     pub fn logs_to_read(&self, key: Uuid, block: Uuid) -> Vec<Uuid> {
         let organization_root = self.organization_root();
         let roots = self.roots.lock().unwrap();

@@ -311,7 +311,7 @@ impl<S: ObjectStore> Peer<S> {
             };
             let above = match self.checked_from(Uuid::from_bytes(up), root).await {
                 Ok(above) => above,
-                Err(error) if error.is_unreachable() => return Err(error),
+                Err(error) if error.is_for_now() => return Err(error),
                 Err(_) => break,
             };
             if above.holding(LogKind::Block, account, level).is_some()
@@ -326,7 +326,7 @@ impl<S: ObjectStore> Peer<S> {
         };
         let entries = match self.organization_log().await {
             Ok(entries) => entries,
-            Err(error) if error.is_unreachable() => return Err(error),
+            Err(error) if error.is_for_now() => return Err(error),
             Err(_) => return Ok(None),
         };
         let Ok(organization) = be_block_keys::check_log(
@@ -392,7 +392,7 @@ impl<S: ObjectStore> Peer<S> {
             .unwrap_or_default()
             .into_iter()
             .any(|(_, kept)| kept.block == block && !kept.made && kept.root == root);
-        let around = match cites(entries) {
+        let mut around = match cites(entries) {
             true => self.logs_around(block, &[entries]).await?,
             false => Around::default(),
         };
@@ -402,9 +402,7 @@ impl<S: ObjectStore> Peer<S> {
             .keys
             .kept_checked(block, root)
             .filter(|kept| kept.positions.len() <= entries.len());
-        let checked = around
-            .check(self.organization, block, root, kept, entries, read.trusted)
-            .ok_or(ClientError::Forged(block))?;
+        let checked = around.check(self.organization, block, root, kept, entries, read.trusted)?;
         let me = self.account.into_bytes();
         let vouched = linked
             || entries.iter().filter_map(Step::entry).any(|entry| {
