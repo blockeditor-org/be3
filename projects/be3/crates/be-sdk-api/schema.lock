@@ -1014,6 +1014,7 @@ struct EditorShown
   2 presenting
   3 size
   4 hidden
+  5 on_canvas
 
 struct EditorState
   1 intrinsic
@@ -2157,8 +2158,10 @@ struct ScreenPlacement
   4 surface
   5 width
   6 height
-  7 scale_factor_millis
-  8 raster_millis
+  7 retired scale_factor_millis
+  8 retired raster_millis
+  9 scale_factor
+  10 raster
 
 struct ScreenRequest
   1 screen
