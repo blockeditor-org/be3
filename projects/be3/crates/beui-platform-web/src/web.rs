@@ -20,7 +20,6 @@ use be_lib_ui_types::{
     TouchPhase,
 };
 use be_lib_ui_types::{DroppedFile, FileSource, Key};
-use be_lib_ui_types::{MainPointer, Motion, PreferenceLayer, ThemeKind};
 use be_lib_window_system::app::{App, Lifecycle, SafeArea, Waker};
 use be_lib_window_system::clip::{Clip, HeldClip};
 use be_lib_window_system::clipboard::PasteAnswer;
@@ -34,6 +33,7 @@ use be_lib_window_system::window::{Appearance, Readiness, WindowReports, WindowS
 use crate::lock::Lock;
 use beui_web_input::ime_mirror::{ImeInput, ImeMirror};
 use beui_web_input::keys::keystroke;
+use beui_web_input::preferences::{MEDIA, preferences};
 use beui_web_input::wheel::{Pinch, wheel};
 
 /// The web page's window system: one window, the element with the id it is given, which it
@@ -849,34 +849,15 @@ fn watch_preferences(
     window: &web_sys::Window,
     reports: &WindowReports,
 ) -> Result<(), Box<dyn Error>> {
-    let query = |media: &str| window.match_media(media).ok().flatten();
-    let (Some(dark), Some(light), Some(reduce), Some(coarse)) = (
-        query("(prefers-color-scheme: dark)"),
-        query("(prefers-color-scheme: light)"),
-        query("(prefers-reduced-motion: reduce)"),
-        query("(pointer: coarse)"),
-    ) else {
-        return Ok(());
-    };
     let report = {
-        let (dark, light, reduce) = (dark.clone(), light.clone(), reduce.clone());
-        let (coarse, reports) = (coarse.clone(), reports.clone());
-        move || {
-            reports.system_preferences(PreferenceLayer {
-                theme: match (dark.matches(), light.matches()) {
-                    (true, _) => Some(ThemeKind::Dark),
-                    (false, true) => Some(ThemeKind::Light),
-                    (false, false) => None,
-                },
-                motion: reduce.matches().then_some(Motion::Instant),
-                canvas_touch: None,
-                text_scale: None,
-                pointer: coarse.matches().then_some(MainPointer::Coarse),
-            });
-        }
+        let (window, reports) = (window.clone(), reports.clone());
+        move || reports.system_preferences(preferences(&window))
     };
     report();
-    for list in [dark, light, reduce, coarse] {
+    for media in MEDIA {
+        let Some(list) = window.match_media(media).ok().flatten() else {
+            continue;
+        };
         let report = report.clone();
         on(&list, "change", move |_: web_sys::Event| {
             report();

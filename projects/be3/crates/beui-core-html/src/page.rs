@@ -213,27 +213,9 @@ pub(crate) fn watch(window: &web_sys::Window) -> Vec<crate::dom::Listener> {
     let report = {
         let window = window.clone();
         move || {
-            let query = |media: &str| {
-                window
-                    .match_media(media)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|list| list.matches())
-            };
-            signals.browser.set(PreferenceLayer {
-                theme: match (
-                    query("(prefers-color-scheme: dark)"),
-                    query("(prefers-color-scheme: light)"),
-                ) {
-                    (true, _) => Some(ThemeKind::Dark),
-                    (false, true) => Some(ThemeKind::Light),
-                    (false, false) => None,
-                },
-                motion: query("(prefers-reduced-motion: reduce)").then_some(Motion::Instant),
-                canvas_touch: None,
-                text_scale: None,
-                pointer: query("(pointer: coarse)").then_some(MainPointer::Coarse),
-            });
+            signals
+                .browser
+                .set(beui_web_input::preferences::preferences(&window));
             settled();
             let size = Vec2::new(
                 window
@@ -257,12 +239,7 @@ pub(crate) fn watch(window: &web_sys::Window) -> Vec<crate::dom::Listener> {
     signals
         .share_sheet
         .set(beui_web_input::share::has_share_sheet());
-    for media in [
-        "(prefers-color-scheme: dark)",
-        "(prefers-color-scheme: light)",
-        "(prefers-reduced-motion: reduce)",
-        "(pointer: coarse)",
-    ] {
+    for media in beui_web_input::preferences::MEDIA {
         if let Some(list) = window.match_media(media).ok().flatten() {
             let report = report.clone();
             listeners.push(crate::dom::listen(
