@@ -2,6 +2,7 @@ use be_server_portal::{
     Account, IdentityRow, Page, PasskeyOffer, PasskeyStep, Problem, ProviderLink, Screen, Session,
     SessionKind,
 };
+use beui::{MainPointer, PreferenceLayer, PreferenceSource};
 use beui_paint_snapshot::BrowserSnapshot;
 
 use crate::render;
@@ -41,7 +42,14 @@ fn signed_in(screen: Screen) -> Page {
     }
 }
 
+/// The page once it has hydrated, by finger if it is as narrow as a phone's.
 fn painting(page: Page, size: [u32; 2]) -> BrowserSnapshot {
+    let pointer = (size[0] < 480).then_some(MainPointer::Coarse);
+    let system = PreferenceLayer {
+        pointer,
+        ..PreferenceLayer::EMPTY
+    };
+    beui::html::set_preference_layer(PreferenceSource::System, system);
     BrowserSnapshot::new(size, &render(&page))
 }
 
