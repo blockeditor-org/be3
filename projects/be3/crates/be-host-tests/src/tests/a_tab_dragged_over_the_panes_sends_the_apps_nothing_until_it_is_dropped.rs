@@ -1,8 +1,9 @@
 use super::*;
 
-/// While a tab is dragged, the panes part for it with what they show as it was: no app lays out
-/// or draws for where its pane is on the way, and once the tab is dropped, each does for where it
-/// comes to rest, though the panes have yet to spring there.
+/// While a tab is dragged, the panes part for it with the pages they show as they were, and their
+/// tool bars as they come to rest: no app lays out or draws for where its pane is on the way, and
+/// once the tab is dropped, each does for where it comes to rest, though the panes have yet to
+/// spring there.
 #[test]
 fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     let mut host = HostTest::start(Options::default());
@@ -23,7 +24,7 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     for at in ["1085,400", "700,700", "275,400", "1085,400"] {
         host.run(&["move", at]);
         host.pause(1000);
-        tools_shown_or_hidden(stepping(&mut host), at);
+        bars_laid_out(stepping(&mut host), 1, at);
         host.run(&["frames"]);
     }
 
@@ -31,7 +32,7 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.run(&["frames"]);
     host.key("Escape");
     host.pause(1000);
-    tools_shown_or_hidden(stepping(&mut host), "on the way back");
+    bars_laid_out(stepping(&mut host), 2, "on the way back");
     host.run(&["up"]);
 
     // Put down along its own bar, what is beside it, the canvas shown, makes room for it again.
@@ -113,11 +114,14 @@ fn stepping(host: &mut HostTest) -> Vec<(String, u64)> {
     apps.filter_map(count).collect()
 }
 
-/// The canvas's tool bars are clipped with it, and it hears of it once as they go out of sight or
-/// come back: no app draws for anything else, nor again as the panes move.
-fn tools_shown_or_hidden(steps: Vec<(String, u64)>, at: &str) {
+/// The canvas's tool bars are laid out for where its pane comes to rest, which it hears of `times`:
+/// no app draws for anything else, nor as the panes move.
+fn bars_laid_out(steps: Vec<(String, u64)>, times: u64, at: &str) {
     for (app, steps) in steps.into_iter().filter(|(app, _)| app != "be3.stack") {
         let told = ["be3.infinite-canvas", "be3.workspace-ui"].contains(&app.as_str());
-        assert!(told && steps <= 2, "{app} stepped {steps} times at {at}");
+        assert!(
+            told && steps <= times,
+            "{app} stepped {steps} times at {at}"
+        );
     }
 }

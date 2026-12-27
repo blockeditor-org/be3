@@ -842,7 +842,7 @@ impl Springing {
     }
 
     /// Whether the pane, or one around it, is on its way; tracked.
-    fn moves(&self) -> bool {
+    pub(super) fn moves(&self) -> bool {
         let Parting { moving, within, .. } = self.parting;
         moving.with(|moving| !moving.is_empty())
             || within.with(|within| within.is_some_and(|within| within.moves()))
@@ -850,7 +850,7 @@ impl Springing {
 
     /// How much larger the pane comes to rest than the layout under way draws it, which laid the
     /// pane out before what is in it.
-    fn grows(&self) -> Vec2 {
+    pub(super) fn grows(&self) -> Vec2 {
         self.parting.grows(super::leaf_key(self.leaf))
     }
 }
@@ -934,6 +934,7 @@ impl Parting {
             }
             next.insert(key, speed.retarget(min, max));
         }
+        self.grows.with(|held| *held.borrow_mut() = None);
         self.moving.set(Rc::new(next));
         self.frames.start();
     }
@@ -1166,8 +1167,8 @@ fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
     shrunk
 }
 
-/// Lays a pane's panel out, with the tool bars around it, at the size it had when a carry of the
-/// dock was lifted, until the carry ends, then at the size it has once the panes come to rest,
+/// Lays a pane's panel out at the size it had when a carry of the dock was lifted, until the
+/// carry ends, then at the size it has once the panes come to rest,
 /// clipped by the pane as it moves: resizing a panel each frame would lay out and present every
 /// app and program in it again (projects/be3/guides/apps/runtime.md, Settling).
 #[component]
