@@ -6,8 +6,6 @@ const TRACES = [];
 /** Seconds of the day in words. */
 const oclock = t => { t = mod(t); return `${Math.floor(t / HOUR)}:${String(Math.floor(t % HOUR / HOUR * 12) * 5).padStart(2, '0')}`; };
 // ---------- what hangs moves in the wind: every corner carries how far from its nail it is (see game/page/shaders.js, swayAt)
-/** Build something that hangs from a line at height top and is len long; k is how light it is, 0 to 1. */
-const hanging = (top, len, k, fn) => { const o = G.sway; G.sway = [T.y + top, len, k * 127]; fn(); G.sway = o; };
 /** A piece of washing on a line along x: front and back only. */
 const washed = (x, y, z, w, h, c, k = .8) => hanging(y, .8, k, () => box(x - w / 2, y - h, z - .006, x + w / 2, y, z + .006, c, 4, 0, 60));
 const shirt9 = (x, y, z, s, c) => { washed(x, y, z, .34 * s, .46 * s, c); for (const q of [-1, 1]) hanging(y, .8, .8, () => hex([0, 1, 2, 3, 4, 5, 6, 7].map(i => { const u = i & 1 ? .3 : .16, v = i & 2 ? .02 : -.17, e = i & 1 ? -.13 : 0; return [x + q * u * s, y + (v + e) * s, z + (i & 4 ? .005 : -.007)]; }), c, 4)); };
@@ -178,7 +176,7 @@ function undoSit(c, sit) { const S = c.segs, i = S.indexOf(sit); S[i - 2].t1 = S
 function settleTraces(add) {
   const old = [G, C, S, SP, RN, FR, T, DETAIL, GLASS, R, SPOTS]; LAID = []; R = 0; SP = null; RN = rng(4711); C = []; SPOTS = null; S = signSink(); G = DETAIL = GLASS = DRY; BUSY9.length = 0; for (const c of PEOPLE) c.off ??= [];
   for (const p of PS) if (p !== GIANT.p) chessTable(p, 120) || chessTable(p, 84) || chessTable(p, 60);
-  const homes = homeHouses(); for (const h of HOUSES) if (homes.has(h)) aroundHouse(h, homes.get(h), rng(h.seed * 3 + 11)); for (const p of PS) mendedWalls(p, rng(311 + p)); balconiesLived(); chalkDrawings(); if (typeof settleAnimals === 'function') settleAnimals(homes); for (const o of TRACES) if (o.k === 'shoes') for (const id of o.c) shoesOff(PEOPLE[id]); for (const g of GRIDS) if (g.stale) { g.D = g.edt(SOLID | ITEM); delete g.stale; }
+  const homes = homeHouses(); for (const h of HOUSES) if (homes.has(h)) aroundHouse(h, homes.get(h), rng(h.seed * 3 + 11)); for (const p of PS) mendedWalls(p, rng(311 + p)); balconiesLived(); chalkDrawings(); if (typeof airBoards === 'function') for (const p of PS) { if (WEATHER[p]) airBoards(p); shelters(p); } if (typeof settleAnimals === 'function') settleAnimals(homes); for (const o of TRACES) if (o.k === 'shoes') for (const id of o.c) shoesOff(PEOPLE[id]); for (const g of GRIDS) if (g.stale) { g.D = g.edt(SOLID | ITEM); delete g.stale; }
   buildTraces(add, old[2]); LAID = null; BUSY9.length = 0; [G, C, S, SP, RN, FR, T, DETAIL, GLASS, R, SPOTS] = old;
 }
 const HAD9 = {}; // how often each has been put out, so that the rare things come first
