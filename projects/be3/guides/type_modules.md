@@ -705,7 +705,8 @@ order: presence, channel messages and held layers. The rules an agent most needs
   by then.
 - **Formats.** A session and its journal carry the tag of the block's type (`type-info.tag`,
   `wire::session_tag`): a hash of the descriptors of its content, its operations, its session
-  state (`LiveEdit::session_schema`) and the journal's own entries. A build replays the journals
+  state (`LiveEdit::session_schema`; for a `Document` also the order of every kind's fields, as an
+  edit names a field by its place in the source) and the journal's own entries. A build replays the journals
   of its own tag, whatever code wrote them, so an update that leaves those formats alone keeps
   every unsealed edit, the server's and a device's own; one that changes any of them loses the
   edits no seal holds yet

@@ -601,6 +601,11 @@ impl<R: Model> Document<R> {
         self.tree.object(id).is_some_and(Object::is_locked)
     }
 
+    /// Whether this build reads all of it: no object is locked (`is_locked`).
+    pub fn reads_whole(&self) -> bool {
+        !self.tree.objects().values().any(Object::is_locked)
+    }
+
     pub fn block_refs(&self) -> Vec<Uuid> {
         self.references
             .get_or_init(|| references::Index::build(&self.tree))
@@ -676,9 +681,10 @@ impl<R: Model> Document<R> {
         self.tree.session_state()
     }
 
-    /// The descriptor of `session_state`.
+    /// The descriptor of `session_state`, and the fields of each kind of object in the order their
+    /// places count them (`Kind::places`), which a descriptor, sorted by id, does not tell.
     pub fn session_schema() -> String {
-        tree::session_schema()
+        format!("{}\n\n{}", tree::session_schema(), R::kind().places())
     }
 
     pub fn adopt_session_state(&mut self, bytes: &[u8]) -> Result<(), Malformed> {
