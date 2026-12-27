@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use be_block_content::be_block_model::{Document, Field, FieldRef, List, Model};
+use be_block_content::be_block_model::{Document, FieldRef, List, Model, ReadWhole};
 use be_block_content::{LiveEdit, ObjectId, Root, Touched};
 use be_sdk::LackingEdit;
 use be_sdk::{BlockWatch, ContentGesture, LiveContent, Objects, Projected, Subscription, Unready};
@@ -531,7 +531,7 @@ where
 {
     pub fn field<M: 'static, F>(&self, object: ObjectId, field: FieldRef<M, F>) -> Memo<F>
     where
-        F: Field + Clone + PartialEq + 'static,
+        F: ReadWhole + Clone + PartialEq + 'static,
     {
         self.project_on(Touched::Field(object, field.index()), move |content| {
             content.field(object, field)

@@ -34,7 +34,7 @@ pub use be_block_model_derive::Model;
 pub use be_lib_sequence::marks;
 pub use be_lib_sequence::{LOADED, Pos, SeqOp, Sequence, Span, Splice};
 pub use encoded::Encoded;
-pub use field::{Count, Field, FieldRef, Item, List, Map, MergesAppends, Register};
+pub use field::{Count, Field, FieldRef, Item, List, Map, MergesAppends, ReadWhole, Register};
 pub use fields::Fields;
 pub use grid::{Bounds, Cell, Cells, Grid, Paint};
 pub use history::Step;
@@ -441,8 +441,8 @@ impl<R: Model> Document<R> {
     }
 
     /// All of it as one typed value, every item of every list built. An edit, or a view of part of
-    /// it, reads what it needs instead (`field`, `read`, `ids`, `referencing`): its cost is then
-    /// what it touches, whatever the size of the document.
+    /// it, reads what it needs instead (`field`, `fields_in`, `read`, `ids`, `referencing`): its
+    /// cost is then what it touches, whatever the size of the document.
     pub fn root(&self) -> R {
         R::read(&self.tree, ObjectId::ROOT)
     }

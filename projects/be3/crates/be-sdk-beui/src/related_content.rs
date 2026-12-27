@@ -4,7 +4,7 @@ use beui::reactive::*;
 use uuid::Uuid;
 
 use be_block_content::Root;
-use be_block_content::be_block_model::{Document, Field, FieldRef, List, Model, ObjectId};
+use be_block_content::be_block_model::{Document, FieldRef, List, Model, ObjectId, ReadWhole};
 
 use crate::{ContentProjection, Editor};
 
@@ -103,7 +103,7 @@ where
 
     pub fn field<M: 'static, F>(&self, object: ObjectId, field: FieldRef<M, F>) -> ReadSignal<F>
     where
-        F: Field + Clone + Default + PartialEq + 'static,
+        F: ReadWhole + Clone + Default + PartialEq + 'static,
     {
         let read = create_signal(F::default());
         let id = self.id;

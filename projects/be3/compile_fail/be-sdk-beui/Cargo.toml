@@ -1,0 +1,8 @@
+[package]
+name = "be-sdk-beui-compile-fail"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+be-sdk-beui = { path = "../../crates/be-sdk-beui" }
+be-type-database = { path = "../../crates/be-type-database" }

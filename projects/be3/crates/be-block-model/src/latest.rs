@@ -4,7 +4,7 @@ use be_wasm_schema::{Decode, Encode, Schema};
 use uuid::Uuid;
 
 use crate::stored::{decode, decode_item, encode, encode_item};
-use crate::{Change, Encoded, Field, FieldRef, Object, ObjectId, Shape, Tree, Value};
+use crate::{Change, Encoded, Field, FieldRef, Object, ObjectId, ReadWhole, Shape, Tree, Value};
 
 /// What orders writes to a `Latest` or a `LatestMap` key: its time, then its origin, and the
 /// highest is kept, live or in a merge. A write is made after the one it replaces (`after`,
@@ -140,6 +140,8 @@ pub struct Written<K, V> {
     value: Option<V>,
 }
 
+impl<T> ReadWhole for Latest<T> where Self: Field {}
+
 impl<T: Encode + for<'a> Decode<'a> + Default> Field for Latest<T> {
     type Stored = Vec<Written<(), T>>;
 
@@ -266,6 +268,8 @@ impl<K, V> Deref for LatestMap<K, V> {
         &self.entries
     }
 }
+
+impl<K, V> ReadWhole for LatestMap<K, V> where Self: Field {}
 
 impl<K, V> Field for LatestMap<K, V>
 where

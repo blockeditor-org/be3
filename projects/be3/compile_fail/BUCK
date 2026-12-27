@@ -9,6 +9,14 @@ compile_fail(
 )
 
 compile_fail(
+    name = "be-sdk-beui",
+    deps = [
+        "//projects/be3/crates/be-sdk-beui:be-sdk-beui",
+        "//projects/be3/crates/be-type-database:be-type-database",
+    ],
+)
+
+compile_fail(
     name = "be-wasm-ops",
     deps = ["//projects/be3/crates/be-wasm-ops:be-wasm-ops"],
 )

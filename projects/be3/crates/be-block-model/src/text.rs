@@ -4,7 +4,8 @@ use be_lib_sequence::marks::{Mark, MarkId, Rich, Seed};
 use be_wasm_schema::{Error, Via};
 
 use crate::{
-    Change, FieldRef, Object, ObjectId, SeqOp, Sequence, Shape, Tree, Value, field::Field,
+    Change, FieldRef, Object, ObjectId, ReadWhole, SeqOp, Sequence, Shape, Tree, Value,
+    field::Field,
 };
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -41,6 +42,8 @@ impl Deref for Text {
         &self.bytes
     }
 }
+
+impl ReadWhole for Text {}
 
 impl Field for Text {
     type Stored = String;
@@ -138,6 +141,8 @@ impl Via<RichText> for Rich {
         Ok(RichText::from_stored(self))
     }
 }
+
+impl ReadWhole for RichText {}
 
 impl Field for RichText {
     type Stored = Rich;

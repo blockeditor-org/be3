@@ -32,6 +32,17 @@ pub trait Register: Encode + for<'a> Decode<'a> + Clone + PartialEq + Default {}
 
 impl<T: Encode + for<'a> Decode<'a> + Clone + PartialEq + Default> Register for T {}
 
+/// A field a view reads and compares whole, woken when the field itself changes: any but a
+/// `List`, whose items change without it.
+#[diagnostic::on_unimplemented(
+    message = "a view cannot read a `{Self}` as one field",
+    note = "a `List` changes with the items in it, which a read of the field alone would miss: read it with `keyed` (item by item), `objects` (whole) or `ids` (the order)",
+    note = "any other type of field implements `ReadWhole`"
+)]
+pub trait ReadWhole: Field {}
+
+impl<T: Register> ReadWhole for T {}
+
 impl<T: Register> Field for T {
     type Stored = T;
 
@@ -74,6 +85,8 @@ impl Count {
         self.0
     }
 }
+
+impl ReadWhole for Count {}
 
 impl Field for Count {
     type Stored = i64;
@@ -350,6 +363,8 @@ impl<K: Ord, V> FromIterator<(K, V)> for Map<K, V> {
         }
     }
 }
+
+impl<K, V> ReadWhole for Map<K, V> where Self: Field {}
 
 impl<K, V> Field for Map<K, V>
 where
