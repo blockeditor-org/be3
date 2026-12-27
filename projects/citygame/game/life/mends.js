@@ -34,7 +34,7 @@ const parkedAt = c => { const q = STANDS9[c.f.st].cart, [x, z] = nearF(c.f, q[0]
 /** A bag they had with them lies on the cart: how far to the left of them, ahead and up. */
 function onCart9(c, q) { const k = MENDS.calls[q.with.call], f = k.f, u = c.T - q.t0, up = k.two[k.fit] === c ? climbs(k, u) : 0, P9 = parkedAt(k), cs = Math.cos(q.s.yaw), sn = Math.sin(q.s.yaw), x = P9[0] - q.s.x, z = P9[2] - q.s.z; return [x * cs - z * sn, x * sn + z * cs, .47 - up]; }
 /** Where somebody who has just come in pushes it to its place. */
-const puts9 = (c, to) => { const o = c.two[1], q = o.segs[o.i], u = c.D9 ?? 9, k = between01(u, 0, 1.3), s = q.s; return k >= 1 ? to : [lerp(s.x + Math.sin(s.yaw) * AHEAD9, to[0], k), to[1], lerp(s.z + Math.cos(s.yaw) * AHEAD9, to[2], k), mix9(s.yaw, to[3], k)]; };
+const puts9 = (c, to) => { const o = c.two[1], q = o.segs[o.i], u = c.D9 ?? 9, k = between01(u, 0, 1.3), s = q?.s; return k >= 1 || !s ? to : [lerp(s.x + Math.sin(s.yaw) * AHEAD9, to[0], k), to[1], lerp(s.z + Math.cos(s.yaw) * AHEAD9, to[2], k), mix9(s.yaw, to[3], k)]; };
 // ---------- what stands about while they are there
 function barrier9(f, u, v, w, tm, k = 1) {
   for (const s of [-1, 1]) { slat9(f, [u + s * (w / 2 - .1), 0, v - .17 * k], [u + s * (w / 2 - .1), .98, v], .035, .035, 0x3a4a52); slat9(f, [u + s * (w / 2 - .1), 0, v + .17 * k], [u + s * (w / 2 - .1), .98, v], .035, .035, 0x3a4a52); }
