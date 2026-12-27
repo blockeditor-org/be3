@@ -171,8 +171,8 @@ Content that does not fit a document (a large file, `Blob<K>`) implements
 is a document but needs traits of its own wraps one and forwards those traits
 to it (`projects/be3/crates/be-type-chat`'s `ChatContent`). Its
 constructors and constants go on the kind (`PdfFile::from_file`), since a
-types crate cannot add methods to be-block-content's `Blob<K>`. A changed
-header offers blocks saved before the change for reset
+types crate cannot add methods to be-block-content's `Blob<K>`. A header
+changed so that it does not read leaves blocks saved before the change unreadable
 (projects/be3/guides/blocks/host.md, Blocks saved by another build).
 
 ## 8. Declare it in the manifest
