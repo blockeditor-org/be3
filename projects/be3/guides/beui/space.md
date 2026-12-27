@@ -51,7 +51,7 @@ as well (be-wasm-root-host's `Root::showing_compositor`). The host's half is
   window. The host composites a window into its image, mipmaps included, only when it changed.
 - Space never waits for the compositor or its apps, nor they for it. The host steps the compositor
   on its frame thread as far as its apps have answered (`RootShell::step_compositor`), and Space
-  draws from the latest pictures on a thread of its own (`be-host-space`), as it has something to
+  draws from the latest pictures on a thread of its own (`be_host_root::aside`), as it has something to
   draw and at most once a refresh. The two threads exchange the latest of each kind (pictures,
   input, the frame drawn) under a lock held only to swap them. While drive's clock is stopped, and
   always in a host test, they take turns (`Pace::Turns`): the compositor draws its whole frame,
