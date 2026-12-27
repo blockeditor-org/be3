@@ -135,3 +135,9 @@ Left from the Windows `--desktop` picker (projects/be3/crates/be-host-win32, pro
 - A Store app's window belongs to ApplicationFrameHost.exe, so its launch shows nothing: say so, or open the picker, when a launch shows nothing within a few seconds or its process exits.
 - The system-wide EVENT_OBJECT_LOCATIONCHANGE hook (for the cursor) hears every caret, progress bar and window move in the system: hold it only while the cursor is over a shown window, or read the cursor on a frame tick.
 - Picks are not remembered across restarts; placeholders offer "Pick its window" instead.
+
+## Recordings of bug reports
+
+- **Workers and type modules are not recorded.** Only the root and the apps are
+  (projects/be3/guides/apps/runtime.md, Recording a guest). Done when: a report that needs one has
+  it: the same recorder can take them.
