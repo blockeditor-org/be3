@@ -25,7 +25,7 @@ fn a_device_uses_the_settings_profile_and_session_it_picked() {
         None,
         "a device started as the desktop does not take the session the app uses"
     );
-    assert_eq!(settings.root().references().len(), 3);
+    assert_eq!(settings.references().len(), 3);
 
     let settings = edited(
         &settings,
@@ -48,17 +48,21 @@ fn a_device_uses_the_settings_profile_and_session_it_picked() {
 
     let replaced = edited(
         &settings,
-        settings.root().child_edit(ChildChange::Replace {
-            old: desk,
-            new: copy,
-        }),
+        Settings::child_edit(
+            &settings,
+            ChildChange::Replace {
+                old: desk,
+                new: copy,
+            },
+            0,
+        ),
     );
     assert_eq!(replaced.root().profile(laptop), Some(copy));
     assert!(!replaced.root().profiles().contains(&desk));
 
     let deleted = edited(
         &replaced,
-        replaced.root().child_edit(ChildChange::Delete(app)),
+        Settings::child_edit(&replaced, ChildChange::Delete(app), 0),
     );
     assert_eq!(deleted.root().session(WORKSPACE_EDITOR, laptop), None);
     assert_eq!(deleted.root().sessions(), [desktop]);

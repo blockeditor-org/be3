@@ -25,9 +25,7 @@ fn a_replaced_child_repoints_the_entity_that_shows_it() {
         content.apply(&edit);
     }
 
-    let edit = content
-        .root()
-        .child_edit(ChildChange::Replace { old, new })
+    let edit = Canvas::child_edit(&content, ChildChange::Replace { old, new }, 0)
         .expect("the canvas takes the replacement");
     content.apply(&edit);
 

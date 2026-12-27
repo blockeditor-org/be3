@@ -6,7 +6,7 @@ fn a_canvas_profile_is_kept_but_never_undone() {
     let canvas = CanvasContent::default();
     assert_eq!(canvas.root().profile, CanvasProfile::Prototyping);
 
-    let switch = canvas.root().set_profile(CanvasProfile::Vector);
+    let switch = Canvas::set_profile(&canvas, CanvasProfile::Vector);
     assert!(Undo::step(&canvas, &switch).is_none());
     let canvas = edited(&canvas, [switch]);
     assert_eq!(canvas.root().profile, CanvasProfile::Vector);
@@ -24,7 +24,7 @@ fn a_canvas_profile_is_kept_but_never_undone() {
         add.0
             .iter()
             .cloned()
-            .chain(canvas.root().set_profile(CanvasProfile::Prototyping).0)
+            .chain(Canvas::set_profile(&canvas, CanvasProfile::Prototyping).0)
             .collect(),
     );
     let step = Undo::step(&canvas, &both).expect("adding a shape is undoable");

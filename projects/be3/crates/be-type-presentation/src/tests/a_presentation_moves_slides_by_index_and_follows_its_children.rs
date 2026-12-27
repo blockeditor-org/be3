@@ -1,5 +1,5 @@
 use super::*;
-use crate::PresentationContent;
+use crate::{Presentation, PresentationContent};
 use be_block_content::{ChildChange, ObjectId, Root};
 use uuid::Uuid;
 
@@ -17,9 +17,7 @@ fn a_presentation_moves_slides_by_index_and_follows_its_children() {
     let [first, second, third] = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
     let mut presentation = PresentationContent::default();
     for block in [first, second] {
-        let edit = presentation
-            .root()
-            .child_edit(ChildChange::Add(block))
+        let edit = Presentation::child_edit(&presentation, ChildChange::Add(block), 0)
             .expect("a presentation takes children");
         presentation.apply(&edit);
     }
@@ -40,9 +38,7 @@ fn a_presentation_moves_slides_by_index_and_follows_its_children() {
             new: replacement,
         },
     ] {
-        let edit = presentation
-            .root()
-            .child_edit(change)
+        let edit = Presentation::child_edit(&presentation, change, 0)
             .expect("a presentation takes children");
         presentation.apply(&edit);
     }

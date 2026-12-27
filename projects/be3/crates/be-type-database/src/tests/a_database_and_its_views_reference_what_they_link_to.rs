@@ -12,12 +12,10 @@ fn a_database_and_its_views_reference_what_they_link_to() {
         (0, DatabaseValue::Block(linked)),
         (1, DatabaseValue::Block(linked)),
     ] {
-        let edit = database.root().set_cell(row, field, Some(value));
+        let edit = Database::set_cell(&database, row, field, Some(value));
         database.apply(&edit);
     }
-    let edit = database
-        .root()
-        .set_cell(0, other_field, Some(DatabaseValue::Number(1.0)));
+    let edit = Database::set_cell(&database, 0, other_field, Some(DatabaseValue::Number(1.0)));
     database.apply(&edit);
 
     assert_eq!(BlockContent::references(&database), [schema, linked]);

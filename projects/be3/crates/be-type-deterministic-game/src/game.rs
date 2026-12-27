@@ -89,8 +89,11 @@ impl DeterministicGame {
 impl Root for DeterministicGame {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6465_742d_6761_6d65_2d62_6c6f_636b_0001);
 
-    fn references(&self) -> Vec<Uuid> {
-        self.module.into_iter().collect()
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        document
+            .field(ObjectId::ROOT, Self::MODULE)
+            .into_iter()
+            .collect()
     }
 }
 

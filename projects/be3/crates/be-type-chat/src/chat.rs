@@ -52,12 +52,13 @@ impl Root for ChatHeader {
 
     /// A chat's only removable children are its drafts: a block a message carries stays
     /// listed until the message is deleted.
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
         let ChildChange::Delete(block) = change else {
             return None;
         };
-        let draft = self.drafts.get(&block)?;
-        let stamp = self.drafts.next(&block, 0, draft.author);
+        let drafts = document.field(ObjectId::ROOT, Self::DRAFTS);
+        let draft = drafts.get(&block)?;
+        let stamp = drafts.next(&block, 0, draft.author);
         Some(
             ChatHeader::DRAFTS
                 .put(ObjectId::ROOT, &block, None, stamp)
@@ -102,7 +103,7 @@ impl ChatContent {
     /// Takes `block` out of the drafts, which deletes it from the chat; none unless it is a
     /// draft (`Root::child_edit`).
     pub fn drop_draft(&self, block: Uuid) -> Option<Edit> {
-        self.header.root().child_edit(ChildChange::Delete(block))
+        ChatHeader::child_edit(&self.header, ChildChange::Delete(block), 0)
     }
 
     /// The blocks `author` made for a message not sent yet.

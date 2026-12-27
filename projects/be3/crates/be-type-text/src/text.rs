@@ -166,9 +166,10 @@ impl TextBlock {
             .into()
     }
 
-    pub fn linked_blocks(&self, organization: Option<Uuid>) -> Vec<Uuid> {
+    pub fn linked_blocks(content: &TextContent, organization: Option<Uuid>) -> Vec<Uuid> {
+        let body = Self::body(content).map_or_else(Vec::new, |body| body.items());
         let mut seen = std::collections::HashSet::new();
-        be_block_content::block_url::parse_block_urls(&self.body)
+        be_block_content::block_url::parse_block_urls(&body)
             .into_iter()
             .filter(|url| {
                 organization.is_none_or(|organization| url.organization_id == organization)
@@ -186,28 +187,26 @@ const SEAM: usize = 256;
 impl Root for TextBlock {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6f4d_8f85_7991_4cdf_ae41_b526_30df_014b);
 
-    fn name(&self) -> Option<String> {
-        let line = self.body.split(|byte| *byte == b'\n').next()?;
-        let line = String::from_utf8_lossy(line);
+    fn name(document: &Document<Self>) -> Option<String> {
+        let line = Self::body(document)?.iter().copied();
+        let line: Vec<u8> = line.take_while(|byte| *byte != b'\n').collect();
+        let line = String::from_utf8_lossy(&line);
         let name = line.trim();
         (!name.is_empty()).then(|| name.to_owned())
     }
 
-    fn references(&self) -> Vec<Uuid> {
-        self.linked_blocks(None)
-    }
-
-    fn references_in(&self, organization: Uuid) -> Vec<Uuid> {
-        self.linked_blocks(Some(organization))
+    fn references(document: &Document<Self>, organization: Option<Uuid>) -> Vec<Uuid> {
+        Self::linked_blocks(document, organization)
     }
 
     /// A replaced child repoints every block URL naming it, so unlinking a reference works
     /// whether the text is open in an editor or not. Text keeps the URL of a deleted child.
-    fn child_edit_in(document: &Document<Self>, change: ChildChange, client: u64) -> Option<Edit> {
+    fn child_edit(document: &Document<Self>, change: ChildChange, client: u64) -> Option<Edit> {
         let ChildChange::Replace { old, new } = change else {
             return None;
         };
-        let ranges = be_block_content::block_url::block_id_ranges(&document.root().body, old);
+        let ranges =
+            be_block_content::block_url::block_id_ranges(&Self::body(document)?.items(), old);
         if ranges.is_empty() {
             return None;
         }
@@ -285,7 +284,7 @@ impl DocumentFile for TextBlock {
     }
 
     fn file_type(content: &Document<Self>) -> (&'static str, &'static str) {
-        text_file_type(content.root().language)
+        text_file_type(content.field(ObjectId::ROOT, Self::LANGUAGE))
     }
 
     fn from_file(

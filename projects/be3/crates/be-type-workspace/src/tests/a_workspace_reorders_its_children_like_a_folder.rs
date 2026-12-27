@@ -16,20 +16,28 @@ fn a_workspace_reorders_its_children_like_a_folder() {
 
     let moved = edited(
         &workspace,
-        workspace.root().child_edit(ChildChange::Reorder {
-            block: first,
-            after: Some(third),
-        }),
+        Workspace::child_edit(
+            &workspace,
+            ChildChange::Reorder {
+                block: first,
+                after: Some(third),
+            },
+            0,
+        ),
     );
     assert_eq!(moved.root().blocks(), vec![second, third, first]);
     assert_eq!(moved.references(), vec![second, third, first]);
 
     let moved = edited(
         &moved,
-        moved.root().child_edit(ChildChange::Reorder {
-            block: third,
-            after: None,
-        }),
+        Workspace::child_edit(
+            &moved,
+            ChildChange::Reorder {
+                block: third,
+                after: None,
+            },
+            0,
+        ),
     );
     assert_eq!(moved.root().blocks(), vec![third, second, first]);
 }

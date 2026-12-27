@@ -8,6 +8,29 @@ use crate::{
     CanvasShape, CanvasTransform, InfiniteCanvasOperation,
 };
 
+/// The tests' allocator: it counts what each thread allocates, so a test sees how much an
+/// action built without timing it.
+struct Counting;
+
+thread_local! {
+    static ALLOCATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+// unsafe(memory)
+unsafe impl std::alloc::GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        let _ = ALLOCATIONS.try_with(|count| count.set(count.get() + 1));
+        unsafe { std::alloc::System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+        unsafe { std::alloc::System.dealloc(ptr, layout) }
+    }
+}
+
+#[global_allocator]
+static COUNTING: Counting = Counting;
+
 mod a_canvas_answers_the_text_of_its_items_as_one_document;
 mod a_canvas_entity_removed_on_one_side_and_moved_on_the_other_stays_removed;
 mod a_canvas_profile_is_kept_but_never_undone;
@@ -17,6 +40,7 @@ mod a_pixel_painted_outside_the_other_sides_crop_counts_as_a_conflict;
 mod a_raster_layer_added_with_its_pixels_keeps_them_and_its_scale;
 mod a_raster_layer_starts_at_its_natural_size_and_scales_freely;
 mod a_replaced_child_repoints_the_entity_that_shows_it;
+mod an_action_builds_only_what_it_touches;
 mod an_arrow_end_bound_to_a_shape_follows_it_and_stays_when_it_is_removed;
 mod canvas_children_are_removed_repointed_or_merged;
 mod canvas_layers_reorder_and_keep_unlisted_slots;

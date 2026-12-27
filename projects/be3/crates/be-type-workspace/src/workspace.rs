@@ -31,12 +31,14 @@ impl Workspace {
 impl Root for Workspace {
     const CONTENT_TYPE: Uuid = be_block_graph::WORKSPACE_TYPE;
 
-    fn references(&self) -> Vec<Uuid> {
-        self.blocks()
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let held = document.root();
+        held.blocks()
     }
 
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
-        Some(folder::child_edit(&self.entries, Self::ENTRIES, change))
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
+        let held = document.root();
+        Some(folder::child_edit(&held.entries, Self::ENTRIES, change))
     }
 }
 

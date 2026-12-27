@@ -1,6 +1,6 @@
 use super::*;
 use be_block_input::InputRemapper;
-use be_sdk_beui::be_block_content::Root;
+use be_sdk_beui::be_block_content::{BlockContent, Root};
 use be_sdk_beui::beui::Vec2;
 use be_sdk_beui::{Catalog, EditorDescriptor};
 
@@ -60,7 +60,7 @@ fn opening_the_remaps_makes_them_with_the_remapper_and_opens_them() {
     editor.click("input.remapper.reset.confirm");
     assert_eq!(content(&editor).root().remapper, None);
     assert!(
-        !content(&editor).root().references().contains(&choice.block),
+        !content(&editor).references().contains(&choice.block),
         "the remaps' block is no longer listed, so it is in the trash"
     );
 }

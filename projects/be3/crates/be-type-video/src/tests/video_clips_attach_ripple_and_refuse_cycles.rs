@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     MAX_CLIP_LENGTH, Video, VideoAttachment, VideoClip, VideoContent, VideoFrameRate,
-    VideoOperation,
+    VideoOperation, VideoProject,
 };
 use be_block_content::{ChildChange, Root};
 use uuid::Uuid;
@@ -96,14 +96,15 @@ fn video_clips_attach_ripple_and_refuse_cycles() {
 
     let block = video.video().clip(second).unwrap().block_id;
     let replacement = Uuid::new_v4();
-    let edit = video
-        .content
-        .root()
-        .child_edit(ChildChange::Replace {
+    let edit = VideoProject::child_edit(
+        &video.content,
+        ChildChange::Replace {
             old: block,
             new: replacement,
-        })
-        .unwrap();
+        },
+        0,
+    )
+    .unwrap();
     video.content.apply(&edit);
     assert_eq!(BlockContent::references(&video.content), [replacement]);
 }

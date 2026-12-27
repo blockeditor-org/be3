@@ -179,30 +179,32 @@ impl Map {
 impl Root for Map {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6d61_7076_6965_7762_6c6f_636b_0000_0001);
 
-    fn references(&self) -> Vec<Uuid> {
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let held = document.root();
         let mut seen = HashSet::new();
-        self.points()
+        held.points()
             .into_iter()
             .map(|point| point.block_id)
             .filter(|block| seen.insert(*block))
             .collect()
     }
 
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
+        let held = document.root();
         Some(match change {
             ChildChange::Reorder { .. } => return None,
             ChildChange::Add(block) => {
-                if !self.showing(block).is_empty() {
+                if !held.showing(block).is_empty() {
                     return Some(Edit::default());
                 }
-                Self::add(&MapPoint::new(block, self.displayed_region().center()))
+                Self::add(&MapPoint::new(block, held.displayed_region().center()))
             }
             ChildChange::Delete(block) => {
-                let ids: Vec<Uuid> = self.showing(block).iter().map(|point| point.id).collect();
+                let ids: Vec<Uuid> = held.showing(block).iter().map(|point| point.id).collect();
                 Self::remove(&ids)
             }
             ChildChange::Replace { old, new } => {
-                let points: Vec<MapPoint> = self
+                let points: Vec<MapPoint> = held
                     .showing(old)
                     .into_iter()
                     .map(|point| MapPoint {

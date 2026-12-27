@@ -6,7 +6,7 @@
 use be_block_model::{Document, Edit, Map, Model, ObjectId};
 use uuid::Uuid;
 
-use be_block_content::{ChildChange, Root};
+use be_block_content::Root;
 
 const ACCOUNT_BLOCK_MASK: u128 = 0x6163_636f_756e_742d_6f77_6e2d_626c_6b31;
 
@@ -120,14 +120,6 @@ impl Root for AccountBlock {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6163_636f_756e_742d_626c_6f63_6b30_31);
 
     const HOLDS_SECRETS: bool = true;
-
-    fn references(&self) -> Vec<Uuid> {
-        Vec::new()
-    }
-
-    fn child_edit(&self, _: ChildChange) -> Option<Edit> {
-        None
-    }
 }
 
 pub type AccountBlockContent = Document<AccountBlock>;

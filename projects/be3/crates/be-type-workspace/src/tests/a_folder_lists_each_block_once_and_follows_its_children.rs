@@ -15,25 +15,33 @@ fn a_folder_lists_each_block_once_and_follows_its_children() {
 
     let replaced = edited(
         &folder,
-        folder.root().child_edit(ChildChange::Replace {
-            old: first,
-            new: copy,
-        }),
+        Folder::child_edit(
+            &folder,
+            ChildChange::Replace {
+                old: first,
+                new: copy,
+            },
+            0,
+        ),
     );
     assert_eq!(replaced.root().blocks(), vec![copy, second]);
 
     let merged = edited(
         &replaced,
-        replaced.root().child_edit(ChildChange::Replace {
-            old: copy,
-            new: second,
-        }),
+        Folder::child_edit(
+            &replaced,
+            ChildChange::Replace {
+                old: copy,
+                new: second,
+            },
+            0,
+        ),
     );
     assert_eq!(merged.root().blocks(), vec![second]);
 
     let deleted = edited(
         &merged,
-        merged.root().child_edit(ChildChange::Delete(second)),
+        Folder::child_edit(&merged, ChildChange::Delete(second), 0),
     );
     assert!(deleted.root().blocks().is_empty());
 }

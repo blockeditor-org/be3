@@ -83,12 +83,14 @@ impl Boat {
 impl Root for Boat {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x626f_6174_2d62_6c6f_636b_0000_0000_0001);
 
-    fn name(&self) -> Option<String> {
-        (!self.organization.is_empty()).then(|| format!("boat.dev: {}", self.organization))
+    fn name(document: &Document<Self>) -> Option<String> {
+        let organization = document.field(ObjectId::ROOT, Self::ORGANIZATION);
+        (!organization.is_empty()).then(|| format!("boat.dev: {organization}"))
     }
 
-    fn references(&self) -> Vec<Uuid> {
-        self.terminals
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let held = document.root();
+        held.terminals
             .keys()
             .filter_map(|block| Uuid::parse_str(block).ok())
             .collect()

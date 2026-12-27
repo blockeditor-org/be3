@@ -28,10 +28,10 @@ fn switching_the_profile_changes_this_viewers_chrome_and_the_default() {
     assert!(!editor.shown("infinite-canvas.style"));
     editor.snapshot("switching_the_profile_changes_this_viewers_chrome_and_the_default");
 
-    let peer = editor
-        .content::<CanvasContent>(None)
-        .root()
-        .set_profile(CanvasProfile::Prototyping);
+    let peer = Canvas::set_profile(
+        &editor.content::<CanvasContent>(None),
+        CanvasProfile::Prototyping,
+    );
     editor.edit::<CanvasContent>(None, &peer);
     editor.run();
     assert_eq!(profile(&editor), CanvasProfile::Prototyping);
