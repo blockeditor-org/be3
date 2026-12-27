@@ -97,7 +97,7 @@ view! {
 The stage is bare and focused, every pane of a dock with a stage is locked, a
 `chrome` pane leaves while the frame hides the chrome, the split gives the
 panel `SIDE_PANEL_WIDTH` so the stage takes what the frame gains, and the
-panel's body is the standard panel (`Surface`, a `Scroll`, padding). Give an id
+panel's body is the standard panel (a `Scroll`, padding). Give an id
 only to what the code names: the stage's tab when a `DockBar` hangs from it, a
 tab `DockingLayout::show` brings forward, a pane or tab a test finds by its id.
 A body that fills the panel itself (a list with its own scroll) takes `bare`;

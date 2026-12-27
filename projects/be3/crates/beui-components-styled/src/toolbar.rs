@@ -46,7 +46,7 @@ pub fn Toolbar(
     // A line of tools in a row is no taller than the row lets its buttons be.
     let around = Placed::here();
     let place = create_memo(move || match (around.get(), room.get()) {
-        (Place::Row, _) => Place::Row,
+        (around @ (Place::Row | Place::Title), _) => around,
         (_, ToolbarRoom::Phone | ToolbarRoom::Named) => Place::Line,
         (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
@@ -129,8 +129,13 @@ fn ToolbarActionsFace(
     let labelled_pin = pin;
     let never = create_memo(|| false);
     let menu_id = format!("{test_prefix}.menu");
+    // In a title bar its buttons fill their piece between them.
+    let spacing = Placed::here().look(|place| match place {
+        Place::Title => Space::None,
+        _ => SPACING,
+    });
     view! {
-        <List direction={direction} align=Align::Center spacing=SPACING>
+        <List direction={direction} align=Align::Center spacing>
             <ForEach value={icon_keys}>|key: u64| { icon_pin(icons, key, never) }</ForEach>
             <Show
                 value={move || {
@@ -174,10 +179,14 @@ fn ActionPin(
 ) -> NodeId {
     let id = format!("{prefix}.pin.{}", action.id());
     let key = action.key();
-    let role = create_memo(move || match labelled.get() {
-        true => ButtonRole::Primary,
-        false => ButtonRole::Secondary,
-    });
+    // A named one is filled, but in a title bar, where every tool is a piece of the bar.
+    let place = Placed::here();
+    let role = create_memo(
+        move || match labelled.get() && place.get() != Place::Title {
+            true => ButtonRole::Primary,
+            false => ButtonRole::Secondary,
+        },
+    );
     let icon_only = create_memo(move || !labelled.get());
     let padding = create_memo(move || match labelled.get() {
         true => Padding::horizontal(LABEL_MARGIN),
