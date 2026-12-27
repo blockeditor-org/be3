@@ -144,10 +144,10 @@ pub struct Kept {
 struct KeptField {
     /// A message of the field as field 1, with its flags.
     bytes: Encoded,
-    /// Whether the object may not be changed while it holds it: the field is one a newer build
-    /// says must be understood (`#[schema(critical)]`), or one this build knows and could not
-    /// decode, which a change would write over.
-    locks: bool,
+    /// Why the object may not be changed while it holds it, if it may not: the field is one a
+    /// newer build says must be understood (`#[schema(critical)]`), or one this build knows and
+    /// could not decode, which a change would write over.
+    locks: Option<Misread>,
 }
 
 impl Kept {
@@ -191,7 +191,7 @@ impl Object {
     }
 
     pub fn is_locked(&self) -> bool {
-        self.kept.fields.values().any(|field| field.locks)
+        self.kept.fields.values().any(|field| field.locks.is_some())
     }
 }
 
@@ -354,6 +354,34 @@ impl fmt::Display for Malformed {
 }
 
 impl std::error::Error for Malformed {}
+
+/// Why this build does not read a stored value.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen, closed)]
+pub enum Misread {
+    /// It is not as this build or a newer one writes it: damaged, or of a build whose types were
+    /// others.
+    Damaged,
+    /// It holds a variant or a field that must be understood which this build does not know: a
+    /// newer build reads it.
+    Newer,
+}
+
+impl Misread {
+    pub fn of(error: &be_wasm_schema::Error) -> Self {
+        use be_wasm_schema::ErrorKind::{NotUnderstood, UnknownVariant};
+        match error.kind {
+            NotUnderstood(_) | UnknownVariant(_) => Self::Newer,
+            _ => Self::Damaged,
+        }
+    }
+}
+
+impl From<Malformed> for Misread {
+    fn from(_: Malformed) -> Self {
+        Self::Damaged
+    }
+}
 
 /// The fields of one object (`Document::fields_of`), blank where there is none.
 #[derive(Clone, Copy)]
@@ -601,7 +629,7 @@ impl<R: Model> Document<R> {
         bytes
     }
 
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Malformed> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Misread> {
         stored::load(&parts::read(bytes)?, R::kind()).map(Self::from_tree)
     }
 
@@ -628,7 +656,7 @@ impl<R: Model> Document<R> {
 
     /// Loads a saved document, keeping what its parts were saved as for
     /// `vault_parts`.
-    pub fn from_stored(stored: &be_lib_parts::Stored) -> Result<Self, Malformed> {
+    pub fn from_stored(stored: &be_lib_parts::Stored) -> Result<Self, Misread> {
         let mut document = Self::from_bytes(&stored.bytes)?;
         document.saved = std::sync::Arc::new(parts::saved(stored));
         Ok(document)
@@ -638,9 +666,13 @@ impl<R: Model> Document<R> {
         self.tree.object(id).is_some_and(Object::is_locked)
     }
 
-    /// Whether this build reads all of it: no object is locked (`is_locked`).
-    pub fn reads_whole(&self) -> bool {
-        !self.tree.objects().values().any(Object::is_locked)
+    /// Why this build does not read all of it, if some object is locked (`is_locked`): newer when
+    /// any of it is.
+    pub fn misread(&self) -> Option<Misread> {
+        let kept = self.tree.objects().values().map(|object| &object.kept);
+        kept.flat_map(|kept| kept.fields.values())
+            .filter_map(|field| field.locks)
+            .max()
     }
 
     fn index(&self) -> &references::Index {

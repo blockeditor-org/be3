@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use be_block_commit::{CommitId, MergeResult, Run};
 use be_block_content::{
-    BlockMove, Landed, LiveEdit, Merge, MoveStep, Settling,
+    BlockMove, Landed, LiveEdit, Merge, Misread, MoveStep, Settling,
     history::{GestureId, GestureKind, Stepped},
 };
 use be_block_protocol::{ClientId, Journal, SessionState};
@@ -11,8 +11,8 @@ use be_block_session::Membership;
 use be_block_session::{OpId, Payload, Positions, Resume, SessionMessage, SessionOp, Submission};
 use be_lib_parts::{Hash, PartRef};
 use be_sdk_type_api::{
-    CarriedEdit, Change, EditorId, Endpoint, FileChange, JournalStart, Merging, Recipients,
-    ReplicaId, SessionTag, Status, UndoState, Unjournaled, Written,
+    CarriedEdit, Change, EditorId, Endpoint, FileChange, JournalStart, LoadError, Merging,
+    Recipients, ReplicaId, SessionTag, Status, UndoState, Unjournaled, Written,
 };
 use uuid::Uuid;
 
@@ -278,7 +278,7 @@ pub(crate) enum Input {
     Sequenced(Vec<SessionOp>),
     Read {
         token: Token,
-        result: Result<be_block_content::Stored, be_sdk_type_api::LoadError>,
+        result: Result<be_block_content::Stored, LoadError>,
     },
     PartRead {
         token: Token,
@@ -1005,7 +1005,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     incompatible: bool,
     diverged: bool,
     unreadable: Option<String>,
-    reads_in_part: bool,
+    /// `Status::misread`.
+    misread: Option<Misread>,
     /// The opening's read was not to be had yet (`LoadError::NotYet`): the replica stays
     /// unopened and runs its jobs as an unreadable one does, on no content, until the host
     /// closes it and opens another once the head moves or the connection comes back.
@@ -1618,7 +1619,7 @@ where
             incompatible: false,
             diverged: false,
             unreadable: None,
-            reads_in_part: false,
+            misread: None,
             not_yet: false,
             history: H::default(),
             stepped: BTreeMap::new(),
@@ -3240,11 +3241,7 @@ where
         self.finish_reads();
     }
 
-    fn answer_read(
-        &mut self,
-        token: Token,
-        result: Result<be_block_content::Stored, be_sdk_type_api::LoadError>,
-    ) {
+    fn answer_read(&mut self, token: Token, result: Result<be_block_content::Stored, LoadError>) {
         // Not to be had now: an opening stops waiting on the read and stays unopened
         // (`not_yet`), loading nothing, as the host opens another replica once the head moves or
         // the connection comes back. Its jobs go on as an unreadable one's do, on no content:
@@ -3257,7 +3254,7 @@ where
                 slots,
             }) if slots.iter().any(|slot| matches!(slot, Slot::Waiting(waiting) if *waiting == token))
         );
-        if opening && matches!(result, Err(be_sdk_type_api::LoadError::NotYet(_))) {
+        if opening && matches!(result, Err(LoadError::NotYet(_))) {
             self.waiting.take();
             self.opened_content.take();
             self.reload_commits.clear();
@@ -3274,16 +3271,18 @@ where
             return;
         };
         let decoded = match result {
-            Ok(stored) => C::from_stored(&stored).map_err(|error| error.to_string()),
-            Err(be_sdk_type_api::LoadError::Unreadable(error)) => Err(error),
-            Err(be_sdk_type_api::LoadError::NotYet(error)) => Err(error),
+            Ok(stored) => {
+                C::from_stored(&stored).map_err(|error| (error.to_string(), Some(error.misread())))
+            }
+            Err(LoadError::Unreadable { why, misread }) => Err((why, Some(misread))),
+            Err(LoadError::NotYet(why) | LoadError::Unhad(why)) => Err((why, None)),
         };
         match decoded {
             Ok(content) => {
                 *slot = Slot::Ready(content);
                 self.finish_reads();
             }
-            Err(error) => {
+            Err((error, misread)) => {
                 let Some(Wait::Reads { then, .. }) = self.waiting.take() else {
                     return;
                 };
@@ -3293,6 +3292,7 @@ where
                     Then::Load | Then::ReloadCommits { .. } => {
                         self.opened_content = None;
                         self.unreadable = Some(error);
+                        self.misread = misread;
                         // Its editors are told it will not open rather than left loading.
                         self.resnapshot = true;
                     }
@@ -4459,7 +4459,7 @@ where
         self.visible = self.confirmed.clone();
         self.projected = Settling::new(self.visible.clone(), Vec::new());
         self.loaded = true;
-        self.reads_in_part = !self.confirmed.reads_whole();
+        self.misread = self.confirmed.misread();
         self.described = true;
         // A type whose content folds its log reads it, which follows the log from now on.
         self.read_on();
@@ -6643,7 +6643,7 @@ where
             incompatible: self.incompatible,
             diverged: self.diverged,
             unreadable: self.unreadable.clone(),
-            reads_in_part: self.reads_in_part,
+            misread: self.misread,
             undo,
         };
         // Since when there is work to seal, whether or not a seal now would settle it: a seal

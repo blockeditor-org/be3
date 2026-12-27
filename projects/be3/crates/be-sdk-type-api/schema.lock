@@ -169,6 +169,11 @@ enum KeptCommits
 enum LoadError
   1 NotYet
   2 Unreadable
+  3 Unhad
+
+struct LoadError#Unreadable
+  1 why
+  2 misread
 
 struct Loaded
   1 bytes
@@ -418,8 +423,9 @@ struct Status
   13 sealed_taken
   14 journaled_taken
   15 epoch
-  16 reads_in_part
+  16 retired reads_in_part
   17 positions
+  18 misread
 
 struct Submission
   1 origin

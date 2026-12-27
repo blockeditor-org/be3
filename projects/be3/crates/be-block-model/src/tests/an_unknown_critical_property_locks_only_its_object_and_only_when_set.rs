@@ -49,6 +49,7 @@ fn an_unknown_critical_property_locks_only_its_object_and_only_when_set() {
     assert!(!older.is_locked(ObjectId::ROOT));
     assert!(!older.is_locked(ids[0]));
     assert!(older.is_locked(ids[1]));
+    assert_eq!(older.misread(), Some(Misread::Newer));
 
     let renamed = Edit(vec![
         PlainItem::NAME.set(ids[0], &"renamed".to_owned()),

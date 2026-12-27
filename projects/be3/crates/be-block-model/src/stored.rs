@@ -13,8 +13,8 @@ use be_wasm_schema::{
 use uuid::Uuid;
 
 use crate::{
-    Change, Encoded, Fields, Items, Kept, KeptField, Kind, Malformed, Object, ObjectId, Place,
-    SeqOp, Sequence, Shape, Tree, Value,
+    Change, Encoded, Fields, Items, Kept, KeptField, Kind, Misread, Object, ObjectId, Place, SeqOp,
+    Sequence, Shape, Tree, Value,
     latest::{Stamp, Stamped},
     marks,
 };
@@ -47,10 +47,10 @@ pub(crate) fn encode<T: Encode>(value: &T) -> Encoded {
     w.into_bytes().into()
 }
 
-pub(crate) fn decode<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
+pub(crate) fn decode<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Result<T, Misread> {
     be_wasm_schema::decode_raw::<Held<T>>(Wire::Message, bytes)
-        .ok()
         .map(|held| held.value)
+        .map_err(|error| Misread::of(&error))
 }
 
 /// `value` as an item that is there even when it holds nothing: what a `Latest` holds.
@@ -236,11 +236,15 @@ pub(crate) fn sound_objects(
                     && reader.is_empty()
                     && match known {
                         Some(index) => {
-                            field.locks
+                            let shape = &kind.properties[index].shape;
+                            field.locks.is_some()
                                 && object.fields.same_at(index, &blank)
-                                && !reads(wire, contents, &kind.properties[index].shape)
+                                && field.locks == misread(wire, contents, shape)
                         }
-                        None => field.locks == key.critical && !kind.retired.contains(id),
+                        None => {
+                            field.locks == key.critical.then_some(Misread::Newer)
+                                && !kind.retired.contains(id)
+                        }
                     }
             };
             if met > objects.len()
@@ -278,16 +282,19 @@ pub(crate) fn keep_unread(object: &mut Object, index: usize, kind: &Kind) {
     let Shape::Register { accepts } = property.shape else {
         return;
     };
-    if accepts(bytes) {
+    let Err(misread) = accepts(bytes) else {
         return;
-    }
+    };
     let key = Key::flagged(1, property.critical, false);
     if let Some((_, wire, contents)) = held(bytes) {
         let bytes = hold(key, wire, contents);
-        object
-            .kept
-            .fields
-            .insert(property.id, KeptField { bytes, locks: true });
+        object.kept.fields.insert(
+            property.id,
+            KeptField {
+                bytes,
+                locks: Some(misread),
+            },
+        );
         object.fields.set(index, (kind.blank)().swap_remove(index));
     }
 }
@@ -300,8 +307,8 @@ fn rekeyed(bytes: &[u8], key: Key, w: &mut Writer) {
 }
 
 /// `contents`, a value of wire type `wire`, as a `T` alone.
-fn alone<T: for<'a> Decode<'a>>(wire: Wire, contents: &[u8]) -> Option<T> {
-    be_wasm_schema::decode_raw(wire, contents).ok()
+fn alone<T: for<'a> Decode<'a>>(wire: Wire, contents: &[u8]) -> Result<T, Misread> {
+    be_wasm_schema::decode_raw(wire, contents).map_err(|error| Misread::of(&error))
 }
 
 /// A kind's fields as they are written: by id.
@@ -497,16 +504,16 @@ fn series(items: &Sequence<Encoded>, shape: &Shape, key: Key, w: &mut Writer) ->
 }
 
 /// A document from its stored whole (`document`).
-pub(crate) fn load(bytes: &[u8], kind: Kind) -> Result<Tree, Malformed> {
-    match be_wasm_schema::Value::outermost(bytes).map_err(|_| Malformed)? {
+pub(crate) fn load(bytes: &[u8], kind: Kind) -> Result<Tree, Misread> {
+    match be_wasm_schema::Value::outermost(bytes).map_err(|error| Misread::of(&error))? {
         be_wasm_schema::Value::Message(fields) => load_root(fields.bytes, kind),
         be_wasm_schema::Value::Empty => load_root(&[], kind),
-        _ => Err(Malformed),
+        _ => Err(Misread::Damaged),
     }
 }
 
 /// A document from the fields of its root.
-pub(crate) fn load_root(fields: &[u8], kind: Kind) -> Result<Tree, Malformed> {
+pub(crate) fn load_root(fields: &[u8], kind: Kind) -> Result<Tree, Misread> {
     let mut loading = Loading::default();
     loading.object(fields, &Layout::of(kind), ObjectId::ROOT, None, 0)?;
     Ok(Tree::from_objects(loading.objects))
@@ -595,35 +602,41 @@ fn fields<const N: usize>(message: &[u8]) -> Option<[Encoded; N]> {
     Some(out)
 }
 
-/// The value of a field of `shape`, but for a list of objects, or none when this build cannot
-/// read it.
-fn plain(wire: Wire, contents: &[u8], shape: &Shape) -> Option<Value> {
-    Some(match shape {
+/// The value of a field of `shape`, but for a list of objects, or why this build cannot read it.
+fn plain(wire: Wire, contents: &[u8], shape: &Shape) -> Result<Value, Misread> {
+    Ok(match shape {
         Shape::Register { accepts } => {
             let bytes = hold(Key::new(1), wire, contents);
-            accepts(&bytes).then_some(Value::Register(bytes))?
+            accepts(&bytes)?;
+            Value::Register(bytes)
         }
         Shape::Count => Value::Count(alone(wire, contents)?),
         Shape::Text => (wire == Wire::Bytes)
-            .then(|| Value::Text(Box::new(Sequence::from_items(contents.to_vec()))))?,
+            .then(|| Value::Text(Box::new(Sequence::from_items(contents.to_vec()))))
+            .ok_or(Misread::Damaged)?,
         Shape::Rich => Value::Rich(Box::new(alone(wire, contents)?)),
         Shape::Grid => Value::Grid(alone(wire, contents)?),
         Shape::Series { form, wire: item } => Value::Series(Box::new(Sequence::from_items(
-            load_series(wire, contents, *form, *item)?,
+            load_series(wire, contents, *form, *item).ok_or(Misread::Damaged)?,
         ))),
-        Shape::Map => Value::Map(entries(wire, contents, |entry| {
-            fields::<2>(entry).map(|[key, value]| (key, value))
-        })?),
-        Shape::Latest => Value::Latest(entries(wire, contents, load_stamped)?),
-        Shape::List(_) => return None,
+        Shape::Map => Value::Map(
+            entries(wire, contents, |entry| {
+                fields::<2>(entry).map(|[key, value]| (key, value))
+            })
+            .ok_or(Misread::Damaged)?,
+        ),
+        Shape::Latest => {
+            Value::Latest(entries(wire, contents, load_stamped).ok_or(Misread::Damaged)?)
+        }
+        Shape::List(_) => return Err(Misread::Damaged),
     })
 }
 
-/// Whether this build reads a stored field of `shape`.
-fn reads(wire: Wire, contents: &[u8], shape: &Shape) -> bool {
+/// Why this build does not read a stored field of `shape`, if it does not.
+fn misread(wire: Wire, contents: &[u8], shape: &Shape) -> Option<Misread> {
     match shape {
-        Shape::List(_) => messages(wire, contents).is_some(),
-        _ => plain(wire, contents, shape).is_some(),
+        Shape::List(_) => (messages(wire, contents).is_none()).then_some(Misread::Damaged),
+        _ => plain(wire, contents, shape).err(),
     }
 }
 
@@ -635,16 +648,16 @@ impl Loading {
         id: ObjectId,
         parent: Option<Place>,
         depth: usize,
-    ) -> Result<(), Malformed> {
+    ) -> Result<(), Misread> {
         if depth > DEEPEST_OBJECTS {
-            return Err(Malformed);
+            return Err(Misread::Damaged);
         }
         let mut fields = layout.blank.clone();
         let mut kept = Kept::default();
         let mut seen = vec![false; fields.len()];
         let mut reader = Reader::new(message);
         while !reader.is_empty() {
-            let (key, wire, contents) = reader.raw_field().map_err(|_| Malformed)?;
+            let (key, wire, contents) = reader.raw_field().map_err(|error| Misread::of(&error))?;
             if layout.kind.retired.contains(&key.id) {
                 continue;
             }
@@ -652,28 +665,33 @@ impl Loading {
             if let Some(index) = index
                 && std::mem::replace(&mut seen[index], true)
             {
-                return Err(Malformed);
+                return Err(Misread::Damaged);
             }
-            if let Some(index) = index
-                && let Ok(field) = u16::try_from(index)
-            {
-                let place = Place { object: id, field };
-                let shape = &layout.kind.properties[index].shape;
-                if let Some(value) = self.field(wire, contents, shape, place, depth)? {
-                    fields.set(index, value);
-                    continue;
+            let locks = match index {
+                Some(index) => {
+                    let field = u16::try_from(index).map_err(|_| Misread::Damaged)?;
+                    let place = Place { object: id, field };
+                    let shape = &layout.kind.properties[index].shape;
+                    match self.field(wire, contents, shape, place, depth)? {
+                        Ok(value) => {
+                            fields.set(index, value);
+                            continue;
+                        }
+                        Err(misread) => Some(misread),
+                    }
                 }
-            }
+                None => key.critical.then_some(Misread::Newer),
+            };
             let field = KeptField {
                 bytes: hold(key, wire, contents),
-                locks: key.critical || index.is_some(),
+                locks,
             };
             if kept.fields.insert(key.id, field).is_some() {
-                return Err(Malformed);
+                return Err(Misread::Damaged);
             }
         }
         if !kept_fits(&kept, depth) {
-            return Err(Malformed);
+            return Err(Misread::Damaged);
         }
         let object = Object {
             parent,
@@ -684,7 +702,8 @@ impl Loading {
         Ok(())
     }
 
-    /// A field's value, or none when it is not one this build can read.
+    /// A field's value, or why it is not one this build can read. What no build reads fails the
+    /// whole document.
     fn field(
         &mut self,
         wire: Wire,
@@ -692,16 +711,16 @@ impl Loading {
         shape: &Shape,
         place: Place,
         depth: usize,
-    ) -> Result<Option<Value>, Malformed> {
+    ) -> Result<Result<Value, Misread>, Misread> {
         let Shape::List(child) = shape else {
             let value = plain(wire, contents, shape);
-            return match value.as_ref().is_none_or(|value| sound(value, shape)) {
+            return match value.as_ref().map_or(true, |value| sound(value, shape)) {
                 true => Ok(value),
-                false => Err(Malformed),
+                false => Err(Misread::Damaged),
             };
         };
         let Some(items) = messages(wire, contents) else {
-            return Ok(None);
+            return Ok(Err(Misread::Damaged));
         };
         let layout = Layout::of(child());
         let mut ids = Vec::with_capacity(items.len());
@@ -710,18 +729,18 @@ impl Loading {
             let mut identified = false;
             let mut reader = Reader::new(item);
             while !reader.is_empty() {
-                match reader.raw_field().map_err(|_| Malformed)? {
+                match reader.raw_field().map_err(|error| Misread::of(&error))? {
                     (Key { id: 1, .. }, wire, contents) if !identified => {
                         identified = true;
-                        id = alone(wire, contents);
+                        id = alone(wire, contents).ok();
                     }
                     (Key { id: 2, .. }, Wire::Message | Wire::Empty, contents)
                         if value.is_none() =>
                     {
                         value = Some(contents);
                     }
-                    (Key { id: 1 | 2, .. }, ..) => return Err(Malformed),
-                    (Key { critical: true, .. }, ..) => return Err(Malformed),
+                    (Key { id: 1 | 2, .. }, ..) => return Err(Misread::Damaged),
+                    (Key { critical: true, .. }, ..) => return Err(Misread::Newer),
                     _ => {}
                 }
             }
@@ -739,7 +758,7 @@ impl Loading {
             )?;
             ids.push(id);
         }
-        Ok(Some(Value::List(Box::new(Items::from_ids(ids)))))
+        Ok(Ok(Value::List(Box::new(Items::from_ids(ids)))))
     }
 
     /// The id for an item stored without one, or with one already taken: derived from where the
@@ -795,8 +814,8 @@ fn load_stamped(entry: &[u8]) -> Option<(Encoded, Stamped)> {
         key,
         Stamped {
             stamp: Stamp {
-                time: decode(&time)?,
-                origin: decode(&origin)?,
+                time: decode(&time).ok()?,
+                origin: decode(&origin).ok()?,
             },
             value: (!value.is_empty()).then_some(value),
         },

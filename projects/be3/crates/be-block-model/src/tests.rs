@@ -2,8 +2,8 @@ use crate::Series;
 use crate::marks::{Expand, Name, Scope, Seed, Value as MarkValue};
 use crate::stored::DEEPEST_OBJECTS;
 use crate::{
-    Anchor, Bounds, Change, Count, Document, Edit, Grid, Latest, LatestMap, List, Map, Model,
-    ObjectId, Paint, RichText, SeqOp, Stamp, Text, Touched,
+    Anchor, Bounds, Change, Count, Document, Edit, Grid, Latest, LatestMap, List, Map, Misread,
+    Model, ObjectId, Paint, RichText, SeqOp, Stamp, Text, Touched,
 };
 use be_wasm_schema::Wire;
 
@@ -21,6 +21,7 @@ mod a_card_saved_among_columns_by_an_older_build_reads_as_a_column;
 mod a_card_whose_waiting_move_a_peer_undid_goes_with_what_holds_it;
 mod a_card_whose_waiting_move_a_peer_undid_keeps_what_was_in_it;
 mod a_change_to_an_object_gone_from_content_loaded_afresh_does_not_carry_over;
+mod a_choice_only_a_newer_build_knows_is_kept_and_told_from_damage;
 mod a_column_removed_on_one_side_stays_removed_when_the_other_edits_a_card_in_it;
 mod a_column_removed_on_one_side_stays_removed_when_the_other_moves_a_card_into_it;
 mod a_document_reads_back_what_it_was_built_from;
