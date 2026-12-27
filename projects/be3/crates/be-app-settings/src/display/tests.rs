@@ -9,8 +9,7 @@ use be_sdk_beui::beui::native::Shape;
 use be_sdk_beui::beui::{Color32, Key, Modifiers, Vec2};
 use be_sdk_beui::{
     BlockInfo, BlockParent, DesktopBarWatch, DisplaysWatch, EditorHost, HostDisplay, HostEffects,
-    HostPreferenceSources, OwnedEditor, PreferenceSourcesWatch,
-    PowerAvailability, PowerWatch,
+    HostPreferenceSources, OwnedEditor, PowerAvailability, PowerWatch, PreferenceSourcesWatch,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;

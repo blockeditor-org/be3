@@ -5577,12 +5577,12 @@ pub use types::{
 };
 
 pub use account::AccountStorage;
-pub use account::{HostEffects, HostPreferenceSources};
 pub use account::guest::{
     LinkBaseWatch, MutesWatch, PreferenceSourcesWatch, PushDeviceWatch, RoleWatch,
     StorageUsageWatch,
 };
 pub use account::{AccountRole, BlockMute, NotifyMode, PushDevice};
+pub use account::{HostEffects, HostPreferenceSources};
 pub use be_wasm_ops::Watched;
 pub use contacts::HostContact;
 pub use contacts::guest::ContactsWatch;

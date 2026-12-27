@@ -1532,12 +1532,7 @@ impl Renderer {
     }
 
     /// Where a drawing emit places at `rect` within `clip` (in the document's pixels) is drawn.
-    fn draw_at(
-        &self,
-        rect: [f32; 4],
-        clip: [f32; 4],
-        frame: &Frame<'_>,
-    ) -> DrawAt {
+    fn draw_at(&self, rect: [f32; 4], clip: [f32; 4], frame: &Frame<'_>) -> DrawAt {
         let shift = |[left, top, right, bottom]: [f32; 4]| {
             [
                 left - self.origin.x,
