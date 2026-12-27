@@ -114,6 +114,7 @@ fn reports_are_read_back_as_they_were_kept() {
             format!("{first}/text.txt"),
             format!("{faulted}/performance.txt"),
             format!("{faulted}/report.json"),
+            "recordings.zst".to_owned(),
         ]
     );
     reports.delete(vec![first, again, faulted]);
