@@ -1,5 +1,6 @@
 use be_sdk_beui::ResizeMode;
 use be_sdk_beui::beui::icons::Glyph;
+use be_sdk_beui::beui::styled::TextSize;
 use be_sdk_beui::beui::{
     CanvasView, Color32, FillRule, FontId, LineCap, LineJoin, Path, Pos2, Rect, Stroke, TextAlign,
     TextLayout, Vec2, pos2, reactive::Painter,
@@ -19,7 +20,7 @@ const SELECT_BOX_FILL: Color32 = Color32::from_rgba_unmultiplied(66, 153, 225, 2
 const BADGE_SIDE: f32 = 22.0;
 const BADGE_BELOW: f32 = 20.0;
 const FRAME_OUTLINE: f32 = 1.0;
-const FRAME_LABEL_SIZE: f32 = 12.0;
+const FRAME_LABEL_SIZE: f32 = TextSize::Xs.px();
 const DASHES: [f32; 2] = [4.0, 4.0];
 const GROUP_MARGIN: f32 = 6.0;
 const OVERLAY_REACH: f32 = 24.0;
