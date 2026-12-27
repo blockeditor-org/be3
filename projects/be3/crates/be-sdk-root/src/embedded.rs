@@ -285,6 +285,8 @@ struct State {
     /// Whether a frame went out without the first whole picture the app has yet to present
     /// (`shows`).
     missed: bool,
+    /// A pen's tip is down on it.
+    pen_down: bool,
     /// The anchor space each screen was asked with, with the raster it was laid out at, by the
     /// `configure` serial that went with it, as be-host keeps them: a view the app anchored is
     /// moved by how far its view's space moved since the layout that placed it
@@ -595,6 +597,7 @@ impl Embedded {
             pass: 0,
             painted: HashMap::default(),
             missed: false,
+            pen_down: false,
             spaces: HashMap::default(),
             configured: 0,
             laid_serial: 0,
@@ -1544,13 +1547,15 @@ impl Embedded {
     }
 
     /// Asks the app for a frame for the frame clock's `now`, if its pacing says one is due, and
-    /// answers once it presented, or at once when none is due. A frame asked for earlier and not
-    /// yet presented is waited for instead. Before the app says hello it waits for that first, unless
-    /// a frame did in vain (`awaited`): its hello then brings a frame of its own.
+    /// answers once it presented, or at once when none is due. One asked for earlier and not yet
+    /// presented is waited for first, and of an app whose pictures come too late for the frames that
+    /// ask for them, only that one is (`Pacing::shows_earlier`). Before the app says hello it waits
+    /// for that first, unless a frame did in vain (`awaited`): its hello then brings a frame of its
+    /// own.
     /// The root races it against its deadline: dropped, the frame asked for is still taken in
     /// when the app presents it.
     pub async fn frame(&self, now: Duration) {
-        {
+        let earlier = {
             let mut state = self.state.quietly();
             state.now = now;
             state.pass += 1;
@@ -1582,7 +1587,11 @@ impl Embedded {
                 state.tell();
                 state.run.pacing.need();
             }
-        }
+            // A driven host's frames wait for every answer or take each in a frame late already, and
+            // what a pen draws follows its tip as closely as the app can.
+            let its_own = clock_stopped() || presents_late() || state.pen_down;
+            state.run.pacing.shows_earlier(now, its_own)
+        };
         // Asked once the session runs, and again while the app has yet to take in its input.
         let mut asked = None;
         std::future::poll_fn(|context| {
@@ -1592,13 +1601,21 @@ impl Embedded {
             }
             let running = state.run.session.running();
             if running && matches!(asked, None | Some(Ask::AfterInput)) {
-                asked = Some(state.ask());
+                let ask = state.ask();
+                // While one asked for earlier is under way, the next is asked for once it came.
+                if ask != Ask::Nothing || !state.run.pacing.in_flight() {
+                    asked = Some(ask);
+                }
+            }
+            let settled = asked.is_some_and(|ask| ask != Ask::AfterInput);
+            if earlier && (settled || state.run.pacing.went_on(now)) {
+                state.run.pacing.let_go(now);
+                return Poll::Ready(());
             }
             // Held back, or its present kept for the next frame, it is not waited for either. The
             // pacing says whether a frame is in flight, this one's or an earlier one's (asked again
             // past `FRAME_TIMEOUT`).
-            let answered =
-                running && asked != Some(Ask::AfterInput) && !state.run.pacing.in_flight();
+            let answered = running && settled && !state.run.pacing.in_flight();
             if state.held() || !state.late.is_empty() || !state.awaited() || answered {
                 state.deferred.answered(clock_stopped());
                 return Poll::Ready(());
@@ -1615,13 +1632,29 @@ impl Embedded {
         .await;
     }
 
-    /// A frame of the root went out at its deadline, without what it waited for. Answers whether the
-    /// app shows something.
-    pub(crate) fn missed(&self) -> bool {
+    /// A frame of the root went out at its deadline, without what it waited for.
+    pub(crate) fn missed(&self) {
         let mut state = self.state.quietly();
         let shows = state.shows();
         state.missed = !shows;
-        shows
+        if shows {
+            let now = state.now;
+            state.run.pacing.went_without(now);
+        }
+    }
+
+    /// The root's frame ends, or a pass of it. Whether the app shows something, had a picture due and
+    /// brought none since the frame before (`Pacing::frame_ended`).
+    pub fn frame_ended(&self) -> bool {
+        let mut state = self.state.quietly();
+        let now = state.now;
+        state.run.pacing.frame_ended(now) && state.shows() && !state.held()
+    }
+
+    /// Whether the root's frames show each of its pictures one frame late (`Pacing::shows_earlier`).
+    #[cfg(test)]
+    pub(crate) fn behind(&self) -> bool {
+        self.state.borrow().run.pacing.behind()
     }
 
     /// Whether it was told something its last frame was laid out without: another frame asked
@@ -2329,6 +2362,15 @@ impl Embedded {
     /// It leaves with whatever is sent to the app next, or with `send_input`.
     pub(crate) fn input(&self, surface: u32, input: Input, time: Option<u64>, over: Option<u32>) {
         let mut state = self.state.quietly();
+        match &input {
+            Input::Pen { phase, .. } => match phase {
+                PenPhase::Down(_) => state.pen_down = true,
+                PenPhase::Up(_) | PenPhase::Gone => state.pen_down = false,
+                PenPhase::Move => {}
+            },
+            Input::PointersCancelled => state.pen_down = false,
+            _ => {}
+        }
         // An app that does not run yet hears only where the keyboard is, state it is told once it
         // runs: every key, press and move is dropped, never held for when it runs
         // (projects/be3/decisions/keys_are_never_held.md).
@@ -3869,6 +3911,7 @@ impl State {
         // What a stopped app sent is acted on no more.
         self.deferred.clear();
         self.presenting.fail();
+        self.run.pacing.stopped();
         self.wake();
     }
 

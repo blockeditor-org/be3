@@ -2938,7 +2938,7 @@ impl frames::exports::Guest for Root {
                 root.heard(&presented);
                 root.follow_focus();
                 if answers != Answers::InTime || rounds == 0 || !root.session_told() {
-                    break answers == Answers::Late { picture: true };
+                    break root.session_ended();
                 }
             };
             let again = root.redraw.end();

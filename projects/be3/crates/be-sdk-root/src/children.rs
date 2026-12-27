@@ -5057,9 +5057,8 @@ pub async fn frame_rounds(
 pub enum Answers {
     /// All were in by its deadline.
     InTime,
-    /// Its deadline passed first. `picture` is whether the picture of an app that shows something
-    /// was among what it went without, which shows in the next frame.
-    Late { picture: bool },
+    /// Its deadline passed first.
+    Late,
 }
 
 /// Asks each of `apps` for a frame for the frame clock's `now` (`Embedded::frame`), and answers
@@ -5071,15 +5070,12 @@ async fn frames(
     now: Duration,
     mut deadline: Pin<&mut impl Future>,
 ) -> Answers {
-    let drew: Vec<_> = apps.iter().map(|_| Rc::new(Cell::new(false))).collect();
-    let frames = apps.iter().cloned().zip(drew.iter().cloned()).map(
-        |(app, drew)| -> Pin<Box<dyn Future<Output = ()>>> {
-            Box::pin(async move {
-                app.frame(now).await;
-                drew.set(true);
-            })
-        },
-    );
+    let frames = apps
+        .iter()
+        .cloned()
+        .map(|app| -> Pin<Box<dyn Future<Output = ()>>> {
+            Box::pin(async move { app.frame(now).await })
+        });
     let opened: Pin<Box<dyn Future<Output = ()>>> = Box::pin(Opening::none_left());
     let mut all = All(frames.chain([opened]).collect());
     let in_time = std::future::poll_fn(|context| {
@@ -5092,11 +5088,10 @@ async fn frames(
     if in_time {
         return Answers::InTime;
     }
-    let mut picture = false;
-    for (app, drew) in apps.iter().zip(&drew) {
-        picture |= app.missed() && !drew.get();
+    for app in &apps {
+        app.missed();
     }
-    Answers::Late { picture }
+    Answers::Late
 }
 
 /// Every one of a list of futures, polled together until each finished.
