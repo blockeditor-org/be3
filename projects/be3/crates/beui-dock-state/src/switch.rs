@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{DockState, Entry, LeafId, TabId};
 
@@ -122,10 +122,19 @@ impl DockState {
         Some(DockSwitch { tabs, chosen })
     }
 
-    /// Goes from the tab shown last to the one before it. Those of hidden windows come last.
+    /// `tabs` with one for each document they show, at its first: a side pane is its document's, and
+    /// a joined editor's stage is the tab it stands in for (`standing_in`).
+    fn one_per_document(&self, tabs: Vec<TabId>) -> Vec<TabId> {
+        let mut seen = BTreeSet::new();
+        let tabs = tabs.into_iter().map(|tab| self.document_of(tab));
+        tabs.filter(|tab| seen.insert(self.standing_in(*tab)))
+            .collect()
+    }
+
+    /// Goes from the tab shown last to the one before it, each document once. Those of hidden windows come last.
     pub fn begin_switch(&mut self, backwards: bool) {
         let (hidden, mut tabs): (Vec<_>, Vec<_>) = self
-            .recent_tabs()
+            .one_per_document(self.switchable(self.recent_tabs()))
             .into_iter()
             .partition(|tab| self.is_tab_hidden(*tab));
         let shows = !tabs.is_empty();

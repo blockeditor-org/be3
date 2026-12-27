@@ -1,3 +1,4 @@
+use be_lib_motion::rubber_band::rubber_band;
 use be_lib_motion::{SpringMotion, Velocity};
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
@@ -5,7 +6,7 @@ use std::time::Duration;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{AboveEmbeds, BackEdge, BackGesture};
+use beui_view::types::{AboveEmbeds, BackEdge, BackGesture, DragGesture};
 use beui_view::types::{PointerId, PointerInput, PointerStage, Vec2, pos2, vec2};
 
 use crate::settle::{Settle, use_settle};
@@ -13,6 +14,42 @@ use crate::settle::{Settle, use_settle};
 pub const BACK_DRAG_SHARE: f32 = 0.3;
 const ENTER_SHARE: f32 = 0.25;
 const BEHIND_SHARE: f32 = 0.25;
+/// How fast a page let go goes on the way it was thrown, in points a second.
+const THROWN: f32 = 300.0;
+/// How far a page let go at rest was swiped to go on.
+const SWIPED_SHARE: f32 = 0.5;
+
+/// The side a page beside the one shown is on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Beside {
+    Before,
+    After,
+}
+
+impl Beside {
+    fn sign(self) -> f32 {
+        match self {
+            Self::Before => -1.0,
+            Self::After => 1.0,
+        }
+    }
+}
+
+/// Where a page's move goes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MovesTo {
+    /// To the page back leads to, or from it as one opened over it comes in.
+    Back,
+    Beside(Beside),
+}
+
+/// A move between the page shown and another: everything that moves or fades with it reads this.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct PageMove {
+    pub to: MovesTo,
+    /// How much of the other page the one shown still covers: from 1, at rest, to 0.
+    pub cover: f32,
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Phase {
@@ -25,6 +62,12 @@ enum Phase {
 
 struct State {
     phase: Phase,
+    /// The side the page is swiped to, or none as it goes back.
+    beside: Option<Beside>,
+    /// How many swipes went to a page beside the one before.
+    went_beside: usize,
+    /// How far a swipe has carried the page, in points: to the left for the page after it.
+    swiped: f32,
     position: f32,
     /// Where the page was as the gesture took it: at rest, or on its way there.
     taken: f32,
@@ -47,15 +90,19 @@ struct Slide {
     behind_shift: Signal<Vec2>,
     viewport: Memo<Vec2>,
     cover: Signal<f32>,
-    revealing: Signal<bool>,
+    /// The page that shows behind, and after how many swipes: the next one's is another page, though
+    /// it is on the same side.
+    revealing: Signal<Option<(MovesTo, usize)>>,
     /// Whether back may still be called off.
     undecided: Signal<bool>,
     /// The pointers that press the page behind.
     pressing: Signal<Vec<PointerId>>,
     behind: bool,
+    has_beside: Func<Beside, bool>,
     on_back: Callback<()>,
+    on_beside: Callback<Beside>,
     on_hold: Callback<bool>,
-    on_slide: Callback<Option<f32>>,
+    on_slide: Callback<Option<PageMove>>,
     enabled: Memo<bool>,
 }
 
@@ -79,6 +126,23 @@ impl BackSlideApi {
             (0..2).any(|_| slide.enabled.get() && slide.gesture(BackGesture::Invoked))
         })
     }
+
+    /// Carries the page as a finger does that swipes it to the one beside it. A swipe that starts as
+    /// the page still leaves ends that move at once and goes on from the next.
+    pub fn swipe(&self, gesture: DragGesture) {
+        untrack(|| self.0.value().swipe(gesture));
+    }
+
+    /// Ends a swipe where it began: the page it carries is no longer the one shown.
+    pub fn stop_swipe(&self) {
+        untrack(|| {
+            let slide = self.0.value();
+            let swiped = slide.state.borrow().beside.is_some();
+            if swiped {
+                slide.reset();
+            }
+        });
+    }
 }
 
 impl Slide {
@@ -87,23 +151,87 @@ impl Slide {
     }
 
     fn place(&self, position: f32) {
-        let direction = {
+        let (direction, behind) = {
             let mut state = self.state.borrow_mut();
             state.position = position;
-            state.direction
+            match state.beside {
+                Some(beside) => (-beside.sign(), 1.0),
+                None => (state.direction, BEHIND_SHARE),
+            }
         };
         let width = self.viewport.get_untracked().x;
         self.shift.set(vec2(direction * position * width, 0.0));
-        let behind = -direction * BEHIND_SHARE * (1.0 - position.clamp(0.0, 1.0)) * width;
+        let behind = -direction * behind * (1.0 - position.clamp(0.0, 1.0)) * width;
         self.behind_shift.set(vec2(behind, 0.0));
         self.cover.set(1.0 - position.clamp(0.0, 1.0));
         self.tell();
     }
 
     fn tell(&self) {
-        let moves = self.state.borrow().phase != Phase::Still;
-        self.on_slide
-            .call(moves.then(|| self.cover.get_untracked()));
+        let state = self.state.borrow();
+        let moves = (state.phase != Phase::Still).then(|| PageMove {
+            to: state.beside.map_or(MovesTo::Back, MovesTo::Beside),
+            cover: self.cover.get_untracked(),
+        });
+        drop(state);
+        self.on_slide.call(moves);
+    }
+
+    fn swipe(&self, gesture: DragGesture) {
+        let width = self.width();
+        if gesture.started {
+            let (phase, beside, position) = {
+                let state = self.state.borrow();
+                (state.phase, state.beside, state.position)
+            };
+            let caught = match (phase, beside) {
+                // A back gesture holds the page.
+                (Phase::Dragging, None) => return,
+                (Phase::Returning, Some(beside)) => -beside.sign() * position * width,
+                _ => 0.0,
+            };
+            match phase {
+                Phase::Leaving => self.gone(),
+                Phase::Returning if beside.is_some() => {}
+                _ => self.reset(),
+            }
+            let mut state = self.state.borrow_mut();
+            state.swiped = caught;
+            state.phase = Phase::Dragging;
+            state.beside = Some(beside.unwrap_or(Beside::After));
+        }
+        let (beside, has) = {
+            let mut state = self.state.borrow_mut();
+            if state.phase != Phase::Dragging || state.beside.is_none() {
+                return;
+            }
+            state.swiped += gesture.delta.x;
+            let beside = match state.swiped > 0.0 {
+                true => Beside::Before,
+                false => Beside::After,
+            };
+            state.beside = Some(beside);
+            (beside, self.has_beside.call(beside))
+        };
+        let swiped = self.state.borrow().swiped.abs();
+        let swiped = match has {
+            true => swiped.min(width),
+            false => rubber_band(swiped, width),
+        };
+        let position = swiped / width;
+        let onward = -beside.sign() * gesture.velocity.x;
+        let thrown = onward.abs() > THROWN;
+        let goes = match thrown {
+            true => onward > 0.0,
+            false => position > SWIPED_SHARE,
+        };
+        self.reveal(Phase::Dragging);
+        self.place(position);
+        match gesture.ended || gesture.cancelled {
+            false => {}
+            true if goes && has && !gesture.cancelled => self.start(Phase::Leaving, onward),
+            true => self.start(Phase::Returning, onward),
+        }
     }
 
     /// Follows the gesture's progress, so a release knows how fast the page was moving.
@@ -151,9 +279,14 @@ impl Slide {
     }
 
     fn reveal(&self, phase: Phase) {
-        self.revealing.set(
-            self.behind && matches!(phase, Phase::Dragging | Phase::Returning | Phase::Leaving),
-        );
+        let (to, went) = {
+            let state = self.state.borrow();
+            (state.beside, state.went_beside)
+        };
+        let to = to.map_or(MovesTo::Back, MovesTo::Beside);
+        let shows = matches!(phase, Phase::Dragging | Phase::Returning | Phase::Leaving);
+        let has = self.behind || to != MovesTo::Back;
+        self.revealing.set((shows && has).then_some((to, went)));
         self.undecided.set(phase != Phase::Leaving);
         self.on_hold
             .call(matches!(phase, Phase::Dragging | Phase::Returning));
@@ -171,6 +304,13 @@ impl Slide {
             }
             return !next;
         }
+        let swiped = self.state.borrow().beside.is_some();
+        if swiped && matches!(gesture, BackGesture::Started { .. } | BackGesture::Invoked) {
+            self.reset();
+        } else if swiped {
+            return true;
+        }
+        let phase = self.state.borrow().phase;
         match gesture {
             BackGesture::Started { edge } => {
                 let taken = {
@@ -232,6 +372,7 @@ impl Slide {
             let mut state = self.state.borrow_mut();
             state.direction = 1.0;
             state.tracked = None;
+            state.beside = None;
         }
         self.pressing.set(Vec::new());
         self.place(1.0);
@@ -239,7 +380,11 @@ impl Slide {
     }
 
     fn reset(&self) {
-        self.state.borrow_mut().tracked = None;
+        {
+            let mut state = self.state.borrow_mut();
+            state.tracked = None;
+            state.beside = None;
+        }
         self.pressing.set(Vec::new());
         self.start(Phase::Still, 0.0);
         self.place(0.0);
@@ -270,12 +415,18 @@ impl Slide {
     }
 
     fn gone(&self) {
-        let thrown = {
+        let (thrown, beside) = {
             let mut state = self.state.borrow_mut();
             // What `on_back` changes may turn back off, which is not to go back again.
             state.phase = Phase::Still;
-            state.thrown
+            state.went_beside += usize::from(state.beside.is_some());
+            (state.thrown, state.beside)
         };
+        if let Some(beside) = beside {
+            self.on_beside.call(beside);
+            self.reset();
+            return;
+        }
         self.on_back.call(());
         match self.behind {
             false => {
@@ -357,6 +508,9 @@ impl Slide {
 /// gesture's length, handed how much of it that one still covers (1 to 0), so
 /// `on_back` swaps in what was already showing: it takes no presses until the
 /// gesture is let go to go back, and one held as the slide ends is waited for.
+/// `beside` builds the page on a side of the one shown, where `has_beside` says there is one, for a
+/// swipe (`BackSlideApi::swipe`): the two go together, the way the finger does, and `on_beside` runs
+/// as the page has left. Where there is none the page gives a little and comes back.
 /// The moving page needs an opaque background, and a page that must keep its
 /// state is built once and handed to a `Portal` in both places.
 #[component]
@@ -368,17 +522,20 @@ pub fn BackSlide(
     /// gesture is this slide's to catch, though what shows beneath may go back too.
     #[prop(default = Callback::default())]
     on_hold: Callback<bool>,
-    /// Hears how much of the page `behind` the moving one covers (1 to 0) as they move, and `None`
-    /// once they are at rest: for what stays still over both and changes with them.
+    /// Hears each step of a move, and `None` once the page is at rest: for what stays still over
+    /// both pages and changes with them.
     #[prop(default = Callback::default())]
-    on_slide: Callback<Option<f32>>,
+    on_slide: Callback<Option<PageMove>>,
     behind: Option<RenderFn<ReadSignal<f32>, NodeId>>,
+    #[prop(default = Func::new(|_: Beside| false))] has_beside: Func<Beside, bool>,
+    beside: Option<RenderFn<Beside, NodeId>>,
+    #[prop(default = Callback::default())] on_beside: Callback<Beside>,
     children: Child,
 ) -> NodeId {
     let shift = create_signal(Vec2::ZERO);
     let behind_shift = create_signal(Vec2::ZERO);
     let cover = create_signal(1.0_f32);
-    let revealing = create_signal(false);
+    let revealing = create_signal(None::<(MovesTo, usize)>);
     let undecided = create_signal(true);
     let pressing = create_signal(Vec::new());
     let enabled = create_memo(move || enabled.get());
@@ -386,6 +543,9 @@ pub fn BackSlide(
         settle: use_settle(),
         state: RefCell::new(State {
             phase: Phase::Still,
+            beside: None,
+            went_beside: 0,
+            swiped: 0.0,
             position: 0.0,
             taken: 0.0,
             direction: 1.0,
@@ -402,7 +562,9 @@ pub fn BackSlide(
         undecided,
         pressing,
         behind: behind.is_some(),
+        has_beside,
         on_back,
+        on_beside,
         on_hold,
         on_slide,
         enabled,
@@ -429,8 +591,12 @@ pub fn BackSlide(
         if !enabled.get() {
             untrack(|| {
                 let slide = slide.value();
-                let phase = slide.state.borrow().phase;
+                let (phase, swiped) = {
+                    let state = slide.state.borrow();
+                    (state.phase, state.beside.is_some())
+                };
                 match phase {
+                    _ if swiped => {}
                     Phase::Leaving => slide.gone(),
                     Phase::Dragging | Phase::Returning => slide.reset(),
                     Phase::Still | Phase::Entering => {}
@@ -444,12 +610,23 @@ pub fn BackSlide(
     crate::layer_stack::goes_back(enabled.into_prop_value(), move |gesture| {
         slide.value().gesture(gesture)
     });
-    let Some(behind) = behind else {
+    if behind.is_none() && beside.is_none() {
         return page;
+    }
+    let revealed = move |to: MovesTo| {
+        let built = match to {
+            MovesTo::Back => behind.map(|behind| behind.call(cover.read_only())),
+            MovesTo::Beside(side) => beside.map(|beside| beside.call(side)),
+        };
+        built.unwrap_or_else(|| {
+            view! {
+                <Frame />
+            }
+        })
     };
     view! {
         <Layers>
-            <Show value={revealing}>||
+            <Dynamic value={revealing} fallback=()>|(to, _): (MovesTo, usize)|
                 <Frame translate={behind_shift}>
                     <Layers>
                         <Frame inert={undecided}>
@@ -459,7 +636,7 @@ pub fn BackSlide(
                                     false
                                 }}
                             >
-                                {behind.call(cover.read_only())}
+                                {revealed(to)}
                             </Interactive>
                         </Frame>
                         <Show value={undecided}>
@@ -467,7 +644,7 @@ pub fn BackSlide(
                         </Show>
                     </Layers>
                 </Frame>
-            </Show>
+            </Dynamic>
             {page}
         </Layers>
     }
