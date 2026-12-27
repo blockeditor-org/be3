@@ -197,6 +197,10 @@ struct ListedBlock
   2 content_type
   3 head
 
+struct ListedThrough
+  1 sequence
+  2 at
+
 struct LocalThumbnail
   1 source
   2 bytes
