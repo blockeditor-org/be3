@@ -3,7 +3,11 @@ use super::*;
 /// A value only a later build knows: variant 9 of an open enum.
 fn later<T: for<'any> be_wasm_schema::Decode<'any>>() -> T {
     let mut w = be_wasm_schema::Writer::new();
-    w.empty(be_wasm_schema::Key::flagged(9, false, false));
+    w.message(be_wasm_schema::Key::new(1), |w| {
+        w.empty(be_wasm_schema::Key::new(9));
+        Ok(())
+    })
+    .unwrap();
     be_wasm_schema::decode(&w.into_bytes()).expect("an open enum keeps it")
 }
 

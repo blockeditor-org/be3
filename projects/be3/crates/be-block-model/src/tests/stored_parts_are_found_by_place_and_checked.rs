@@ -5,8 +5,7 @@ use be_wasm_schema::{Key, Writer};
 fn message(fields: &[(u32, Wire, &[u8])]) -> Vec<u8> {
     let mut w = Writer::new();
     for (id, wire, contents) in fields {
-        w.raw_field(Key::new(*id), *wire, contents)
-            .expect("it encodes");
+        w.raw_field(Key::new(*id), *wire, contents);
     }
     w.into_bytes()
 }
@@ -45,14 +44,17 @@ fn stored_parts_are_found_by_place_and_checked() {
     let shared: (u32, Wire, &[u8]) = (1, Wire::Bytes, b"shared");
     assert_eq!(
         read_stored(&stream(&[&root, &left, &leaf, &right, &leaf])).ok(),
-        Some(message(&[
-            (1, Wire::Message, &message(&[shared])),
-            (
-                2,
-                Wire::Message,
-                &message(&[shared, (2, Wire::Bytes, b"shared")])
-            ),
-        ])),
+        Some(part(
+            Wire::Message,
+            &message(&[
+                (1, Wire::Message, &message(&[shared])),
+                (
+                    2,
+                    Wire::Message,
+                    &message(&[shared, (2, Wire::Bytes, b"shared")])
+                ),
+            ])
+        )),
         "a part named under two parents follows each, and one named twice by a part follows it once"
     );
     assert!(

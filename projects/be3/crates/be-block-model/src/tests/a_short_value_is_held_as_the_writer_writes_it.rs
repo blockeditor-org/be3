@@ -28,9 +28,9 @@ fn a_short_value_is_held_as_the_writer_writes_it() {
             for length in lengths {
                 let contents: Vec<u8> = (0..length).map(|at| at as u8).collect();
                 let mut w = Writer::new();
-                w.raw_field(key, wire, &contents).unwrap();
+                w.raw_field(key, wire, &contents);
                 assert_eq!(
-                    &*crate::encoded::Encoded::field(key, wire, &contents).unwrap(),
+                    &*crate::encoded::Encoded::field(key, wire, &contents),
                     &w.into_bytes()[..]
                 );
             }

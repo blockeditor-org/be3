@@ -15,6 +15,13 @@ fn bytes<T: Encode + ?Sized>(value: &T) -> Vec<u8> {
     encode(value).expect("encodes")
 }
 
+/// What `encode` writes for a value of wire type `wire` whose own bytes are `contents`.
+fn outermost(wire: Wire, contents: &[u8]) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.raw_field(Key::new(1), wire, contents);
+    w.into_bytes()
+}
+
 /// An older build's view of a person.
 #[derive(Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
@@ -378,7 +385,9 @@ mod a_frozen_type_is_checked_against_its_record;
 mod a_kept_value_fails_only_whoever_asks_for_it;
 mod a_later_build_may_change_what_older_builds_still_read;
 mod a_later_build_may_not_change_what_older_builds_would_misread;
+mod a_length_is_written_in_its_shortest_form;
 mod a_list_of_a_type_written_as_another_is_a_list_of_the_other;
+mod a_list_of_numbers_is_their_memory;
 mod a_missing_field_decodes_as_its_default;
 mod a_missing_field_with_no_default_is_an_error_naming_where;
 mod a_no_copy_field_is_read_past_but_never_written_back;
@@ -390,7 +399,9 @@ mod a_result_is_a_value_or_an_error;
 mod a_type_describes_its_bytes;
 mod a_type_that_holds_itself_is_described_once;
 mod a_unit_variant_and_an_empty_message_are_a_key_alone;
+mod a_variants_field_may_have_any_name;
 mod a_variants_value_and_what_holds_a_type_travel_as_another_type;
+mod an_integer_takes_the_fewest_bytes_that_hold_it;
 mod an_open_enum_keeps_variants_it_does_not_know;
 mod block_references_are_found_without_the_schema;
 mod borrowed_fields_point_into_the_input;
@@ -404,7 +415,6 @@ mod fuzzed_inputs_never_panic_and_built_values_read_back;
 mod golden_bytes_must_decode_and_encode_again_as_themselves;
 mod malformed_input_is_refused;
 mod mapping_references_replaces_each_in_place_and_nothing_else;
-mod numbers_are_fixed_width_and_their_lists_are_their_memory;
 mod shapes_read_back_as_they_are_written;
 mod shared_text_and_lists_read_back;
 mod some_of_a_default_is_not_none;
@@ -412,3 +422,4 @@ mod the_encoding_changes_only_with_its_version;
 mod the_length_is_known_before_writing;
 mod the_lockfile_numbers_a_frozen_type;
 mod the_same_value_is_always_the_same_bytes;
+mod what_is_beside_the_outermost_value_is_read_as_a_field_is;

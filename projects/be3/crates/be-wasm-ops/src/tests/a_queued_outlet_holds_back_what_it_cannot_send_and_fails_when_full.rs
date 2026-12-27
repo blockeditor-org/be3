@@ -36,7 +36,7 @@ fn a_queued_outlet_holds_back_what_it_cannot_send_and_fails_when_full() {
             },
             Incoming::Completed {
                 op,
-                outcome: Outcome::returned(&())
+                outcome: Outcome::ended()
             },
         ],
         "ending flushes what was held back, in order, before it finishes"

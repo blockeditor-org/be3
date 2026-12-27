@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use be_sdk_beui::be_block_content::be_block_model::read_stored;
 use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::{BlockInfo, BlockParent, HeadRead};
-use be_wasm_schema::{Error, ItemsReader, Key, Reader, Value, Wire};
+use be_wasm_schema::{Error, ItemsReader, Key, Reader, Value};
 use uuid::Uuid;
 
 const SHOWN_BYTES: usize = 32;
@@ -117,7 +117,7 @@ pub(crate) fn content(head: &HeadRead, types: &dyn BlockTypes) -> Entry {
     // its own bytes.
     let fields = read_stored(&content.bytes)
         .ok()
-        .and_then(|message| fields(Value::outermost(Wire::Message, &message).ok()?).ok());
+        .and_then(|message| fields(Value::outermost(&message).ok()?).ok());
     match fields {
         Some(fields) => children.extend(fields),
         None => children.push(Entry::leaf("bytes", hex(&content.bytes))),

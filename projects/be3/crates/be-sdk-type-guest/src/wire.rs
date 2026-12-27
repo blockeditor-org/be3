@@ -44,14 +44,20 @@ impl BaseState {
     /// How many origins it keeps, the most recently numbered.
     pub const KEPT_ORIGINS: usize = 64;
 
+    /// The default is no bytes, as a journal the server began has.
     pub fn encode(&self) -> Vec<u8> {
-        be_wasm_schema::encode(self).unwrap_or_default()
+        match *self == Self::default() {
+            true => Vec::new(),
+            false => be_wasm_schema::encode(self).unwrap_or_default(),
+        }
     }
 
-    /// None for bytes that do not decode. Empty, as a journal the server began has, they are the
-    /// default.
+    /// None for bytes that do not decode.
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        be_wasm_schema::decode(bytes).ok()
+        match bytes.is_empty() {
+            true => Some(Self::default()),
+            false => be_wasm_schema::decode(bytes).ok(),
+        }
     }
 }
 

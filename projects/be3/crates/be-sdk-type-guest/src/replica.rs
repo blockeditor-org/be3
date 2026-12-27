@@ -4348,9 +4348,7 @@ where
 
     fn loaded(&mut self, content: C) {
         let on_base = |kept_on: Positions| kept_on.commit == self.base;
-        if C::names_positions()
-            && self.kept_content.is_none()
-            && self.kept_on.is_some_and(on_base)
+        if C::names_positions() && self.kept_content.is_none() && self.kept_on.is_some_and(on_base)
         {
             self.kept_content = Some(content.clone());
         }

@@ -18,14 +18,28 @@ fn a_number_widens_but_never_narrows() {
         })
     );
     assert_eq!(decode::<Vec<u128>>(&bytes(&vec![7u32])), Ok(vec![7]));
-    // An older build reading a widened field refuses it rather than misreading it.
-    let wide = Wide {
-        count: 5,
-        ratio: 0.0,
-        offsets: Vec::new(),
+    // An older build reading a widened field reads what fits and refuses the rest, rather than
+    // misreading it.
+    let wide = |count, ratio| {
+        bytes(&Wide {
+            count,
+            ratio,
+            offsets: Vec::new(),
+        })
     };
     assert_eq!(
-        kind(decode::<Narrow>(&bytes(&wide))),
+        decode::<Narrow>(&wide(u32::MAX.into(), 0.0)).map(|narrow| narrow.count),
+        Ok(u32::MAX)
+    );
+    assert_eq!(
+        kind(decode::<Narrow>(&wide(u64::from(u32::MAX) + 1, 0.0))),
+        ErrorKind::Wire {
+            expected: Wire::Fixed32,
+            found: Wire::Fixed64
+        }
+    );
+    assert_eq!(
+        kind(decode::<Narrow>(&wide(5, 0.5))),
         ErrorKind::Wire {
             expected: Wire::Fixed32,
             found: Wire::Fixed64

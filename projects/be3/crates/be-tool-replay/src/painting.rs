@@ -85,7 +85,7 @@ pub fn painted(
         method: asks.id,
         kind: OpKind::Awaited,
     };
-    let mut frames = vec![start.frame(&Carried::default())];
+    let mut frames = vec![start.frame(&Carried::of(&()))];
     for _ in 0..ROUNDS {
         for frame in replay.ask(std::mem::take(&mut frames))? {
             if let (FrameHead::Complete { op: ASKED, error }, painted) =

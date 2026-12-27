@@ -132,10 +132,10 @@ pub const FRAME_ENVELOPE_BYTES: usize = 64 * 1024;
 /// each is at most 27 bytes (`PlacedReference`). No summary lists them (a reader takes them from
 /// the block's content).
 pub const MAX_REFERENCES: usize = 250_000;
-/// The most bytes `value` takes as an item of an answer's list, its length before it: what a
-/// server measures an answer by so that it fits a frame.
+/// The most bytes `value` takes as an item of an answer's list, its length before it (alone, it
+/// has a key as well): what a server measures an answer by so that it fits a frame.
 pub fn encoded_len<T: Encode + ?Sized>(value: &T) -> usize {
-    be_wasm_schema::encoded_len(value).map_or(usize::MAX, |length| length + 4)
+    be_wasm_schema::encoded_len(value).unwrap_or(usize::MAX)
 }
 /// The largest object the server stores.
 pub const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;

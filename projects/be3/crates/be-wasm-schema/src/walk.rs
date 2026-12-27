@@ -7,12 +7,11 @@ use crate::describe::{Definition, Descriptor, Member, Shape};
 use crate::wire::{ItemsReader, Key, Reader, Reference, Value, Wire};
 use crate::{Encode, Error};
 
-/// Every block reference in `bytes` (a value of wire type `wire` alone, as `encode` wrote it),
-/// in the order they are written, wherever they are: in fields and lists, in fields no type
-/// knows.
-pub fn references(wire: Wire, bytes: &[u8]) -> Result<Vec<Reference>, Error> {
+/// Every block reference in `bytes` (as `encode` wrote them), in the order they are written,
+/// wherever they are: in fields and lists, in fields no type knows.
+pub fn references(bytes: &[u8]) -> Result<Vec<Reference>, Error> {
     let mut found = Vec::new();
-    walk(Value::outermost(wire, bytes)?, 0, &mut |value, _| {
+    walk_fields(Reader::new(bytes), &mut |value, _| {
         if let Value::Reference(reference) = value {
             found.push(reference);
         }
@@ -20,34 +19,29 @@ pub fn references(wire: Wire, bytes: &[u8]) -> Result<Vec<Reference>, Error> {
     Ok(found)
 }
 
-/// `bytes` (a value of wire type `wire` alone, as `encode` wrote it) with each block reference
-/// `references` finds replaced by what `map` makes of it. A reference is as long as any other,
-/// so nothing else moves; only a set or map ordered by one is no longer canonical.
+/// `bytes` (as `encode` wrote them) with each block reference `references` finds replaced by what
+/// `map` makes of it. A reference is as long as any other, so nothing else moves; only a set or
+/// map ordered by one is no longer canonical.
 pub fn map_references(
-    wire: Wire,
     bytes: &[u8],
     mut map: impl FnMut(Reference) -> Reference,
 ) -> Result<Vec<u8>, Error> {
     let mut mapped = bytes.to_vec();
     let start = bytes.as_ptr() as usize;
-    walk(
-        Value::outermost(wire, bytes)?,
-        start + bytes.len(),
-        &mut |value, end| {
-            if let Value::Reference(reference) = value {
-                let end = end - start;
-                mapped[end - reference.0.len()..end].copy_from_slice(&map(reference).0);
-            }
-        },
-    )?;
+    walk_fields(Reader::new(bytes), &mut |value, end| {
+        if let Value::Reference(reference) = value {
+            let end = end - start;
+            mapped[end - reference.0.len()..end].copy_from_slice(&map(reference).0);
+        }
+    })?;
     Ok(mapped)
 }
 
-/// How many levels of messages and lists nest in `bytes` (a value of wire type `wire` alone, as
-/// `encode` wrote it), that one counted. Refuses what no walk gets through: a value cut short,
-/// a list that does not hold what it claims, one nested past `MAX_DEPTH`, or a `Wire::Parts`,
-/// which only what saves a value in parts writes.
-pub fn levels(wire: Wire, bytes: &[u8]) -> Result<u32, Error> {
+/// How many levels of messages and lists nest in the value `encode` wrote as `bytes`, that one
+/// counted. Refuses what no walk gets through: a value cut short, a list that does not hold what
+/// it claims, one nested past `MAX_DEPTH`, or a `Wire::Parts`, which only what saves a value in
+/// parts writes.
+pub fn levels(bytes: &[u8]) -> Result<u32, Error> {
     fn below(value: Value<'_>) -> Result<u32, Error> {
         let mut deepest = 0;
         match value {
@@ -71,7 +65,19 @@ pub fn levels(wire: Wire, bytes: &[u8]) -> Result<u32, Error> {
         }
         Ok(deepest + 1)
     }
-    below(Value::outermost(wire, bytes)?)
+    below(Value::outermost(bytes)?)
+}
+
+/// Visits the value of every field `reader` reads, and every value in it (`walk`).
+fn walk_fields<'de>(
+    mut reader: Reader<'de>,
+    visit: &mut impl FnMut(Value<'de>, usize),
+) -> Result<(), Error> {
+    while !reader.is_empty() {
+        let value = reader.field()?.1;
+        walk(value, reader.address(), visit)?;
+    }
+    Ok(())
 }
 
 /// Visits `value`, whose bytes end at the address `end`, and every value in it, each with where
@@ -83,13 +89,7 @@ fn walk<'de>(
 ) -> Result<(), Error> {
     visit(value, end);
     match value {
-        Value::Message(_) => {
-            let mut reader = Reader::of(value)?;
-            while !reader.is_empty() {
-                let value = reader.field()?.1;
-                walk(value, reader.address(), visit)?;
-            }
-        }
+        Value::Message(_) => walk_fields(Reader::of(value)?, visit)?,
         // As in `levels`.
         Value::List(items) if items.wire == Wire::Empty => ItemsReader::any(items)?.finish()?,
         Value::List(items) => {
@@ -104,12 +104,22 @@ fn walk<'de>(
     Ok(())
 }
 
-/// `message` (an encoded message) as text, one field a line: its id, its flags, and its value,
+/// `bytes` (as `encode` wrote them) as text, one field a line: its id, its flags, and its value,
 /// for looking at stored or sent bytes with no schema at hand.
-pub fn dump(message: &[u8]) -> Result<String, Error> {
+pub fn dump(bytes: &[u8]) -> Result<String, Error> {
     let mut out = String::new();
-    dump_fields(Value::outermost(Wire::Message, message)?, 0, &mut out)?;
-    Ok(out)
+    match Value::outermost(bytes)? {
+        value @ (Value::Message(_) | Value::Empty) => dump_fields(value, 0, &mut out)?,
+        value => dump_value(value, 0, &mut out)?,
+    }
+    Ok(keyless(out))
+}
+
+/// What was written after a key there is none of.
+fn keyless(text: String) -> String {
+    text.strip_prefix(": ")
+        .map(ToOwned::to_owned)
+        .unwrap_or(text)
 }
 
 fn dump_fields(message: Value<'_>, indent: usize, out: &mut String) -> Result<(), Error> {
@@ -214,7 +224,7 @@ fn hex(bytes: &[u8]) -> String {
 pub fn dump_as<T: Encode + ?Sized>(bytes: &[u8]) -> Result<String, Error> {
     let descriptor = Descriptor::of::<T>();
     let mut out = String::new();
-    let value = Value::outermost(T::WIRE, bytes)?;
+    let value = Value::outermost(bytes)?;
     let mut typed = Typed {
         descriptor: &descriptor,
         out: &mut out,
@@ -227,7 +237,7 @@ pub fn dump_as<T: Encode + ?Sized>(bytes: &[u8]) -> Result<String, Error> {
         return Ok(out);
     }
     typed.value(value, Some(root), 0)?;
-    Ok(out.strip_prefix(": ").map(ToOwned::to_owned).unwrap_or(out))
+    Ok(keyless(out))
 }
 
 struct Typed<'a> {

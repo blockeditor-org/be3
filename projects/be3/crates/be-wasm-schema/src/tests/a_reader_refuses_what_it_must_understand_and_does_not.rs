@@ -6,9 +6,10 @@ fn a_reader_refuses_what_it_must_understand_and_does_not() {
         name: String::new(),
         unit: 3,
     };
-    // Field 2, must-understand, four bytes: (2 << 6) | (1 << 4) | 3.
+    // Field 2, must-understand, a byte: a key with a flag has its id and flags after its wire
+    // type, (2 << 2) | 1.
     let encoded = bytes(&setting);
-    assert_eq!(encoded, [0x93, 0x01, 3, 0, 0, 0]);
+    assert_eq!(encoded, outermost(Wire::Message, &[0x01, 0x09, 3]));
     assert_eq!(decode::<SettingV2>(&encoded), Ok(setting));
     assert_eq!(
         kind(decode::<SettingV1>(&encoded)),
