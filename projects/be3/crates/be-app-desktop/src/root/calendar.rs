@@ -7,14 +7,14 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::datetime::{Date, HourCycle, SECONDS_PER_DAY, Time};
 use be_sdk_beui::beui::icons::ICON_CALENDAR_DAYS;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::calendar::CALENDAR_WIDTH as GRID_WIDTH;
+use be_sdk_beui::beui::styled::calendar::use_calendar_width;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{BlockParent, BlockQuery, Editor, utc_offset};
 use be_sdk_shell::Workspace;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent, DatabaseViewKind};
-use beui::{Align, Direction, Extent};
+use beui::{Align, Direction};
 use uuid::Uuid;
 
 /// The desktop's calendar, a child block the clock shows.
@@ -25,7 +25,6 @@ pub(crate) struct KeptCalendar(pub(crate) ViewRef);
 impl ViewStateKind for KeptCalendar {
     const ID: Uuid = Uuid::from_u128(0x6465_736b_746f_702d_6361_6c65_6e64_0001);
 }
-pub(crate) const CALENDAR_WIDTH: f32 = GRID_WIDTH;
 const SPACING: Space = Space::Md;
 const EVENT_SPACING: Space = Space::Xs2;
 const UNTITLED: &str = "Untitled";
@@ -64,8 +63,9 @@ pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> Nod
             popover.close.call(());
         }
     };
+    let width = use_calendar_width();
     view! {
-        <Frame width={Extent::at_most(CALENDAR_WIDTH)}>
+        <Frame width={move || Length::AtMost(width.get())}>
             <List spacing=SPACING @test_id={"desktop.calendar"}>
                 <Calendar selected={picked} today={Some(today)} width={Length::FILL} />
                 <List spacing=EVENT_SPACING @test_id={"desktop.calendar.events"}>

@@ -54,7 +54,7 @@ fn a_phone_opens_a_row_below_the_list_and_keeps_it_in_view() {
     tracker
         .fixture
         .harness
-        .drag(splitter, splitter - Vec2::new(0.0, 250.0));
+        .drag(splitter, splitter - Vec2::new(0.0, 150.0));
     tracker.fixture.settle();
     in_view(&tracker, &line);
 

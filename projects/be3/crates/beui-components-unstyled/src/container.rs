@@ -30,12 +30,13 @@ fn nearest_container(query: &str) -> Option<ReadSignal<Vec2>> {
     size
 }
 
-pub fn narrower_than(width: f32) -> Memo<bool> {
+pub fn narrower_than(width: impl IntoProp<f32>) -> Memo<bool> {
+    let width = width.into_prop();
     let size = nearest_container("narrower_than");
     create_memo(move || {
         size.as_ref().is_some_and(|size| {
             let measured = size.get().x;
-            measured > 0.0 && measured < width
+            measured > 0.0 && measured < width.get()
         })
     })
 }

@@ -1,4 +1,5 @@
 use beui_view::reactive::*;
+use beui_view::types::MainPointer;
 
 /// Where what is being built is, for what looks different there. A button is outlined and full
 /// size on a page of its own, and plain, in the size of what it is among, in a bar, a row or beside
@@ -44,6 +45,15 @@ impl Placed {
         }
     }
 
+    /// Of the buttons in a row or a field: a finger presses them as large as on a page.
+    pub(crate) fn in_row() -> Self {
+        let pointer = use_main_pointer();
+        Placed::Changing(create_memo(move || match pointer.get() {
+            MainPointer::Fine => Place::Row,
+            MainPointer::Coarse => Place::Line,
+        }))
+    }
+
     /// Says so of what the component holds.
     pub(crate) fn provide(self) {
         provide_context(self);
@@ -65,5 +75,12 @@ impl Place {
 #[component]
 pub fn AtPlace(place: Place, #[prop(children)] content: Build<NodeId>) -> NodeId {
     place.provide();
+    content.call()
+}
+
+/// What `content` builds, as in a row (`Placed::in_row`).
+#[component]
+pub(crate) fn InRow(#[prop(children)] content: Build<NodeId>) -> NodeId {
+    Placed::in_row().provide();
     content.call()
 }

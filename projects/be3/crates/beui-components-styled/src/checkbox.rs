@@ -7,14 +7,18 @@ use beui_view::types::TextAlign;
 
 use crate::list::List;
 use crate::text::{Text, TextColor, TextSize};
-use crate::tokens::{Size, Space, Stroke};
+use crate::theme::use_tap_height;
+use crate::tokens::{Length, Size, Space, Stroke};
 use beui_components_unstyled::{Toggle, ToggleHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Align, Direction};
+use beui_view::types::{Align, Align2, Direction};
 
+/// Its box and the mark in it, beside text of `DRAWN_FOR`: they grow with the text, and what is
+/// drawn on a canvas keeps its size whatever the usual text size is.
 const BOX_SIZE: f32 = 18.0;
 const MARK_SIZE: f32 = 10.0;
+const DRAWN_FOR: f32 = 14.0;
 const SPACING: Space = Space::Md;
 
 #[component]
@@ -46,7 +50,13 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
         ..
     } = handle;
     let text_scale = use_text_scale();
-    let scale = create_memo(move || size.get().at(text_scale.get()) / TextSize::Base.px());
+    let scale = create_memo(move || size.get().at(text_scale.get()) / DRAWN_FOR);
+    // Beside text of a size of its own it is part of what is written, as tall as that is.
+    let tap = use_tap_height();
+    let height = create_memo(move || match size.get() {
+        TextSize::Custom(_) => Length::INTRINSIC,
+        _ => tap.get(),
+    });
     let side = create_memo(move || Size::Custom(BOX_SIZE * scale.get()));
     let mark = create_memo(move || Size::Custom(MARK_SIZE * scale.get()));
     let fill_color = create_memo(move || box_fill(disabled.get(), checked.get(), hovered.get()));
@@ -57,38 +67,45 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
     });
 
     view! {
-        <FocusRing focused offset=Stroke::Focus>
-            <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                <Frame
-                    width=side
-                    height=side
-                    fill={fill_color}
-                    border={border}
-                    radius=Radius::Sm
-                    align=Align::Center
-                >
-                    <Show
-                        value={checked}
-                        fallback={|| view! {
-                            <Frame />
-                        }}
+        <Frame height align={Align2::new(Align::Stretch, Align::Center)}>
+            <FocusRing focused offset=Stroke::Focus>
+                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                    <Frame
+                        width=side
+                        height=side
+                        fill={fill_color}
+                        border={border}
+                        radius=Radius::Sm
+                        align=Align::Center
                     >
-                        <Frame width=mark height=mark fill=ColorRole::OnAccent radius=Radius::Xs />
-                    </Show>
-                </Frame>
-                <Show value={move || !label.with(String::is_empty)}>
-                    <ListItem grow=1.0>
-                        <Text
-                            overflow=Overflow::Ellipsis
-                            color={label_color}
-                            align=TextAlign::Start
+                        <Show
+                            value={checked}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
                         >
-                            {label}
-                        </Text>
-                    </ListItem>
-                </Show>
-            </List>
-        </FocusRing>
+                            <Frame
+                                width=mark
+                                height=mark
+                                fill=ColorRole::OnAccent
+                                radius=Radius::Xs
+                            />
+                        </Show>
+                    </Frame>
+                    <Show value={move || !label.with(String::is_empty)}>
+                        <ListItem grow=1.0>
+                            <Text
+                                overflow=Overflow::Ellipsis
+                                color={label_color}
+                                align=TextAlign::Start
+                            >
+                                {label}
+                            </Text>
+                        </ListItem>
+                    </Show>
+                </List>
+            </FocusRing>
+        </Frame>
     }
 }
 

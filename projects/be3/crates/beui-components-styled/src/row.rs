@@ -28,7 +28,7 @@ pub(crate) enum RowSize {
     /// A command palette's, whose pictures are as large as its rows are tall.
     Palette(MainPointer),
     /// A table's cell.
-    Cell,
+    Cell(MainPointer),
 }
 
 impl RowSize {
@@ -45,13 +45,13 @@ impl RowSize {
             RowSize::Compact => Padding::symmetric(Space::Lg, Space::Sm),
             RowSize::Touch => Padding::symmetric(Space::Lg, Space::Xs),
             RowSize::Palette(_) => Padding::symmetric(Space::Md, Space::Sm),
-            RowSize::Cell => Padding::symmetric(Space::Md, Space::Xs),
+            RowSize::Cell(_) => Padding::symmetric(Space::Md, Space::Xs),
         }
     }
 
     pub(crate) fn spacing(self) -> Space {
         match self {
-            RowSize::Compact | RowSize::Cell => Space::Md,
+            RowSize::Compact | RowSize::Cell(_) => Space::Md,
             RowSize::Touch | RowSize::Palette(_) => Space::Lg,
         }
     }
@@ -61,6 +61,7 @@ impl RowSize {
             RowSize::Touch | RowSize::Palette(MainPointer::Coarse) => {
                 Length::AtLeast(Size::TouchRow)
             }
+            RowSize::Cell(MainPointer::Coarse) => Length::AtLeast(Size::Touch),
             _ => Length::INTRINSIC,
         }
     }

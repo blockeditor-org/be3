@@ -3,7 +3,7 @@ use crate::state_shade::StateShade;
 use accesskit::Role;
 
 use crate::focus_ring::FocusRing;
-use crate::theme::{control_border, use_theme};
+use crate::theme::{control_border, use_tap_height, use_theme};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled::{Toggle, ToggleHandle};
 use beui_view::reactive::NodeId;
@@ -58,25 +58,27 @@ fn SwitchTrack(handle: ToggleHandle) -> NodeId {
     });
 
     view! {
-        <FocusRing focused radius=Radius::Full offset=Stroke::Focus>
-            <Frame
-                width=WIDTH
-                height=HEIGHT
-                fill={track_color}
-                border={control_border(&theme)}
-                radius=Radius::Full
-                padding=PADDING
-                align=knob_align
-            >
+        <Frame height={use_tap_height()} align={Align2::new(Align::Start, Align::Center)}>
+            <FocusRing focused radius=Radius::Full offset=Stroke::Focus>
                 <Frame
-                    width=KNOB_SIZE
-                    height=KNOB_SIZE
-                    fill=ColorRole::Knob
+                    width=WIDTH
+                    height=HEIGHT
+                    fill={track_color}
                     border={control_border(&theme)}
                     radius=Radius::Full
-                />
-            </Frame>
-        </FocusRing>
+                    padding=PADDING
+                    align=knob_align
+                >
+                    <Frame
+                        width=KNOB_SIZE
+                        height=KNOB_SIZE
+                        fill=ColorRole::Knob
+                        border={control_border(&theme)}
+                        radius=Radius::Full
+                    />
+                </Frame>
+            </FocusRing>
+        </Frame>
     }
 }
 

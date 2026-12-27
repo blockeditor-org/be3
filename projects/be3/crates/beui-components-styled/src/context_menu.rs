@@ -13,6 +13,7 @@ use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight, use_text_room};
+use crate::theme::use_tap_height;
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
@@ -335,7 +336,13 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
             <Show value={separated}>
                 <Separator />
             </Show>
-            <Frame fill={fill_color} radius=Radius::Md padding={RowSize::Compact.padding()}>
+            <Frame
+                fill={fill_color}
+                radius=Radius::Md
+                height={use_tap_height()}
+                align={Align2::new(Align::Stretch, Align::Center)}
+                padding={RowSize::Compact.padding()}
+            >
                 <List
                     direction=Direction::Horizontal
                     align=Align::Center
@@ -535,6 +542,8 @@ fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
             fill={fill_color}
             border
             radius=Radius::Md
+            height={use_tap_height()}
+            align={Align2::new(Align::Stretch, Align::Center)}
             padding={Padding::symmetric(TILE_PADDING, padding)}
         >
             <List align=Align::Center spacing=TILE_SPACING>

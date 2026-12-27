@@ -1,11 +1,11 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
-use crate::place::{AtPlace, Place};
+use crate::place::InRow;
 use beui_view::primitives::Interactive;
 use beui_view::types::icons::Glyph;
 
 use crate::context_menu::TextMenuParts;
 use crate::text_area::{FieldText, text_area_geometry};
-use crate::theme::{field_border, use_field_height, use_theme};
+use crate::theme::{field_border, use_tap_room, use_theme};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{InputKind, TextAreaGeometry, TextInputHandle, TextRowHandle};
 use beui_view::escape::beui_html::elements as html;
@@ -14,7 +14,7 @@ use beui_view::reactive::NodeId;
 use beui_view::types::icons::{ICON_COPY, ICON_X};
 
 use crate::list::List;
-use crate::tokens::{Padding, Space, Stroke};
+use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_view::reactive::*;
 
 use crate::button::Button;
@@ -130,7 +130,7 @@ pub(crate) fn TextInputFrame(
             border={move || focused.get().then_some(Border::FOCUS.offset(Stroke::Focus))}
             radius=Radius::Md
         >
-            <Frame height={use_field_height()} fill={fill} border={border} radius=Radius::Md>
+            <Frame height={use_tap_room(Size::Field)} fill={fill} border={border} radius=Radius::Md>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <Show value={move || glyph.with(Option::is_some)}>
                         <Frame padding={Padding::ZERO.left(PADDING_HORIZONTAL)}>
@@ -143,28 +143,28 @@ pub(crate) fn TextInputFrame(
                     <Show value={move || clearable.get() && !empty.get()}>
                         <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
                             <Interactive capture_presses=true press_focus=false>
-                                <AtPlace place=Place::Row>||
+                                <InRow>||
                                     <Button
                                         icon_only=true
                                         glyph=ICON_X
                                         label="Clear"
                                         on_click={clear}
                                     />
-                                </AtPlace>
+                                </InRow>
                             </Interactive>
                         </Frame>
                     </Show>
                     <Show value={copyable}>
                         <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
                             <Interactive capture_presses=true press_focus=false>
-                                <AtPlace place=Place::Row>||
+                                <InRow>||
                                     <Button
                                         icon_only=true
                                         glyph=ICON_COPY
                                         label={copy_label}
                                         on_click={copy}
                                     />
-                                </AtPlace>
+                                </InRow>
                             </Interactive>
                         </Frame>
                     </Show>
