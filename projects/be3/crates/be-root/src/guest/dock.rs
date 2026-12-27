@@ -28,7 +28,7 @@ use be_sdk_root::{DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, Wind
 use beui::{InsetSides, Sides, WindowId};
 use beui::dock::{
     DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, use_dock_pane,
-    use_dock_tab,
+    use_dock_bar, use_dock_tab,
 };
 use beui::dock_host::styled::DockDisplay;
 use beui::native::{Embed, EmbedSlot};
@@ -754,8 +754,13 @@ fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>)
         let mut bodies = held.bodies.borrow_mut();
         bodies.retain(|built| !Rc::ptr_eq(built, &body));
     });
+    // The room around a bar is its own to keep.
+    let takes = match use_dock_bar() {
+        Some(_) => InsetSides::NONE,
+        None => InsetSides::ALL,
+    };
     view! {
-        <beui::primitives::Frame takes_insets=InsetSides::ALL on_insets={covered}>
+        <beui::primitives::Frame takes_insets=takes on_insets={covered}>
             <Embed slot />
         </beui::primitives::Frame>
     }

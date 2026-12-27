@@ -223,8 +223,10 @@ fn SubregionView(
     // editor's is the outermost: then it hears what the child declares, and hosts it here.
     let docks = claims && docked.is_none_or(|docked| docked.claim_body());
     let tab = beui::dock::use_dock_tab();
-    // What draws over the edges of a tab's body draws over what fills it.
+    // What draws over the edges of a tab's body draws over what fills it. The room around a bar is
+    // its own to keep.
     let fills = tab.is_some()
+        && beui::dock::use_dock_bar().is_none()
         && (docks
             || placed.with_untracked(|placed| matches!(placed, Some(SubregionContent::DockTab(_)))));
     let insets = create_signal(beui::Sides::ZERO);

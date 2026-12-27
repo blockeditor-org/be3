@@ -186,8 +186,8 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
 - **Stacked** (`DockMode::Stacked`): the focused tab fills the whole dock, and the dock's own stacked
   bar floats over it, opaque, its size offered to the page as insets (core.md, Insets): a scroll and
   a surface with `fill_insets` (the standard panel, a band of bars) run on beneath the bar, and the
-  rest is laid out below it. The bar holds
-  (icon and title, a count that opens a sheet of open tabs, back). A tab's `Pin::Title` action
+  rest is laid out below it. The bar has an icon and title, a count that opens a sheet of open tabs,
+  and back. A tab's `Pin::Title` action
   makes the title a button that runs it, with the action's glyph after the title as the cue for
   what a tap does (a pencil for Rename; a chevron when it has none; `dock.title.cue`). A joined editor's stage (the one
   bare pane of its group) is named and counted as the tab its dock took the place of
