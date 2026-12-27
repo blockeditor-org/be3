@@ -16,6 +16,7 @@ fn block_types_round_trip() {
             },
             press: Press::Zoom,
             plain_file: true,
+            frozen: true,
         }],
         templates: vec![TemplateDescriptor {
             editor: Uuid::from_bytes([7; 16]),

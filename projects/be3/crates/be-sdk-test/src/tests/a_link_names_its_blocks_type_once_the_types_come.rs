@@ -43,6 +43,7 @@ fn a_link_names_its_blocks_type_once_the_types_come() {
         children: Default::default(),
         press: Press::Open,
         plain_file: false,
+        frozen: false,
     }]);
     test.settle();
     assert_eq!(test.label("type"), "Sketch");

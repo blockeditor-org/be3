@@ -743,6 +743,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.picture.clone())?);
     let unread =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.unread).unwrap_or(0));
+    let badge = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.badge.clone())?);
     let notice =
         Func::new(
             move |tab: TabId| match layout.declared_tab(tab, |tab| tab.notice.clone()) {
@@ -902,6 +903,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 icon,
                 picture,
                 unread,
+                badge,
                 notice,
                 may_fullscreen,
                 may_hide,

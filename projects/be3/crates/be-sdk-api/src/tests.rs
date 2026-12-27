@@ -203,6 +203,7 @@ fn declared(path: DockTabPath, key: &str) -> DockTab {
         back_closes: true,
         unread: 0,
         side_pane_of: None,
+        badge: None,
         group: None,
         notice: None,
         picture: None,
