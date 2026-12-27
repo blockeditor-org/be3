@@ -299,8 +299,10 @@ struct NotYet {
     commit: CommitId,
     /// The head this device knew as the load began.
     head: Option<CommitId>,
-    /// It met a lost connection, not a missing object: it waits for the connection alone.
-    unreachable: bool,
+    /// It met a missing object, which a newer head may be without. What else failed it, as a
+    /// lost connection does, is tried again with the connection or in a while
+    /// (`Replicas::load_retries`).
+    missing: bool,
 }
 
 /// What moved for a block that waits on a load (`Replicas::read_not_yet`).
@@ -944,13 +946,13 @@ pub enum Io {
     },
     /// A load for the replica found its objects not to be had now (`load-error.not-yet`): the
     /// replica waits, and opens again once the block's head moves on from `head` (the one this
-    /// device knew as the load began, whatever commit it loaded) or, `unreachable`, once the
-    /// connection comes back.
+    /// device knew as the load began, whatever commit it loaded) or, `failed` for another reason
+    /// than a missing object, once the connection comes back or after a while.
     NotYet {
         replica: ReplicaId,
         commit: CommitId,
         head: Option<CommitId>,
-        unreachable: bool,
+        failed: Option<ClientError>,
     },
     /// A load found `commit` gone for good (`Replicas::gone`), sent before the load is answered.
     Gone {
@@ -1500,6 +1502,9 @@ struct Open {
     /// device kept beyond (`Open::handed`): following it goes on from there. None while nothing
     /// was.
     log_through: Option<u64>,
+    /// The head the server last told, which it opens again on if it turns out not to read what
+    /// it loaded before.
+    newer: Option<CommitId>,
     /// When following its log, which failed for now, is tried again.
     log_retry: be_sdk_type_guest::Retry,
     /// Whether `replay`'s local edits or the counts beside them changed since they were kept
@@ -2116,8 +2121,10 @@ pub struct Replicas<H: Host> {
     /// Blocks whose replica's load found a commit's objects not to be had now (a head another
     /// device replaced, which the server dropped, or a lost connection): opened again once the
     /// head moves on or the connection comes back (`read_not_yet`), never called unreadable for
-    /// it. A load that is no opening (a merge's sides, a reload, a restart's commits) recovers
-    /// the same way: opening again loads afresh from the head then.
+    /// it. So is one whose load failed otherwise without its content being at fault (a store
+    /// that could not be read, a server that refused it), after a while too (`load_retries`).
+    /// A load that is no opening (a merge's sides, a reload, a restart's commits) recovers the
+    /// same way: opening again loads afresh from the head then.
     not_yet: HashMap<Uuid, NotYet>,
     /// The commit whose missing object last opened a block's replica again (`read_not_yet`),
     /// and how many times it did. Missing again once a join answered (a commit no head
@@ -2127,6 +2134,9 @@ pub struct Replicas<H: Host> {
     /// bound relies on an opening loading the head first, so a block misses one commit at a
     /// time.
     retried: HashMap<Uuid, (CommitId, u32)>,
+    /// When a block in `not_yet` whose load failed for now is opened again (`load_due`), and how
+    /// often it failed since one last went through.
+    load_retries: HashMap<Uuid, be_sdk_type_guest::Retry>,
     /// The commit a block's last load found gone for good, though no opening may read it: a
     /// journal that rests on it, or names it, is opened without its entries on the head
     /// (`openable`), and no blank is written over the block for it (`take_status`).
@@ -2174,6 +2184,9 @@ pub struct Replicas<H: Host> {
     /// block's session: as one whose journal does not open does.
     #[cfg(test)]
     pub(crate) failing_joins: Option<fn() -> ClientError>,
+    /// What every load a replica asks for fails as while it is set.
+    #[cfg(test)]
+    pub(crate) failing_loads: Option<fn() -> ClientError>,
     /// How many times the connection was asked to leave a block's session.
     #[cfg(test)]
     pub(crate) sessions_left: usize,
@@ -2282,6 +2295,7 @@ impl<H: Host> Replicas<H> {
             locked: HashSet::new(),
             not_yet: HashMap::new(),
             retried: HashMap::new(),
+            load_retries: HashMap::new(),
             gone: HashMap::new(),
             refused: Vec::new(),
             dropped: 0,
@@ -2308,6 +2322,8 @@ impl<H: Host> Replicas<H> {
             stuck_submit: None,
             #[cfg(test)]
             failing_joins: None,
+            #[cfg(test)]
+            failing_loads: None,
             #[cfg(test)]
             sessions_left: 0,
             #[cfg(test)]
@@ -3816,6 +3832,7 @@ impl<H: Host> Replicas<H> {
                 keep_error: None,
                 heard_through: journal_through(opening_journal.as_ref()),
                 log_through: None,
+                newer: None,
                 log_retry: be_sdk_type_guest::Retry::default(),
                 trace: std::collections::VecDeque::new(),
                 // A block opened for the first time on this device keeps its origin at once.
@@ -4637,6 +4654,7 @@ impl<H: Host> Replicas<H> {
         self.unopened.remove(&block);
         self.not_yet.remove(&block);
         self.retried.remove(&block);
+        self.load_retries.remove(&block);
         self.gone.remove(&block);
         if let Some(opening) = self.opening.get_mut(&block) {
             opening.closing = true;
@@ -6194,7 +6212,10 @@ impl<H: Host> Replicas<H> {
                 block,
                 commit: head,
                 ..
-            }) => self.read_not_yet(peer, Some(*block), Moved::To(*head)),
+            }) => {
+                self.read_not_yet(peer, Some(*block), Moved::To(*head));
+                self.read_newer(*block, *head);
+            }
             _ => {}
         }
         let block = match &told {
@@ -6546,6 +6567,25 @@ impl<H: Host> Replicas<H> {
         ));
     }
 
+    /// When the next of the blocks whose load failed for now is to be opened again.
+    pub fn loads_at(&self) -> Option<std::time::Duration> {
+        let soonest = self.load_retries.values().filter_map(|retry| retry.at());
+        soonest.min().map(std::time::Duration::from_millis)
+    }
+
+    /// Opens again the blocks whose load failed for now that are due (`loads_at`).
+    pub fn load_due(&mut self) {
+        let now = self.modules.clock().now().as_millis() as u64;
+        let due: Vec<Uuid> = (self.load_retries.iter_mut())
+            .filter_map(|(block, retry)| retry.take_due(now).then_some(*block))
+            .collect();
+        for block in due {
+            if self.not_yet.remove(&block).is_some() {
+                self.reopen(block);
+            }
+        }
+    }
+
     /// When the next of the logs whose following failed for now is to be followed again.
     pub fn follows_at(&self) -> Option<std::time::Duration> {
         let soonest = self.open.values().filter_map(|open| open.log_retry.at());
@@ -6562,6 +6602,28 @@ impl<H: Host> Replicas<H> {
             .collect();
         for replica in due {
             self.follow(ctx, &self.open[&replica]);
+        }
+    }
+
+    /// Has `block`, whose load failed for now with `error`, opened again after a while
+    /// (`loads_at`). Once it failed `TOLD_UNOPENED` times in a row its editors, loading till
+    /// then, are told why.
+    fn load_failed(
+        &mut self,
+        shared: &Arc<Mutex<H>>,
+        replica: ReplicaId,
+        block: Uuid,
+        error: &ClientError,
+    ) {
+        let now = self.modules.clock().now().as_millis() as u64;
+        let retry = self.load_retries.entry(block).or_default();
+        retry.failed(now);
+        if retry.failures() < TOLD_UNOPENED {
+            return;
+        }
+        let failed = be_sdk_type_guest::editor::ToEditor::Failed(error.to_string()).encode();
+        for editor in self.open[&replica].editors.keys() {
+            H::to_editor(shared, block, *editor, failed.clone());
         }
     }
 
@@ -6617,6 +6679,22 @@ impl<H: Host> Replicas<H> {
                 H::wake();
             }
         });
+    }
+
+    /// Opens `block` again if its replica does not read what it loaded, now that the server told
+    /// another head: that one may read.
+    fn read_newer(&mut self, block: Uuid, head: CommitId) {
+        let Some(open) = self.blocks.get(&block).and_then(|it| self.open.get_mut(it)) else {
+            return;
+        };
+        // One closing as it opens again does so on the head known then.
+        if open.closing || open.status.head == Some(head) {
+            return;
+        }
+        open.newer = Some(head);
+        if open.status.unreadable.is_some() {
+            self.reopen(block);
+        }
     }
 
     fn moved_head(&mut self, block: Uuid, head: CommitId) {
@@ -6749,7 +6827,7 @@ impl<H: Host> Replicas<H> {
                 replica,
                 commit,
                 head,
-                unreachable,
+                failed,
             } => {
                 if let Some(block) = self.open.get(&replica).map(|open| open.block) {
                     self.not_yet.insert(
@@ -6757,9 +6835,15 @@ impl<H: Host> Replicas<H> {
                         NotYet {
                             commit,
                             head,
-                            unreachable,
+                            missing: failed.is_none(),
                         },
                     );
+                    // Disconnected, it waits for the connection alone.
+                    if let Some(error) = failed
+                        && (peer.is_attached() || !error.is_unreachable())
+                    {
+                        self.load_failed(shared, replica, block, &error);
+                    }
                     // The head may have moved on while it read.
                     self.read_not_yet(peer, Some(block), Moved::Known);
                 }
@@ -6770,13 +6854,11 @@ impl<H: Host> Replicas<H> {
                 }
             }
             Io::Retried { replica, commit } => {
-                if let Some(block) = self.open.get(&replica).map(|open| open.block)
-                    && self
-                        .retried
-                        .get(&block)
-                        .is_some_and(|(retried, _)| *retried == commit)
-                {
-                    self.retried.remove(&block);
+                if let Some(block) = self.open.get(&replica).map(|open| open.block) {
+                    self.load_retries.remove(&block);
+                    self.retried
+                        .extract_if(|of, (retried, _)| *of == block && *retried == commit)
+                        .for_each(drop);
                 }
             }
             Io::Locked { replica, arrivals } => {
@@ -7041,7 +7123,7 @@ impl<H: Host> Replicas<H> {
                     continue;
                 }
             };
-            if waiting.unreachable {
+            if !waiting.missing {
                 continue;
             }
             let joining = self
@@ -7700,6 +7782,13 @@ impl<H: Host> Replicas<H> {
         open.journaled_taken = status.journaled_taken;
         let unread = |status: &Status| status.unreadable.is_some() || status.reads_in_part;
         let became_unread = unread(&status) && !unread(&open.status);
+        if status.unreadable.is_some()
+            && !open.closing
+            && (open.newer.take()).is_some_and(|newer| Some(newer) != status.head)
+        {
+            self.reopen(block);
+            return true;
+        }
         open.status = status.clone();
         // It loaded, or never will: from here its module says what it holds.
         if !open.joining && (status.undo.is_some() || status.unreadable.is_some()) {
@@ -7984,6 +8073,7 @@ impl<H: Host> Replicas<H> {
         if !open.reopen {
             self.not_yet.remove(&open.block);
             self.retried.remove(&open.block);
+            self.load_retries.remove(&open.block);
             self.gone.remove(&open.block);
             // Let go of, so it holds the peer no longer.
             self.seal_fetches.remove(&open.block);
@@ -8560,11 +8650,13 @@ impl<H: Host> Replicas<H> {
                     .filter(|(retried, _)| *retried == commit);
                 let retried =
                     tried.is_some_and(|(_, tries)| !joining || *tries >= NOT_YET_OPENINGS);
-                let tried = tried.is_some();
+                let tried = tried.is_some() || self.load_retries.contains_key(&block);
                 let peer = Arc::clone(peer);
                 let io = self.io.clone();
                 #[cfg(test)]
                 let mut loads_held = self.loads_held.subscribe();
+                #[cfg(test)]
+                let failing = self.failing_loads;
                 self.answer_later(replica, module, async move {
                     #[cfg(test)]
                     let _ = loads_held.wait_for(|held| !*held).await;
@@ -8581,43 +8673,38 @@ impl<H: Host> Replicas<H> {
                         read
                     }
                     .await;
+                    #[cfg(test)]
+                    let read = failing.map_or(read, |failing| Err(failing()));
                     if let Err(ClientError::Locked(_)) = &read {
                         let _ = io.send(Io::Locked { replica, arrivals });
                     }
                     // What is not to be had now is no fault of the content: the replica waits
                     // and opens again, rather than be called unreadable (and, held, reset).
                     // A locked read has its own way back (`Io::Locked`, `unlock`).
-                    let not_yet = match &read {
-                        Err(error) if error.is_unreachable() => {
-                            let _ = io.send(Io::NotYet {
-                                replica,
-                                commit,
-                                head: known,
-                                unreachable: true,
-                            });
-                            true
-                        }
-                        Err(ClientError::MissingObject(_)) if !retried => {
-                            let _ = io.send(Io::NotYet {
-                                replica,
-                                commit,
-                                head: known,
-                                unreachable: false,
-                            });
-                            true
-                        }
-                        Err(ClientError::MissingObject(_)) => {
-                            let _ = io.send(Io::Gone { replica, commit });
-                            false
-                        }
-                        _ => false,
-                    };
-                    let result =
-                        read.map(be_sdk_type_api::Loaded::of)
-                            .map_err(|error| match not_yet {
-                                true => be_sdk_type_api::LoadError::NotYet(error.to_string()),
-                                false => be_sdk_type_api::LoadError::Unreadable(error.to_string()),
-                            });
+                    let result = read.map(be_sdk_type_api::Loaded::of).map_err(|error| {
+                        let why = error.to_string();
+                        let failed = match error {
+                            ClientError::MissingObject(_) if retried => {
+                                let _ = io.send(Io::Gone { replica, commit });
+                                return be_sdk_type_api::LoadError::Unreadable(why);
+                            }
+                            ClientError::MissingObject(_) => None,
+                            error
+                                if error.is_unreadable()
+                                    || matches!(error, ClientError::Locked(_)) =>
+                            {
+                                return be_sdk_type_api::LoadError::Unreadable(why);
+                            }
+                            error => Some(error),
+                        };
+                        let _ = io.send(Io::NotYet {
+                            replica,
+                            commit,
+                            head: known,
+                            failed,
+                        });
+                        be_sdk_type_api::LoadError::NotYet(why)
+                    });
                     if tried && result.is_ok() {
                         let _ = io.send(Io::Retried { replica, commit });
                     }

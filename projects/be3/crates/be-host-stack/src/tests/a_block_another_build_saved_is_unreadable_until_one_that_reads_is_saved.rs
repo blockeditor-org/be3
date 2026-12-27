@@ -14,15 +14,17 @@ impl BlockContent for Unreadable {
     }
 }
 
+/// What does not read is had, so asking again is no use: the block says so, also when it is closed
+/// and opened again, until a version that reads is saved. One this device holds itself is reset.
 #[test]
-fn a_block_another_build_saved_is_offered_for_reset_and_a_held_one_is_reset() {
+fn a_block_another_build_saved_is_unreadable_until_one_that_reads_is_saved() {
     let harness = Harness::start();
     let (shown, held) = (Uuid::new_v4(), Uuid::new_v4());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("a test runtime starts");
-    let _outside = runtime.block_on(async {
+    let outside = runtime.block_on(async {
         let outside = harness.outside_peer().await;
         for block in [shown, held] {
             outside
@@ -41,31 +43,39 @@ fn a_block_another_build_saved_is_offered_for_reset_and_a_held_one_is_reset() {
     wait_until("loaded the graph", |shared| {
         shared.graph.ready(crate::Query::Roots)
     });
+    let told = || {
+        let info = crate::app_graph::answer(be_sdk_api::BlockQuery::Block(shown.into_bytes()));
+        info.first().is_some_and(|info| info.unreadable)
+    };
+    for _ in 0..2 {
+        open(shown, CounterContent::CONTENT_TYPE);
+        wait_until("found the block unreadable", |shared| {
+            shared.unreadable.contains_key(&shown)
+        });
+        assert!(told(), "apps are told the block cannot be read");
+        close(shown);
+        wait_until("let go of the block", |shared| {
+            !shared.unreadable.contains_key(&shown)
+        });
+    }
+
     open(shown, CounterContent::CONTENT_TYPE);
     wait_until("found the block unreadable", |shared| {
         shared.unreadable.contains_key(&shown)
     });
-    assert!(matches!(staleness(shown), Some(Stale::Unreadable(_))));
-
-    try_anyway(shown);
-    assert!(
-        matches!(staleness(shown), Some(Stale::Unreadable(_))),
-        "an unreadable block was shown anyway, with nothing to show"
-    );
-
-    reset(shown);
-    wait_for_count(shown, 0);
+    let mut five = CounterContent::default();
+    five.apply(&be_type_example_counter::Counter::add(5));
+    runtime.block_on(async {
+        let head = outside.remote_head(shown).await.expect("its head is read");
+        let saved = outside.save(shown, &five, head).await;
+        let saved = saved.expect("content that reads is saved");
+        saved.published().expect("it is published");
+    });
+    wait_for_count(shown, 5);
     wait_until("forgot the block was unreadable", |shared| {
         !shared.unreadable.contains_key(&shown)
     });
-    wait_until("restamped the reset block", |shared| {
-        shared
-            .graph
-            .get(shown)
-            .and_then(|node| node.metadata.get(&be_block_content::SCHEMA))
-            == Some(be_block_content::schema_fingerprint::<CounterContent>())
-    });
-    assert_eq!(staleness(shown), None);
+    assert!(!told());
 
     hold(held, CounterContent::CONTENT_TYPE);
     wait_for_count(held, 0);
