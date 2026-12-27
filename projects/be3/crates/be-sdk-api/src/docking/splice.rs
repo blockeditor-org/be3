@@ -1,6 +1,6 @@
 use crate::{
     ChildId, DockArranged, DockBar, DockCalled, DockCompact, DockCover, DockDeclaration,
-    DockHosted, DockPlacedBar, DockPlacedWindow, DockRequest, DockTab, DockTabPath,
+    DockHosted, DockOpener, DockPlacedBar, DockPlacedWindow, DockRequest, DockTab, DockTabPath,
 };
 
 pub fn dock_prefix(host_key: &str, block: [u8; 16]) -> String {
@@ -41,9 +41,6 @@ impl DockDeclaration {
             group.via.insert(0, child);
             group
         }));
-        if self.root.is_none() {
-            self.root = inner.root.clone().map(|root| root.through(child));
-        }
         self.dialogs
             .extend(inner.dialogs.iter().map(|dialog| crate::DockDialog {
                 tab: dialog.tab.clone().through(child),
@@ -122,10 +119,16 @@ fn arranged_as(
             ..compact.clone()
         })
     });
+    let openers = arranged.openers.iter().filter_map(|opener| {
+        let (tab, from) = (tab(&opener.tab)?, tab(&opener.from)?);
+        // Two tabs of a dock joined in place of one are both that one here.
+        (tab != from).then_some(DockOpener { tab, from })
+    });
     DockArranged {
         bars: bars.collect(),
         compact: compact.collect(),
         auto_hidden: None,
+        openers: openers.collect(),
     }
 }
 
@@ -133,6 +136,7 @@ impl DockRequest {
     pub fn through(&self, child: ChildId) -> DockRequest {
         match self {
             Self::Show(tab) => Self::Show(tab.clone().through(child)),
+            Self::Open(tab) => Self::Open(tab.clone().through(child)),
             Self::Arrange(arranged) => Self::Arrange(arranged_as(arranged, &|tab| {
                 Some(tab.clone().through(child))
             })),

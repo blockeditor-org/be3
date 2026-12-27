@@ -19,7 +19,7 @@ use beui::NodeId;
 use beui::dock::{
     DockBarControl, DockBarPane, DockBodies, DockDeclaration, DockHostEvent, DockHostLink,
     DockHostSlot, DockHosted, DockMenus, DockRequest, DockSpec, DockSpecBar, DockState,
-    DockTabControl, DockTabMenu, DockVisit, DockingSnapshot, TabId, dock_menu,
+    DockTabControl, DockTabMenu, DockingSnapshot, TabId, dock_menu,
 };
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
@@ -1029,7 +1029,6 @@ pub struct SavedDockLayout {
     nodes: Vec<DockTreeNode>,
     arranged: api::DockArranged,
     recent: Vec<u64>,
-    history: Vec<(u64, u64)>,
     bars: Vec<SavedBarPlace>,
 }
 
@@ -1092,11 +1091,6 @@ impl SavedDockLayout {
             nodes: kept_nodes(state, &numbered(state)),
             arranged: own_arranged(state),
             recent: state.recent_tabs().iter().map(|tab| tab.value()).collect(),
-            history: state
-                .history()
-                .iter()
-                .map(|visit| (visit.from.value(), visit.to.value()))
-                .collect(),
         }
     }
 
@@ -1116,16 +1110,7 @@ impl SavedDockLayout {
         // The tab shown last had the focus.
         spec.focus = self.recent.first().copied().map(TabId::new);
         let mut state = DockState::from_spec(&spec);
-        state.keep_visits(
-            self.recent.iter().copied().map(TabId::new).collect(),
-            self.history
-                .iter()
-                .map(|&(from, to)| DockVisit {
-                    from: TabId::new(from),
-                    to: TabId::new(to),
-                })
-                .collect(),
-        );
+        state.keep_recent(self.recent.iter().copied().map(TabId::new));
         let mut tabs = state.all_tabs();
         tabs.extend(state.bars());
         tabs.extend(state.outside().iter().map(|outside| outside.tab));

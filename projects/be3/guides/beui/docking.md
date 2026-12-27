@@ -214,28 +214,38 @@ tab: `DockTabBar` watches the strip's measured length, not on its first layout (
 also scroll a page the dock sits in) and not as it grows, so a scroll the person made stays until a
 narrowing hides the shown tab.
 
-## History and the switcher
+## Back and the switcher
 
-Every change of the focused tab is a `DockVisit` in `DockState::history`. Back undoes the last
-visit, closing what it leaves, however that was shown: the tab, or, going out of a document whose dock is
-joined in, that document (`DockState::left_going_back`), unless its tab says `back_closes=false` (a
-program's window, whose close ends the program). `Docking`'s `root` names the tab under every other
-where the dock is too narrow for panes and stacks its tabs (a workspace's files): back goes there from
-a tab no visit led to, as in a saved layout, and ends there, however it was reached. A dock joined into
-another gives it no root. A stacked dock builds the page back leads to beneath the one shown, and
+Back goes from a page to what it was opened from (`DockState::openers`), closing the page it leaves
+unless its tab says `back_closes=false` (a program's window, whose close ends the program). Where a dock
+joined in a tab's place, the page is that whole document, seen from outside it
+(`DockState::left_going_back`). **Opening** and **switching** are two things:
+
+- `DockingLayout::open` (`DockRequest::Open`) opens a tab from the one shown, whether the dock had it
+  or not: a link, a file, a menu's Settings. A tab newly declared that comes to the front is opened so by
+  itself.
+- `DockingLayout::show` (`DockRequest::Show`), the switcher, a tab bar and the tab keys switch to a tab:
+  it keeps the back it had, or none.
+
+Opening a page the one shown was itself opened from, however far back, goes back to it, past those
+between, so back always ends. A page that closes hands what it was opened from to those opened from it.
+The root holds the openers and gives each dock those of its own tabs (`DockArranged::openers`), which a
+saved layout keeps. Closing the tab shown shows the one shown before it.
+
+A stacked dock builds the page back leads to beneath the one shown, and
 shows it there, covered, until what it holds opened (`dock_opening`, by which a panel says something of
 it opens only while shown); then it is hidden like any tab, so it costs no frames and going back shows
 it at once, also in a dock restored on another page.
 
-A page opened over another in a stacked dock slides in from the frame it is opened in, while what it
-holds opens (`arriving.rs`). Its body and its menu come once the page is whole (`State::whole`), in
-place wherever the slide is; until then a cover takes its presses. One still opening as it comes to
-rest says that it loads, and a moment later (`LOADING_GRACE`) is uncovered as it is, for its app to say
-what it waits for. The dock's bar stays still over the pages: what it holds of each (`DockStackPage`) fades with how much of the one
-beneath the other covers (`DockStackHandle::cover`), never on a clock of its own, so a back gesture
-takes it back too. The bar's back slides the page away as the system's does. The root holds a page
-open (`Children::take_opened_docked`) until each child in it has drawn its content (`Embedded::loading`)
-and its dock has joined.
+A page opened in a stacked dock slides in over the one it was opened from, from the frame it is opened
+in, while what it holds opens (`arriving.rs`). Its body and its menu come once the page is whole
+(`State::whole`), in place wherever the slide is; until then a cover takes its presses. One still opening
+as it comes to rest says that it loads, and a moment later (`LOADING_GRACE`) is uncovered as it is, for
+its app to say what it waits for. The dock's bar stays still over the pages: what it holds of each
+(`DockStackPage`) fades with how much of the one beneath the other covers (`DockStackHandle::cover`),
+never on a clock of its own, so a back gesture takes it back too. The bar's back slides the page away as
+the system's does. The root holds a page open (`Children::take_opened_docked`) until each child in it has
+drawn its content (`Embedded::loading`) and its dock has joined.
 
 The switcher walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;

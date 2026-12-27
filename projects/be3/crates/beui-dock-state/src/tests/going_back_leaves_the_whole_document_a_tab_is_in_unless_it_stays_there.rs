@@ -5,8 +5,8 @@ use crate::joined_key;
 fn going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there() {
     let [files, document, first, second] = [1, 2, 10, 11].map(TabId::new);
     let mut state = DockState::default();
+    state.reconcile(&spec(pane("main", &[1])));
     state.reconcile(&spec(pane("main", &[1, 2])));
-    state.show(files);
     state
         .host_group(
             document,
@@ -15,8 +15,8 @@ fn going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there() {
             None,
         )
         .expect("the hosted dock declares tabs");
+    assert_eq!(state.focused_tab(), Some(first));
 
-    state.show(second);
     let visit = state
         .back()
         .expect("the document was opened from the files");
@@ -27,12 +27,18 @@ fn going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there() {
         "from a tab of a document's own dock to outside it, the document is left"
     );
 
-    state.show(first);
-    let visit = state.back().expect("its other tab was shown before");
-    assert_eq!(visit.from, second);
+    state.open(second);
+    let visit = state.back().expect("its first tab opened it");
+    assert_eq!(visit.from, first);
     assert_eq!(
         state.left_going_back(visit),
-        (first, vec![first]),
+        (second, vec![second]),
         "between two of its tabs, only the tab is"
+    );
+    state.go_back();
+    assert_eq!(
+        state.back().map(|visit| visit.from),
+        Some(files),
+        "and from its first tab, the document still goes back to the files"
     );
 }

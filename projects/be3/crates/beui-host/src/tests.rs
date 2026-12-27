@@ -168,7 +168,6 @@ mod a_dock_dialog_is_never_a_tab;
 mod a_dock_dialog_over_a_hidden_tab_is_built_when_the_tab_is_shown;
 mod a_dock_document_opened_in_place_keeps_its_tab_and_rebuilds_only_for_another_document;
 mod a_dock_inside_a_dock_tab_joins_it_as_a_locked_group;
-mod a_dock_joined_into_another_gives_it_no_root;
 mod a_dock_kept_hidden_lets_its_tab_go_and_joins_again_when_shown;
 mod a_dock_of_a_stage_a_chrome_pane_and_titles_builds_what_its_long_form_does;
 mod a_dock_splitter_stays_above_the_embeds_beside_it;
@@ -459,6 +458,7 @@ mod a_page_not_whole_once_it_slid_in_says_that_it_loads_until_it_is;
 mod a_page_scrolls_under_what_covers_its_windows_edges;
 mod a_page_still_loading_a_moment_after_it_slid_in_shows_what_it_says_itself;
 mod a_page_swiped_back_goes_on_at_the_speed_the_finger_has_as_it_lets_go;
+mod a_page_switched_to_is_there_at_once_and_goes_back_where_it_did;
 mod a_page_taken_by_a_back_gesture_on_its_way_back_goes_on_from_where_it_is;
 mod a_page_takes_no_press_while_it_is_covered;
 mod a_page_that_turns_whole_as_it_slides_in_is_there_and_slides_on;
@@ -1168,6 +1168,7 @@ mod only_a_menu_covers_its_anchor_when_neither_side_has_room;
 mod open_inspector_opens_the_inspector_from_inside_the_document;
 mod opening_a_menu_button_damages_only_the_button_and_its_menu;
 mod opening_a_menu_damages_only_where_it_appears;
+mod opening_a_page_the_one_shown_came_from_slides_back_to_it_past_those_between;
 mod opening_a_select_focuses_its_search_box_and_highlights_the_selected_option;
 mod opening_a_select_focuses_its_search_without_the_keyboard_until_it_is_tapped;
 mod optional_props_respect_explicit_defaults;
@@ -4295,6 +4296,7 @@ pub(crate) fn pulled_scroll(
 const FILES: u64 = 1;
 struct Stack {
     harness: Harness,
+    layout: crate::dock::DockingLayout<u64>,
     open: Signal<Vec<u64>>,
     /// The tabs that have their picture.
     whole: Signal<Vec<u64>>,
@@ -4310,8 +4312,11 @@ fn stack() -> Stack {
     let whole = create_signal(Vec::<u64>::new());
     let closed = create_signal(Vec::new());
     let pressed = create_signal(0);
+    let built = Rc::new(std::cell::Cell::new(None));
+    let handle = Rc::clone(&built);
     let document = build_node(move || {
         let layout = DockingLayout::<u64>::new();
+        handle.set(Some(layout));
         view! {
             <dock_host::styled::DockHost>
                 <dock::Docking layout focus=FILES>
@@ -4340,6 +4345,7 @@ fn stack() -> Stack {
     harness.settle();
     Stack {
         harness,
+        layout: built.get().expect("the dock was built"),
         open,
         whole,
         closed,

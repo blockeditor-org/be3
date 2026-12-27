@@ -62,7 +62,6 @@ fn tree(tabs: &[(u64, &str)]) -> Vec<DockTreeNode> {
 fn declaration(tabs: &[(u64, &str)]) -> DockDeclaration {
     DockDeclaration {
         focus: None,
-        root: None,
         groups: Vec::new(),
         tabs: tabs
             .iter()

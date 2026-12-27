@@ -1535,10 +1535,6 @@ pub mod types {
         pub tabs: Vec<DockTab>,
         /// The tab with the focus where the dock is first shown.
         pub focus: Option<DockTabPath>,
-        /// The tab every other is stacked over where the dock is too narrow
-        /// for panes and shows one tab at a time, which Back ends at. A child's
-        /// dock joined to its parent's leaves the parent's as it is.
-        pub root: Option<DockTabPath>,
         pub groups: Vec<DockGroupTitle>,
         pub dialogs: Vec<DockDialog>,
         pub bars: Vec<DockBar>,
@@ -1582,15 +1578,25 @@ pub mod types {
     }
 
     /// What of a dock's layout its tree does not say: where its bars are,
-    /// how it is arranged where it is compact, and which bands hide until
-    /// they are revealed: `none` for a dock joined in place of a tab of
-    /// another's, whose bands they are. A bar it does not name stays as it is.
+    /// how it is arranged where it is compact, which bands hide until they
+    /// are revealed (`none` for a dock joined in place of a tab of another's,
+    /// whose bands they are), and which tab each was opened from. A bar or a
+    /// tab it does not name stays as it is.
     #[derive(Clone, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockArranged {
         pub bars: Vec<DockPlacedBar>,
         pub compact: Vec<DockCompact>,
         pub auto_hidden: Option<Vec<DockBand>>,
+        pub openers: Vec<DockOpener>,
+    }
+
+    /// `tab` was opened from the tab `from`, where back goes from it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockOpener {
+        pub tab: DockTabPath,
+        pub from: DockTabPath,
     }
 
     /// How a compact dock arranges a tree with a bare stage pane, by the
@@ -1762,8 +1768,9 @@ pub mod types {
         pub hidden: bool,
     }
 
-    /// What a hosted dock asks of its holder: to show a tab, to arrange it as
-    /// it was, to show a tab full screen, covering the
+    /// What a hosted dock asks of its holder: to show a tab the user switches
+    /// to, which leaves where back goes from it, to open one from the tab
+    /// shown, which back then returns to, to arrange it as it was, to show a tab full screen, covering the
     /// display it is on (`none` leaves full screen), or to place, move, hide or show one of its
     /// bars. `place-window` puts the floating window holding a tab somewhere, showing it unless
     /// that is `hidden`; the root keeps it inside what the display's bars leave.
@@ -1771,6 +1778,7 @@ pub mod types {
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
         Show(DockTabPath),
+        Open(DockTabPath),
         Arrange(DockArranged),
         Fullscreen(Option<DockTabPath>),
         PlaceBar(DockBarPlace),
@@ -5438,7 +5446,7 @@ pub use types::{
     DockFree, DockGroupTitle, DockHold, DockHosted, DockHostedArea, DockInstanceEdit,
     DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft, DockLength, DockMessage, DockMode,
     DockNodeId, DockNodeKind, DockNodePlace, DockParent, DockPicture, DockPlacedBar,
-    DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab,
+    DockOpener, DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab,
     DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening,
     DockWindowPlace,
 };

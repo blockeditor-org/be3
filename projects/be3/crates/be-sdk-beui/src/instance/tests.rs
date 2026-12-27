@@ -218,7 +218,6 @@ fn dock_tab(tab: u64, title: &str) -> be_sdk_api::DockTab {
 fn dock_of(tabs: Vec<be_sdk_api::DockTab>) -> be_sdk_api::DockDeclaration {
     be_sdk_api::DockDeclaration {
         focus: None,
-        root: None,
         groups: Vec::new(),
         tabs,
         dialogs: Vec::new(),

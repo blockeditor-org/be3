@@ -3,7 +3,6 @@
 //! it slid in: from then on the app says itself what it waits for.
 
 use super::*;
-use beui_components_unstyled::BackSlideApi;
 use beui_components_unstyled::settle::LOADING_GRACE;
 
 pub(super) struct Arriving {
@@ -13,17 +12,13 @@ pub(super) struct Arriving {
     pub(super) late: Memo<bool>,
 }
 
-/// How the page `stacked` shows comes, one opened over the page back leads to by `slide`.
-pub(super) fn arriving(
-    dock: State,
-    stacked: Memo<Option<TabId>>,
-    slide: ComponentRef<BackSlideApi>,
-) -> Arriving {
+/// How the page `stacked` shows comes, one opened over the page back leads to by a slide.
+pub(super) fn arriving(dock: State, stacked: Memo<Option<TabId>>) -> Arriving {
     let state = dock.state;
-    // A tab is of the same page as the one an editor's dock joined in its place.
+    // The documents of a tab, and the tabs of an editor's dock joined in one, are the same page.
     let page = create_memo(move || {
         let tab = stacked.get()?;
-        Some(state.with(|state| state.standing_in(tab)))
+        state.with(|state| state.top_entry(tab))
     });
     let seen = create_signal(None);
     let covered = create_memo(move || {
@@ -60,18 +55,16 @@ pub(super) fn arriving(
         covered.get() && !dock.holding_page.get() && slid.with(|slid| *slid == page.get())
     });
 
-    let history = create_memo(move || state.with(|state| state.history().to_vec()));
+    let opens = create_memo(move || state.with(DockState::opens));
     create_effect_on(
-        move || (page.get(), history.get()),
-        move |(_, history), before| {
-            let Some((left, before)) = before else {
+        move || (page.get(), opens.get()),
+        move |&(_, opens), before| {
+            let Some(&(left, before)) = before else {
                 return;
             };
-            let grew = history.len() >= before.len() && history != before;
-            let from = state
-                .with_untracked(|state| state.back().map(|visit| state.standing_in(visit.from)));
-            if grew && from.is_some() && from == *left {
-                slide.get().arrive();
+            let from = state.with_untracked(|state| state.top_entry(state.back()?.from));
+            if opens > before && from.is_some() && from == left {
+                dock.slide.get().arrive();
             }
         },
     );

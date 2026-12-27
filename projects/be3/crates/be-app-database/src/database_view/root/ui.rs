@@ -78,7 +78,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
     let layout = DockingLayout::<&'static str>::new();
     create_effect(move || {
         if opened.get().is_some() && layout.mode().get_untracked() == DockMode::Compact {
-            layout.show(&ROW);
+            layout.open(&ROW);
         }
     });
     view! {

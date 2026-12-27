@@ -9,5 +9,5 @@ fn a_pane_whose_tabs_were_all_missing_shows_the_one_declared_first() {
 
     assert_eq!(kept.focused_tab(), Some(TabId::new(1)));
     assert_eq!(kept.recent_tabs().first(), Some(&TabId::new(1)));
-    assert!(kept.history().is_empty(), "no tab was gone to");
+    assert!(kept.openers().is_empty(), "no tab was opened from another");
 }
