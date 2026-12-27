@@ -61,7 +61,7 @@ fn on_a_phone_back_goes_to_what_opened_a_page() {
     assert!(listed(&fixture, 2));
     assert!(
         !listed(&fixture, history),
-        "it stayed open, and is of its document rather than one of its own"
+        "it closed, as back closes what it leaves"
     );
     fixture.test.click("dock.switcher.tab.2");
     fixture.settle();

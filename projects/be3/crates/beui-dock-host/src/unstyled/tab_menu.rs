@@ -81,9 +81,13 @@ pub(super) fn TabItems(dock: State, entry: Entry, has_next: Memo<bool>) -> Child
             }
         });
     };
+    // Whether the tab holds documents to separate, and not one with its side pane.
     let ungroups = match entry {
-        Entry::Group(group) if !state.with_untracked(|state| state.is_pinned(group)) => Some(group),
-        _ => None,
+        Entry::Group(group) => {
+            let several = state.with_untracked(|state| state.documents(entry).len() > 1);
+            several.then_some(group)
+        }
+        Entry::Tab(_) => None,
     };
     let split_label = match inside {
         true => "Split with next document",
