@@ -7,6 +7,7 @@ use std::{
 
 use be_sdk_api::BlockCommand;
 use be_sdk_api::EditorInstanceId;
+use be_sdk_api::{HoldsSecrets, ReplicaFrame};
 use be_sdk_api::blocks::BlockSubject;
 use be_sdk_api::blocks::BlockValue;
 use be_sdk_api::blocks::OpenRequest as WireOpen;
@@ -26,6 +27,8 @@ use crate::{
 struct Held {
     content_type: Uuid,
     replica: blocks::Replica,
+    /// Whether what it holds may be a secret, as its last frame said, and so what it is sent.
+    secrets: Rc<Cell<HoldsSecrets>>,
     window: Rc<Cell<Window>>,
 }
 
@@ -296,11 +299,14 @@ impl Link {
             blocks::Replica::new(block.into_bytes(), content_type.into_bytes())
         });
         let mut frames = replica.frames();
+        let secrets = Rc::new(Cell::new(HoldsSecrets(false)));
+        let heard = Rc::clone(&secrets);
         let host = host.clone();
         let shown = (self.own.map(|(own, _)| own) != Some(block)).then_some(block);
         spawn(async move {
             while let Some(frame) = frames.recv().await {
-                if let Some(message) = ToEditor::decode(&frame)
+                heard.set(frame.secrets);
+                if let Some(message) = ToEditor::decode(&frame.bytes)
                     && host.receive_from_replica(shown, message)
                 {
                     host.waker().wake();
@@ -312,6 +318,7 @@ impl Link {
             Held {
                 content_type,
                 replica,
+                secrets,
                 window: Rc::default(),
             },
         );
@@ -342,7 +349,10 @@ impl Link {
         let mut window = held.window.get();
         window.take(bytes);
         held.window.set(window);
-        let accepted = held.replica.send(frame);
+        let accepted = held.replica.send(ReplicaFrame {
+            bytes: frame.into(),
+            secrets: held.secrets.get(),
+        });
         let room = Rc::downgrade(&held.window);
         let waker = host.waker();
         spawn(async move {

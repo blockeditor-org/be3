@@ -24,7 +24,7 @@ pub trait SettingsGraph {
         &self,
         block: Uuid,
         block_type: Uuid,
-        content: Vec<u8>,
+        content: be_lib_parts::WrittenContent,
         parent: BlockParent,
         owner_only: bool,
     ) -> Uuid;
@@ -124,7 +124,7 @@ impl RootSettings {
         graph.create(
             block,
             SettingsContent::CONTENT_TYPE,
-            content.encode(),
+            content.written(),
             BlockParent::Root,
             false,
         );
@@ -278,7 +278,7 @@ impl<C: BlockContent + Default> RootSetting<C> {
         graph.create(
             block,
             C::CONTENT_TYPE,
-            content.encode(),
+            content.written(),
             BlockParent::Block(parent),
             self.owner_only,
         );

@@ -259,7 +259,7 @@ pub trait BlockStore {
     ) -> bool;
 
     /// A frame `instance` sent its replica of `block`.
-    fn replica_sent(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool;
+    fn replica_sent(&mut self, instance: EditorInstanceId, block: Uuid, frame: &[u8]) -> bool;
 
     /// The latest replica of `block` ended while `instance` holds the earlier `op`, of
     /// `content_type`, which heard nothing since that one opened. The store drops what it queued
@@ -475,7 +475,7 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             }
             Dispatched {
                 reply: Some(Reply::Accepted(reply.into_op())),
-                changed: block.is_some_and(|block| store.replica_sent(instance, block, frame)),
+                changed: block.is_some_and(|block| store.replica_sent(instance, block, &frame.bytes)),
             }
         }
         Call::BlockWatchNew { resource, subject } => {

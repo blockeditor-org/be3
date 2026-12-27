@@ -1,5 +1,6 @@
 use crate::{HostTest, Options, Player, server};
 
+mod no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block;
 mod where_there_is_a_share_sheet_reports_are_handed_to_it;
 mod a_reports_file_asked_for_as_the_list_closes_is_saved;
 mod a_window_closed_over_the_reports_asks_about_what_is_not_saved;

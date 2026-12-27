@@ -76,6 +76,7 @@ impl Heads {
                         commit: *commit.hash().as_bytes(),
                         content_type,
                         bytes,
+                        secrets: be_host_stack::holds_secrets(node.content_type),
                     }),
                 });
             });
