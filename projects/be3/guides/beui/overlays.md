@@ -481,8 +481,9 @@ In unstyled, an arrangement's face lays out a `CollectionEntry` for each key, an
 places its parts, which find it through context: a `CollectionEntryArea` where a press selects, a
 `CollectionTreeToggle`, a `CollectionEntryRename` while its handle reads `editing`, and a
 `CollectionEntryMenuButton`. An arrangement too long to build whole is laid out in a `VirtualList`
-given its handle's `entries` and, as its `node_ref`, `virtual_list`: a `CollectionEntry` builds its
-face anew for each key its row is handed, and the focus sent to a row not built, or
+given its handle's `entries` and, as its `node_ref`, `virtual_list`: a row that left the view
+is handed on to another entry, so an entry's face reads its handle's `key`, a `Memo`, as a signal
+(only a heading and an entry, or one with a menu and one without, are built apart), and the focus sent to a row not built, or
 `CollectionApi::reveal`, scrolls to it. `CollectionReveal` goes after a tree. Styled's arrangements are given
 `leading` and `content` for an entry, each called with its `CollectionEntryHandle`. A tree's rows
 end in a button for the entry's menu; elsewhere `content` places a `CollectionEntryMenuButton`
