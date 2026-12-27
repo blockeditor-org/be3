@@ -67,6 +67,7 @@ fn screen(shown: View, screen: u32) -> (ScreenPlacement, ScreenRequest) {
         anchor_space: None,
         fit: false,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     };
     (placement, request)
 }

@@ -1027,6 +1027,7 @@ fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> Scre
         // what a window drags out of it to where it lands (a tab docked on the desktop).
         origin: windows.then_some(clear.min),
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     }
 }
 

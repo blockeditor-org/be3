@@ -309,7 +309,7 @@ What reaches a frame depends on where it sits:
   position: in a card taller than its list, the last child still reaches down by the card's bottom
   padding, short of its edge.
 - A `Grid` offers each side's to the cells at that side, `Layers` all of them to every child, an
-  `Interactive` all to its child, and a `VirtualList` the ones across it to its rows.
+  `Interactive` and a `Portal` all to theirs, and a `VirtualList` the ones across it to its rows.
 - A `Frame` adds its padding to what it was offered and has not taken, so a picture in a padded
   section reaches the card's edge. One given a fill, a radius, an outline or faded edges is a
   surface: it offers its own padding and nothing from outside it. What it is given decides, not how
@@ -318,7 +318,7 @@ What reaches a frame depends on where it sits:
   from outside it along that, so a scroll in a box of 200 is 200 long. To bound a scroll that
   should still reach the edge of the surface it is in, give its `ListItem` a `length` or a `max`:
   the scroll reaches past those.
-- Everything else (an `Offset`, so any scroll, a `Canvas`, a `Portal`, an overlay) offers none.
+- Everything else (an `Offset`, so any scroll, a `Canvas`, an overlay) offers none.
 
 A document's root is offered what its window keeps clear beside it (`Windows::set_safe_area`: the
 system's bars, a cutout, a soft keyboard). The document is laid out clear of all that, and what

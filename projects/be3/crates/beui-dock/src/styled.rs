@@ -9,7 +9,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_GRIP_HORIZONTAL, ICON_GRIP_VERTICAL};
-use beui_view::types::{Direction, FingerClaim, PointerPress};
+use beui_view::types::{Direction, FingerClaim, InsetSides, PointerPress};
 
 use crate::{DockBarControl, use_dock_bar};
 
@@ -18,7 +18,7 @@ use crate::{DockBarControl, use_dock_bar};
 #[component]
 pub(crate) fn DockPanel(content: BuildFn<NodeId>) -> NodeId {
     view! {
-        <PanelFrame fill=ColorRole::Surface>
+        <PanelFrame fill=ColorRole::Surface takes_insets={InsetSides::ALL}>
             <Scroll>
                 <PanelFrame padding=Space::Lg>{content.call()}</PanelFrame>
             </Scroll>

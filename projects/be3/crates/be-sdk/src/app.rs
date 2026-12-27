@@ -4,6 +4,7 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 #[cfg(target_arch = "wasm32")]
 use be_sdk_api::SurfaceRect;
 use be_sdk_api::{
+    Insets,
     AnchorSpace, AnchoredPlacement, EditorInstanceId, FrameChrome, FrameSpec, TimedInput, View,
     ViewId, ViewRef, WindowRequests,
 };
@@ -137,6 +138,8 @@ pub struct ShownView {
     pub host_place: Option<String>,
     pub anchor_space: Option<AnchorSpace>,
     pub origin: Option<Pos2>,
+    /// What of its edges its placer draws over (`screen-request.insets`).
+    pub insets: Insets,
 }
 
 impl ShownView {

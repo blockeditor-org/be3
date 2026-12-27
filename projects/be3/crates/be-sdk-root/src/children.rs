@@ -77,7 +77,7 @@ use be_lib_layers::{Affine, Area, Hole, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
-    DockChild, DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform,
+    DockChild, DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, Insets,
     ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2,
     ViewFrame, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
     shell_types::SurfaceEvent,
@@ -4323,6 +4323,7 @@ fn takes_input(mode: ChildMode) -> bool {
 /// asked with windows, which the root floats (`Children::window_layers`).
 /// Drawn at `zoom` (`Child::zoom`), it is laid out at its place's size over that zoom, painted at
 /// its placer's pixels all the same, as be-host lays out a child placed with an intrinsic size.
+/// What its placer draws over it (`insets`) is so far from its edges over that zoom too.
 /// Placed to fit its content (`fit`), it is asked for at most that room, and takes what it needs.
 pub fn child_screen(
     placement: &ChildPlacement,
@@ -4371,6 +4372,12 @@ pub fn child_screen(
         fit: fit.is_some(),
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Insets {
+            left: placement.insets.left / zoom,
+            top: placement.insets.top / zoom,
+            right: placement.insets.right / zoom,
+            bottom: placement.insets.bottom / zoom,
+        },
     }
 }
 
@@ -4463,9 +4470,11 @@ pub fn preview_screen(
     editor: EditorInstanceId,
     raster: f32,
 ) -> ScreenRequest {
-    // A preview is drawn the size of its place, never sized to its content.
+    // A preview is drawn the size of its place, never sized to its content, and is a picture that
+    // keeps clear of nothing.
     let placement = &ChildPlacement {
         fit: None,
+        insets: Insets::default(),
         ..placement.clone()
     };
     let size = placement.rect.size();
@@ -4514,6 +4523,7 @@ pub fn framing_screen(
         fit: false,
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     }
 }
 
@@ -4701,6 +4711,7 @@ fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
         fit: false,
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     })
 }
 

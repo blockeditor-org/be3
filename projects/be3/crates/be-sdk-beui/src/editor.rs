@@ -6,7 +6,7 @@ use std::rc::Rc;
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewState};
 use be_sdk_api::{
-    BlockPick, ChildId, ChildLayer, ChildMode, DialogFrame, HostPanel, TopBar, Watched,
+    BlockPick, ChildId, ChildLayer, ChildMode, DialogFrame, HostPanel, Insets, TopBar, Watched,
 };
 use be_sdk_ui::BlockCatalog;
 use beui::native::Document;
@@ -126,6 +126,8 @@ struct ChildRecord {
     dock_tab: Option<u64>,
     docks: bool,
     tab: Option<DockTabControl>,
+    /// How far from each of its edges what the editor is placed in draws over it.
+    insets: ReadSignal<beui::Sides>,
 }
 
 /// What `read` answers, read again each time `changed` fires. Its readiness is the graph's,
@@ -1175,6 +1177,7 @@ impl Editor {
         dock_tab: Option<u64>,
         docks: bool,
         tab: Option<DockTabControl>,
+        insets: ReadSignal<beui::Sides>,
     ) -> ReadSignal<ChildState> {
         let editor_state = self.state();
         let state = create_signal(ChildState::default());
@@ -1232,6 +1235,7 @@ impl Editor {
                 dock_tab,
                 docks,
                 tab,
+                insets,
             }),
         ));
         on_cleanup(move || {
@@ -1602,6 +1606,7 @@ impl Editor {
                 None => state.core.host().frame_anchor(),
             },
         };
+        let clear = record.insets.get_untracked().inside(rect);
         let placed = || {
             state.core.host().place_child(
                 content.wire(),
@@ -1634,6 +1639,7 @@ impl Editor {
                 record.fullscreen.get_untracked(),
                 record.stands,
                 record.keyboard.get_untracked(),
+                Insets::between(to_placed(rect), to_placed(clear)),
             )
         };
         Some(match escaped {

@@ -312,6 +312,7 @@ impl Rig {
             anchor_space: layers,
             fit: false,
             shown: be_sdk_api::EditorShown::default(),
+            insets: Default::default(),
         }];
         screens.deliver(opening());
         let surfaces = Surfaces::new(spec).expect("the test runner has a gpu");

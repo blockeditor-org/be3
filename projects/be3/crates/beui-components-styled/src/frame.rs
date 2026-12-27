@@ -1,7 +1,7 @@
 use crate::state_shade::StateShade;
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
-use beui_view::reactive::{Child, Get, IntoPropValue, Prop, focus_ring};
+use beui_view::reactive::{create_signal, Child, Get, IntoPropValue, Prop, focus_ring};
 use beui_view::reactive::{component, view};
 use beui_view::types::{Align2, Corners, Outline};
 use beui_view::types::{Color, InsetSides, Sides, Vec2};
@@ -341,8 +341,8 @@ fn focus_outline(
 /// A frame: a box with a fill, a rounded corner, an outline, padding and a size. `focus`
 /// draws the keyboard focus ring around it, `focus_offset` outside its edge, in place of its
 /// border while the ring shows. `inert` keeps it and what it holds from being
-/// read, reached with Tab or pressed, and `takes_insets` reaches out over the padding around it, as the base
-/// frame's do.
+/// read, reached with Tab or pressed, as the base frame's does. With `takes_insets` it reaches out
+/// over the padding around it, and offers that on to what it holds, which stays clear of it.
 #[component]
 pub fn Frame(
     #[prop(default = Length::INTRINSIC)] width: Prop<Length>,
@@ -374,6 +374,11 @@ pub fn Frame(
     let width = width.map(Length::px);
     let height = height.map(Length::px);
     let padding = padding.map(Padding::px);
+    let taken = create_signal(Sides::ZERO);
+    let padding = match takes_insets {
+        Prop::Static(InsetSides::NONE) => padding,
+        _ => Prop::dynamic(move || padding.get() + taken.get()),
+    };
     match children {
         Some(child) => view! {
             <primitives::Frame
@@ -391,6 +396,7 @@ pub fn Frame(
                 fade_edges
                 inert
                 takes_insets
+                on_insets={taken}
             >
                 {child}
             </primitives::Frame>
@@ -411,6 +417,7 @@ pub fn Frame(
                 fade_edges
                 inert
                 takes_insets
+                on_insets={taken}
             />
         },
     }

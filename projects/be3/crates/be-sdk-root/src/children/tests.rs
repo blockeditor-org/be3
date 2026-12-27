@@ -99,6 +99,7 @@ fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {
         fullscreen: false,
         stands: 0,
         keyboard_ask: 0,
+        insets: Default::default(),
     }
 }
 
@@ -183,6 +184,7 @@ pub(crate) fn screen() -> ScreenRequest {
         anchor_space: None,
         fit: false,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     }
 }
 

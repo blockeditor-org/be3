@@ -1,8 +1,7 @@
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::MenuNode;
-use beui_view::primitives;
-use beui_view::types::{AboveEmbeds, InsetSides, Sides};
+use beui_view::types::{AboveEmbeds, InsetSides};
 use beui_view::types::Overflow;
 use beui_view::types::icons::Glyph;
 mod stack;
@@ -134,7 +133,7 @@ pub fn DockHost(
             }}
             content={move || content.call()}
             frame={move |body: NodeId| view! {
-                <Frame fill={fill}>{body}</Frame>
+                <Frame fill={fill} takes_insets={InsetSides::ALL}>{body}</Frame>
             }}
             fullscreen={move |body: NodeId| view! {
                 <Frame fill=ColorRole::Background>{body}</Frame>
@@ -518,18 +517,16 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         true => CHROME_PADDING,
         false => Space::None,
     };
-    let taken = create_signal(Sides::ZERO);
     view! {
-        <primitives::Frame takes_insets={InsetSides::ALL} on_insets={taken}>
-            <Frame
-                fill={fill}
-                border=outline
-                radius={if framed { Radius::Lg } else { Radius::None }}
-                padding=border
-            >
-                <primitives::Frame padding={taken}>{content}</primitives::Frame>
-            </Frame>
-        </primitives::Frame>
+        <Frame
+            takes_insets={InsetSides::ALL}
+            fill={fill}
+            border=outline
+            radius={if framed { Radius::Lg } else { Radius::None }}
+            padding=border
+        >
+            {content}
+        </Frame>
     }
 }
 

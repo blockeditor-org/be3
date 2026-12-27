@@ -14,6 +14,7 @@ use crate::network::{Request, Response};
 use crate::state::{Counted, Subscription};
 use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::ClipItem;
+use be_sdk_api::Insets;
 use be_sdk_api::TopBar;
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
@@ -2718,6 +2719,7 @@ impl EditorHost {
         fullscreen: bool,
         stands: u32,
         keyboard_ask: u64,
+        insets: Insets,
     ) -> ChildId {
         let view = self.shown_view().unwrap_or(ViewId::MAIN);
         let placed = rect;
@@ -2758,6 +2760,7 @@ impl EditorHost {
                 fullscreen,
                 stands,
                 keyboard_ask,
+                insets,
             });
         child
     }

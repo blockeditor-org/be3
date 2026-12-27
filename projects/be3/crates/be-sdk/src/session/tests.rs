@@ -51,6 +51,7 @@ fn screen(screen: ScreenId, instance: EditorInstanceId) -> ScreenRequest {
         anchor_space: None,
         fit: false,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     }
 }
 

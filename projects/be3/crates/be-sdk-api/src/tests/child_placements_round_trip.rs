@@ -35,6 +35,7 @@ fn child_placements_round_trip() {
                 fullscreen: true,
                 stands: 0,
                 keyboard_ask: 0,
+                insets: Default::default(),
             },
             ChildPlacement {
                 child: ChildId(2),
@@ -62,6 +63,7 @@ fn child_placements_round_trip() {
                 fullscreen: false,
                 stands: 0,
                 keyboard_ask: 0,
+                insets: Default::default(),
             },
             ChildPlacement {
                 child: ChildId(3),
@@ -89,6 +91,7 @@ fn child_placements_round_trip() {
                 fullscreen: false,
                 stands: 0,
                 keyboard_ask: 0,
+                insets: Default::default(),
             },
         ],
         occluders: vec![Occluder {
