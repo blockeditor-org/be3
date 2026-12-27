@@ -8,7 +8,7 @@ use be_sdk_beui::beui::dock::{
     DockEntry, DockMode, DockPane, DockSplit, DockTab, Docking, SplitSize, TabId,
 };
 use be_sdk_beui::beui::icons::{
-    ICON_FILE_PLUS, ICON_FOLDER, ICON_ROTATE_CCW_CLOCK, ICON_SEARCH, ICON_SETTINGS,
+    ICON_FILE_PLUS_CORNER, ICON_FOLDER, ICON_ROTATE_CCW_CLOCK, ICON_SEARCH, ICON_SETTINGS,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -252,7 +252,7 @@ fn workspace_actions(workspace: Workspace) {
     Action::new("workspace.new-file", "New file", move || {
         workspace.new_file()
     })
-    .glyph(ICON_FILE_PLUS)
+    .glyph(ICON_FILE_PLUS_CORNER)
     .register();
 }
 

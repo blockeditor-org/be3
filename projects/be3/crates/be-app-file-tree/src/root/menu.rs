@@ -3,7 +3,7 @@ use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::ClipItem;
 use be_sdk_beui::beui::clipboard::Blocks;
 use be_sdk_beui::beui::icons::{
-    ICON_CLIPBOARD_PASTE, ICON_COPY, ICON_EYE, ICON_FILE_PLUS, ICON_INFO, ICON_LOG_OUT,
+    ICON_CLIPBOARD_PASTE, ICON_COPY, ICON_EYE, ICON_FILE_PLUS_CORNER, ICON_INFO, ICON_LOG_OUT,
     ICON_PALETTE, ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK, ICON_SCISSORS, ICON_SETTINGS,
     ICON_SHARE_2, ICON_TRASH, ICON_UNLINK, ICON_ZOOM_IN,
 };
@@ -203,7 +203,7 @@ fn SectionMenu(
         <ViewMenu tools row />
         <MenuItem
             label="Add"
-            glyph=ICON_FILE_PLUS
+            glyph=ICON_FILE_PLUS_CORNER
             disabled={unaddable}
             @test_id={"file-tree.section.add".to_owned()}
             on_click={add}
@@ -423,7 +423,7 @@ fn OpenItems(tools: RowTools, one: One) -> Children<MenuItem> {
             <ViewMenu tools row />
         </Show>
         <OpenWith editor={editor} row={row} />
-        <MenuItem label="Add" glyph=ICON_FILE_PLUS disabled={unaddable} on_click={add_into} />
+        <MenuItem label="Add" glyph=ICON_FILE_PLUS_CORNER disabled={unaddable} on_click={add_into} />
     }
 }
 
