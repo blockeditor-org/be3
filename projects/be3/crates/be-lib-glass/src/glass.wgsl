@@ -135,14 +135,21 @@ fn pixelOf(p: vec3f) -> vec2f {
 fn cool(c: vec3f, on: f32) -> vec3f { return mix(vec3f(luminance(c)), c, on); }
 // The light round about, from the colours near the pixel.
 fn around(rd: vec3f) -> vec3f { return picture(here + vec2f(rd.x, -rd.y) * G.reach.z, G.reach.y); }
+// What a piece mirrors of what is behind and round about, no brighter than its piece's stain has what
+// is seen through it, so that a bright page is not over the text. An edge may shine, by as much
+// brighter as `EDGE`, without glaring beside the text.
+const EDGE = 4.0;
+var<private> dims: f32;
+var<private> dimmed: f32 = 0.0;
+fn mirrored(c: vec3f) -> vec3f { return stained(c, max(dims, 0.0) * mix(EDGE, 1.0, dimmed)); }
 fn softLight(rd: vec3f, tinted: f32) -> vec3f {
   let sky = smoothstep(-0.25, 0.65, rd.y);
   let strip = pow(max(dot(rd, normalize(vec3f(-0.5, 0.75, -0.35))), 0.0), 14.0);
-  return around(rd) * 0.52 + cool(vec3f(0.16, 0.22, 0.28) * (0.4 + sky * 0.8) + vec3f(0.72, 0.78, 0.83) * strip, tinted);
+  return mirrored(around(rd)) * 0.52 + cool(vec3f(0.16, 0.22, 0.28) * (0.4 + sky * 0.8) + vec3f(0.72, 0.78, 0.83) * strip, tinted);
 }
 // What a polished edge mirrors: the light round about, and two lamps overhead, the right one fainter.
 fn lamps(r: vec3f, tinted: f32) -> vec3f {
-  let near = around(r);
+  let near = mirrored(around(r));
   let across = smoothstep(-0.62, -0.57, r.x) * (1.0 - smoothstep(0.02, 0.07, r.x))
     + 0.6 * smoothstep(0.17, 0.22, r.x) * (1.0 - smoothstep(0.50, 0.55, r.x));
   let lamp = smoothstep(0.34, 0.40, r.y) * (1.0 - smoothstep(0.84, 0.98, r.y)) * across * step(r.z, 0.3);
@@ -162,6 +169,7 @@ fn landing(ro: vec3f, rd: vec3f, slab: u32) -> f32 {
   }
   return select(-1.0, (FLOOR - ro.z) / dz, rd.z > 0.001);
 }
+// What a face mirrors.
 fn beyond(ro: vec3f, rd: vec3f, slab: u32, tinted: f32) -> vec3f {
   let t = landing(ro, rd, slab);
   let p = ro + rd * t;
@@ -169,7 +177,7 @@ fn beyond(ro: vec3f, rd: vec3f, slab: u32, tinted: f32) -> vec3f {
   let at = pixelOf(p);
   // Far past the picture's edge there is only the light round about.
   if (any(abs(at - 0.5 * G.size.zw) > G.size.zw)) { return softLight(rd, tinted); }
-  return picture(at, 0.0);
+  return mirrored(picture(at, 0.0));
 }
 // Through clear glass, its colours apart where it bends light most.
 fn beyondClear(ro: vec3f, rd: vec3f, orig: vec3f, slab: u32, tinted: f32) -> vec3f {
@@ -295,6 +303,8 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     let edge = clamp(1.0 - abs(n.z), 0.0, 1.0);
     // Seen straight on, a face that doesn't reflect keeps black black.
     let shine = select(smoothstep(0.02, 0.35, edge), 1.0, P.shape.w > 0.5);
+    dims = P.edge.w;
+    dimmed = 1.0 - smoothstep(0.02, 0.35, edge);
     sum += left * fr * shine * beyond(p + n * 0.003, reflect(rd, n), slab, tinted)
       * mix(vec3f(1.0), P.edge.rgb, clamp(pow(edge, 0.6) * 0.87, 0.0, 0.95));
     // A polished edge: bright where it faces a lamp, so the light slides along it as a window moves.
@@ -322,8 +332,11 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
       let out = refract(rd, -ex.yzw, IOR);
       if (dot(out, out) > 1e-5) {
         let back = fresnel(dot(rd, ex.yzw));
-        let shines = select(smoothstep(0.02, 0.35, 1.0 - abs(ex.w)), 1.0, P.shape.w > 0.5);
+        let aside = smoothstep(0.02, 0.35, 1.0 - abs(ex.w));
+        let shines = select(aside, 1.0, P.shape.w > 0.5);
+        dimmed = 1.0 - aside;
         sum += left * back * shines * beyond(e + ex.yzw * 0.003, reflect(rd, -ex.yzw), slab, tinted);
+        dimmed = 0.0;
         left *= 1.0 - back;
         rd = normalize(out);
         ro = e + rd * 0.00065;

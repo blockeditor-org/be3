@@ -182,6 +182,7 @@ mod a_dock_tab_made_fullscreen_from_inside_covers_only_its_display;
 mod a_dock_tab_moved_into_a_window_reads_the_scale_of_its_windows_display;
 mod a_dock_tab_over_a_locked_area_is_offered_no_place_there_and_goes_home;
 mod a_dock_tab_that_offers_fullscreen_enters_and_leaves_it_from_its_menu_and_pane;
+mod a_dock_window_is_one_plate_with_its_shown_tab;
 mod a_dock_window_lays_its_tab_out_at_the_windows_size_from_the_first_layout;
 mod a_dock_windows_close_button_fills_the_corner_of_its_bar;
 mod a_dock_with_no_tabs_shows_the_view_it_was_given_for_nothing_open;
@@ -291,6 +292,7 @@ mod a_forwarding_catcher_under_a_still_pointer_hears_where_it_is_once_a_menu_clo
 mod a_fraction_frame_shrinks_when_offered_less_than_it_was_measured_at;
 mod a_fragment_sits_beside_the_children_written_around_it;
 mod a_frame_drags_once_to_each_pointers_latest_move;
+mod a_frame_is_an_effect_its_host_draws_and_a_plain_fill_where_none_does;
 mod a_frame_keeps_its_size_between_its_min_and_max;
 mod a_frame_moved_past_the_windows_edge_is_checked_where_it_rests;
 mod a_frame_pads_each_side_on_its_own;
@@ -882,6 +884,7 @@ mod an_app_panel_moved_by_a_drop_keeps_its_state_and_resizes_once;
 mod an_aspect_ratio_frame_centres_the_largest_box_that_fits;
 mod an_awake_kept_subtree_keeps_running_and_reads_as_shown_while_hidden;
 mod an_effect_bound_to_a_node_stops_with_the_scope_that_owns_the_node;
+mod an_effect_stands_for_a_frames_plain_outline_but_not_for_one_over_it;
 mod an_embed_in_a_tab_no_longer_shown_forgets_where_it_was;
 mod an_embed_in_a_window_drawn_at_a_new_raster_reports_it_without_moving;
 mod an_embed_outliving_the_scope_that_listens_to_it_does_not_call_the_listener;
@@ -893,6 +896,7 @@ mod an_embed_reports_the_rect_and_the_clip_it_was_laid_out_in;
 mod an_embed_taken_out_between_frames_lets_its_listener_ask_for_the_document;
 mod an_embed_taken_out_of_the_tree_forgets_where_it_was;
 mod an_embed_that_appears_in_a_rastered_window_is_placed_at_its_raster;
+mod an_emptied_pane_that_hides_its_bar_is_glass_with_no_edge_of_its_own;
 mod an_empty_collection_parts_for_what_is_carried_over_it_and_takes_it;
 mod an_empty_field_shows_its_placeholder_until_something_is_typed;
 mod an_empty_view_builds_a_children_prop_with_nothing_in_it;
@@ -1137,6 +1141,7 @@ mod holding_alt_over_a_tab_bar_floats_the_carried_tab_into_a_window;
 mod holding_the_caret_handle_below_a_short_text_area_keeps_scrolling;
 mod holding_the_caret_handle_past_the_edge_of_a_narrow_input_keeps_scrolling;
 mod holding_the_simulated_left_button_drags_while_another_finger_moves_the_cursor;
+mod hosting_glass_changes_no_node_or_rect_of_a_dock;
 mod hover_only_repaints_when_its_handler_changes_a_node;
 mod hovering_a_context_menu_item_moves_keyboard_focus_to_it;
 mod hovering_a_dock_tab_shows_the_pointing_hand_only_over_its_close;
@@ -1318,6 +1323,7 @@ mod text_in_a_zoomed_canvas_wraps_where_it_did_at_every_zoom;
 mod text_in_a_zooming_canvas_scales_with_it_before_its_glyphs_are_rasterised_again;
 mod text_laid_out_in_a_drawing_measures_what_it_draws;
 mod text_laid_out_to_an_alignment_indents_each_line_to_it;
+mod text_on_a_docks_bars_and_menus_is_drawn_to_be_read_on_glass;
 mod text_that_does_not_fit_ends_in_an_ellipsis;
 mod text_widgets_sit_in_the_text_and_blocks_below_their_line;
 mod text_with_spans_wraps_places_inline_items_and_answers_where_indices_are;
@@ -2668,6 +2674,19 @@ pub(crate) fn track_within(harness: &Harness, bar: NodeId) -> Rect {
         .expect("the face shows the bar");
     let inset = document.children(shown)[0];
     harness.rect(document.children(inset)[0])
+}
+
+pub(crate) fn right_click(harness: &mut Harness, dock: NodeId, title: &str) {
+    let pos = harness.center(dock_tab(harness.document(), dock, title));
+    harness.frame(vec![Input::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        harness.frame(vec![Input::PointerButton {
+            pos,
+            button: PointerButton::Secondary,
+            pressed,
+        }]);
+    }
+    harness.frame(Vec::new());
 }
 
 pub(crate) fn thumb_painted(output: &crate::native::FrameOutput, track: Rect) -> bool {
