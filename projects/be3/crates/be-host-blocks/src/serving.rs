@@ -196,6 +196,8 @@ pub enum ServedEvent {
         block: Uuid,
         command: be_sdk_api::BlockCommand,
     },
+    /// Something of its own changes, which it may take back.
+    Changes(crate::transfers::Changes),
     /// The artifact blocks it watches now.
     ArtifactWatch(Vec<Uuid>),
     /// The block its creation dialog made, or why it could not.

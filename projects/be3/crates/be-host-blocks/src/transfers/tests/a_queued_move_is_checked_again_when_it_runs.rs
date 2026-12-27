@@ -13,6 +13,7 @@ fn a_queued_move_is_checked_again_when_it_runs() {
 
     transfers.queue_move(
         &mut host,
+        Change::own(),
         note,
         Uuid::from_u128(0xa),
         SidebarDragSource::Root,

@@ -27,7 +27,7 @@ fn a_second_undo_waits_for_the_move_before_it() {
     }
     wait_lists(first, &[note]);
     let source = SidebarDragSource::Block(first);
-    transfers.queue_move(&mut host, note, NOTE, source, second, false);
+    transfers.queue_move(&mut host, Change::own(), note, NOTE, source, second, false);
     step_until(&mut transfers, &mut host, "moved it", str::is_empty);
 
     let commands = [
@@ -36,7 +36,7 @@ fn a_second_undo_waits_for_the_move_before_it() {
     ];
     for (command, parent, there) in commands {
         for _ in 0..2 {
-            transfers.queue(&mut host, first, command.clone());
+            transfers.queue(&mut host, None, first, command.clone());
         }
         step_until(&mut transfers, &mut host, "stepped twice", str::is_empty);
         be_host_stack::flush();

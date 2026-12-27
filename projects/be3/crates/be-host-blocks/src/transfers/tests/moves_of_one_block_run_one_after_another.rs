@@ -11,7 +11,7 @@ fn moves_of_one_block_run_one_after_another() {
 
     let source = SidebarDragSource::Block(from);
     for to in [first, second] {
-        transfers.queue_move(&mut host, note, NOTE, source, to, false);
+        transfers.queue_move(&mut host, Change::own(), note, NOTE, source, to, false);
     }
     step_until(&mut transfers, &mut host, "made both", str::is_empty);
     wait_listed(second, note, true);

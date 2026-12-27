@@ -32,7 +32,7 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
         ids,
         "at first, the folder's own order"
     );
-    fixture.test.take_block_commands();
+    fixture.asked();
 
     fixture.open_menu(folder);
     fixture.click_item("View");
@@ -69,14 +69,10 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
         "block ids are UUIDv7, so the greatest is the newest"
     );
     assert!(
-        fixture
-            .test
-            .take_block_commands()
-            .iter()
-            .all(|(_, command)| !matches!(
-                command,
-                BlockCommand::Reorder { .. } | BlockCommand::Move { .. }
-            )),
+        fixture.asked().iter().all(|(_, command)| !matches!(
+            command,
+            BlockCommand::Reorder { .. } | BlockCommand::Move { .. }
+        )),
         "sorting changes only the view: the folder's own order is left as it was"
     );
 

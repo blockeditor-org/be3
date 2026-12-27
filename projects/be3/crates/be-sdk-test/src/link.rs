@@ -75,7 +75,7 @@ impl BlockStore for Linked<'_> {
     ) -> Result<bool, OpError> {
         match command {
             BlockCommand::SetParent(parent) => self.store.set_parent(block, parent),
-            BlockCommand::Define { key, value } => {
+            BlockCommand::Define { key, value, .. } => {
                 let key = Uuid::from_bytes(key);
                 self.store.define(block, key, value.clone());
                 self.link.sent.push(Sent::Define(block, key, value));

@@ -21,7 +21,9 @@ use be_sdk_api::ops::Reply;
 use be_sdk_api::{BlockAgent, SecretText};
 use uuid::Uuid;
 
-use super::{InstanceRole, Serving, ServingHost, can_view, editable};
+use crate::transfers::Changes;
+
+use super::{InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable};
 use be_host_base::host;
 use be_host_stack::revisions;
 
@@ -663,10 +665,24 @@ impl Serving {
                     (block, crate::cuts::Cut { holder, was_parent })
                 }));
             }
+            Call::StepChanges {
+                reply,
+                changes,
+                undone,
+            } => {
+                let answering = self.answering(instance, reply);
+                let event = ServedEvent::Changes(Changes::Step {
+                    changes: changes.into_iter().map(Uuid::from_bytes).collect(),
+                    undone,
+                    reply: Box::new(move |stepped| answering.send(stepped)),
+                });
+                host.emit(&self.app_id, instance, event);
+            }
             Call::PasteBlocks {
                 reply,
                 blocks,
                 parent,
+                moves,
             } => {
                 let resolved = be_host_stack::app_graph::parent_of(parent);
                 let parent = resolved.unwrap_or(be_block_graph::BlockParent::Detached);
@@ -685,11 +701,12 @@ impl Serving {
                     else {
                         continue;
                     };
-                    let moved = editable
+                    let movable = editable
                         && cut.is_some_and(|cut| cut.was_parent)
                         && node.access.can_edit()
                         && parent != be_block_graph::BlockParent::Detached
                         && parent.block() != Some(block);
+                    let moved = movable && !moves;
                     if moved {
                         be_host_stack::set_parent(block, parent);
                     }
@@ -697,15 +714,14 @@ impl Serving {
                     // its holder keeps it, and only while the holder still
                     // keeps it and may be changed; otherwise the paste links.
                     let cut_from = cut
-                        .filter(|cut| !moved && !cut.was_parent && editable)
-                        .map(|cut| cut.holder)
-                        .filter(|holder| {
-                            super::editable(*holder)
-                                && be_host_stack::node(*holder).is_some_and(|holder| {
-                                    holder.parent != Some(be_block_graph::BlockParent::Detached)
-                                        && holder.refers_to(block) == Some(true)
-                                })
+                        .filter(|cut| match cut.was_parent {
+                            true => {
+                                let from = be_block_graph::BlockParent::Block(cut.holder);
+                                movable && moves && node.parent == Some(from)
+                            }
+                            false => editable && keeps_reference(cut.holder, block),
                         })
+                        .map(|cut| cut.holder)
                         .map(|holder| self.local(instance, holder.into_bytes()));
                     pasted.push(PastedBlock {
                         block_id: self.local(instance, block.into_bytes()),
@@ -1079,4 +1095,13 @@ impl Serving {
             self.services.answers.push((delivered.op, outcome));
         }
     }
+}
+
+/// Whether `holder` still refers to `block`, and may be changed.
+fn keeps_reference(holder: Uuid, block: Uuid) -> bool {
+    super::editable(holder)
+        && be_host_stack::node(holder).is_some_and(|holder| {
+            holder.parent != Some(be_block_graph::BlockParent::Detached)
+                && holder.refers_to(block) == Some(true)
+        })
 }

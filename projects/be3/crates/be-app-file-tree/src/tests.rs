@@ -8,6 +8,8 @@ use be_type_workspace::{FolderContent, WorkspaceContent};
 use uuid::Uuid;
 
 use crate::root::FileTreeRoot;
+use be_sdk_beui::Stepped;
+use be_sdk_beui::beui::Key;
 use be_sdk_beui::beui::clipboard::{Blocks, formats};
 use be_sdk_beui::{BlockCommand, BlockInfo, BlockParent};
 use be_sdk_test::HostCall;
@@ -35,6 +37,7 @@ mod a_name_longer_than_a_name_holds_is_refused_and_said_why;
 mod a_narrow_files_pane_gives_its_filter_the_width_between_the_buttons;
 mod a_narrow_files_pane_on_a_desktop_keeps_the_tree;
 mod a_new_block_s_rename_is_dropped_once_the_keyboard_goes_to_another_block;
+mod a_new_block_undone_is_deleted_and_made_again;
 mod a_new_workspace_is_made_at_the_top_and_named_in_place;
 mod a_phone_lists_what_is_shared_with_it;
 mod a_phone_reaches_the_account_s_system_blocks;
@@ -58,6 +61,7 @@ mod a_workspace_is_shown_with_what_it_holds_already_listed;
 mod a_workspace_s_rows_follow_the_order_it_lists_its_children_in;
 mod an_imported_file_opens_without_renaming_its_row;
 mod an_opened_folder_is_kept_open_in_the_view_and_reopens_open;
+mod an_undo_refused_for_good_is_let_go_of;
 mod arrows_from_the_filter_open_what_it_finds_in_content;
 mod cancelling_the_add_picker_adds_nothing;
 mod clicking_the_chevron_opens_and_closes_its_own_row;
@@ -106,6 +110,8 @@ mod the_new_menu_offers_each_workspace_then_a_new_workspace;
 mod the_selection_keys_stay_the_fields_while_a_row_is_renamed;
 mod the_view_menu_follows_the_block_zoomed_into;
 mod tiles_in_large_icons_take_drops_as_rows_do;
+mod undo_in_the_filter_stays_with_it;
+mod undo_takes_back_what_was_done_to_the_files_here;
 mod unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted;
 mod zoom_in_is_offered_on_every_row_even_one_with_nothing_inside;
 mod zoomed_into_a_block_still_loading_says_so_and_never_that_it_is_empty;
@@ -119,6 +125,18 @@ struct Fixture {
 impl Fixture {
     fn settle(&mut self) {
         self.test.run();
+    }
+
+    /// What it asked of the host's blocks, without the ids it gave its changes (`changes`).
+    fn asked(&mut self) -> Vec<(Uuid, BlockCommand)> {
+        let mut asked = self.test.take_block_commands();
+        for change in asked
+            .iter_mut()
+            .filter_map(|(_, command)| change_of(command))
+        {
+            *change = [0; 16];
+        }
+        asked
     }
 
     /// The host says what the blocks `container` lists take, each with nothing inside.
@@ -249,15 +267,44 @@ impl Fixture {
     }
 }
 
-/// Pastes `block` on `folder` from its row menu, the host answering `moved`
-/// and `cut_from`.
-fn paste_into_folder(
-    fixture: &mut Fixture,
-    folder: Uuid,
-    block: Uuid,
-    moved: bool,
-    cut_from: Option<Uuid>,
-) {
+/// The id `command` goes by, for one an editor takes back.
+fn change_of(command: &mut BlockCommand) -> Option<&mut [u8; 16]> {
+    match command {
+        BlockCommand::Delete { change, .. }
+        | BlockCommand::Move { change, .. }
+        | BlockCommand::Reorder { change, .. }
+        | BlockCommand::Restore { change }
+        | BlockCommand::Place { change, .. } => Some(change),
+        BlockCommand::Define { change, .. } => change.as_mut(),
+        _ => None,
+    }
+}
+
+type Reply = be_sdk_test::Reply<be_sdk_beui::Stepped>;
+
+/// The one step of its changes asked of the host since the last, if any: which it takes back
+/// (`true`) or makes again.
+fn step_asked(fixture: &mut Fixture) -> Option<(Vec<[u8; 16]>, bool, Reply)> {
+    let steps = fixture.test.take_requests_where(|call| match call {
+        HostCall::StepChanges {
+            reply,
+            changes,
+            undone,
+        } => Ok((changes, undone, reply)),
+        other => Err(other),
+    });
+    assert!(steps.len() < 2, "one step is asked for at a time");
+    steps.into_iter().next()
+}
+
+fn answer_step(fixture: &mut Fixture, reply: Reply, stepped: be_sdk_beui::Stepped) {
+    fixture.test.answer(reply, stepped);
+    fixture.settle();
+}
+
+/// Pastes `block` on `folder` from its row menu, the host answering
+/// `cut_from`.
+fn paste_into_folder(fixture: &mut Fixture, folder: Uuid, block: Uuid, cut_from: Option<Uuid>) {
     fixture.choose(folder, "Paste");
     let copied = be_sdk_beui::beui::clipboard::Blocks {
         blocks: vec![be_sdk_beui::beui::clipboard::ClipBlock {
@@ -301,7 +348,7 @@ fn paste_into_folder(
         Ok(vec![be_sdk_beui::PastedBlock {
             block_id: block.into_bytes(),
             block_type: PLAIN.into_bytes(),
-            moved,
+            moved: false,
             cut_from: cut_from.map(Uuid::into_bytes),
         }]),
     );
@@ -534,4 +581,55 @@ fn click_with(fixture: &mut Fixture, block: Uuid, held: Modifiers) {
     fixture.test.click(at);
     fixture.test.step(vec![Input::Modifiers(Modifiers::NONE)]);
     fixture.settle();
+}
+
+/// The ids of the changes asked of the host since the last.
+fn changes(fixture: &mut Fixture) -> Vec<[u8; 16]> {
+    let mut asked = fixture.test.take_block_commands();
+    let ids = (asked.iter_mut()).filter_map(|(_, command)| change_of(command).copied());
+    ids.collect()
+}
+
+fn press(fixture: &mut Fixture, key: Key, modifiers: Modifiers) {
+    fixture.test.key(key, modifiers);
+    fixture.settle();
+}
+
+/// The step `key` asks for, which the host answers with `stepped`.
+fn step(fixture: &mut Fixture, key: Key, stepped: Stepped) -> Option<(Vec<[u8; 16]>, bool)> {
+    press(fixture, key, Modifiers::CTRL);
+    let (changes, undone, reply) = step_asked(fixture)?;
+    answer_step(fixture, reply, stepped);
+    Some((changes, undone))
+}
+
+/// Files dragged, deleted and renamed, each an act: what the first two asked for.
+fn acts(fixture: &mut Fixture) -> [Vec<[u8; 16]>; 2] {
+    fixture.test.set_chrome(true);
+    containers_hold_blocks(fixture);
+    let folder = folder_of(fixture, 4, "Folder", Vec::new());
+    let [first, second, third] = [(5, "First"), (6, "Second"), (7, "Third")]
+        .map(|(id, name)| named_block(id, PLAIN, MY_FILES, name));
+    let rows = vec![folder.clone(), first.clone(), second.clone(), third.clone()];
+    my_files(fixture, rows);
+    fixture.settle();
+
+    click_with(fixture, first.id, Modifiers::NONE);
+    click_with(fixture, second.id, Modifiers::CTRL);
+    changes(fixture);
+    fixture.lift(first.id);
+    let middle = fixture.row(folder.id).center();
+    assert!(fixture.carry(middle));
+    fixture.put_down(middle);
+    let dragged = changes(fixture);
+    fixture.choose(third.id, "Delete");
+    let deleted = changes(fixture);
+    fixture.choose(third.id, "Rename");
+    fixture.test.type_text("Last");
+    fixture.settle();
+    press(fixture, Key::Enter, Modifiers::NONE);
+    assert_eq!(fixture.test.take_renames().len(), 1);
+    let acts = [dragged, deleted];
+    assert_eq!([2, 1], acts.each_ref().map(Vec::len));
+    acts
 }

@@ -44,7 +44,7 @@ pub use content::{ContentProjection, DragHold, Lacking, OwnedContentProjection, 
 pub use docked::SavedDockLayout;
 pub use drags::Arrival;
 pub use editor::{
-    Artifacts, Creation, Editor, KindsAbove, OrganizationLayers, OwnedEditor, SetKind,
+    Artifacts, Creation, Editor, KindsAbove, OrganizationLayers, OwnHistory, OwnedEditor, SetKind,
     ViewStateHandle,
 };
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};

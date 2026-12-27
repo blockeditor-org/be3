@@ -4,6 +4,7 @@ use be_sdk_beui::beui::{Key, KeyPhase};
 use be_sdk_beui::block_menu::rename_block;
 use uuid::Uuid;
 
+use super::history::History;
 use super::rows::{RowKey, Tree as FileTree};
 
 #[derive(Clone, Copy)]
@@ -12,15 +13,22 @@ pub(crate) struct Renaming {
     tree: FileTree,
     editing: Signal<Option<RowKey>>,
     pending: Signal<Option<Uuid>>,
+    history: History,
 }
 
 impl Renaming {
-    pub(crate) fn new(editor: Editor, tree: FileTree, keys: Memo<Vec<RowKey>>) -> Self {
+    pub(crate) fn new(
+        editor: Editor,
+        tree: FileTree,
+        keys: Memo<Vec<RowKey>>,
+        history: History,
+    ) -> Self {
         let renaming = Self {
             editor,
             tree,
             editing: create_signal(None),
             pending: create_signal(None),
+            history,
         };
         let (pending, outline) = (renaming.pending, tree.outline());
         create_effect(move || {
@@ -93,7 +101,12 @@ impl Renaming {
         if let RowKey::Block(path) = key
             && let Some(id) = path.last()
         {
-            rename_block(self.editor, *id, name);
+            let was = self.editor.blocks().info(*id).and_then(|info| info.name());
+            if let Some(change) = rename_block(self.editor, *id, name)
+                && was.as_deref() != Some(name)
+            {
+                self.history.changed(vec![change]);
+            }
         }
         self.finish(key);
     }

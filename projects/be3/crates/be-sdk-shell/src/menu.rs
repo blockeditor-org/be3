@@ -130,7 +130,9 @@ pub fn apply(
                 workspace.host().unlink_block(reference.id, container);
             }
         }
-        BlockAction::Restore => workspace.host().restore_block(reference.id),
+        BlockAction::Restore => {
+            let _change = workspace.host().restore_block(reference.id);
+        }
         BlockAction::Settings => {
             if let Some(settings) = workspace.editor().ensure_settings_block(reference.id) {
                 workspace.open(

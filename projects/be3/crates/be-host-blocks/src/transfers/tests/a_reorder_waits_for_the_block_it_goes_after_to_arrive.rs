@@ -17,13 +17,22 @@ fn a_reorder_waits_for_the_block_it_goes_after_to_arrive() {
 
     transfers.queue_move(
         &mut host,
+        Change::own(),
         arriving,
         Uuid::from_u128(0xa),
         SidebarDragSource::Root,
         folder,
         false,
     );
-    transfers.queue_reorder(&mut host, kept, folder, Some(arriving));
+    transfers.queue_reorder(
+        &mut host,
+        Reordering {
+            child: kept,
+            parent: folder,
+            after: Some(arriving),
+        },
+        None,
+    );
     transfers.step_at(&mut host, start);
     transfers.step_at(&mut host, start + UNLISTED_WAIT);
     assert!(refused("Unknown folder can't hold Arriving note"));

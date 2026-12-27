@@ -21,7 +21,7 @@ fn a_row_whose_container_keeps_no_order_only_moves_into_folders() {
     my_files(&mut fixture, vec![listed, notes.clone(), todo.clone()]);
     fixture.settle();
     let resting = fixture.row(todo.id);
-    fixture.test.take_block_commands();
+    fixture.asked();
 
     fixture.lift(todo.id);
     let below_notes = across(fixture.row(notes.id), 0.8);
@@ -39,14 +39,10 @@ fn a_row_whose_container_keeps_no_order_only_moves_into_folders() {
     );
     fixture.put_down(below_notes);
     assert!(
-        fixture
-            .test
-            .take_block_commands()
-            .iter()
-            .all(|(_, command)| !matches!(
-                command,
-                BlockCommand::Reorder { .. } | BlockCommand::Move { .. }
-            )),
+        fixture.asked().iter().all(|(_, command)| !matches!(
+            command,
+            BlockCommand::Reorder { .. } | BlockCommand::Move { .. }
+        )),
         "dropped between two rows it asks for nothing"
     );
 }

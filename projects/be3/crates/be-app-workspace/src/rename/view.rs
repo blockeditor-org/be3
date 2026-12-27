@@ -189,6 +189,7 @@ fn rename(editor: Editor, block: Uuid, name: &str) -> Result<(), String> {
     editor
         .blocks()
         .set_name(block, (!name.is_empty()).then_some(name))
+        .map(drop)
 }
 
 #[component]

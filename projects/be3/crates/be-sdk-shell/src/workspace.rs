@@ -1477,9 +1477,12 @@ impl Workspace {
                 if !picked.placed
                     && let Some(container) = container
                 {
-                    workspace
-                        .host()
-                        .place_block(picked.id(), block_type, container, picked.linked);
+                    workspace.host().place_block(
+                        picked.id(),
+                        block_type,
+                        BlockParent::Block(container),
+                        picked.linked,
+                    );
                 }
                 workspace.open(TabItem::new(picked.id(), block_type), container);
                 if picked.wants_a_name() {
@@ -1505,7 +1508,7 @@ impl Workspace {
                     workspace.host().place_block(
                         picked.id(),
                         Uuid::from_bytes(picked.block_type),
-                        parent,
+                        BlockParent::Block(parent),
                         picked.linked,
                     );
                 }

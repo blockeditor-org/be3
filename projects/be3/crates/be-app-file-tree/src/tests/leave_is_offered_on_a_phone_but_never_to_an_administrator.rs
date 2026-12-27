@@ -29,10 +29,7 @@ fn leave_is_offered_on_a_phone_but_never_to_an_administrator() {
         .snapshot("a_row_menu_with_room_on_neither_side_covers_its_row_to_fit_the_phone");
     fixture.click_item("Leave");
     assert!(
-        fixture
-            .test
-            .take_block_commands()
-            .contains(&(plan, BlockCommand::Leave)),
+        fixture.asked().contains(&(plan, BlockCommand::Leave)),
         "leaving what was shared asks the host to take this account off it"
     );
 

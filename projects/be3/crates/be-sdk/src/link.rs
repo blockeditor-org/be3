@@ -410,10 +410,15 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 act(instance, id, BlockCommand::SetParent(parent.encode()));
                 continue;
             }
-            GraphCommand::Define { id, key, value } => {
-                let key = key.into_bytes();
+            GraphCommand::Define {
+                id,
+                change,
+                key,
+                value,
+            } => {
+                let (change, key) = (change.map(Uuid::into_bytes), key.into_bytes());
                 let defined = under(instance, || {
-                    blocks::act(id.into_bytes(), BlockCommand::Define { key, value })
+                    blocks::act(id.into_bytes(), BlockCommand::Define { change, key, value })
                 });
                 let host = host.clone();
                 spawn(async move {

@@ -62,10 +62,10 @@ fn a_workspace_header_adds_into_that_workspace() {
         fixture.test.placed_picker().is_none(),
         "the answered picker closes"
     );
-    let placed = fixture.test.take_block_commands();
+    let placed = fixture.asked();
     assert!(
         placed.iter().any(|(id, command)| *id == picked
-            && matches!(command, BlockCommand::Place { parent, .. } if *parent == files.into_bytes())),
+            && matches!(command, BlockCommand::Place { parent, .. } if *parent == BlockParent::Block(files).encode())),
         "the picked block is placed in the workspace whose header was pressed: {placed:?}"
     );
 }

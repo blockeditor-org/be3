@@ -32,11 +32,12 @@ fn several_rows_dropped_into_a_folder_or_moved_to_a_workspace_all_go_there() {
     fixture.settle();
     click_with(&mut fixture, first.id, Modifiers::NONE);
     click_with(&mut fixture, second.id, Modifiers::CTRL);
-    fixture.test.take_block_commands();
+    fixture.asked();
     let moved = |block: &BlockInfo, destination: Uuid| {
         (
             block.id,
             BlockCommand::Move {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
                 source: BlockParent::Block(MY_FILES).encode(),
                 destination: destination.into_bytes(),
@@ -50,19 +51,19 @@ fn several_rows_dropped_into_a_folder_or_moved_to_a_workspace_all_go_there() {
     assert!(fixture.carry(middle));
     fixture.put_down(middle);
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         [moved(&first, folder.id), moved(&second, folder.id)]
     );
 
     click_with(&mut fixture, first.id, Modifiers::NONE);
     click_with(&mut fixture, second.id, Modifiers::CTRL);
-    fixture.test.take_block_commands();
+    fixture.asked();
     fixture.open_menu(second.id);
     fixture.click_item("Move to");
     fixture.test.click(format!("file-tree.move-to.{}", team.id));
     fixture.settle();
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         [moved(&first, team.id), moved(&second, team.id)]
     );
 }

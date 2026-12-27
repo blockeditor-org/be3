@@ -10,7 +10,7 @@ fn a_move_whose_answer_never_comes_undoes_nothing() {
     let (mut transfers, mut host) = (Transfers::default(), Typed::default());
     let note = note_in(from, &mut transfers, &mut host);
     let source = SidebarDragSource::Block(from);
-    transfers.queue_move(&mut host, note, NOTE, source, to, false);
+    transfers.queue_move(&mut host, Change::own(), note, NOTE, source, to, false);
     step_until(&mut transfers, &mut host, "asked the source", |stages| {
         stages.contains("taking out")
     });

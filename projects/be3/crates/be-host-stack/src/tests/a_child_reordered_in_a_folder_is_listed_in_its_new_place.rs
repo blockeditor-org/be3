@@ -58,13 +58,12 @@ fn a_child_reordered_in_a_folder_is_listed_in_its_new_place() {
             ChildChange::Reorder { block, after },
         )
     };
-    assert!(made(reorder(third, None)));
-    wait_until("listed the last child first", |shared| {
-        listed(shared, folder) == [third, first, second]
-    });
-    assert!(made(reorder(third, Some(second))));
-    wait_until(
-        "listed the child after the one it was put after",
-        |shared| listed(shared, folder) == [first, second, third],
-    );
+    // As the reorder is answered: an undo right after it finds the new order.
+    let now = || crate::node(folder).map(|node| node.contents());
+    for _ in 0..20 {
+        assert!(made(reorder(third, None)));
+        assert_eq!(now(), Some(vec![third, first, second]));
+        assert!(made(reorder(third, Some(second))));
+        assert_eq!(now(), Some(vec![first, second, third]));
+    }
 }

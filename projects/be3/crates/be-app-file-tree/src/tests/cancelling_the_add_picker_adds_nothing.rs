@@ -24,8 +24,7 @@ fn cancelling_the_add_picker_adds_nothing() {
     );
     assert!(
         !fixture
-            .test
-            .take_block_commands()
+            .asked()
             .iter()
             .any(|(_, command)| matches!(command, BlockCommand::Place { .. })),
         "and nothing is placed"

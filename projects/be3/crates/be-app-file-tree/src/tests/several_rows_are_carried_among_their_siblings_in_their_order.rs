@@ -15,7 +15,7 @@ fn several_rows_are_carried_among_their_siblings_in_their_order() {
         Vec::<Uuid>::new(),
         "Ctrl and a click opens nothing"
     );
-    fixture.test.take_block_commands();
+    fixture.asked();
 
     fixture.lift(fourth.id);
     let below_third = across(fixture.row(third.id), 0.9);
@@ -23,20 +23,22 @@ fn several_rows_are_carried_among_their_siblings_in_their_order() {
     let above_first = across(fixture.row(first.id), 0.1);
     assert!(fixture.carry(above_first));
     fixture.put_down(above_first);
-    let reordered = |block: Uuid, after: Option<Uuid>| {
+    let reordered = |block: Uuid, from: Uuid, after: Option<Uuid>| {
         (
             block,
             BlockCommand::Reorder {
+                change: [0; 16],
+                from: Some(from.into_bytes()),
                 parent: folder.id.into_bytes(),
                 after: after.map(Uuid::into_bytes),
             },
         )
     };
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         [
-            reordered(second.id, None),
-            reordered(fourth.id, Some(second.id))
+            reordered(second.id, first.id, None),
+            reordered(fourth.id, third.id, Some(second.id))
         ]
     );
 }

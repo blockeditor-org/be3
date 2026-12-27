@@ -12,11 +12,17 @@ fn cut(editor: &mut Editor, blocks: &[Uuid], holder: Uuid) {
 
 /// Pastes `block` into `folder`, answering where its cut was from.
 fn paste(editor: &mut Editor, block: Uuid, folder: Uuid) -> Option<Uuid> {
+    paste_by(editor, block, folder, false)
+}
+
+/// Pastes as `paste`, by an editor that `moves` what was cut itself.
+fn paste_by(editor: &mut Editor, block: Uuid, folder: Uuid, moves: bool) -> Option<Uuid> {
     let pasted = editor
         .ask(|| {
             services::paste_blocks(
                 vec![block.into_bytes()],
                 BlockLocation::Block(folder.into_bytes()),
+                moves,
             )
         })
         .take()
@@ -97,6 +103,17 @@ fn a_paste_names_where_a_cut_reference_was_cut_from_once() {
         None,
         "a copy after the cut forgets it, so the paste links"
     );
+
+    be_host_stack::set_parent(linked, BlockParent::Block(holder));
+    cut(&mut editor, &[linked], holder);
+    assert_eq!(
+        paste_by(&mut editor, linked, folder, true),
+        Some(holder),
+        "an editor that moves what was cut itself is told the parent"
+    );
+    let parent = be_host_stack::node(linked).and_then(|node| node.parent);
+    assert_eq!(parent, Some(BlockParent::Block(holder)), "nothing moved it");
+    be_host_stack::set_parent(linked, BlockParent::Root);
 
     cut(&mut editor, &[linked], holder);
     be_host_stack::set_parent(holder, BlockParent::Detached);

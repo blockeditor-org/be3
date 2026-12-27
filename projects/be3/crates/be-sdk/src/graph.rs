@@ -308,6 +308,8 @@ pub enum GraphCommand {
     },
     Define {
         id: Uuid,
+        /// The id `EditorHost::step_changes` takes it back by, if it may.
+        change: Option<Uuid>,
         key: Uuid,
         value: Option<Vec<u8>>,
     },
@@ -515,7 +517,7 @@ impl GraphState {
                 info.metadata.defined.clone_from(defined);
                 Some(info)
             }
-            GraphCommand::Define { id, key, value } => self.known(*id).map(|mut info| {
+            GraphCommand::Define { id, key, value, .. } => self.known(*id).map(|mut info| {
                 let defined = &mut info.metadata.defined;
                 match value {
                     Some(value) => defined.insert(*key, value.clone()),
@@ -648,12 +650,25 @@ impl BlockGraph {
         self.waker.wake();
     }
 
-    pub fn set_name(&self, id: Uuid, name: Option<String>) {
-        self.define(id, be_block_content::NAME.definition(name.as_ref()));
+    /// Answers the change's id, for `EditorHost::step_changes`.
+    pub fn set_name(&self, id: Uuid, name: Option<String>) -> Uuid {
+        let change = Uuid::now_v7();
+        let named = be_block_content::NAME.definition(name.as_ref());
+        self.define_as(id, Some(change), named);
+        change
     }
 
-    pub fn define(&self, id: Uuid, (key, value): Definition) {
-        self.graph.push(GraphCommand::Define { id, key, value });
+    pub fn define(&self, id: Uuid, definition: Definition) {
+        self.define_as(id, None, definition);
+    }
+
+    fn define_as(&self, id: Uuid, change: Option<Uuid>, (key, value): Definition) {
+        self.graph.push(GraphCommand::Define {
+            id,
+            change,
+            key,
+            value,
+        });
         self.waker.wake();
     }
 

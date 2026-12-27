@@ -44,13 +44,13 @@ fn a_row_whose_access_or_settings_are_its_own_opens_them_from_an_icon() {
             .is_none()
     );
 
-    fixture.test.take_block_commands();
+    fixture.asked();
     fixture
         .test
         .click(format!("file-tree.{plans}.share").as_str());
     fixture.settle();
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(plans, BlockCommand::Share)],
         "the share icon opens the share dialog"
     );

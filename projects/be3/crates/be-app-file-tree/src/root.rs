@@ -3,6 +3,7 @@ use be_sdk_beui::beui::styled::Root;
 use be_sdk_beui::{Editor, Loaded};
 
 pub(crate) mod arrange;
+mod history;
 mod hits;
 mod icons;
 mod kinds;

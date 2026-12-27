@@ -65,7 +65,10 @@ pub(crate) fn DeletedBar(
                         label="Restore"
                         glyph=ICON_ROTATE_CCW_CLOCK
                         disabled={locked}
-                        on_click={move || workspace.host().restore_block(deleted.with_untracked(|deleted| deleted.root))}
+                        on_click={move || {
+                            let root = deleted.with_untracked(|deleted| deleted.root);
+                            let _change = workspace.host().restore_block(root);
+                        }}
                     />
                 </List>
             </Frame>

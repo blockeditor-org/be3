@@ -377,7 +377,7 @@ impl ViewData {
             self.editor.host().place_block(
                 created,
                 DatabaseViewContent::CONTENT_TYPE,
-                container,
+                BlockParent::Block(container),
                 false,
             );
         }

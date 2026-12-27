@@ -28,16 +28,17 @@ fn a_folder_shown_as_icons_takes_a_paste_on_its_tiles() {
     fixture.settle();
     fixture.click_item("Large icons");
     fixture.test.take_requests();
-    fixture.test.take_block_commands();
+    fixture.asked();
 
-    paste_into_folder(&mut fixture, inbox.id, copied.id, false, None);
+    paste_into_folder(&mut fixture, inbox.id, copied.id, None);
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             copied.id,
             BlockCommand::Place {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
-                parent: inbox.id.into_bytes(),
+                parent: BlockParent::Block(inbox.id).encode(),
                 linked: true,
             }
         )],

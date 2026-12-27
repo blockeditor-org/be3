@@ -38,13 +38,15 @@ fn a_workspace_s_rows_follow_the_order_it_lists_its_children_in() {
 
     fixture
         .host
-        .reorder_block(todo.id, MY_FILES, Some(notes.id));
+        .reorder_block(todo.id, MY_FILES, None, Some(notes.id));
     fixture.settle();
-    let asked = fixture.test.take_block_commands();
+    let asked = fixture.asked();
     assert!(
         asked.iter().any(|(block, command)| *block == todo.id
             && *command
                 == be_sdk_beui::BlockCommand::Reorder {
+                    change: [0; 16],
+                    from: None,
                     parent: MY_FILES.into_bytes(),
                     after: Some(notes.id.into_bytes()),
                 }),

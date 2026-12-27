@@ -352,7 +352,12 @@ impl Picker {
                 self.held.set(None);
                 self.state.value().trees.borrow_mut().clear();
                 if let (Ok(Some(_)), Some((block, block_type, container))) = (&answer, into) {
-                    self.host().place_block(block, block_type, container, false);
+                    self.host().place_block(
+                        block,
+                        block_type,
+                        BlockParent::Block(container),
+                        false,
+                    );
                 }
                 self.host().answer_pick(answer);
             }

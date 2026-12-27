@@ -15,13 +15,14 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
 
     fixture.choose(link.id, "Cut");
     fixture.test.take_requests();
-    fixture.test.take_block_commands();
-    paste_into_folder(&mut fixture, folder, link.id, false, Some(MY_FILES));
+    fixture.asked();
+    paste_into_folder(&mut fixture, folder, link.id, Some(MY_FILES));
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             link.id,
             BlockCommand::Move {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
                 source: BlockParent::Block(MY_FILES).encode(),
                 destination: folder.into_bytes(),
@@ -31,24 +32,25 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
         "the link leaves the block the host says it was cut from for the folder"
     );
 
-    paste_into_folder(&mut fixture, folder, link.id, false, Some(folder));
+    paste_into_folder(&mut fixture, folder, link.id, Some(folder));
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         Vec::new(),
         "a link cut from the folder it is pasted on stays where it is"
     );
 
     fixture.choose(link.id, "Cut");
     fixture.test.take_requests();
-    fixture.test.take_block_commands();
-    paste_into_folder(&mut fixture, folder, link.id, false, None);
+    fixture.asked();
+    paste_into_folder(&mut fixture, folder, link.id, None);
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             link.id,
             BlockCommand::Place {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
-                parent: folder.into_bytes(),
+                parent: BlockParent::Block(folder).encode(),
                 linked: true,
             }
         )],

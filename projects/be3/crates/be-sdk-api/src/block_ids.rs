@@ -154,6 +154,7 @@ impl crate::host_services::embed::Call {
                 location(parent, visit);
             }
             Self::PickFile { .. }
+            | Self::StepChanges { .. }
             | Self::RevisionPreviewOpened { .. }
             | Self::SaveFile { .. }
             | Self::FileOfContent { .. }
@@ -258,20 +259,25 @@ impl BlockCommand {
                 source.visit_block_ids(visit);
                 visit(BlockIdRole::Existing, destination);
             }
-            Self::Reorder { parent, after } => {
+            Self::Reorder {
+                parent,
+                from,
+                after,
+                ..
+            } => {
                 visit(BlockIdRole::Existing, parent);
-                if let Some(after) = after {
-                    visit(BlockIdRole::Existing, after);
+                for sibling in [from, after].into_iter().flatten() {
+                    visit(BlockIdRole::Existing, sibling);
                 }
             }
-            Self::Place { parent, .. } => visit(BlockIdRole::Existing, parent),
+            Self::Place { parent, .. } => parent.visit_block_ids(visit),
             Self::Version(command) => command.visit_block_ids(visit),
             Self::SetParent(parent) => parent.visit_block_ids(visit),
             Self::Undo
             | Self::Redo
             | Self::History(_)
             | Self::Artifact { .. }
-            | Self::Restore
+            | Self::Restore { .. }
             | Self::Share
             | Self::Export(_)
             | Self::Leave
@@ -296,12 +302,11 @@ impl BlockCommand {
             | Self::History(_)
             | Self::Unlink { .. }
             | Self::Reorder { .. }
-            | Self::Place { .. }
-            | Self::Restore
+            | Self::Restore { .. }
             | Self::Define { .. }
             | Self::TellMember(_) => true,
             Self::Delete { source, .. } | Self::Move { source, .. } => block(source),
-            Self::SetParent(parent) => block(parent),
+            Self::SetParent(parent) | Self::Place { parent, .. } => block(parent),
             Self::Version(command) => command.may_be_made_by_a_host(),
             // An account-wide membership change, a person's dialog or editor, artifacts made
             // where the service places them, and a Join member's side of the channel.

@@ -316,18 +316,27 @@ impl Watched {
 
     fn read(&self) -> BarState {
         let editable = self.editor.editable().get() && self.can_edit();
+        // An editor's own history says itself what it can step.
+        let steps = editable || self.editor.own_history().is_some();
         let history = self.history();
         BarState {
-            can_undo: editable && history.can_undo,
-            undo_stopped: editable && self.stopped_at().is_some(),
-            can_redo: editable && history.can_redo,
+            can_undo: steps && history.can_undo,
+            undo_stopped: steps && self.stopped_at().is_some(),
+            can_redo: steps && history.can_redo,
             can_rename: editable,
             can_share: self.can_manage(),
         }
     }
 
     fn history(&self) -> BlockHistory {
-        self.history.get().unwrap_or_default()
+        match self.editor.own_history() {
+            Some(own) => BlockHistory {
+                can_undo: own.can_undo.get(),
+                can_redo: own.can_redo.get(),
+                ..BlockHistory::default()
+            },
+            None => self.history.get().unwrap_or_default(),
+        }
     }
 
     /// The commit of the session restart undo stopped at, once nothing after it is left.
@@ -349,7 +358,8 @@ impl Watched {
     }
 
     fn try_step(&self, redo: bool) -> bool {
-        if !self.editor.host().editable() || !self.can_edit() {
+        let editable = self.editor.host().editable() && self.can_edit();
+        if !editable && self.editor.own_history().is_none() {
             return false;
         }
         let history = self.history();
@@ -377,6 +387,9 @@ impl Watched {
     }
 
     fn step(&self, redo: bool) {
+        if let Some(own) = self.editor.own_history() {
+            return own.step.call(redo);
+        }
         let id = self.editor.block_id();
         match redo {
             true => self.editor.host().redo(id),

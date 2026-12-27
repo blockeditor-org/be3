@@ -86,8 +86,9 @@ impl Blocks {
 
     /// Names the block, or clears its name; refuses a name past
     /// `be_block_content::metadata::MAX_NAME_BYTES` (a rename shows why), where one taken from
-    /// content is cut to it first (`metadata::clip_name`).
-    pub fn set_name(&self, id: Uuid, name: Option<String>) -> Result<(), String> {
+    /// content is cut to it first (`metadata::clip_name`). Answers the change's id, for
+    /// `EditorHost::step_changes`.
+    pub fn set_name(&self, id: Uuid, name: Option<String>) -> Result<Uuid, String> {
         use be_block_content::metadata::{MAX_NAME_BYTES, name_too_long};
         if name
             .as_ref()
@@ -95,8 +96,7 @@ impl Blocks {
         {
             return Err(name_too_long());
         }
-        self.graph.set_name(id, name);
-        Ok(())
+        Ok(self.graph.set_name(id, name))
     }
 
     pub fn define(&self, id: Uuid, definition: Definition) {

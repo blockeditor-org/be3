@@ -50,9 +50,12 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
             },
         );
         if let Some(container) = container {
-            editor
-                .host()
-                .place_block(created, DatabaseViewContent::CONTENT_TYPE, container, false);
+            editor.host().place_block(
+                created,
+                DatabaseViewContent::CONTENT_TYPE,
+                BlockParent::Block(container),
+                false,
+            );
         }
     };
 

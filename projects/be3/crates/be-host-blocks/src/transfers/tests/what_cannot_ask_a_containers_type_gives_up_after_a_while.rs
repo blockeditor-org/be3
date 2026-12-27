@@ -19,13 +19,22 @@ fn what_cannot_ask_a_containers_type_gives_up_after_a_while() {
 
     transfers.queue_move(
         &mut host,
+        Change::own(),
         note,
         Uuid::from_u128(0xa),
         SidebarDragSource::Root,
         folder,
         false,
     );
-    transfers.queue_reorder(&mut host, kept, folder, None);
+    transfers.queue_reorder(
+        &mut host,
+        Reordering {
+            child: kept,
+            parent: folder,
+            after: None,
+        },
+        None,
+    );
     assert!(
         transfers.blocks().any(|block| block == folder),
         "the container is named"

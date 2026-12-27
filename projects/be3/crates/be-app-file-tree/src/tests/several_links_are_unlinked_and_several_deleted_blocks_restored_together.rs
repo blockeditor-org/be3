@@ -22,7 +22,7 @@ fn several_links_are_unlinked_and_several_deleted_blocks_restored_together() {
 
     click_with(&mut fixture, links[0].id, Modifiers::NONE);
     click_with(&mut fixture, links[1].id, Modifiers::SHIFT);
-    fixture.test.take_block_commands();
+    fixture.asked();
     fixture.open_menu(links[0].id);
     assert!(!fixture.offers("Restore"), "nothing here is deleted");
     fixture.click_item("Unlink");
@@ -34,18 +34,15 @@ fn several_links_are_unlinked_and_several_deleted_blocks_restored_together() {
             },
         )
     };
-    assert_eq!(
-        fixture.test.take_block_commands(),
-        links.each_ref().map(unlinked)
-    );
+    assert_eq!(fixture.asked(), links.each_ref().map(unlinked));
 
     click_with(&mut fixture, gone[0].id, Modifiers::NONE);
     click_with(&mut fixture, gone[1].id, Modifiers::SHIFT);
-    fixture.test.take_block_commands();
+    fixture.asked();
     fixture.choose(gone[1].id, "Restore");
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         gone.each_ref()
-            .map(|block| (block.id, BlockCommand::Restore))
+            .map(|block| (block.id, BlockCommand::Restore { change: [0; 16] }))
     );
 }

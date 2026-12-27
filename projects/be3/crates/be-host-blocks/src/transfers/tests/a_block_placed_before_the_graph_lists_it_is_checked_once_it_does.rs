@@ -13,7 +13,14 @@ fn a_block_placed_before_the_graph_lists_it_is_checked_once_it_does() {
     let mut transfers = Transfers::default();
     let mut host = Typed::default();
 
-    transfers.queue_placement(&mut host, made, Uuid::from_u128(0xa), folder, false);
+    transfers.queue_placement(
+        &mut host,
+        Change::own(),
+        made,
+        Uuid::from_u128(0xa),
+        folder,
+        false,
+    );
     transfers.step(&mut host);
     assert!(!transfers.is_empty(), "the placement waits for the block");
     assert!(

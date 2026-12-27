@@ -12,7 +12,9 @@ the host asks for a top bar (`FrameSpec::top_bar`: `Shown` on a desktop,
 placed bare), the framework sends the host the frame's menu: undo, redo,
 rename, share, the command palette, the editor's own commands, file details,
 and Close for a child that took the frame over. An editor draws no undo, redo
-or exit buttons of its own.
+or exit buttons of its own, but for the files pane's: it is placed with no bar, and shows Undo and
+Redo in its toolbar by touch while there is something to step. They step the block's history, or what the
+editor keeps itself (`Editor::keep_history`), as the files pane does.
 
 The host hears it as the view's `view-state`: `actions`, each command once
 (`Action`: id, label, glyph name, first shortcut, enabled, checked, live), and

@@ -12,7 +12,7 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
     let notes = named_block(5, PLAIN, MY_FILES, "Notes");
     my_files(&mut fixture, vec![listed.clone(), notes.clone()]);
     fixture.settle();
-    fixture.test.take_block_commands();
+    fixture.asked();
     let carried = Uuid::from_u128(9);
 
     assert!(
@@ -27,12 +27,13 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
     fixture.test.drag_block(folder, carried, PLAIN, true);
     fixture.settle();
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             carried,
             BlockCommand::Place {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
-                parent: listed.id.into_bytes(),
+                parent: BlockParent::Block(listed.id).encode(),
                 linked: false,
             }
         )],
@@ -43,12 +44,13 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
         .drag_block_as(folder, notes.id, PLAIN, true, DropAction::Reference);
     fixture.settle();
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             notes.id,
             BlockCommand::Place {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
-                parent: listed.id.into_bytes(),
+                parent: BlockParent::Block(listed.id).encode(),
                 linked: true,
             }
         )],
@@ -58,12 +60,13 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
     fixture.test.drag_block(folder, notes.id, PLAIN, true);
     fixture.settle();
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             notes.id,
             BlockCommand::Place {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
-                parent: listed.id.into_bytes(),
+                parent: BlockParent::Block(listed.id).encode(),
                 linked: false,
             }
         )],

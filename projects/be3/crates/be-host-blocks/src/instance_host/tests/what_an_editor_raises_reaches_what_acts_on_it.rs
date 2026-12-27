@@ -57,8 +57,13 @@ impl RaisedTargets for Targets {
         }
     }
 
-    fn transfer(&mut self, block: Uuid, command: BlockCommand) {
-        self.did.push(format!("transfer {block} {command:?}"));
+    fn transfer(&mut self, from: Option<(u64, u64)>, block: Uuid, command: BlockCommand) {
+        self.did
+            .push(format!("transfer {block} {command:?} from {from:?}"));
+    }
+
+    fn changes(&mut self, _: Option<(u64, u64)>, _: crate::transfers::Changes) {
+        self.did.push("changes".to_owned());
     }
 
     fn ask_to_close(&mut self, editor: (u64, u64)) -> bool {
@@ -152,7 +157,10 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
     );
     act(
         from,
-        command(Uuid::from_u128(2), BlockCommand::Restore),
+        command(
+            Uuid::from_u128(2),
+            BlockCommand::Restore { change: [0; 16] },
+        ),
         &mut targets,
     );
     act(
@@ -160,7 +168,9 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         command(
             block,
             BlockCommand::Reorder {
+                change: [4; 16],
                 parent: [3; 16],
+                from: None,
                 after: None,
             },
         ),
@@ -182,12 +192,17 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
             "ask to close (7, 3)".to_owned(),
             format!("close {} from (7, 3)", Uuid::from_u128(2)),
             "close the session".to_owned(),
-            format!("transfer {} Restore", Uuid::from_u128(2)),
             format!(
-                "transfer {block} Reorder {{ parent: {:?}, after: None }}",
-                [3u8; 16]
+                "transfer {} Restore {{ change: {:?} }} from Some((7, 3))",
+                Uuid::from_u128(2),
+                [0; 16]
             ),
-            format!("transfer {block} Undo"),
+            format!(
+                "transfer {block} Reorder {{ change: {:?}, parent: {:?}, from: None, after: None }} \
+                 from None",
+                [4u8; 16], [3u8; 16]
+            ),
+            format!("transfer {block} Undo from None"),
         ],
         "keeping hosting another's block does nothing"
     );

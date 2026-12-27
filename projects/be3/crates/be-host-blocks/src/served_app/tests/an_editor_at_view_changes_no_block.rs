@@ -30,6 +30,7 @@ fn an_editor_at_view_changes_no_block() {
         );
     }
     let define = BlockCommand::Define {
+        change: None,
         key: Uuid::from_u128(5).into_bytes(),
         value: Some(b"mine".to_vec()),
     };

@@ -11,7 +11,7 @@ fn a_move_out_of_a_deleted_container_is_not_taken_back() {
     let (mut transfers, mut host) = (Transfers::default(), Typed::default());
     let note = note_in(from, &mut transfers, &mut host);
     let source = SidebarDragSource::Block(from);
-    transfers.queue_move(&mut host, note, NOTE, source, to, false);
+    transfers.queue_move(&mut host, Change::own(), note, NOTE, source, to, false);
     step_until(&mut transfers, &mut host, "moved it", str::is_empty);
     be_host_stack::set_parent(from, BlockParent::Detached);
     be_host_stack::wait_until("it is deleted", |shared| {

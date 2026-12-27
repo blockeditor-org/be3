@@ -1240,7 +1240,7 @@ gives the container its source back if the copy cannot be made, so the
 container never names a copy that does not exist; a refusal leaves none behind.
 The host then places the copy in the container and shows it; an editor of the
 container never takes part. An editor asks for a reorder with
-`EditorHost::reorder_block(block, parent, after)` (`BlockCommand::Reorder`);
+`EditorHost::reorder_block(block, parent, from, after)` (`BlockCommand::Reorder`);
 it is queued behind any move of the same block still under way
 (`Transfers::queue_reorder`) and sent only to a type whose manifest
 says `children.reorder`. `be_host_stack::duplicate`
@@ -1326,7 +1326,7 @@ through) runs the move backwards or again: the container it goes to steps its pa
 container takes out goes only while it is as the step left it, or shows a block of the move and holds
 no other block the step did not bring, as a slide given notes since does (`Undo::step_move`): what was
 edited since stays, a copy of what the other container gets back. A
-container without a step of it (another replica of it made the move, or it keeps none, as a folder) is
+container without a step of it (another replica of it made the move, or one gone since) is
 asked for the child change instead, and one that cannot take the block that way, as a canvas, says so.
 The move goes whole or not at all: when one of its blocks went elsewhere since, or the container it goes
 back to is deleted, nothing changes and the person is told why. The blocks already where it would take
@@ -1336,3 +1336,21 @@ asked (`Change::Move::made`), so a crash leaves the blocks in both, never in nei
 nothing else has open closes once its part is sealed (`Wanted::change`), as after any child change.
 Drawings dragged between canvases without any block are no such move: each canvas has its own step,
 so taking them back takes an undo in both.
+
+The files pane shows many containers and undoes what was done in it rather than any block's history
+(be-app-file-tree's `History`): its last acts, kept while it is open and never saved. It gives the
+frame that undo with `Editor::keep_history`. Each act is a list of change ids: `EditorHost`'s `move_block`,
+`reorder_block`, `delete_block`, `place_block` (which also names what is already there, as a copy or a new
+block is, so that it can be taken back), `restore_block` and the graph's `set_name` each make one and
+answer it. `EditorHost::step_changes` takes such a list back or makes it again, exactly those, whatever was
+changed since. `Transfers` remembers what each open editor asked for, with the editor, so none steps
+another's.
+
+A list waits for what still changes its blocks (`unsettled`), unless that is out of reach. All of it is
+checked before any of it begins (`begin`): that each block is still where it was put, each place among a
+container's children still the one given and what it goes after still there, each name still the one set. So
+a list goes all or none, and the answer says how it went: `Made`, `Later` (it can go another time, as when
+offline) or `Never`, and the person is told why not. The pane asks for one step at a time.
+A delete is a `BlockMove` to nowhere, and what appears somewhere (made, copied, restored) is one the other
+way round, so taking it back deletes it from there and nowhere else. Folders and workspaces keep no steps, so
+what goes back into one goes to its end, then after the one it followed if that is still there.

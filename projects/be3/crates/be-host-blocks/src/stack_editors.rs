@@ -1216,6 +1216,7 @@ impl StackEditors {
             app.close(editor);
         }
         self.services.closed(editor);
+        self.transfers.asker_closed(key);
         self.closing.retain(|closing| *closing != key);
         self.shared.dialogs.borrow_mut().remove(&editor);
         self.creations.remove(&key);
@@ -1360,10 +1361,22 @@ impl RaisedTargets for Acting<'_> {
             .and_then(|opened| opened.block)
     }
 
-    fn transfer(&mut self, block: Uuid, command: be_sdk_api::BlockCommand) {
+    fn transfer(
+        &mut self,
+        from: Option<(u64, u64)>,
+        block: Uuid,
+        command: be_sdk_api::BlockCommand,
+    ) {
         self.editors.hold_transfers();
         let mut transfers = std::mem::take(&mut self.editors.transfers);
-        transfers.queue(self, block, command);
+        transfers.queue(self, from, block, command);
+        self.editors.transfers = transfers;
+    }
+
+    fn changes(&mut self, from: Option<(u64, u64)>, changes: crate::transfers::Changes) {
+        self.editors.hold_transfers();
+        let mut transfers = std::mem::take(&mut self.editors.transfers);
+        transfers.hear(self, from, changes);
         self.editors.transfers = transfers;
     }
 

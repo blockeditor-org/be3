@@ -3259,28 +3259,40 @@ pub mod blocks {
         Unlink {
             container: BlockId,
         },
+        /// A delete, move, reorder, placement or restore goes by `change`, an id the editor makes
+        /// for it, which `step-changes` takes it back by.
         Delete {
+            change: Uuid,
             block_type: BlockTypeId,
             source: BlockLocation,
         },
         Move {
+            change: Uuid,
             block_type: BlockTypeId,
             source: BlockLocation,
             destination: BlockId,
             is_reference: bool,
         },
+        /// Puts the block after `after` among the children of `parent`, or first: it is after
+        /// `from` now, or first, where taking it back puts it.
         Reorder {
+            change: Uuid,
             parent: BlockId,
+            from: Option<BlockId>,
             after: Option<BlockId>,
         },
-        /// Puts the block in `parent`: out of the block it is in, if it is in
-        /// one, or as a link beside it (`linked`).
+        /// Puts the block in `parent`, a block or the root: out of the block it is in, if it is
+        /// in one, or as a link beside it (`linked`). One already there stays, and taking that
+        /// back deletes it, as for one the editor made there.
         Place {
+            change: Uuid,
             block_type: BlockTypeId,
-            parent: BlockId,
+            parent: BlockLocation,
             linked: bool,
         },
-        Restore,
+        Restore {
+            change: Uuid,
+        },
         Version(VersionCommand),
         Share,
         /// Shows the block's Export dialog, from the instance that draws the
@@ -3289,7 +3301,10 @@ pub mod blocks {
         Leave,
         CloseEditor,
         SetParent(BlockLocation),
+        /// Defines the block's metadata under `key`. By `change`, if it is named, `step-changes`
+        /// takes it back, only while the metadata is as this left it.
         Define {
+            change: Option<Uuid>,
             key: Uuid,
             value: Option<Vec<u8>>,
         },
@@ -4008,6 +4023,16 @@ pub mod host_services {
         async fn opened(&self) -> Result<BlockId, Failure>;
     }
 
+    /// How taking changes back, or making them again, went (`step-changes`).
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Stepped {
+        Made,
+        /// Not now, as offline: it may be asked again.
+        Later,
+        Never,
+    }
+
     /// A block a paste of `be3/blocks` placed (`paste-blocks`).
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
@@ -4020,7 +4045,9 @@ pub mod host_services {
         /// The block a reference to it was cut from (`cut-blocks`), when this
         /// paste used up that cut and the block still holds the reference and
         /// may be changed. An editor that keeps references moves it out of
-        /// there rather than adding another; without it, it adds one.
+        /// there rather than adding another; without it, it adds one. For an
+        /// editor that moves what was cut itself, also the parent the block was
+        /// cut from, while it is that still.
         pub cut_from: Option<BlockId>,
     }
 
@@ -4120,12 +4147,21 @@ pub mod host_services {
         async fn cut_blocks(blocks: Vec<BlockId>, holder: BlockId);
         /// The editor pastes `be3/blocks` into `parent`. The host answers with the
         /// blocks the editor may view, which it adds references to; a block cut
-        /// from its parent and not yet pasted moves to `parent`. Every paste
-        /// uses up the cut, so later ones add references.
+        /// from its parent and not yet pasted moves to `parent`, unless the
+        /// editor `moves` what was cut itself (`move`, `place`), as one that
+        /// takes that back by its change does. Every paste uses up the cut, so
+        /// later ones add references.
         async fn paste_blocks(
             blocks: Vec<BlockId>,
             parent: BlockLocation,
+            moves: bool,
         ) -> Result<Vec<PastedBlock>, Failure>;
+        /// Takes back (`undone`), or makes again, changes this editor asked for (a delete, move,
+        /// reorder, placement, restore or definition of any block, by its `change`), given in the
+        /// order it asked: exactly those, whatever was changed since, and all of them or, when
+        /// one cannot, none, the person told why. Answered once they are. The host remembers an
+        /// editor's changes while it is open.
+        async fn step_changes(changes: Vec<crate::blocks::Uuid>, undone: bool) -> Stepped;
         /// Copies `source` and everything inside it into `parent`.
         async fn copy_blocks(
             source: BlockId,
@@ -5455,8 +5491,8 @@ pub use blocks::{
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
 pub use host_services::{
     AccessGrant, AccessListing, BlockAgent, ImportedBlock, LinkAdmits, OfferedLevel, PastedBlock,
-    Revision, RevisionsPage, ShareLink, TerminalHostBe, TerminalHostDownload, TerminalHostFile,
-    TerminalHostSource,
+    Revision, RevisionsPage, ShareLink, Stepped, TerminalHostBe, TerminalHostDownload,
+    TerminalHostFile, TerminalHostSource,
 };
 pub use shell_types::ChildStatus;
 pub use shell_types::{

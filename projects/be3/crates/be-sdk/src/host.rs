@@ -27,7 +27,7 @@ use be_sdk_api::{
     ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
     EditorInstanceId, EditorState, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId,
     ImportedBlock, LinkAdmits, NotifyMode, Occluder, ParentView, PerformanceMeasurement,
-    RevisionsPage, SecretText, ShareLink, ShellDialog, TerminalHostBe, ViewChange, ViewId,
+    RevisionsPage, SecretText, ShareLink, ShellDialog, Stepped, TerminalHostBe, ViewChange, ViewId,
     ViewPlacement, ViewState, ViewTarget, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
@@ -306,7 +306,8 @@ pub struct Pasted {
     /// The paste moved the block here from the parent it was cut from.
     pub moved: bool,
     /// The block a reference to it was cut from, still holding it, which
-    /// the editor moves it out of rather than adding another reference.
+    /// the editor moves it out of rather than adding another reference, or,
+    /// for an editor that moves what was cut itself, its parent.
     pub cut_from: Option<Uuid>,
 }
 
@@ -1410,20 +1411,31 @@ impl EditorHost {
         self.command(block_id, BlockCommand::History(commit));
     }
 
-    pub fn restore_block(&self, block_id: Uuid) {
-        self.command(block_id, BlockCommand::Restore);
+    /// Answers the change's id, for `step_changes`.
+    pub fn restore_block(&self, block_id: Uuid) -> Uuid {
+        let change = Uuid::now_v7();
+        let restore = BlockCommand::Restore {
+            change: change.into_bytes(),
+        };
+        self.command(block_id, restore);
+        change
     }
 
-    pub fn delete_block(&self, block_id: Uuid, block_type: Uuid, source: BlockParent) {
+    /// Answers the change's id, for `step_changes`.
+    pub fn delete_block(&self, block_id: Uuid, block_type: Uuid, source: BlockParent) -> Uuid {
+        let change = Uuid::now_v7();
         self.command(
             block_id,
             BlockCommand::Delete {
+                change: change.into_bytes(),
                 block_type: block_type.into_bytes(),
                 source: source.encode(),
             },
         );
+        change
     }
 
+    /// Answers the change's id, for `step_changes`.
     pub fn move_block(
         &self,
         block_id: Uuid,
@@ -1431,37 +1443,71 @@ impl EditorHost {
         source: BlockParent,
         destination: Uuid,
         is_reference: bool,
-    ) {
+    ) -> Uuid {
+        let change = Uuid::now_v7();
         self.command(
             block_id,
             BlockCommand::Move {
+                change: change.into_bytes(),
                 block_type: block_type.into_bytes(),
                 source: source.encode(),
                 destination: destination.into_bytes(),
                 is_reference,
             },
         );
+        change
     }
 
-    pub fn reorder_block(&self, block_id: Uuid, parent: Uuid, after: Option<Uuid>) {
+    /// Puts `block_id` after `after` among the children of `parent`, or first, where it follows
+    /// `from` now. Answers the change's id, for `step_changes`.
+    pub fn reorder_block(
+        &self,
+        block_id: Uuid,
+        parent: Uuid,
+        from: Option<Uuid>,
+        after: Option<Uuid>,
+    ) -> Uuid {
+        let change = Uuid::now_v7();
         self.command(
             block_id,
             BlockCommand::Reorder {
+                change: change.into_bytes(),
                 parent: parent.into_bytes(),
+                from: from.map(Uuid::into_bytes),
                 after: after.map(Uuid::into_bytes),
             },
         );
+        change
     }
 
-    pub fn place_block(&self, block_id: Uuid, block_type: Uuid, parent: Uuid, linked: bool) {
+    /// Puts `block_id` in `parent`, a block or the root, or a link to it (`linked`): one made
+    /// there already stays, and taking that back deletes it. Answers the change's id, for
+    /// `step_changes`.
+    pub fn place_block(
+        &self,
+        block_id: Uuid,
+        block_type: Uuid,
+        parent: BlockParent,
+        linked: bool,
+    ) -> Uuid {
+        let change = Uuid::now_v7();
         self.command(
             block_id,
             BlockCommand::Place {
+                change: change.into_bytes(),
                 block_type: block_type.into_bytes(),
-                parent: parent.into_bytes(),
+                parent: parent.encode(),
                 linked,
             },
         );
+        change
+    }
+
+    /// Takes back (`undone`), or makes again, the changes this editor asked for by those ids, in
+    /// the order it asked: all of them or none, answered once they are.
+    pub fn step_changes(&self, changes: &[Uuid], undone: bool) -> Asked<Stepped> {
+        let changes = changes.iter().map(|change| change.into_bytes()).collect();
+        Asked::of(self.ask(|| host_services::step_changes(changes, undone)))
     }
 
     pub fn version(&self, block_id: Uuid, command: be_sdk_api::VersionCommand) {
@@ -2280,11 +2326,17 @@ impl EditorHost {
     /// none when the paste failed, which is reported to the host
     /// (`report_failure`). The first paste after a cut moves a block cut from
     /// its parent here (`moved`), or names where a reference to it was cut
-    /// from (`cut_from`); otherwise the editor adds a reference.
-    pub fn paste_blocks(&self, blocks: &[Uuid], parent: BlockParent) -> Asked<Vec<Pasted>> {
+    /// from (`cut_from`); otherwise the editor adds a reference. An editor that `moves` what
+    /// was cut itself is told where from either way.
+    pub fn paste_blocks(
+        &self,
+        blocks: &[Uuid],
+        parent: BlockParent,
+        moves: bool,
+    ) -> Asked<Vec<Pasted>> {
         let blocks = blocks.iter().map(|block| block.into_bytes()).collect();
         let host = self.clone();
-        Asked::of(self.ask(|| host_services::paste_blocks(blocks, parent.encode()))).map(
+        Asked::of(self.ask(|| host_services::paste_blocks(blocks, parent.encode(), moves))).map(
             move |pasted| {
                 pasted
                     .unwrap_or_else(|failure| {

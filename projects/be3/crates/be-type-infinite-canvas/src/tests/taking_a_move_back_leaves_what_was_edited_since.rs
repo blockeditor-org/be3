@@ -35,7 +35,7 @@ fn taking_a_move_back_leaves_what_was_edited_since() {
             parent: None,
         }],
         from: Some(Uuid::new_v4()),
-        to: Uuid::new_v4(),
+        to: Some(Uuid::new_v4()),
     };
     let shown = |content: &CanvasContent| {
         let ids: Vec<_> = content

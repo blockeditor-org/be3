@@ -42,7 +42,7 @@ fn a_move_out_of_a_container_in_a_checkout_is_taken_back() {
     let (mut transfers, mut host) = (Transfers::default(), Typed::default());
 
     let source = SidebarDragSource::Block(inside);
-    transfers.queue_move(&mut host, note, NOTE, source, outside, false);
+    transfers.queue_move(&mut host, Change::own(), note, NOTE, source, outside, false);
     step_until(&mut transfers, &mut host, "moved it", str::is_empty);
     for (undone_in, redo) in [(inside, true), (outside, false)] {
         wait_lists(inside, &[]);

@@ -13,7 +13,7 @@ fn one_undo_takes_a_whole_move_back() {
 
     for (to, undone_in) in [(folder, from), (other, other), (other, from)] {
         let source = SidebarDragSource::Block(from);
-        transfers.queue_move(&mut host, note, NOTE, source, to, false);
+        transfers.queue_move(&mut host, Change::own(), note, NOTE, source, to, false);
         step_until(&mut transfers, &mut host, "moved it", str::is_empty);
         for redo in [true, false] {
             wait_lists(to, &[note]);

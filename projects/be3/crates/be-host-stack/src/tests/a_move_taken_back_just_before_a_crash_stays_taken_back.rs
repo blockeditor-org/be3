@@ -21,7 +21,7 @@ fn a_move_taken_back_just_before_a_crash_stays_taken_back() {
             parent: None,
         }],
         from: Some(block),
-        to: Uuid::new_v4(),
+        to: Some(Uuid::new_v4()),
     };
     let gesture = |gesture| FromEditor::Gesture { id: 1, gesture };
     let mut editor = Editor::<CounterContent>::attach(block);

@@ -13,7 +13,7 @@ fn a_move_its_source_refuses_leaves_the_block_where_it_was() {
     let (mut transfers, mut host) = (Transfers::default(), Typed::default());
 
     let source = SidebarDragSource::Block(counter);
-    transfers.queue_move(&mut host, note, NOTE, source, files, false);
+    transfers.queue_move(&mut host, Change::own(), note, NOTE, source, files, false);
     step_until(&mut transfers, &mut host, "asked the source", |stages| {
         stages.contains("taking out")
     });

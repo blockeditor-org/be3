@@ -1,4 +1,5 @@
 use be_block_graph::Access;
+use be_sdk_api::BlockCommand;
 
 use be_block_content::BlockContent;
 use be_type_workspace::FolderContent;
@@ -100,12 +101,36 @@ fn presentation(name: &str) -> Uuid {
     presentation
 }
 
+/// Puts in place an app that says of the type of folders what `be-app-workspace` does, which the
+/// transfers ask before they reorder.
+fn folders_reorder() -> be_host_staged::InstalledForTesting {
+    be_host_staged::install_for_testing(&[(
+        "folders.json",
+        &format!(
+            r#"{{"id": "test.folders", "name": "Folders", "version": "0.1.0",
+                "entry_point": "folders.wasm", "block_types": {{"folder": {{"id": "{}",
+                    "display_name": "Folder", "icon": "\ue0cc", "color": [0, 0, 0],
+                    "children": {{"add": true, "delete": true, "reorder": true}},
+                    "module": "folder_types.wasm"}}}}}}"#,
+            FolderContent::CONTENT_TYPE
+        ),
+    )])
+}
+
 const NOTE: Uuid = be_type_text::TextContent::CONTENT_TYPE;
 
 /// Makes a note that `folder` lists.
 fn note_in(folder: Uuid, transfers: &mut Transfers, host: &mut Typed) -> Uuid {
     let note = block_of(NOTE, "Note", BlockParent::Root);
-    transfers.queue_move(host, note, NOTE, SidebarDragSource::Root, folder, false);
+    transfers.queue_move(
+        host,
+        Change::own(),
+        note,
+        NOTE,
+        SidebarDragSource::Root,
+        folder,
+        false,
+    );
     step_until(transfers, host, "put the note in the folder", str::is_empty);
     wait_listed(folder, note, true);
     note
@@ -163,9 +188,10 @@ fn answered(transfers: &Transfers) -> bool {
 /// Takes `moved` back (`undone`), or makes it again, as an undo or a redo that comes to it does.
 fn step_whole(moved: &BlockMove, undone: bool, transfers: &mut Transfers, host: &mut Typed) {
     transfers.steps.push(PendingStep {
-        container: moved.to,
+        container: moved.to.expect("it goes somewhere"),
         undone,
         moved: Some(moved.clone()),
+        group: None,
         stage: StepStage::Check,
         stalled_since: None,
     });
@@ -175,11 +201,85 @@ fn step_whole(moved: &BlockMove, undone: bool, transfers: &mut Transfers, host: 
 /// Undoes, or does again, the last step of `container` as an editor asks for it.
 fn step_back(container: Uuid, redo: bool, transfers: &mut Transfers, host: &mut Typed) {
     let command = match redo {
-        false => be_sdk_api::BlockCommand::Undo,
-        true => be_sdk_api::BlockCommand::Redo,
+        false => BlockCommand::Undo,
+        true => BlockCommand::Redo,
     };
-    transfers.queue(host, container, command);
+    transfers.queue(host, None, container, command);
     step_until(transfers, host, "stepped", str::is_empty);
+}
+
+const EDITOR: Asker = Some((7, 3));
+
+/// A move of a note from `from` to `to`, by the id `change`.
+fn moving(change: Uuid, from: Uuid, to: Uuid) -> BlockCommand {
+    BlockCommand::Move {
+        change: change.into_bytes(),
+        block_type: NOTE.into_bytes(),
+        source: be_host_stack::app_graph::location_of(BlockParent::Block(from), None),
+        destination: to.into_bytes(),
+        is_reference: false,
+    }
+}
+
+/// Asks to take `changes` back (`undone`), or make them again, for `asker`: what it answered.
+fn ask_to_step(
+    changes: &[Uuid],
+    undone: bool,
+    asker: Asker,
+    transfers: &mut Transfers,
+    host: &mut Typed,
+) -> std::sync::Arc<std::sync::OnceLock<Stepped>> {
+    let answer = std::sync::Arc::<std::sync::OnceLock<_>>::default();
+    let told = answer.clone();
+    let step = Changes::Step {
+        changes: changes.to_vec(),
+        undone,
+        reply: Box::new(move |stepped| told.set(stepped).expect("answered once")),
+    };
+    transfers.hear(host, asker, step);
+    answer
+}
+
+/// Takes `changes` back (`undone`), or makes them again, for `asker`: how that went.
+fn step_changes(
+    changes: &[Uuid],
+    undone: bool,
+    asker: Asker,
+    transfers: &mut Transfers,
+    host: &mut Typed,
+) -> Stepped {
+    let answer = ask_to_step(changes, undone, asker, transfers, host);
+    step_until(transfers, host, "stepped them", str::is_empty);
+    *answer.get().expect("it answered")
+}
+
+/// A placement, by the id `change`, of `block_type` in `parent`, or of a link to it (`linked`).
+fn placing(change: Uuid, block_type: Uuid, parent: BlockParent, linked: bool) -> BlockCommand {
+    BlockCommand::Place {
+        change: change.into_bytes(),
+        block_type: block_type.into_bytes(),
+        parent: be_host_stack::app_graph::location_of(parent, None),
+        linked,
+    }
+}
+
+/// A delete, by the id `change`, of a block of `block_type` from `source`.
+fn deleting(change: Uuid, block_type: Uuid, source: BlockParent) -> BlockCommand {
+    BlockCommand::Delete {
+        change: change.into_bytes(),
+        block_type: block_type.into_bytes(),
+        source: be_host_stack::app_graph::location_of(source, None),
+    }
+}
+
+/// Puts a child of `parent` that is after `from` after `after`, by the id `change`.
+fn reordering(change: Uuid, parent: Uuid, from: Option<Uuid>, after: Option<Uuid>) -> BlockCommand {
+    BlockCommand::Reorder {
+        change: change.into_bytes(),
+        parent: parent.into_bytes(),
+        from: from.map(Uuid::into_bytes),
+        after: after.map(Uuid::into_bytes),
+    }
 }
 
 /// Waits until the content of `container` lists `blocks`, in order.
@@ -211,6 +311,8 @@ fn refused(text: &str) -> bool {
 mod a_block_goes_into_nothing_that_lies_in_it;
 mod a_block_moved_within_its_folder_stays_in_it;
 mod a_block_placed_before_the_graph_lists_it_is_checked_once_it_does;
+mod a_copy_moved_on_is_not_deleted_by_an_undo;
+mod a_deleted_or_placed_block_goes_back_where_it_was;
 mod a_move_its_source_refuses_leaves_the_block_where_it_was;
 mod a_move_of_several_blocks_is_taken_back_whole;
 mod a_move_one_of_whose_blocks_went_on_is_not_taken_back;
@@ -223,9 +325,15 @@ mod a_queued_move_is_checked_again_when_it_runs;
 mod a_refused_move_leaves_the_link_its_destination_had;
 mod a_reorder_waits_for_the_block_it_goes_after_to_arrive;
 mod a_second_undo_waits_for_the_move_before_it;
+mod a_slide_out_of_a_presentation_is_taken_back_into_its_place;
 mod a_transfer_that_moves_a_block_the_account_may_not_edit_is_refused;
 mod a_transfer_the_account_may_not_make_is_refused_up_front;
+mod an_undo_waiting_on_what_cannot_be_reached_may_go_later;
 mod another_unfiled_than_the_accounts_own_is_not_its_own_to_edit;
+mod changes_an_editor_made_together_are_taken_back_together;
+mod changes_of_which_one_went_on_are_not_taken_back;
+mod changes_wait_for_those_before_them;
+mod files_deleted_together_come_back_in_order;
 mod moves_of_one_block_run_one_after_another;
 mod no_more_than_so_many_transfers_wait_for_their_blocks;
 mod one_undo_takes_a_whole_move_back;

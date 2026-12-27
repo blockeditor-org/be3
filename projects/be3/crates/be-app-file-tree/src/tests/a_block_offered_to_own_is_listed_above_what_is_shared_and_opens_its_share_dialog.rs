@@ -48,7 +48,7 @@ fn a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_dia
     fixture.test.click(format!("file-tree.offer.{plan}.row"));
     fixture.settle();
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(plan, BlockCommand::Share)],
         "an offered block opens its share dialog, where the offer is accepted"
     );

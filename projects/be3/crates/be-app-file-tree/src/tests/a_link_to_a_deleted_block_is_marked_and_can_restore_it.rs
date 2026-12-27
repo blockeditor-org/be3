@@ -35,11 +35,11 @@ fn a_link_to_a_deleted_block_is_marked_and_can_restore_it() {
         .host
         .set_blocks(BlockQuery::References(MY_FILES), inside);
     fixture.settle();
-    fixture.test.take_block_commands();
+    fixture.asked();
     fixture.choose(draft, "Restore");
     assert_eq!(
-        fixture.test.take_block_commands(),
-        vec![(draft, BlockCommand::Restore)],
+        fixture.asked(),
+        vec![(draft, BlockCommand::Restore { change: [0; 16] })],
         "the link offers to bring the deleted block back"
     );
 

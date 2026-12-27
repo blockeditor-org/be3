@@ -25,6 +25,7 @@ fn a_viewers_calls_that_change_a_block_are_refused() {
         BlockCommand::Undo,
         BlockCommand::Redo,
         BlockCommand::Define {
+            change: None,
             key: [4; 16],
             value: None,
         },

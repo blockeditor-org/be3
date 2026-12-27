@@ -42,17 +42,19 @@ impl MenuBlock {
 pub const RENAME_REFUSED: u64 = 0x6669_6c65_7472_6565;
 
 /// Names block `id` `name`. Refused (a name too long), the name stays as it was, and the editor
-/// says why.
-pub fn rename_block(editor: Editor, id: Uuid, name: &str) {
-    if let Err(reason) = editor.blocks().set_name(id, Some(name.to_owned())) {
+/// says why. Answers the change's id, for `EditorHost::step_changes`, if it was named.
+pub fn rename_block(editor: Editor, id: Uuid, name: &str) -> Option<Uuid> {
+    let named = editor.blocks().set_name(id, Some(name.to_owned()));
+    if let Err(reason) = &named {
         editor.notify(Toast {
             id: RENAME_REFUSED,
             title: "Not renamed".to_owned(),
-            message: reason,
+            message: reason.clone(),
             danger: true,
             ..Toast::default()
         });
     }
+    named.ok()
 }
 
 /// What a block is exported as.
@@ -204,13 +206,15 @@ pub fn ExportAs(exporter: Exporter, block: Memo<Option<MenuBlock>>, named: Strin
 
 /// "Move to", with an item for each of `destinations` (a workspace's id and name) that one of
 /// `blocks` is not already in; `named` names it for tests, and `{named}.{id}` each. Where one may
-/// not be taken out of where it is, or not edited, they all stay.
+/// not be taken out of where it is, or not edited, they all stay. `on_changed` is given the
+/// changes it asked for (`EditorHost::step_changes`).
 #[component]
 pub fn MoveTo(
     editor: Editor,
     blocks: Memo<Vec<MenuBlock>>,
     destinations: Memo<Vec<(Uuid, String)>>,
     named: String,
+    on_changed: Callback<Vec<Uuid>>,
 ) -> MenuItem {
     let shown = create_memo(move || {
         let elsewhere = |target: Uuid| {
@@ -247,18 +251,20 @@ pub fn MoveTo(
                         label={label}
                         @test_id={format!("{prefix}.{target}")}
                         on_click={move || {
+                            let mut changes = Vec::new();
                             for block in blocks.get_untracked() {
                                 if block.is_in(target) {
                                     continue;
                                 }
-                                editor.host().move_block(
+                                changes.push(editor.host().move_block(
                                     block.id,
                                     block.block_type,
                                     block.source,
                                     target,
                                     block.is_reference,
-                                );
+                                ));
                             }
+                            on_changed.call(changes);
                         }}
                     />
                 }
@@ -268,9 +274,13 @@ pub fn MoveTo(
 }
 
 /// "Delete", or "Remove link" for links alone: takes `blocks` out of where they are listed, into
-/// Recently Deleted but for a link.
+/// Recently Deleted but for a link. `on_changed` is as for `MoveTo`.
 #[component]
-pub fn DeleteBlocks(editor: Editor, blocks: Memo<Vec<MenuBlock>>) -> MenuItem {
+pub fn DeleteBlocks(
+    editor: Editor,
+    blocks: Memo<Vec<MenuBlock>>,
+    on_changed: Callback<Vec<Uuid>>,
+) -> MenuItem {
     let label = move || {
         blocks.with(|blocks| match all(blocks, |block| block.is_reference) {
             true if blocks.len() > 1 => "Remove links".to_owned(),
@@ -280,11 +290,11 @@ pub fn DeleteBlocks(editor: Editor, blocks: Memo<Vec<MenuBlock>>) -> MenuItem {
     };
     let disabled = move || !blocks.with(|blocks| all(blocks, |block| block.can_delete));
     let delete = move || {
-        for block in blocks.get_untracked() {
-            editor
-                .host()
-                .delete_block(block.id, block.block_type, block.source);
-        }
+        let host = editor.host();
+        let blocks = blocks.get_untracked();
+        let delete =
+            |block: &MenuBlock| host.delete_block(block.id, block.block_type, block.source);
+        on_changed.call(blocks.iter().map(delete).collect());
     };
     view! {
         <MenuItem

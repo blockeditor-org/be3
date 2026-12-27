@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::collections::hash_map::Entry;
+use std::rc::Rc;
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use beui::Overflow;
@@ -20,6 +22,7 @@ use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
+use super::history::History;
 use super::hits::{Answer, ContentHits, HitKey, content_hits, open_hit};
 use super::icons::IconGrid;
 use super::menu::{RowMenu, RowTools, has_menu, paste_into};
@@ -45,9 +48,10 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let tree = FileTree::watch(editor, arrangements);
     let zoom = Zoom::new(editor, tree);
     let keys = zoom.keys();
-    let renaming = Renaming::new(editor, tree, keys);
+    let history = History::new(editor);
+    let renaming = Renaming::new(editor, tree, keys, history);
     let collection = ComponentRef::new();
-    let picker = picker(editor, renaming, collection);
+    let picker = picker(editor, renaming, history, collection);
     let exporter = Exporter::new(editor);
     let inspecting = create_signal(None::<Inspection>);
     let inspected_from = NodeRef::new();
@@ -61,6 +65,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         inspected_from,
         zoom,
         renaming,
+        history,
         collection,
         arrangements,
         selection,
@@ -155,6 +160,7 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
         picker,
         zoom,
         renaming,
+        history,
         collection,
         arrangements,
         selection,
@@ -267,6 +273,7 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
         zoom,
         picker,
         renaming,
+        history,
         query,
         arrangements,
     };
@@ -354,7 +361,7 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
                                             }}
                                             editing={renaming.editing()}
                                             drag={drag}
-                                            drops={row_drops(editor, tree)}
+                                            drops={row_drops(tools)}
                                             pastes={move |key: RowKey| {
                                                 match tree.find(&key).is_some_and(|row| row.can_add) {
                                                     true => vec![formats::BLOCKS.to_owned()],
@@ -362,7 +369,7 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
                                                 }
                                             }}
                                             on_paste={move |(key, pasted): (RowKey, ClipItem)| {
-                                                paste_into(editor, tree.find(&key), pasted)
+                                                paste_into(tools, tree.find(&key), pasted)
                                             }}
                                             on_open={open}
                                             on_select={selection}
@@ -506,13 +513,16 @@ fn Field(label: Prop<String>, value: Memo<String>, named: String) -> NodeId {
     }
 }
 
-pub(crate) fn new_workspace(editor: Editor, renaming: Renaming) {
+pub(crate) fn new_workspace(editor: Editor, renaming: Renaming, history: History) {
     let id = editor.blocks().create_with(
         WORKSPACE_TYPE,
         None,
         BlockParent::Root,
         BlockMetadata::named("New workspace"),
     );
+    // It is there, and taken back as what is put there is.
+    let made = (editor.host()).place_block(id, WORKSPACE_TYPE, BlockParent::Root, false);
+    history.changed(vec![made]);
     renaming.rename_when_shown(id, None);
 }
 
@@ -1013,11 +1023,12 @@ pub(crate) fn each_once(rows: Vec<Row>) -> Vec<Row> {
 
 /// What the files take: their own rows, into folders and among a folder's children, and blocks
 /// carried in from elsewhere, into folders.
-fn row_drops(editor: Editor, tree: FileTree) -> Vec<RowDrops<RowKey>> {
+fn row_drops(tools: RowTools) -> Vec<RowDrops<RowKey>> {
+    let RowTools { editor, tree, .. } = tools;
     vec![
         RowDrops::new(
             move |carried: &Carried| allows(tree, carried.clone()),
-            move |carried: Carried, drop| land(editor, tree, carried, drop),
+            move |carried: Carried, drop| land(tools, carried, drop),
         ),
         RowDrops::new(
             move |arrival: &Arrival| {
@@ -1039,9 +1050,8 @@ fn row_drops(editor: Editor, tree: FileTree) -> Vec<RowDrops<RowKey>> {
                 if let RowDrop::Into(key) = drop
                     && let Some(folder) = tree.find(&key).and_then(|row| row.id)
                 {
-                    for block in arrival.blocks().unwrap_or_default() {
-                        land_arrival(editor, &block, arrival.action(), folder);
-                    }
+                    let blocks = arrival.blocks().unwrap_or_default();
+                    land_arrivals(tools, &blocks, arrival.action(), folder);
                 }
             },
         ),
@@ -1054,24 +1064,50 @@ fn source_of(editor: Editor, block: &ClipBlock) -> BlockParent {
     parent.unwrap_or(BlockParent::Detached)
 }
 
-/// Drops a block carried in from elsewhere into `folder`, as the drag asks: moved there, linked
+/// Drops blocks carried in from elsewhere into `folder`, as the drag asks: moved there, linked
 /// from it, or copied into it.
-fn land_arrival(editor: Editor, block: &ClipBlock, action: DropAction, folder: Uuid) {
+fn land_arrivals(tools: RowTools, blocks: &[ClipBlock], action: DropAction, folder: Uuid) {
+    let RowTools {
+        editor, history, ..
+    } = tools;
     let host = editor.host();
-    let (id, block_type) = (block.id, block.block_type);
+    let into = BlockParent::Block(folder);
+    let place = |linked: bool| {
+        let placed = blocks
+            .iter()
+            .map(|block| host.place_block(block.id, block.block_type, into, linked));
+        history.changed(placed.collect());
+    };
     match action {
         // Out of wherever it was, which the host knows of blocks no row here lists.
-        DropAction::Move => host.place_block(id, block_type, folder, false),
-        DropAction::Reference => host.place_block(id, block_type, folder, true),
+        DropAction::Move => place(false),
+        DropAction::Reference => place(true),
         DropAction::Copy => {
-            let asked = host.copy_blocks(id, BlockParent::Block(folder));
-            editor.then(asked, move |copied| match copied {
-                Ok(Some((copy, copy_type))) => host.place_block(copy, copy_type, folder, false),
-                Ok(None) => {}
-                Err(failure) => {
-                    host.report_failure(format!("The block could not be copied here. {failure}"));
-                }
-            });
+            // One act, once the last copy is made.
+            let placed = Rc::new(RefCell::new((blocks.len(), Vec::new())));
+            for block in blocks {
+                let (host, placed) = (host.clone(), Rc::clone(&placed));
+                let asked = host.copy_blocks(block.id, into);
+                let _ = editor.then(asked, move |copied| {
+                    let mut placed = placed.borrow_mut();
+                    match copied {
+                        Ok(Some((copy, copy_type))) => {
+                            let change = host.place_block(copy, copy_type, into, false);
+                            placed.1.push(change);
+                        }
+                        Ok(None) => {}
+                        Err(failure) => {
+                            host.report_failure(format!(
+                                "The block could not be copied here. {failure}"
+                            ));
+                        }
+                    }
+                    placed.0 -= 1;
+                    if placed.0 == 0 {
+                        history.changed(std::mem::take(&mut placed.1));
+                    }
+                });
+            }
         }
     }
 }
@@ -1195,7 +1231,13 @@ fn block_after(tree: FileTree, after: Option<&RowKey>) -> Option<Uuid> {
 }
 
 /// Puts the rows carried from here where they were dropped (`allows`), one after the other.
-fn land(editor: Editor, tree: FileTree, Carried(carried): Carried, drop: RowDrop<RowKey>) {
+fn land(tools: RowTools, Carried(carried): Carried, drop: RowDrop<RowKey>) {
+    let RowTools {
+        editor,
+        tree,
+        history,
+        ..
+    } = tools;
     let host = editor.host();
     let (parent, among) = match drop {
         RowDrop::Into(parent) => (Some(parent), None),
@@ -1206,23 +1248,33 @@ fn land(editor: Editor, tree: FileTree, Carried(carried): Carried, drop: RowDrop
         return;
     };
     let moved: Vec<Uuid> = carried.iter().map(|row| row.id).collect();
-    let mut after = among.as_ref().and_then(|after| {
-        let listed = children_of(tree, &parent);
-        place_after(&listed, &moved, block_after(tree, after.as_ref()))
-    });
+    // As the moves and reorders before each leave them.
+    let mut listed = children_of(tree, &parent);
+    let mut after = among
+        .as_ref()
+        .and_then(|after| place_after(&listed, &moved, block_after(tree, after.as_ref())));
+    let mut changes = Vec::new();
     for row in carried {
         let there = match among {
             Some(_) => row.is_child_of(&parent),
             None => row.source == BlockParent::Block(id),
         };
         if !there {
-            host.move_block(row.id, row.block_type, row.source, id, row.is_reference);
+            let source = row.source;
+            changes.push(host.move_block(row.id, row.block_type, source, id, row.is_reference));
+            listed.push(row.id);
         }
         if among.is_some() {
-            host.reorder_block(row.id, id, after);
+            let at = listed.iter().position(|block| *block == row.id);
+            let from = at.and_then(|at| listed[..at].last().copied());
+            changes.push(host.reorder_block(row.id, id, from, after));
+            listed.retain(|block| *block != row.id);
+            let place = listed.iter().position(|block| Some(*block) == after);
+            listed.insert(place.map_or(0, |place| place + 1), row.id);
             after = Some(row.id);
         }
     }
+    history.changed(changes);
 }
 
 fn row_rect(collection: CollectionApi<RowKey>, key: &RowKey) -> Option<Rect> {
@@ -1274,6 +1326,7 @@ impl Picker {
 fn picker(
     editor: Editor,
     renaming: Renaming,
+    history: History,
     collection: ComponentRef<CollectionApi<RowKey>>,
 ) -> Picker {
     let host = editor.host();
@@ -1288,9 +1341,10 @@ fn picker(
         if picked.wants_a_name() && (container || !phone.get_untracked()) {
             renaming.rename_when_shown(picked.id(), Some(parent));
         }
-        if !picked.placed {
-            host.place_block(picked.id(), block_type, parent, picked.linked);
-        }
+        // One the picker put there stays, and is taken back by deleting it, while it is there.
+        let into = BlockParent::Block(parent);
+        let change = host.place_block(picked.id(), block_type, into, picked.linked);
+        history.changed(vec![change]);
         host.open_block_via(picked.id(), block_type, parent);
     });
     Picker {

@@ -268,6 +268,21 @@ pub(crate) struct Contents {
 #[derive(Clone, Copy)]
 pub struct Editor(Stored<EditorState>);
 
+/// What an editor's own undo can do, for one whose undo is not its block's history
+/// (`Editor::keep_history`). `step` is given whether it steps forward (redo).
+#[derive(Clone, Copy)]
+pub struct OwnHistory {
+    pub can_undo: Memo<bool>,
+    pub can_redo: Memo<bool>,
+    pub step: Callback<bool>,
+}
+
+impl PartialEq for OwnHistory {
+    fn eq(&self, other: &Self) -> bool {
+        self.can_undo == other.can_undo && self.can_redo == other.can_redo
+    }
+}
+
 pub struct OwnedEditor {
     editor: Editor,
     _state: OwnedStored<EditorState>,
@@ -365,6 +380,7 @@ impl OwnedEditor {
         let zoom = create_signal(None);
         let fit = create_signal(None);
         let notices = create_signal(Vec::new());
+        let own_history = create_signal(None);
         let pushed = Rc::new(Mirror::new(&host));
         let mirrored = Rc::downgrade(&pushed);
         let syncing = core.on_pumped(move || {
@@ -396,6 +412,7 @@ impl OwnedEditor {
             zoom,
             fit,
             notices,
+            own_history,
             reads_another: Cell::new(false),
             on_displays,
             exporters: RefCell::new(Rc::from([])),
@@ -477,6 +494,8 @@ struct EditorState {
     pub(crate) fit: Signal<Option<crate::zoom::Fitter>>,
     /// The toasts the frame shows over the editor (`notify`).
     notices: Signal<Vec<beui::styled::Toast>>,
+    /// What the frame's undo steps, for an editor that keeps its own (`keep_history`).
+    own_history: Signal<Option<OwnHistory>>,
     /// The block is not the instance's own (`OwnedEditor::reading`).
     reads_another: Cell<bool>,
     /// What it shows on the displays its main view is not on (`show_on_displays`).
@@ -511,6 +530,16 @@ impl Editor {
             notices.retain(|shown| shown.id != toast.id);
             notices.push(toast);
         });
+    }
+
+    /// Has the frame's Undo and Redo, their keys and gestures step `history` rather than the
+    /// block's own.
+    pub fn keep_history(&self, history: OwnHistory) {
+        self.state().own_history.set(Some(history));
+    }
+
+    pub(crate) fn own_history(&self) -> Option<OwnHistory> {
+        self.state().own_history.get()
     }
 
     pub(crate) fn notices(&self) -> Signal<Vec<beui::styled::Toast>> {
