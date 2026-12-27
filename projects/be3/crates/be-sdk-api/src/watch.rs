@@ -1,4 +1,4 @@
-use crate::ops::{Connection, OpError, OpId, Outcome, Reply, ZeroedBytes, encode};
+use crate::ops::{Carried, Connection, OpError, OpId, Outcome, Reply};
 
 pub struct Watch<T> {
     open: Option<OpId>,
@@ -6,9 +6,9 @@ pub struct Watch<T> {
     held: Option<T>,
 }
 
-/// A value already encoded, zeroed when a newer one replaces it before it is read, as it may hold
-/// a secret.
-pub struct Encoded(ZeroedBytes);
+/// A value already encoded, which says how secret it is, zeroed when a newer one replaces it before
+/// it is read.
+pub struct Encoded(Carried);
 
 impl<T> Default for Watch<T> {
     fn default() -> Self {
@@ -85,18 +85,18 @@ impl<T: be_wasm_schema::Encode> Watch<T> {
 
     /// Answers with what is held, if it is waited for.
     pub fn tell(&mut self, connection: &mut Connection) {
-        self.answer(connection, |value| Outcome::Ok(encode::<T>(&value).into()));
+        self.answer(connection, |value| Outcome::returned(&value));
     }
 
     pub fn next(&mut self, connection: &mut Connection, reply: Reply<T>) {
         self.wait(connection, reply.into_op());
-        self.answer(connection, |value| Outcome::Ok(encode::<T>(&value).into()));
+        self.answer(connection, |value| Outcome::returned(&value));
     }
 }
 
 impl Watch<Encoded> {
     pub fn set(&mut self, connection: &mut Connection, value: Vec<u8>) {
-        self.held = Some(Encoded(value.into()));
+        self.held = Some(Encoded(Carried::encoded(value)));
         self.answer(connection, |Encoded(bytes)| Outcome::Ok(bytes));
     }
 

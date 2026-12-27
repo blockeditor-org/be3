@@ -10,7 +10,9 @@ use std::{
 };
 
 use be_wasm_guest_host::pipe::{Change, Crossing, End, Passed};
-use be_wasm_ops::{Connection, FrameHead, Incoming, OpError, OpId, Outcome, Side, Started};
+use be_wasm_ops::{
+    Carried, Connection, FrameHead, Frames, Incoming, OpError, OpId, Outcome, Side, Started,
+};
 use be_wasm_sandbox_api::{held::embed::Call as HeldCall, served::embed::Call as ServedCall};
 
 use crate::{Answer, within};
@@ -24,7 +26,7 @@ pub enum Role {
     Serves,
 }
 
-type Frames = Result<Vec<Vec<u8>>, String>;
+type Received = Result<Frames, String>;
 
 #[derive(Default)]
 pub(crate) struct Siblings {
@@ -56,7 +58,7 @@ struct Served {
     /// How many messages its holder had sent as the grant was taken back, once it was.
     last: Option<u32>,
     received: Vec<Vec<u8>>,
-    next: Option<(OpId, Answer<Frames>)>,
+    next: Option<(OpId, Answer<Received>)>,
 }
 
 impl Served {
@@ -88,7 +90,7 @@ impl Served {
             Some(_) => return,
         };
         if let Some((_, next)) = self.next.take() {
-            let (op, outcome) = next(&answer.map(|()| within(&mut self.received)));
+            let (op, outcome) = next(&answer.map(|()| Frames(within(&mut self.received))));
             connection.complete(op, outcome);
         }
     }
@@ -153,7 +155,7 @@ impl Siblings {
                 op,
                 error: Some(error),
             }
-            .frame(&[]),
+            .frame(&Carried::default()),
         );
     }
 
@@ -297,7 +299,7 @@ impl Siblings {
             },
             ServedCall::ServedSend { this, frames, .. } => {
                 if let Some(Served { end: Some(end), .. }) = self.served.get(&this.op()) {
-                    self.crossing.sent(end, Passed::Frames(frames));
+                    self.crossing.sent(end, Passed::Frames(frames.0));
                 }
             }
         }

@@ -13,7 +13,7 @@ use std::{
 use be_wasm_schema::{Decode, Encode};
 
 use crate::{
-    Connection, Incoming, Method, OpError, OpId, Outcome, Side, Started, decode, encode, scrub,
+    Carried, Connection, Incoming, Method, OpError, OpId, Outcome, Side, Started, decode, scrub,
 };
 
 pub type LocalFuture<T> = Pin<Box<dyn Future<Output = T>>>;
@@ -505,14 +505,13 @@ impl Inner {
 
     /// Starts a call under the parent `with_parent` set. One under an op that ended is not sent:
     /// it fails at once as that op did, or canceled if it did not fail.
-    fn start(&self, method: Method, mut args: Vec<u8>) -> OpId {
+    fn start(&self, method: Method, args: Carried) -> OpId {
         let mut connection = self.connection.borrow_mut();
         let mut calls = self.calls.borrow_mut();
         let ended = self.parent.get().filter(|parent| !connection.live(*parent));
         let (op, outcome) = match ended {
             None => (connection.start(self.parent.get(), method, args), None),
             Some(parent) => {
-                scrub(&mut args);
                 let error = match calls.get(&parent).and_then(|call| call.outcome.as_ref()) {
                     Some(Outcome::Err(error)) => *error,
                     _ => OpError::Canceled,
@@ -607,7 +606,7 @@ pub fn end(resource: OpId) {
 /// each is awaited or spawned.
 pub fn call<T, A: Encode>(method: Method, args: &A) -> Pending<T> {
     let inner = current();
-    let op = inner.start(method, encode(args));
+    let op = inner.start(method, Carried::of(args));
     Pending {
         op,
         inner,
@@ -623,7 +622,7 @@ pub fn tell<A: Encode>(method: Method, args: &A) {
     let parent = inner.parent.get();
     let mut connection = inner.connection.borrow_mut();
     if parent.is_none_or(|parent| connection.live(parent)) {
-        connection.start(parent, method, encode(args));
+        connection.start(parent, method, Carried::of(args));
     }
 }
 
@@ -632,7 +631,7 @@ pub fn tell<A: Encode>(method: Method, args: &A) {
 /// it.
 pub fn stream<T, A: Encode>(method: Method, args: &A) -> Stream<T> {
     let inner = current();
-    let op = inner.start(method, encode(args));
+    let op = inner.start(method, Carried::of(args));
     Stream {
         op,
         inner,
@@ -646,7 +645,7 @@ pub fn stream<T, A: Encode>(method: Method, args: &A) -> Stream<T> {
 /// called, so it goes out in order with the calls made around it.
 pub fn open<A: Encode>(method: Method, args: &A) -> Resource {
     let inner = current();
-    let op = inner.start(method, encode(args));
+    let op = inner.start(method, Carried::of(args));
     Resource { op, inner }
 }
 

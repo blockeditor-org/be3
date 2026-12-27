@@ -36,6 +36,7 @@ fn spawn(directory: std::path::PathBuf) -> (Instance, mpsc::Receiver<()>) {
                 ..Grants::default()
             },
             pure: None,
+            recorder: None,
             // Standalone, it links no library: it is the one file read.
             shipped: Arc::new(|_| Ok(Stored::Bytes(GUEST.to_vec()))),
         },

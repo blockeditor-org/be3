@@ -77,15 +77,17 @@ fn reports_in_rounds(
             );
             instance.started().await.unwrap().expect("the guest starts");
             let commands = ["socket ws://peer", "sleep 50"];
-            instance.send(commands.map(be_wasm_capabilities_testing::command).to_vec());
-            let heard = instance.next().await.unwrap().expect("the guest runs");
+            instance.send(Frames(
+                commands.map(be_wasm_capabilities_testing::command).to_vec(),
+            ));
+            let heard = instance.next().await.unwrap().expect("the guest runs").0;
             (instance, heard)
         });
         let pending = pump.server.pending_sleeps();
         pump.server
             .hold_clock(Some(start + Duration::from_millis(50)));
         let slept =
-            pump.run(async move { instance.next().await.unwrap().expect("the guest runs") });
+            pump.run(async move { instance.next().await.unwrap().expect("the guest runs").0 });
         (heard, pending, slept, rounds.trace())
     })
 }

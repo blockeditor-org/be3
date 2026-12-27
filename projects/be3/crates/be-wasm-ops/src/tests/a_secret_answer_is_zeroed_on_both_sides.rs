@@ -28,7 +28,7 @@ fn a_secret_answer_is_zeroed_on_both_sides() {
         guest::Serve::Done(Outcome::returned(&()))
     }));
     let mut host = Connection::new(Side::Host);
-    host.start(None, method("test#run"), encode(&()));
+    host.start(None, method("test#run"), Carried::of(&()));
     let mut outbound = Vec::new();
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     let asked = |outbound: &mut Vec<Vec<u8>>, host: &mut Connection| {

@@ -23,7 +23,7 @@ use be_wasm_host::{
     sandbox::{self, Compiling, Instance, Module, ModuleId, PURE_IS_GRANTED_NOTHING, Source},
 };
 
-use be_wasm_ops::{Connection, OpError, OpId, Outcome};
+use be_wasm_ops::{Connection, Frames, OpError, OpId, Outcome};
 use be_wasm_sandbox_api::sandbox::{self as api, embed::Call};
 
 #[cfg(target_arch = "wasm32")]
@@ -45,7 +45,7 @@ use web::Clock;
 /// Answers a value once it is known: a reply held until then.
 type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
 
-type Frames = Result<Vec<Vec<u8>>, String>;
+type Received = Result<Frames, String>;
 
 /// The most pixels along a side of a picture that crosses between the GPU and the host's memory
 /// (`Sandbox::offer_pixels`, `Sandbox::read_surface`).
@@ -304,7 +304,7 @@ struct Served {
     /// What the guest sent it since it was last handed that (`Server::deliver`).
     sending: Vec<Vec<u8>>,
     received: Vec<Vec<u8>>,
-    next: Option<(OpId, Answer<Frames>)>,
+    next: Option<(OpId, Answer<Received>)>,
     /// The guest's `started`, until it started or stopped.
     started: Option<(OpId, Answer<Result<(), String>>)>,
     /// The guest's `settled` calls, until it settled (`Served::settled`).
@@ -1197,7 +1197,7 @@ impl Server {
             }
             Call::InstanceSend { this, frames, .. } => {
                 if let Some(served) = self.instances.get_mut(&this.op()) {
-                    served.sending.extend(frames);
+                    served.sending.extend(frames.0);
                 }
                 return false;
             }
@@ -1633,7 +1633,7 @@ impl Server {
             let held = self.holding && served.between_passes;
             let answer = match &served.instance {
                 _ if served.next.is_none() || held => continue,
-                _ if !served.received.is_empty() => Ok(within(&mut served.received)),
+                _ if !served.received.is_empty() => Ok(Frames(within(&mut served.received))),
                 Err(failure) => Err(failure.clone()),
                 Ok(_) => continue,
             };

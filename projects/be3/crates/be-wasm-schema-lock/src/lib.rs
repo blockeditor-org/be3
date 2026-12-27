@@ -523,6 +523,12 @@ pub fn schema_default(attributes: &[syn::Attribute]) -> Option<syn::Expr> {
     schema_value(attributes, "default")
 }
 
+/// The expression of `#[schema(secret = ...)]`, if `attributes` hold one: a `fn(&Self) -> bool`
+/// that says whether a newtype's value is a secret.
+pub fn schema_secret(attributes: &[syn::Attribute]) -> Option<syn::Expr> {
+    schema_value(attributes, "secret")
+}
+
 /// Whether `attributes` derive `Schema`, or be-block-model's `Model`, whose fields are numbered
 /// as a `Schema` struct's are (by any path ending in either).
 pub fn derives_schema(attributes: &[syn::Attribute]) -> bool {

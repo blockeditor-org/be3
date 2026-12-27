@@ -12,7 +12,7 @@ fn what_one_step_of_the_guest_sends_an_instance_takes_one_step_of_its() {
             .expect("the echo guest compiles");
         let instance = guest::Instance::new(Module::Compiled(module), config());
         assert_eq!(
-            instance.next().await.unwrap().unwrap(),
+            instance.next().await.unwrap().unwrap().0,
             vec![be_wasm_guest_echo::STARTED.to_vec()]
         );
         instance
@@ -25,14 +25,14 @@ fn what_one_step_of_the_guest_sends_an_instance_takes_one_step_of_its() {
     });
     pump.run(async move {
         for size in [1, 2] {
-            instance.send(vec![vec![size]]);
+            instance.send(Frames(vec![vec![size]]));
         }
         drop(waits);
-        instance.send(vec![vec![3]]);
-        instance.send(vec![b"draw".to_vec()]);
+        instance.send(Frames(vec![vec![3]]));
+        instance.send(Frames(vec![b"draw".to_vec()]));
         let mut echoed = Vec::new();
         while echoed.len() < 4 {
-            echoed.extend(instance.next().await.unwrap().unwrap());
+            echoed.extend(instance.next().await.unwrap().unwrap().0);
         }
         assert_eq!(echoed, [vec![1], vec![2], vec![3], b"draw".to_vec()]);
         // Kept until the steps are counted.

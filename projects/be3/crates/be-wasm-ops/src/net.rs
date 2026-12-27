@@ -12,8 +12,8 @@ use std::{
 use be_wasm_schema::{Decode, Encode};
 
 use crate::{
-    Connection, FrameError, Incoming, Method, OpError, OpId, Outcome, STREAM_WINDOW,
-    STREAM_WINDOW_BYTES, Side, decode, encode,
+    Carried, Connection, FrameError, Incoming, Method, OpError, OpId, Outcome, STREAM_WINDOW,
+    STREAM_WINDOW_BYTES, Side, decode,
 };
 
 #[derive(Debug, Eq, PartialEq)]
@@ -23,7 +23,7 @@ pub enum Arrival {
 }
 
 pub trait Caller: Send + Sync + 'static {
-    fn start(&self, parent: Option<OpId>, method: Method, args: Vec<u8>) -> OpId;
+    fn start(&self, parent: Option<OpId>, method: Method, args: Carried) -> OpId;
 
     fn poll_op(&self, op: OpId, context: &mut Context<'_>) -> Poll<Arrival>;
 
@@ -35,7 +35,7 @@ pub trait Caller: Send + Sync + 'static {
 }
 
 impl<C: Caller + ?Sized> Caller for Arc<C> {
-    fn start(&self, parent: Option<OpId>, method: Method, args: Vec<u8>) -> OpId {
+    fn start(&self, parent: Option<OpId>, method: Method, args: Carried) -> OpId {
         (**self).start(parent, method, args)
     }
 
@@ -66,7 +66,7 @@ pub fn call<T, A: Encode>(
     method: Method,
     args: &A,
 ) -> Pending<T> {
-    let op = caller.start(parent, method, encode(args));
+    let op = caller.start(parent, method, Carried::of(args));
     Pending {
         op,
         caller,
@@ -81,7 +81,7 @@ pub fn stream<T, A: Encode>(
     method: Method,
     args: &A,
 ) -> Stream<T> {
-    let op = caller.start(parent, method, encode(args));
+    let op = caller.start(parent, method, Carried::of(args));
     Stream {
         op,
         caller,
@@ -411,7 +411,7 @@ impl Peer {
 }
 
 impl Caller for Peer {
-    fn start(&self, parent: Option<OpId>, method: Method, args: Vec<u8>) -> OpId {
+    fn start(&self, parent: Option<OpId>, method: Method, args: Carried) -> OpId {
         let mut state = self.state();
         let op = state.connection.start(parent, method, args);
         let outcome = state.closed.then_some(Outcome::Err(OpError::Canceled));

@@ -10,7 +10,7 @@
 /// talks to its spawner by frames.
 #[be_wasm_ops::interface(package = "be3:sandbox")]
 pub mod sandbox {
-    use be_wasm_ops::ids::Hash;
+    use be_wasm_ops::{Frames, ids::Hash};
     use be_wasm_schema::Schema;
 
     /// A module, by the SHA-256 of the bytes it was compiled from.
@@ -180,7 +180,7 @@ pub mod sandbox {
         #[constructor]
         fn new(module: Module, config: Config);
         /// Queues frames for it; it is stepped with them as soon as it is free.
-        fn send(&self, frames: Vec<Vec<u8>>);
+        fn send(&self, frames: Frames);
         /// Answered once it started: its module is loaded and linked and its start has run, so it
         /// steps from now on; or why it could not start or stopped before it did. What it is sent
         /// before waits for it. A spawner that gives it a while to answer counts from here, not
@@ -191,7 +191,7 @@ pub mod sandbox {
         /// it stopped: it could not start, trapped or panicked. Once it stopped, every later call
         /// fails the same way.
         #[standing]
-        async fn next(&self) -> Result<Vec<Vec<u8>>, String>;
+        async fn next(&self) -> Result<Frames, String>;
         /// Answered once it has nothing left to do with what it was sent: no frames wait for it to
         /// start or for a step, and no step on them is in flight. What it sent is answered to a
         /// `next` waiting first; frames no `next` waits for are the spawner's to take, not work
@@ -242,6 +242,8 @@ pub mod held {
 /// The same (`held`), as the instance that serves it does.
 #[be_wasm_ops::interface(package = "be3:sandbox")]
 pub mod served {
+    use be_wasm_ops::Frames;
+
     /// The calls made under what this instance serves by the name it is made with, as a spawner
     /// has an instance's: they are be-wasm-ops frames, of a connection of their own, on which this
     /// instance is the host and only answers. Each `Held` the other makes is a call of it.
@@ -255,8 +257,8 @@ pub mod served {
         /// spawner heard of it: the grant was taken back, or its holder stopped. Fails so too if
         /// this instance serves nothing by that name, or made one of it before.
         #[standing]
-        async fn next(&self) -> Result<Vec<Vec<u8>>, String>;
+        async fn next(&self) -> Result<Frames, String>;
         /// Sends the holder `frames`, the answers to its calls.
-        fn send(&self, frames: Vec<Vec<u8>>);
+        fn send(&self, frames: Frames);
     }
 }

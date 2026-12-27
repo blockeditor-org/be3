@@ -12,7 +12,7 @@ use be_wasm_capabilities_api::{
 };
 use be_wasm_capabilities_testing::{ENTRY, checks, reported};
 use be_wasm_host::{Stored, library_file_name};
-use be_wasm_ops::{Incoming, Side};
+use be_wasm_ops::{Carried, Incoming, Side};
 use be_wasm_sandbox_api::sandbox::{Config, Module, embed, guest};
 
 use super::*;
@@ -474,10 +474,10 @@ fn stopped_served(received: Vec<Vec<u8>>, asked: bool) -> Served {
         between_passes: false,
         sending: Vec::new(),
         received,
-        next: asked.then(|| -> (OpId, Answer<Frames>) {
+        next: asked.then(|| -> (OpId, Answer<Received>) {
             (
                 1,
-                Box::new(|_: &Frames| (1, Outcome::Ok(Vec::new().into()))),
+                Box::new(|_: &Received| (1, Outcome::Ok(Carried::default()))),
             )
         }),
         started: None,
