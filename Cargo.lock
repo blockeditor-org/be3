@@ -3544,8 +3544,11 @@ dependencies = [
 name = "be-type-bundle"
 version = "0.1.0"
 dependencies = [
+ "be-block-content",
  "be-block-type-host",
+ "be-sdk-type-api",
  "be-sdk-type-guest",
+ "be-sdk-type-host",
  "be-type-audio",
  "be-type-boat",
  "be-type-chat",
@@ -3568,6 +3571,7 @@ dependencies = [
  "be-type-video",
  "be-type-workspace",
  "be-wasm-guest-abi",
+ "pollster",
  "uuid",
 ]
 

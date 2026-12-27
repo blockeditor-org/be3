@@ -1,6 +1,7 @@
 use be_block_commit::MergeResult;
 use be_block_content::{
-    BlockContent, BlockMetadata, ChildChange, ContentError, LiveEdit, LogItem, Merge, Root, Undo,
+    BlockContent, BlockMetadata, ChildChange, ContentError, LiveEdit, Locked, LogItem, Merge, Root,
+    Undo,
 };
 use be_block_model::{BlockRef, Change, Document, Edit, LatestMap, Model, ObjectId, Step, Touched};
 use be_wasm_schema::Schema;
@@ -226,6 +227,10 @@ impl LiveEdit for ChatContent {
     ) {
         self.header
             .apply_beneath(&mut confirmed.header, operation, local, touched);
+    }
+
+    fn locked(&self, operation: &Edit) -> Locked {
+        LiveEdit::locked(&self.header, operation)
     }
 
     fn child_operations(&self, change: ChildChange, client: u64) -> Option<Vec<Edit>> {

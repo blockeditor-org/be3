@@ -1,5 +1,5 @@
 use be_block_type_host::Source;
-use be_sdk_type_guest::Registration;
+use be_sdk_type_guest::{Module, Registration};
 use be_wasm_guest_abi::Guest;
 use uuid::Uuid;
 
@@ -77,8 +77,9 @@ pub fn in_process<G: Guest + 'static>(name: &str, registrations: Vec<Registratio
     )
 }
 
-pub fn knows(content_type: Uuid) -> bool {
-    [
+/// Every module's types, as `sources` declares them.
+fn modules() -> Vec<Module> {
+    vec![
         be_type_audio::block_types(),
         be_type_example_beui_gallery::block_types(),
         be_type_boat::block_types(),
@@ -101,6 +102,11 @@ pub fn knows(content_type: Uuid) -> bool {
         be_type_video::block_types(),
         be_type_workspace::block_types(),
     ]
-    .iter()
-    .any(|module| module.knows(content_type))
 }
+
+pub fn knows(content_type: Uuid) -> bool {
+    modules().iter().any(|module| module.knows(content_type))
+}
+
+#[cfg(test)]
+mod tests;

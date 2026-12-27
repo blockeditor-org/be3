@@ -45,3 +45,7 @@ struct ChatReads
 struct Draft
   1 block
   2 author
+
+struct NewerHeader
+  1 drafts
+  2 pinned

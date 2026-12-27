@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use crate::{ChatEntry, ChatLog};
 
+mod a_draft_stays_in_a_chat_a_newer_build_changed;
 mod a_message_shows_as_trusted_as_the_least_trusted_entry_it_shows;
 mod a_message_shows_its_authors_latest_edit_and_no_one_elses;
 mod a_sent_message_lists_what_it_carries_until_it_is_deleted;

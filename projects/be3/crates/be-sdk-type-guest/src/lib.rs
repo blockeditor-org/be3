@@ -432,10 +432,7 @@ fn child<C: LiveEdit + Default>(
     let Some(operations) = content.child_operations(change, client) else {
         return Ok(None);
     };
-    if operations
-        .iter()
-        .any(|operation| content.refuses(operation))
-    {
+    if content.refuses_child(&operations) {
         return Err(be_block_content::changed_by_newer("that place"));
     }
     for operation in &operations {
