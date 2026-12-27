@@ -276,7 +276,7 @@ fn SubregionView(
         insets.read_only(),
     );
     if let Some(link) = link {
-        crate::docked::bridge_child_dock(editor, link, state, docked_tab);
+        crate::docked::bridge_child_dock(editor, link, placed, state, docked_tab);
     }
     let preview = create_memo(move || state.with(|state| state.preview));
     let waiting = create_memo(move || state.with(|state| waits_for_picture(mode.get(), state)));
