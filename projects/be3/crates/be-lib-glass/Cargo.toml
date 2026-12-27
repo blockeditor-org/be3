@@ -13,6 +13,8 @@ bytemuck.workspace = true
 wgpu = { workspace = true, features = ["std", "wgsl"] }
 
 [dev-dependencies]
+beui-components-styled = { path = "../beui-components-styled" }
+beui-types = { path = "../beui-types" }
 pollster.workspace = true
 
 [lints]
