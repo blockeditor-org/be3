@@ -104,14 +104,14 @@ impl DeviceSetup {
 
     fn choose(&self, class: DeviceClass) {
         let previous = self.class.get_untracked();
-        if previous == Some(class) {
+        if previous.as_ref() == Some(&class) {
             return;
         }
-        self.profile
-            .operate(SettingsProfile::set_class(Some(class)));
         let edits = self
             .own
-            .with_untracked(|own| class.display_edits(previous, own));
+            .with_untracked(|own| class.display_edits(previous.as_ref(), own));
+        self.profile
+            .operate(SettingsProfile::set_class(Some(class)));
         self.write(edits);
     }
 
@@ -200,7 +200,7 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={DeviceClass::ALL.to_vec()}>|class: DeviceClass|
-                                <ChoiceItem value=class label={class.name().to_owned()} />
+                                <ChoiceItem value={class.clone()} label={class.name().to_owned()} />
                             </ForEach>
                         }}
                         selected={Binding::new(class, move |chosen: Option<DeviceClass>| {

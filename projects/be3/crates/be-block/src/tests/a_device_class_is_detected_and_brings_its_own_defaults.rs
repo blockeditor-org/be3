@@ -65,7 +65,7 @@ fn a_device_class_is_detected_and_brings_its_own_defaults() {
     };
     let desktop = edited(
         &DisplaySettingsContent::new(&changed),
-        DeviceClass::Desktop.display_edits(Some(DeviceClass::EpaperTablet), &changed),
+        DeviceClass::Desktop.display_edits(Some(&DeviceClass::EpaperTablet), &changed),
     )
     .root();
     assert_eq!(
@@ -83,7 +83,7 @@ fn a_device_class_is_detected_and_brings_its_own_defaults() {
 
     let back = edited(
         &DisplaySettingsContent::new(&desktop),
-        DeviceClass::EpaperTablet.display_edits(Some(DeviceClass::Desktop), &desktop),
+        DeviceClass::EpaperTablet.display_edits(Some(&DeviceClass::Desktop), &desktop),
     )
     .root();
     assert_eq!(
@@ -101,7 +101,7 @@ fn a_device_class_is_detected_and_brings_its_own_defaults() {
     };
     let tablet_again = edited(
         &DisplaySettingsContent::new(&kept),
-        DeviceClass::Tablet.display_edits(Some(DeviceClass::EpaperTablet), &kept),
+        DeviceClass::Tablet.display_edits(Some(&DeviceClass::EpaperTablet), &kept),
     )
     .root();
     assert_eq!(

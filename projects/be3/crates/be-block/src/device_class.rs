@@ -1,13 +1,13 @@
 use std::rc::Rc;
 
 use be_block_model::Edit;
-use be_wasm_schema::Schema;
+use be_wasm_schema::{Schema, UnknownVariant};
 
 use crate::display_settings::{DisplaySettings, Motion, ThemeKind};
 use be_block_content::setting::Setting;
 
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub enum DeviceClass {
     #[default]
     #[schema(default)]
@@ -15,17 +15,22 @@ pub enum DeviceClass {
     Phone,
     Tablet,
     EpaperTablet,
+    /// A kind only a newer build knows.
+    #[schema(unknown)]
+    Other(UnknownVariant),
 }
 
 impl DeviceClass {
+    /// The kinds a device can be set to.
     pub const ALL: [Self; 4] = [Self::Desktop, Self::Phone, Self::Tablet, Self::EpaperTablet];
 
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         match self {
             Self::Desktop => "Desktop",
             Self::Phone => "Phone",
             Self::Tablet => "Tablet",
             Self::EpaperTablet => "E-paper tablet",
+            Self::Other(_) => "Another kind",
         }
     }
 
@@ -37,9 +42,9 @@ impl DeviceClass {
         }
     }
 
-    pub fn display_defaults(self) -> Vec<ClassDefault<DisplaySettings>> {
+    pub fn display_defaults(&self) -> Vec<ClassDefault<DisplaySettings>> {
         match self {
-            Self::Desktop | Self::Phone => Vec::new(),
+            Self::Desktop | Self::Phone | Self::Other(_) => Vec::new(),
             Self::Tablet => bar_tools(),
             Self::EpaperTablet => [
                 ClassDefault::new(
@@ -196,7 +201,7 @@ impl<R: 'static> ClassDefault<R> {
 }
 
 impl DeviceClass {
-    pub fn display_settings(self) -> DisplaySettings {
+    pub fn display_settings(&self) -> DisplaySettings {
         let mut content = crate::DisplaySettingsContent::new(&DisplaySettings::default());
         for default in self.display_defaults() {
             content.apply(&default.write(&content.root()));
@@ -204,7 +209,7 @@ impl DeviceClass {
         content.root()
     }
 
-    pub fn display_edits(self, previous: Option<Self>, own: &DisplaySettings) -> Vec<Edit> {
+    pub fn display_edits(&self, previous: Option<&Self>, own: &DisplaySettings) -> Vec<Edit> {
         let defaults = self.display_defaults();
         let cleared = previous
             .into_iter()
