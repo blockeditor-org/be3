@@ -145,6 +145,8 @@ impl<T> ReadWhole for Latest<T> where Self: Field {}
 impl<T: Encode + for<'a> Decode<'a> + Default> Field for Latest<T> {
     type Stored = Vec<Written<(), T>>;
 
+    const DROPS: bool = T::GROWS;
+
     fn from_stored(entries: Self::Stored) -> Self {
         entries
             .into_iter()
@@ -277,6 +279,8 @@ where
     V: Encode + for<'a> Decode<'a>,
 {
     type Stored = Vec<Written<K, V>>;
+
+    const DROPS: bool = K::GROWS || V::GROWS;
 
     fn from_stored(entries: Self::Stored) -> Self {
         let mut map = Self::default();

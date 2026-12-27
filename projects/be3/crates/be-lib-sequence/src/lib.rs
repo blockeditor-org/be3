@@ -1562,6 +1562,7 @@ impl<T: fmt::Debug> fmt::Debug for Sequence<T> {
 impl<T: Encode + Clone> Encode for Sequence<T> {
     const WIRE: Wire = <Vec<T> as Encode>::WIRE;
     const FROZEN: bool = T::FROZEN;
+    const GROWS: bool = T::GROWS;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         self.items().encode(w)

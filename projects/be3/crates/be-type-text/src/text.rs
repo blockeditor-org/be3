@@ -19,7 +19,7 @@ const LONGEST_EXTENSION: usize = 16;
 pub struct TextLanguage(String);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum TextIndentation {
     Tabs,
     Spaces {

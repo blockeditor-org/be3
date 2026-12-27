@@ -23,7 +23,7 @@ pub struct DatabaseViewSort {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum DatabaseViewKind {
     #[default]
     #[schema(default)]
@@ -35,7 +35,7 @@ pub enum DatabaseViewKind {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum FilterCondition {
     #[default]
     #[schema(default)]

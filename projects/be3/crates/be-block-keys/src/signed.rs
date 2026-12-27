@@ -18,7 +18,7 @@ use crate::{
 /// verifier makes again from what it holds: they keep their shape for good, and a new field is a
 /// new variant.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum Statement {
     /// An entry of an access log, which travels (`Entry`).
     Access(AccessEntry),

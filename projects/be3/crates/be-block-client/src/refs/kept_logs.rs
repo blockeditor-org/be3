@@ -13,7 +13,7 @@ use super::{KeptLog, Row, Table, row};
 
 /// What a kept log holds at one of its places.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, grows)]
 pub(crate) struct KeptPlace {
     /// The hash of the entry there.
     hash: [u8; 32],
