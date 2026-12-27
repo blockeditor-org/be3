@@ -515,7 +515,8 @@ impl<S: ObjectStore> Peer<S> {
         batch.push(vec![Op::Create(creation.clone())]);
         if let Err(error) = batch.write() {
             made.hold();
-            self.forget_made(&creation)?;
+            // The batch's own error says why, whether or not the disk takes this.
+            let _ = self.forget_made(&creation);
             return Err(error.into());
         }
         made.kept()?;
@@ -544,7 +545,6 @@ impl<S: ObjectStore> Peer<S> {
         let block = creation.block;
         let minted: Vec<Uuid> = creation.keys.keys.iter().map(|row| row.id).collect();
         self.keys.forget_made(block, root, &minted);
-        self.refs.unmade_root(block, root, &minted)?;
         // Nothing is sealed under its keys any more: the block's key is the server's, read
         // again from its summary (`key_now`).
         {
@@ -553,6 +553,7 @@ impl<S: ObjectStore> Peer<S> {
                 current.remove(&block);
             }
         }
+        self.refs.unmade_root(block, root, &minted)?;
         if let Some(mut summary) = self.refs.summary(block)
             && summary.key.is_some_and(|key| minted.contains(&key))
         {
