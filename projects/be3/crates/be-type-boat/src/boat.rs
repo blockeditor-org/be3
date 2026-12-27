@@ -1,4 +1,4 @@
-use be_block_model::{Document, Edit, Map, Model, ObjectId};
+use be_block_model::{BlockRef, Document, Edit, Map, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -17,10 +17,10 @@ pub struct Boat {
     pub name_prefix: String,
     /// Shows only the sandboxes with this `key=value` label, when not empty.
     pub label: String,
-    /// The terminal blocks connected to its sandboxes, keyed by block id: references, so a
-    /// viewer who can open one sees it in the sandbox's row. A terminal of someone who may not
+    /// The terminal blocks connected to its sandboxes, by block: references, so a viewer
+    /// who can open one sees it in the sandbox's row. A terminal of someone who may not
     /// edit the block is in their Unfiled alone.
-    pub terminals: Map<String, BoatTerminal>,
+    pub terminals: Map<BlockRef, BoatTerminal>,
 }
 
 /// A terminal block whose host runs in a sandbox.
@@ -53,13 +53,13 @@ impl Boat {
             sandbox: sandbox.into(),
         };
         Self::TERMINALS
-            .put(ObjectId::ROOT, &block.to_string(), Some(&terminal))
+            .put(ObjectId::ROOT, &BlockRef(block), Some(&terminal))
             .into()
     }
 
     pub fn remove_terminal(block: Uuid) -> Edit {
         Self::TERMINALS
-            .put(ObjectId::ROOT, &block.to_string(), None)
+            .put(ObjectId::ROOT, &BlockRef(block), None)
             .into()
     }
 
@@ -68,7 +68,7 @@ impl Boat {
         self.terminals
             .iter()
             .filter(|(_, terminal)| terminal.sandbox == sandbox)
-            .filter_map(|(block, _)| Uuid::parse_str(block).ok())
+            .map(|(block, _)| block.0)
             .collect()
     }
 
@@ -86,14 +86,6 @@ impl Root for Boat {
     fn name(document: &Document<Self>) -> Option<String> {
         let organization = document.field(ObjectId::ROOT, Self::ORGANIZATION);
         (!organization.is_empty()).then(|| format!("boat.dev: {organization}"))
-    }
-
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        let held = document.root();
-        held.terminals
-            .keys()
-            .filter_map(|block| Uuid::parse_str(block).ok())
-            .collect()
     }
 }
 

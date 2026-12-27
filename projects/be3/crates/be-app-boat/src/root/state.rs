@@ -105,7 +105,7 @@ pub(crate) struct State {
     /// The viewer's own terminals, from their owner-only settings, by terminal block.
     pub own_terminals: Memo<BTreeMap<Uuid, TerminalAgent>>,
     /// The terminals the block references, by terminal block id.
-    pub content_terminals: Memo<BTreeMap<String, BoatTerminal>>,
+    pub content_terminals: Memo<BTreeMap<Uuid, BoatTerminal>>,
     /// The referenced terminals the viewer can open.
     pub visible_terminals: Memo<BTreeSet<Uuid>>,
     /// How the viewer's own terminals stand in this editor.
@@ -172,7 +172,7 @@ impl State {
                     .root()
                     .terminals
                     .iter()
-                    .map(|(block, terminal)| (block.clone(), terminal.clone()))
+                    .map(|(block, terminal)| (block.0, terminal.clone()))
                     .collect()
             }),
             visible_terminals: terminals::visible_terminals(editor),

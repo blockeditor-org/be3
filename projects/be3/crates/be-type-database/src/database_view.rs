@@ -1,4 +1,4 @@
-use be_block_model::{Anchor, Change, Document, Edit, List, Model, ObjectId};
+use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -103,7 +103,7 @@ impl ViewFilter {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct DatabaseView {
-    pub database: Option<Uuid>,
+    pub database: Option<BlockRef>,
     pub sort: Option<DatabaseViewSort>,
     pub kind: DatabaseViewKind,
     pub group_by: Option<Uuid>,
@@ -119,13 +119,15 @@ pub struct DatabaseView {
 impl DatabaseView {
     pub fn of(database: Uuid) -> Self {
         Self {
-            database: Some(database),
+            database: Some(BlockRef(database)),
             ..Self::default()
         }
     }
 
     pub fn set_database(database: Uuid) -> Edit {
-        Self::DATABASE.set(ObjectId::ROOT, &Some(database)).into()
+        Self::DATABASE
+            .set(ObjectId::ROOT, &Some(BlockRef(database)))
+            .into()
     }
 
     pub fn set_sort(sort: Option<DatabaseViewSort>) -> Edit {
@@ -191,13 +193,6 @@ impl DatabaseView {
 
 impl Root for DatabaseView {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x0000_6461_7461_6261_7365_2d76_6965_7701);
-
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        document
-            .field(ObjectId::ROOT, Self::DATABASE)
-            .into_iter()
-            .collect()
-    }
 }
 
 pub type DatabaseViewContent = Document<DatabaseView>;

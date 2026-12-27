@@ -21,7 +21,8 @@ async fn a_pull_request_moves_the_rows_it_names() {
         .unwrap()
         .root()
         .schema
-        .unwrap();
+        .unwrap()
+        .into();
     let mut content = peer
         .open::<DatabaseSchemaContent>(schema)
         .await

@@ -318,7 +318,8 @@ async fn board(tracker: &Tracker<MemoryStore>) -> Board {
         .unwrap()
         .root()
         .schema
-        .unwrap();
+        .unwrap()
+        .into();
     let mut content = peer
         .open::<DatabaseSchemaContent>(schema)
         .await

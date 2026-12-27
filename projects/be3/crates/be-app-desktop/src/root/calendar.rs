@@ -113,12 +113,12 @@ fn day_events(editor: Editor, block: Memo<Option<Uuid>>, day: Memo<Date>) -> Mem
     let view = editor.related_content::<DatabaseViewContent>(block);
     let found = view.project(|view| {
         let view = view.root();
-        (view.database, view.calendar_start)
+        (view.database.map(Uuid::from), view.calendar_start)
     });
     let database_id = create_memo(move || found.get().0);
     let start = create_memo(move || found.get().1);
     let database = editor.related_content::<DatabaseContent>(database_id);
-    let schema = database.project(|database| database.root().schema);
+    let schema = database.project(|database| database.root().schema.map(Uuid::from));
     let schema_id = create_memo(move || schema.get());
     let schema = editor.related_content::<DatabaseSchemaContent>(schema_id);
     let title = schema.project(|schema| schema.root().title_field());

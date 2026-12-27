@@ -19,7 +19,8 @@ const CHROME_HEIGHT: f32 = 90.0;
 pub fn DatabaseEditor(editor: Editor) -> NodeId {
     let database = editor.block_content::<DatabaseContent>();
     let rows = watch_views(editor);
-    let schema = database.field(ObjectId::ROOT, Database::SCHEMA);
+    let schema_ref = database.field(ObjectId::ROOT, Database::SCHEMA);
+    let schema = create_memo(move || schema_ref.get().map(Uuid::from));
 
     create_effect(move || {
         let height = CHROME_HEIGHT + ROW_HEIGHT * rows.with(Vec::len) as f32;

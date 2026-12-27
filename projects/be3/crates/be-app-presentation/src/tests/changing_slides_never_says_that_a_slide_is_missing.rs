@@ -27,7 +27,7 @@ fn changing_slides_never_says_that_a_slide_is_missing() {
         .root()
         .slides
         .iter()
-        .filter_map(|slide| slide.block)
+        .filter_map(|slide| slide.block.map(Uuid::from))
         .map(|slide| BlockInfo::new(slide, Uuid::from_u128(0x0c), BlockParent::Block(deck)))
         .collect();
     editor

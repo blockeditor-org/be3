@@ -44,7 +44,7 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
             .root()
             .kinds
             .iter()
-            .map(|(kind, block)| (*kind, *block))
+            .map(|(kind, block)| (*kind, block.0))
             .collect::<Vec<_>>()
     });
     let here = create_memo(move || {

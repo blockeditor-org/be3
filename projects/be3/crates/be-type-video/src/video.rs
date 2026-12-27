@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use be_block_model::{Anchor, Change, Document, Edit, List, Model, ObjectId};
+use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -257,7 +257,7 @@ pub struct VideoProject {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct ClipNode {
-    pub block: Option<Uuid>,
+    pub block: Option<BlockRef>,
     pub length: u64,
     pub offset: i64,
     pub effects: Vec<VideoEffect>,
@@ -285,7 +285,7 @@ impl VideoProject {
                 let parent = clip.parent().filter(|parent| video.clip(*parent).is_some());
                 let anchor = sibling_anchor(&video, parent, *index, None);
                 let node = ClipNode {
-                    block: Some(clip.block_id),
+                    block: Some(BlockRef(clip.block_id)),
                     length: clip.length,
                     offset: parent.map_or(0, |_| clip.offset()),
                     effects: clip.effects,
@@ -311,7 +311,7 @@ impl VideoProject {
                     let update = update.clone().normalized();
                     let id = ObjectId::from_uuid(update.id);
                     let mut changes = vec![
-                        ClipNode::BLOCK.set(id, &Some(update.block_id)),
+                        ClipNode::BLOCK.set(id, &Some(BlockRef(update.block_id))),
                         ClipNode::LENGTH.set(id, &update.length),
                         ClipNode::EFFECTS.set(id, &update.effects),
                     ];
@@ -384,7 +384,7 @@ fn flatten(
 ) {
     for node in nodes {
         let id = node.id.as_uuid();
-        if let Some(block_id) = node.block {
+        if let Some(BlockRef(block_id)) = node.block {
             clips.push(VideoClip {
                 id,
                 block_id,

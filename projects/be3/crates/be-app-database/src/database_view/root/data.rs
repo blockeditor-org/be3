@@ -117,10 +117,10 @@ impl ViewData {
     pub fn new(editor: Editor) -> Data {
         let view = editor.block_content::<DatabaseViewContent>();
         let database_ref = view.field(ObjectId::ROOT, DatabaseView::DATABASE);
-        let database_id = create_memo(move || database_ref.get());
+        let database_id = create_memo(move || database_ref.get().map(Uuid::from));
         let database = editor.related_content::<DatabaseContent>(database_id);
         let schema_ref = database.field(ObjectId::ROOT, Database::SCHEMA);
-        let schema_id = create_memo(move || schema_ref.get());
+        let schema_id = create_memo(move || schema_ref.get().map(Uuid::from));
         let schema = editor.related_content::<DatabaseSchemaContent>(schema_id);
 
         let rows = database.keyed(ObjectId::ROOT, Database::ROWS);

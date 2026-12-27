@@ -9,9 +9,9 @@ fn a_change_with_clashing_edits_can_still_be_saved() {
             block: note,
             content_type: TEXT,
             kind: ConflictKind::Content,
-            base: Some(Uuid::from_u128(10)),
-            ours: Some(Uuid::from_u128(11)),
-            theirs: Some(Uuid::from_u128(12)),
+            base: Some(Uuid::from_u128(10).into()),
+            ours: Some(Uuid::from_u128(11).into()),
+            theirs: Some(Uuid::from_u128(12).into()),
         }]
         .into_iter()
         .collect(),

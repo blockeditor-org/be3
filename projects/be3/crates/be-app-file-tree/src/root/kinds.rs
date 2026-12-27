@@ -1,5 +1,6 @@
 use be_sdk_beui::be_block::{Home, PREFERRED_EDITOR, TAG_COLOR, TagsContent};
 use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::be_block_content::be_block_model::BlockRef;
 use be_sdk_beui::beui::icons::{
     ICON_APP_WINDOW, ICON_HOUSE, ICON_LAYOUT_TEMPLATE, ICON_PIN, ICON_SETTINGS, ICON_TAG,
 };
@@ -159,15 +160,13 @@ pub(crate) fn HomeItems(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
             .unwrap_or_default()
     });
     let pinned = create_memo(move || {
-        block.is_some_and(|block| held.with(|held| held.pinned.contains_key(&block)))
+        block.is_some_and(|block| held.with(|held| held.pinned.contains_key(&BlockRef(block))))
     });
     let landing = create_memo(move || {
-        block.is_some_and(|block| {
-            held.with(|held| held.landing.map(|landing| landing.0) == Some(block))
-        })
+        block.is_some_and(|block| held.with(|held| held.landing == Some(BlockRef(block))))
     });
     let template = create_memo(move || {
-        block.is_some_and(|block| held.with(|held| held.templates.contains_key(&block)))
+        block.is_some_and(|block| held.with(|held| held.templates.contains_key(&BlockRef(block))))
     });
     let change = move |edit: be_sdk_beui::be_block_content::Edit| {
         if let Some(workspace) = workspace {

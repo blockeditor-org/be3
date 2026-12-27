@@ -45,7 +45,7 @@ fn a_conflicting_edit_keeps_every_side_until_one_is_chosen() {
     assert_eq!(conflict.block, note);
     assert_eq!(conflict.kind, be_block_repository::ConflictKind::Content);
     let sides = [conflict.base, conflict.ours, conflict.theirs]
-        .map(|side| side.expect("every side was kept"));
+        .map(|side| Uuid::from(side.expect("every side was kept")));
     for side in sides {
         hold(side, be_type_text::TextContent::CONTENT_TYPE);
     }
