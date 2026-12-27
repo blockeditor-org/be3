@@ -115,6 +115,27 @@ pub fn place_on<D>(node: NodeRef, drop: D) -> Option<Candidate<D>> {
     Some(Candidate::new(drop, whole, node).zoned(whole))
 }
 
+/// `list`, the node `rows` sit in, and where each of them is in it.
+pub(crate) fn rows_in<K: Clone + PartialEq + 'static>(
+    list: NodeRef,
+    rows: ForEachRef<K, NodeId>,
+) -> (Rect, Vec<(K, Rect)>) {
+    let space = beui_view::drag::space();
+    let Some((origin, scale)) = list.try_get().and_then(|list| space.placed(list)) else {
+        return (Rect::ZERO, Vec::new());
+    };
+    let whole = Rect::from_min_size(Pos2::ZERO, origin.size() / scale);
+    let keys = untrack(|| rows.keys());
+    let placed = |key: &K| {
+        let nodes = rows.nodes_of(key).into_iter();
+        let rects = nodes.filter_map(|node| space.placed(node).map(|(rect, _)| rect));
+        let rect = rects.reduce(|all, rect| all.union(rect))?;
+        let min = Pos2::ZERO + (rect.min - origin.min) / scale;
+        Some((key.clone(), Rect::from_min_size(min, rect.size() / scale)))
+    };
+    (whole, keys.iter().filter_map(placed).collect())
+}
+
 /// The places a carried row can land among `rows`, along `direction`, each named by the
 /// row it would come after (`carried` is its key, or `None` for an item from elsewhere): read now from where the rows are laid out, relative to `list`
 /// (the node they sit in), so a scroll or a moving window carries them along. A row lands at

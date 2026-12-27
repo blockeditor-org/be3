@@ -488,6 +488,7 @@ mod a_picture_shows_its_thumbhash_until_the_image_arrives;
 mod a_pin_a_narrowed_toolbar_has_no_room_for_leaves_the_focus_to_more;
 mod a_pin_of_a_stacked_dock_bar_leaves_the_focus_in_the_text;
 mod a_pinned_tab_parts_only_the_bar_of_its_own_group;
+mod a_place_beside_all_tabs_is_held_further_in_than_it_is_reached;
 mod a_placed_window_focused_again_while_it_holds_the_focus_forgets_what_it_kept;
 mod a_placed_window_focused_again_with_fewer_controls_than_it_had_gives_its_first_the_keyboard;
 mod a_placed_window_focused_again_with_its_content_built_anew_gives_the_keyboard_to_the_control_in_its_place;
@@ -710,6 +711,7 @@ mod a_switcher_card_offers_its_tabs_menu_and_closes_when_an_item_runs;
 mod a_tab_asked_for_as_its_dock_is_restored_is_shown_at_once;
 mod a_tab_carried_along_its_bar_stays_in_it_past_the_end_of_the_one_beside_it;
 mod a_tab_carried_by_the_keyboard_steps_into_a_panes_edge_keeping_its_focus;
+mod a_tab_carried_over_a_page_lands_beside_all_tabs_or_inside_its_tab;
 mod a_tab_carried_over_a_windows_bar_parts_it_where_it_would_land;
 mod a_tab_carried_to_a_panes_edge_parts_the_dock_when_measurement_comes_late;
 mod a_tab_carried_up_through_a_panes_edge_joins_the_bar_it_is_over;
@@ -720,6 +722,8 @@ mod a_tab_dragged_into_another_pane_hears_its_content_take_the_keyboard;
 mod a_tab_dropped_in_the_frame_it_last_moved_lands_where_it_was_let_go;
 mod a_tab_dropped_where_windows_overlap_joins_the_one_on_top;
 mod a_tab_hidden_while_it_has_the_focus_hands_the_focus_to_the_tab_shown;
+mod a_tab_let_go_on_the_middle_of_another_goes_into_it;
+mod a_tab_let_go_while_the_page_parts_for_it_goes_on_from_there;
 mod a_tab_past_the_edge_of_a_narrow_inspectors_strip_scrolls_into_view_and_opens;
 mod a_tab_split_out_of_a_window_keeps_its_panel_on_screen;
 mod a_tab_whose_drag_is_cut_short_goes_back_and_one_let_go_has_the_focus;
@@ -3218,7 +3222,10 @@ fn counted_with_measures(document: &mut Document, node: impl Into<NodeId>) -> Co
 }
 
 use crate::LayerLevel;
+use crate::dock::DockGroup;
+use crate::dock::DockSplit;
 use crate::dock::DockingLayout;
+use crate::dock::Side;
 use crate::dock::TabId;
 use crate::dock::dock_opening;
 use crate::dock::{DockDialog, DockPane, DockTab};
@@ -4407,3 +4414,126 @@ impl Stack {
         lefts
     }
 }
+
+const DEEP: f32 = 30.0;
+struct Docks {
+    harness: Harness,
+    root: NodeId,
+}
+/// Tabs 1 and 2 on the left, 1 shown, and on the right a tab of document 3, or of 3 and 4 side by
+/// side.
+fn docks(several: bool) -> Docks {
+    let document = build_node(move || {
+        let layout = DockingLayout::<u64>::new();
+        let tab = move |id: u64| {
+            view! {
+                <DockTab id title={format!("Tab {id}")}>
+                    <Frame @test_id={format!("content.{id}")} />
+                </DockTab>
+            }
+        };
+        let right = match several {
+            false => view! {
+                <DockPane id="right">{tab(3)}</DockPane>
+            },
+            true => view! {
+                <DockPane id="right">
+                    <DockGroup id="both">
+                        <DockSplit id="beside">
+                            <DockPane id="third">{tab(3)}</DockPane>
+                            <DockPane id="fourth">{tab(4)}</DockPane>
+                        </DockSplit>
+                    </DockGroup>
+                </DockPane>
+            },
+        };
+        view! {
+            <dock_host::styled::DockHost>
+                <dock::Docking layout>
+                    <DockSplit id="split">
+                        <DockPane id="left">{tab(1)}{tab(2)}</DockPane>
+                        {right}
+                    </DockSplit>
+                </dock::Docking>
+            </dock_host::styled::DockHost>
+        }
+    });
+    let mut harness = Harness::sized(document, WIDE_VIEWPORT);
+    harness.settle();
+    let root = harness.document().root().expect("the dock was built");
+    Docks { harness, root }
+}
+impl Docks {
+    fn carry(&mut self) {
+        let tab = dock_tab(self.harness.document(), self.root, "Tab 2");
+        let from = self.harness.center(tab);
+        self.harness.down(from, PointerButton::Primary);
+        self.over(from + vec2(10.0, 0.0));
+    }
+
+    fn over(&mut self, at: Pos2) {
+        self.harness.frame(vec![Input::PointerMoved(at)]);
+        self.harness.frames_to_settle();
+    }
+
+    fn opening(&self) -> Rect {
+        self.harness.rect(self.harness.find("dock.drop"))
+    }
+
+    /// Every title drawn, and where.
+    fn titles(&self) -> Vec<(String, Rect)> {
+        fn walk(document: &Document, id: NodeId, out: &mut Vec<(String, Rect)>) {
+            if document.arena.kind_of::<TextNode>(id).is_some()
+                && let Some(rect) = document.node_rect(id)
+            {
+                out.push((text_of(document, id).to_owned(), rect));
+            }
+            for child in document.children(id) {
+                walk(document, child, out);
+            }
+        }
+        let mut out = Vec::new();
+        walk(self.harness.document(), self.root, &mut out);
+        out
+    }
+
+    fn content(&self, id: u64) -> Rect {
+        self.harness
+            .rect(self.harness.find(&format!("content.{id}")))
+    }
+}
+/// `deep` points into `page` from its `side`.
+fn in_from(page: Rect, side: Side, deep: f32) -> Pos2 {
+    let middle = page.center();
+    match side {
+        Side::Left => pos2(page.left() + deep, middle.y),
+        Side::Right => pos2(page.right() - deep, middle.y),
+        Side::Above => pos2(middle.x, page.top() + deep),
+        Side::Below => pos2(middle.x, page.bottom() - deep),
+    }
+}
+/// Carries tab 2 to `at`, lets it go, and finds the dock as it was shown before: its panel under a
+/// row of tabs in the opening, and every title where it was.
+fn lands(several: bool, at: impl FnOnce(&Docks) -> Pos2) -> Docks {
+    let _root = crate::reactive::RootScope::new();
+    let mut docks = docks(several);
+    let at = at(&docks);
+    docks.carry();
+    docks.over(at);
+    let (opening, shown) = (docks.opening(), docks.titles());
+    docks.harness.up(at, PointerButton::Primary);
+    docks.harness.frames_to_settle();
+    let content = docks.content(2);
+    assert_eq!(content.left_bottom(), opening.left_bottom());
+    assert_eq!(content.width(), opening.width(), "as wide as previewed");
+    let row = opening.height() - content.height();
+    assert!(
+        row > 20.0 && row < 60.0,
+        "and as high, {row} of it a row of tabs"
+    );
+    for title in docks.titles() {
+        assert!(shown.contains(&title), "{title:?} was not in {shown:?}");
+    }
+    docks
+}
+const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Above, Side::Below];

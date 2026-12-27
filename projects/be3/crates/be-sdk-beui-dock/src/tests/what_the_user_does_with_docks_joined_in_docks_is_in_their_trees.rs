@@ -57,7 +57,7 @@ fn act(state: &mut DockState, random: &mut Random) {
         return;
     }
     let entry = entries[random.below(entries.len())];
-    let to = match random.below(6) {
+    let to = match random.below(7) {
         0 => DockDrop::Window {
             pos: pos2(random.below(300) as f32, 40.0),
         },
@@ -78,6 +78,11 @@ fn act(state: &mut DockState, random: &mut Random) {
             return;
         }
         4 => return state.set_active_index(leaf, random.below(entries.len())),
+        5 => DockDrop::Within {
+            leaf: onto,
+            index: 0,
+            side: [Side::Left, Side::Below][random.below(2)],
+        },
         _ => DockDrop::Tab {
             leaf: onto,
             index: random.below(3),

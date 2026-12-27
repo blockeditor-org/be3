@@ -16,6 +16,7 @@ fn escape_puts_back_a_tab_carried_past_the_editor_that_has_the_keyboard() {
         host.run(&["down", "Tab \"Canvas\""]);
         host.run(&["move", "700,500"]);
         host.run(&["move", "1085,400"]);
+        host.pause(1000);
         host.wait("#dock.drop");
 
         host.run(put_down);

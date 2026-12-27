@@ -114,10 +114,27 @@ pub enum Tree {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DockDrop {
-    Tab { leaf: LeafId, index: usize },
-    Group { leaf: LeafId, index: usize },
-    Split { leaf: LeafId, side: Side },
-    Window { pos: Pos2 },
+    Tab {
+        leaf: LeafId,
+        index: usize,
+    },
+    Group {
+        leaf: LeafId,
+        index: usize,
+    },
+    Split {
+        leaf: LeafId,
+        side: Side,
+    },
+    /// Into the tab at `index`, which holds one document so far, in a pane beside it.
+    Within {
+        leaf: LeafId,
+        index: usize,
+        side: Side,
+    },
+    Window {
+        pos: Pos2,
+    },
 }
 
 impl DockDrop {
@@ -125,7 +142,8 @@ impl DockDrop {
         match self {
             DockDrop::Tab { leaf, .. }
             | DockDrop::Group { leaf, .. }
-            | DockDrop::Split { leaf, .. } => Some(leaf),
+            | DockDrop::Split { leaf, .. }
+            | DockDrop::Within { leaf, .. } => Some(leaf),
             DockDrop::Window { .. } => None,
         }
     }
@@ -1317,6 +1335,13 @@ impl DockState {
                 self.take(entry);
                 self.join(onto, vec![entry], Some(entry));
             }
+            DockDrop::Within { leaf, index, side } => {
+                let Some(onto) = self.entries(leaf).get(index).copied() else {
+                    return;
+                };
+                self.take(entry);
+                self.hold_beside(onto, side, vec![entry]);
+            }
             DockDrop::Split { leaf, side } => {
                 if leaf == source && alone {
                     return;
@@ -1390,6 +1415,17 @@ impl DockState {
                 };
                 self.vacate(leaf, moved.keep);
                 self.join(target, entries, shown)
+            }
+            DockDrop::Within {
+                leaf: onto,
+                index,
+                side,
+            } => {
+                let Some(target) = self.entries(onto).get(index).copied() else {
+                    return;
+                };
+                self.vacate(leaf, moved.keep);
+                self.hold_beside(target, side, entries)
             }
             DockDrop::Split { leaf: onto, side } => {
                 let area = self.area_split_off(leaf, onto);
@@ -1547,30 +1583,35 @@ impl DockState {
                 Some(landed)
             }
             None => {
-                let (leaf, index) = self.locate(onto)?;
-                let mut held = vec![onto];
-                held.extend(entries);
-                let mut inner = self.new_leaf(held);
-                inner.active = shown
-                    .and_then(|shown| inner.entries.iter().position(|entry| *entry == shown))
-                    .unwrap_or(1);
-                let inner_id = inner.id;
-                let group = GroupId(self.mint());
-                let key = self.made();
-                self.invalidate();
-                self.groups.push(Group {
-                    id: group,
-                    root: Node::Leaf(inner),
-                    pinned: false,
-                    key,
-                });
-                if let Some(leaf) = self.leaf_mut(leaf) {
-                    leaf.entries[index] = Entry::Group(group);
-                }
-                self.focus(inner_id);
-                Some(inner_id)
+                let inner = self.hold(onto)?;
+                self.insert_entries(inner, usize::MAX, entries, shown)?;
+                self.focus(inner);
+                Some(inner)
             }
         }
+    }
+
+    /// Puts `onto` in a tab that can hold several documents, for others to join: its pane.
+    fn hold(&mut self, onto: Entry) -> Option<LeafId> {
+        let (leaf, index) = self.locate(onto)?;
+        let inner = self.new_leaf(vec![onto]);
+        let id = inner.id;
+        let group = GroupId(self.mint());
+        let key = self.made();
+        self.invalidate();
+        self.groups.push(Group {
+            id: group,
+            root: Node::Leaf(inner),
+            pinned: false,
+            key,
+        });
+        self.leaf_mut(leaf)?.entries[index] = Entry::Group(group);
+        Some(id)
+    }
+
+    fn hold_beside(&mut self, onto: Entry, side: Side, entries: Vec<Entry>) -> Option<LeafId> {
+        let inner = self.hold(onto)?;
+        self.split_with(inner, side, 0.5, entries, None)
     }
 
     fn take(&mut self, entry: Entry) -> bool {
@@ -1876,9 +1917,20 @@ impl DockState {
     /// Whether a drop is allowed under the locks and pinned groups. A refused drop shows no marker and
     /// does nothing, so a drag test that changes nothing has usually been refused here.
     pub fn admits(&self, entry: Entry, target: DockDrop) -> bool {
-        if let DockDrop::Tab { leaf, .. } | DockDrop::Group { leaf, .. } = target
+        if let DockDrop::Tab { leaf, .. }
+        | DockDrop::Group { leaf, .. }
+        | DockDrop::Within { leaf, .. } = target
             && self.is_bare(leaf)
         {
+            return false;
+        }
+        // Inside a tab lie documents, never another tab: all it holds join one pane of it.
+        let splits_inside = match target {
+            DockDrop::Split { leaf, .. } => self.document_group_of(leaf).is_some(),
+            DockDrop::Within { .. } => true,
+            _ => false,
+        };
+        if splits_inside && matches!(entry, Entry::Group(group) if !self.is_pinned(group)) {
             return false;
         }
         let away = target
@@ -1906,6 +1958,18 @@ impl DockState {
                     None => Some(leaf),
                 },
             },
+            DockDrop::Within { leaf, index, .. } => {
+                let onto = self.entries(leaf).get(index).copied();
+                let alone = onto.is_some_and(|onto| {
+                    onto != entry
+                        && self.document_group_of(leaf).is_none()
+                        && self.joined_by(onto, &[entry]).is_none()
+                });
+                if !alone {
+                    return false;
+                }
+                Some(leaf)
+            }
         };
         let from = self.lock_of(source);
         let within = self.pinned_group_of(source);
