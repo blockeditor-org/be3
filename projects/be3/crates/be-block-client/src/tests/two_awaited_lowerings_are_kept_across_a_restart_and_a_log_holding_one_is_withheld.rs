@@ -80,7 +80,7 @@ fn two_awaited_lowerings_are_kept_across_a_restart_and_a_log_holding_one_is_with
         book.served(block, &check(&after_a)),
         crate::keys::Served::Take
     ));
-    book.note_log(block, &check(&after_a), &after_a);
+    book.note_log(block, &check(&after_a), &after_a, book.marks());
     assert!(book.awaited(block).is_empty());
     let _ = std::fs::remove_file(path);
 }

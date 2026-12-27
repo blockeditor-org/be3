@@ -39,7 +39,7 @@ struct State {
 }
 
 /// The bytes to find in what the server answers, and what goes to the client in their place
-/// (`Relay::rewrite_answers`).
+/// (`Relay::serve_as_newer`).
 type Rewrite = (Vec<u8>, Vec<u8>);
 
 /// The requests a test's network refuses or holds back, by method and encoded arguments
@@ -231,14 +231,22 @@ impl Relay {
         let _ = held.wait_for(|held| *held > bytes).await;
     }
 
-    /// Gives clients `to` wherever the server answers `from`, as long as it so frames keep their
-    /// lengths: a server of another build, whose answers say what this one's never do. `from` is
-    /// found only within one read, so it is short, and nothing else is on its way with it. `None`
-    /// gives them what the server answers again.
-    pub fn rewrite_answers(&self, rewrite: Option<(Vec<u8>, Vec<u8>)>) {
-        if let Some((from, to)) = &rewrite {
-            assert_eq!(from.len(), to.len(), "a frame keeps its length");
-        }
+    /// Has the server's answers hold, in the place of `record`, one of a kind this build does not
+    /// know, as a newer build's access log would. It is found only within one read, with nothing
+    /// else on its way. `None` gives clients what the server answers again.
+    pub fn serve_as_newer(&self, record: Option<&be_block_keys::Record>) {
+        let rewrite = record.map(|record| {
+            let known = be_wasm_schema::encode(record).expect("a record always encodes");
+            let mut newer = known.clone();
+            // Past the key and length of the record: the key of its variant, whose id is then
+            // past the ones `Record` has. As long as it was, so frames keep their lengths.
+            newer[2] |= 0xf0;
+            assert!(
+                be_wasm_schema::decode::<be_block_keys::Record>(&newer)
+                    .is_err_and(|error| error.is_newer())
+            );
+            (known[2..].to_vec(), newer[2..].to_vec())
+        });
         *self
             .state
             .rewriting

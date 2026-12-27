@@ -14,7 +14,7 @@ async fn what_was_made_offline_waits_while_a_log_stops_at_a_newer_builds_record(
     away.outdate().await;
     let last = away.owner.access_log(away.team).await.unwrap().pop();
     let relay = away.harness.relay();
-    serve_as_newer(&relay, &last.unwrap().record);
+    relay.serve_as_newer(Some(&last.unwrap().record));
 
     reconnect_through(&relay, &device, &away.member).await;
     for _ in 0..=crate::peer::WITHHELD_DRAINS {
@@ -28,7 +28,7 @@ async fn what_was_made_offline_waits_while_a_log_stops_at_a_newer_builds_record(
     }
     assert!(device.unsent().is_empty());
 
-    relay.rewrite_answers(None);
+    relay.serve_as_newer(None);
     let drained = device.drain(|_| false).await.unwrap();
     for block in [folder, note] {
         assert!(drained.contains(&Drained::Created { block }), "{drained:?}");

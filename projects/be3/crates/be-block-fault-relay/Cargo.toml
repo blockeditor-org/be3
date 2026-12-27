@@ -5,6 +5,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-block-keys = { path = "../be-block-keys" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync"] }
 

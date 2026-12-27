@@ -14,6 +14,10 @@ async fn nothing_is_sealed_by_a_log_that_stops_at_a_newer_builds_record() {
         .create::<TextContent>(BlockParent::Block(team))
         .await
         .unwrap();
+    let chat = ada
+        .create::<TextContent>(BlockParent::Block(team))
+        .await
+        .unwrap();
     ada.grant(team, bob.account(), Access::View).await.unwrap();
     ada.tend().await.unwrap();
     let relay = harness.relay();
@@ -38,7 +42,7 @@ async fn nothing_is_sealed_by_a_log_that_stops_at_a_newer_builds_record() {
         panic!("the last record is Bob's grant");
     };
     grant.level = Level::None;
-    serve_as_newer(&relay, &revocation);
+    relay.serve_as_newer(Some(&revocation));
     ada.grant(team, bob.account(), Access::None).await.unwrap();
     let newer = |error: &ClientError| matches!(error, ClientError::Newer(log) if *log == team);
     assert!(newer(&older.checked_access(team).await.unwrap_err()));
@@ -46,25 +50,30 @@ async fn nothing_is_sealed_by_a_log_that_stops_at_a_newer_builds_record() {
     let epochs_before = epochs(&older, team);
     let kept = older.save(note, &TextBlock::of("after"), before).await;
     assert!(matches!(kept, Ok(Saved::Kept(_))), "{kept:?}");
-    let said = older
-        .append(
-            note,
-            "test.app",
-            b"said",
-            be_block_content::Along::default(),
-        )
-        .await;
-    assert!(matches!(said, Ok(Appended::Kept { .. })), "{said:?}");
+    // In `chat` it is all there is to send, so it alone says why it waits.
+    for block in [note, chat] {
+        let said = older
+            .append(
+                block,
+                "test.app",
+                b"said",
+                be_block_content::Along::default(),
+            )
+            .await;
+        assert!(matches!(said, Ok(Appended::Kept { .. })), "{said:?}");
+    }
     for _ in 0..=crate::peer::WITHHELD_DRAINS {
         let drained = older.drain(|_| false).await.unwrap();
-        assert!(
-            drained.iter().any(|outcome| matches!(
-                outcome,
-                Drained::Failed { block, why }
-                    if *block == note && *why == ClientError::Newer(team).to_string()
-            )),
-            "{drained:?}"
-        );
+        for waits in [note, chat] {
+            assert!(
+                drained.iter().any(|outcome| matches!(
+                    outcome,
+                    Drained::Failed { block, why }
+                        if *block == waits && *why == ClientError::Newer(team).to_string()
+                )),
+                "{drained:?}"
+            );
+        }
     }
     assert!(older.unsent().is_empty(), "the edit was set aside");
     assert!(newer(&older.sealing_key(note).await.unwrap_err()));
@@ -78,14 +87,18 @@ async fn nothing_is_sealed_by_a_log_that_stops_at_a_newer_builds_record() {
     assert_eq!(epochs(&older, team), epochs_before);
     let served = harness.second(&ada).await;
     assert_eq!(text(&served, note).await, "before");
-    assert!(ada.read_log(note, 0, 10).await.unwrap().entries.is_empty());
+    for block in [note, chat] {
+        assert!(ada.read_log(block, 0, 10).await.unwrap().entries.is_empty());
+    }
 
-    relay.rewrite_answers(None);
+    relay.serve_as_newer(None);
     older.drain(|_| false).await.unwrap();
     assert_eq!(older.pending().operations, 0);
     assert_eq!(text(&served, note).await, "after");
-    let said = ada.read_log(note, 0, 10).await.unwrap();
-    assert_eq!(said.entries[0].bytes(), Some(&b"said"[..]));
+    for block in [note, chat] {
+        let said = ada.read_log(block, 0, 10).await.unwrap();
+        assert_eq!(said.entries[0].bytes(), Some(&b"said"[..]));
+    }
     let written = older.keys().keys_of(note, KeyKind::Data).last().unwrap().id;
     bob.refresh_keys(None).await.unwrap();
     assert!(!bob.keys().has(written));

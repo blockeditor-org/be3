@@ -232,6 +232,7 @@ mod a_log_entry_made_offline_is_sent_under_a_key_one_revoked_meanwhile_never_get
 mod a_log_entry_waits_for_a_key_on_its_way_however_many_drains_it_takes;
 mod a_log_entry_waits_for_who_may_make_its_new_key_however_many_drains_it_takes;
 mod a_log_entry_whose_new_key_never_comes_is_given_back_after_some_drains;
+mod a_log_found_behind_while_it_is_read_is_read_again;
 mod a_log_that_cites_one_stopped_at_a_newer_builds_record_is_not_called_forged;
 mod a_log_that_does_not_arrive_holds_back_only_the_block_it_judges;
 mod a_log_that_grows_while_heads_are_compared_is_read_again;
@@ -2051,17 +2052,4 @@ async fn server_journal(
         journal.base.sequence,
         journal.entries.iter().map(|entry| entry.sequence).collect(),
     ))
-}
-
-/// Has the server's answers through `relay` hold, in the place of `record`, one of a kind this
-/// build does not know, as a newer build's log would.
-fn serve_as_newer(relay: &be_block_fault_relay::Relay, record: &be_block_keys::Record) {
-    let known = be_wasm_schema::encode(record).unwrap();
-    let mut newer = known.clone();
-    // Past the key and length of the record: the key of its variant, whose id is then past the
-    // ones `Record` has.
-    newer[2] |= 0xf0;
-    let read = be_wasm_schema::decode::<be_block_keys::Record>(&newer);
-    assert!(read.unwrap_err().is_newer());
-    relay.rewrite_answers(Some((known[2..].to_vec(), newer[2..].to_vec())));
 }
