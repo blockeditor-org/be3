@@ -9,6 +9,7 @@ mod fluid;
 mod fullscreen;
 mod hosting;
 mod keyboard;
+mod leaving;
 mod modifier_drag;
 mod reveal;
 mod switch;
@@ -75,6 +76,7 @@ pub use fullscreen::DockAwayHandle;
 use hosting::holding_area;
 use hosting::manager::{floating_surface, hide_floating};
 pub use hosting::{DockArea, DockDisplay, DockHost, DockHostLayout, DockWindowActions};
+use leaving::{DockLeft, leaving};
 use modifier_drag::{Resized, modifier_resize};
 pub use reveal::HiddenBand;
 pub use switch::DockSwitchHandle;
@@ -427,6 +429,9 @@ struct State {
     in_motion: Memo<bool>,
     /// Whether a back gesture holds the stacked page (`DockHostLayout::holds_page`).
     holding_page: Signal<bool>,
+    /// The tabs seen though the state shows others: those of what a pane left (`leaving.rs`) and of
+    /// the page beneath one that slides. A joined editor draws only the bodies its host says show.
+    lingering: Signal<Vec<TabId>>,
     /// The slide of the stacked dock's pages, while it is stacked.
     slide: ComponentRef<BackSlideApi>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
@@ -914,6 +919,23 @@ impl State {
         });
     }
 
+    /// Counts `tabs` among those seen for as long as the scope it is called in lasts.
+    fn linger(&self, tabs: Vec<TabId>) {
+        let lingering = self.lingering;
+        lingering.update(|held| held.extend(&tabs));
+        on_cleanup(move || {
+            if lingering.is_alive() {
+                lingering.update(|held| {
+                    for tab in &tabs {
+                        if let Some(at) = held.iter().position(|held| held == tab) {
+                            held.remove(at);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
     /// Shows the panel `held` in the window this is called in, building it if it isn't kept.
     fn kept(&self, held: Held, within: Option<KeepAliveHandle>) -> NodeId {
         let window = use_window().unwrap_or(self.home);
@@ -994,17 +1016,24 @@ impl State {
 
     /// Whether the page of the stack that shows `tab` has its whole picture.
     fn whole(&self, tab: TabId) -> bool {
-        self.state.with(|state| {
-            let seen = |tab: Option<TabId>| tab.is_none_or(|tab| !self.unopened(tab));
-            match state.compact_tree_of(tab) {
-                Some(tree) => {
-                    let gathered = state
-                        .gathered_shown(tree)
-                        .filter(|_| !state.is_folded(tree));
-                    seen(state.stage_tab(tree)) && seen(gathered)
-                }
-                None => state.fullscreen() == Some(tab) || seen(Some(tab)),
+        self.state.with(|state| state.fullscreen() == Some(tab))
+            || self
+                .page_tabs(tab)
+                .into_iter()
+                .all(|tab| !self.unopened(tab))
+    }
+
+    /// The tabs seen on the page of the stack that shows `tab`: of a joined editor its stage, and
+    /// the one its gathered panes show.
+    fn page_tabs(&self, tab: TabId) -> Vec<TabId> {
+        self.state.with(|state| match state.compact_tree_of(tab) {
+            Some(tree) => {
+                let gathered = state
+                    .gathered_shown(tree)
+                    .filter(|_| !state.is_folded(tree));
+                state.stage_tab(tree).into_iter().chain(gathered).collect()
             }
+            None => vec![tab],
         })
     }
 
@@ -1940,6 +1969,7 @@ pub(crate) struct DockConfig {
     pub(crate) dragged_splits: Signal<Vec<(SplitId, SplitSize)>>,
     pub(crate) moving: Signal<usize>,
     pub(crate) holding_page: Signal<bool>,
+    pub(crate) lingering: Signal<Vec<TabId>>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_away: Memo<bool>,
     pub(crate) bars_lent: Option<BarsLent>,
@@ -2012,6 +2042,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         dragged_splits,
         moving,
         holding_page,
+        lingering,
         bars_away,
         bars_lent,
         bar_key,
@@ -2140,6 +2171,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         dragged_splits,
         moving,
         holding_page,
+        lingering,
         slide: ComponentRef::new(),
         in_motion: create_memo(move || moving.get() > 0),
         dragged_edits: store(RefCell::default()),
@@ -2611,6 +2643,7 @@ fn BackPreview(dock: State) -> NodeId {
         };
     };
     let behind = visit.from;
+    untrack(|| dock.linger(dock.page_tabs(behind)));
     let staged = create_memo(move || state.with(|state| state.compact_tree_of(behind)));
     let shown = create_memo(move || Some(behind));
     view! {
@@ -3327,7 +3360,7 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
 #[component]
 fn DockPage(dock: State, leaf: LeafId) -> NodeId {
     let state = dock.state;
-    view! {
+    let body = view! {
         <List spacing=0.0>
             <Dynamic
                 value={move || state.with(|state| state.active_entry(leaf).and_then(Entry::group))}
@@ -3342,6 +3375,15 @@ fn DockPage(dock: State, leaf: LeafId) -> NodeId {
                 </ListItem>
             </Dynamic>
         </List>
+    };
+    let left = leaving(dock, leaf);
+    view! {
+        <Layers>
+            {body}
+            <Dynamic value={left} fallback=()>|entry: Entry|
+                <DockLeft dock entry />
+            </Dynamic>
+        </Layers>
     }
 }
 

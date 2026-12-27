@@ -251,6 +251,11 @@ never on a clock of its own, so a back gesture takes it back too. The bar's back
 the system's does. The root holds a page open (`Children::take_opened_docked`) until each child in it has
 drawn its content (`Embedded::loading`) and its dock has joined.
 
+Where nothing slides, a pane goes on showing what it did, over the tab that takes its place, until that
+one is whole, or for `LOADING_GRACE` at most (`leaving.rs`); it takes no presses. What is seen though the
+state shows another, there or beneath a page that slides, still counts as visible to the editors joined
+to the dock (`State::linger`), which draw no other bodies.
+
 The switcher walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;
 `dock.switch.next`/`previous`/`cancel` are actions and the shell picks the keys. Escape always cancels

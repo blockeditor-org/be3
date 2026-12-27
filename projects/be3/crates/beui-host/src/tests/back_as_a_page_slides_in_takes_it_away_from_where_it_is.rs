@@ -10,6 +10,7 @@ fn back_as_a_page_slides_in_takes_it_away_from_where_it_is() {
     stack.harness.frame(vec![Input::Back(BackGesture::Invoked)]);
     let caught = stack.left(2).expect("it slides in");
     assert!(caught > 0.0 && caught < VIEWPORT.x);
+    assert!(stack.layout.is_shown(&FILES), "the page beneath is seen");
     stack.harness.frame(Vec::new());
     assert!(stack.left(2).expect("it slides out") > caught);
     stack.harness.settle();
