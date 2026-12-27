@@ -264,6 +264,11 @@ impl<T: 'static> OwnedSignal<T> {
     pub fn handle(&self) -> Signal<T> {
         self.handle
     }
+
+    /// Wakes the readers of a value about to be freed, which may find another in its place.
+    pub(crate) fn wake_readers(&self) {
+        stored::<T>(self.handle.key).source.changed();
+    }
 }
 
 impl<T: 'static> std::ops::Deref for OwnedSignal<T> {

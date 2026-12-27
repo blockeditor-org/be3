@@ -95,26 +95,27 @@ A memo that builds on what it computed before takes it as an annotated argument,
 last), `remove(&key)` and `update(&key, |item| ..)`, which edits in place and
 wakes the item's readers only if it changed; `arrange(keys)` puts the items in
 another order, forgetting those left out, and `reconcile` writes a whole list.
+Each key is there once. An item removed wakes its readers and frees its signal,
+so a reader that outlives the item asks for it each time (`try_get`).
 A memo that reads `get(&key)` for every key reruns over all of them when one
 changes, so the store keeps derived views itself, told of every insert, update,
-removal and reorder. Each is a `ReadSignal` that wakes only when its result
-changes:
+removal and reorder. Each is a memo that wakes only when its result changes:
 
 - `sum_by(|item| ..)` applies each change's difference. Over floats the
   rounding error builds up until the view rebuilds.
 - `max_by` and `min_by` are `None` for an empty store and cost O(log n) a
   write.
-- `sorted_by_key` keeps the keys ordered by the closure's value, ties in the
-  store's order; `filter` keeps the keys that pass, in the store's order. Both
+- `sorted_by_key` keeps `SortedItem`s, each a key and the closure's value
+  (`sort`), by that value, ties in the store's order; `filter` keeps the keys that pass, in the store's order. Both
   find where the changed key goes in O(log n), but moving it within the key
   list is an O(n) memmove, and a write that leaves its result alone wakes
   nothing. A reorder re-sorts from the results they hold.
 
 Each closure is given the key and the value (`sorted_by_key(|key, item| ..)`) of
 the changed item only. Writes inside `batch` reach the views one by one while
-they are few; past that a view is rebuilt once, as the batch ends. A signal it reads is
-tracked, and a change to one rebuilds the view from every item once, at the
-next flush. A view belongs to the scope that made it, like a memo.
+they are few; past that a view is rebuilt once, when next read. A signal it reads is
+tracked, and a change to one rebuilds the view from every item once, when next
+read. A view belongs to the scope that made it, like a memo.
 
 ## When things run
 

@@ -1,4 +1,7 @@
+use std::rc::Rc;
+
 use be_sdk_beui::be_block_content::ObjectId;
+use be_sdk_beui::beui::reactive::SortedItem;
 use be_type_database::database::{DatabaseRow, DatabaseValue, RowRef, short_id};
 use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::{SortDirection, ViewFilter};
@@ -73,7 +76,7 @@ pub struct Place {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum GroupPlace {
     Option(usize),
-    Row(String, RowRef),
+    Row(Rc<str>, RowRef),
     Rest,
 }
 
@@ -109,26 +112,19 @@ impl Arrangement {
         }
     }
 
-    /// The groups of the rows in `order`, which is by `place`. It reads only the rows about where
-    /// one group ends and the next begins: a row that changes group moves, or was the last of the
-    /// one or the first of the other.
+    /// The groups of the rows in `order`. It reads only where one group ends and the next begins.
     pub fn groups(
         &self,
-        order: &[ObjectId],
-        place: impl Fn(ObjectId) -> Option<Place>,
+        order: &[SortedItem<ObjectId, Place>],
         labels: &BlockLabels,
         show_empty: bool,
     ) -> Vec<Group> {
         let mut found: Vec<(GroupPlace, Vec<ObjectId>)> = Vec::new();
-        let mut rest = order;
-        while let Some(first) = rest.first().and_then(|id| place(*id)) {
-            if first.hidden {
-                break;
-            }
-            let (rows, after) = rest.split_at(rest.partition_point(|id| {
-                place(*id).is_some_and(|place| !place.hidden && place.group == first.group)
-            }));
-            found.push((first.group, rows.to_vec()));
+        let mut rest = &order[..order.partition_point(|row| !row.sort.hidden)];
+        while let Some(first) = rest.first() {
+            let group = &first.sort.group;
+            let (rows, after) = rest.split_at(rest.partition_point(|row| row.sort.group == *group));
+            found.push((group.clone(), rows.iter().map(|row| row.key).collect()));
             rest = after;
         }
         let Some(field) = &self.group else {
@@ -146,7 +142,7 @@ impl Arrangement {
                     .map(GroupPlace::Option)
                     .collect(),
                 (_, Some(database)) => (labels.rows_of(database).into_iter())
-                    .map(|(link, label)| GroupPlace::Row(label.to_lowercase(), link))
+                    .map(|(link, label)| GroupPlace::Row(label.to_lowercase().into(), link))
                     .collect(),
                 _ => Vec::new(),
             };
@@ -190,7 +186,7 @@ fn group_place(row: &DatabaseRow, field: &DatabaseField, labels: &BlockLabels) -
         Some(DatabaseValue::Links(links)) if links.len() == 1 => links[0],
         _ => return GroupPlace::Rest,
     };
-    GroupPlace::Row(labels.row(&link).to_lowercase(), link)
+    GroupPlace::Row(labels.row(&link).to_lowercase().into(), link)
 }
 
 pub fn matches_search(

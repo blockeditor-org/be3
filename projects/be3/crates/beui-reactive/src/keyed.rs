@@ -10,6 +10,7 @@ use crate::stored::{OwnedStored, Stored, store};
 
 mod views;
 
+pub use views::SortedItem;
 use views::{Change, Notify};
 
 struct Inner<K: 'static, V: 'static> {
@@ -57,7 +58,9 @@ impl<K: 'static, V: 'static> Inner<K, V> {
 /// One signal per item plus a signal of the order, for a list whose rows bind to their own
 /// item. `get(&key)` stays the same handle across reconciles, which is why `ForEach` takes
 /// keys: key rows by identity, since a key that changes with the content rebuilds the row
-/// and loses its focus and caret.
+/// and loses its focus and caret. Each key is there once. An item removed wakes what read it,
+/// and one that comes back under its key is another signal: a reader that outlives the item asks
+/// the store for it each time (`try_get`).
 pub struct KeyedStore<K: 'static, V: 'static> {
     inner: Stored<Inner<K, V>>,
 }
@@ -211,7 +214,6 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
         let outer = inner.told.replace(Some(0));
         write();
         inner.told.set(outer);
-        inner.each_view(|view| view.settle());
     }
 
     /// Puts the items in the order of `keys`, each held already, and forgets those not among
@@ -246,6 +248,7 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
         if inner.watched() {
             entry.with_untracked(|old| inner.notify(&Change::Removed(key, old)));
         }
+        entry.wake_readers();
     }
 
     fn write(&self, key: &K, value: Cow<'_, V>) -> bool {
@@ -279,6 +282,10 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
         if inner.keys.with_untracked(|current| *current == keys) {
             return;
         }
+        debug_assert!(
+            keys.iter().collect::<HashSet<_>>().len() == keys.len(),
+            "a keyed store holds one item under each key: tell repeats apart (`numbered`)"
+        );
         let watched = inner.watched();
         let (removed, reordered) = {
             let mut entries = inner.entries.borrow_mut();
@@ -312,8 +319,10 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
                 entry.with_untracked(|old| inner.notify(&Change::Removed(key, old)));
             }
         }
-        drop(removed);
         inner.keys.set_unconditionally(keys);
+        for (_, entry) in removed {
+            entry.wake_readers();
+        }
         if reordered {
             inner
                 .keys

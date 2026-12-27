@@ -4,9 +4,9 @@ use std::rc::Rc;
 
 use crate::create_linked_signal;
 use crate::{
-    Get, KeyedItems, OwnedKeyedStore, OwnedStored, RootScope, Scope, Set, Store, create_effect,
-    create_memo, create_selector, create_set_selector, create_signal, flush, on_cleanup,
-    owner_scope, store, untrack,
+    Get, KeyedItems, OwnedKeyedStore, OwnedStored, RootScope, Scope, Set, SortedItem, Store,
+    create_effect, create_memo, create_selector, create_set_selector, create_signal, flush,
+    on_cleanup, owner_scope, store, untrack,
 };
 
 mod a_binding_hears_a_memo_that_its_first_run_changed;
@@ -53,6 +53,7 @@ mod a_memo_that_reads_nothing_keeps_what_it_made_until_its_scope_goes;
 mod a_nested_pausable_scope_waits_while_any_scope_around_it_is_paused;
 mod a_panicking_effect_can_run_again;
 mod a_paused_scope_defers_its_effects_until_it_resumes;
+mod a_reader_of_an_item_removed_and_put_back_reads_the_new_one;
 mod a_reader_reads_a_signal_a_memo_or_a_closure_alike;
 mod a_rerun_async_memo_drops_its_last_future_and_keeps_its_last_answer;
 mod a_reset_asks_again_only_what_failed_under_its_errored;
