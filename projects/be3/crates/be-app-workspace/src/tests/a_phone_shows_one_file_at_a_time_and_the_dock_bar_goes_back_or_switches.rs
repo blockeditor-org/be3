@@ -24,6 +24,7 @@ fn details(fixture: &mut Fixture, id: Uuid) {
 fn tap(fixture: &mut Fixture, test_id: &str) {
     fixture.test.click(test_id);
     fixture.settle();
+    fixture.test.settle();
 }
 
 #[test]
