@@ -131,7 +131,8 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   pointers, IME composition, open dialogs, and `settled` or `busy:` with the reasons.
 - `frames` gives the frame count and the longest frame since it was last asked, with each app's
   steps on a line of its own. The window's and `root passes` are wall time, for benchmarks
-  (projects/be3/guides/performance.md). An app's step is the CPU time of the thread that ran it
+  (projects/be3/guides/performance.md). `app rounds` counts how often the root asked its apps for
+  frames, which draws an app at most once a round. An app's step is the CPU time of the thread that ran it
   (wall time on Windows and the web), so a test can compare steps on a busy machine. Its pixels
   painted are what its presents changed but for what a scroll moved, which is copied (none on the
   web, or without a GPU). The `input`

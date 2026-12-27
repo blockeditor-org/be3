@@ -433,6 +433,16 @@ impl Screens {
         self.dirty.woken.swap(false, Ordering::SeqCst)
     }
 
+    /// Whether another app asked something of an editor since last asked
+    /// (`EditorHost::take_asked_by_another_app`).
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn take_asked_by_another_app(&self) -> bool {
+        let sessions = self.sessions.values();
+        sessions.fold(false, |asked, session| {
+            session.host().take_asked_by_another_app() | asked
+        })
+    }
+
     /// The step ends: what was marked since it last looked (`take_woken`) wakes the app for
     /// another.
     #[cfg(target_arch = "wasm32")]

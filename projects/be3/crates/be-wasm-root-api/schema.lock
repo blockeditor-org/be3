@@ -108,6 +108,7 @@ struct FrameDone
   18 unsaved
   19 went_without
   20 shows
+  21 rounds
 
 struct FrameRequest
   1 time

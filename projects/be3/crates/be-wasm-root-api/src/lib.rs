@@ -1217,6 +1217,9 @@ pub mod frames {
         /// of it by the frame's deadline: the frame shows what was there, and that one shows a
         /// frame late. Not one that starts, or has yet to show its first picture.
         pub went_without: bool,
+        /// How often it asked its apps for frames for this one, which draws each of them at most
+        /// once a time, for a host to count (drive's `frames`).
+        pub rounds: u32,
     }
 
     /// What a frame has to see (`frame-done.shows`).

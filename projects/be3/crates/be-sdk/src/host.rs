@@ -643,6 +643,8 @@ pub struct EditorHost {
     history_requests: Rc<RefCell<Vec<HistoryRequest>>>,
     pushed: Rc<[Cell<u64>; Pushed::ALL.len()]>,
     on_pushed: Rc<crate::state::Callbacks<Pushed, dyn Fn()>>,
+    /// Another app asked something of it (`Pushed::Shows`) since `take_asked_by_another_app`.
+    asked_by_another_app: Rc<Cell<bool>>,
     extensions: Rc<RefCell<HashMap<TypeId, Rc<dyn Any>>>>,
     reads: Rc<Cell<u64>>,
     /// The last id given a gesture of this editor's (`LiveContent::begin_gesture`), unique
@@ -785,10 +787,19 @@ impl EditorHost {
     pub(crate) fn push(&self, pushed: Pushed) {
         let revision = &self.pushed[pushed as usize];
         revision.set(revision.get() + 1);
+        if matches!(pushed, Pushed::Shows) {
+            self.asked_by_another_app.set(true);
+        }
         self.changed();
         for run in self.on_pushed.of([&pushed]) {
             run();
         }
+    }
+
+    /// Whether another app asked something of this editor (`Pushed::Shows`) since last asked.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn take_asked_by_another_app(&self) -> bool {
+        self.asked_by_another_app.take()
     }
 
     pub fn on_pushed(&self, pushed: Pushed, run: impl Fn() + 'static) -> Subscription {

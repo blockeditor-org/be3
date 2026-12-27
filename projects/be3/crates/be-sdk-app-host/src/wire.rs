@@ -288,8 +288,10 @@ impl Wire {
                     .map_err(|error| format!("the app laid out a frame it may not: {error}"))?;
                 heard.push(Heard::LaidOut(Box::new(commit)));
             }
-            Call::FrameNeeded { .. } => {
-                heard.push(Heard::FrameNeeded);
+            Call::FrameNeeded {
+                for_another_app, ..
+            } => {
+                heard.push(Heard::FrameNeeded { for_another_app });
             }
             Call::MissingCharacters { characters, .. } => {
                 heard.push(Heard::MissingCharacters(characters));
