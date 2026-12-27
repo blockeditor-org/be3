@@ -73,6 +73,8 @@ pub const REPEATED: &str = "repeated";
 impl LiveEdit for Probe {
     type Op = Option<PartRef>;
 
+    be_block_content::names_no_positions!();
+
     fn apply(&mut self, operation: &Option<PartRef>) {
         self.target = *operation;
     }
