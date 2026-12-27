@@ -80,6 +80,7 @@ members = [
     "projects/be3/crates/be-lib-build-id",
     "projects/be3/crates/be-lib-cbor",
     "projects/be3/crates/be-lib-datetime",
+    "projects/be3/crates/be-lib-diff",
     "projects/be3/crates/be-lib-dmabuf",
     "projects/be3/crates/be-lib-failure-budget",
     "projects/be3/crates/be-lib-geometry",

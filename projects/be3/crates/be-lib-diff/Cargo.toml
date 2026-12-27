@@ -1,0 +1,12 @@
+[package]
+name = "be-lib-diff"
+description = "Where two lists or two texts differ, found in time bounded by their lengths"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+similar.workspace = true
+
+[lints]
+workspace = true

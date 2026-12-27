@@ -1299,9 +1299,9 @@ name = "be-block-commit"
 version = "0.1.0"
 dependencies = [
  "be-block-store",
+ "be-lib-diff",
  "be-lib-parts",
  "be-wasm-schema",
- "similar",
  "uuid",
 ]
 
@@ -1403,6 +1403,7 @@ dependencies = [
  "be-block-commit",
  "be-block-model-derive",
  "be-block-store",
+ "be-lib-diff",
  "be-lib-parts",
  "be-lib-sequence",
  "be-tool-bench",
@@ -2203,6 +2204,13 @@ version = "0.1.0"
 dependencies = [
  "be-lib-prompt",
  "be-lib-sha256",
+]
+
+[[package]]
+name = "be-lib-diff"
+version = "0.1.0"
+dependencies = [
+ "similar",
 ]
 
 [[package]]
@@ -4930,12 +4938,12 @@ dependencies = [
 name = "beui-text-editor-core"
 version = "0.1.0"
 dependencies = [
+ "be-lib-diff",
  "be-lib-graphemes",
  "be-lib-sequence",
  "be-lib-ui-types",
  "be-wasm-schema",
  "memchr",
- "similar",
  "tree-sitter",
  "tree-sitter-md",
  "tree-sitter-rust",
