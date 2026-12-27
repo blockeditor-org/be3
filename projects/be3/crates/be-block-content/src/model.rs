@@ -249,6 +249,10 @@ impl<R: Root> LiveEdit for Document<R> {
         Document::holds(self, operation)
     }
 
+    fn names_positions() -> bool {
+        Document::<R>::names_positions()
+    }
+
     fn session_state(&self) -> Vec<u8> {
         Document::session_state(self)
     }
