@@ -2,7 +2,7 @@ use crate::context_menu::MenuTreeLead;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::picture::Picture;
 use crate::state_shade::StateShade;
-use crate::text::{Icon, Text, TextColor, TextSize, TextStyle};
+use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_text_room};
 use beui_view::reactive::NodeId;
 use beui_view::types::Image;
 use beui_view::types::MainPointer;
@@ -64,6 +64,16 @@ impl RowSize {
             RowSize::Cell(MainPointer::Coarse) => Length::AtLeast(Size::Touch),
             _ => Length::INTRINSIC,
         }
+    }
+
+    /// About how tall a row is that is `compact` without the person's text size and a finger, for
+    /// a list that builds only the rows in view.
+    pub(crate) fn about(size: Memo<Self>, compact: f32) -> Memo<f32> {
+        let room = use_text_room(Size::Custom(compact));
+        create_memo(move || {
+            let least = size.get().height().px().min.unwrap_or(0.0);
+            room.get().px().max(least)
+        })
     }
 
     pub(crate) fn leading(self) -> Size {

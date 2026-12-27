@@ -3727,9 +3727,10 @@ fn ThousandsOfRows() -> NodeId {
     let timings = create_signal(true);
     let compact = create_signal(false);
     let row_height = create_memo(move || match compact.get() {
-        true => COMPACT_ROW_HEIGHT,
-        false => ROW_HEIGHT,
+        true => Size::Custom(COMPACT_ROW_HEIGHT),
+        false => Size::Custom(ROW_HEIGHT),
     });
+    let row_room = use_tap_room(row_height);
     view! {
         <List spacing=ROW_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
@@ -3744,7 +3745,7 @@ fn ThousandsOfRows() -> NodeId {
                 <Scroll>
                     <VirtualList
                         value={(0..ROW_COUNT).collect::<Vec<usize>>()}
-                        item_size={row_height}
+                        item_size={move || row_room.get().px()}
                     >|index: ReadSignal<usize>|
                         <ScrollRow
                             index

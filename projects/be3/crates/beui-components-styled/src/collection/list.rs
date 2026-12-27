@@ -21,8 +21,8 @@ use beui_view::types::{Align, Direction};
 /// is as tall as an [`ActionRow`](crate::action_row::ActionRow) and shows its `leading`, boxed as
 /// large as a row's icon, and its `content`, or without one its item's label over its description.
 /// It has no `Scroll` of its own: it goes among other things in one. Given an `item_size`, about how
-/// long a row is along `direction`, it builds only the rows in view, for a list too long to build
-/// whole.
+/// long a row is along `direction` with a mouse and text of the usual size, it builds only the rows
+/// in view, for a list too long to build whole.
 #[component]
 pub fn CollectionList<K>(
     keys: Prop<Vec<K>>,
@@ -40,6 +40,13 @@ where
     let direction = create_memo(move || direction.get());
     let spacing = create_memo(move || spacing.get());
     let size = RowSize::here();
+    let about = item_size.map(|length| {
+        let tall = RowSize::about(size, length);
+        create_memo(move || match direction.get() {
+            Direction::Vertical => tall.get(),
+            Direction::Horizontal => length,
+        })
+    });
     // A row of a `VirtualList` has the space after it as its own.
     let margin = item_size.map(|_| {
         create_memo(move || match direction.get() {
@@ -57,7 +64,7 @@ where
                     rows
                     direction={direction}
                     spacing
-                    item_size={item_size.map(Prop::Static)}
+                    item_size={about.map(IntoProp::into_prop)}
                     row
                 />
             }
