@@ -20,7 +20,10 @@ fn a_restart_on_a_seal_the_order_moved_past_keeps_what_came_after() {
     }
     sim.advance(crate::QUIET_INTERVAL);
 
-    assert!(sim.devices[0].status.restarts >= 1, "the session restarted");
+    assert!(
+        sim.devices[0].status.positions.restarts >= 1,
+        "the session restarted"
+    );
     assert_eq!(prose(&sim.content(0)), "start\n");
     assert_eq!(sim.typed(0, 1), "start\n");
 }

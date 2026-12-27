@@ -57,15 +57,15 @@ fn two_edits_carried_over_a_restart_each_go_again_as_they_were_carried() {
     sim.stalled_from = None;
     let [as_typed, carried] =
         <[_; 2]>::try_from(held).expect("submitted as typed and carried over");
-    let restarts = sim.devices[1].status.restarts;
-    assert!(restarts > 0, "the session restarted");
+    let made_on = sim.devices[1].status.positions;
+    assert!(made_on.restarts > 0, "the session restarted");
     let held = Submitted::decode(&carried.payload).expect("a submission decodes");
     assert_eq!(
         held.through, 1,
         "the carried first holds its own edit alone"
     );
 
-    sim.kept_opening = Some((restarts, 0));
+    sim.kept_opening = Some(made_on);
     sim.kept_submitted = held.through;
     sim.carried = sim.kept_carried[&1].clone();
     sim.given_again = vec![(1, on_its_way), (1, behind)];

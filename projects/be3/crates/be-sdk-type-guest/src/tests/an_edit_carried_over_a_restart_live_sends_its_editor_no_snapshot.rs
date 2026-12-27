@@ -44,7 +44,10 @@ fn an_edit_carried_over_a_restart_live_sends_its_editor_no_snapshot() {
     sim.stalled_from = None;
     let [as_typed, carried] =
         <[_; 2]>::try_from(held).expect("submitted as typed and carried over");
-    assert!(sim.devices[1].status.restarts > 0, "the session restarted");
+    assert!(
+        sim.devices[1].status.positions.restarts > 0,
+        "the session restarted"
+    );
     sim.take_received(1, 1);
 
     sim.number(1, as_typed);

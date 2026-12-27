@@ -1140,14 +1140,13 @@ pub struct OpenEdits {
     /// The last edit the server may hold: while connected the last of `edits`, as each is
     /// submitted before or after it is kept.
     pub submitted_through: u64,
-    /// How many times the session had started over for the replica that made them
-    /// (`status.restarts`).
-    pub restarts: u64,
+    /// The positions they were made on (`status.positions`).
+    pub positions: be_block_session::Positions,
     /// Each edit, a `KeptEdit` sealed with the block's key, by its sequence (the host's
     /// `Replayed` numbers them), in the order given. Kept one row each (`Table::OpenEdit`), not
     /// in the block's `OpenEdits` row, which holds none.
     pub edits: std::collections::BTreeMap<u64, Vec<u8>>,
-    /// What those of `edits` carried over a restart became, a `KeptCarried` each, sealed with the
+    /// What those of `edits` carried onto `positions` became, a `KeptCarried` each, sealed with the
     /// block's key, oldest first: a replica opened again submits these, not the edits as typed.
     pub carried: Vec<Vec<u8>>,
 }
@@ -1164,8 +1163,8 @@ pub enum OpenEditsKept {
 }
 
 /// What the local edits through `through`, from the last one carried before them, became as
-/// their replica carried them over a restart of the order (`OpenEdits::carried`): an operation of
-/// the block's type, or nothing.
+/// their replica carried them onto the positions its content has (`OpenEdits::carried`): an
+/// operation of the block's type, or nothing.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct KeptCarried {
