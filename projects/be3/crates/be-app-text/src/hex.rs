@@ -15,7 +15,7 @@ use crate::root::state::State;
 
 const BYTES_PER_ROW: usize = 16;
 const GROUP_SIZE: usize = 8;
-const TEXT_SIZE: f32 = 13.0;
+const TEXT_SIZE: f32 = TextSize::Sm.px();
 const ROW_HEIGHT: f32 = TEXT_SIZE * 1.6;
 const PADDING: Vec2 = Vec2::new(12.0, 8.0);
 const PAGE_ROWS: usize = 16;

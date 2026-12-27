@@ -48,7 +48,7 @@ The person's text size is neither of these: `Preferences::text_scale` is how man
 
 ## Styled text
 
-`styled::Text`, `Span` and `Icon` take the base children and resolve tokens into a font and colour: `size` (a `TextSize`), `weight`, `family`, `italic`, `color` (a `TextColor` role resolved through the theme, `Custom` only for colours that are data), `style` (a `TextStyle` preset whose props a given prop overrides) and `overflow`. Text wraps by default, so a one-line label in a button, row or bar takes `overflow=Overflow::Ellipsis`. `TITLE` and `HEADING` are accessibility headings on both cores.
+`styled::Text`, `Span` and `Icon` take the base children and resolve tokens into a font and colour: `size` (a `TextSize`), `weight`, `family`, `italic`, `color` (a `TextColor` role resolved through the theme, `Custom` only for colours that are data), `style` (a `TextStyle` preset whose props a given prop overrides) and `overflow`. Text wraps by default, so a one-line label in a button, row or bar takes `overflow=Overflow::Ellipsis`. `TITLE` and `HEADING` are accessibility headings on both cores. The sizes are the same on a phone and a desktop, as Android's are: 16 for body text and rows (`Base`), 14 for secondary text and code (`Sm`), 12 for small labels (`Xs`), and headings from 18.
 
 An icon beside a label is one `Text`, not a row of two; the icon sizes itself from the text:
 

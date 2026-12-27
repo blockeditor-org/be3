@@ -42,15 +42,15 @@ impl TextSize {
 
     pub const fn px(self) -> f32 {
         match self {
-            TextSize::Xs => 10.0,
-            TextSize::Sm => 12.0,
-            TextSize::Base => 14.0,
-            TextSize::Lg => 16.0,
-            TextSize::Xl => 20.0,
-            TextSize::Xl2 => 24.0,
-            TextSize::Xl3 => 30.0,
-            TextSize::Xl4 => 36.0,
-            TextSize::Xl5 => 48.0,
+            TextSize::Xs => 12.0,
+            TextSize::Sm => 14.0,
+            TextSize::Base => 16.0,
+            TextSize::Lg => 18.0,
+            TextSize::Xl => 23.0,
+            TextSize::Xl2 => 27.0,
+            TextSize::Xl3 => 34.0,
+            TextSize::Xl4 => 41.0,
+            TextSize::Xl5 => 55.0,
             TextSize::Custom(px) => px,
         }
     }
@@ -93,7 +93,7 @@ impl std::hash::Hash for TextSize {
     }
 }
 
-pub const ICON_SCALE: f32 = 16.0 / 14.0;
+pub const ICON_SCALE: f32 = 18.0 / 16.0;
 pub const ICON_SPACING_EM: f32 = 2.0 / 9.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
