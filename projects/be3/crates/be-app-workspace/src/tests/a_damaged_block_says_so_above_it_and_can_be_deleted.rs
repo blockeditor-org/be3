@@ -1,6 +1,6 @@
 use super::*;
 
-use be_sdk_beui::{BlockCommand, BlockInfo};
+use be_sdk_beui::{BlockCommand, BlockInfo, Unreadable};
 
 #[test]
 fn a_damaged_block_says_so_above_it_and_can_be_deleted() {
@@ -8,7 +8,7 @@ fn a_damaged_block_says_so_above_it_and_can_be_deleted() {
     let store = fixture.test.store();
     let mut damaged = BlockInfo::new(opened, SHOWN_TYPE, BlockParent::Root);
     damaged.set_name("Plans");
-    damaged.damaged = true;
+    damaged.unreadable = Some(Unreadable::Damaged);
     store.add_block(damaged);
 
     show(&mut fixture, opened, None);

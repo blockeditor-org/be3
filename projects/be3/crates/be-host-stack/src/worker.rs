@@ -4583,16 +4583,17 @@ pub(super) fn set_marked(shared: &Arc<Mutex<Shared>>, block: Uuid, marked: bool)
     }
 }
 
-/// Notes that `block`'s content does not open, or that it does: why goes to the log, and what
-/// is shown for it to the person says it plainly.
+/// Notes that `block`'s content does not open (`why`, which goes to the log; what is shown for it
+/// to the person says it plainly), or that it does, all of it or not (`misread`).
 pub(super) fn set_unreadable(
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
-    unreadable: Option<(&str, Option<Misread>)>,
+    why: Option<&str>,
+    misread: Option<Misread>,
 ) {
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    let changed = match unreadable {
-        Some((why, misread)) => {
+    let changed = match why {
+        Some(why) => {
             let now = Unopened {
                 told: unopened(misread).to_owned(),
                 damaged: misread == Some(Misread::Damaged),
@@ -4605,8 +4606,12 @@ pub(super) fn set_unreadable(
         }
         None => held.unreadable.remove(&block).is_some(),
     };
+    let changed = match misread.filter(|_| why.is_none()) {
+        Some(misread) => held.part_unread.insert(block, misread) != Some(misread),
+        None => held.part_unread.remove(&block).is_some(),
+    } || changed;
     if changed {
-        // Apps are told of it (`BlockInfo::damaged`), so they ask again.
+        // Apps are told of it (`BlockInfo::unreadable`), so they ask again.
         held.graph.revision += 1;
         crate::changes::post(crate::Changes {
             graph: true,

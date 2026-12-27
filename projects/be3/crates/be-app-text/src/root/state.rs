@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
+use be_sdk_beui::be_block_content::be_block_model::ObjectId;
 use be_sdk_beui::be_block_content::presence::pick_free_color;
 use be_sdk_beui::{BlockList, Blocks};
 use be_sdk_beui::{ChildState, ContentProjection, Editor, EditorHost, LinkBaseWatch};
@@ -43,6 +44,7 @@ pub(crate) struct FocusedEmbed {
 
 #[derive(Clone, Copy)]
 pub(crate) struct State {
+    editable: Memo<bool>,
     pub editor: Editor,
     pub block_id: Uuid,
     pub organization_id: Uuid,
@@ -114,7 +116,13 @@ impl State {
         });
         let focused_embed = create_signal(None);
         let embed_sizes = create_signal(HashMap::new());
+        let (may_edit, locked) = (
+            editor.editable(),
+            content.project(|text| text.is_locked(ObjectId::ROOT)),
+        );
+        let editable = create_memo(move || may_edit.get() && !locked.get());
         let state = Self {
+            editable,
             organization_id: editor.host().organization_id(),
             link_base: editor.watch::<LinkBaseWatch>(),
             peers,
@@ -153,6 +161,12 @@ impl State {
             untrack(|| state.pump());
         });
         state
+    }
+
+    /// Whether the text takes edits here: who shows it may edit, and this build reads all it says
+    /// of itself, such as its indentation.
+    pub fn editable(&self) -> Memo<bool> {
+        self.editable
     }
 
     pub fn inner(&self) -> Rc<Inner> {
@@ -245,7 +259,7 @@ impl State {
 
     /// Whether the text shows as text, not bytes, and may be changed: what its actions wait for.
     pub fn text_edits(&self) -> Memo<bool> {
-        let (hex, editable) = (self.hex_view, self.editor.editable());
+        let (hex, editable) = (self.hex_view, self.editable);
         create_memo(move || !hex.get() && editable.get())
     }
 

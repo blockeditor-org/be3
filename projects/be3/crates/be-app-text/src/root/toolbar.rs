@@ -249,6 +249,7 @@ fn HexSettings(state: State) -> NodeId {
 #[component]
 fn TextSettings(state: State) -> NodeId {
     let content = state.text.content();
+    let off = move || !state.editable().get();
     let language = create_memo(move || {
         content.track();
         state.text.language()
@@ -280,6 +281,7 @@ fn TextSettings(state: State) -> NodeId {
                 <Select
                     width=SELECT_WIDTH
                     label="Language"
+                    disabled={off}
                     selected={Binding::new(
                         Prop::dynamic(move || Some(language.get())),
                         move |choice: Option<TextLanguage>| {
@@ -303,6 +305,7 @@ fn TextSettings(state: State) -> NodeId {
                 <Select
                     width=SELECT_WIDTH
                     label="Indentation"
+                    disabled={off}
                     selected={Binding::new(
                         Prop::dynamic(move || Some(spaces.get())),
                         move |spaces: Option<bool>| {
@@ -369,7 +372,7 @@ fn pick_block(state: State) {
         move |block| {
             let _after = after;
             // The text may have been closed, or shared for reading only, while the picker was open.
-            if !state.is_alive() || !state.editor.editable().get_untracked() {
+            if !state.is_alive() || !state.editable().get_untracked() {
                 return;
             }
             state

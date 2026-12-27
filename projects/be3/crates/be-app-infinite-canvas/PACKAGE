@@ -44,6 +44,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-block-model:be-block-model",
                         "//projects/be3/crates/be-lib-picture-size:be-lib-picture-size",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
@@ -72,6 +73,7 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
@@ -104,6 +106,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-block-model:be-block-model",
                         "//projects/be3/crates/be-lib-picture-size:be-lib-picture-size",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
@@ -132,6 +135,7 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
@@ -164,6 +168,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-block-model:be-block-model",
                         "//projects/be3/crates/be-lib-picture-size:be-lib-picture-size",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
@@ -192,6 +197,7 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
@@ -224,6 +230,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-block-model:be-block-model",
                         "//projects/be3/crates/be-lib-picture-size:be-lib-picture-size",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
@@ -252,6 +259,7 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
@@ -284,6 +292,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-block-model:be-block-model",
                         "//projects/be3/crates/be-lib-picture-size:be-lib-picture-size",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
@@ -312,6 +321,7 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
@@ -344,6 +354,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
@@ -376,6 +387,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-block-model:be-block-model",
                         "//projects/be3/crates/be-lib-picture-size:be-lib-picture-size",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
@@ -404,6 +416,7 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",
@@ -436,6 +449,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "canvas-bench": {
                     "deps": [
+                        "//projects/be3/crates/be-block-model:be-block-model",
                         "//projects/be3/crates/be-lib-picture-size:be-lib-picture-size",
                         "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
@@ -464,6 +478,7 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-block-model:be-block-model",
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/be-type-example-counter:be-type-example-counter",

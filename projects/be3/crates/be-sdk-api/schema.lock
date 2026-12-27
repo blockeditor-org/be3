@@ -266,7 +266,8 @@ struct BlockInfo
   12 retired tree_size
   13 out_of_reach
   14 unread
-  15 damaged
+  15 retired damaged
+  16 unreadable
 
 enum BlockLocation
   1 Root
@@ -914,6 +915,7 @@ struct DockTab
   14 may_hide
   15 node
   16 within
+  17 side_pane_of
 
 enum DockTabHold
   1 Loose
@@ -2521,6 +2523,12 @@ struct TreeUpdate
   2 tree
   3 tree_id
   4 focus
+
+enum Unreadable
+  1 retired Whole
+  2 PartNewer
+  3 PartDamaged
+  4 Damaged
 
 struct ValueSplice
   1 at

@@ -702,6 +702,14 @@ impl<R: Model> Document<R> {
         })
     }
 
+    /// Whether `field` of `object` holds what this build does not read, so reads as its blank and
+    /// locks the object.
+    pub fn is_unread<M: Model, F>(&self, object: ObjectId, field: FieldRef<M, F>) -> bool {
+        let id = || M::kind().properties[usize::from(field.index())].id;
+        (self.tree.object(object))
+            .is_some_and(|object| object.is_locked() && object.kept.fields.contains_key(&id()))
+    }
+
     /// Why this build does not read all of it, if some object is locked (`is_locked`): newer when
     /// any of it is. A map's entries are not looked at, as there may be very many: what shows one
     /// asks for it (`Map::unread`).
