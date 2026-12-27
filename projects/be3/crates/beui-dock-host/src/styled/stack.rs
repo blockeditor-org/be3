@@ -24,9 +24,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
 use beui_view::types::Track;
-use beui_view::types::icons::{
-    Glyph, ICON_ARROW_LEFT, ICON_CHEVRON_DOWN, ICON_ELLIPSIS_VERTICAL, ICON_X,
-};
+use beui_view::types::icons::{Glyph, ICON_ARROW_LEFT, ICON_ELLIPSIS_VERTICAL, ICON_X};
 use beui_view::types::{Align, Direction, TextAlign};
 
 /// What the bar leaves around it, over the page.
@@ -194,7 +192,7 @@ fn DockStackFace(
                             value={titled}
                             fallback={move || view! {
                                 <Frame padding={Padding::horizontal(TITLE_PADDING)}>
-                                    <DockTitle title icon noticed cue={create_memo(|| None)} />
+                                    <DockTitle title icon noticed />
                                 </Frame>
                             }}
                         >
@@ -208,7 +206,7 @@ fn DockStackFace(
                     <DockMenu
                         menu
                         tab={title}
-                        room=ToolbarRoom::Phone
+                        room=ToolbarRoom::Named
                         test_prefix={"dock".to_owned()}
                     />
                 </List>
@@ -235,16 +233,6 @@ fn DockTitleButton(
                 .unwrap_or_default()
         })
     });
-    // What a tap does, after the title: the action's own glyph (a pencil for Rename), so the
-    // title reads as renamable rather than as a menu.
-    let cue = create_memo(move || match disabled.get() {
-        true => None,
-        false => action.with(|action| {
-            action
-                .as_ref()
-                .map(|action| action.glyph().get().unwrap_or(ICON_CHEVRON_DOWN))
-        }),
-    });
     view! {
         <unstyled::Button
             @test_id={"dock.title"}
@@ -270,7 +258,7 @@ fn DockTitleButton(
                     padding={Padding::horizontal(TITLE_PADDING)}
                     align={Align2::new(Align::Stretch, Align::Center)}
                 >
-                    <DockTitle title icon noticed cue />
+                    <DockTitle title icon noticed />
                 </Frame>
             }
         }</unstyled::Button>
@@ -278,12 +266,7 @@ fn DockTitleButton(
 }
 
 #[component]
-fn DockTitle(
-    title: Memo<String>,
-    icon: Memo<Option<Glyph>>,
-    noticed: Memo<bool>,
-    cue: Memo<Option<Glyph>>,
-) -> NodeId {
+fn DockTitle(title: Memo<String>, icon: Memo<Option<Glyph>>, noticed: Memo<bool>) -> NodeId {
     let label = create_memo(move || match noticed.get() {
         true => TextColor::Accent,
         false => TextColor::Default,
@@ -298,11 +281,6 @@ fn DockTitle(
             <ListItem shrink=1.0>
                 <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
             </ListItem>
-            <Show value={move || cue.with(Option::is_some)}>
-                <Text color=TextColor::Muted align=TextAlign::Center @test_id={"dock.title.cue"}>
-                    <Icon glyph={cue} />
-                </Text>
-            </Show>
         </List>
     }
 }

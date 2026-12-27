@@ -23,13 +23,15 @@ fn the_program_tab_shows_the_document_below_the_stacked_bar() {
         harness
             .inspector()
             .document
-            .find_test_id("dock.pin.inspector.close")
+            .find_test_id("dock.menu")
             .is_none(),
-        "the program's bar offers no close button"
+        "the program's bar offers no menu to close it from"
     );
 
     harness.show_inspector_tab(crate::inspector::InspectorTab::Beui);
-    harness.click(harness.close_button_center());
+    harness.click(harness.inspector_center("dock.menu"));
+    harness.settle();
+    harness.click(harness.inspector_center("dock.menu.inspector.close"));
     harness.frame(Vec::new());
     assert!(
         !harness.inspector_open(),

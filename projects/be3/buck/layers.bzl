@@ -47,6 +47,8 @@ LAYERS = {
         "tabletop",
     ],
     "be-lib": ["be-lib", "be-wasm"],
+    # The root that shows a person's reports, a guest as be-root is.
+    "be-reports": ["be-sdk", "beui", "be-lib", "be-wasm"],
     # The root be-host runs, a guest on the apps' platform as an app is, and its parts
     # (be-root-accounts-ui, be-root-desk).
     "be-root": ["be-root", "be-sdk", "beui", "be-lib", "be-wasm"],
@@ -56,8 +58,6 @@ LAYERS = {
     # be-sim-host runs a root on be-host's runtime and test server under it, its network
     # be-block-client's dialing the server in process.
     "be-sim": ["be-sim", "be-host", "be-sdk", "be-block", "be-lib", "be-wasm"],
-    # The root that shows a person's reports, a guest as be-root is.
-    "be-reports": ["be-sdk", "beui", "be-lib", "be-wasm"],
     # The root that shows another's windows in 3D, a guest as be-root is.
     "be-space": ["be-sdk", "beui", "be-lib", "be-wasm"],
     "be-type": ["be-type", "be-sdk-type", "be-block", "be-lib", "be-wasm", "tabletop"],
