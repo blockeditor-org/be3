@@ -23,9 +23,8 @@ async fn an_imports_signature_is_no_message_its_importer_wrote() {
     // A count of two bytes puts the id right after what a salt would be.
     let (place, count) = (0, 128);
     let key = importer.sealing_key(chat).await.unwrap();
-    importer
-        .push_imported(chat, key, (place, count), &crafted)
-        .unwrap();
+    let entry = importer.imported_entry(chat, key, (place, count), &crafted);
+    importer.kept_refs().push(entry.unwrap()).unwrap();
     importer.drain(|_| false).await.unwrap();
     let logged = importer.read_log(chat, 0, 1).await.unwrap().entries[0].clone();
     assert_eq!(logged.imported.as_ref(), Some(&crafted));

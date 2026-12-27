@@ -25,6 +25,7 @@ struct Prepared {
     creation: Creation,
     publish: Option<Pending>,
     objects: Vec<Hash>,
+    /// Its creation and its first commit in the outbox, which their answers take out.
     queued: Vec<u64>,
     /// The block's signed log as the file carried it: history from the block it was written in.
     log: Vec<crate::ExportedEntry>,
@@ -48,24 +49,36 @@ impl<S: ObjectStore> Peer<S> {
         blocks: &[(SavedBlock, BlockParent)],
         mut done: impl FnMut(Uuid, Imported),
     ) {
-        let queued = self.queue_import(blocks, &mut done).await;
+        let queued = self.queue_import(blocks, &mut done, async || {}).await;
         self.upload_import(queued, done).await;
     }
 
+    /// Keeps `blocks` on this device to be sent (`upload_import`), waiting for `pause` before each
+    /// block and each entry of its log, and between the disk's writes of them.
     pub async fn queue_import(
         &self,
         blocks: &[(SavedBlock, BlockParent)],
         mut done: impl FnMut(Uuid, Imported),
+        pause: impl AsyncFn(),
     ) -> Queued {
         let mut scopes: HashMap<Uuid, (Uuid, bool)> = HashMap::new();
         let mut prepared = Vec::with_capacity(blocks.len());
         for (block, parent) in blocks {
+            pause().await;
             match self.prepare(block, *parent, &mut scopes).await {
                 Ok(ready) => prepared.push(ready),
                 Err(error) => done(block.id, Err(error)),
             }
         }
-        if let Err(error) = self.commits.vault().store().sync() {
+        let synced = loop {
+            pause().await;
+            match self.commits.vault().store().sync_some() {
+                Ok(true) => {}
+                Ok(false) => break Ok(()),
+                Err(error) => break Err(error),
+            }
+        };
+        if let Err(error) = synced {
             for ready in &prepared {
                 let _ = self.forget_made(&ready.creation);
                 done(ready.id, Err(ClientError::Disconnected(error.to_string())));
@@ -76,7 +89,8 @@ impl<S: ObjectStore> Peer<S> {
         }
         let mut kept = Vec::with_capacity(prepared.len());
         for mut ready in prepared {
-            match self.keep(&mut ready) {
+            pause().await;
+            match self.keep(&mut ready, &pause).await {
                 Ok(()) => kept.push(ready),
                 Err(error) => {
                     let _ = self.forget_made(&ready.creation);
@@ -87,26 +101,25 @@ impl<S: ObjectStore> Peer<S> {
         Queued { prepared: kept }
     }
 
-    fn keep(&self, ready: &mut Prepared) -> Result<(), ClientError> {
-        self.record_creation(&ready.creation)?;
+    async fn keep(&self, ready: &mut Prepared, pause: &impl AsyncFn()) -> Result<(), ClientError> {
         let mut ops = vec![Op::Create(ready.creation.clone())];
         if let Some(pending) = &ready.publish {
             ops.push(Op::Publish(pending.clone()));
         }
-        ready.queued = self.refs.push_all(ops)?;
+        let answered = ops.len();
         // Its log's history from the block it was written in goes after it, each entry as it
         // was written there, which it still verifies against; its new entries follow.
         // The new block's log is empty, and its history goes first: each entry lands at its
         // place in it, which its importer signs (`verify_imported`).
         let count = ready.log.len() as u64;
         for (place, original) in ready.log.iter().enumerate() {
-            self.push_imported(
-                ready.id,
-                ready.creation.key,
-                (place as u64, count),
-                original,
-            )?;
+            pause().await;
+            let place = (place as u64, count);
+            ops.push(self.imported_entry(ready.id, ready.creation.key, place, original)?);
         }
+        self.record_creation(&ready.creation)?;
+        ready.queued = self.refs.push_all(ops)?;
+        ready.queued.truncate(answered);
         // The outbox keeps the creation: so does the device the log made with it.
         self.keep_made_log(&ready.creation)?;
         if let Some(pending) = &ready.publish {
@@ -115,30 +128,29 @@ impl<S: ObjectStore> Peer<S> {
         Ok(())
     }
 
-    /// Puts `original`, an entry an export carried, in `block`'s outbox as imported history,
+    /// Appends `original`, an entry an export carried, to `block`'s log as imported history,
     /// sealed under `key` with its place in the log and the history's length, and signed by
     /// this account as importing it (`verify_imported`).
-    pub(crate) fn push_imported(
+    pub(crate) fn imported_entry(
         &self,
         block: Uuid,
         key: Uuid,
         (place, count): (u64, u64),
         original: &crate::ExportedEntry,
-    ) -> Result<(), ClientError> {
+    ) -> Result<Op, ClientError> {
         let id = Uuid::new_v4();
         let plain = original.sealed(place, count);
         let payload = self.commits.vault().seal(key, &plain)?;
         let signature =
             self.sign_authored(block, &be_block_protocol::log_signed(id, Hash::of(&plain)));
-        self.refs.push(Op::Append(crate::refs::Appending {
+        Ok(Op::Append(crate::refs::Appending {
             block,
             id,
             payload,
             signature,
             announces: None,
             redacts: None,
-        }))?;
-        Ok(())
+        }))
     }
 
     pub async fn upload_import(&self, queued: Queued, mut done: impl FnMut(Uuid, Imported)) {
@@ -396,7 +408,7 @@ impl<S: ObjectStore> Peer<S> {
         };
         self.recorded(&ready.keys);
         if let Some(summary) = &summary {
-            self.note(summary);
+            self.note(std::slice::from_ref(summary));
         }
         let commit = ready.publish.as_ref().map(|pending| pending.commit);
         let head = match published {

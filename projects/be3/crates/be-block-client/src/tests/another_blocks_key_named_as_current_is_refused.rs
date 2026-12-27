@@ -27,7 +27,7 @@ async fn another_blocks_key_named_as_current_is_refused() {
     // The server says the secret note's current key is the open note's.
     let mut summary = owner.summary(secret).await.unwrap();
     summary.key = Some(open_key);
-    owner.note(&summary);
+    owner.note(std::slice::from_ref(&summary));
     let saved = owner.save(secret, &TextBlock::of("secret"), None).await;
     assert!(
         matches!(saved, Err(ClientError::Forged(block)) if block == secret),

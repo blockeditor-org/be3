@@ -97,7 +97,7 @@ async fn a_key_the_server_wraps_under_the_settings_key_and_names_current_seals_n
         device.refresh_keys(None).await.unwrap();
         let summary = device.summary(note).await.unwrap();
         assert_eq!(summary.key, Some(planted), "the server lied");
-        device.note(&summary);
+        device.note(std::slice::from_ref(&summary));
         assert!(
             !matches!(device.sealing_key(note).await, Ok(key) if key == planted),
             "{who} would seal the note under the server's key"

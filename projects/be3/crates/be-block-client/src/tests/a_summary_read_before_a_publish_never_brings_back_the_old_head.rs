@@ -27,7 +27,7 @@ async fn a_summary_read_before_a_publish_never_brings_back_the_old_head() {
     assert_eq!(owner.known_remote_head(note), Some(after));
 
     // Read before the publish, answered after it.
-    owner.note(&stale);
+    owner.note(std::slice::from_ref(&stale));
     assert_eq!(
         owner.known_remote_head(note),
         Some(after),

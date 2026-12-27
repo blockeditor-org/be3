@@ -48,6 +48,25 @@ pub(crate) fn write_chunks(
         .collect()
 }
 
+/// The table being read (`Index::table`): each chunk is kept once read, as documents looked
+/// for one after another are often in the same one.
+pub struct Table(Edit);
+
+impl Table {
+    pub(crate) fn new(dir: &[ChunkRef]) -> Self {
+        Self(Edit::new(dir))
+    }
+
+    /// The entries of a block's documents, removed ones too.
+    pub async fn entries_of(
+        &mut self,
+        parts: &impl Parts,
+        block: &[u8],
+    ) -> Result<Vec<Entry>, Error> {
+        self.0.entries_of(parts, block).await
+    }
+}
+
 /// Reads and changes the table a chunk at a time; `finish` writes the
 /// chunks it changed.
 pub(crate) struct Edit {

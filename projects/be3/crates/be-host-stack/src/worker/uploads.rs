@@ -12,6 +12,8 @@ use be_block_graph::BlockParent;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use uuid::Uuid;
 
+use crate::pace::Pace;
+
 use super::{Command, Peer, Shared, Store, platform};
 
 struct Queue {
@@ -83,11 +85,15 @@ impl Uploads {
                 let queue = Rc::clone(&queue);
                 let peer = Arc::clone(&peer);
                 async move {
-                    let failed = sender.clone();
+                    let (failed, pace) = (sender.clone(), Pace::new());
                     let queued = peer
-                        .queue_import(&blocks, |block, imported| {
-                            let _ = failed.send((block, imported));
-                        })
+                        .queue_import(
+                            &blocks,
+                            |block, imported| {
+                                let _ = failed.send((block, imported));
+                            },
+                            async || pace.pause().await,
+                        )
                         .await;
                     queue.borrow_mut().kept(&blocks);
                     peer.upload_import(queued, move |block, imported| {

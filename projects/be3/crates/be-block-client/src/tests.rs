@@ -232,6 +232,7 @@ mod a_log_entry_whose_new_key_never_comes_is_given_back_after_some_drains;
 mod a_log_that_does_not_arrive_holds_back_only_the_block_it_judges;
 mod a_log_that_grows_while_heads_are_compared_is_read_again;
 mod a_log_the_server_cut_or_forked_is_reported_and_not_taken;
+mod a_long_chat_is_imported_a_message_at_a_time_and_kept_whole;
 mod a_long_listing_is_read_page_by_page;
 mod a_long_send_of_log_entries_ends_under_a_key_one_revoked_meanwhile_never_gets;
 mod a_lowering_sent_again_once_the_server_holds_it_is_answered_as_appended;
@@ -383,6 +384,7 @@ mod an_exported_artifact_imports_pointing_to_its_imported_source;
 mod an_exported_log_verifies_elsewhere_against_the_block_it_was_written_in;
 mod an_image_round_trips_without_being_re_encoded;
 mod an_import_another_device_of_the_account_made_first_stands;
+mod an_import_of_many_blocks_lets_others_in_between_its_disk_writes;
 mod an_import_under_the_id_of_a_block_someone_else_made_is_set_aside;
 mod an_imports_signature_is_no_message_its_importer_wrote;
 mod an_invitation_is_made_and_opens_where_share_links_are_off_but_the_organization_shares_outside;
@@ -797,9 +799,11 @@ async fn import_one(
 ) -> Vec<crate::peer::Imported> {
     let mut answers = Vec::new();
     let queued = peer
-        .queue_import(&[(saved, BlockParent::Root)], |_, imported| {
-            answers.push(imported)
-        })
+        .queue_import(
+            &[(saved, BlockParent::Root)],
+            |_, imported| answers.push(imported),
+            async || {},
+        )
         .await;
     peer.upload_import(queued, |_, imported| answers.push(imported))
         .await;

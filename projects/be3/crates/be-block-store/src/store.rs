@@ -20,12 +20,20 @@ pub trait ObjectStore: Send + Sync {
 
     fn remove(&self, hash: Hash) -> Result<(), StoreError>;
 
-    /// Makes every object put so far durable at once (one `syncfs` on Linux and Android for a
-    /// `FileStore`). An object has to be synced before anyone else is told it exists, or a
-    /// crash can lose an object others already name: `Peer::push` syncs before it uploads, and
-    /// the server syncs a `PutObjects` before it answers.
+    /// Makes every object put so far durable. An object has to be synced before anyone else is
+    /// told it exists, or a crash can lose an object others already name: `Peer::push` syncs
+    /// before it uploads, and the server syncs a `PutObjects` before it answers.
     fn sync(&self) -> Result<(), StoreError> {
+        while self.sync_some()? {}
         Ok(())
+    }
+
+    /// Goes on with a `sync` as far as one call to the disk goes, and says whether more is left:
+    /// for one after many puts, which lets other work in between. A `FileStore` has one `syncfs`
+    /// for all of them on Linux and Android, and one call for each file and directory elsewhere,
+    /// a WASI guest among them.
+    fn sync_some(&self) -> Result<bool, StoreError> {
+        Ok(false)
     }
 
     fn len(&self, hash: Hash) -> Result<Option<usize>, StoreError> {
@@ -126,6 +134,33 @@ pub struct FileStore {
 struct Unsynced {
     files: Vec<PathBuf>,
     directories: std::collections::BTreeSet<PathBuf>,
+}
+
+impl Unsynced {
+    fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.directories.is_empty()
+    }
+
+    /// Takes what one call to the disk makes durable: all of it where that is a `syncfs`.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fn take_some(&mut self) -> Self {
+        std::mem::take(self)
+    }
+
+    /// Takes what one call to the disk makes durable: a file, and once none is left a directory,
+    /// which names them.
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    fn take_some(&mut self) -> Self {
+        let file = self.files.pop();
+        let directory = match file {
+            Some(_) => None,
+            None => self.directories.pop_last(),
+        };
+        Self {
+            files: file.into_iter().collect(),
+            directories: directory.into_iter().collect(),
+        }
+    }
 }
 
 impl FileStore {
@@ -258,21 +293,22 @@ impl ObjectStore for FileStore {
         remove_if_present(&self.path(hash))
     }
 
-    fn sync(&self) -> Result<(), StoreError> {
+    fn sync_some(&self) -> Result<bool, StoreError> {
         let Some(pending) = &self.unsynced else {
-            return Ok(());
+            return Ok(false);
         };
-        let unsynced = std::mem::take(&mut *pending.lock().unwrap_or_else(PoisonError::into_inner));
-        if unsynced.files.is_empty() && unsynced.directories.is_empty() {
-            return Ok(());
+        let lock = || pending.lock().unwrap_or_else(PoisonError::into_inner);
+        let some = lock().take_some();
+        if some.is_empty() {
+            return Ok(false);
         }
-        let synced = sync_written(&self.root, &unsynced);
+        let synced = sync_written(&self.root, &some);
+        let mut held = lock();
         if synced.is_err() {
-            let mut held = pending.lock().unwrap_or_else(PoisonError::into_inner);
-            held.files.extend(unsynced.files);
-            held.directories.extend(unsynced.directories);
+            held.files.extend(some.files);
+            held.directories.extend(some.directories);
         }
-        synced
+        synced.map(|()| !held.is_empty())
     }
 
     fn len(&self, hash: Hash) -> Result<Option<usize>, StoreError> {
@@ -353,8 +389,8 @@ impl<S: ObjectStore + ?Sized> ObjectStore for Arc<S> {
         (**self).remove(hash)
     }
 
-    fn sync(&self) -> Result<(), StoreError> {
-        (**self).sync()
+    fn sync_some(&self) -> Result<bool, StoreError> {
+        (**self).sync_some()
     }
 
     fn len(&self, hash: Hash) -> Result<Option<usize>, StoreError> {
