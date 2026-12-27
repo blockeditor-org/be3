@@ -14,11 +14,11 @@ fn a_report_deleted_in_a_host_that_records_no_more_is_gone() {
     host.click("#performance.record");
     host.gone("#reports.mark");
     host.click("#performance.reports");
-    host.click("Button \"Delete this report\"");
+    host.click("#reports.1772444460000.delete");
     host.wait("Button \"Save 1 report\"");
     host.click("Button \"Undo\"");
     host.wait("Button \"Save 2 reports\"");
-    host.click("Button \"Delete this report\"");
+    host.click("#reports.1772444460000.delete");
     host.wait("Button \"Save 1 report\"");
     host.click("#reports.back");
     host.gone("#reports.back");

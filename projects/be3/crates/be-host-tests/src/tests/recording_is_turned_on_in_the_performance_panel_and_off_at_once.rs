@@ -19,6 +19,7 @@ fn recording_is_turned_on_in_the_performance_panel_and_off_at_once() {
     host.wait("#performance.record");
     host.click("#performance.record");
     host.wait("#performance.quit");
+    host.wait("use one meant for testing");
     host.restart();
     host.wait("Reports (1)");
     host.close();

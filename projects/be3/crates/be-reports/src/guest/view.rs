@@ -446,7 +446,11 @@ fn Row(
                     <ListItem grow=1.0>
                         <Text color=TextColor::Muted>{gone}</Text>
                     </ListItem>
-                    <Button label="Undo" @test_id={format!("reports.{id}.undo")} on_click={move || tell(reports::restore(id))} />
+                    <Button
+                        label="Undo"
+                        @test_id={format!("reports.{id}.undo")}
+                        on_click={move || tell(reports::restore(id))}
+                    />
                 </List>
             </Card>
         </Show>
