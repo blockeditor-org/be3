@@ -15,6 +15,7 @@ fn history_opens_beside_its_document_and_a_restart_does_not_show_it() {
     host.wait(TITLE);
     host.wait("UTC · Current");
     assert!(host.shown("#text.surface"), "it opens beside the text");
+    host.wait("Tab \"Recipes\" selected");
 
     host.restart();
     host.wait("#text.surface");

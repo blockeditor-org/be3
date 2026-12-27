@@ -41,6 +41,7 @@ impl Documents {
             picture: None,
             may_fullscreen: false,
             may_hide: false,
+            side_pane_of: None,
             view: Default::default(),
         });
         self.host.declare_dock(Some(DockDeclaration {

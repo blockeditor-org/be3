@@ -51,12 +51,8 @@ fn revision_history_on_a_phone_and_late_replies() {
     );
     fixture.test.set_size(Vec2::new(390.0, 720.0));
     fixture.settle();
-    fixture.test.click("dock.switch");
-    fixture.settle();
-    fixture.test.settle();
-    fixture.click_text("History");
     fixture.test.settle();
     fixture
         .test
-        .snapshot("revision_history_is_available_in_the_phone_switcher");
+        .snapshot("revision_history_is_a_page_on_a_phone");
 }

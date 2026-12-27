@@ -100,6 +100,7 @@ pub fn declaration_to_api(
                     closable: tab.closable,
                     back_closes: tab.back_closes,
                     unread: tab.unread,
+                    side_pane_of: declaration.spec.side_panes.get(&tab.tab).copied().map(own),
                     group: tab.group.clone(),
                     notice: tab.notice.clone(),
                     picture: tab.picture.as_ref().map(image_picture),
@@ -175,6 +176,14 @@ pub(crate) fn declaration_from_api(
     };
     let spec = DockSpec {
         focus: declaration.focus.as_ref().map(|focus| paths.tab(focus)),
+        side_panes: declaration
+            .tabs
+            .iter()
+            .filter_map(|tab| {
+                let of = tab.side_pane_of.as_ref()?;
+                Some((paths.tab(&tab.tab), paths.tab(of)))
+            })
+            .collect(),
         ..spec
     };
     let mut tabs: Vec<DockDeclaredTab> = declaration

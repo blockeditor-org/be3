@@ -16,7 +16,7 @@
       "id": "9900d002-c861-49f7-a966-6243a3c4d1f3",
       "edits": "73657474-696e-6773-2d62-6c6f636b3032",
       "display_name": "Compare devices",
-      "icon": "\ue154",
+      "icon": "\ue3a2",
       "views": [
         "Main"
       ]
@@ -25,7 +25,7 @@
       "id": "5b1f3c2e-7d4a-4e8b-9c61-2f0a8d3e7b45",
       "edits": "73657474-696e-6773-2d62-6c6f636b3032",
       "display_name": "Storage",
-      "icon": "\ue154",
+      "icon": "\ue0ed",
       "views": [
         "Main"
       ]

@@ -24,6 +24,7 @@ impl DockState {
         spec.focus = self.focused_tab();
         spec.openers.clone_from(&self.openers);
         spec.see_through.clone_from(&self.see_through);
+        spec.side_panes.clone_from(&self.side_panes);
         spec.bars = self
             .bars
             .iter()
@@ -111,6 +112,7 @@ impl DockState {
         state.invalidate();
         state.openers.clone_from(&spec.openers);
         state.see_through.clone_from(&spec.see_through);
+        state.side_panes.clone_from(&spec.side_panes);
         state.set_bars(&spec.bars);
         state.outside = spec.outside.clone();
         state.compact.clone_from(&spec.compact);

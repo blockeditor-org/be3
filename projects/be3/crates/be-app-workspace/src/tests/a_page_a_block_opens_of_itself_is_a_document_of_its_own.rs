@@ -5,6 +5,16 @@ use super::*;
 fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
     let (mut fixture, block) = editor_sized(Some(Vec2::new(1100.0, 720.0)));
     let editor = Uuid::from_u128(0x9a6e);
+    let mut catalog = catalog();
+    catalog.editors.push(be_sdk_beui::EditorDescriptor {
+        editor: editor.into_bytes(),
+        edits: be_sdk_beui::Edits::Type(SHOWN_TYPE.into_bytes()),
+        name: "Storage".to_owned(),
+        icon_codepoint: "\u{e0ed}".to_owned(),
+        extensions: Vec::new(),
+        exporters: Vec::new(),
+    });
+    fixture.test.catalog(catalog);
     let page = |fixture: &mut Fixture, from: Option<Uuid>, editor: Option<Uuid>| {
         fixture.host.show_block(be_sdk_beui::ShowRequest {
             block_id: block,
@@ -28,4 +38,24 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
         (tabs, Some(editor)),
         "and the page shows again rather than opening twice"
     );
+    assert!(fixture.says("Storage"), "the page goes by its own name");
+
+    // A link in the page opens after the page, not after the block's own tab.
+    let linked = Uuid::new_v4();
+    let mut info = be_sdk_beui::BlockInfo::new(linked, SHOWN_TYPE, BlockParent::Root);
+    info.set_name("Profile");
+    fixture.test.store().add_block(info);
+    fixture.host.show_block(be_sdk_beui::ShowRequest {
+        block_id: linked,
+        block_type: SHOWN_TYPE,
+        via: None,
+        editor: None,
+        from: Some(block),
+    });
+    fixture.settle();
+    fixture.test.settle();
+    // Shown again, the block names the tab, so its row alone says the others' names.
+    page(&mut fixture, None, None);
+    let left = |tab: &str| fixture.text_rect(tab).left();
+    assert!(left("Storage") < left("Profile"));
 }

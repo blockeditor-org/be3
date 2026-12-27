@@ -1,3 +1,4 @@
+use be_sdk_beui::be_sdk_ui::{BlockCatalog, EditorEntry};
 use beui::dock::{DockOpensIn, TabId};
 use uuid::Uuid;
 
@@ -32,6 +33,11 @@ impl TabItem {
     pub fn page(mut self, page: bool) -> Self {
         self.page = page;
         self
+    }
+
+    /// The editor a page of a block is named after, its name and its icon.
+    pub(crate) fn page_editor<'a>(&self, types: &'a BlockCatalog) -> Option<&'a EditorEntry> {
+        types.editor(self.editor.filter(|_| self.page)?)
     }
 
     pub fn after(mut self, tab: Option<TabId>) -> Self {

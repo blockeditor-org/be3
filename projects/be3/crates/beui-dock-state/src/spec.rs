@@ -47,6 +47,8 @@ pub struct DockSpec {
     pub openers: BTreeMap<TabId, super::DockOpener>,
     /// Where each tab declared here goes as it is added.
     pub opens_in: BTreeMap<TabId, DockOpensIn<TabId>>,
+    /// The document each tab is a side pane of (`DockOpensIn::Beside`).
+    pub side_panes: BTreeMap<TabId, TabId>,
     pub see_through: Vec<TabId>,
     pub bars: Vec<DockSpecBar>,
     pub outside: Vec<DockOutside>,
@@ -406,6 +408,7 @@ impl DockState {
     pub fn reconcile(&mut self, spec: &DockSpec) {
         let restored = std::mem::take(&mut self.restored);
         self.see_through.clone_from(&spec.see_through);
+        self.side_panes.clone_from(&spec.side_panes);
         self.declared_in = spec.pinned_tabs();
         self.reconcile_bars(spec);
         if !self.seeded {
@@ -1067,6 +1070,9 @@ impl DockState {
         self.focus(id);
     }
 
+    /// Puts each declared tab still missing in the tab of the document it opens in, in the order of
+    /// their ids: of several declared at once, each opened from the last, one whose id comes before
+    /// its opener's waits for `reconcile`'s next pass, after which it is a tab of its own.
     fn place_in_tabs(&mut self, spec: &DockSpec, declared: &HashSet<TabId>) {
         for (tab, opens) in &spec.opens_in {
             if declared.contains(tab) && !self.contains(*tab) {

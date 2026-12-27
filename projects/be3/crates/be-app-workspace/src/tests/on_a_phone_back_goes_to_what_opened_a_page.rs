@@ -54,20 +54,22 @@ fn on_a_phone_back_goes_to_what_opened_a_page() {
     );
 
     let history = crate::revisions::history_tab(TabId::new(2)).value();
-    pick(&mut fixture, history);
+    fixture.test.click("dock.switch");
+    fixture.test.settle();
+    let listed =
+        |fixture: &Fixture, tab: u64| fixture.test.shown(&format!("dock.switcher.tab.{tab}"));
+    assert!(listed(&fixture, 2));
     assert!(
-        !fixture.test.shown("dock.back"),
-        "the history stayed open, and picking it is not opening it"
+        !listed(&fixture, history),
+        "it stayed open, and is of its document rather than one of its own"
     );
-    pick(&mut fixture, 2);
+    fixture.test.click("dock.switcher.tab.2");
+    fixture.settle();
+    fixture.test.settle();
     back(&mut fixture);
     assert!(fixture.shown().is_empty());
     assert!(
         !fixture.test.shown("dock.back"),
         "the document goes back to the files, and they are under everything"
     );
-    fixture.test.click("dock.switch");
-    fixture.test.settle();
-    let listed = format!("dock.switcher.tab.{history}");
-    assert!(!fixture.test.shown(&listed), "its history closed with it");
 }

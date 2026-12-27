@@ -34,6 +34,7 @@ impl DockDeclaration {
         let lent = lent.map(|tab| tab.through(child));
         self.tabs.extend(inner.tabs.iter().map(|tab| DockTab {
             tab: tab.tab.clone().through(child),
+            side_pane_of: tab.side_pane_of.clone().map(|of| of.through(child)),
             key: prefixed(prefix, &tab.key),
             ..tab.clone()
         }));
