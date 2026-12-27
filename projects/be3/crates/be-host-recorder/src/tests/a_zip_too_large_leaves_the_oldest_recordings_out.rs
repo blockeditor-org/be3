@@ -23,4 +23,7 @@ fn a_zip_too_large_leaves_the_oldest_recordings_out() {
     let whole = |of: &Recorded| of.files.iter().all(|file| held.contains(file));
     assert!(whole(&of[0]) && whole(&of[1]), "{held:?}");
     assert!(!of[2].files.iter().any(|file| held.contains(file)));
+    let mut packed = Archive::open(zip(&run, vec![newer]).bytes).expect("it is a zip");
+    let recording = packed.recording(&of[0]).expect("it is in it").recording;
+    assert_eq!(steps(&mut replay(recording, &module)).len(), 2);
 }
