@@ -566,6 +566,17 @@ impl<T> Sequence<T> {
         })
     }
 
+    /// Whether it holds what `operation` names, so that it applies, or no longer does anything
+    /// as what it deletes is gone.
+    pub fn knows(&self, operation: &SeqOp<T>) -> bool {
+        match operation {
+            SeqOp::Delete { spans } => {
+                self.applies(operation) || !self.placed().parts(spans, false).is_empty()
+            }
+            operation => self.applies(operation),
+        }
+    }
+
     pub fn applies(&self, operation: &SeqOp<T>) -> bool {
         match operation {
             SeqOp::Insert {

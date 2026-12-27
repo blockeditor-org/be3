@@ -775,6 +775,10 @@ pub mod replicas {
         /// (right after `attach` when it kept none): the replica sends the
         /// editor its snapshot, which holds them all.
         async fn resent(&self, editor: EditorId);
+        /// The host gave the replica again every local edit it keeps, its own and those of editors
+        /// gone since too: each one sent from here on was made since. Not said while it holds some
+        /// back until its session's join is answered, nor is `resent`.
+        async fn all_resent(&self);
         /// The editor stops following the block; the replica forgets its count.
         async fn detach(&self, editor: EditorId);
         /// A head landed after the one the replica opened at. The host calls it

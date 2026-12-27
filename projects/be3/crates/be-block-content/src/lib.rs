@@ -416,6 +416,13 @@ pub trait LiveEdit: BlockContent {
         Some(operation.clone())
     }
 
+    /// Whether this content holds what `operation` names: carried over (`carry_over`) from
+    /// content that lacks some of it, that part of it is lost.
+    fn holds(&self, operation: &Self::Op) -> bool {
+        let _ = operation;
+        true
+    }
+
     fn session_state(&self) -> Vec<u8> {
         Vec::new()
     }
