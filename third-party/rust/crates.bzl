@@ -76096,12 +76096,22 @@ third_party = {
                     ":zstd-safe-7.2.4",
                 ],
             },
+            "linux-x86_64-html": {
+                "deps": [
+                    ":zstd-safe-7.2.4",
+                ],
+            },
             "macos-arm64": {
                 "deps": [
                     ":zstd-safe-7.2.4",
                 ],
             },
             "macos-x86_64": {
+                "deps": [
+                    ":zstd-safe-7.2.4",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":zstd-safe-7.2.4",
                 ],
@@ -76167,6 +76177,14 @@ third_party = {
                     "std",
                 ],
             },
+            "linux-x86_64-html": {
+                "deps": [
+                    ":zstd-sys-2.0.16+zstd.1.5.7",
+                ],
+                "features": [
+                    "std",
+                ],
+            },
             "macos-arm64": {
                 "deps": [
                     ":zstd-sys-2.0.16+zstd.1.5.7",
@@ -76176,6 +76194,14 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "deps": [
+                    ":zstd-sys-2.0.16+zstd.1.5.7",
+                ],
+                "features": [
+                    "std",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":zstd-sys-2.0.16+zstd.1.5.7",
                 ],
@@ -76246,12 +76272,22 @@ third_party = {
                     "std",
                 ],
             },
+            "linux-x86_64-html": {
+                "features": [
+                    "std",
+                ],
+            },
             "macos-arm64": {
                 "features": [
                     "std",
                 ],
             },
             "macos-x86_64": {
+                "features": [
+                    "std",
+                ],
+            },
+            "wasi-guest": {
                 "features": [
                     "std",
                 ],

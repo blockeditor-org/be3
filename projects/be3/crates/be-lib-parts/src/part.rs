@@ -8,6 +8,7 @@ use crate::Hash;
 #[schema(unfrozen)]
 pub struct ChunkRef {
     pub hash: Hash,
+    /// Its bytes' length as content has them, whatever it is sealed as.
     pub length: u32,
 }
 

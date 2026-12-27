@@ -11,16 +11,20 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
 
 ## Keys
 
-- **Sealed bytes name their key**: `b"be3K"`, the 16-byte key id, a 24-byte
-  nonce, then the ciphertext of `be_block_keys::aead` (XChaCha20-Poly1305, the
+- **Sealed bytes name their key**: `b"be3K"`, the 16-byte key id, a byte for
+  how what is sealed is packed (0 as it is, 1 with zstd, which only chunks of
+  content are: projects/be3/decisions/chunks_are_packed_with_zstd_before_they_are_sealed.md),
+  a 24-byte nonce, then the ciphertext of `be_block_keys::aead` (XChaCha20-Poly1305, the
   one symmetric seal: projects/be3/decisions/one_symmetric_seal.md), which authenticates the
   header and the block the key is of, as the keyring records it beside each key
   (`Keyring::insert`); so a header relabelled to another key, or the same key
   held as another block's, opens nothing. Content that deduplicates (chunks,
-  manifest nodes, commits) derives its nonce from the block and the plaintext;
+  manifest nodes, commits) derives its nonce from the block, how it is packed and
+  the bytes encrypted;
   metadata, session traffic, journals, notifications and wrapped keys draw one
   (projects/be3/decisions/deterministic_seal_nonce.md). An unknown id is
-  `StoreError::MissingKey`. What is sealed to an account, to itself, or with a
+  `StoreError::MissingKey`, an unknown tag or packing `StoreError::Newer`. What
+  is sealed to an account, to itself, or with a
   code or a pairing key has no such header: its key is the recipient's, and
   it begins with a byte naming its scheme, which it binds, and a random nonce (`be_block_keys`).
 - **Keys travel with their row, block, root and heads**: what is sealed or

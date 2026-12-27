@@ -2,7 +2,8 @@
 
 `be_block_store::Vault` seals content that deduplicates (chunks, manifest nodes,
 commits and other values stored by hash) with a 24-byte nonce derived from what
-is sealed: a keyed hash of the key's block and the plaintext, under a nonce key
+is sealed: a keyed hash of the key's block, how a chunk is packed and the bytes encrypted (packed
+already: projects/be3/decisions/chunks_are_packed_with_zstd_before_they_are_sealed.md), under a nonce key
 drawn from the content key by HKDF (`be3.vault.nonce.v1`,
 `be_block_keys::aead::derived_nonce`). Everything sealed that never
 deduplicates (metadata, relays, journal entries and states, notifications,

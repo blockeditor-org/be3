@@ -18,11 +18,13 @@ use crate::{
     StoreError,
     chunker::{ChunkerConfig, Splitter},
     manifest::{Manifest, Node},
+    packing,
     store::ObjectStore,
 };
 
 pub const TAG: &[u8; 4] = b"be3K";
-const HEADER_LEN: usize = TAG.len() + 16;
+/// The tag, the key's id and how what is sealed is packed (`packing`).
+const HEADER_LEN: usize = TAG.len() + 16 + 1;
 const GROUP_MINIMUM: usize = 4;
 const GROUP_AVERAGE: u16 = 64;
 const GROUP_MAXIMUM: usize = 256;
@@ -43,22 +45,38 @@ impl ContentKey {
         &self.0
     }
 
-    /// `plain` sealed as key `id` of `block` (`be_block_keys::aead`): the header (`TAG` and
-    /// `id`), the nonce, then the ciphertext, which authenticates the header and `block` too,
-    /// so a header relabelled to another key, or a key placed in another block, opens nothing.
-    /// Content, which deduplicates, derives its nonce from `block` and `plain` (`derived`);
-    /// anything else draws it (projects/be3/decisions/deterministic_seal_nonce.md).
-    fn seal(&self, id: Uuid, block: Uuid, plain: &[u8], derived: bool) -> Vec<u8> {
+    /// `plain` sealed as key `id` of `block` (`be_block_keys::aead`): the header (`TAG`, `id`
+    /// and `packing`), the nonce, then the ciphertext, which authenticates the header and `block`
+    /// too, so a header relabelled to another key, or a key placed in another block, opens nothing.
+    /// Content, which deduplicates, derives its nonce from `block`, `packing` and `plain`
+    /// (`derived`); anything else draws it (projects/be3/decisions/deterministic_seal_nonce.md).
+    /// `plain` is what is encrypted, packed already: a nonce derived from anything else would
+    /// serve two ciphertexts when the same content is packed two ways.
+    pub(crate) fn seal(
+        &self,
+        id: Uuid,
+        block: Uuid,
+        packing: u8,
+        plain: &[u8],
+        derived: bool,
+    ) -> Vec<u8> {
         let nonce = match derived {
-            true => aead::derived_nonce(self.as_bytes(), block.as_bytes(), plain),
+            true => {
+                let mut binding = [packing; 17];
+                binding[..16].copy_from_slice(block.as_bytes());
+                aead::derived_nonce(self.as_bytes(), &binding, plain)
+            }
             false => aead::random_nonce(),
         };
-        let body = aead::seal(self.as_bytes(), &nonce, &associated(id, block), plain);
-        [&TAG[..], id.as_bytes(), &body].concat()
+        let associated = associated(id, packing, block);
+        let body = aead::seal(self.as_bytes(), &nonce, &associated, plain);
+        [&associated[..HEADER_LEN], &body].concat()
     }
 
-    fn open_body(&self, id: Uuid, block: Uuid, body: &[u8]) -> Result<Vec<u8>, StoreError> {
-        aead::open(self.as_bytes(), &associated(id, block), body).map_err(|_| StoreError::Corrupt)
+    /// A chunk sealed, packed where that makes it smaller.
+    fn seal_chunk(&self, id: Uuid, block: Uuid, chunk: &[u8]) -> Vec<u8> {
+        let (packing, packed) = packing::pack(chunk);
+        self.seal(id, block, packing, &packed, true)
     }
 }
 
@@ -69,10 +87,11 @@ impl std::fmt::Debug for ContentKey {
 }
 
 /// What a seal authenticates beside its plaintext: its header and the block its key is of.
-fn associated(id: Uuid, block: Uuid) -> [u8; HEADER_LEN + 16] {
+fn associated(id: Uuid, packing: u8, block: Uuid) -> [u8; HEADER_LEN + 16] {
     let mut associated = [0u8; HEADER_LEN + 16];
     associated[..TAG.len()].copy_from_slice(TAG);
-    associated[TAG.len()..HEADER_LEN].copy_from_slice(id.as_bytes());
+    associated[TAG.len()..HEADER_LEN - 1].copy_from_slice(id.as_bytes());
+    associated[HEADER_LEN - 1] = packing;
     associated[HEADER_LEN..].copy_from_slice(block.as_bytes());
     associated
 }
@@ -142,20 +161,41 @@ impl Keyring {
     /// `plain` sealed under `key` with a nonce drawn at random, for what never deduplicates.
     pub fn seal(&self, key: Uuid, plain: &[u8]) -> Result<Vec<u8>, StoreError> {
         let (sealing, block) = self.held(key).ok_or(StoreError::MissingKey(key))?;
-        Ok(sealing.seal(key, block, plain, false))
+        Ok(sealing.seal(key, block, packing::PLAIN, plain, false))
     }
 
     /// `plain` sealed under `key` with a nonce derived from it, so equal content under one key
     /// seals to one object.
     fn seal_content(&self, key: Uuid, plain: &[u8]) -> Result<Vec<u8>, StoreError> {
         let (sealing, block) = self.held(key).ok_or(StoreError::MissingKey(key))?;
-        Ok(sealing.seal(key, block, plain, true))
+        Ok(sealing.seal(key, block, packing::PLAIN, plain, true))
     }
 
+    /// Opens anything but a chunk (`open_chunk`): only a chunk is packed.
     pub fn open(&self, sealed: &[u8]) -> Result<Vec<u8>, StoreError> {
+        match self.open_packed(sealed)? {
+            (packing::PLAIN, plain) => Ok(plain),
+            _ => Err(StoreError::Newer),
+        }
+    }
+
+    /// Opens a chunk of `length` bytes unpacked, as what names it says (`ChunkRef`).
+    fn open_chunk(&self, sealed: &[u8], length: u32) -> Result<Vec<u8>, StoreError> {
+        let (packing, packed) = self.open_packed(sealed)?;
+        packing::unpack(packing, packed, length as usize)
+    }
+
+    /// What was sealed, and how it is packed.
+    fn open_packed(&self, sealed: &[u8]) -> Result<(u8, Vec<u8>), StoreError> {
         let id = sealed_key(sealed)?;
         let (key, block) = self.held(id).ok_or(StoreError::MissingKey(id))?;
-        key.open_body(id, block, &sealed[HEADER_LEN..])
+        let (header, body) = sealed
+            .split_at_checked(HEADER_LEN)
+            .ok_or(StoreError::Corrupt)?;
+        let packing = header[HEADER_LEN - 1];
+        let plain = aead::open(key.as_bytes(), &associated(id, packing, block), body)
+            .map_err(|_| StoreError::Corrupt)?;
+        Ok((packing, plain))
     }
 }
 
@@ -324,7 +364,7 @@ impl<S: ObjectStore> Vault<S> {
         pins: Option<&mut Pins>,
     ) -> Result<PartRef, StoreError> {
         let length = u32::try_from(chunk.len()).map_err(|_| StoreError::ChunkTooLarge)?;
-        let sealed = sealing.0.seal(key, sealing.1, chunk, true);
+        let sealed = sealing.0.seal_chunk(key, sealing.1, chunk);
         let hash = self.put_written(key, sealing.1, &sealed, pins)?;
         Ok(PartRef::Chunk(ChunkRef { hash, length }))
     }
@@ -679,11 +719,8 @@ impl<S: ObjectStore> Vault<S> {
                     .store
                     .get(chunk.hash)?
                     .ok_or(StoreError::MissingObject(chunk.hash))?;
-                let plain = self.open(&sealed)?;
-                if plain.len() != chunk.length as usize {
-                    return Err(StoreError::Corrupt);
-                }
-                let hash = self.put_sealed(key, &sealing.0.seal(key, sealing.1, &plain, true))?;
+                let plain = self.keys.open_chunk(&sealed, chunk.length)?;
+                let hash = self.put_sealed(key, &sealing.0.seal_chunk(key, sealing.1, &plain))?;
                 Ok(PartRef::Chunk(ChunkRef {
                     hash,
                     length: chunk.length,
@@ -720,9 +757,10 @@ impl<S: ObjectStore> Vault<S> {
         pins: Option<&mut Pins>,
     ) -> Result<NodeRef, StoreError> {
         let length = node.parts.iter().map(|part| part.length()).sum();
+        let encoded = be_wasm_schema::encode(&node)?;
         let sealed = sealing
             .0
-            .seal(key, sealing.1, &be_wasm_schema::encode(&node)?, true);
+            .seal(key, sealing.1, packing::PLAIN, &encoded, true);
         let hash = self.put_written(key, sealing.1, &sealed, pins)?;
         Ok(NodeRef { hash, length })
     }
@@ -895,7 +933,9 @@ impl<S: ObjectStore> Vault<S> {
         if offset >= end {
             return Ok(Vec::new());
         }
-        let mut data = Vec::with_capacity(usize::try_from(end - offset).unwrap_or(0));
+        // No more than a chunk at first: what the manifest claims to hold is not yet known to be so.
+        let expected = usize::try_from(end - offset).unwrap_or(usize::MAX);
+        let mut data = Vec::with_capacity(expected.min(packing::LONGEST));
         self.walk_manifest(manifest, offset..end, |part, position| {
             let PartRef::Chunk(chunk) = part else {
                 return Ok(true);
@@ -904,10 +944,7 @@ impl<S: ObjectStore> Vault<S> {
                 .store
                 .get(chunk.hash)?
                 .ok_or(StoreError::MissingObject(chunk.hash))?;
-            let plain = self.open(&sealed)?;
-            if plain.len() != chunk.length as usize {
-                return Err(StoreError::Corrupt);
-            }
+            let plain = self.keys.open_chunk(&sealed, chunk.length)?;
             let start = usize::try_from(offset.saturating_sub(position)).unwrap_or(0);
             let stop = usize::try_from((end - position).min(u64::from(chunk.length))).unwrap_or(0);
             data.extend_from_slice(&plain[start..stop]);
