@@ -69,7 +69,7 @@ fn rotated(point: CanvasPoint, angle: f32) -> CanvasPoint {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasShape {
     #[default]
     #[schema(default)]
@@ -174,7 +174,7 @@ pub struct CanvasBinding {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasArrowhead {
     #[default]
     #[schema(default)]
@@ -183,7 +183,7 @@ pub enum CanvasArrowhead {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasTextWeight {
     #[default]
     #[schema(default)]
@@ -192,7 +192,7 @@ pub enum CanvasTextWeight {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasTextAlign {
     #[default]
     #[schema(default)]
@@ -202,7 +202,7 @@ pub enum CanvasTextAlign {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasTextVerticalAlign {
     #[default]
     #[schema(default)]
@@ -212,7 +212,7 @@ pub enum CanvasTextVerticalAlign {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasTextSize {
     Small,
     #[default]
@@ -245,7 +245,7 @@ impl CanvasTextSize {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, grows)]
 pub struct CanvasTextStyle {
     #[schema(default = CanvasTextWeight::Regular)]
     pub weight: CanvasTextWeight,
@@ -271,7 +271,7 @@ impl Default for CanvasTextStyle {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasProfile {
     #[default]
     #[schema(default)]
@@ -293,7 +293,7 @@ impl CanvasProfile {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasHue {
     Red,
     Orange,
@@ -304,14 +304,14 @@ pub enum CanvasHue {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasTone {
     Strong,
     Soft,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasColor {
     #[default]
     #[schema(default)]
@@ -329,7 +329,7 @@ pub enum CanvasColor {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasFill {
     #[default]
     #[schema(default)]
@@ -339,7 +339,7 @@ pub enum CanvasFill {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasStrokeStyle {
     #[default]
     #[schema(default)]
@@ -349,7 +349,7 @@ pub enum CanvasStrokeStyle {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasLook {
     #[default]
     #[schema(default)]
@@ -358,7 +358,7 @@ pub enum CanvasLook {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, grows)]
 pub struct CanvasStyle {
     pub stroke_color: CanvasColor,
     pub fill_color: CanvasColor,
@@ -485,7 +485,7 @@ impl CanvasPointsFrame {
 }
 
 #[derive(Clone, Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, grows)]
 pub struct CanvasComponent {
     pub schema_id: Uuid,
     pub values: BTreeMap<Uuid, DatabaseValue>,
@@ -494,7 +494,7 @@ pub struct CanvasComponent {
 }
 
 #[derive(Clone, Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, grows)]
 pub struct CanvasEntity {
     pub id: Uuid,
     pub transform: CanvasTransform,
@@ -581,7 +581,7 @@ pub enum InfiniteCanvasOperation {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum CanvasGridSpacing {
     Small,
     #[default]
@@ -603,7 +603,7 @@ impl CanvasGridSpacing {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, grows)]
 pub struct CanvasGrid {
     pub hidden: bool,
     pub spacing: CanvasGridSpacing,

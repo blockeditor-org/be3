@@ -142,6 +142,11 @@ impl UnknownVariant {
         })
     }
 
+    /// How many bytes it holds beside itself.
+    pub fn held(&self) -> usize {
+        self.raw.contents.len()
+    }
+
     pub fn write(&self, w: &mut Writer) -> Result<(), Error> {
         self.raw.write_field(self.id, w)
     }

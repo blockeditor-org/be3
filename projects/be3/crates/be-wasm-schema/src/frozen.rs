@@ -28,7 +28,7 @@
 
 use std::fmt::{self, Write as _};
 
-use crate::describe::{Definition, Descriptor, FORMAT, Member, Shape, compatible};
+use crate::describe::{Definition, Descriptor, FORMAT, Growth, Member, Shape, compatible};
 use crate::{Decode, Encode, decode, encode};
 
 /// The file beside a crate's `Cargo.toml` that holds its frozen types' records.
@@ -119,10 +119,11 @@ impl Record {
                     {
                         *keeps_unknown = true
                     }
-                    (_, Some((_, Definition::Enum { open, .. }))) if member == "open" => {
-                        *open = true
+                    (_, Some((_, Definition::Enum { growth, .. })))
+                        if let Some(read) = read_growth(member) =>
+                    {
+                        *growth = read
                     }
-                    (_, Some((_, Definition::Enum { .. }))) if member == "closed" => {}
                     (
                         _,
                         Some((
@@ -175,7 +176,7 @@ impl Record {
                 "enum" => (
                     rest.to_owned(),
                     Definition::Enum {
-                        open: false,
+                        growth: Growth::Never,
                         variants: Vec::new(),
                     },
                 ),
@@ -221,6 +222,20 @@ impl Record {
     }
 }
 
+fn growth_word(growth: Growth) -> &'static str {
+    match growth {
+        Growth::Never => "closed",
+        Growth::Refused => "grows",
+        Growth::Kept => "open",
+    }
+}
+
+fn read_growth(word: &str) -> Option<Growth> {
+    [Growth::Never, Growth::Refused, Growth::Kept]
+        .into_iter()
+        .find(|growth| growth_word(*growth) == word)
+}
+
 /// A descriptor's definitions, each line that starts one after `prefix`.
 fn definitions_text(descriptor: &Descriptor, prefix: &str, text: &mut String) {
     for (path, definition) in &descriptor.definitions {
@@ -237,9 +252,9 @@ fn definitions_text(descriptor: &Descriptor, prefix: &str, text: &mut String) {
                     member_text(field, text);
                 }
             }
-            Definition::Enum { open, variants } => {
+            Definition::Enum { growth, variants } => {
                 let _ = writeln!(text, "{prefix}enum {path}");
-                text.push_str(if *open { "  open\n" } else { "  closed\n" });
+                let _ = writeln!(text, "  {}", growth_word(*growth));
                 for variant in variants {
                     member_text(variant, text);
                 }

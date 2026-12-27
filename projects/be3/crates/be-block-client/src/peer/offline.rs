@@ -331,7 +331,7 @@ impl<S: ObjectStore> Peer<S> {
                 commit: id,
                 parents: commit.parents,
                 time: commit.time,
-                pinned: matches!(commit.kind, be_block_commit::CommitKind::Bookmark(_)),
+                pinned: commit.kind.is_pinned(),
                 head: false,
             });
         }

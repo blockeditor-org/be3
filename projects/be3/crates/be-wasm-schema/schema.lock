@@ -280,6 +280,16 @@ struct ShapeV2#Square
   1 side
   2 label
 
+enum ToneClosed
+  1 Plain
+
+enum ToneV1
+  1 Plain
+
+enum ToneV2
+  1 Plain
+  2 Loud
+
 struct Tree
   1 value
   2 children
