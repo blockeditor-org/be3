@@ -314,6 +314,12 @@ whole crate each time (a test that fails only beside others often fails only und
   opens a GPU adapter only when a test calls the gpu ABI; nothing a test compares passes
   through a GPU.
 
+### From a person's report
+
+A fault someone recorded (projects/be3/guides/running/replay.md) is exported as a fixture of what the
+app was given, which fails on the faulty build and passes on the fixed one. It shows which steps
+matter; the test that stays is written by hand from them, as any other here.
+
 ## 6. Testing editors together
 
 An editor test fakes the host around one editor. What happens between editors (a child taking
