@@ -400,10 +400,22 @@ impl Input<'_> {
     }
 }
 
-pub(crate) fn check(sequence: &Sequence<u8>) {
+pub(crate) fn check(checked: &Sequence<u8>) {
+    // A copy, since asking where its elements are has a sequence work that out (`placed`): the
+    // one checked goes on without, and answers the same.
+    let sequence = &checked.clone();
+    let places = sequence.placed();
+    assert_eq!(sequence.len(), checked.len());
+    assert_eq!(sequence.items(), checked.items());
+    assert_eq!(sequence.is_fresh(), checked.is_fresh());
+    assert_eq!(sequence.fragment_count(), checked.fragment_count());
+    assert_eq!(sequence.next_offset(LOADED), checked.next_offset(LOADED));
+    assert!(sequence.runs().eq(checked.runs()));
+    let state = |of: &Sequence<u8>| be_wasm_schema::encode(&of.state()).expect("a state encodes");
+    assert_eq!(state(sequence), state(checked));
     let mut seen = BTreeMap::new();
-    for (at, chunk) in sequence.chunks.iter().enumerate() {
-        assert_eq!(sequence.order.get(&chunk.key), Some(&at));
+    for (at, chunk) in places.chunks.iter().enumerate() {
+        assert_eq!(places.order.get(&chunk.key), Some(&at));
         assert_eq!(
             chunk.visible,
             chunk
@@ -418,11 +430,11 @@ pub(crate) fn check(sequence: &Sequence<u8>) {
             if fragment.visible {
                 assert_eq!(sequence.slice(*fragment).len() as u64, fragment.len);
             }
-            assert_eq!(sequence.index.get(&fragment.first()), Some(&chunk.key));
+            assert_eq!(places.index.get(&fragment.first()), Some(&chunk.key));
             assert!(seen.insert(fragment.first(), fragment.len).is_none());
         }
     }
-    assert_eq!(sequence.index.len(), seen.len());
+    assert_eq!(places.index.len(), seen.len());
     for ((first, run), (next, _)) in sequence.runs.iter().zip(sequence.runs.iter().skip(1)) {
         assert!(
             first.client != next.client || first.offset + run.len() as u64 != next.offset,
@@ -449,7 +461,7 @@ pub(crate) fn check(sequence: &Sequence<u8>) {
     assert!(sequence.chunk(items.len()).is_empty());
     assert_eq!(
         sequence.len(),
-        sequence
+        places
             .chunks
             .iter()
             .map(|chunk| chunk.visible)
@@ -462,7 +474,7 @@ pub(crate) fn order(sequence: &Sequence<u8>) -> Vec<(Pos, Option<u8>)> {
         .fragments()
         .flat_map(|fragment| {
             sequence
-                .slice(*fragment)
+                .slice(fragment)
                 .iter()
                 .copied()
                 .map(Some)

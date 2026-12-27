@@ -160,7 +160,7 @@ impl Index {
         self.set(id, field, found);
     }
 
-    pub(crate) fn add(&mut self, tree: &Tree, id: ObjectId, field: u16, items: &[Vec<u8>]) {
+    pub(crate) fn add(&mut self, tree: &Tree, id: ObjectId, field: u16, items: &[crate::Encoded]) {
         if !tree.contains(id) {
             return;
         }

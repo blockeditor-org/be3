@@ -254,7 +254,7 @@ fn field_changes(
             }
         }
         (Value::Map(held), Value::Map(wanted)) => {
-            let keys: BTreeSet<&Vec<u8>> = held.keys().chain(wanted.keys()).collect();
+            let keys: BTreeSet<_> = held.keys().chain(wanted.keys()).collect();
             for key in keys {
                 if held.get(key) != wanted.get(key) {
                     out.push(Change::Put {
@@ -267,7 +267,7 @@ fn field_changes(
             }
         }
         (Value::Latest(held), Value::Latest(wanted)) => {
-            let keys: BTreeSet<&Vec<u8>> = held.keys().chain(wanted.keys()).collect();
+            let keys: BTreeSet<_> = held.keys().chain(wanted.keys()).collect();
             for key in keys {
                 let (before, after) = (held.get(key), wanted.get(key));
                 // A key removed reads as one never written: both hold nothing.

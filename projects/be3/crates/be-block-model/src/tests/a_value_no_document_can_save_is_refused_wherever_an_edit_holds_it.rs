@@ -1,7 +1,7 @@
 use super::*;
 
 use crate::stored::{encode, encode_item};
-use crate::{Kept, KeptField, Latest, Object, Place, Stamped, Value};
+use crate::{Encoded, Kept, KeptField, Latest, Object, Place, Stamped, Value};
 use be_wasm_schema::{Key, Writer};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -84,7 +84,7 @@ fn unsound() -> Vec<(&'static str, Vec<u8>)> {
 
 /// Every change that can hold `bytes`, by where it holds them.
 fn holding(bytes: &[u8]) -> Vec<(&'static str, Change)> {
-    let bytes = || bytes.to_vec();
+    let bytes = || Encoded::from(bytes);
     let object = ObjectId::ROOT;
     let place = Mixed::UNDER.of(object);
     let stamped = |value| Stamped {
@@ -138,7 +138,7 @@ fn holding(bytes: &[u8]) -> Vec<(&'static str, Change)> {
             Change::SetIf {
                 object,
                 field: name,
-                expected: Vec::new(),
+                expected: Encoded::default(),
                 value: bytes(),
             },
         ),
@@ -175,7 +175,7 @@ fn holding(bytes: &[u8]) -> Vec<(&'static str, Change)> {
             Change::Stamp {
                 object,
                 field: now,
-                key: Vec::new(),
+                key: Encoded::default(),
                 stamped: stamped(Some(bytes())),
             },
         ),
@@ -252,7 +252,7 @@ fn misplaced() -> Vec<(&'static str, Change)> {
     let mut swapped = Mixed::blank();
     swapped.swap(0, 1);
     let mut longer = Mixed::blank();
-    longer.push(Value::Register(Vec::new()));
+    longer.push(Value::Register(Encoded::default()));
     let mut large = Mixed::blank();
     let grid = large
         .iter_mut()
@@ -279,7 +279,7 @@ fn misplaced() -> Vec<(&'static str, Change)> {
         ),
         (
             "nothing among numbers",
-            insert(Mixed::LOG.of(object).field, vec![Vec::new()]),
+            insert(Mixed::LOG.of(object).field, vec![Encoded::default()]),
         ),
         ("an object's fields out of order", of(swapped)),
         ("an object with a field too many", of(longer)),

@@ -191,6 +191,10 @@ copy.
   tombstone) in chunks with visible counts, plus an index from each fragment's
   first position to its chunk. Typing extends one fragment; fragments split by
   deletes are not rejoined until the session ends.
+- A sequence just loaded holds its elements alone. The chunks and the index are
+  worked out when something first asks for a position or edits it (`placed`), as
+  most texts of a large document never are. Reading a sequence whole, its length
+  and its next offset must not ask for them.
 - `SeqOp` applies and reports the visible splices it made, so an editor gets
   exact ranges. `Delete` hides exactly the positions the deleter saw, so text
   inserted inside them concurrently survives; `Undelete` and `Swap` are the
@@ -216,7 +220,8 @@ a `Schema` type (`#[schema(frozen)]` or `#[schema(unfrozen)]`), encoded through
 its tree. An object in a `List` holds its id as the list's item's first field
 (one stored without an id, or with a repeated one, gets an id derived from its
 place and index, so every replica agrees on it). A register is any type that is
-`Schema`; its bytes are what registers hold in memory and what `set` sends. A
+`Schema`; its bytes are what registers hold in memory (`Encoded`, in place when
+they are few, without an allocation) and what `set` sends. A
 register enum is `#[schema(closed)]`, so a variant this build does not know
 makes the register undecodable, which keeps its bytes. A `Text` is stored as its
 bytes and reloads as fresh `LOADED` items, so a sequence `Pos` kept beyond its

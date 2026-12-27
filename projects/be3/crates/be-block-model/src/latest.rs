@@ -4,7 +4,7 @@ use be_wasm_schema::{Decode, Encode, Schema};
 use uuid::Uuid;
 
 use crate::stored::{decode, decode_item, encode, encode_item};
-use crate::{Change, Field, FieldRef, Object, ObjectId, Shape, Tree, Value};
+use crate::{Change, Encoded, Field, FieldRef, Object, ObjectId, Shape, Tree, Value};
 
 /// What orders writes to a `Latest` or a `LatestMap` key: its time, then its origin, and the
 /// highest is kept, live or in a merge. A write is made after the one it replaces (`after`,
@@ -39,11 +39,11 @@ impl Stamp {
 #[schema(unfrozen)]
 pub struct Stamped {
     pub stamp: Stamp,
-    pub value: Option<Vec<u8>>,
+    pub value: Option<Encoded>,
 }
 
 pub(crate) fn stamp(
-    entries: &mut BTreeMap<Vec<u8>, Stamped>,
+    entries: &mut BTreeMap<Encoded, Stamped>,
     key: &[u8],
     stamped: &Stamped,
 ) -> bool {
@@ -53,14 +53,14 @@ pub(crate) fn stamp(
     {
         return false;
     }
-    entries.insert(key.to_vec(), stamped.clone());
+    entries.insert(key.into(), stamped.clone());
     true
 }
 
 pub(crate) fn merge(
-    ours: &BTreeMap<Vec<u8>, Stamped>,
-    theirs: &BTreeMap<Vec<u8>, Stamped>,
-) -> BTreeMap<Vec<u8>, Stamped> {
+    ours: &BTreeMap<Encoded, Stamped>,
+    theirs: &BTreeMap<Encoded, Stamped>,
+) -> BTreeMap<Encoded, Stamped> {
     let mut merged = ours.clone();
     for (key, stamped) in theirs {
         stamp(&mut merged, key, stamped);
@@ -73,13 +73,13 @@ pub(crate) fn merge(
 /// `Document::changes_to` stamps it; every other key as `ours` holds it, whatever theirs'
 /// stamp.
 pub(crate) fn merged_toward(
-    base: &BTreeMap<Vec<u8>, Stamped>,
-    ours: &BTreeMap<Vec<u8>, Stamped>,
-    theirs: &BTreeMap<Vec<u8>, Stamped>,
-) -> BTreeMap<Vec<u8>, Stamped> {
+    base: &BTreeMap<Encoded, Stamped>,
+    ours: &BTreeMap<Encoded, Stamped>,
+    theirs: &BTreeMap<Encoded, Stamped>,
+) -> BTreeMap<Encoded, Stamped> {
     let value = |stamped: Option<&Stamped>| stamped.and_then(|stamped| stamped.value.clone());
     let mut merged = ours.clone();
-    let keys: std::collections::BTreeSet<&Vec<u8>> = base.keys().chain(theirs.keys()).collect();
+    let keys: std::collections::BTreeSet<_> = base.keys().chain(theirs.keys()).collect();
     for key in keys {
         let (before, wanted, held) = (base.get(key), theirs.get(key), ours.get(key));
         if value(before) == value(wanted) || value(held) == value(wanted) {
@@ -185,7 +185,7 @@ impl<T: Encode + for<'a> Decode<'a> + Default> Field for Latest<T> {
     fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
         Value::Latest(
             [(
-                Vec::new(),
+                Encoded::default(),
                 Stamped {
                     stamp: self.stamp,
                     value: Some(encode_item(&self.value)),
@@ -202,7 +202,7 @@ impl<M, T: Encode> FieldRef<M, Latest<T>> {
         Change::Stamp {
             object,
             field: self.index(),
-            key: Vec::new(),
+            key: Encoded::default(),
             stamped: Stamped {
                 stamp,
                 value: Some(encode_item(value)),

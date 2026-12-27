@@ -3,6 +3,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     fmt,
     ops::{Bound, Range},
+    sync::OnceLock,
 };
 
 use be_wasm_schema::{Decode, Describer, Encode, Error, Schema, Shape, Value, Wire, Writer};
@@ -162,6 +163,16 @@ struct Fragment {
 }
 
 impl Fragment {
+    /// All of a sequence just loaded with `length` items, none when it is empty.
+    fn loaded(length: usize) -> Option<Self> {
+        (length > 0).then_some(Self {
+            client: LOADED,
+            start: 0,
+            len: length as u64,
+            visible: true,
+        })
+    }
+
     fn first(self) -> Pos {
         Pos {
             client: self.client,
@@ -226,44 +237,47 @@ impl State {
 
 #[derive(Clone)]
 pub struct Sequence<T> {
+    /// The items it was loaded with, until an edit adds to them: `runs` holds them from then on.
+    loaded: Vec<T>,
     runs: BTreeMap<Pos, Vec<T>>,
+    /// None until something asks (`placed`).
+    places: OnceLock<Box<Places>>,
+    flat: Option<Vec<T>>,
+}
+
+/// Where each element of a sequence is, and what each client's next offset is.
+#[derive(Clone)]
+struct Places {
     next: BTreeMap<u64, u64>,
     chunks: Vec<Chunk>,
     index: BTreeMap<Pos, u32>,
     order: HashMap<u32, usize>,
     next_key: u32,
     visible: usize,
-    flat: Option<Vec<T>>,
 }
 
 type Location = (usize, usize);
 
+const LOADED_FIRST: Pos = Pos {
+    client: LOADED,
+    offset: 0,
+};
+
+/// Each client's next offset in a sequence just loaded with `length` items.
+fn loaded_next(length: usize) -> BTreeMap<u64, u64> {
+    let next = (length > 0).then_some((LOADED, length as u64));
+    next.into_iter().collect()
+}
+
 impl<T> Default for Sequence<T> {
     fn default() -> Self {
-        Self::build(BTreeMap::new(), BTreeMap::new(), Vec::new())
+        Self::loaded(Vec::new())
     }
 }
 
 impl<T: Clone> Sequence<T> {
     pub fn from_items(items: Vec<T>) -> Self {
-        if items.is_empty() {
-            return Self::default();
-        }
-        let fragments = vec![Fragment {
-            client: LOADED,
-            start: 0,
-            len: items.len() as u64,
-            visible: true,
-        }];
-        let next = BTreeMap::from([(LOADED, items.len() as u64)]);
-        let runs = BTreeMap::from([(
-            Pos {
-                client: LOADED,
-                offset: 0,
-            },
-            items,
-        )]);
-        Self::build(runs, next, fragments)
+        Self::loaded(items)
     }
 
     pub fn items(&self) -> Vec<T> {
@@ -357,7 +371,12 @@ impl<T: Clone> Sequence<T> {
             runs.insert(first, run);
             at = end;
         }
-        Ok(Self::build(runs, state.next, fragments))
+        Ok(Self {
+            loaded: Vec::new(),
+            runs,
+            places: Box::new(Places::of(state.next, &fragments)).into(),
+            flat: None,
+        })
     }
 
     pub fn insert(&self, client: u64, index: usize, items: Vec<T>) -> Option<SeqOp<T>> {
@@ -390,48 +409,55 @@ impl<T: Clone> Sequence<T> {
 }
 
 impl<T> Sequence<T> {
-    pub fn state(&self) -> State {
-        let fragments: Vec<Fragment> = self.fragments().copied().collect();
-        State::of(self.next.clone(), &fragments)
+    fn loaded(items: Vec<T>) -> Self {
+        Self {
+            loaded: items,
+            runs: BTreeMap::new(),
+            places: OnceLock::new(),
+            flat: None,
+        }
     }
 
-    fn build(
-        runs: BTreeMap<Pos, Vec<T>>,
-        next: BTreeMap<u64, u64>,
-        fragments: Vec<Fragment>,
-    ) -> Self {
-        let mut sequence = Self {
-            runs,
-            next,
-            chunks: Vec::new(),
-            index: BTreeMap::new(),
-            order: HashMap::new(),
-            next_key: 0,
-            visible: 0,
-            flat: None,
+    pub fn state(&self) -> State {
+        let fragments: Vec<Fragment> = self.fragments().collect();
+        let next = match self.places.get() {
+            Some(places) => places.next.clone(),
+            None => loaded_next(self.loaded.len()),
         };
-        let pieces: Vec<Vec<Fragment>> = match fragments.is_empty() {
-            true => vec![Vec::new()],
-            false => fragments.chunks(CHUNK).map(<[_]>::to_vec).collect(),
+        State::of(next, &fragments)
+    }
+
+    /// Where its elements are, worked out once anything asks for more than the items of a
+    /// sequence not edited since it was loaded: a document holds many, and few are edited.
+    fn placed(&self) -> &Places {
+        self.places.get_or_init(|| {
+            let fragments: Vec<Fragment> =
+                Fragment::loaded(self.loaded.len()).into_iter().collect();
+            Box::new(Places::of(loaded_next(self.loaded.len()), &fragments))
+        })
+    }
+
+    fn placed_mut(&mut self) -> &mut Places {
+        self.placed();
+        self.places.get_mut().expect("just worked out")
+    }
+
+    /// Every fragment, in order.
+    fn fragments(&self) -> impl Iterator<Item = Fragment> + '_ {
+        let places = self.places.get();
+        let loaded = match places {
+            Some(_) => None,
+            None => Fragment::loaded(self.loaded.len()),
         };
-        for piece in pieces {
-            let key = sequence.new_key();
-            for fragment in &piece {
-                sequence.index.insert(fragment.first(), key);
-            }
-            sequence.chunks.push(Chunk {
-                key,
-                visible: piece.iter().map(|fragment| fragment.visible_len()).sum(),
-                fragments: piece,
-            });
-        }
-        sequence.visible = sequence.chunks.iter().map(|chunk| chunk.visible).sum();
-        sequence.reorder();
-        sequence
+        let placed = places.into_iter().flat_map(|places| places.fragments());
+        loaded.into_iter().chain(placed.copied())
     }
 
     pub fn len(&self) -> usize {
-        self.visible
+        match self.places.get() {
+            Some(places) => places.visible,
+            None => self.loaded.len(),
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -439,12 +465,15 @@ impl<T> Sequence<T> {
     }
 
     pub fn fragment_count(&self) -> usize {
-        self.chunks.iter().map(|chunk| chunk.fragments.len()).sum()
+        self.fragments().count()
     }
 
     pub fn is_fresh(&self) -> bool {
-        let mut fragments = self.fragments();
-        let loaded = self.next_offset(LOADED) as usize;
+        let Some(places) = self.places.get() else {
+            return true;
+        };
+        let mut fragments = places.fragments();
+        let loaded = places.next_offset(LOADED) as usize;
         let whole = match fragments.next() {
             None => loaded == 0,
             Some(fragment) => {
@@ -454,11 +483,15 @@ impl<T> Sequence<T> {
                     && fragment.visible
             }
         };
-        whole && fragments.next().is_none() && self.next.keys().all(|client| *client == LOADED)
+        whole && fragments.next().is_none() && places.next.keys().all(|client| *client == LOADED)
     }
 
     pub fn next_offset(&self, client: u64) -> u64 {
-        self.next.get(&client).copied().unwrap_or(0)
+        match self.places.get() {
+            Some(places) => places.next_offset(client),
+            None if client == LOADED => self.loaded.len() as u64,
+            None => 0,
+        }
     }
 
     pub fn mirrored(&self) -> Option<&[T]> {
@@ -469,47 +502,36 @@ impl<T> Sequence<T> {
         if let Some(flat) = &self.flat {
             return flat.get(index..).unwrap_or_default();
         }
-        let Some((ci, fi, inner)) = self.find_visible(index) else {
+        let Some((ci, fi, inner)) = self.placed().find_visible(index) else {
             return &[];
         };
-        &self.slice(self.chunks[ci].fragments[fi])[inner..]
+        &self.slice(self.placed().at((ci, fi)))[inner..]
     }
 
     pub fn previous(&self, pos: Pos) -> Option<Option<Pos>> {
-        let (ci, fi) = self.locate(pos)?;
-        let fragment = self.chunks[ci].fragments[fi];
-        if pos.offset > fragment.start {
-            return Some(Some(Pos {
-                client: pos.client,
-                offset: pos.offset - 1,
-            }));
-        }
-        let before = self.chunks[..ci]
-            .iter()
-            .flat_map(|chunk| chunk.fragments.iter())
-            .chain(&self.chunks[ci].fragments[..fi])
-            .next_back()
-            .copied();
-        Some(before.map(|fragment| Pos {
-            client: fragment.client,
-            offset: fragment.end() - 1,
-        }))
+        self.placed().previous(pos)
     }
 
     pub fn place_of(&self, pos: Pos) -> Option<(usize, bool)> {
-        let (ci, fi) = self.locate(pos)?;
-        let fragment = self.chunks[ci].fragments[fi];
-        let before = self.visible_before(ci, fi);
-        Some(match fragment.visible {
-            true => (before + (pos.offset - fragment.start) as usize, true),
-            false => (before, false),
-        })
+        self.placed().place_of(pos)
+    }
+
+    pub fn pos(&self, index: usize) -> Option<Pos> {
+        self.placed().pos(index)
+    }
+
+    pub fn index(&self, pos: Pos) -> Option<usize> {
+        self.placed().index(pos)
+    }
+
+    pub fn spans(&self, range: Range<usize>) -> Vec<Span> {
+        self.placed().spans(range)
     }
 
     pub fn slices(&self) -> impl Iterator<Item = &[T]> {
         self.fragments()
             .filter(|fragment| fragment.visible)
-            .map(|fragment| self.slice(*fragment))
+            .map(|fragment| self.slice(fragment))
     }
 
     pub fn runs(&self) -> impl Iterator<Item = Run<'_, T>> {
@@ -517,59 +539,12 @@ impl<T> Sequence<T> {
             first: fragment.first(),
             len: fragment.len,
             visible: fragment.visible,
-            items: self.slice(*fragment),
+            items: self.slice(fragment),
         })
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &T> {
         self.slices().flatten()
-    }
-
-    pub fn pos(&self, index: usize) -> Option<Pos> {
-        let (ci, fi, inner) = self.find_visible(index)?;
-        let fragment = self.chunks[ci].fragments[fi];
-        Some(Pos {
-            client: fragment.client,
-            offset: fragment.start + inner as u64,
-        })
-    }
-
-    pub fn index(&self, pos: Pos) -> Option<usize> {
-        let (ci, fi) = self.locate(pos)?;
-        let fragment = self.chunks[ci].fragments[fi];
-        fragment
-            .visible
-            .then(|| self.visible_before(ci, fi) + (pos.offset - fragment.start) as usize)
-    }
-
-    pub fn spans(&self, range: Range<usize>) -> Vec<Span> {
-        let mut spans: Vec<Span> = Vec::new();
-        let Some((ci, fi, inner)) = self.find_visible(range.start) else {
-            return spans;
-        };
-        let mut remaining = range.end.saturating_sub(range.start);
-        let mut skip = inner as u64;
-        for fragment in self.fragments_from(ci, fi) {
-            if remaining == 0 {
-                break;
-            }
-            if !fragment.visible {
-                continue;
-            }
-            let start = fragment.start + skip;
-            let len = (fragment.len - skip).min(remaining as u64);
-            skip = 0;
-            remaining -= len as usize;
-            push_span(
-                &mut spans,
-                Span {
-                    client: fragment.client,
-                    start,
-                    len,
-                },
-            );
-        }
-        spans
     }
 
     pub fn delete(&self, range: Range<usize>) -> Option<SeqOp<T>> {
@@ -599,9 +574,9 @@ impl<T> Sequence<T> {
                 start,
                 items,
             } => !items.is_empty() && self.can_insert(*after, *client, *start),
-            SeqOp::Delete { spans } => !self.parts(spans, true).is_empty(),
+            SeqOp::Delete { spans } => !self.placed().parts(spans, true).is_empty(),
             SeqOp::Undelete { spans, items } => {
-                Self::carries(spans, items) && !self.parts(spans, false).is_empty()
+                Self::carries(spans, items) && !self.placed().parts(spans, false).is_empty()
             }
             SeqOp::Replace {
                 spans,
@@ -611,16 +586,16 @@ impl<T> Sequence<T> {
             } => {
                 *client != LOADED
                     && spans.last().is_some()
-                    && self.all(spans, true)
+                    && self.placed().all(spans, true)
                     && *start == self.next_offset(*client)
             }
             SeqOp::Swap { hide, show, items } => {
                 !(hide.is_empty() && show.is_empty())
                     && Self::carries(show, items)
-                    && self.all(hide, true)
-                    && self.all(show, false)
+                    && self.placed().all(hide, true)
+                    && self.placed().all(show, false)
             }
-            SeqOp::Move { first, last, after } => self.moves(*first, *last, *after),
+            SeqOp::Move { first, last, after } => self.placed().moves(*first, *last, *after),
         }
     }
 
@@ -654,7 +629,7 @@ impl<T> Sequence<T> {
                 )
             }
             SeqOp::Delete { spans } => {
-                let spans = self.parts(spans, true);
+                let spans = self.placed().parts(spans, true);
                 let items = self.read(&spans)?;
                 (
                     SeqOp::Undelete {
@@ -666,7 +641,7 @@ impl<T> Sequence<T> {
             }
             SeqOp::Undelete { spans, .. } => (
                 SeqOp::Delete {
-                    spans: self.parts(spans, false),
+                    spans: self.placed().parts(spans, false),
                 },
                 operation.clone(),
             ),
@@ -709,7 +684,7 @@ impl<T> Sequence<T> {
                 SeqOp::Move {
                     first: *first,
                     last: *last,
-                    after: self.predecessor(*first),
+                    after: self.placed().predecessor(*first),
                 },
                 operation.clone(),
             ),
@@ -740,7 +715,7 @@ impl<T> Sequence<T> {
                 start,
                 items,
             } => {
-                let after = self.last_of(spans);
+                let after = self.placed().last_of(spans);
                 self.set_visible(spans, false, &mut splices);
                 if !items.is_empty() {
                     self.add(after, *client, *start, items, &mut splices)?;
@@ -777,7 +752,8 @@ impl<T> Sequence<T> {
             return;
         };
         if *client != LOADED && *start == self.next_offset(*client) {
-            self.next
+            self.placed_mut()
+                .next
                 .insert(*client, start.saturating_add(items.len() as u64));
         }
     }
@@ -785,7 +761,7 @@ impl<T> Sequence<T> {
     fn can_insert(&self, after: Option<Pos>, client: u64, start: u64) -> bool {
         client != LOADED
             && start == self.next_offset(client)
-            && after.is_none_or(|anchor| self.locate(anchor).is_some())
+            && after.is_none_or(|anchor| self.placed().locate(anchor).is_some())
     }
 
     fn add(
@@ -809,7 +785,8 @@ impl<T> Sequence<T> {
             },
             items,
         );
-        self.next
+        self.placed_mut()
+            .next
             .insert(client, start.saturating_add(items.len() as u64));
         let fragment = Fragment {
             client,
@@ -831,18 +808,18 @@ impl<T> Sequence<T> {
         T: Clone,
     {
         for span in spans {
-            let Some(starts) = self.isolate(*span) else {
+            let Some(starts) = self.placed_mut().isolate(*span) else {
                 continue;
             };
             for &start in &starts {
-                let Some((ci, fi)) = self.locate(start) else {
+                let Some((ci, fi)) = self.placed().locate(start) else {
                     continue;
                 };
-                let fragment = self.chunks[ci].fragments[fi];
+                let fragment = self.placed().at((ci, fi));
                 if fragment.visible == visible {
                     continue;
                 }
-                let at = self.visible_before(ci, fi);
+                let at = self.placed().visible_before(ci, fi);
                 let len = fragment.len as usize;
                 splices.push(match visible {
                     true => Splice {
@@ -865,56 +842,17 @@ impl<T> Sequence<T> {
                         }
                     }
                 }
-                self.chunks[ci].fragments[fi].visible = visible;
-                self.recount(ci);
+                let places = self.placed_mut();
+                places.chunks[ci].fragments[fi].visible = visible;
+                places.recount(ci);
             }
             for start in starts {
-                self.join(start);
+                self.placed_mut().join(start);
             }
-            if let Some(next) = self.next_first(span.last()) {
-                self.join(next);
+            if let Some(next) = self.placed().next_first(span.last()) {
+                self.placed_mut().join(next);
             }
         }
-    }
-
-    fn next_first(&self, pos: Pos) -> Option<Pos> {
-        let (ci, fi) = self.locate(pos)?;
-        match self.chunks[ci].fragments.get(fi + 1) {
-            Some(next) => Some(next.first()),
-            None => self
-                .chunks
-                .get(ci + 1)?
-                .fragments
-                .first()
-                .map(|next| next.first()),
-        }
-    }
-
-    fn join(&mut self, pos: Pos) {
-        let Some((ci, fi)) = self.locate(pos) else {
-            return;
-        };
-        let (pci, pfi) = match fi {
-            0 if ci == 0 => return,
-            0 => (ci - 1, self.chunks[ci - 1].fragments.len().wrapping_sub(1)),
-            _ => (ci, fi - 1),
-        };
-        let Some(&previous) = self.chunks[pci].fragments.get(pfi) else {
-            return;
-        };
-        let current = self.chunks[ci].fragments[fi];
-        if previous.client != current.client
-            || previous.visible != current.visible
-            || previous.end() != current.start
-        {
-            return;
-        }
-        self.chunks[pci].fragments[pfi].len += current.len;
-        self.chunks[ci].fragments.remove(fi);
-        self.index.remove(&current.first());
-        self.recount(pci);
-        self.recount(ci);
-        self.prune();
     }
 
     fn relocate(
@@ -927,20 +865,21 @@ impl<T> Sequence<T> {
     where
         T: Clone,
     {
-        self.cut(first)?;
-        self.cut_after(last)?;
-        let (ci, fi) = self.locate(first)?;
-        let at = self.visible_before(ci, fi);
+        let places = self.placed_mut();
+        places.cut(first)?;
+        places.cut_after(last)?;
+        let (ci, fi) = places.locate(first)?;
+        let at = places.visible_before(ci, fi);
         let mut moved = Vec::new();
         let (mut chunk, mut at_fragment) = (ci, fi);
-        while chunk < self.chunks.len() {
-            if at_fragment >= self.chunks[chunk].fragments.len() {
+        while chunk < places.chunks.len() {
+            if at_fragment >= places.chunks[chunk].fragments.len() {
                 chunk += 1;
                 at_fragment = 0;
                 continue;
             }
-            let fragment = self.chunks[chunk].fragments.remove(at_fragment);
-            self.index.remove(&fragment.first());
+            let fragment = places.chunks[chunk].fragments.remove(at_fragment);
+            places.index.remove(&fragment.first());
             moved.push(fragment);
             if fragment.client == last.client
                 && (fragment.start..fragment.end()).contains(&last.offset)
@@ -948,10 +887,10 @@ impl<T> Sequence<T> {
                 break;
             }
         }
-        for touched in ci..=chunk.min(self.chunks.len() - 1) {
-            self.recount(touched);
+        for touched in ci..=chunk.min(places.chunks.len() - 1) {
+            places.recount(touched);
         }
-        self.prune();
+        places.prune();
         let count: usize = moved.iter().map(|fragment| fragment.visible_len()).sum();
         if let Some(flat) = &mut self.flat {
             flat.drain(at..at + count);
@@ -970,6 +909,292 @@ impl<T> Sequence<T> {
             });
         }
         Some(())
+    }
+
+    fn place(&mut self, after: Option<Pos>, fragments: Vec<Fragment>) -> Option<usize>
+    where
+        T: Clone,
+    {
+        let (ci, fi) = match after {
+            None => (0, 0),
+            Some(anchor) => {
+                let places = self.placed_mut();
+                places.cut_after(anchor)?;
+                let (ci, fi) = places.locate(anchor)?;
+                (ci, fi + 1)
+            }
+        };
+        let at = self.placed().visible_before(ci, fi);
+        if self.flat.is_some() {
+            let items: Vec<T> = fragments
+                .iter()
+                .filter(|fragment| fragment.visible)
+                .flat_map(|fragment| self.slice(*fragment).iter().cloned())
+                .collect();
+            if let Some(flat) = &mut self.flat {
+                flat.splice(at..at, items);
+            }
+        }
+        let places = self.placed_mut();
+        if let [single] = fragments.as_slice()
+            && fi > 0
+        {
+            let previous = &mut places.chunks[ci].fragments[fi - 1];
+            if previous.client == single.client
+                && previous.visible == single.visible
+                && previous.end() == single.start
+            {
+                previous.len += single.len;
+                places.recount(ci);
+                return Some(at);
+            }
+        }
+        let key = places.chunks[ci].key;
+        for fragment in &fragments {
+            places.index.insert(fragment.first(), key);
+        }
+        places.chunks[ci].fragments.splice(fi..fi, fragments);
+        places.rebalance(ci);
+        Some(at)
+    }
+
+    fn slice(&self, fragment: Fragment) -> &[T] {
+        if !self.loaded.is_empty() {
+            let range = fragment.start as usize..fragment.end() as usize;
+            return match fragment.client {
+                LOADED => self.loaded.get(range).unwrap_or_default(),
+                _ => &[],
+            };
+        }
+        let Some((first, run)) = self.runs.range(..=fragment.first()).next_back() else {
+            return &[];
+        };
+        if first.client != fragment.client {
+            return &[];
+        }
+        let offset = (fragment.start - first.offset) as usize;
+        run.get(offset..offset + fragment.len as usize)
+            .unwrap_or_default()
+    }
+
+    fn store(&mut self, at: Pos, items: &[T])
+    where
+        T: Clone,
+    {
+        if !self.loaded.is_empty() {
+            // Worked out from what was loaded.
+            self.placed();
+            self.runs
+                .insert(LOADED_FIRST, std::mem::take(&mut self.loaded));
+        }
+        let start = match self.runs.range_mut(..=at).next_back() {
+            Some((first, run))
+                if first.client == at.client && at.offset - first.offset <= run.len() as u64 =>
+            {
+                let offset = (at.offset - first.offset) as usize;
+                let overlap = (run.len() - offset).min(items.len());
+                run[offset..offset + overlap].clone_from_slice(&items[..overlap]);
+                run.extend_from_slice(&items[overlap..]);
+                *first
+            }
+            _ => {
+                self.runs.insert(at, items.to_vec());
+                at
+            }
+        };
+        loop {
+            let Some(end) = self
+                .runs
+                .get(&start)
+                .map(|run| start.offset + run.len() as u64)
+            else {
+                return;
+            };
+            let Some((&first, _)) = self
+                .runs
+                .range((Bound::Excluded(start), Bound::Unbounded))
+                .next()
+                .filter(|(first, _)| first.client == start.client && first.offset <= end)
+            else {
+                return;
+            };
+            let Some(next) = self.runs.remove(&first) else {
+                return;
+            };
+            let skip = (end - first.offset) as usize;
+            if let Some(run) = self.runs.get_mut(&start) {
+                run.extend(next.into_iter().skip(skip));
+            }
+        }
+    }
+
+    fn read(&self, spans: &[Span]) -> Option<Vec<T>>
+    where
+        T: Clone,
+    {
+        let mut items = Vec::new();
+        for span in spans {
+            for (fragment, part) in self.placed().walk(*span)? {
+                let content = self.slice(fragment);
+                let offset = (part.start - fragment.start) as usize;
+                items.extend_from_slice(content.get(offset..offset + part.len as usize)?);
+            }
+        }
+        Some(items)
+    }
+
+    fn show(&mut self, spans: &[Span], items: &[T], splices: &mut Vec<Splice>)
+    where
+        T: Clone,
+    {
+        let mut rest = items;
+        for span in spans {
+            let (carried, after) = rest.split_at((span.len as usize).min(rest.len()));
+            rest = after;
+            let Some(pieces) = self.placed().walk(*span) else {
+                continue;
+            };
+            let mut offset = 0;
+            for (fragment, part) in pieces {
+                let len = part.len as usize;
+                if !fragment.visible {
+                    self.store(
+                        Pos {
+                            client: part.client,
+                            offset: part.start,
+                        },
+                        &carried[offset..offset + len],
+                    );
+                }
+                offset += len;
+            }
+            self.set_visible(std::slice::from_ref(span), true, splices);
+        }
+    }
+
+    fn carries(spans: &[Span], items: &[T]) -> bool {
+        spans
+            .iter()
+            .try_fold(0u64, |total, span| total.checked_add(span.len))
+            .is_some_and(|total| total == items.len() as u64)
+    }
+}
+
+impl Places {
+    /// The places of `fragments`, in order.
+    fn of(next: BTreeMap<u64, u64>, fragments: &[Fragment]) -> Self {
+        let mut places = Self {
+            next,
+            chunks: Vec::new(),
+            index: BTreeMap::new(),
+            order: HashMap::new(),
+            next_key: 0,
+            visible: 0,
+        };
+        let pieces: Vec<Vec<Fragment>> = match fragments.is_empty() {
+            true => vec![Vec::new()],
+            false => fragments.chunks(CHUNK).map(<[_]>::to_vec).collect(),
+        };
+        for piece in pieces {
+            let key = places.new_key();
+            for fragment in &piece {
+                places.index.insert(fragment.first(), key);
+            }
+            places.chunks.push(Chunk {
+                key,
+                visible: piece.iter().map(|fragment| fragment.visible_len()).sum(),
+                fragments: piece,
+            });
+        }
+        places.visible = places.chunks.iter().map(|chunk| chunk.visible).sum();
+        places.reorder();
+        places
+    }
+
+    fn next_offset(&self, client: u64) -> u64 {
+        self.next.get(&client).copied().unwrap_or(0)
+    }
+
+    fn at(&self, (ci, fi): Location) -> Fragment {
+        self.chunks[ci].fragments[fi]
+    }
+
+    fn previous(&self, pos: Pos) -> Option<Option<Pos>> {
+        let (ci, fi) = self.locate(pos)?;
+        let fragment = self.chunks[ci].fragments[fi];
+        if pos.offset > fragment.start {
+            return Some(Some(Pos {
+                client: pos.client,
+                offset: pos.offset - 1,
+            }));
+        }
+        let before = self.chunks[..ci]
+            .iter()
+            .flat_map(|chunk| chunk.fragments.iter())
+            .chain(&self.chunks[ci].fragments[..fi])
+            .next_back()
+            .copied();
+        Some(before.map(|fragment| Pos {
+            client: fragment.client,
+            offset: fragment.end() - 1,
+        }))
+    }
+
+    fn place_of(&self, pos: Pos) -> Option<(usize, bool)> {
+        let (ci, fi) = self.locate(pos)?;
+        let fragment = self.chunks[ci].fragments[fi];
+        let before = self.visible_before(ci, fi);
+        Some(match fragment.visible {
+            true => (before + (pos.offset - fragment.start) as usize, true),
+            false => (before, false),
+        })
+    }
+
+    fn pos(&self, index: usize) -> Option<Pos> {
+        let (ci, fi, inner) = self.find_visible(index)?;
+        let fragment = self.chunks[ci].fragments[fi];
+        Some(Pos {
+            client: fragment.client,
+            offset: fragment.start + inner as u64,
+        })
+    }
+
+    fn index(&self, pos: Pos) -> Option<usize> {
+        let (ci, fi) = self.locate(pos)?;
+        let fragment = self.chunks[ci].fragments[fi];
+        fragment
+            .visible
+            .then(|| self.visible_before(ci, fi) + (pos.offset - fragment.start) as usize)
+    }
+
+    fn spans(&self, range: Range<usize>) -> Vec<Span> {
+        let mut spans: Vec<Span> = Vec::new();
+        let Some((ci, fi, inner)) = self.find_visible(range.start) else {
+            return spans;
+        };
+        let mut remaining = range.end.saturating_sub(range.start);
+        let mut skip = inner as u64;
+        for fragment in self.fragments_from(ci, fi) {
+            if remaining == 0 {
+                break;
+            }
+            if !fragment.visible {
+                continue;
+            }
+            let start = fragment.start + skip;
+            let len = (fragment.len - skip).min(remaining as u64);
+            skip = 0;
+            remaining -= len as usize;
+            push_span(
+                &mut spans,
+                Span {
+                    client: fragment.client,
+                    start,
+                    len,
+                },
+            );
+        }
+        spans
     }
 
     fn moves(&self, first: Pos, last: Pos, after: Option<Pos>) -> bool {
@@ -1098,49 +1323,44 @@ impl<T> Sequence<T> {
         )
     }
 
-    fn place(&mut self, after: Option<Pos>, fragments: Vec<Fragment>) -> Option<usize>
-    where
-        T: Clone,
-    {
-        let (ci, fi) = match after {
-            None => (0, 0),
-            Some(anchor) => {
-                self.cut_after(anchor)?;
-                let (ci, fi) = self.locate(anchor)?;
-                (ci, fi + 1)
-            }
+    fn next_first(&self, pos: Pos) -> Option<Pos> {
+        let (ci, fi) = self.locate(pos)?;
+        match self.chunks[ci].fragments.get(fi + 1) {
+            Some(next) => Some(next.first()),
+            None => self
+                .chunks
+                .get(ci + 1)?
+                .fragments
+                .first()
+                .map(|next| next.first()),
+        }
+    }
+
+    fn join(&mut self, pos: Pos) {
+        let Some((ci, fi)) = self.locate(pos) else {
+            return;
         };
-        let at = self.visible_before(ci, fi);
-        if self.flat.is_some() {
-            let items: Vec<T> = fragments
-                .iter()
-                .filter(|fragment| fragment.visible)
-                .flat_map(|fragment| self.slice(*fragment).iter().cloned())
-                .collect();
-            if let Some(flat) = &mut self.flat {
-                flat.splice(at..at, items);
-            }
-        }
-        if let [single] = fragments.as_slice()
-            && fi > 0
+        let (pci, pfi) = match fi {
+            0 if ci == 0 => return,
+            0 => (ci - 1, self.chunks[ci - 1].fragments.len().wrapping_sub(1)),
+            _ => (ci, fi - 1),
+        };
+        let Some(&previous) = self.chunks[pci].fragments.get(pfi) else {
+            return;
+        };
+        let current = self.chunks[ci].fragments[fi];
+        if previous.client != current.client
+            || previous.visible != current.visible
+            || previous.end() != current.start
         {
-            let previous = &mut self.chunks[ci].fragments[fi - 1];
-            if previous.client == single.client
-                && previous.visible == single.visible
-                && previous.end() == single.start
-            {
-                previous.len += single.len;
-                self.recount(ci);
-                return Some(at);
-            }
+            return;
         }
-        let key = self.chunks[ci].key;
-        for fragment in &fragments {
-            self.index.insert(fragment.first(), key);
-        }
-        self.chunks[ci].fragments.splice(fi..fi, fragments);
-        self.rebalance(ci);
-        Some(at)
+        self.chunks[pci].fragments[pfi].len += current.len;
+        self.chunks[ci].fragments.remove(fi);
+        self.index.remove(&current.first());
+        self.recount(pci);
+        self.recount(ci);
+        self.prune();
     }
 
     fn cut(&mut self, pos: Pos) -> Option<()> {
@@ -1229,114 +1449,6 @@ impl<T> Sequence<T> {
                     .flat_map(|chunk| chunk.fragments.iter()),
             )
             .copied()
-    }
-
-    fn slice(&self, fragment: Fragment) -> &[T] {
-        let Some((first, run)) = self.runs.range(..=fragment.first()).next_back() else {
-            return &[];
-        };
-        if first.client != fragment.client {
-            return &[];
-        }
-        let offset = (fragment.start - first.offset) as usize;
-        run.get(offset..offset + fragment.len as usize)
-            .unwrap_or_default()
-    }
-
-    fn store(&mut self, at: Pos, items: &[T])
-    where
-        T: Clone,
-    {
-        let start = match self.runs.range_mut(..=at).next_back() {
-            Some((first, run))
-                if first.client == at.client && at.offset - first.offset <= run.len() as u64 =>
-            {
-                let offset = (at.offset - first.offset) as usize;
-                let overlap = (run.len() - offset).min(items.len());
-                run[offset..offset + overlap].clone_from_slice(&items[..overlap]);
-                run.extend_from_slice(&items[overlap..]);
-                *first
-            }
-            _ => {
-                self.runs.insert(at, items.to_vec());
-                at
-            }
-        };
-        loop {
-            let Some(end) = self
-                .runs
-                .get(&start)
-                .map(|run| start.offset + run.len() as u64)
-            else {
-                return;
-            };
-            let Some((&first, _)) = self
-                .runs
-                .range((Bound::Excluded(start), Bound::Unbounded))
-                .next()
-                .filter(|(first, _)| first.client == start.client && first.offset <= end)
-            else {
-                return;
-            };
-            let Some(next) = self.runs.remove(&first) else {
-                return;
-            };
-            let skip = (end - first.offset) as usize;
-            if let Some(run) = self.runs.get_mut(&start) {
-                run.extend(next.into_iter().skip(skip));
-            }
-        }
-    }
-
-    fn read(&self, spans: &[Span]) -> Option<Vec<T>>
-    where
-        T: Clone,
-    {
-        let mut items = Vec::new();
-        for span in spans {
-            for (fragment, part) in self.walk(*span)? {
-                let content = self.slice(fragment);
-                let offset = (part.start - fragment.start) as usize;
-                items.extend_from_slice(content.get(offset..offset + part.len as usize)?);
-            }
-        }
-        Some(items)
-    }
-
-    fn show(&mut self, spans: &[Span], items: &[T], splices: &mut Vec<Splice>)
-    where
-        T: Clone,
-    {
-        let mut rest = items;
-        for span in spans {
-            let (carried, after) = rest.split_at((span.len as usize).min(rest.len()));
-            rest = after;
-            let Some(pieces) = self.walk(*span) else {
-                continue;
-            };
-            let mut offset = 0;
-            for (fragment, part) in pieces {
-                let len = part.len as usize;
-                if !fragment.visible {
-                    self.store(
-                        Pos {
-                            client: part.client,
-                            offset: part.start,
-                        },
-                        &carried[offset..offset + len],
-                    );
-                }
-                offset += len;
-            }
-            self.set_visible(std::slice::from_ref(span), true, splices);
-        }
-    }
-
-    fn carries(spans: &[Span], items: &[T]) -> bool {
-        spans
-            .iter()
-            .try_fold(0u64, |total, span| total.checked_add(span.len))
-            .is_some_and(|total| total == items.len() as u64)
     }
 
     fn recount(&mut self, ci: usize) {

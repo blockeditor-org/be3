@@ -5,7 +5,7 @@ use be_block_commit::{merge_lines, merge_slices, render_conflicts};
 
 use be_lib_sequence::marks::{Rich, Scope, Seed};
 
-use crate::{Items, Kept, Kind, Object, ObjectId, Objects, Place, Sequence, Tree, Value};
+use crate::{Encoded, Items, Kept, Kind, Object, ObjectId, Objects, Place, Sequence, Tree, Value};
 
 /// How a merge settles what both sides changed, and how many such places it met.
 #[derive(Default)]
@@ -267,11 +267,11 @@ fn merge_fields(
 /// other's rather than the wrong item. Its top bit is set, which no session numbers a
 /// participant with (as a replica's own before it joins), and it is never `u64::MAX`, the
 /// stand-in that holds a joining replica's lease.
-fn merge_client(ours: &[Vec<u8>], merged: &[Vec<u8>]) -> u64 {
+fn merge_client<U: AsRef<[u8]>>(ours: &[U], merged: &[U]) -> u64 {
     let mut bytes = Vec::new();
     for side in [ours, merged] {
         bytes.extend_from_slice(&(side.len() as u64).to_le_bytes());
-        for unit in side {
+        for unit in side.iter().map(AsRef::as_ref) {
             bytes.extend_from_slice(&(unit.len() as u64).to_le_bytes());
             bytes.extend_from_slice(unit);
         }
@@ -290,12 +290,12 @@ fn merge_client(ours: &[Vec<u8>], merged: &[Vec<u8>]) -> u64 {
 /// entry) at a time: what they share keeps its identities in `ours`, which the session's edits
 /// name, so an edit made on it before the merge, applied after, still lands. Rebuilt from its
 /// items instead, every item would be new, and such an edit would apply as nothing.
-fn spliced<T: Clone>(
+fn spliced<T: Clone, U: AsRef<[u8]> + Ord + std::hash::Hash>(
     ours: &Sequence<T>,
-    ours_units: &[Vec<u8>],
-    merged_units: &[Vec<u8>],
-    length: impl Fn(&Vec<u8>) -> usize,
-    items: impl Fn(&[Vec<u8>]) -> Vec<T>,
+    ours_units: &[U],
+    merged_units: &[U],
+    length: impl Fn(&U) -> usize,
+    items: impl Fn(&[U]) -> Vec<T>,
 ) -> Sequence<T> {
     let client = merge_client(ours_units, merged_units);
     let mut starts = Vec::with_capacity(ours_units.len() + 1);
@@ -322,11 +322,11 @@ fn spliced<T: Clone>(
 }
 
 fn merge_series(
-    base: &Sequence<Vec<u8>>,
-    ours: &Sequence<Vec<u8>>,
-    theirs: &Sequence<Vec<u8>>,
+    base: &Sequence<Encoded>,
+    ours: &Sequence<Encoded>,
+    theirs: &Sequence<Encoded>,
     conflicts: &mut Conflicts,
-) -> Sequence<Vec<u8>> {
+) -> Sequence<Encoded> {
     let (base, mine, theirs) = (base.items(), ours.items(), theirs.items());
     let merged = match mine.len() > base.len()
         && theirs.len() > base.len()
@@ -340,7 +340,7 @@ fn merge_series(
         }
         false => pick(&base, &mine, &theirs, conflicts),
     };
-    spliced(ours, &mine, &merged, |_| 1, <[Vec<u8>]>::to_vec)
+    spliced(ours, &mine, &merged, |_| 1, <[Encoded]>::to_vec)
 }
 
 fn merge_text(
@@ -767,7 +767,7 @@ fn blank_like(object: &Object) -> Object {
         parent: None,
         fields: object.fields.mapped(|_, value| {
             Some(match value {
-                Value::Register(_) => Value::Register(Vec::new()),
+                Value::Register(_) => Value::Register(Encoded::default()),
                 Value::Count(_) => Value::Count(0),
                 Value::List(_) => Value::List(Box::new(Items::default())),
                 Value::Map(_) => Value::Map(BTreeMap::new()),
