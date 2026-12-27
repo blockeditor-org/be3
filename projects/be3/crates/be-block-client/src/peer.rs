@@ -31,13 +31,13 @@ use crate::{
 #[derive(Clone, Copy, Debug)]
 pub struct SentSince(u64);
 
-/// The creations and moves the drain sent and the server took, numbered in the order it took
-/// them: the last `TAKEN_KEPT` of them, which listings out longer than that many writes no
+/// The creations and moves the drain sent and the server took, with where each put its block,
+/// numbered in the order it took them: the last `TAKEN_KEPT` of them, which listings out longer than that many writes no
 /// longer see laid over (their answers then stand as the server gave them).
 #[derive(Default)]
 struct Taken {
     next: u64,
-    recent: std::collections::VecDeque<(u64, Uuid)>,
+    recent: std::collections::VecDeque<(u64, Uuid, Option<BlockParent>)>,
 }
 
 const TAKEN_KEPT: usize = 256;
@@ -4434,12 +4434,28 @@ impl<S: ObjectStore> Peer<S> {
         SentSince(self.taken.lock().unwrap().next)
     }
 
-    /// The drain sent `block`'s creation or move and the server took it (`SentSince`).
-    pub(crate) fn taken(&self, block: Uuid) {
+    /// A summary the server answered to a read asked for after `since`, as this device has it: as
+    /// `summary_with_outbox` lays it over, and where a creation or move the server took since put
+    /// the block, which the answer may be from before.
+    pub fn summary_since(&self, mut summary: BlockSummary, since: SentSince) -> BlockSummary {
+        let taken = self.taken.lock().unwrap();
+        let mut last = taken.recent.iter().rev();
+        if let Some((.., parent)) =
+            last.find(|(number, block, _)| *number >= since.0 && *block == summary.id)
+        {
+            summary.parent = *parent;
+        }
+        drop(taken);
+        self.summary_with_outbox(summary)
+    }
+
+    /// The drain sent `block`'s creation or move, which puts it in `parent`, and the server took
+    /// it (`SentSince`).
+    pub(crate) fn taken(&self, block: Uuid, parent: Option<BlockParent>) {
         let mut taken = self.taken.lock().unwrap();
         let number = taken.next;
         taken.next += 1;
-        taken.recent.push_back((number, block));
+        taken.recent.push_back((number, block, parent));
         if taken.recent.len() > TAKEN_KEPT {
             taken.recent.pop_front();
         }
@@ -4464,8 +4480,8 @@ impl<S: ObjectStore> Peer<S> {
             .unwrap()
             .recent
             .iter()
-            .filter(|(number, _)| *number >= since.0)
-            .map(|(_, block)| *block)
+            .filter(|(number, ..)| *number >= since.0)
+            .map(|(_, block, _)| *block)
             .collect();
         // Where each block ends up, in the order its last change put it: the listing is
         // filtered once, so a listing of thousands read while thousands of creations wait costs

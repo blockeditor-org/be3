@@ -2752,13 +2752,13 @@ fn shared_offline(shared: &Arc<Mutex<Shared>>) {
     held.connection = None;
 }
 
-/// Shows `block` at the newest head known of it once the server took `head`, which this device
-/// published: by the time that is answered, its replica may have closed on a newer one.
-pub(super) fn published(peer: &Peer<Store>, held: &mut Shared, block: Uuid, head: CommitId) {
-    let newest = peer
-        .known_summary(block)
-        .and_then(|summary| peer.head_of(&summary));
-    held.graph.drained_head(block, newest.unwrap_or(head));
+/// Shows `block` at the newest head known of it once the server took one this device published:
+/// by the time that is answered, its replica may have closed on a newer one.
+pub(super) fn published(peer: &Peer<Store>, held: &mut Shared, block: Uuid) {
+    let summary = peer.known_summary(block);
+    if let Some(newest) = summary.and_then(|summary| peer.head_of(&summary)) {
+        held.graph.drained_head(block, newest);
+    }
 }
 
 /// Publishes the outbox, for the replicas to hear of (`Outbox::sent`); whether it kept a change
@@ -2832,9 +2832,9 @@ async fn drain_outbox(
                 // (`Graph::drained_head`), and asks again for listings a creation or move it
                 // sent changes: one answered while it was on its way is from before it.
                 match &outcome {
-                    be_block_client::Drained::Published { block, head } => {
+                    be_block_client::Drained::Published { block, .. } => {
                         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                        published(peer, &mut held, *block, *head);
+                        published(peer, &mut held, *block);
                     }
                     be_block_client::Drained::Created { block } => {
                         let node = peer
@@ -5946,14 +5946,15 @@ async fn follow_known(
         let _ = peer.unfollow_known(block).await;
     }
     for block in known {
+        let since = peer.sent_since();
         match peer.follow_known(block).await {
             Ok(Some(summary)) => {
-                let summary = peer.summary_with_outbox(summary);
+                let node = answered(peer, &summary, since);
                 shared
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .graph
-                    .put(node_of(peer, &summary), summary.changed);
+                    .put(node, summary.changed);
             }
             Ok(None) => {
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -5976,6 +5977,7 @@ async fn reread_known_only(
 ) {
     // A read again of what this device knows of already: out of step, not busy.
     be_block_client::out_of_step(async move {
+        let since = peer.sent_since();
         let found = match peer.read_summaries(&blocks).await {
             Ok(found) => found,
             Err(error) => return record(shared, error),
@@ -5987,8 +5989,8 @@ async fn reread_known_only(
         for block in blocks {
             match found.iter().find(|summary| summary.id == block) {
                 Some(summary) => {
-                    let summary = peer.summary_with_outbox(summary.clone());
-                    held.graph.put(node_of(peer, &summary), summary.changed);
+                    let node = answered(peer, summary, since);
+                    held.graph.put(node, summary.changed);
                 }
                 // Not one made or changed here that the server has yet to hear of.
                 None if held.graph.unsettled(block) => {}
@@ -6089,6 +6091,7 @@ async fn read_trees(
     // What changed since a cursor is read again by nature: out of step, not busy.
     be_block_client::out_of_step(async move {
         let asked_on = peer.connection();
+        let since = peer.sent_since();
         let trees: Vec<(Uuid, u64)> = trees
             .into_iter()
             .map(|(entry, cursor)| (entry, crate::names::since(peer, entry, cursor)))
@@ -6135,7 +6138,7 @@ async fn read_trees(
             let nodes = summaries
                 .iter()
                 .filter(|summary| peer.refused_creation(summary.id).is_none())
-                .map(|summary| node_of(peer, &peer.summary_with_outbox(summary.clone())))
+                .map(|summary| answered(peer, summary, since))
                 .collect();
             let departed = {
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -6160,10 +6163,7 @@ async fn read_trees(
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             for block in departed {
                 match found.iter().find(|summary| summary.id == block) {
-                    Some(summary) => {
-                        let summary = peer.summary_with_outbox(summary.clone());
-                        held.graph.put(node_of(peer, &summary), sequence);
-                    }
+                    Some(summary) => held.graph.put(answered(peer, summary, since), sequence),
                     None => held.graph.remove(block, sequence),
                 }
             }
@@ -6962,6 +6962,16 @@ pub(super) async fn refresh(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>
         }
     })
     .await;
+}
+
+/// The node of `summary`, which the server answered to a read asked for after `since`
+/// (`Peer::summary_since`).
+pub(super) fn answered(
+    peer: &Peer<Store>,
+    summary: &BlockSummary,
+    since: be_block_client::SentSince,
+) -> Node {
+    node_of(peer, &peer.summary_since(summary.clone(), since))
 }
 
 pub(super) fn node_of(peer: &Peer<Store>, summary: &BlockSummary) -> Node {

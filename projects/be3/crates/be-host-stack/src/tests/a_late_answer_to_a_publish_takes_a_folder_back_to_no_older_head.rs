@@ -39,7 +39,7 @@ fn a_late_answer_to_a_publish_takes_a_folder_back_to_no_older_head() {
     let second = put_note("Second");
     assert_ne!(sent(), answered);
 
-    with_shared_mut(|shared| worker::published(&peer, shared, folder, answered));
+    with_shared_mut(|shared| worker::published(&peer, shared, folder));
 
     with_shared(|shared| {
         let node = shared.graph.get(folder).expect("the folder is known");
