@@ -55,6 +55,11 @@ pub(crate) fn memories_stay_put() -> bool {
     TRAP_HANDLER.get().copied().unwrap_or(false)
 }
 
+/// Whether V8 names the guests' functions for `perf` (`initialize`).
+fn perf_map() -> bool {
+    std::env::var_os("BE3_PERF_MAP").is_some()
+}
+
 /// Starts V8 once for the process. `--wasm-unsafe-fast-api-wrapper` lets a wasm import call a
 /// fast-API function directly, which is how every gpu and transport call reaches the host without
 /// JavaScript in between (gpu.rs). With `BE3_PERF_MAP` set, V8 writes the perf map that names the
@@ -75,7 +80,7 @@ pub(crate) fn initialize() {
             "--wasm-unsafe-fast-api-wrapper --stack-trace-limit={BACKTRACE_FRAMES} \
              --wasm-max-table-size={TABLE_ENTRIES}"
         );
-        if std::env::var_os("BE3_PERF_MAP").is_some() {
+        if perf_map() {
             // The perf map goes to /tmp/perf-PID.map. --perf-basic-prof also turns on V8's log,
             // which would otherwise be an isolate-*.log in the working directory per isolate.
             flags.push_str(" --perf-basic-prof --no-logfile-per-isolate --logfile=/dev/null");
@@ -460,7 +465,8 @@ impl Shape {
 
 /// A module compiled once, which any isolate instantiates without compiling it again.
 pub(crate) struct Compiled {
-    pub(crate) module: v8::CompiledWasmModule,
+    /// Shared with the guests that run it, whose traps it names the functions of.
+    pub(crate) module: Arc<v8::CompiledWasmModule>,
     pub(crate) shape: Shape,
 }
 
@@ -533,6 +539,14 @@ fn compile_with_cache(
     if let Some(module) = entry.as_deref().and_then(crate::cache::compiled) {
         return Ok(module);
     }
+    let unpacked;
+    let bytes = match perf_map() {
+        true => {
+            unpacked = be_wasm_dylink::names::unpacked(bytes)?;
+            &unpacked
+        }
+        false => bytes,
+    };
     let cached = entry.as_deref().and_then(crate::cache::read);
     let offered = cached.as_ref().map_or(0, Vec::len);
     v8::tc_scope!(let caught, scope);
@@ -546,7 +560,7 @@ fn compile_with_cache(
     let module =
         module.map_err(|error| format!("the app module could not be compiled: {error}"))?;
     let compiled = Arc::new(Compiled {
-        module: module.get_compiled_module(),
+        module: Arc::new(module.get_compiled_module()),
         shape,
     });
     if let Some(path) = entry {
@@ -556,6 +570,15 @@ fn compile_with_cache(
         crate::cache::remember(&compiled, path, if took { offered } else { 0 });
     }
     Ok(compiled)
+}
+
+/// `stack`, what a guest of `modules` threw as V8 writes it, with the functions named whose names
+/// a release build keeps compressed (be-wasm-dylink's `names`).
+pub(crate) fn named(stack: &str, modules: &[Arc<v8::CompiledWasmModule>]) -> String {
+    be_wasm_dylink::names::named(stack, |url| {
+        let module = modules.iter().find(|module| module.source_url() == url)?;
+        Some(module.get_wire_bytes_ref())
+    })
 }
 
 /// A pure guest's module, checked for what a pure guest may not use (threads and shared memory,

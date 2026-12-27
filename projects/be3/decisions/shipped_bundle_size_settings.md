@@ -55,3 +55,11 @@ about a twentieth off: the release checklist module 2,489,484 bytes to 2,351,015
 
 November 2026: the deploy's fat LTO over one codegen unit was removed (projects/be3/decisions/no_lto.md), with
 the rejection of thin LTO here.
+
+December 2026: a release build compresses each module's name section into a section of its own
+(`be3.names`, be-wasm-dylink's `names`), since V8 holds a module's bytes whole. A guest's backtrace
+is given its names back as a trap is reported, and `BE3_PERF_MAP` its whole name section, so the
+rejection of stripping them stands. Rejected: a file of names beside each module, which V8 would
+not hold at all, but which every staging, package and library's digest would have to carry for the
+last 3 MB. On the page no message shows a backtrace, so only a browser's own tools miss the names
+of a release build's modules. The names of debug builds stay as they are.
