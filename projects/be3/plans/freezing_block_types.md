@@ -69,28 +69,22 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 3. **A field's blank is recorded.** A field equal to its blank is not saved, so changing the blank
    changes every old document that never set it, and nothing would notice (`TextIndentation`'s two
    spaces are in a hand-written `Default`). Record each `Model` field's blank in `schema.frozen`.
-4. **Settings are not wiped by an added field.** A block the host holds itself (settings, input
-   remaps) is reset without asking when its schema's stamp differs at all. Reset one only when it
-   cannot be read.
-5. **The warning.** A block of an unfrozen type shows a standing badge that it may not survive an
+4. **The warning.** A block of an unfrozen type shows a standing badge that it may not survive an
    update, and so does its entry in the add menu; the host knows which types are frozen
    (`kind.frozen`). One that no longer reads offers Reset and Delete, and one that reads but was
    reshaped Try anyway too, which `be_host_stack` still implements and no screen offers.
-6. **A journal's tag covers the order of fields.** be-block-model's `Change` names a field by its
-   place in the source, and the tag (`session_tag`, be-sdk-type-guest) hashes descriptors, which are
-   sorted by id, so after a reorder an edit can be replayed onto another field. Hash the order too.
-7. **Text, tidied** while its bytes may still change: hold the language as a name rather than an enum of
+5. **Text, tidied** while its bytes may still change: hold the language as a name rather than an enum of
    five.
-8. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
+6. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
    snapshot and a `.block` fixture in be-block-frozen. Every frozen struct a build writes back keeps the
    fields it does not know (`#[schema(unknown)]`), so an older one drops nothing. Update projects/be3/guides/frozen_formats.md and
    the design principle in AGENTS.md that says no format is frozen (the user approves that edit).
-   Depends on: steps 1 to 7.
-9. **The database types, tidied and frozen**, with a new snapshot. A relation has three stored forms
+   Depends on: steps 1 to 5.
+7. **The database types, tidied and frozen**, with a new snapshot. A relation has three stored forms
    (`DatabaseValue::Relation`, `DatabaseValue::Links` and the `links` map); keep one that a canvas's
    components, which hold values and no such map, can hold too. Make `Database.schema` and
    `DatabaseView.database` `BlockRef`s, as a walk of stored bytes does not see a plain UUID as a
    reference.
-   Depends on: step 8.
-10. **Freeze the canvas**, with a new snapshot.
-    Depends on: step 9.
+   Depends on: step 6.
+8. **Freeze the canvas**, with a new snapshot.
+    Depends on: step 7.

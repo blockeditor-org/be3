@@ -124,6 +124,10 @@ impl<R: Root> BlockContent for Document<R> {
         Document::from_stored(stored).map_err(|_| ContentError::Malformed("model document"))
     }
 
+    fn reads_whole(&self) -> bool {
+        Document::reads_whole(self)
+    }
+
     /// Cut to what a block's name may be (`metadata::clip_name`), whatever the content holds.
     fn name(&self) -> Option<String> {
         R::name_in(self).map(|name| crate::metadata::clip_name(&name).to_owned())

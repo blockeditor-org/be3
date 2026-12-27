@@ -1209,8 +1209,8 @@ pub fn close(block: Uuid) {
 }
 
 /// Keeps a block open for the host itself when its last editor closes (`close` leaves it
-/// alone). Nothing releases it before the stack stops. A held block that is stale is reset
-/// without asking, since the host needs it.
+/// alone). Nothing releases it before the stack stops. A held block this build cannot read all of
+/// is reset without asking, since the host needs it.
 pub fn hold(block: Uuid, content_type: Uuid) {
     let fresh = stack()
         .lock()

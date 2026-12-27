@@ -962,6 +962,7 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     incompatible: bool,
     diverged: bool,
     unreadable: Option<String>,
+    reads_in_part: bool,
     /// The opening's read was not to be had yet (`LoadError::NotYet`): the replica stays
     /// unopened and runs its jobs as an unreadable one does, on no content, until the host
     /// closes it and opens another once the head moves or the connection comes back.
@@ -1513,6 +1514,7 @@ where
             incompatible: false,
             diverged: false,
             unreadable: None,
+            reads_in_part: false,
             not_yet: false,
             history: H::default(),
             editors: BTreeMap::new(),
@@ -4284,6 +4286,7 @@ where
         self.visible = self.confirmed.clone();
         self.projected = Settling::new(self.visible.clone(), Vec::new());
         self.loaded = true;
+        self.reads_in_part = !self.confirmed.reads_whole();
         self.described = true;
         // A type whose content folds its log reads it, which follows the log from now on.
         self.read_on();
@@ -6367,6 +6370,7 @@ where
             incompatible: self.incompatible,
             diverged: self.diverged,
             unreadable: self.unreadable.clone(),
+            reads_in_part: self.reads_in_part,
             undo,
         };
         // Since when there is work to seal, whether or not a seal now would settle it: a seal
