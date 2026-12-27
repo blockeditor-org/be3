@@ -5791,6 +5791,14 @@ where
         self.edit(operation, origin)
     }
 
+    /// Whether what one of `operations` changes is locked (`LiveEdit::refuses`): a container's
+    /// part of a move is made whole or not at all, as the host goes on by the answer.
+    fn refuses_any(&self, operations: &[C::Op]) -> bool {
+        operations
+            .iter()
+            .any(|operation| self.visible.refuses(operation))
+    }
+
     /// Takes the blocks of the move `of` in (`into`) or lets them go, or takes back or makes again
     /// what the move edited here (`History::step_move`), by the operations answered: none if the
     /// type refuses. `made` is what a replica before this one answered.
@@ -5826,7 +5834,7 @@ where
                 operations
             }
         };
-        if !undone {
+        if !undone && !self.refuses_any(&operations) {
             let mut content = content.clone();
             for operation in &operations {
                 self.history.record_move(&content, operation, of.clone());
@@ -6294,6 +6302,9 @@ where
                 let Some(operations) = self.visible.child_operations(change, self.client) else {
                     return self.reply(id, Answer::Changed(false));
                 };
+                if self.refuses_any(&operations) {
+                    return self.reply(id, Answer::Locked);
+                }
                 for operation in operations {
                     self.record_and_edit(operation, None, None, self.now);
                 }
@@ -6305,9 +6316,11 @@ where
                 into,
                 made,
             } => {
+                let mut locked = false;
                 let moved = self.step(|replica| {
                     let operations = replica.step_move(of, step, into, made)?;
-                    Some(Stepped {
+                    locked = replica.refuses_any(&operations);
+                    (!locked).then(|| Stepped {
                         operations,
                         ..Stepped::default()
                     })
@@ -6320,6 +6333,7 @@ where
                         }
                         Answer::Moved(encoded)
                     }
+                    None if locked => Answer::Locked,
                     None => Answer::Changed(false),
                 };
                 self.reply(id, answer);

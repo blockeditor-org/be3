@@ -24,6 +24,7 @@ use super::types::{self, Modules};
 use super::version::{Context, LoopCall, LoopCalls, Reach, Versions, with_graph};
 use super::{Config, platform};
 use crate::replies::Reply;
+use crate::{ChildAnswer, Refusal};
 
 mod served;
 mod uploads;
@@ -5176,15 +5177,20 @@ async fn apply(
             match replicas.change_answered(block, change) {
                 Some(made) => tasks.spawn(async move {
                     let _hold = hold;
-                    let made = made.await;
-                    reply.send(made.map(|made| {
-                        made != Changed::Not
-                            && copy.is_none_or(|(source, to)| {
-                                crate::copied_in_place(block, content_type, source, to)
-                            })
-                    }));
+                    let copied = || {
+                        copy.is_none_or(|(source, to)| {
+                            crate::copied_in_place(block, content_type, source, to)
+                        })
+                    };
+                    reply.send(match made.await {
+                        None => ChildAnswer::Lost,
+                        Some(Changed::Locked) => ChildAnswer::Refused(Refusal::Newer),
+                        Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
+                        Some(_) if copied() => ChildAnswer::Made,
+                        Some(_) => ChildAnswer::Refused(Refusal::Type),
+                    });
                 }),
-                None => reply.send(Some(false)),
+                None => reply.send(ChildAnswer::Refused(Refusal::Type)),
             }
             false
         }

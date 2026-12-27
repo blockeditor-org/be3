@@ -309,6 +309,7 @@ fn refused(text: &str) -> bool {
 }
 
 mod a_block_goes_into_nothing_that_lies_in_it;
+mod a_block_moved_into_a_folder_a_newer_build_wrote_stays_where_it_was;
 mod a_block_moved_within_its_folder_stays_in_it;
 mod a_block_placed_before_the_graph_lists_it_is_checked_once_it_does;
 mod a_copy_moved_on_is_not_deleted_by_an_undo;

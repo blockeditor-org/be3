@@ -11,6 +11,7 @@ use be_block_protocol::{JoinedParticipant, Journal, JournalBase, MembershipChang
 use be_block_session::{Membership, Resume, Sequencer};
 use be_lib_parts::Hash;
 use be_sdk_type_api::Change;
+use be_sdk_type_api::Changed;
 use be_sdk_type_api::Description;
 use be_sdk_type_api::EditorId;
 use be_sdk_type_api::Endpoint;
@@ -48,6 +49,7 @@ use std::rc::Rc;
 mod a_break_ends_a_burst_but_not_an_open_gesture;
 mod a_burst_of_view_state_writes_is_journaled_as_one_put_each;
 mod a_cancelled_drag_tells_peers_to_drop_it;
+mod a_child_change_to_a_folder_this_build_cannot_read_is_answered_as_locked;
 mod a_commit_refused_as_the_outbox_drains_fails_its_edit_instead_of_settling_it;
 mod a_conflicting_merge_keeps_the_unsealed_side_as_a_commit;
 mod a_document_hands_back_what_its_save_wrote;
@@ -1422,10 +1424,13 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     }
 
     fn change(&mut self, device: usize, change: Change) -> bool {
+        self.changed(device, change) != Changed::Not
+    }
+
+    fn changed(&mut self, device: usize, change: Change) -> Changed {
         let ticket = self.with_replica(device, |replica, host| replica.change(host, change));
         let outcome = self.answered(device, ticket.op());
-        let changed = ticket.decode(outcome).expect("a change is answered");
-        changed != be_sdk_type_api::Changed::Not
+        ticket.decode(outcome).expect("a change is answered")
     }
 
     fn content(&mut self, device: usize) -> C {
