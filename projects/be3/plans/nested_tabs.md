@@ -124,8 +124,8 @@ children (`BlockQuery`), as the files do.
 Steps 4, 5 and 8 change the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does: run each in turn with that plan's, never in parallel.
 
 4. **The bar that stays.** Being built apart from this plan: b/page-opens slides the page under a still bar, for
-   opening and back, b/back-opens says who opened a page, and b/bars-float lays the bar over the page with insets
-   (glass.md's step 4). What is left here is what those did not make of "The phone" above: one value for a move that
+   opening and back, b/back-opens says who opened a page, and b/bars-float lays the bar over the page with insets,
+   whatever glass.md makes of it later. What is left here is what those did not make of "The phone" above: one value for a move that
    a swipe can drive too. A side pane of a document (its history) is no page a swipe comes to: a swipe while it shows
    goes from its document to that one's neighbours. Done when: a test steps a back gesture to a third, two thirds and back to none, and finds
    the bar's rectangle the same in every frame and its title and buttons as they were; paintings at 0, 0.4, 0.6 and 1
