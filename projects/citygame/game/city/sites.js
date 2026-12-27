@@ -76,8 +76,9 @@ function siteNet(p, N) {
   for (const s of SITES) if (s.p === p && s.nodes) { const M9 = s.net = {}, W = (x, z, y) => { const [X, Z] = toW(s.F, x, z); return [X, y, Z]; }; for (const k in s.nodes) { M9[k] = mkNode(N, ...W(...s.nodes[k]), 'site'); if (k.startsWith('gate') && !join(p, M9[k], 3)) console.warn('gate', k, 'of', s.name, 'does not meet the street'); }
     for (const w of s.ways) { const [a, b, mid] = typeof w === 'string' ? w.split(' ') : w, A = M9[a], Z = M9[b]; link(A, Z, { pts: [[A.x, A.y, A.z], ...(mid || []).map(q => W(...q)), [Z.x, Z.y, Z.z]] }); } }
 }
-const sitePlaces = () => SITES.filter(s => s.nodes).map(s => ({ p: s.p, out: 1, type: s.type, site: s, slots: s.spots }));
+/** People can live in such a place too: `homes` are the spots in there that belong to somebody. */
+const sitePlaces = () => SITES.filter(s => s.nodes).flatMap(s => [...s.homes ? [{ p: s.p, out: 1, type: 'house', site: s, slots: s.homes }] : [], { p: s.p, out: 1, type: s.type, site: s, slots: s.spots }]);
 /** Tie the places in there to its ways: to the nearest node in sight on the same floor. Swimmers step in from a node at the edge of their pool, whose name begins with rim. */
-function tieSite(pl) { const s = pl.site, N = NET[pl.p]; for (const q of pl.slots) { q.n = -1; const L = Object.entries(s.net).filter(([k, n]) => k.startsWith('rim') === (q.k === 'swim') && Math.abs(n.y - q.y) < (q.k === 'swim' ? 1.5 : .35)).map(([, n]) => [Math.hypot(n.x - q.x, n.z - q.z), n]).sort((a, b) => a[0] - b[0]); for (const [l, n] of L) if (l < 9 && N.on[n.i] && (q.k === 'swim' || clearBelow(s, [q.x, q.z], [n.x, n.z], n.y))) { q.n = n.i; q.ac = l; break; } } }
+function tieSite(pl) { const s = pl.site, N = NET[pl.p]; for (const q of pl.slots) { q.n = -1; const L = Object.entries(s.net).filter(([k, n]) => k.startsWith('rim') === (q.k === 'swim') && Math.abs(n.y - q.y) < (q.k === 'swim' ? 1.5 : q.pose === 2 ? .7 : .35)).map(([, n]) => [Math.hypot(n.x - q.x, n.z - q.z), n]).sort((a, b) => a[0] - b[0]); for (const [l, n] of L) if (l < 9 && N.on[n.i] && (q.k === 'swim' || clearBelow(s, [q.x, q.z], [n.x, n.z], n.y, pl.type === 'house'))) { q.n = n.i; q.ac = l; break; } } }
 /** Who works at the spot put down last, one early and one late. */
 const siteJob = title => { SPOTS[SPOTS.length - 1].job = title; };

@@ -25,6 +25,13 @@ function pushBelow() {
     for (const l of d.locks) { const b = l.box; if (l.inner < .75) add([b.u0, b.y0, b.z0], [b.u1, b.y1, b.z1]); if (!l.down) add([l.hatch[0] + .02, l.y, l.z0], [l.hatch[0] + .3, l.y + 2.5, l.z1]); } // the way out is not walked: hands take over at the rail
   }
 }
+/** Below the lowest deck of the Rigging, against the bubble that holds its air. */
+const inBubble = P2 => { const { x, z, a, b, y, h } = RIG.bubble, [u, v] = toL(RIG.site.F, P2.x, P2.z); return P2.y < y - h - 1 && Math.abs(u - x) < a + 6 && Math.abs(v - z) < b + 6; };
+/** How far the hanging bridge has swung under whoever walks on it, -1 to 1; it creaks. Null anywhere else. */
+function onSway(P2, v, dt) {
+  const b = RIG.bridge, [u, z] = toL(RIG.site.F, P2.x, P2.z), on = P2.ground && Math.abs(u - b.x) < b.w / 2 + .1 && z > b.z0 && z < b.z1 && Math.abs(P2.y - rigSag(z)) < .4; b.swing = lerp(b.swing || 0, on ? Math.sin((z - b.z0) / (b.z1 - b.z0) * Math.PI) * (.25 + Math.min(1, v / 4)) : 0, 1 - Math.exp(-dt * 2)); if (b.swing < .004) return null;
+  b.creak = (b.creak || 0) - dt * (.3 + v * .4); if (on && b.creak <= 0) { b.creak = 1.1; sound.burst(190 + 60 * Math.sin(game.time * 7), .35, .05); } return b.swing * Math.sin(game.time * 1.9);
+}
 /** Street level is solid ground, except where it was dug out. */
 const dugOut = (x, y, z) => !!underAir(x, y, z, .1) || !!siteAir(x, y, z, .1);
 const lockHere = () => { for (const d of UNDER) if (Math.abs(P.x - PLAT[d.p].cx) < 105 && P.y < 0) { const [u, z] = underL(d, P.x, P.z); for (const l of d.locks) if (Math.abs(P.y - l.y) < 1.2) { if (u > l.u0 - .05 && u < l.u1 + .4 && z > l.z0 && z < l.z1) return { l, d, u, z, in: 1 }; if (Math.hypot(u - l.u0, z - (l.box.z0 + l.box.z1) / 2) < 2.4) return { l, d, u, z, in: 0 }; } } return null; };

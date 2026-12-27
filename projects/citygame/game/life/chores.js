@@ -29,10 +29,15 @@ const CHORE = {
   knit: (c, t, b, o) => { const h = tall(c), e = swing9(t, 6, .02); pair9(c, 0, .28, .66 * h + e, .07, null, { ...o, still: 1, twist: .6 }); give(c, 'sock', 1); TARGET[17] = .4; },
   game: (c, t, b, o) => { const h = tall(c); pair9(c, 0, .3, .72 * h, .085, 'game', { ...o, still: 1, twist: .4 }); TARGET[17] = .5; TARGET[14] = .04 * Math.sin(t * 1.3); },
   letter: (c, t, b, o) => { const h = tall(c); pair9(c, 0, .33, .8 * h, .08, 'letter', { ...o, still: 1, twist: .4 }); TARGET[17] = .42; TARGET[16] = .12 * Math.sin(t * 1.6); },
+  /** Drawing a rope through both hands, one after the other. */
+  haul: (c, t) => { const h = tall(c), a = swing9(t, 2.4, 1), b = -a; hold9(c, 0, -.05, .36 + a * .1, .93 * h, null, { still: 1, twist: .5 }); armTo(1, h, .1, .36 + b * .1, .95 * h, .5); watch(c, 0, .5, .9); },
+  /** Cutting and tying what grows at the height of the hands. */
+  prune: (c, t) => { const h = tall(c), u = beat(t, 7), k = between01(u, .1, .3) * (1 - between01(u, .6, .8)), s = nth(c, t, 7, 5) * .09 - .18; hold9(c, 0, s - .05, .3 + k * .22, .82 * h - k * .1 + swing9(t, 5, .01) * k, 'knife', { still: 1, twist: .3 }); armTo(1, h, s + .16, .3 + k * .2, .8 * h - k * .08, .5); watch(c, s, .55, .7 * h); },
   teach: (c, t) => { const h = tall(c), up = nth(c, t, 5, 3); if (up) { armR(1.35 + .15 * Math.sin(t * 1.1), .4, .5, .1); } else armR(.45 + .1 * Math.sin(t), .1, 1.3, .4); give(c, 'chalk', 0); armTo(1, h, .16, .24, .98 * h, .6); give(c, 'pad', 1); },
 };
 /** What lies on the bench to be mended: something somebody left there, or a piece of the shop's own. */
 const piece9 = (c, v, b) => { const o = c.job?.s.o; if (o?.th) lay(c, 'worn', .02, v + .03, b.y + .002, .1, o.th); else lay(c, 'box', .02, v + .1, b.y + .002, .1); };
+const HANG9 = { 'rope maker': 'haul', 'net gardener': 'prune', 'rigging storekeeper': 'list', 'net maker': 'haul' };
 /** By trade: what fills the time between two customers. */
 const TRADE = [[/barista|Coffee|Tea|Juice/, ['pour', 'wipe', 'pour', 'stir']], [/cook|Noodles|Ramen|Soup|Dumplings|Bakery|Mushrooms|Cheese/, ['chop', 'stir', 'chop', 'wipe']], [/stallholder|Honey|Seeds/, ['wipe', 'list', 'chop']], [/Cobbler|cobbler|Keys|locksmith|Scooters|bicycle/, ['hammer', 'tinker', 'polish']], [/Tailor|tailor|Hats|Suits|Lab coats|basket|Baskets|Kites/, ['sew', 'sew', 'list']], [/Clocks|Repairs|Drones|Radio|Oxygen/, ['tinker', 'tinker', 'polish']], [/Optics|Lenses|Records|Candles/, ['polish', 'wipe', 'polish']], [/Books|librarian|Prints|receptionist|secretary|projectionist|Chess/, ['write', 'list', 'write']], [/porter|keeper/, ['sweep', 'list', 'sweep']], [/model maker|sculptor/, ['tinker', 'hammer', 'polish']], [/painter/, ['paint']]];
 const tradeOf = t => TRADES9[t] ??= (TRADE.find(q => q[0].test(t))?.[1] || ['write', 'wipe', 'list']), TRADES9 = {}, IDLE9 = { d: .3, y: 1.05 };
@@ -54,6 +59,7 @@ function busyWith(c, q, S, amp, t, m, does, x, y, z, yaw) {
   }
   if (does & DOES.off || act !== 'at work') { if (act === 'reading') { CHORE.read(c, t, null, o); return true; } if (does & DOES.meal) { CHORE.eat(c, t, null, o); return true; } return false; } const job = c.job?.t || '';
   if (S.k === 'farm') return growing(c, q, t, x, y, z, yaw); if (S.back?.K.act && S.k === 'staff') { CRAFT9[S.back.K.act](c, t, machineOf(S)); return true; } if (S.k === 'staff' || S.k === 'make' || S.k === 'lab') { const b = tableAt(S); if (b === null) return false; const L = S.k === 'lab' ? ['test', 'write', 'test'] : tradeOf(job), n9 = L[nth(c, t, 23, L.length)], w = b && n9 === 'sweep' ? 'wipe' : n9; if (!b && !['list', 'sweep', 'paint'].includes(w)) { CHORE.list(c, t); return true; } CHORE[w](c, t, b || IDLE9, o); return true; }
+  if (S.k === 'works' && HANG9[job]) { CHORE[HANG9[job]](c, t); return true; }
   if (S.k === 'works') { const n = nth(c, t, 15, 5); n < 2 ? CHORE.valve(c, t) : CHORE.weld(c, t); return true; } if (S.k === 'stock') { CHORE.list(c, t); return true; } if (S.k === 'tend' || S.k === 'oxy' || S.k === 'gauge') { CHORE[nth(c, t, 15, 5) < 2 ? 'list' : 'valve'](c, t); return true; } if (S.k === 'nurse') { CHORE.list(c, t); return true; } if (S.k === 'teach') { CHORE.teach(c, t); return true; } return false;
 }
 /** Locked doors near the player, and the card everybody holds to the reader on their way in. */
