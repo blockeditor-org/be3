@@ -171,22 +171,6 @@ pub(super) enum SessionShown {
     Failed(Failure),
 }
 
-impl Showing {
-    /// What the notice says, `drawn` as its views are: an editor still loads until it painted its
-    /// main view, except in a frame no one sees, which it paints nothing for.
-    fn notice(&self, drawn: bool) -> Option<SessionShown> {
-        match self {
-            Self::Loading => Some(SessionShown::Loading),
-            Self::Running(hosted) => {
-                let main = hosted.app.painted_size(session_screen(hosted.editor));
-                let loads = !hosted.app.started() || drawn && main.is_none();
-                loads.then_some(SessionShown::Loading)
-            }
-            Self::Failed(failure) => Some(SessionShown::Failed(failure.clone())),
-        }
-    }
-}
-
 impl Root {
     /// Shows the editor of the block the session shows, once the organization's blocks are
     /// open: started when that block changes, or again when Reload asked, and let go once the
@@ -321,17 +305,25 @@ impl Root {
         ) {
             *self.dock.borrow_mut() = None;
         }
-        let notice = session.as_ref().map_or_else(
-            || {
+        let (failed, on_its_way) = match &*session {
+            None => {
                 let core = self.core.borrow();
-                clock_ahead_notice(&core).or_else(|| {
-                    // The stack has yet to say which session it shows.
-                    waits_for(&core).is_none().then_some(SessionShown::Loading)
-                })
+                let notice = clock_ahead_notice(&core);
+                // Else the stack has yet to say which session it shows.
+                let on_its_way = notice.is_none() && waits_for(&core).is_none();
+                (notice, on_its_way)
+            }
+            Some(session) => match &session.state {
+                Showing::Loading => (None, true),
+                Showing::Running(_) => (None, self.arrival.covers(session.round)),
+                Showing::Failed(failure) => (Some(SessionShown::Failed(failure.clone())), false),
             },
-            |session| session.state.notice(draws),
-        );
+        };
         drop(session);
+        let notice = match self.arrival.settle(on_its_way, time) {
+            true => Some(SessionShown::Loading),
+            false => failed,
+        };
         self.heard(&grabbed);
         // Once a frame, after the session's children were told: the previews' pictures, which
         // go once nothing names them, as those of a session that ended.
@@ -934,16 +926,12 @@ impl Root {
         }
     }
 
-    /// Whether its notice says that the session loads, in place of what the session is to show.
-    pub(super) fn shows_loading(&self) -> bool {
-        let notice = self.session_notice_shown.get();
-        notice.is_some_and(|notice| notice.get_untracked() == Some(SessionShown::Loading))
-    }
-
-    /// The session's notice over its editor, while it shows one: taking every press once it says
-    /// why it failed, for its Reload.
+    /// The session's notice, while it shows one: that the session loads, or why it failed, taking
+    /// every press then for its Reload.
     pub(super) fn session_notice_layer(&self) -> Option<Layer> {
         let hit = match self.session_notice_shown.get()?.get_untracked()? {
+            // Until the frame that uncovers the session.
+            SessionShown::Loading if !self.arrival.under_way() => return None,
             SessionShown::Loading => Area::Nowhere,
             SessionShown::Failed(_) => Area::Whole,
         };
@@ -1065,7 +1053,7 @@ pub(super) fn SessionNotice(
                             <Frame />
                         }}
                     >
-                        <LoadingState label={LOADING_APP} />
+                        <LoadingLate label={LOADING_APP} />
                     </Show>
                 }}
             >|failure: ReadSignal<Failure>| {

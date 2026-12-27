@@ -20,7 +20,27 @@ import { prepare } from "./app.js";
                 unsubscribePush,
             } from "./push.js";
 
+            // The page's own bar (`#status`) stays over the canvas until the root shows its first
+            // screen: until then the canvas shows nothing, or a bar of the root's just as this one.
             const status = document.getElementById("status");
+            document.addEventListener("beui-ready", () => (status.hidden = true), { once: true });
+            // The next start's background, before anything of the program loaded (`background.js`):
+            // kept only while the app is light on a dark system or the other way round.
+            addEventListener("pagehide", () => {
+                const shown = document.body.style.background;
+                const [red, green, blue] = shown.match(/\d+/g)?.map(Number) ?? [];
+                const light = red + green + blue > 382;
+                try {
+                    if (blue === undefined) {
+                        return;
+                    }
+                    if (light === matchMedia("(prefers-color-scheme: light)").matches) {
+                        localStorage.removeItem("be-background");
+                    } else {
+                        localStorage.setItem("be-background", shown);
+                    }
+                } catch {}
+            });
 
             // Resolved once the module can be called, so drive waits for it
             // after a reload; automation asks made before the app runs wait
@@ -67,8 +87,10 @@ import { prepare } from "./app.js";
                     navigator.locks.request(name, { ifAvailable: true }, held(resolve)),
                 );
                 if (!owned) {
+                    const bar = [...status.childNodes];
                     show("be-host is open in another tab. It opens here once that tab is closed.");
                     await new Promise((resolve) => navigator.locks.request(name, held(resolve)));
+                    status.replaceChildren(...bar);
                 }
             }
 
@@ -199,8 +221,6 @@ import { prepare } from "./app.js";
                 }
                 started.resolve();
 
-                // The start-up look stays until the host's worker has read the host's files:
-                // beui_start hides it as it shows the host's first screen.
                 await beui_start("host");
             } catch (error) {
                 console.error(error);

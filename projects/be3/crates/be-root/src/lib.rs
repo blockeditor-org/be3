@@ -250,5 +250,7 @@ pub fn dev_workspace_server(
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
 
+#[cfg(any(test, target_arch = "wasm32"))]
+pub mod arrival;
 #[cfg(target_arch = "wasm32")]
 mod guest;

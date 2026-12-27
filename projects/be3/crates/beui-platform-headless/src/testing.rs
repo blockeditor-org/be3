@@ -543,13 +543,16 @@ impl<A: Program + 'static> Stepped<A> {
     /// Has the stopped clock move only as drive moves it, as drive's `clock stop` says (its
     /// `pause`, and `synced` to the soonest timer), rather than a frame interval each frame, and
     /// the clock drive runs again move a frame's interval each frame, not with the system's:
-    /// what a program does then does not depend on how many frames a command took. Like
-    /// `clock stop`, it answers once the program settled.
-    pub fn clock_moved_by_drive_alone(&mut self) {
+    /// what a program does then does not depend on how many frames a command took. It
+    /// answers once the program settled, as `clock stop` does, or, not `settling`, at once.
+    pub fn clock_moved_by_drive_alone(&mut self, settling: bool) {
         self.frames_move_clock = false;
         // Run again (`drive clock run`), it moves a frame's interval each frame.
         self.runner.context().clock().run_in_steps(FRAME_INTERVAL);
-        self.drive(&["clock", "stop"]);
+        match settling {
+            true => self.drive(&["clock", "stop"]),
+            false => self.drive(&["--no-settle", "clock", "stop"]),
+        };
     }
 
     pub fn program(&self) -> &A {
@@ -832,11 +835,13 @@ impl<A: Program + 'static> Stepped<A> {
                 .collect::<Vec<_>>()
                 .join(" "),
         );
-        if !self.painted {
-            self.paint();
-        }
-        if self.between_commands {
-            self.run_wanted_frames(BETWEEN_COMMANDS);
+        match (self.between_commands, self.painted) {
+            (true, true) => {
+                self.run_wanted_frames(BETWEEN_COMMANDS);
+            }
+            // The first command comes with the first frame, so one can follow the start itself.
+            (true, false) | (false, true) => {}
+            (false, false) => self.paint(),
         }
         let owned = words.iter().map(|word| (*word).to_owned()).collect();
         let answered = ask(&self.inbox, owned);

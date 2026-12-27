@@ -23,13 +23,30 @@ pub fn main(args: Vec<String>) -> std::process::ExitCode {
 }
 
 const STYLES: &str = "
+html {
+    --background: #0e1117;
+    --text: #e6ebf3;
+    --muted: #8d99ae;
+    --accent: #5289ff;
+    --track: #303949;
+    background: var(--background);
+}
+html[data-theme=light] {
+    --background: #f3f5f8;
+    --text: #181d26;
+    --muted: #5c6678;
+    --accent: #2563eb;
+    --track: #c4cbd7;
+}
 html, body {
     margin: 0;
     height: 100%;
     overflow: hidden;
-    background: #1b1b1b;
-    color: #d0d0d0;
+    color: var(--text);
     font-family: system-ui, sans-serif;
+}
+body {
+    background: inherit;
 }
 #app, #review {
     width: 100%;
@@ -71,6 +88,8 @@ html, body {
 #status {
     position: absolute;
     inset: 0;
+    z-index: 3;
+    background: inherit;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -82,8 +101,32 @@ html, body {
 .detail {
     max-width: 40rem;
     font-size: .875rem;
-    color: #9a9a9a;
+    color: var(--muted);
     white-space: pre-wrap;
+}
+.bar {
+    width: 40px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--track);
+    animation: bar-comes 0s 1s both;
+}
+.bar div {
+    width: 35%;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--accent);
+    animation: bar-sweeps 1.2s linear 1s infinite;
+}
+@keyframes bar-comes {
+    from { visibility: hidden; }
+}
+@keyframes bar-sweeps {
+    from { transform: translateX(0); }
+    to { transform: translateX(26px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bar div { animation: none; transform: translateX(13px); }
 }
 ";
 
@@ -138,7 +181,9 @@ pub(crate) fn page(kind: Page, base: Option<String>) -> String {
                     id="status"
                     style="flex-direction: column; gap: .75rem; text-align: center"
                 >
-                    <html::Div class="detail">"Loading be-host…"</html::Div>
+                    <html::Div class="bar" role="progressbar">
+                        <html::Div />
+                    </html::Div>
                 </html::Div>
             }
         };
@@ -153,6 +198,10 @@ pub(crate) fn page(kind: Page, base: Option<String>) -> String {
                     />
                     <html::Title>{title}</html::Title>
                     <Stylesheet css={STYLES.to_string()} />
+                    <Script
+                        kind="text/javascript"
+                        source={include_str!("web_page/background.js")}
+                    />
                     <Script kind="importmap" source={imports} />
                 </html::Head>
                 <html::Body>

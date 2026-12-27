@@ -34,7 +34,7 @@ select the Android package or storage directory.
 
 The first command builds the APK into `target/android/be-host.apk`. The second boots the
 emulator if it is not running, installs the APK if it changed, launches be-host, waits until
-its root shows more than that it loads (the log line `be-host: the root shows`, once each time
+its root shows what it opened (the log line `be-host: the root shows`, once each time
 be-host comes to the front) and prints its log. It exits non-zero if
 be-host died or showed nothing in two minutes: its last `be-host: waiting for ...` line then says
 what the start hangs on. It also fails if the screen is one plain colour once the splash screen

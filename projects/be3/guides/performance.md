@@ -348,6 +348,12 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
   reports the apps in use in `frame-done.apps-in-use`, be-host keeps them in its state
   (`warm_apps`) and hands them back at the next start (`host.warm-apps`). What an app sends the
   stack before the root reaches it waits until it does (`Embedded::forward`).
+- The session comes to the window whole (be-root's `guest/arrival.rs`): until its main view and what
+  it shows there, or in the root's dock, are drawn with what they waited for, `frame-done.shows` is
+  `Nothing` and the window stays unseen, and after a second it is `Loading` and the root shows one
+  bar. Two seconds after its main view first drew it shows what there is. What a view still waits
+  for is its `Loads` (`presented-frame.loading`), so what fills in later from the network must
+  hold none.
 - The page fetches and compiles its root, the libraries that is linked to and the block stack's
   module while it does the host's own (`prepare` in `web/app.js`, called by host.js), and hands them
   on as they are asked for (`be_wasm_guest_host::web::ahead`).

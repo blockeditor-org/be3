@@ -19,6 +19,7 @@ use std::{
 
 use super::canvases::{CanvasPlacement, Canvases, DrawsCanvases};
 use be_lib_layers::{Layer, LayerList, Surface};
+use be_lib_window_system::window::Readiness;
 use be_wasm_root_api::{FrameDone, FrameRequest};
 use be_wasm_root_host::Root;
 use beui::reactive::*;
@@ -36,6 +37,24 @@ enum Key {
         surface: u32,
         anchored: bool,
     },
+}
+
+impl Key {
+    /// What a canvas shows of `surface`, if one does: program windows run only natively, and a
+    /// layer of no surface shows its fill alone.
+    fn of(surface: Surface) -> Option<Self> {
+        let (instance, surface, anchored) = match surface {
+            Surface::Root(surface) => return Some(Self::Root(surface)),
+            Surface::Screen { instance, surface } => (instance, surface, false),
+            Surface::Anchored { instance, surface } => (instance, surface, true),
+            Surface::Host(_) | Surface::Fill => return None,
+        };
+        Some(Self::App {
+            instance,
+            surface,
+            anchored,
+        })
+    }
 }
 
 /// A canvas of the page's showing an app's surface: the pictures of its presents are drawn into
@@ -141,6 +160,8 @@ pub(super) struct Surfaces {
     shown: Signal<Option<beui::native::Drawing>>,
     /// The colour the host's canvas shows under the root's.
     background: Signal<Option<[u8; 4]>>,
+    /// What the page has to see of the root.
+    ready: Signal<Readiness>,
     /// The layers of the last frame the page showed, which its paintings are placed by.
     drawn: Vec<Layer>,
     /// What the root's surfaces painted when drive last asked (`painted`), by key
@@ -182,9 +203,10 @@ impl Surfaces {
         let document = beui_host::native::build(|| {
             let drawing = create_signal(None::<beui::native::Drawing>);
             let background = create_signal(background);
-            shown = Some((drawing, background));
+            let ready = create_signal(Readiness::Nothing);
+            shown = Some((drawing, background, ready));
             view! {
-                <WindowRoot title="be-host" background>
+                <WindowRoot title="be-host" background ready>
                     <Drawing
                         @test_id={SHOWN}
                         draw={move || beui::native::draw_gpu(drawing.get())}
@@ -192,11 +214,12 @@ impl Surfaces {
                 </WindowRoot>
             }
         });
-        let (shown, background) =
+        let (shown, background, ready) =
             shown.expect("the drawing's signals are made while the document is built");
         let surfaces = Self {
             shown,
             background,
+            ready,
             drawn: Vec::new(),
             paintings: Rc::default(),
             loaded: Rc::default(),
@@ -221,6 +244,15 @@ impl Surfaces {
         for asked in asked.iter().filter(|asked| asked.window.is_none()) {
             super::set_background(self.background, asked, document);
         }
+    }
+
+    /// Tells the host's own window what the root's frame has to see.
+    pub(super) fn set_shows(
+        &self,
+        shows: be_wasm_root_api::Shows,
+        document: &mut beui::native::Document,
+    ) {
+        super::set_shows(self.ready, shows, document);
     }
 
     /// The displays the root's windows may open on (`frame-request.displays`): none, as the page
@@ -381,15 +413,20 @@ impl Surfaces {
             .collect();
         // The surfaces of its apps the list names though it shows them not: the last frames the
         // root keeps of views hidden while their apps draw them anew (be-sdk-root's
-        // `Embedded::kept_layers`), whose canvases stay hidden, as natively their textures stay.
-        let kept: HashSet<(u64, u32)> = layers
+        // `Embedded::kept_layers`), and the first ones of a session on its way (be-root's
+        // `Arrival`), whose canvases stay hidden, as natively their textures stay.
+        let unshown: Vec<Key> = layers
             .iter()
             .filter(|layer| !layer.shown)
-            .filter_map(|layer| match layer.surface {
-                Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
-                    Some((instance, surface))
-                }
-                Surface::Root(_) | Surface::Host(_) | Surface::Fill => None,
+            .filter_map(|layer| Key::of(layer.surface))
+            .collect();
+        let kept: HashSet<(u64, u32)> = unshown
+            .iter()
+            .filter_map(|key| match key {
+                Key::App {
+                    instance, surface, ..
+                } => Some((*instance, *surface)),
+                Key::Root(_) => None,
             })
             .collect();
         let layers: Vec<Layer> = layers.into_iter().filter(|layer| layer.shown).collect();
@@ -420,20 +457,8 @@ impl Surfaces {
         let layers = layers.into_iter();
         let mut placements = Vec::new();
         for (order, layer) in layers.enumerate() {
-            let key = match layer.surface {
-                Surface::Root(surface) => Key::Root(surface),
-                Surface::Screen { instance, surface } => Key::App {
-                    instance,
-                    surface,
-                    anchored: false,
-                },
-                Surface::Anchored { instance, surface } => Key::App {
-                    instance,
-                    surface,
-                    anchored: true,
-                },
-                // Program windows run only natively; a layer of no surface shows its fill alone.
-                Surface::Host(_) | Surface::Fill => continue,
+            let Some(key) = Key::of(layer.surface) else {
+                continue;
             };
             let Some(style) = super::canvases::canvas_style(&layer, scale, 2 * order + 1) else {
                 continue;
@@ -453,9 +478,10 @@ impl Surfaces {
                 instance, surface, ..
             } => kept.contains(&(instance, surface)) || root.holds_app_surface(instance, surface),
             // The root's own surfaces draw on the page's gpu shim, which paints a canvas made anew
-            // with what its surface last showed before the page shows again (`paint`, below),
-            // where an app's canvas made anew shows its surface only from the next picture of it.
-            Key::Root(_) => false,
+            // with what its surface last showed as it paints (`paint`, below), where an app's
+            // canvas made anew shows its surface only from the next picture of it. One the list
+            // names is kept all the same: the browser may show what is painted a frame late.
+            Key::Root(_) => unshown.contains(&key),
         };
         let drawer = Drawer {
             root,
@@ -470,6 +496,9 @@ impl Surfaces {
                 }
                 Key::Root(_) => return Err(why),
             }
+        }
+        if self.ready.get_untracked() != Readiness::Ready {
+            self.canvases.keep(&drawer, &unshown);
         }
         self.refused = refused;
         // What the apps presented that the root took in for this frame shows with its layers, in

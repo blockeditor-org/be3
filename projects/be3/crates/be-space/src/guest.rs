@@ -487,7 +487,7 @@ impl Root {
             apps_in_use: None,
             window_requests: Vec::new(),
             locked: false,
-            loading: false,
+            shows: be_wasm_root_api::Shows::Opened,
             unsaved: false,
             went_without: false,
         })

@@ -56,6 +56,8 @@ pub struct HostTest {
     host: Option<Host>,
     steps: Vec<String>,
     recorded: Option<Snapshot>,
+    /// Where its last start was recorded (`start_recorded_on_a_phone`).
+    start: std::path::PathBuf,
     overflows: Vec<String>,
     crop: Option<String>,
     /// The window `snapshot` paints, as `windows` numbers it, where not the main one.
@@ -356,6 +358,49 @@ impl HostTest {
         self.restart_to(shown);
     }
 
+    /// Closes the host and starts it again as [`HostTest::restart_on_a_phone`] does, with what its
+    /// apps present a frame late, and a guest that hangs as it first calls a method (`hung`, as
+    /// [`HostTest::hang`]). [`HostTest::start_shown`] says what its window showed since.
+    pub fn start_recorded_on_a_phone(&mut self, hung: Option<(&str, &str)>) {
+        let into = std::env::temp_dir().join(format!("start-{}", uuid::Uuid::new_v4()));
+        self.start.clone_from(&into);
+        let hung = hung.map(|(guest, method)| (guest.to_owned(), method.to_owned()));
+        self.run(&["settle"]);
+        self.steps.push("# a start on a phone, recorded".to_owned());
+        let host = self.host.as_mut().expect("the host is still open");
+        let started = match host {
+            Host::Process(_) => Err("a host in a process of its own is not recorded".to_owned()),
+            Host::InProcess(host) => (host.put_on_phone())
+                .and_then(|()| host.record_start(into, hung))
+                .and_then(|()| host.restart()),
+        };
+        if let Err(error) = started {
+            self.fail(&format!("the host did not start on a phone: {error}"));
+        }
+    }
+
+    /// Each different picture the window showed since its recorded start, in order, in grey.
+    pub fn start_shown(&self) -> Vec<Vec<u8>> {
+        let mut kept: Vec<_> = std::fs::read_dir(&self.start)
+            .expect("the recording is kept")
+            .map(|entry| entry.expect("a kept frame").path())
+            .filter(|path| path.extension().is_some_and(|kind| kind == "pgm"))
+            .collect();
+        kept.sort();
+        kept.iter()
+            .map(|path| {
+                let picture = std::fs::read(path).expect("a kept frame is read");
+                // After three lines that say what it is.
+                let mut lines = picture
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, byte)| **byte == b'\n');
+                let (header, _) = lines.nth(2).expect("a PGM has a header");
+                picture[header + 1..].to_vec()
+            })
+            .collect()
+    }
+
     fn restart_to(&mut self, shown: &str) {
         self.run(&["settle"]);
         self.check_stopped();
@@ -590,6 +635,7 @@ impl HostTest {
         let mut test = Self {
             host: Some(host),
             steps: Vec::new(),
+            start: std::path::PathBuf::default(),
             recorded: None,
             overflows: Vec::new(),
             crop: None,

@@ -103,9 +103,10 @@ struct FrameDone
   14 apps_in_use
   15 windows
   16 window_requests
-  17 loading
+  17 retired loading
   18 unsaved
   19 went_without
+  20 shows
 
 struct FrameRequest
   1 time
@@ -504,6 +505,11 @@ struct ShownWindow
   1 window
   2 size
   3 safe_area
+
+enum Shows
+  1 Nothing
+  2 Loading
+  3 Opened
 
 struct StatisticRow
   1 heading

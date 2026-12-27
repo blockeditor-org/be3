@@ -337,6 +337,25 @@ impl<S: Copy + PartialEq + std::fmt::Debug> Canvases<S> {
         failed
     }
 
+    /// Has a hidden canvas for each of `surfaces` that none shows or keeps, so that what is drawn
+    /// before a layer shows it is there once one does.
+    pub fn keep<D: DrawsCanvases<Surface = S>>(&mut self, drawer: &D, surfaces: &[S]) {
+        for &surface in surfaces {
+            let mut held = self.shown.values().chain(&self.hidden);
+            if held.any(|held| held.surface == surface) {
+                continue;
+            }
+            // An app that stopped draws nothing to keep.
+            let Ok(mut kept) = create(drawer, surface) else {
+                continue;
+            };
+            log(&format!("made {surface:?}, hidden"));
+            let _ = kept.element.set_attribute("style", HIDDEN);
+            kept.style = HIDDEN.to_owned();
+            self.hidden.push(kept);
+        }
+    }
+
     /// Takes every canvas off the page, and `drawer`, if any is left, forgets each.
     pub fn clear<D: DrawsCanvases<Surface = S>>(&mut self, drawer: Option<&D>) {
         let shown = self.shown.drain().map(|(_, shown)| shown);

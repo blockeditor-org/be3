@@ -413,6 +413,10 @@ fn menu_button() -> be_lib_geometry::Pos2 {
     be_lib_geometry::pos2(width - MENU_BUTTON / 2.0, MENU_BUTTON / 2.0)
 }
 
+/// How long after its first frame, in nanoseconds, a root whose session never comes shows its menu's
+/// button (be-root's `STUCK`).
+const NO_SESSION: u64 = 6_000_000_000;
+
 /// Opens the root's menu with a press of its button, then picks `entry` from it with the
 /// keyboard, as a person may, answering what it asked of the host itself.
 fn menu(root: &mut Root, time: &mut u64, entry: Entry) -> Vec<be_wasm_root_api::HostCommand> {

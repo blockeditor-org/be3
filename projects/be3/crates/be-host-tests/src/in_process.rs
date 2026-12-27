@@ -16,6 +16,7 @@ use std::{
 
 use be_host::testing::{SafeArea, WindowSize};
 use be_host_root::BE_ROOT;
+use be_wasm_guest_host::thread::{Hold, Pacer as _};
 use beui_layer_drive::Reply;
 
 use crate::Options;
@@ -215,6 +216,8 @@ impl InProcess {
             over: options.space.map(str::to_owned),
             share_sheet: false,
             phone: false,
+            recorded: None,
+            before: None,
             others: Arc::clone(&world.hosts),
         };
         let worker = Worker::start(opening)?;
@@ -251,7 +254,7 @@ impl InProcess {
     /// after it, for longer than any test runs (`Pacer::hold`).
     pub(crate) fn hang(&self, guest: &str, method: &str) -> Result<(), String> {
         let call = self.world.seams.rounds().calls(guest, method) + 1;
-        let forever = be_wasm_guest_host::thread::Hold::FOREVER.to_string();
+        let forever = Hold::FOREVER.to_string();
         let words = ["hold", guest, method, &call.to_string(), &forever];
         self.request(&["--no-settle"].into_iter().chain(words).collect::<Vec<_>>())
             .map(drop)
@@ -326,6 +329,26 @@ impl InProcess {
         self.done(Job::PutOnPhone)
     }
 
+    /// Has its next start recorded into `dir`, and has the first call of a method in it that a
+    /// guest starts (`hung`) hang, as `hang` says.
+    pub(crate) fn record_start(
+        &mut self,
+        dir: PathBuf,
+        hung: Option<(String, String)>,
+    ) -> Result<(), String> {
+        let rounds = self.world.seams.rounds().clone();
+        let before = Box::new(move || match hung {
+            None => Ok(()),
+            Some((guest, method)) => rounds.hold(Hold {
+                call: rounds.calls(&guest, &method) + 1,
+                guest,
+                method,
+                rounds: Hold::FOREVER,
+            }),
+        });
+        self.done(Job::RecordStart(dir, before))
+    }
+
     /// Asks it to close, and fails unless it does.
     pub(crate) fn close(self) -> Result<(), String> {
         self.done(Job::Close(self.frames))
@@ -390,11 +413,18 @@ struct Opening {
     share_sheet: bool,
     /// Whether its window is a phone's (`InProcess::put_on_phone`).
     phone: bool,
+    /// Where its next start is recorded (`InProcess::record_start`).
+    recorded: Option<PathBuf>,
+    /// What its next start does first.
+    before: Option<Before>,
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
 }
 
 impl Opening {
-    fn open(&self) -> Result<be_host::testing::InProcess, String> {
+    fn open(&mut self) -> Result<be_host::testing::InProcess, String> {
+        if let Some(before) = self.before.take() {
+            before()?;
+        }
         let advance = Arc::clone(&self.advance);
         let mut host = be_host::testing::root(be_host::testing::Seams {
             app: self.app.clone(),
@@ -422,6 +452,7 @@ impl Opening {
             screen: (!self.epaper).then(|| beui::vec2(SCREEN.0, SCREEN.1)),
             epaper: self.epaper,
             share_sheet: self.share_sheet,
+            recorded: self.recorded.take(),
             gpu: self.gpu,
             arguments: self.arguments.clone(),
         })?;
@@ -434,6 +465,9 @@ impl Opening {
         Ok(host)
     }
 }
+
+/// What a host does just before it starts, once the one before closed.
+type Before = Box<dyn FnOnce() -> Result<(), String> + Send>;
 
 enum Job {
     Request(Vec<String>, usize),
@@ -460,6 +494,8 @@ enum Job {
     GiveShareSheet,
     /// Opens in a phone's window from its next start on.
     PutOnPhone,
+    /// Records its next start into a directory, and does something once the host before it closed.
+    RecordStart(PathBuf, Before),
     Close(usize),
     Exits(usize),
 }
@@ -585,6 +621,11 @@ fn run(
             }
             Job::PutOnPhone => {
                 opening.phone = true;
+                Answer::Done(Ok(()))
+            }
+            Job::RecordStart(dir, before) => {
+                opening.recorded = Some(dir);
+                opening.before = Some(before);
                 Answer::Done(Ok(()))
             }
             Job::Restart(frames) => Answer::Done(match host.take() {

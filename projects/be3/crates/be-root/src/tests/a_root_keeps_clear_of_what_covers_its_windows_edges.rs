@@ -30,7 +30,8 @@ fn a_root_keeps_clear_of_what_covers_its_windows_edges() {
         }
     };
     let (width, height) = WINDOW;
-    let done = frame(1, SafeArea::default());
+    frame(0, SafeArea::default());
+    let done = frame(NO_SESSION, SafeArea::default());
     assert_eq!(button(&done).right_top(), be_lib_geometry::pos2(width, 0.0));
 
     let covered = SafeArea {
@@ -39,7 +40,7 @@ fn a_root_keeps_clear_of_what_covers_its_windows_edges() {
         right: 10.0,
         bottom: 48.0,
     };
-    let done = frame(2, covered);
+    let done = frame(NO_SESSION + 1, covered);
     let button = button(&done);
     assert_eq!(
         button.right_top(),

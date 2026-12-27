@@ -15,6 +15,7 @@ use be_lib_ui_types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRequest,
 };
 use be_lib_window_system::display::Displays;
+use be_lib_window_system::window::Readiness;
 use be_sdk_api::HostWindowId;
 use be_wasm_host::PresentedTexture;
 use be_wasm_root_api::SafeArea;
@@ -38,6 +39,8 @@ pub(super) struct Surfaces {
     main: Composited,
     /// The colour under the host's own window's layers.
     background: Signal<Option<[u8; 4]>>,
+    /// What the host's own window has to see of the root.
+    ready: Signal<Readiness>,
     /// The windows the root opened (`frame-done.window-requests`), each a `Window` of the
     /// document, which beui hosts as it hosts windows on the platform: a window of its own
     /// where the platform opens them (displays under DRM, headless tests), else an overlay in
@@ -119,9 +122,10 @@ impl Surfaces {
             let drawing = create_signal(None::<GpuDrawing>);
             let windows = create_signal(Vec::<Opened>::new());
             let background = create_signal(background);
-            shown = Some((drawing, windows, background));
+            let ready = create_signal(Readiness::Nothing);
+            shown = Some((drawing, windows, background, ready));
             view! {
-                <WindowRoot title="be-host" background>
+                <WindowRoot title="be-host" background ready>
                     <Layers>
                         <Frame takes_insets={InsetSides::ALL}>
                             <Drawing @test_id={SHOWN} draw={move || draw_gpu(drawing.get())} />
@@ -136,11 +140,12 @@ impl Surfaces {
                 </WindowRoot>
             }
         });
-        let (shown, opened, background) =
+        let (shown, opened, background, ready) =
             shown.expect("the drawing's signals are made while the document is built");
         let surfaces = Self {
             main: Composited::new(shown),
             background,
+            ready,
             opened,
             displays: None,
             pointer: beui::Pos2::ZERO,
@@ -172,6 +177,15 @@ impl Surfaces {
                 super::set_background(shown, asked, document);
             }
         }
+    }
+
+    /// Tells the host's own window what the root's frame has to see.
+    pub(super) fn set_shows(
+        &self,
+        shows: be_wasm_root_api::Shows,
+        document: &mut beui::native::Document,
+    ) {
+        super::set_shows(self.ready, shows, document);
     }
 
     /// Does what the root asked of its windows (`frame-done.window-requests`). A window it asks

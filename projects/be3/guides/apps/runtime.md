@@ -931,7 +931,9 @@ names a
 surface whether it shows it or not, and the host keeps what a surface it names showed after its
 app let it go: natively be-host hands the root host the surfaces its frame's list names
 (`Root::retain` in be-wasm-root-host, be-wasm-host's `Instance::retain`, which holds a texture
-an app let go of until then), and on the page a canvas the list names unshown stays hidden.
+an app let go of until then), and on the page a canvas the list names unshown stays hidden, one
+made for it if it has none. So what the apps of a session on its way draw before it shows
+(be-root's `guest/arrival.rs`) is there as it does.
 
 An anchored view the app closes leaves the same way (`Shown::place`): the app sends
 its screens ahead of the frame's commits, and the host keeps the closed view, showing its last

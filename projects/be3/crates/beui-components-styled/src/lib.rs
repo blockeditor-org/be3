@@ -74,6 +74,7 @@ pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
 pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NumberDrag;
 pub use beui_components_unstyled::search_emoji;
+pub use beui_components_unstyled::settle::LOADING_GRACE;
 pub use beui_components_unstyled::{
     Action, ActionBuilder, ActionScope, Chord, MenuNode, Pin, Submenu, action_checked,
     action_disabled, action_glyph, action_label, action_scope, action_tooltip, active_actions,

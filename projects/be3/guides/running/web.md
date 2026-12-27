@@ -160,8 +160,9 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   the other end (an empty message), so an entry the worker does not know drops its port and the
   page hears it stopped; a worker that fails (a trap) drops nothing, so `web/threads.js` tells
   the page's ends itself on the worker's `error`. be-host's `beui_start` waits for what the
-  host's files hold while the page's start-up look (`#status`) stays up, then hides it and shows
-  the first screen; the page reads its copy and sends the worker each change
+  host's files hold before the root's first frame, the page's own bar (`#status`) over the canvas
+  until the root shows its first screen (`beui-ready`, projects/be3/guides/beui/platforms.md); the
+  page reads its copy and sends the worker each change
   (projects/be3/decisions/web_host_state_in_a_worker.md).
 - Nothing may spin or poll while it waits; a worker waits with `Atomics.wait` (std's locks and
   `Condvar`, `web/wasi.js`'s file calls), woken by the side that

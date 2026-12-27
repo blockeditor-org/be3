@@ -187,33 +187,21 @@ impl Children {
             return Vec::new();
         };
         let opens = |body: &&TabAsk| {
-            self.shown.iter().any(|child| {
-                child.placed
-                    && (child.placer, child.view) == (body.editor, ViewId(body.tab))
-                    && match &*child.editor.showing.borrow() {
-                        Showing::Opening => true,
-                        Showing::Shown { hosted, .. } => {
-                            hosted.app.failure().is_none()
-                                && (!child.shows_frame()
-                                    || hosted.app.loading(child.screen(hosted.editor))
-                                    || self.docks.joined(hosted.editor))
-                        }
-                        Showing::Label | Showing::Failed(_) => false,
-                    }
-            }) || self.bodies.iter().any(|ask| {
-                (ask.editor, ask.view) == (body.editor, ViewId(body.tab))
-                    && self.owner(ask.editor, &ask.via).is_some_and(|owner| {
-                        let app = owner.hosted().map(|(app, _)| app);
-                        let Some(app) = app.filter(|app| app.failure().is_none()) else {
-                            return false;
-                        };
-                        let tabs = owner.tabs.borrow();
-                        let shown = tabs.iter().find(|tab| tab.tab == ask.tab);
-                        shown.is_none_or(|tab| {
-                            app.painted_size(tab.screen).is_none() || app.loading(tab.screen)
+            self.opens_in(body.editor, ViewId(body.tab))
+                || self.bodies.iter().any(|ask| {
+                    (ask.editor, ask.view) == (body.editor, ViewId(body.tab))
+                        && self.owner(ask.editor, &ask.via).is_some_and(|owner| {
+                            let app = owner.hosted().map(|(app, _)| app);
+                            let Some(app) = app.filter(|app| app.failure().is_none()) else {
+                                return false;
+                            };
+                            let tabs = owner.tabs.borrow();
+                            let shown = tabs.iter().find(|tab| tab.tab == ask.tab);
+                            shown.is_none_or(|tab| {
+                                app.painted_size(tab.screen).is_none() || app.loading(tab.screen)
+                            })
                         })
-                    })
-            })
+                })
         };
         // A view that placed something was laid out before it is painted.
         let laid = |body: &&TabAsk| {
@@ -231,6 +219,35 @@ impl Children {
         let opening = &mut self.root_dock.opening;
         opening.retain(|body| !opened.contains(body));
         opened
+    }
+
+    /// Whether a child the view `view` of `editor` placed is yet to be drawn with its content.
+    fn opens_in(&self, editor: EditorInstanceId, view: ViewId) -> bool {
+        self.shown.iter().any(|child| {
+            child.placed
+                && (child.placer, child.view) == (editor, view)
+                && match &*child.editor.showing.borrow() {
+                    Showing::Opening => true,
+                    Showing::Shown { hosted, .. } => {
+                        hosted.app.failure().is_none()
+                            && (!child.shows_frame()
+                                || hosted.app.loading(child.screen(hosted.editor))
+                                || self.docks.joined(hosted.editor))
+                    }
+                    Showing::Label | Showing::Failed(_) => false,
+                }
+        })
+    }
+
+    /// Whether the session `hosted` shows its whole first picture: its main view drawn with what it
+    /// waited for, each child it placed there, and each body of the root's dock in sight, as
+    /// `take_opened_docked` has them open.
+    pub fn arrived(&self, hosted: &Hosted) -> bool {
+        let main = main_screen(hosted.editor);
+        hosted.app.painted_size(main).is_some()
+            && !hosted.app.loading(main)
+            && self.root_dock.opening.is_empty()
+            && !self.opens_in(hosted.editor, ViewId::MAIN)
     }
 
     /// What the windows in the root's dock's bodies asked of it since this was last asked.

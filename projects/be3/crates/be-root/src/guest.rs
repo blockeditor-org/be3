@@ -59,6 +59,7 @@ use crate::{
 };
 
 mod arguments;
+mod arrival;
 mod carried;
 mod dialogs;
 mod displays;
@@ -280,6 +281,8 @@ struct Root {
     session: Rc<RefCell<Option<Session>>>,
     /// How many sessions it showed, which names the latest.
     session_rounds: Rc<Cell<u64>>,
+    /// How the session it shows comes to the window.
+    arrival: Rc<crate::arrival::Arrival>,
     /// Whether the session's notice asked to start its app again, done with the next frame.
     session_reload: Rc<Cell<bool>>,
     /// The layer that had the keyboard when the root last told placers where it went
@@ -604,6 +607,7 @@ impl Root {
             lock: Rc::default(),
             session: Rc::default(),
             session_rounds: Rc::default(),
+            arrival: Rc::default(),
             session_reload: Rc::default(),
             followed_focus: Rc::default(),
             focused_children: Rc::default(),
@@ -2610,19 +2614,36 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
         apps_in_use: None,
         window_requests: Vec::new(),
         locked: false,
-        loading: false,
+        shows: be_wasm_root_api::Shows::Nothing,
         unsaved: false,
         went_without: false,
     }
 }
 
 impl Root {
-    /// Whether `menu` shows: while an organization's blocks are open and the session's editor,
+    /// Whether `menu` shows: while an organization's blocks are open and no session's editor,
     /// which opens the menu from a button of its own (the files' Account and settings, the
-    /// desktop's Apps panel), is not running, or while it is open.
+    /// desktop's Apps panel), is running or on its way, or while it is open.
     fn shows_menu(&self, menu: &BeuiSurface) -> bool {
+        let alone = match self.arrival.under_way() {
+            true => self.arrival.stuck(),
+            false => self.session_app().is_none(),
+        };
         waits_for(&self.core.borrow()).is_none()
-            && (self.session_app().is_none() || !matches!(menu.overlay_area(), Area::Nowhere))
+            && (alone || !matches!(menu.overlay_area(), Area::Nowhere))
+    }
+
+    /// What the frame has to see: whatever the root itself shows, or as much as came of its
+    /// session.
+    fn shows(&self) -> be_wasm_root_api::Shows {
+        let own = self.menu_shown.get()
+            || self.lock.borrow().is_some()
+            || self.dialog.borrow().is_some()
+            || self.palette_layer().is_some();
+        match own {
+            true => be_wasm_root_api::Shows::Opened,
+            false => self.arrival.shows(),
+        }
     }
 
     /// Runs its menu's frame, drawn while it shows.
@@ -2852,9 +2873,15 @@ impl frames::exports::Guest for Root {
             // sends none.
             let mut layers = None;
             let went_without = loop {
-                let (session, answers) = root
+                let (mut session, answers) = root
                     .session_frame(time, &mut rounds, deadline.as_mut())
                     .await;
+                // Named still, what its apps draw meanwhile is kept for when it shows.
+                if root.session_covered(draws) {
+                    for layer in &mut session {
+                        layer.shown = false;
+                    }
+                }
                 root.tab_on();
                 root.keys_on();
                 let list = root.layers(session);
@@ -3000,6 +3027,7 @@ impl frames::exports::Guest for Root {
                 .chain(root.palette_next())
                 .chain(root.carried_next(&embedding))
                 .chain(root.close_wait_next())
+                .chain(root.arrival.next())
                 .chain(lock)
                 .chain(accounts)
                 .chain(be_sdk_root::headless::next())
@@ -3097,7 +3125,7 @@ impl frames::exports::Guest for Root {
                 apps_in_use,
                 window_requests: root.displays.borrow_mut().take_requests(),
                 locked: root.lock.borrow().is_some(),
-                loading: root.shows_loading(),
+                shows: root.shows(),
                 unsaved: root.unsaved.get() || be_sdk_root::closing_app().is_some(),
                 went_without,
             }

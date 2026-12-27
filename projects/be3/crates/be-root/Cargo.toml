@@ -48,6 +48,7 @@ be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
+beui = { path = "../beui" }
 beui-fonts = { path = "../beui-fonts" }
 beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }

@@ -91,7 +91,7 @@ use be_lib_layers::{Affine, LayerList};
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;
 use be_lib_ui_types::window::{WindowReport, WindowRequest};
-use be_lib_window_system::window::SystemBars;
+use be_lib_window_system::window::{Readiness, SystemBars};
 use be_sdk_api::HostWindowId;
 use be_sdk_app_host::pacing::FrameClock;
 use be_wasm_root_api::FrameRequest;
@@ -168,17 +168,6 @@ pub(crate) fn run_background(
     }
     stepped.program_mut().exiting();
     ended(stepped.program_mut());
-}
-
-/// Android's splash screen, kept over the window, which is black until its first frame.
-#[cfg(target_os = "android")]
-enum Splash {
-    /// The root showed nothing yet.
-    Up,
-    /// The window's frame that first shows something of the root is being presented: the one after
-    /// it lets the splash go.
-    Going,
-    Gone,
 }
 
 /// How long a root run without a UI waits for an instance's step before its next frame.
@@ -390,10 +379,6 @@ pub struct RootShell {
     /// The switches of the device's notifications the root asked for, once the platform did
     /// them, each with the root it was asked for and its id (`relay_push_device`).
     push_set: Rc<RefCell<Vec<(u64, u64, Result<(), String>)>>>,
-    /// Where Android's splash screen is, which goes once the root's first frame that shows
-    /// something is on the screen (`MainActivity.rootShown`).
-    #[cfg(target_os = "android")]
-    splash: Splash,
     /// Whether the root showed more than that it loads since the app last came to the front,
     /// which the log says once (`android_activity::shows`).
     #[cfg(target_os = "android")]
@@ -603,6 +588,7 @@ fn reached_by_press(
 fn WindowRoot(
     title: Option<Prop<String>>,
     background: Signal<Option<[u8; 4]>>,
+    #[prop(default = Readiness::Ready)] ready: Prop<Readiness>,
     children: NodeId,
 ) -> primitives::Root {
     let preferences = use_preferences();
@@ -617,10 +603,10 @@ fn WindowRoot(
     let system_bars = create_memo(move || SystemBars::over(color.get().into()));
     match title {
         Some(title) => view! {
-            <primitives::Root clear_color title system_bars>{children}</primitives::Root>
+            <primitives::Root clear_color title system_bars ready>{children}</primitives::Root>
         },
         None => view! {
-            <primitives::Root clear_color system_bars>{children}</primitives::Root>
+            <primitives::Root clear_color system_bars ready>{children}</primitives::Root>
         },
     }
 }
@@ -633,6 +619,22 @@ fn set_background(
 ) {
     if asked.background.is_some() && shown.get_untracked() != asked.background {
         beui::native::enter(document, || shown.set(asked.background));
+    }
+}
+
+/// Tells the host's own window what the root's frame `shows`, as `ready`.
+fn set_shows(
+    ready: Signal<Readiness>,
+    shows: be_wasm_root_api::Shows,
+    document: &mut beui::native::Document,
+) {
+    let readiness = match shows {
+        be_wasm_root_api::Shows::Nothing => Readiness::Nothing,
+        be_wasm_root_api::Shows::Loading => Readiness::Loading,
+        be_wasm_root_api::Shows::Opened => Readiness::Ready,
+    };
+    if ready.get_untracked() != readiness {
+        beui::native::enter(document, || ready.set(readiness));
     }
 }
 
@@ -756,8 +758,6 @@ impl RootShell {
             last_dropped: 0,
             dropped_read: Default::default(),
             push_set: Default::default(),
-            #[cfg(target_os = "android")]
-            splash: Splash::Up,
             #[cfg(target_os = "android")]
             shows: false,
             passes: beui::native::FrameTimes::default(),
@@ -1701,6 +1701,7 @@ impl RootShell {
         let main = asked_of(WindowId::MAIN);
         self.surfaces
             .set_backgrounds(&done.windows, &mut self.document);
+        self.surfaces.set_shows(done.shows, &mut self.document);
         if let Some(background) = main.background
             && self.background_kept.replace(background) != Some(background)
             && let Err(why) = self
@@ -1859,7 +1860,7 @@ impl RootShell {
             #[cfg(not(target_arch = "wasm32"))]
             asked: done.windows,
             #[cfg(target_os = "android")]
-            loading: done.loading,
+            shows: done.shows,
         })
     }
 
@@ -1907,8 +1908,6 @@ impl RootShell {
         {
             self.layers.clone_from(main);
         }
-        #[cfg(target_os = "android")]
-        let shows = list.windows.iter().any(|window| !window.layers.is_empty());
         #[cfg(not(target_arch = "wasm32"))]
         self.surfaces.show(
             self.core.desktop,
@@ -1916,28 +1915,17 @@ impl RootShell {
             list,
             &mut self.document,
         );
-        // Android keeps its splash screen up until the root's first frame shows something.
         #[cfg(target_os = "android")]
-        if let Splash::Up = self.splash {
-            if shows {
-                self.splash = Splash::Going;
-                context.request_repaint();
+        if !self.shows {
+            if window.shows == be_wasm_root_api::Shows::Opened {
+                self.shows = true;
+                crate::android_activity::shows();
             } else {
                 let (busy, behind) = self.busy_parts();
                 let why = [busy, behind].concat().join("; ");
-                crate::android_activity::waits_for(&format!("the root to show something: {why}"));
-            }
-        }
-        #[cfg(target_os = "android")]
-        if shows && !self.shows {
-            match window.loading {
-                true => {
-                    crate::android_activity::waits_for("the root to show more than that it loads")
-                }
-                false => {
-                    self.shows = true;
-                    crate::android_activity::shows();
-                }
+                crate::android_activity::waits_for(&format!(
+                    "the root to show what it opened: {why}"
+                ));
             }
         }
         #[cfg(target_arch = "wasm32")]
@@ -1973,7 +1961,7 @@ pub(crate) struct RootWindow {
     #[cfg(not(target_arch = "wasm32"))]
     asked: Vec<be_wasm_root_api::AskedOfWindow>,
     #[cfg(target_os = "android")]
-    loading: bool,
+    shows: be_wasm_root_api::Shows,
 }
 
 impl RootShell {
@@ -2143,11 +2131,6 @@ impl beui::native::Program for RootShell {
         // What Android's push receiver asks of the root.
         #[cfg(target_os = "android")]
         crate::android_push::serve(self);
-        #[cfg(target_os = "android")]
-        if let Splash::Going = self.splash {
-            self.splash = Splash::Gone;
-            crate::android_activity::root_shown();
-        }
         // What the page's push notifications ask of the root.
         #[cfg(target_arch = "wasm32")]
         push::serve(self);

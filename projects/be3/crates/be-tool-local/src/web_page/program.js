@@ -6,6 +6,7 @@ import { bindMemory } from "./wasi.js";
             // and resolves once it runs, and automate, which drive's browser tests call
             // once beuiStarted gives them the module.
             const status = document.getElementById("status");
+            document.addEventListener("beui-ready", () => (status.hidden = true), { once: true });
             globalThis.beuiStarted = (async () => {
                 if (!self.crossOriginIsolated) {
                     throw new Error(
@@ -19,7 +20,6 @@ import { bindMemory } from "./wasi.js";
                 bindMemory(wasm.memory);
                 bindThreads(module, wasm.memory);
                 await program.beui_start("app");
-                status.hidden = true;
                 return program;
             })();
             globalThis.beuiStarted.catch((error) => {

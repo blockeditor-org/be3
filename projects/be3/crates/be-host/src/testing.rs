@@ -48,6 +48,8 @@ pub struct Seams {
     pub screen: Option<beui::Vec2>,
     /// Whether the window has a share sheet, which the root asks as it starts.
     pub share_sheet: bool,
+    /// Where drive records its window from its start on, with what its apps present a frame late.
+    pub recorded: Option<PathBuf>,
     /// Whether it is an e-paper tablet with no keyboard (`Simulation::be_epaper`).
     pub epaper: bool,
     /// Whether the window is drawn, on the machine's GPU (lavapipe, where a test gives it no
@@ -277,8 +279,15 @@ fn start(
             window.be_epaper();
         }
     }
-    stepped.clock_moved_by_drive_alone();
     stepped.frames_between_commands();
+    if let Some(into) = &seams.recorded {
+        let into = into.to_str().ok_or("the recording's path is not UTF-8")?;
+        for words in [&["present", "late"][..], &["record", "start", into]] {
+            stepped.request(&[&["--no-settle"], words].concat(), 1)?;
+        }
+    }
+    // A recorded start may have an app that never settles.
+    stepped.clock_moved_by_drive_alone(seams.recorded.is_none());
     Ok(InProcess {
         stepped,
         stopped,

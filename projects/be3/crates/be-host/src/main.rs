@@ -307,20 +307,13 @@ fn thrown(error: wasm_bindgen::JsValue) -> Box<dyn Error> {
 #[cfg(target_arch = "wasm32")]
 async fn run_web() -> Result<(), Box<dyn Error>> {
     panic_guard::install();
-    // The page makes no file call: the host's worker reads its files and answers, while the
-    // page's start-up look stays up (`#status`), then the host shows its first screen.
+    // The page makes no file call: the host's worker reads its files and answers.
     // An error named `BeSavedData` tells the page (host.js) the saved data could not be read,
     // not that drawing failed.
     let (unkept, report) = host_platform::Platform::unkept();
     let host_state = host_files::open(PathBuf::from(WEB_DATA_DIR), report)
         .await
         .map_err(|error| beui_host_window::web::NamedError::new("BeSavedData", error))?;
-    if let Some(status) = web_sys::window()
-        .and_then(|window| window.document())
-        .and_then(|document| document.get_element_by_id("status"))
-    {
-        status.set_attribute("hidden", "").map_err(thrown)?;
-    }
     let options = run_options();
     web_push::install();
     let location = web_sys::window()

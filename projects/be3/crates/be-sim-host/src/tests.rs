@@ -100,6 +100,7 @@ fn in_host_at(
         safe_area: Default::default(),
         screen: None,
         share_sheet: false,
+        recorded: None,
         epaper: false,
         gpu,
         arguments: arguments.unwrap_or_default(),

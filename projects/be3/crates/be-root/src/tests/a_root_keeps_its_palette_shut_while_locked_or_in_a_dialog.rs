@@ -41,7 +41,8 @@ fn palette_shows(
 #[test]
 fn a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog() {
     let mut root = embedding();
-    let mut time = 1;
+    step(&mut root, 0);
+    let mut time = NO_SESSION;
     step(&mut root, time);
 
     // Ctrl+Shift+P opens the palette and Escape closes it; P alone opens nothing.

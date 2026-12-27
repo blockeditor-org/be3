@@ -1081,9 +1081,10 @@ pub mod frames {
         /// nothing the lock hides shows after a lock request or a resume, and counts them as the
         /// lock drawn, which a suspend waits for.
         pub locked: bool,
-        /// Whether all the frame shows of what the root opened is that it loads: a host that says
-        /// or tests that its root shows waits for a frame that shows more.
-        pub loading: bool,
+        /// What the frame has to see. A host that can keeps its window unseen until one has
+        /// something, and one that says itself that it loads goes on until one shows what the
+        /// root opened.
+        pub shows: Shows,
         /// Whether some change is not saved to this device yet, or may not be, as an app has yet
         /// to finish closing an editor: a close asks the person first, which a host that must
         /// answer at once (a browser tab's) answers from this.
@@ -1092,6 +1093,18 @@ pub mod frames {
         /// of it by the frame's deadline: the frame shows what was there, and that one shows a
         /// frame late. Not one that starts, or has yet to show its first picture.
         pub went_without: bool,
+    }
+
+    /// What a frame has to see (`frame-done.shows`).
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Shows {
+        /// Nothing yet but the window's background.
+        Nothing,
+        /// That what the root opened loads.
+        Loading,
+        /// What the root opened, or what it asks the person before it opens anything.
+        Opened,
     }
 
     /// What the root asks of one window in a frame (`frame-done.windows`).
@@ -1264,7 +1277,7 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 pub use compositor::{Fit, Picture, Pictures, PlacedWindow};
 pub use frames::{
     AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, SafeArea,
-    ShownWindow, WindowSize,
+    ShownWindow, Shows, WindowSize,
 };
 
 impl AskedOfWindow {

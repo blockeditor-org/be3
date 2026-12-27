@@ -52,7 +52,8 @@ fn field(done: &FrameDone) -> Option<Rect> {
 #[test]
 fn a_root_shows_its_hosts_lock_screen() {
     let mut root = embedding();
-    let mut time = 1;
+    step(&mut root, 0);
+    let mut time = NO_SESSION;
     assert!(
         !step(&mut root, time).locked,
         "a frame without the lock screen is not marked locked"
