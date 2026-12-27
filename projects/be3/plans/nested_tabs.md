@@ -82,8 +82,10 @@ end where a bar begins: a page is as large as the window, is told its insets, an
 The arrow shows only for what something opened: the files, a link, the profile menu, More. Who opened a page comes
 from branch b/back-opens, and the page's slide from b/page-opens; this plan adds to them only that:
 
-- Back to the files puts the whole tab in Recent, as today closes a document.
-- A document reached by a swipe or the switcher keeps the back it had.
+- Back to the files closes the document it leaves with those that links brought into its tab from it, and step 7
+  puts the whole tab in Recent.
+- A document reached by a swipe or the switcher keeps the back it had. One open already that a link goes to has the
+  link's document as its way back instead, and none once back went there.
 
 ### Recent
 

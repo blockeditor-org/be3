@@ -299,11 +299,11 @@ impl DockHostLayout {
         });
     }
 
-    fn open(&self, tab: TabId) {
+    fn open(&self, tab: TabId, from: Option<TabId>) {
         let shown = self.state.with_untracked(|state| state.shown_of(tab));
         match self.inner().dock.get().and_then(|dock| dock.try_get()) {
-            Some(dock) => dock.open(shown),
-            None => self.edit(|state| state.open(shown)),
+            Some(dock) => dock.open(shown, from),
+            None => self.edit(|state| super::open_in(state, shown, from)),
         }
     }
 
@@ -363,7 +363,7 @@ impl DockHostLayout {
             | DockRequest::MoveBar(bar, _)
             | DockRequest::HideBar(bar, _) => Some(*bar),
             DockRequest::Show(_)
-            | DockRequest::Open(_)
+            | DockRequest::Open(..)
             | DockRequest::Restore(_)
             | DockRequest::Fullscreen(_)
             | DockRequest::PlaceWindow(..) => None,
@@ -381,7 +381,7 @@ impl DockHostLayout {
         }
         match request {
             DockRequest::Show(tab) => self.show(tab),
-            DockRequest::Open(tab) => self.open(tab),
+            DockRequest::Open(tab, from) => self.open(tab, from),
             DockRequest::Restore(mut state) => {
                 state.mark_restored();
                 self.opening.set(Vec::new());

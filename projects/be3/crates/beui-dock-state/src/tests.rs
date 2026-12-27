@@ -14,6 +14,7 @@ mod a_document_added_to_a_tab_by_who_lays_the_dock_out_is_shown_by_who_shows_it;
 mod a_document_open_before_a_link_to_it_stays_open_going_back;
 mod a_document_opened_beside_a_tab_of_several_is_a_tab_of_its_own;
 mod a_document_whose_dock_is_joined_groups_as_any_other;
+mod a_document_whose_opener_was_closed_or_that_was_moved_beside_it_still_goes_back;
 mod a_drop_beside_a_tabs_only_document_splits_inside_the_tab;
 mod a_fixed_half_keeps_its_width_when_the_dock_resizes;
 mod a_fullscreen_tab_closed_and_opened_again_comes_back_in_its_pane;
@@ -28,6 +29,7 @@ mod a_joined_tabs_bar_shows_the_menus_of_every_tab_hosting_it;
 mod a_kept_pane_added_in_the_code_splits_off_its_sibling;
 mod a_layout_built_anew_goes_on_as_the_one_held;
 mod a_layout_with_bars_reads_back_from_its_spec;
+mod a_link_in_a_window_opens_in_it_and_shows_one_that_is_hidden;
 mod a_locked_area_inside_a_pinned_group_keeps_the_groups_other_tabs_out;
 mod a_locked_area_takes_no_tab_but_a_pane_beside_it;
 mod a_locked_groups_tabs_stay_in_it_until_it_is_unlocked;
@@ -74,6 +76,7 @@ mod a_window_declared_hidden_opens_hidden_and_unfocused_until_shown;
 mod a_window_narrower_than_its_chrome_is_widened_to_hold_it;
 mod an_undeclared_tab_is_closed_and_the_one_shown_before_it_takes_its_place;
 mod back_goes_to_what_opened_the_tab_and_a_switch_leaves_it;
+mod back_goes_to_where_a_link_was_whatever_has_the_focus_by_then;
 mod bars_of_one_key_share_one_window_that_follows_the_tab_shown_last;
 mod bars_on_one_edge_keep_outer_layers_nearer_and_a_drop_slots_one_in;
 mod cancelling_a_switch_leaves_the_tab_that_was_shown;
@@ -83,6 +86,8 @@ mod dropping_a_pane_on_another_groups_all_its_tabs_with_the_tab_shown_there;
 mod dropping_a_tab_on_a_pane_groups_it_with_the_tab_the_pane_shows;
 mod emptying_a_pane_gives_its_room_to_the_pane_it_was_split_from;
 mod focusing_a_window_puts_it_on_top_and_the_order_is_kept_with_the_layout;
+mod going_back_from_a_page_leaves_what_was_open_before_or_was_taken_out_of_its_tab;
+mod going_back_from_a_page_takes_what_its_links_brought_into_its_tab;
 mod going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there;
 mod next_tab_walks_the_panes_split_beside_but_not_another_area;
 mod next_tab_walks_the_tabs_newest_first_until_it_ends;
@@ -95,6 +100,7 @@ mod tabs_passed_over_do_not_count_as_shown;
 mod the_pane_holding_a_joined_dock_has_the_focus_as_the_tab_it_joined;
 mod the_recent_tabs_begin_with_the_one_shown_last;
 mod the_tabs_keys_and_a_tabs_own_documents_open_nothing;
+mod two_documents_that_link_to_each_other_go_back_to_where_the_first_was_opened;
 mod two_tabs_of_an_unlocked_group_can_be_grouped_outside_it;
 mod ungrouping_puts_the_tabs_back_where_the_group_was;
 
@@ -172,6 +178,17 @@ fn spec(main: DockSpecNode) -> DockSpec {
     DockSpec {
         main: Some(main),
         ..DockSpec::default()
+    }
+}
+
+/// `tabs` in one pane, each of `links` opened by a link in another.
+fn linked(tabs: &[u64], links: &[(u64, u64)]) -> DockSpec {
+    let links = links.iter();
+    DockSpec {
+        opens_in: links
+            .map(|(tab, from)| (TabId::new(*tab), TabId::new(*from)))
+            .collect(),
+        ..spec(pane("editors", tabs))
     }
 }
 
@@ -253,4 +270,20 @@ fn joined(others: &[u64]) -> DockSpec {
         entries: joined.into_iter().chain(others).collect(),
         ..pane_spec("editors")
     }))
+}
+
+/// The files (1) open 2, whose link opens 3, whose link opens 4, all in one tab.
+fn followed() -> DockState {
+    let mut state = DockState::default();
+    state.reconcile(&linked(&[1], &[]));
+    state.reconcile(&linked(&[1, 2], &[]));
+    state.reconcile(&linked(&[1, 2, 3], &[(3, 2)]));
+    state.reconcile(&linked(&[1, 2, 3, 4], &[(3, 2), (4, 3)]));
+    state
+}
+/// The tabs that the next step back leaves, which stay open unless it closes them.
+fn left(state: &DockState) -> Option<Vec<u64>> {
+    let step = state.back()?;
+    let left = state.left_going_back(step).into_iter();
+    (!state.stays_going_back(step)).then(|| left.map(|(page, _)| page.value()).collect())
 }
