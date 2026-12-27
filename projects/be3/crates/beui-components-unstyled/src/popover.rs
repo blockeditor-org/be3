@@ -81,7 +81,7 @@ pub fn PopoverPopup(
     placement: Option<Prop<Placement>>,
     #[prop(default = false)] beak: Prop<bool>,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
-) -> NodeId {
+) -> DynamicSegment<ListItem> {
     let PopoverRoot {
         open,
         trigger,

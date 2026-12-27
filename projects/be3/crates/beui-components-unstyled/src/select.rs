@@ -212,7 +212,9 @@ pub fn SelectTrigger(#[prop(children)] face: Render<SelectTriggerHandle, NodeId>
 /// What the [`Select`] it is placed in opens beneath its trigger, or the sheet its face builds:
 /// the face places [`SelectList`].
 #[component]
-pub fn SelectPopup(#[prop(children)] face: RenderFn<PopupHandle, NodeId>) -> NodeId {
+pub fn SelectPopup(
+    #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
+) -> DynamicSegment<ListItem> {
     let root = SelectRoot::of("SelectPopup");
     let open = Binding::new(root.open, move |open: bool| match open {
         true => root.open(),

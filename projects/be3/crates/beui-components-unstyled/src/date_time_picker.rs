@@ -295,7 +295,7 @@ pub fn DateTimePickerTrigger(
 pub fn DateTimePickerPopup(
     #[prop(default = Placement::BELOW_START)] placement: Placement,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
-) -> NodeId {
+) -> DynamicSegment<ListItem> {
     let anchor = DateTimePickerRoot::of("DateTimePickerPopup").anchor;
     view! {
         <PopoverPopup anchor placement face />

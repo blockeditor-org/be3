@@ -18,7 +18,7 @@ use beui_view::types::Placement;
 use beui_view::types::PointerPress;
 use beui_view::types::{Pos2, Rect};
 
-/// What the toolbar parts of one `ContextMenu` share, found through context.
+/// What the toolbar parts of one `ContextMenu` given `toolbar_at` share, found through context.
 #[derive(Clone, Copy)]
 struct MenuToolbarRoot {
     at: Memo<Option<Rect>>,
@@ -34,8 +34,67 @@ struct MenuToolbarRoot {
 }
 
 impl MenuToolbarRoot {
+    /// The toolbar of the menu `root`, which its More opens `at` a point.
+    fn new(
+        root: &MenuRoot,
+        selected: Binding<Option<Rect>>,
+        at: Signal<Option<Pos2>>,
+        disabled: Prop<bool>,
+    ) -> Self {
+        let (open, focusing) = (root.open, root.focusing);
+        // Only a menu the toolbar's More opened leaves the focus where it was.
+        create_effect(move || {
+            if !open.get() {
+                untrack(|| focusing.set(true));
+            }
+        });
+        let on_close = Callback::new(move |()| selected.set(None));
+        let toolbar_at = create_memo(move || selected.get());
+        let placed = Placed::new();
+        create_effect(move || {
+            if !placed.any() && toolbar_at.with(Option::is_some) {
+                on_close.call(());
+            }
+        });
+        Self {
+            at: toolbar_at,
+            placed,
+            shown: create_memo(move || {
+                placed.any() && toolbar_at.with(Option::is_some) && !open.get() && !disabled.get()
+            }),
+            toolbar: NodeRef::new(),
+            bar: NodeRef::new(),
+            more: NodeRef::new(),
+            on_more: Callback::new(move |point: Pos2| {
+                at.set(Some(point));
+                focusing.set(false);
+                open.set(true);
+                on_close.call(());
+            }),
+            on_close,
+        }
+    }
+
+    /// Closes it at a press `pos` outside the menu's content, but for one on it or on the
+    /// selection.
+    fn pressed_outside(self, pos: Pos2) {
+        let on_bar = self
+            .bar
+            .try_get()
+            .and_then(window_rect)
+            .is_some_and(|bar| bar.contains(pos));
+        let on_selection = self
+            .at
+            .get_untracked()
+            .is_some_and(|rect| rect.contains(pos));
+        if self.shown.get_untracked() && !on_bar && !on_selection {
+            self.on_close.call(());
+        }
+    }
+
     fn of(part: &str) -> Self {
-        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `ContextMenu`"))
+        use_context::<Self>()
+            .unwrap_or_else(|| panic!("a `{part}` is placed in a `ContextMenu` given `toolbar_at`"))
     }
 }
 
@@ -61,85 +120,44 @@ pub fn ContextMenu(
 ) -> NodeId {
     let (open, at) = (create_signal(false), create_signal(None));
     let root = MenuRoot::new(items, built, open.into(), at.into_prop());
-    let (holder, focusing) = (root.anchor, root.focusing);
-    // Only a menu the toolbar's More opened leaves the focus where it was.
-    create_effect(move || {
-        if !open.get() {
-            untrack(|| focusing.set(true));
-        }
-    });
+    let holder = root.anchor;
     on_menu_key(holder, disabled.clone(), move || {
         at.set(None);
         open.set(true);
     });
-    let placed = Placed::new();
-    let opens_on_hold = toolbar_at.is_none();
-    let selected = toolbar_at.unwrap_or(Binding::new(None, Callback::empty()));
-    let on_toolbar_close = Callback::new(move |()| selected.set(None));
-    let toolbar_at = create_memo(move || selected.get());
-    let shown = create_memo(move || {
-        placed.any() && toolbar_at.with(Option::is_some) && !open.get() && !disabled.get()
-    });
-    let toolbar = MenuToolbarRoot {
-        at: toolbar_at,
-        placed,
-        shown,
-        toolbar: NodeRef::new(),
-        bar: NodeRef::new(),
-        more: NodeRef::new(),
-        on_more: Callback::new(move |point: Pos2| {
-            at.set(Some(point));
-            focusing.set(false);
-            open.set(true);
-            on_toolbar_close.call(());
-        }),
-        on_close: on_toolbar_close,
-    };
+    let toolbar =
+        toolbar_at.map(|selected| MenuToolbarRoot::new(&root, selected, at, disabled.clone()));
     api.fill(ContextMenuApi {
         overlay: root.overlay,
         list: root.list,
-        toolbar: toolbar.toolbar,
-        more: toolbar.more,
+        toolbar,
     });
     provide_context(root);
-    provide_context(toolbar);
+    if let Some(toolbar) = toolbar {
+        provide_context(toolbar);
+    }
     let press = crate::Press::new().on_secondary_press(move |press: PointerPress| {
         if disabled.get() {
             return false;
         }
         // A finger held on a text selects a word there, and its toolbar opens this.
-        if !press.touch || opens_on_hold {
+        if !press.touch || toolbar.is_none() {
             at.set(Some(press.pos));
             open.set(true);
         }
         true
     });
-    let content = content.call();
-    create_effect(move || {
-        if !placed.any() && toolbar_at.with(Option::is_some) {
-            on_toolbar_close.call(());
-        }
+    let on_press_outside = toolbar.map_or_else(Callback::empty, |toolbar| {
+        Callback::new(move |pos: Pos2| toolbar.pressed_outside(pos))
     });
     view! {
         <Interactive
             @node_ref=&holder
             presses={press.presses()}
             on_pointer={press.on_pointer()}
-            on_press_outside={move |pos: Pos2| {
-                let on_bar = toolbar
-                    .bar
-                    .try_get()
-                    .and_then(window_rect)
-                    .is_some_and(|bar| bar.contains(pos));
-                let on_selection = toolbar_at
-                    .get_untracked()
-                    .is_some_and(|rect| rect.contains(pos));
-                if shown.get_untracked() && !on_bar && !on_selection {
-                    on_toolbar_close.call(());
-                }
-            }}
+            on_press_outside
         >
-            {content}
+            {content.call()}
         </Interactive>
     }
 }
@@ -262,8 +280,7 @@ fn ToolbarButton(
 pub struct ContextMenuApi {
     overlay: NodeRef,
     list: NodeRef,
-    toolbar: NodeRef,
-    more: NodeRef,
+    toolbar: Option<MenuToolbarRoot>,
 }
 
 impl ContextMenuApi {
@@ -287,12 +304,14 @@ impl ContextMenuApi {
     }
 
     pub fn toolbar(&self, tree: &impl Inspect) -> Option<NodeId> {
-        self.toolbar
+        self.toolbar?
+            .toolbar
             .try_get()
             .filter(|toolbar| tree.is_overlay_open(*toolbar))
     }
 
     pub fn more(&self) -> NodeId {
-        self.more.get()
+        let toolbar = self.toolbar.expect("a menu given `toolbar_at`");
+        toolbar.more.get()
     }
 }
