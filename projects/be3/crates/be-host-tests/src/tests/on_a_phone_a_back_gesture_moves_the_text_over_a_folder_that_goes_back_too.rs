@@ -13,7 +13,7 @@ fn across(host: &mut HostTest) -> (f32, f32) {
 #[test]
 fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     let mut host = HostTest::start(Options::default());
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.run(&["tap", "TreeItem \"My files\""]);
     host.wait("#file-tree.back");
     host.click(NEW);

@@ -60,7 +60,7 @@ fn is_caught(host: &mut HostTest, row: &str) {
 #[test]
 fn a_sheet_another_app_draws_slides_out_however_it_is_closed() {
     let mut host = HostTest::start(Options::default());
-    host.run(&["resize", "390x800"]);
+    host.become_a_phone("390x800");
     host.wait("TreeItem \"My files\"");
     for close in [&["key", "Escape"][..], &["tap", "200,40"], &["back"]] {
         host.click("#file-tree.host-menu");

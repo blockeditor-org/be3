@@ -8,7 +8,7 @@ use beui_layer_drive::Reply;
 fn on_a_phone_the_files_are_under_whatever_the_app_opens_on() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.wait("Pane \"Text\"");
     let leaves = |host: &mut HostTest| {
         assert!(!host.shown("#dock.back"), "the files are on nothing");

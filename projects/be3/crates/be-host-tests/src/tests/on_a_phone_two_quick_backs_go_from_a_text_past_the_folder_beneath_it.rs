@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it() {
     let mut host = HostTest::start(Options::default());
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.run(&["tap", "TreeItem \"My files\""]);
     host.wait("#file-tree.back");
     host.click(NEW);

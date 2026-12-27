@@ -18,7 +18,7 @@ fn a_fling_paints_only_the_strip_it_uncovers() {
         ..Options::default()
     });
     add_to_my_files(&mut host, "Text");
-    host.run(&["resize", "390x800"]);
+    host.become_a_phone("390x800");
     host.click("#text.surface");
     let text = (1..=LINES)
         .map(|line| format!("Line {line}"))

@@ -234,6 +234,7 @@ impl InProcess {
             over: options.space.map(str::to_owned),
             share_sheet: false,
             phone: false,
+            touched: false,
             recorded: None,
             before: None,
             others: Arc::clone(&world.hosts),
@@ -380,6 +381,11 @@ impl InProcess {
         self.done(Job::PutOnPhone)
     }
 
+    /// Has it pointed at by finger, with no mouse, from now on.
+    pub(crate) fn be_touched(&mut self) -> Result<(), String> {
+        self.done(Job::BeTouched)
+    }
+
     /// Has its next start recorded into `dir`, and has the first call of a method in it that a
     /// guest starts (`hung`) hang, as `hang` says.
     pub(crate) fn record_start(
@@ -505,6 +511,8 @@ struct Opening {
     share_sheet: bool,
     /// Whether its window is a phone's (`InProcess::put_on_phone`).
     phone: bool,
+    /// Whether it is pointed at by finger in whatever window (`InProcess::be_touched`).
+    touched: bool,
     /// Where its next start is recorded (`InProcess::record_start`).
     recorded: Option<PathBuf>,
     /// What its next start does first.
@@ -551,7 +559,7 @@ impl Opening {
                 false => SafeArea::default(),
             },
             screen: (!self.epaper).then(|| beui::vec2(SCREEN.0, SCREEN.1)),
-            touched: self.phone,
+            touched: self.phone || self.touched,
             epaper: self.epaper,
             share_sheet: self.share_sheet,
             recorded: self.recorded.take(),
@@ -600,6 +608,8 @@ enum Job {
     GiveShareSheet,
     /// Opens in a phone's window from its next start on.
     PutOnPhone,
+    /// Is pointed at by finger from now on.
+    BeTouched,
     /// Records its next start into a directory, and does something once the host before it closed.
     RecordStart(PathBuf, Before),
     Close(usize),
@@ -727,6 +737,13 @@ fn run(
             }
             Job::PutOnPhone => {
                 opening.phone = true;
+                Answer::Done(Ok(()))
+            }
+            Job::BeTouched => {
+                opening.touched = true;
+                if let Some(window) = host.as_mut().and_then(|host| host.simulation()) {
+                    window.be_touched();
+                }
                 Answer::Done(Ok(()))
             }
             Job::RecordStart(dir, before) => {

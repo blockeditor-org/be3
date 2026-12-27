@@ -6,7 +6,7 @@ fn on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_
     add_to_my_files(&mut host, "Pan and Zoom");
     host.wait("#pan_zoom.card.0");
     host.gone("#editor.loading");
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.run(&["settle"]);
     host.wait("#dock.back");
     host.wait("#dock.compact");

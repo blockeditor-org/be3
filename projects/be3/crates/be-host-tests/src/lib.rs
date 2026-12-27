@@ -233,6 +233,13 @@ impl Host {
         }
     }
 
+    fn be_touched(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a host in a process of its own has its own window".to_owned()),
+            Self::InProcess(host) => host.be_touched(),
+        }
+    }
+
     fn restart(&mut self) -> Result<(), String> {
         match self {
             Self::Process(driven) => driven.restart().map_err(|error| error.to_string()),
@@ -381,6 +388,21 @@ impl HostTest {
             true => DESKTOP,
             false => FILES,
         });
+    }
+
+    /// Has the host's window be a phone's of `size` (`WIDTHxHEIGHT`) from now on, pointed at by
+    /// finger with no mouse: a host run in process only. A window that is only narrow is `resize`d.
+    pub fn become_a_phone(&mut self, size: &str) {
+        self.steps.push("# pointed at by finger".to_owned());
+        let touched = self
+            .host
+            .as_mut()
+            .expect("the host is still open")
+            .be_touched();
+        if let Err(error) = touched {
+            self.fail(&format!("the host is not pointed at by finger: {error}"));
+        }
+        self.run(&["resize", size]);
     }
 
     /// Closes the host and starts it again as [`HostTest::restart`] does, its window now a phone's,

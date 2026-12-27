@@ -6,7 +6,7 @@ use super::*;
 fn on_a_phone_pages_run_on_beneath_the_bar() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
-    host.run(&["resize", "390x500"]);
+    host.become_a_phone("390x500");
     host.wait("Pane \"Text\"");
     host.pause(600);
     host.run(&["tap", "#text.surface"]);

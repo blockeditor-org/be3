@@ -8,7 +8,7 @@ fn a_canvas_tool_bar_on_a_phone_scrolls_and_goes_where_a_finger_drops_or_throws_
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.dock");
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.run(&["settle"]);
     host.snapshot("a_canvas_on_a_phone");
     let bar = host.place(BAR);
@@ -64,7 +64,7 @@ fn a_canvas_tool_bar_on_a_phone_scrolls_and_goes_where_a_finger_drops_or_throws_
         "Back puts a bar carried back where it was, and stays in the canvas"
     );
 
-    host.run(&["resize", "844x390"]);
+    host.become_a_phone("844x390");
     host.run(&["settle"]);
     let (x, _) = centre(&mut host);
     drags(&mut host, (x, 340.0), (x, 80.0), 20);

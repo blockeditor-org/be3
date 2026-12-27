@@ -4,7 +4,7 @@ use super::*;
 fn on_a_phone_a_demos_dock_tabs_are_tabs_of_the_workspace() {
     let mut host = HostTest::start(Options::default());
     open_beui_demo(&mut host);
-    host.run(&["resize", "390x800"]);
+    host.become_a_phone("390x800");
     host.run(&["settle"]);
     host.wait("#dock.back");
     host.click("#dock.switch");

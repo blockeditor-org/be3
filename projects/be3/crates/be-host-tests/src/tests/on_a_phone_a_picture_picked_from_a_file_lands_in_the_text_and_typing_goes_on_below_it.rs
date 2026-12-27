@@ -27,7 +27,7 @@ fn on_a_phone_a_picture_picked_from_a_file_lands_in_the_text_and_typing_goes_on_
         gpu: true,
         ..Options::default()
     });
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     open_add_to_my_files(&mut host);
     host.wait("#picker.more");
     host.pause(600);
