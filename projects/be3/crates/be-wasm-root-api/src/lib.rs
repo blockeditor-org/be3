@@ -1024,6 +1024,7 @@ pub mod input {
 /// The root's frame entry, which the host calls inline on its frame thread.
 #[be_wasm_ops::interface(package = "be3:root", export)]
 pub mod frames {
+    pub use be_wasm_password::Masked;
     use be_wasm_schema::Schema;
 
     /// What the host asks a frame for.
@@ -1270,6 +1271,8 @@ pub mod frames {
         /// (`BackGesture`), as a dialog closes on it. While nothing does, a
         /// phone's back leaves the app and never reaches the root.
         pub handles_back: bool,
+        /// Whether a surface in the window shows a masked field, the root's own or an app's.
+        pub masked: Masked,
         /// Whether the window fills the screen: while an editor the
         /// root shows presents (`editor-state.presents`).
         pub fullscreen: bool,
@@ -1391,8 +1394,8 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 
 pub use compositor::{Fit, Picture, Pictures, PlacedWindow};
 pub use frames::{
-    AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, SafeArea,
-    ShownWindow, Shows, WindowSize,
+    AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, Masked,
+    SafeArea, ShownWindow, Shows, WindowSize,
 };
 pub use reports::{KeptReports, Report, ReportPicture, Reporting, SavedReports};
 
@@ -1410,6 +1413,7 @@ impl AskedOfWindow {
             cursor_window: None,
             pointer_locked: false,
             handles_back: false,
+            masked: Masked(false),
             fullscreen: false,
             accessibility: None,
         }

@@ -683,6 +683,7 @@ impl ModuleRunner {
             .requests
             .intercepted_keys
             .clone_from(&main.intercepted_keys);
+        state.requests.masked = main.masked;
         state.requests.keyboard_toggles = self.toggles.get(&id).copied().unwrap_or(0);
         state.scaled(ratio.recip()).requests
     }

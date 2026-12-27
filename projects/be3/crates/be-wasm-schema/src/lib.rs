@@ -25,9 +25,9 @@
 //! must never grow. A field of a type the format does not know is written as another that it
 //! does, `#[schema(with = Via)]` (`Via`).
 //!
-//! A newtype says which of its values are secrets, `#[schema(secret = ...)]` with a
-//! `fn(&Self) -> bool`, and `encode_telling` says whether it wrote one, however deep: be-wasm-ops
-//! says so in the frame that carries it.
+//! A newtype says how secret each of its values is, `#[schema(secrecy = ...)]` with a
+//! `fn(&Self) -> Secrecy`, and `encode_telling` says how secret what it wrote is, however deep the
+//! newtype: be-wasm-ops says so in the frame that carries it.
 //!
 //! The encoding is tagged, as protobuf's is, and made to decode fast rather than to be small
 //! (compression, a layer of its own, wins size back: projects/be3/plans/deferred/compression.md). A message
@@ -89,7 +89,7 @@ pub use describe::{Definition, Describer, Descriptor, Member, Shape, compatible}
 pub use kept::{Kept, Raw, Unknown, UnknownVariant};
 pub use walk::{dump, dump_as, levels, map_references, references};
 pub use wire::{Items, ItemsReader, Key, Nested, Number, Packed, Reader, Reference, Value, Wire};
-pub use writer::Writer;
+pub use writer::{Secrecy, Writer};
 
 /// Zeroes `bytes` in place, in a way the compiler keeps: what a buffer held (a password) is then
 /// gone from it.
@@ -529,12 +529,12 @@ pub fn encode<T: Encode + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
     encode_telling(value).map(|(bytes, _)| bytes)
 }
 
-/// As `encode`, and whether `value` holds a secret (`#[schema(secret = ..)]`).
-pub fn encode_telling<T: Encode + ?Sized>(value: &T) -> Result<(Vec<u8>, bool), Error> {
+/// As `encode`, and how secret `value` is (`#[schema(secrecy = ..)]`).
+pub fn encode_telling<T: Encode + ?Sized>(value: &T) -> Result<(Vec<u8>, Secrecy), Error> {
     let mut w = Writer::new().outermost(T::WIRE);
     value.encode(&mut w)?;
-    let secret = w.is_secret();
-    Ok((w.into_bytes(), secret))
+    let secrecy = w.secrecy();
+    Ok((w.into_bytes(), secrecy))
 }
 
 /// How many bytes `encode` gives, found without writing them.

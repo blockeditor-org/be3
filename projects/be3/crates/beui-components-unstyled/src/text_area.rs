@@ -1464,6 +1464,7 @@ pub fn TextArea(
         false => (viewport, NodeRef::new()),
     };
     let masked = create_memo(move || password.get());
+    takes_secret(masked);
     let placeholder = create_memo(move || placeholder.get());
     let disabled = create_memo(move || disabled.get());
     let read_only = create_memo(move || read_only.get());
