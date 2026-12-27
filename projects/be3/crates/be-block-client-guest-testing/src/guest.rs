@@ -3,7 +3,7 @@ use std::{cell::RefCell, rc::Rc};
 use be_block_client::{Credentials, Peer, PeerConfig, RefsDb};
 use be_block_content::{BlockContent, BlockMetadata};
 use be_block_graph::BlockParent;
-use be_block_store::MemoryStore;
+use be_block_store::{ContentKey, Keyring, MemoryStore, ObjectStore, Vault};
 use be_type_text::{TextBlock, TextContent};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::{
@@ -57,14 +57,19 @@ impl Guest for BlockClient {
 }
 
 async fn answer(ask: Ask) -> Result<Told, String> {
-    let Ask::Make {
-        url,
-        build,
-        identity,
-        token,
-        organization,
-        text,
-    } = ask;
+    let (url, build, identity, token, organization, text) = match ask {
+        Ask::Make {
+            url,
+            build,
+            identity,
+            token,
+            organization,
+            text,
+        } => (url, build, identity, token, organization, text),
+        Ask::Seal { id, key, content } => {
+            return sealed(id, key, &content).map_err(|error| error.to_string());
+        }
+    };
     be_lib_build_id::install(&build);
     let refs = RefsDb::open(std::path::Path::new("/data/be-refs.sqlite3"))
         .map_err(|error| format!("the refs database in /data did not open: {error}"))?;
@@ -100,6 +105,28 @@ async fn answer(ask: Ask) -> Result<Told, String> {
         Ok(saved) => Err(format!("the note was not published: {saved:?}")),
         Err(error) => Err(format!("the note was not saved: {error}")),
     }
+}
+
+fn sealed(
+    id: uuid::Uuid,
+    key: [u8; 32],
+    content: &[u8],
+) -> Result<Told, be_block_store::StoreError> {
+    let keys = Keyring::new();
+    keys.insert(id, ContentKey::from_bytes(key), id);
+    let vault = Vault::new(MemoryStore::new(), keys);
+    let manifest = vault.write(id, id, content)?;
+    if vault.read(&manifest)? != content {
+        return Ok(Told::Failed("the content reads back otherwise".to_owned()));
+    }
+    let object = match manifest.root {
+        Some(root) => vault.store().get(root.hash())?,
+        None => None,
+    };
+    Ok(match object {
+        Some(object) => Told::Sealed { object },
+        None => Told::Failed("the content was not sealed".to_owned()),
+    })
 }
 
 be_wasm_guest_abi::guest!(BlockClient);

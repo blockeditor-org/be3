@@ -8,7 +8,7 @@ use std::collections::HashSet;
 fn one_content_packed_two_ways_never_shares_a_nonce() {
     let key = ContentKey::from_bytes([1; 32]);
     let plain = b"the same content, packed two ways, ".repeat(100);
-    let (mark, packed) = packing::pack(&plain);
+    let (mark, packed) = packing::pack(&plain).unwrap();
     assert_eq!(mark, packing::ZSTD);
     let nonce = |mark, bytes: &[u8]| {
         let sealed = key.seal(id(1), Uuid::nil(), mark, bytes, true);

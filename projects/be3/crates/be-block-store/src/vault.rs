@@ -74,9 +74,14 @@ impl ContentKey {
     }
 
     /// A chunk sealed, packed where that makes it smaller.
-    fn seal_chunk(&self, id: Uuid, block: Uuid, chunk: &[u8]) -> Vec<u8> {
-        let (packing, packed) = packing::pack(chunk);
-        self.seal(id, block, packing, &packed, true)
+    pub(crate) fn seal_chunk(
+        &self,
+        id: Uuid,
+        block: Uuid,
+        chunk: &[u8],
+    ) -> Result<Vec<u8>, StoreError> {
+        let (packing, packed) = packing::pack(chunk)?;
+        Ok(self.seal(id, block, packing, &packed, true))
     }
 }
 
@@ -180,7 +185,7 @@ impl Keyring {
     }
 
     /// Opens a chunk of `length` bytes unpacked, as what names it says (`ChunkRef`).
-    fn open_chunk(&self, sealed: &[u8], length: u32) -> Result<Vec<u8>, StoreError> {
+    pub(crate) fn open_chunk(&self, sealed: &[u8], length: u32) -> Result<Vec<u8>, StoreError> {
         let (packing, packed) = self.open_packed(sealed)?;
         packing::unpack(packing, packed, length as usize)
     }
@@ -206,9 +211,9 @@ impl std::fmt::Debug for Keyring {
 }
 
 /// Seals with a key it names by id from its `Keyring`, and opens by the id the sealed bytes
-/// carry. The nonce is derived from the key and the plaintext, so identical content
-/// deduplicates under one key and shares nothing across keys
-/// (projects/be3/decisions/deterministic_seal_nonce.md).
+/// carry. The nonce is derived from the key, its block and what is encrypted, which is the content
+/// as it is packed, so identical content packs and seals to one object under one key and shares
+/// nothing across keys (projects/be3/decisions/deterministic_seal_nonce.md).
 pub struct Vault<S> {
     store: VaultStore<S>,
     keys: Keyring,
@@ -364,7 +369,7 @@ impl<S: ObjectStore> Vault<S> {
         pins: Option<&mut Pins>,
     ) -> Result<PartRef, StoreError> {
         let length = u32::try_from(chunk.len()).map_err(|_| StoreError::ChunkTooLarge)?;
-        let sealed = sealing.0.seal_chunk(key, sealing.1, chunk);
+        let sealed = sealing.0.seal_chunk(key, sealing.1, chunk)?;
         let hash = self.put_written(key, sealing.1, &sealed, pins)?;
         Ok(PartRef::Chunk(ChunkRef { hash, length }))
     }
@@ -720,7 +725,7 @@ impl<S: ObjectStore> Vault<S> {
                     .get(chunk.hash)?
                     .ok_or(StoreError::MissingObject(chunk.hash))?;
                 let plain = self.keys.open_chunk(&sealed, chunk.length)?;
-                let hash = self.put_sealed(key, &sealing.0.seal_chunk(key, sealing.1, &plain))?;
+                let hash = self.put_sealed(key, &sealing.0.seal_chunk(key, sealing.1, &plain)?)?;
                 Ok(PartRef::Chunk(ChunkRef {
                     hash,
                     length: chunk.length,
@@ -933,13 +938,23 @@ impl<S: ObjectStore> Vault<S> {
         if offset >= end {
             return Ok(Vec::new());
         }
-        // No more than a chunk at first: what the manifest claims to hold is not yet known to be so.
-        let expected = usize::try_from(end - offset).unwrap_or(usize::MAX);
-        let mut data = Vec::with_capacity(expected.min(packing::LONGEST));
+        let mut chunks = Vec::new();
         self.walk_manifest(manifest, offset..end, |part, position| {
-            let PartRef::Chunk(chunk) = part else {
-                return Ok(true);
-            };
+            if let PartRef::Chunk(chunk) = part {
+                chunks.push((chunk, position));
+            }
+            Ok(true)
+        })?;
+        // Exactly, since a buffer that grows holds its bytes twice, and memory never shrinks in
+        // wasm. What the manifest claims to hold is not known to be so, so it is bounded by what
+        // the chunks its nodes name can.
+        let expected = (end - offset).min(chunks.len() as u64 * packing::LONGEST as u64);
+        let mut data = Vec::new();
+        usize::try_from(expected)
+            .ok()
+            .and_then(|expected| data.try_reserve_exact(expected).ok())
+            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::OutOfMemory))?;
+        for (chunk, position) in chunks {
             let sealed = self
                 .store
                 .get(chunk.hash)?
@@ -948,8 +963,7 @@ impl<S: ObjectStore> Vault<S> {
             let start = usize::try_from(offset.saturating_sub(position)).unwrap_or(0);
             let stop = usize::try_from((end - position).min(u64::from(chunk.length))).unwrap_or(0);
             data.extend_from_slice(&plain[start..stop]);
-            Ok(false)
-        })?;
+        }
         Ok(data)
     }
 

@@ -32,10 +32,12 @@ write (pack, seal, hash) and to read (hash, open, unpack), release, in our V8:
 - **The mark is authenticated, and the nonce is derived from it and from the packed bytes.** One
   derived from the content instead would encrypt two different packings of it under one nonce.
 - **What names a chunk says how long it is** (`ChunkRef::length`), so a chunk is unpacked into
-  exactly that many bytes, at most the longest a chunk may be, and anything else is refused.
+  exactly that many bytes, at most the longest a chunk may be, and anything else is refused. zstd
+  itself reads several frames, or one with a long window, so a packed chunk is held to one frame
+  with no dictionary and a window of at most 4 MiB, which every device reads alike.
 - **The level and zstd's version are pinned for deduplication alone.** Any zstd reads what another
   packed, but content packed to other bytes is sealed as a new object. zstd 1.5.7 and 1.6.0,
-  native and in wasm, packed the same texts to the same bytes.
+  native and in wasm, packed the same texts to the same bytes. Tests hold both to recorded ones.
 - It came before storage is frozen, since adding it later would have to ship twice, first builds
   that read it and then ones that write it, and would leave what was saved before unpacked.
 

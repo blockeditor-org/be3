@@ -4,6 +4,7 @@
 
 enum Ask
   1 Make
+  2 Seal
 
 struct Ask#Make
   1 url
@@ -13,9 +14,18 @@ struct Ask#Make
   5 organization
   6 text
 
+struct Ask#Seal
+  1 id
+  2 key
+  3 content
+
 enum Told
   1 Made
   2 Failed
+  3 Sealed
 
 struct Told#Made
   1 block
+
+struct Told#Sealed
+  1 object

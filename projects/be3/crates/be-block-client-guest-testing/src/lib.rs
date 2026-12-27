@@ -32,6 +32,12 @@ pub enum Ask {
         organization: Uuid,
         text: String,
     },
+    /// Write `content` into a vault under `key`, as key `id` of block `id`, and read it back.
+    Seal {
+        id: Uuid,
+        key: [u8; 32],
+        content: Vec<u8>,
+    },
 }
 
 /// What it answers.
@@ -41,6 +47,10 @@ pub enum Told {
     /// The text block it made, which the server took.
     Made {
         block: Uuid,
+    },
+    /// The object its content was sealed to.
+    Sealed {
+        object: Vec<u8>,
     },
     Failed(String),
 }
