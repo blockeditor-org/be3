@@ -20,20 +20,15 @@ pub trait ObjectStore: Send + Sync {
 
     fn remove(&self, hash: Hash) -> Result<(), StoreError>;
 
-    /// Makes every object put so far durable. An object has to be synced before anyone else is
-    /// told it exists, or a crash can lose an object others already name: `Peer::push` syncs
-    /// before it uploads, and the server syncs a `PutObjects` before it answers.
-    fn sync(&self) -> Result<(), StoreError> {
-        while self.sync_some()? {}
+    /// Makes `objects` durable, those this store holds. An object has to be synced before anyone
+    /// else is told it exists, or a crash can lose an object others already name: `Peer::push`
+    /// syncs before it uploads, and the server syncs a `PutObjects` before it answers. A
+    /// `FileStore` has one `syncfs` for all it wrote on Linux and Android, and calls for each file
+    /// elsewhere, a WASI guest among them, so whoever has many to sync there lets other work in
+    /// between them.
+    fn sync(&self, objects: &[Hash]) -> Result<(), StoreError> {
+        let _ = objects;
         Ok(())
-    }
-
-    /// Goes on with a `sync` as far as one call to the disk goes, and says whether more is left:
-    /// for one after many puts, which lets other work in between. A `FileStore` has one `syncfs`
-    /// for all of them on Linux and Android, and one call for each file and directory elsewhere,
-    /// a WASI guest among them.
-    fn sync_some(&self) -> Result<bool, StoreError> {
-        Ok(false)
     }
 
     fn len(&self, hash: Hash) -> Result<Option<usize>, StoreError> {
@@ -130,37 +125,14 @@ pub struct FileStore {
     unsynced: Option<Arc<Mutex<Unsynced>>>,
 }
 
+/// What was written and not synced since, each with the number of its last write.
 #[derive(Default)]
 struct Unsynced {
-    files: Vec<PathBuf>,
-    directories: std::collections::BTreeSet<PathBuf>,
-}
-
-impl Unsynced {
-    fn is_empty(&self) -> bool {
-        self.files.is_empty() && self.directories.is_empty()
-    }
-
-    /// Takes what one call to the disk makes durable: all of it where that is a `syncfs`.
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    fn take_some(&mut self) -> Self {
-        std::mem::take(self)
-    }
-
-    /// Takes what one call to the disk makes durable: a file, and once none is left a directory,
-    /// which names them.
+    writes: u64,
+    files: HashMap<Hash, u64>,
+    /// The directories that name them.
     #[cfg(not(any(target_os = "linux", target_os = "android")))]
-    fn take_some(&mut self) -> Self {
-        let file = self.files.pop();
-        let directory = match file {
-            Some(_) => None,
-            None => self.directories.pop_last(),
-        };
-        Self {
-            files: file.into_iter().collect(),
-            directories: directory.into_iter().collect(),
-        }
-    }
+    directories: HashMap<PathBuf, u64>,
 }
 
 impl FileStore {
@@ -253,22 +225,28 @@ impl ObjectStore for FileStore {
             Err(error) => return Err(error.into()),
         }
         let directory = path.parent().ok_or(StoreError::InvalidPath)?;
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
         let created = !directory.exists();
-        if created {
-            fs::create_dir_all(directory)?;
-        }
+        fs::create_dir_all(directory)?;
         let temporary = directory.join(format!("{}.partial", uuid::Uuid::new_v4()));
         fs::File::create(&temporary)?.write_all(bytes)?;
-        fs::rename(&temporary, &path)?;
         let Some(unsynced) = &self.unsynced else {
+            fs::rename(&temporary, &path)?;
             return Ok(hash);
         };
+        // Whoever finds the object here finds it unsynced.
         let mut unsynced = unsynced.lock().unwrap_or_else(PoisonError::into_inner);
-        if created {
-            unsynced.directories.insert(self.root.clone());
+        fs::rename(&temporary, &path)?;
+        unsynced.writes += 1;
+        let write = unsynced.writes;
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        {
+            if created {
+                unsynced.directories.insert(self.root.clone(), write);
+            }
+            unsynced.directories.insert(directory.to_owned(), write);
         }
-        unsynced.directories.insert(directory.to_owned());
-        unsynced.files.push(path);
+        unsynced.files.insert(hash, write);
         Ok(hash)
     }
 
@@ -293,22 +271,67 @@ impl ObjectStore for FileStore {
         remove_if_present(&self.path(hash))
     }
 
-    fn sync_some(&self) -> Result<bool, StoreError> {
-        let Some(pending) = &self.unsynced else {
-            return Ok(false);
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fn sync(&self, objects: &[Hash]) -> Result<(), StoreError> {
+        use std::os::fd::AsRawFd;
+        let Some(unsynced) = &self.unsynced else {
+            return Ok(());
         };
-        let lock = || pending.lock().unwrap_or_else(PoisonError::into_inner);
-        let some = lock().take_some();
-        if some.is_empty() {
-            return Ok(false);
+        let lock = || unsynced.lock().unwrap_or_else(PoisonError::into_inner);
+        let through = {
+            let unsynced = lock();
+            if !objects.iter().any(|hash| unsynced.files.contains_key(hash)) {
+                return Ok(());
+            }
+            unsynced.writes
+        };
+        let directory = fs::File::open(&self.root)?;
+        // unsafe(ffi)
+        if unsafe { libc::syncfs(directory.as_raw_fd()) } != 0 {
+            return Err(std::io::Error::last_os_error().into());
         }
-        let synced = sync_written(&self.root, &some);
-        let mut held = lock();
-        if synced.is_err() {
-            held.files.extend(some.files);
-            held.directories.extend(some.directories);
+        // Until here another `sync` of them syncs them itself.
+        lock().files.retain(|_, write| *write > through);
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    fn sync(&self, objects: &[Hash]) -> Result<(), StoreError> {
+        let Some(unsynced) = &self.unsynced else {
+            return Ok(());
+        };
+        let lock = || unsynced.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut directories = std::collections::BTreeSet::new();
+        for hash in objects {
+            let path = self.path(*hash);
+            let written = lock().files.get(hash).copied();
+            if let Some(written) = written {
+                match fs::OpenOptions::new().write(true).open(&path) {
+                    Ok(file) => file.sync_all()?,
+                    Err(error) if error.kind() == ErrorKind::NotFound => {}
+                    Err(error) => return Err(error.into()),
+                }
+                let mut unsynced = lock();
+                if unsynced.files.get(hash) == Some(&written) {
+                    unsynced.files.remove(hash);
+                }
+            }
+            directories.extend(path.parent().map(Path::to_owned));
         }
-        synced.map(|()| !held.is_empty())
+        if !objects.is_empty() {
+            directories.insert(self.root.clone());
+        }
+        for directory in directories {
+            let Some(written) = lock().directories.get(&directory).copied() else {
+                continue;
+            };
+            sync_directory(&directory)?;
+            let mut unsynced = lock();
+            if unsynced.directories.get(&directory) == Some(&written) {
+                unsynced.directories.remove(&directory);
+            }
+        }
+        Ok(())
     }
 
     fn len(&self, hash: Hash) -> Result<Option<usize>, StoreError> {
@@ -333,32 +356,6 @@ fn remove_if_present(path: &Path) -> Result<(), StoreError> {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),
     }
-}
-
-#[cfg(any(target_os = "linux", target_os = "android"))]
-fn sync_written(root: &Path, _: &Unsynced) -> Result<(), StoreError> {
-    use std::os::fd::AsRawFd;
-    let directory = fs::File::open(root)?;
-    // unsafe(ffi)
-    match unsafe { libc::syncfs(directory.as_raw_fd()) } {
-        0 => Ok(()),
-        _ => Err(std::io::Error::last_os_error().into()),
-    }
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn sync_written(_: &Path, unsynced: &Unsynced) -> Result<(), StoreError> {
-    for file in &unsynced.files {
-        match fs::OpenOptions::new().write(true).open(file) {
-            Ok(file) => file.sync_all()?,
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-    }
-    for directory in &unsynced.directories {
-        sync_directory(directory)?;
-    }
-    Ok(())
 }
 
 #[cfg(all(unix, not(any(target_os = "linux", target_os = "android"))))]
@@ -389,8 +386,8 @@ impl<S: ObjectStore + ?Sized> ObjectStore for Arc<S> {
         (**self).remove(hash)
     }
 
-    fn sync_some(&self) -> Result<bool, StoreError> {
-        (**self).sync_some()
+    fn sync(&self, objects: &[Hash]) -> Result<(), StoreError> {
+        (**self).sync(objects)
     }
 
     fn len(&self, hash: Hash) -> Result<Option<usize>, StoreError> {

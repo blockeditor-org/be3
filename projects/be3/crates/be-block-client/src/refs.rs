@@ -15,6 +15,7 @@ use be_wasm_schema::{Decode, Encode};
 use uuid::Uuid;
 
 mod announcements;
+pub(crate) mod batch;
 mod kept_logs;
 mod sqlite;
 
@@ -691,6 +692,14 @@ pub(crate) struct Unsent {
 }
 
 impl Pending {
+    /// The objects its publish names.
+    pub fn objects(&self) -> Vec<Hash> {
+        let mut objects = vec![self.commit.hash()];
+        objects.extend(&self.chunks);
+        objects.extend(self.journal.iter().flat_map(|seal| &seal.base.parts));
+        objects
+    }
+
     /// Whether it goes on or brings in one of `commits`.
     fn goes_on(&self, commits: &HashSet<CommitId>) -> bool {
         self.expected
@@ -1773,10 +1782,9 @@ impl Refs {
     }
 
     pub fn set_head(&self, block: Uuid, head: CommitId) -> Result<(), StoreError> {
-        if self.state.lock().unwrap().heads.insert(block, head) == Some(head) {
-            return Ok(());
-        }
-        self.write(vec![row(Table::Head, block.as_bytes().to_vec(), &head)])
+        let mut batch = self.batch();
+        batch.set_head(block, head);
+        batch.write()
     }
 
     pub fn set_head_to(&self, block: Uuid, head: Option<CommitId>) -> Result<(), StoreError> {
@@ -2078,8 +2086,8 @@ impl Refs {
         }
     }
 
-    /// Keeps a summary the server answered, with what the outbox has yet to send laid over it,
-    /// unless this device has a newer one of the block.
+    /// Keeps summaries the server answered, with what the outbox has yet to send laid over them,
+    /// but one of a block this device has a newer one of.
     pub fn note(&self, summaries: &[BlockSummary]) -> Result<(), StoreError> {
         let mut rows = Vec::new();
         {
@@ -2127,20 +2135,6 @@ impl Refs {
                 rows.push(row(Table::Listing, encode_raw(&listing), &sequence));
             }
             Self::set_listing_locked(&mut state, listing, blocks, &mut rows);
-        }
-        self.write(rows)
-    }
-
-    pub fn add_to_listing(
-        &self,
-        listing: Listing,
-        summary: &BlockSummary,
-    ) -> Result<(), StoreError> {
-        let mut rows = Vec::new();
-        {
-            let mut state = self.state.lock().unwrap();
-            Self::put(&mut state, summary, &mut rows);
-            Self::join_listing(&mut state, listing, summary.id, &mut rows);
         }
         self.write(rows)
     }
@@ -2420,27 +2414,9 @@ impl Refs {
     }
 
     pub fn add_keys(&self, set: &KeySet) -> Result<(), StoreError> {
-        let mut rows = Vec::new();
-        {
-            let mut state = self.state.lock().unwrap();
-            for key in &set.keys {
-                if state.keys.insert(key.id, *key) != Some(*key) {
-                    rows.push(row(Table::Key, key.id.as_bytes().to_vec(), key));
-                }
-            }
-            for wrap in &set.wrapped {
-                let slot = (wrap.key, wrap.wrapped_by);
-                if state.wraps.get(&slot).is_some_and(|(_, held)| held == wrap) {
-                    continue;
-                }
-                let sequence = state.take();
-                let mut key = wrap.key.as_bytes().to_vec();
-                key.extend(encode_raw(&wrap.wrapped_by));
-                rows.push(row(Table::Wrap, key, &(sequence, wrap.clone())));
-                state.wraps.insert(slot, (sequence, wrap.clone()));
-            }
-        }
-        self.write(rows)
+        let mut batch = self.batch();
+        batch.add_keys(set);
+        batch.write()
     }
 
     /// How far this device last checked each scope's access log (`KeptLog`).
@@ -3452,25 +3428,10 @@ impl Refs {
     }
 
     pub fn push(&self, op: Op) -> Result<u64, StoreError> {
-        Ok(self.push_all(vec![op])?[0])
-    }
-
-    pub fn push_all(&self, ops: Vec<Op>) -> Result<Vec<u64>, StoreError> {
-        let mut sequences = Vec::with_capacity(ops.len());
-        let rows = {
-            let mut state = self.state.lock().unwrap();
-            ops.into_iter()
-                .map(|op| {
-                    let sequence = state.take();
-                    let row = row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op);
-                    state.outbox.insert(sequence, op);
-                    sequences.push(sequence);
-                    row
-                })
-                .collect()
-        };
-        self.write(rows)?;
-        Ok(sequences)
+        let mut batch = self.batch();
+        let sequence = batch.push(vec![op])[0];
+        batch.write()?;
+        Ok(sequence)
     }
 
     /// Queues a move. A block the server does not have is made where it was moved to last

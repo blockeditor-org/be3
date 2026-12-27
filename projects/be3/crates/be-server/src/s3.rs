@@ -273,7 +273,7 @@ impl S3 for Objects {
         }
         self.blocking(move |objects| {
             objects.put(&bytes)?;
-            objects.sync()
+            objects.sync(&[hash])
         })
         .await?;
         Ok(S3Response::new(PutObjectOutput {

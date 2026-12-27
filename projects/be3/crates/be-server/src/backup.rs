@@ -440,7 +440,8 @@ pub fn restore(
         }
         objects.put(&bytes)?;
     }
-    objects.sync()?;
+    let restored: Vec<Hash> = referenced.iter().copied().collect();
+    objects.sync(&restored)?;
     fs::rename(&staging, data_dir.join("metadata.sqlite"))?;
     Ok(RestoreReport {
         snapshot: name,
