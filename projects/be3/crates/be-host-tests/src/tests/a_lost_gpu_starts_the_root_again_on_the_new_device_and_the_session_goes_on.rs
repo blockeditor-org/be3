@@ -5,11 +5,12 @@ use super::*;
 /// on the lost one, starts again on it (projects/be3/plans/host_as_platform_adapter.md, step 11). The block
 /// stack's instance it spawns opens what it keeps again, so the session goes on: its files list
 /// the document, its tab shows again what was typed into it and takes what is typed next, and
-/// be-host closes cleanly.
+/// be-host closes cleanly. The strip over the root marks reports as before.
 #[test]
 fn a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on() {
     let mut host = HostTest::start(Options {
         gpu: true,
+        reports: true,
         ..Options::default()
     });
     add_to_my_files(&mut host, "Text");
@@ -33,6 +34,8 @@ fn a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on() 
     host.key("End");
     host.type_text(" and after");
     host.wait("value=\"before and after\"");
+    host.run(&["tap", "#reports.mark"]);
+    host.wait("Marked ");
     let (width, _, rgba) = host.shot();
     assert!(
         rgba.chunks(4).any(|pixel| pixel != &rgba[..4]) && width > 0,

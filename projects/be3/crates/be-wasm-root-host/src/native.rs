@@ -1090,7 +1090,7 @@ impl Root {
     }
 
     /// Answers the root's calls to save reports (`AskedOfReports::Save`).
-    pub fn answer_saved(&mut self, saved: &Result<SavedReports, String>) {
+    pub fn answer_saved(&mut self, saved: &Result<Option<SavedReports>, String>) {
         self.of_reports(|reports, connection| {
             reports.answer_saved(saved, connection);
             true
@@ -1113,11 +1113,6 @@ impl Root {
             .as_mut()
             .map(Reports::take_asked)
             .unwrap_or_default()
-    }
-
-    /// The root's memory as it is now, between its steps.
-    pub fn copy_memory(&self) -> Vec<u8> {
-        self.core.guest.app.copy_memory()
     }
 
     /// Says how the host stands with recording (`host.recording`), as one that can record does.

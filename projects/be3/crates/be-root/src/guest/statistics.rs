@@ -105,7 +105,8 @@ fn Records(recording: Signal<Option<Recording>>, on_quit: Callback<()>) -> NodeI
             <Show value={starts}>
                 <List direction=Direction::Horizontal spacing=Space::Md wrap=true>
                     <Text style=TextStyle::CAPTION>
-                        "Recording begins when the app next starts."
+                        "Recording begins when the app next starts. It keeps what is in the \
+                         workspace, its keys and links too, so use one meant for testing."
                     </Text>
                     <Button
                         label="Quit now"
