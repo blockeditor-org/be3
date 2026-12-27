@@ -26,6 +26,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
+                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -42,6 +44,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
+                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -58,6 +62,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
+                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -74,6 +80,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
+                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -90,6 +98,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
+                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -120,6 +130,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
+                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -136,6 +148,8 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/beui-components-styled:beui-components-styled",
+                "//projects/be3/crates/beui-types:beui-types",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],

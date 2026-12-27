@@ -12,7 +12,7 @@ use be_lib_window_system::app::Waker;
 use beui::native::{DrawAt, Region};
 use beui::{Rect, pos2};
 
-use super::Shown;
+use super::{Shown, Shows};
 
 /// Draws glass: makes what does so for each device the first time it is needed there, apart from
 /// the frames, which show plain fills in its place until then.
