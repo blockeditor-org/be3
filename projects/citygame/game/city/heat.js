@@ -57,6 +57,6 @@ function restDeck(S, K) {
 }
 /** Floor that stays wet: the same tiles, darker in the middle and dry at the edge, where people get out. */
 function wetFloor(x, z, r, seed, y = 4) {
-  const q = rng(8700 + seed), n = 13, rim = Array.from({ length: n }, (_, i) => [-i / n * 6.28319, r * (.7 + q() * .45)]), at9 = k => rim.map(([a, l]) => [x + Math.cos(a) * l * k * 1.25, z + Math.sin(a) * l * k]); if (G.dry) return; G.room(n * 2 + 1, n * 9); const k = G.nv, put = ([u, v], h, c) => G.v(wx(u, v), T.y + y + h, wz(u, v), 0, 1, 0, c, 5, R), tri = (...L) => { for (const v of L) G.i[G.ni++] = k + v; };
+  const q = rng(8700 + seed), n = 13, rim = Array.from({ length: n }, (_, i) => [-i / n * 6.28319, r * (.7 + q() * .45)]), [p0, p1, p2, p3] = HEAT9.water, off = .46, beyond = (v, c, lo, hi) => c > hi ? Math.max(v, hi + off) : c < lo ? Math.min(v, lo - off) : v /* never over the rim of the pool */, at9 = k => rim.map(([a, l]) => [beyond(x + Math.cos(a) * l * k * 1.25, x, p0, p2), beyond(z + Math.sin(a) * l * k, z, p1, p3)]); if (G.dry) return; G.room(n * 2 + 1, n * 9); const k = G.nv, put = ([u, v], h, c) => G.v(wx(u, v), T.y + y + h, wz(u, v), 0, 1, 0, c, 5, R), tri = (...L) => { for (const v of L) G.i[G.ni++] = k + v; };
   put([x, z], .005, 0x8c7d60); for (const p of at9(.66)) put(p, .005, 0x988a6c); for (const p of at9(1)) put(p, .003, 0xd9ccb0); for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(0, 1 + i, 1 + j, 1 + i, 1 + n + i, 1 + n + j, 1 + i, 1 + n + j, 1 + j); }
 }
