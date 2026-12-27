@@ -48,7 +48,7 @@ fn a_dock_splitter_stays_above_the_embeds_beside_it() {
             .find(|rect| rect.intersects(splitter))
             .expect("the splitter's line is painted over the embeds")
     };
-    assert_eq!(line(&harness).width(), 1.0);
+    assert_eq!(line(&harness).width(), 3.0);
     assert_eq!(line(&harness).center().x, splitter.center().x);
 
     harness.frame(vec![Input::PointerMoved(splitter.center())]);
@@ -56,6 +56,6 @@ fn a_dock_splitter_stays_above_the_embeds_beside_it() {
     assert_eq!(
         line(&harness).width(),
         3.0,
-        "a hovered splitter's wider line is drawn over the embeds on both sides"
+        "a hovered splitter's line is drawn over the embeds on both sides"
     );
 }

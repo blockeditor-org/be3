@@ -728,6 +728,28 @@ impl DockState {
         self.index().leaves.get(&leaf).map(|(tree, _)| *tree)
     }
 
+    /// The splits `leaf` is in within its tree, the outermost first, each with whether it is in
+    /// the split's second part.
+    pub fn splits_around(&self, leaf: LeafId) -> Vec<(Direction, bool)> {
+        let index = self.index();
+        let Some((tree, path)) = index.leaves.get(&leaf) else {
+            return Vec::new();
+        };
+        let mut node = self.root(*tree);
+        let mut splits = Vec::new();
+        for second in path {
+            let Some(Node::Split(split)) = node else {
+                break;
+            };
+            splits.push((split.direction, *second));
+            node = Some(match second {
+                true => &split.second,
+                false => &split.first,
+            });
+        }
+        splits
+    }
+
     pub fn holder(&self, group: GroupId) -> Option<(LeafId, usize)> {
         self.locate(Entry::Group(group))
     }

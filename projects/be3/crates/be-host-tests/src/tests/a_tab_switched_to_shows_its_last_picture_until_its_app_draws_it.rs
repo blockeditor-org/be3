@@ -20,13 +20,18 @@ fn a_tab_switched_to_shows_its_last_picture_until_its_app_draws_it() {
         host.click("Tab \"Words to see\"");
         let (width, _, pixels) = host.shot();
         let row = width as usize * 4;
-        // Below the tabs and above the format bar, right of the files.
-        let page = pixels.chunks_exact(row).take(600).skip(60);
-        let page = page.flat_map(|row| row[300 * 4..].chunks_exact(4));
-        let drawn = page.filter(|pixel| pixel[0] > 128).count();
+        // Right of the files: the page's first line, below the tabs, and what is under it to the
+        // format bar.
+        let bright = |rows: std::ops::Range<usize>| {
+            let rows = pixels.chunks_exact(row).take(rows.end).skip(rows.start);
+            let page = rows.flat_map(|row| row[300 * 4..].chunks_exact(4));
+            page.filter(|pixel| pixel[0] > 128).count()
+        };
+        let (words, under) = (bright(40..70), bright(70..600));
         assert!(
-            (50..300).contains(&drawn),
-            "the text's words show while {app} is late: {drawn} bright pixels"
+            words >= 50 && under == 0,
+            "the text's words show while {app} is late, and nothing else: {words} bright pixels, \
+             and {under} under them"
         );
         host.run(&["hold", "off"]);
         host.run(&["settle"]);
