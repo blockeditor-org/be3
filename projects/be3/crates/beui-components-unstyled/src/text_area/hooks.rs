@@ -342,7 +342,8 @@ impl TextLineHandle {
 
     pub fn left(&self) -> Memo<f32> {
         let (padding, indent) = (self.padding, self.indent());
-        create_memo(move || (padding.get().left + indent.get()).max(0.0))
+        // Marks with no margin to hang into, or longer than it, start at the text's edge.
+        create_memo(move || padding.get().left + indent.get().max(0.0))
     }
 
     pub fn code_padding(&self) -> Memo<f32> {
