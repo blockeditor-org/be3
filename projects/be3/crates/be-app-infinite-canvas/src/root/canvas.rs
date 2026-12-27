@@ -45,7 +45,8 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         Some(parent) => parent.intersect(placed.get()),
         None => placed.get(),
     });
-    create_effect(move || state.set_stage(clear.get(), shown.get()));
+    let clear_shown = create_memo(move || clear.get().intersect(shown.get()));
+    create_effect(move || state.set_stage(clear_shown.get(), shown.get()));
 
     // The camera is in the canvas's own points, and the canvas is laid out at `shown`.
     let canvas = NodeRef::new();
@@ -53,9 +54,10 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     let seen = create_memo(move || Rect::from_min_size(Pos2::ZERO, shown.get().size()));
     let view = state.editor().canvas();
     let world = state.editor().world();
-    let stage = create_memo(move || clear.get().translate(-shown.get().min.to_vec2()));
+    let within = move |rect: Rect| rect.translate(-shown.get().min.to_vec2());
+    let clear_seen = create_memo(move || within(clear_shown.get()));
     let camera = create_memo(move || {
-        super::state::camera_view(view.get(), world.get(), stage.get(), state.framed())
+        super::state::camera_view(view.get(), world.get(), within(clear.get()), state.framed())
     });
     let viewed = create_memo(move || {
         let camera = camera.get().filter(|_| seen.get().is_positive())?;
@@ -178,7 +180,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                                     <EntityEmbed state id scale />
                                 </ForEach>
                                 {(!previewing).then(|| view! {
-                                    <CanvasHint state={state} camera={camera} stage />
+                                    <CanvasHint state={state} camera={camera} stage={clear_seen} />
                                     <ArrivingCard state={state} />
                                     <CanvasOverlay state={state} camera={camera} />
                                     <LiveOverlay state={state} camera={camera} stage={seen} />
