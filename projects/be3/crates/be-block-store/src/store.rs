@@ -23,9 +23,10 @@ pub trait ObjectStore: Send + Sync {
     /// Makes `objects` durable, those this store holds. An object has to be synced before anyone
     /// else is told it exists, or a crash can lose an object others already name: `Peer::push`
     /// syncs before it uploads, and the server syncs a `PutObjects` before it answers. A
-    /// `FileStore` has one `syncfs` for all it wrote on Linux and Android, and calls for each file
-    /// elsewhere, a WASI guest among them, so whoever has many to sync there lets other work in
-    /// between them.
+    /// `FileStore` has one `syncfs` for all it wrote on Linux and Android, which tells of a failed
+    /// write only since Linux 5.8, and once. Elsewhere it syncs each file and, on another Unix,
+    /// the directories naming it; a WASI guest is told of no other than files. So whoever has many
+    /// to sync there lets other work in between them.
     fn sync(&self, objects: &[Hash]) -> Result<(), StoreError> {
         let _ = objects;
         Ok(())
@@ -125,14 +126,22 @@ pub struct FileStore {
     unsynced: Option<Arc<Mutex<Unsynced>>>,
 }
 
-/// What was written and not synced since, each with the number of its last write.
+/// What is not known to be durable. What another process wrote may never have been synced, so it
+/// is not either until a sync of this one's.
 #[derive(Default)]
-struct Unsynced {
+pub(crate) struct Unsynced {
     writes: u64,
+    /// What was written and not synced since, each with the number of its last write.
     files: HashMap<Hash, u64>,
-    /// The directories that name them.
+    /// Whether everything here before this process was is synced.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    began: bool,
+    /// What this process synced.
     #[cfg(not(any(target_os = "linux", target_os = "android")))]
-    directories: HashMap<PathBuf, u64>,
+    synced: std::collections::HashSet<Hash>,
+    /// The `syncfs` calls made, for the tests that count them.
+    #[cfg(test)]
+    pub(crate) calls: usize,
 }
 
 impl FileStore {
@@ -152,7 +161,10 @@ impl FileStore {
         Self::opened(root.into(), None)
     }
 
-    fn opened(root: PathBuf, unsynced: Option<Arc<Mutex<Unsynced>>>) -> Result<Self, StoreError> {
+    pub(crate) fn opened(
+        root: PathBuf,
+        unsynced: Option<Arc<Mutex<Unsynced>>>,
+    ) -> Result<Self, StoreError> {
         fs::create_dir_all(&root)?;
         let store = Self { root, unsynced };
         store.remove_abandoned_writes()?;
@@ -225,8 +237,6 @@ impl ObjectStore for FileStore {
             Err(error) => return Err(error.into()),
         }
         let directory = path.parent().ok_or(StoreError::InvalidPath)?;
-        #[cfg(not(any(target_os = "linux", target_os = "android")))]
-        let created = !directory.exists();
         fs::create_dir_all(directory)?;
         let temporary = directory.join(format!("{}.partial", uuid::Uuid::new_v4()));
         fs::File::create(&temporary)?.write_all(bytes)?;
@@ -240,12 +250,7 @@ impl ObjectStore for FileStore {
         unsynced.writes += 1;
         let write = unsynced.writes;
         #[cfg(not(any(target_os = "linux", target_os = "android")))]
-        {
-            if created {
-                unsynced.directories.insert(self.root.clone(), write);
-            }
-            unsynced.directories.insert(directory.to_owned(), write);
-        }
+        unsynced.synced.remove(&hash);
         unsynced.files.insert(hash, write);
         Ok(hash)
     }
@@ -280,7 +285,8 @@ impl ObjectStore for FileStore {
         let lock = || unsynced.lock().unwrap_or_else(PoisonError::into_inner);
         let through = {
             let unsynced = lock();
-            if !objects.iter().any(|hash| unsynced.files.contains_key(hash)) {
+            let written = |hash| unsynced.files.contains_key(hash);
+            if objects.is_empty() || unsynced.began && !objects.iter().any(written) {
                 return Ok(());
             }
             unsynced.writes
@@ -291,7 +297,13 @@ impl ObjectStore for FileStore {
             return Err(std::io::Error::last_os_error().into());
         }
         // Until here another `sync` of them syncs them itself.
-        lock().files.retain(|_, write| *write > through);
+        let mut unsynced = lock();
+        unsynced.files.retain(|_, write| *write > through);
+        unsynced.began = true;
+        #[cfg(test)]
+        {
+            unsynced.calls += 1;
+        }
         Ok(())
     }
 
@@ -302,33 +314,33 @@ impl ObjectStore for FileStore {
         };
         let lock = || unsynced.lock().unwrap_or_else(PoisonError::into_inner);
         let mut directories = std::collections::BTreeSet::new();
+        let mut synced = Vec::new();
         for hash in objects {
             let path = self.path(*hash);
-            let written = lock().files.get(hash).copied();
-            if let Some(written) = written {
-                match fs::OpenOptions::new().write(true).open(&path) {
-                    Ok(file) => file.sync_all()?,
-                    Err(error) if error.kind() == ErrorKind::NotFound => {}
-                    Err(error) => return Err(error.into()),
+            let written = {
+                let unsynced = lock();
+                if unsynced.synced.contains(hash) {
+                    continue;
                 }
-                let mut unsynced = lock();
-                if unsynced.files.get(hash) == Some(&written) {
-                    unsynced.files.remove(hash);
-                }
+                unsynced.files.get(hash).copied()
+            };
+            match fs::OpenOptions::new().write(true).open(&path) {
+                Ok(file) => file.sync_all()?,
+                Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                Err(error) => return Err(error.into()),
             }
-            directories.extend(path.parent().map(Path::to_owned));
-        }
-        if !objects.is_empty() {
             directories.insert(self.root.clone());
+            directories.extend(path.parent().map(Path::to_owned));
+            synced.push((*hash, written));
         }
         for directory in directories {
-            let Some(written) = lock().directories.get(&directory).copied() else {
-                continue;
-            };
             sync_directory(&directory)?;
-            let mut unsynced = lock();
-            if unsynced.directories.get(&directory) == Some(&written) {
-                unsynced.directories.remove(&directory);
+        }
+        let mut unsynced = lock();
+        for (hash, written) in synced {
+            if unsynced.files.get(&hash).copied() == written {
+                unsynced.files.remove(&hash);
+                unsynced.synced.insert(hash);
             }
         }
         Ok(())
