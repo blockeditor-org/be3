@@ -13,29 +13,55 @@ use beui::{Align, Direction};
 const TITLE_SPACING: Space = Space::Sm;
 const TITLE_PADDING: Space = Space::Sm;
 
+/// The block of one of the text's widgets, framed under its name. What it shows of the block (its
+/// name, its type, whether it can be reached) may come after the embed does.
 #[component]
-pub(crate) fn LargeEmbed(state: State, embed: ResolvedEmbed) -> NodeId {
-    let key = FocusedEmbed {
-        id: embed.id,
-        source_start: embed.range.start,
+pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
+    let embed = create_memo(move || state.embeds.with(|embeds| embeds.get(widget).cloned()));
+    let of = move |read: fn(&ResolvedEmbed) -> bool| {
+        create_memo(move || embed.with(|embed| embed.as_ref().is_some_and(read)))
     };
-    let target = ChildTarget::new(embed.id, embed.block_type);
+    let key = create_memo(move || {
+        embed.with(|embed| {
+            embed.as_ref().map(|embed| FocusedEmbed {
+                id: embed.id,
+                widget,
+            })
+        })
+    });
+    let available = of(|embed| embed.available);
+    let target = create_memo(move || {
+        embed.with(|embed| {
+            let embed = embed.as_ref().filter(|embed| embed.available)?;
+            Some(ChildTarget::new(embed.id, embed.block_type))
+        })
+    });
     let child = create_signal(ChildState::default());
     let focused_embed = state.focused_embed;
-    let focused = create_memo(move || focused_embed.get() == Some(key));
+    let focused = create_memo(move || {
+        key.get()
+            .is_some_and(|key| focused_embed.get() == Some(key))
+    });
     let mode = create_memo(move || match (focused.get(), child.get().interaction) {
         (true, _) => ChildMode::Active,
         (false, Some(InteractionMode::Preview)) => ChildMode::Preview,
         (false, _) => ChildMode::Passive,
     });
-    let available = embed.available;
     let editable = create_memo(move || {
-        available && child.get().interaction == Some(InteractionMode::Preview) && !focused.get()
+        available.get()
+            && child.get().interaction == Some(InteractionMode::Preview)
+            && !focused.get()
     });
-    let icon = embed.icon;
-    let label = embed.label.clone();
-    let automatic = embed.automatic;
-    let deleted = embed.deleted;
+    let icon = create_memo(move || embed.with(|embed| embed.as_ref()?.icon));
+    let has_icon = create_memo(move || icon.get().is_some());
+    let label = create_memo(move || {
+        embed.with(|embed| match embed {
+            Some(embed) => embed.label.clone(),
+            None => String::new(),
+        })
+    });
+    let automatic = of(|embed| embed.automatic);
+    let deleted = of(|embed| embed.deleted);
     view! {
         <Frame
             fill=ColorRole::Surface
@@ -51,41 +77,53 @@ pub(crate) fn LargeEmbed(state: State, embed: ResolvedEmbed) -> NodeId {
                     padding={Padding::horizontal(TITLE_PADDING)}
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=TITLE_SPACING>
-                        {icon.map(|glyph| view! {
+                        <Show value={has_icon}>
                             <Text align=TextAlign::Center>
-                                <Icon glyph={glyph} />
+                                <Icon glyph={icon} />
                             </Text>
-                        })}
+                        </Show>
                         <ListItem grow=1.0>
                             <Text size=TextSize::Lg italic={automatic} overflow=Overflow::Ellipsis>
                                 {label}
                             </Text>
                         </ListItem>
-                        {deleted.then(|| view! {
+                        <Show value={deleted}>
                             <Text size=TextSize::Sm color=TextColor::Muted>
                                 "In Recently Deleted"
                             </Text>
-                        })}
+                        </Show>
                         <Show value={editable}>
                             <Button
                                 label="Edit"
-                                @test_id={format!("text.embed.{}.edit", key.id)}
+                                @test_id={format!("text.embed.{widget}.edit")}
                                 on_click={move || {
-                                    state.focused_embed.set(Some(key));
+                                    state.focused_embed.set(key.get_untracked());
                                     state.inner().focus_confirmed.set(false);
                                 }}
                             />
                         </Show>
                     </List>
                 </Frame>
-                {match available {
-                    true => view! {
+                <Dynamic
+                    value={target}
+                    fallback={|| view! {
+                        <ListItem>
+                            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>
+                                "Block unavailable"
+                            </Text>
+                        </ListItem>
+                    }}
+                >|target: ChildTarget| {
+                    view! {
                         <ListItem grow=1.0>
                             <ChildBlock
                                 editor={state.editor}
                                 block={Some(target)}
                                 mode={mode}
                                 on_state={move |next: ChildState| {
+                                    let Some(key) = key.get_untracked() else {
+                                        return;
+                                    };
                                     child.set(next.clone());
                                     state.inner().embed_children.borrow_mut().insert(key, next.clone());
                                     if let Some(size) = next.said.intrinsic
@@ -101,15 +139,8 @@ pub(crate) fn LargeEmbed(state: State, embed: ResolvedEmbed) -> NodeId {
                                 }}
                             />
                         </ListItem>
-                    },
-                    false => view! {
-                        <ListItem>
-                            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>
-                                "Block unavailable"
-                            </Text>
-                        </ListItem>
-                    },
-                }}
+                    }
+                }</Dynamic>
             </List>
         </Frame>
     }
