@@ -10,6 +10,7 @@ license.workspace = true
 be-host-root = { path = "../be-host-root" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-wasm-canonical = { path = "../be-wasm-canonical" }
+be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }

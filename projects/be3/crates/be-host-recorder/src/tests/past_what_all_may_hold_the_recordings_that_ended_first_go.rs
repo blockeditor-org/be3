@@ -23,7 +23,7 @@ fn past_what_all_may_hold_the_recordings_that_ended_first_go() {
         ("2-0".to_owned(), ours(true, &["2-large-0a"])),
         ("2-1".to_owned(), ours(false, &["2-large-0a"])),
     ]);
-    let tidied = tidy(&directory.0, &named, ours);
+    let tidied = tidy(&directory.0, &named, 2, ours);
     let expected = Tidied {
         left: 162 << 20,
         lost: names(["1-1-0", "1-1-1"]),
