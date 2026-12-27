@@ -87,7 +87,7 @@ fn a_document_drawn_on_two_surfaces_tells_each_only_what_changed_of_its_own() {
     assert!(first[0] > 2 * ROWS && first[1] > ROWS && first[1] < 2 * ROWS);
     assert_eq!(
         sent(&mut harness, &mut held),
-        ([0, 0], 1),
+        ([0, 0], 0),
         "nothing changed"
     );
     let where_shown = |held: &[AccessibilityDump; 2], part: usize| {

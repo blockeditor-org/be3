@@ -240,7 +240,6 @@ impl Document {
         self.hang_handles();
         let released = self.arena.take_released();
         for id in self.arena.take_changed() {
-            self.accessibility_tree.get_mut().mark(id, &self.arena);
             if let Some(flashes) = &self.flashes {
                 flashes.record_change(id, now);
             }
