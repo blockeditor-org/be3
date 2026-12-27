@@ -933,12 +933,7 @@ impl AnyDockingLayout {
         }
     }
 
-    fn spec(
-        &self,
-        nodes: &[Rc<DockNode>],
-        focus: Option<&DockId>,
-        found: &mut Found,
-    ) -> DockSpec {
+    fn spec(&self, nodes: &[Rc<DockNode>], focus: Option<&DockId>, found: &mut Found) -> DockSpec {
         let mut spec = DockSpec::default();
         found.staged = nodes.iter().any(|node| staged(node));
         for node in nodes {

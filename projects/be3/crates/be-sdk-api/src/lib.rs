@@ -5445,8 +5445,8 @@ pub use types::{
     DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage, DockEdge, DockEdit,
     DockFree, DockGroupTitle, DockHold, DockHosted, DockHostedArea, DockInstanceEdit,
     DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft, DockLength, DockMessage, DockMode,
-    DockNodeId, DockNodeKind, DockNodePlace, DockParent, DockPicture, DockPlacedBar,
-    DockOpener, DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab,
+    DockNodeId, DockNodeKind, DockNodePlace, DockOpener, DockParent, DockPicture, DockPlacedBar,
+    DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab,
     DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening,
     DockWindowPlace,
 };
