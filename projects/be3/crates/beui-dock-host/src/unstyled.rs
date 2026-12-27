@@ -53,7 +53,7 @@ use beui_view::types::Placement;
 use beui_view::types::window::{
     HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport,
 };
-use beui_view::types::{Align, Align2, Pos2, Rect, Sides, Vec2, pos2, vec2};
+use beui_view::types::{Align, Align2, InsetSides, Pos2, Rect, Sides, Vec2, pos2, vec2};
 use beui_view::types::{Area, Claim, FingerClaim, HitRegion};
 use beui_view::types::{CanvasArrangement, Direction};
 use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
@@ -172,36 +172,26 @@ pub struct DockChromeHandle {
     pub window: bool,
     /// Whether it is within another's: a pane's in a floating window, or in another pane.
     pub inside: Memo<bool>,
+    /// Whether the focus is in it.
+    pub focused: Memo<bool>,
     pub see_through: Memo<bool>,
     pub content: NodeId,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct DockSides {
-    pub left: bool,
-    pub top: bool,
-    pub right: bool,
-    pub bottom: bool,
-}
-
+/// Where a pane's body lies.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DockPlateShape {
-    /// Which of its floating window's corners it fills, from the top left clockwise.
-    pub corners: [bool; 4],
-    /// The sides it has no edge on, being at the edge of the dock itself.
-    pub open: DockSides,
+    /// Whether that is in a floating window.
+    pub floating: bool,
+    /// The edges of the window, or of the dock itself, it lies along.
+    pub edges: InsetSides,
 }
 
 impl DockPlateShape {
     /// A phone's: the page has all of the screen's width.
     const WHOLE: Self = Self {
-        corners: [false; 4],
-        open: DockSides {
-            left: true,
-            top: true,
-            right: true,
-            bottom: true,
-        },
+        floating: false,
+        edges: InsetSides::ALL,
     };
 }
 
@@ -217,8 +207,7 @@ pub struct DockBarHandle {
     pub window: bool,
     pub vertical: bool,
     pub icons_only: Memo<bool>,
-    pub focused: Memo<bool>,
-    pub grip: NodeId,
+    pub grip: Option<NodeId>,
     pub tabs: Option<NodeId>,
     pub title: Memo<String>,
     pub closable: Memo<bool>,
@@ -1281,22 +1270,10 @@ impl State {
                 return DockPlateShape::WHOLE;
             }
             state.with(|state| {
-                let at = body_edges(state, leaf);
                 let surface = state.surface_of(leaf);
-                match surface.is_some_and(|surface| state.window_rect(surface).is_some()) {
-                    true => DockPlateShape {
-                        corners: [
-                            at.top && at.left,
-                            at.top && at.right,
-                            at.bottom && at.right,
-                            at.bottom && at.left,
-                        ],
-                        open: DockSides::default(),
-                    },
-                    false => DockPlateShape {
-                        corners: [false; 4],
-                        open: at,
-                    },
+                DockPlateShape {
+                    floating: surface.is_some_and(|surface| state.window_rect(surface).is_some()),
+                    edges: body_edges(state, leaf),
                 }
             })
         })
@@ -1918,37 +1895,47 @@ impl Grip {
 
 /// The edges of its surface that the body of `leaf` lies along: those its pane does, but where the
 /// pane's own bar is between, and in a group those of the pane showing the group.
-fn body_edges(state: &DockState, leaf: LeafId) -> DockSides {
-    // Larger than any pane is, so that one of a fixed size leaves the rest room.
-    const SIDE: f32 = 100_000.0;
-    let Some(tree) = state.tree_of(leaf) else {
-        return DockSides::default();
+fn body_edges(state: &DockState, leaf: LeafId) -> InsetSides {
+    let edges = || {
+        let tree = state.tree_of(leaf)?;
+        let shape = tree_shape(state, tree)?;
+        let (around, titled) = match tree {
+            // A floating window of several panes has its title bar over all of them.
+            Tree::Surface(surface) => (
+                InsetSides::ALL,
+                state.window_rect(surface).is_some() && matches!(shape, DockShape::Split { .. }),
+            ),
+            Tree::Group(group) => (body_edges(state, state.holder(group)?.0), false),
+        };
+        edges_along(&shape, leaf, around.top(around.top && !titled))
     };
-    let around = match tree {
-        Tree::Surface(_) => Some(DockSides {
-            left: true,
-            top: true,
-            right: true,
-            bottom: true,
-        }),
-        Tree::Group(group) => state.holder(group).map(|(leaf, _)| body_edges(state, leaf)),
-    };
-    let whole = Rect::from_min_size(Pos2::ZERO, vec2(SIDE, SIDE));
-    let leaves = layout_tree(state, tree, whole, 0.0).leaves;
-    let at = leaves.iter().find(|(held, _)| *held == leaf);
-    let (Some(around), Some((_, at))) = (around, at) else {
-        return DockSides::default();
-    };
-    // A floating window of several panes has its title bar over all of them.
-    let titled = matches!(tree, Tree::Surface(surface) if state.window_rect(surface).is_some())
-        && leaves.len() > 1;
-    let beside = state.is_vertical(leaf);
-    let bare = state.is_bare(leaf) || barless(state, leaf);
-    DockSides {
-        left: around.left && at.min.x <= 0.0 && (bare || !beside),
-        top: around.top && at.min.y <= 0.0 && (bare || beside) && !titled,
-        right: around.right && at.max.x >= SIDE,
-        bottom: around.bottom && at.max.y >= SIDE,
+    let at = edges().unwrap_or_default();
+    match (
+        state.is_bare(leaf) || barless(state, leaf),
+        state.is_vertical(leaf),
+    ) {
+        (true, _) => at,
+        (false, true) => at.left(false),
+        (false, false) => at.top(false),
+    }
+}
+
+/// Which edges of `around`, those `shape` lies along, `leaf` of it does.
+fn edges_along(shape: &DockShape, leaf: LeafId, around: InsetSides) -> Option<InsetSides> {
+    match shape {
+        DockShape::Leaf(held) => (*held == leaf).then_some(around),
+        DockShape::Split {
+            direction,
+            first,
+            second,
+            ..
+        } => {
+            let (before, after) = match direction {
+                Direction::Horizontal => (around.right(false), around.left(false)),
+                Direction::Vertical => (around.bottom(false), around.top(false)),
+            };
+            edges_along(first, leaf, before).or_else(|| edges_along(second, leaf, after))
+        }
     }
 }
 
@@ -2982,6 +2969,7 @@ struct ChromeParts {
     floating: bool,
     /// Whether it is a floating window's own.
     window: bool,
+    focused: Memo<bool>,
     vertical: bool,
     sidebar_width: Memo<f32>,
     sidebar_splitter: Option<NodeId>,
@@ -2996,6 +2984,7 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
     let ChromeParts {
         floating,
         window,
+        focused,
         vertical,
         sidebar_width,
         sidebar_splitter,
@@ -3025,7 +3014,10 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
         true => Direction::Horizontal,
         false => Direction::Vertical,
     };
-    let split = sidebar_splitter.is_some();
+    let split = create_memo({
+        let split = sidebar_splitter.is_some();
+        move || split && bar_shown.get()
+    });
     // The splitter is held from past either side of the seam it is.
     let beside = move || Sides::ZERO.left(sidebar_width.get() - dock.reach);
     let content = view! {
@@ -3036,17 +3028,21 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
                         <Portal node={bar} />
                     </ListItem>
                 </Show>
-                {split.then(|| view! {
+                <Show value={split}>
                     <ListItem length={dock.thickness}>
                         <Frame />
                     </ListItem>
-                })}
+                </Show>
                 <ListItem grow=1.0>{body}</ListItem>
             </List>
             {sidebar_splitter.map(|splitter| view! {
-                <Frame padding={beside} align={Align2::new(Align::Start, Align::Stretch)}>
-                    <Frame width={dock.thickness + 2.0 * dock.reach}>{splitter}</Frame>
-                </Frame>
+                <Show value={split}>
+                    <Frame padding={beside} align={Align2::new(Align::Start, Align::Stretch)}>
+                        <Frame width={dock.thickness + 2.0 * dock.reach}>
+                            <Portal node={splitter} />
+                        </Frame>
+                    </Frame>
+                </Show>
             })}
         </Layers>
     };
@@ -3065,6 +3061,7 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
     dock.chrome.call(DockChromeHandle {
         window,
         inside,
+        focused,
         see_through,
         content,
     })
@@ -3280,8 +3277,7 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                         window: false,
                         vertical,
                         icons_only,
-                        focused,
-                        grip: view! {
+                        grip: Some(view! {
                             <DockPaneGrip
                                 dock={dock}
                                 leaf
@@ -3289,7 +3285,7 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                                 focused={focused}
                                 pane={GripPane { menu, closable, close }}
                             />
-                        },
+                        }),
                         tabs: Some(view! {
                             <DockTabBar dock={dock} leaf vertical />
                         }),
@@ -3302,6 +3298,7 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                     let parts = ChromeParts {
                         floating,
                         window: false,
+                        focused,
                         vertical,
                         sidebar_width,
                         sidebar_splitter: (vertical && !hoisted).then(|| view! {
@@ -4608,6 +4605,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                         let parts = ChromeParts {
                                                             floating: true,
                                                             window: true,
+                                                            focused,
                                                             vertical,
                                                             sidebar_width,
                                                             sidebar_splitter: hoisted.filter(|_| vertical).map(|leaf| view! {
@@ -4620,8 +4618,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                                 window: true,
                                                                 vertical,
                                                                 icons_only,
-                                                                focused,
-                                                                grip,
+                                                                grip: Some(grip),
                                                                 tabs,
                                                                 title,
                                                                 closable,

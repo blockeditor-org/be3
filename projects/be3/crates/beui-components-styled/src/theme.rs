@@ -542,6 +542,16 @@ pub enum Density {
     Comfortable,
 }
 
+impl Density {
+    /// How high a title bar and the buttons in it are.
+    pub const fn title_bar(self) -> Size {
+        match self {
+            Density::Compact => Size::TitleBar,
+            Density::Comfortable => Size::TouchTitleBar,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct DensityContext(Memo<Density>);
 

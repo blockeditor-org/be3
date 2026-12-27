@@ -158,6 +158,7 @@ pub enum Size {
     Toolbar,
     Field,
     TouchRow,
+    TouchTitleBar,
     Menu,
     Popover,
     Dialog,
@@ -165,7 +166,7 @@ pub enum Size {
 }
 
 impl Size {
-    pub const ALL: [Size; 16] = [
+    pub const ALL: [Size; 17] = [
         Size::Track,
         Size::Xs,
         Size::Sm,
@@ -179,6 +180,7 @@ impl Size {
         Size::Toolbar,
         Size::Field,
         Size::TouchRow,
+        Size::TouchTitleBar,
         Size::Menu,
         Size::Popover,
         Size::Dialog,
@@ -199,6 +201,7 @@ impl Size {
             Size::Toolbar => 30.0,
             Size::Field => 34.0,
             Size::TouchRow => 52.0,
+            Size::TouchTitleBar => 40.0,
             Size::Menu => 200.0,
             Size::Popover => 320.0,
             Size::Dialog => 360.0,
@@ -217,10 +220,11 @@ impl Size {
             Size::Xl2 => "2xl",
             Size::Xl3 => "3xl",
             Size::Row => "row",
-            Size::TitleBar => "title-bar",
+            Size::TitleBar => "title bar",
             Size::Toolbar => "toolbar",
             Size::Field => "field",
             Size::TouchRow => "touch row",
+            Size::TouchTitleBar => "touch title bar",
             Size::Menu => "menu",
             Size::Popover => "popover",
             Size::Dialog => "dialog",

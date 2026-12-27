@@ -1,5 +1,7 @@
 use beui_view::reactive::*;
 
+use crate::theme::Density;
+
 /// Where what is being built is, for what looks different there. A button is outlined and full
 /// size on a page of its own, and plain, in the size of what it is among, in a bar, a row or beside
 /// a field. What holds controls says so of what it holds, and a popup, a sheet or a dialog opened
@@ -11,6 +13,8 @@ pub enum Place {
     Bar,
     /// A row, or a heading or field no taller than one.
     Row,
+    /// A title bar of this density, whose pieces its buttons fill.
+    Title(Density),
     /// Beside fields, in a setting, or in a bar for fingers: as tall as on a page.
     Line,
 }
@@ -63,7 +67,11 @@ impl Place {
 
 /// What `content` builds, at `place`.
 #[component]
-pub fn AtPlace(place: Place, #[prop(children)] content: Build<NodeId>) -> NodeId {
-    place.provide();
+pub fn AtPlace(place: Prop<Place>, #[prop(children)] content: Build<NodeId>) -> NodeId {
+    match place {
+        Prop::Static(place) => Placed::Fixed(place),
+        place => Placed::Changing(create_memo(move || place.get())),
+    }
+    .provide();
     content.call()
 }

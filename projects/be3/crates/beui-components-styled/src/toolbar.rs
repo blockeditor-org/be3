@@ -44,7 +44,7 @@ pub fn Toolbar(
     // A line of tools in a row is no taller than the row lets its buttons be.
     let around = Placed::here();
     let place = create_memo(move || match (around.get(), room.get()) {
-        (Place::Row, _) => Place::Row,
+        (around @ (Place::Row | Place::Title(_)), _) => around,
         (_, ToolbarRoom::Phone) => Place::Line,
         (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
@@ -110,8 +110,13 @@ fn ToolbarActionsFace(
     let labelled_pin = pin;
     let never = create_memo(|| false);
     let menu_id = format!("{test_prefix}.menu");
+    // In a title bar its buttons fill their piece between them.
+    let spacing = Placed::here().look(|place| match place {
+        Place::Title(_) => Space::None,
+        _ => SPACING,
+    });
     view! {
-        <List direction={direction} align=Align::Center spacing=SPACING>
+        <List direction={direction} align=Align::Center spacing>
             <ForEach value={icon_keys}>|key: u64| { icon_pin(icons, key, never) }</ForEach>
             <Show
                 value={move || {
