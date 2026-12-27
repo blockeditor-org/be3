@@ -316,10 +316,7 @@ fn slot(layer: SettingsLayer) -> usize {
 
 /// Says that a write was not made, as its layer is `Outbox::locked`.
 fn refuse<R: Layered>() {
-    be_host_base::notices::refuse(format!(
-        "The {} settings were changed by a newer version of be-host. Update this device to change them here.",
-        <R as Layered>::NAME
-    ));
+    be_host_base::notices::refuse(be_block_content::settings_changed_by_newer::<R>());
 }
 
 /// What is written to a layer: the content the write lands on (`base`), and the content it wants

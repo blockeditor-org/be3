@@ -1,8 +1,11 @@
 use std::cell::{Cell, RefCell};
+use std::fmt;
 use std::rc::Rc;
 
-use be_block_content::be_block_model::Document;
-use be_block_content::{BlockContent, Layered, Layers, LiveEdit, Setting, SettingsLayer};
+use be_block_content::be_block_model::{Document, ObjectId};
+use be_block_content::{
+    BlockContent, Layered, Layers, LiveEdit, Setting, SettingsLayer, settings_changed_by_newer,
+};
 use uuid::Uuid;
 
 use crate::EditorCore;
@@ -21,6 +24,26 @@ impl SettingsTarget {
             true => Self::Block(block),
             false => Self::ThisDevice,
         }
+    }
+}
+
+/// Why a write to a settings layer was not made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unwritten {
+    /// What it reads hasn't loaded yet (the account's settings, the layer's block): try again
+    /// once it has, as a reading of them wakes an effect.
+    NotLoaded,
+    /// A newer build changed the layer, so the write would never show; what the person is told
+    /// of it.
+    Newer(String),
+}
+
+impl fmt::Display for Unwritten {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::NotLoaded => "Your settings have not loaded yet.",
+            Self::Newer(why) => why,
+        })
     }
 }
 
@@ -69,32 +92,27 @@ where
         block
     }
 
-    /// Sets `setting` in `layer`; false when what it would change hasn't loaded yet, so nothing
-    /// was written (`write_all`).
-    #[must_use]
+    /// Sets `setting` in `layer` (`write_all`).
     pub fn write<V: Clone + 'static>(
         &self,
         graph: &dyn SettingsGraph,
         layer: SettingsLayer,
         setting: &Setting<R, V>,
         value: Option<V>,
-    ) -> bool {
+    ) -> Result<(), Unwritten> {
         let setting = setting.clone();
         let edit: KeptEdit<R> = Rc::new(move |own: &R| setting.set(own, value.clone()));
         self.write_all(graph, layer, &[edit])
     }
 
     /// Applies `edits` to the kind's block in `layer`, making the block (and the account's
-    /// `Settings` with it) when there is none. False when nothing was written because what it
-    /// reads hasn't loaded yet (the account's settings, the layer's block): try again once it
-    /// has, as a reading of them wakes an effect.
-    #[must_use]
+    /// `Settings` with it) when there is none.
     pub fn write_all(
         &self,
         graph: &dyn SettingsGraph,
         layer: SettingsLayer,
         edits: &[KeptEdit<R>],
-    ) -> bool {
+    ) -> Result<(), Unwritten> {
         let layers = self.layer_blocks(graph);
         if let Some(block) = layers.block(layer) {
             return self.edit_block(block, edits);
@@ -105,38 +123,38 @@ where
             content.apply(&made);
         }
         if self.create(graph, layer, content).is_some() {
-            return true;
+            return Ok(());
         }
-        layers
-            .top()
-            .is_some_and(|block| self.edit_block(block, edits))
+        match layers.top() {
+            Some(block) => self.edit_block(block, edits),
+            None => Err(Unwritten::NotLoaded),
+        }
     }
 
-    fn edit_block(&self, block: Uuid, edits: &[KeptEdit<R>]) -> bool {
+    fn edit_block(&self, block: Uuid, edits: &[KeptEdit<R>]) -> Result<(), Unwritten> {
         let content = self.core.content_of::<Document<R>>(block);
         for edit in edits {
-            let Ok(own) = content.read(|content| content.root()) else {
-                return false;
-            };
-            content.operate(edit(&own));
+            let own = content.read(|content| match content.is_locked(ObjectId::ROOT) {
+                true => Err(Unwritten::Newer(settings_changed_by_newer::<R>())),
+                false => Ok(content.root()),
+            });
+            content.operate(edit(&own.map_err(|_| Unwritten::NotLoaded)??));
         }
-        true
+        Ok(())
     }
 
-    /// Sets `setting` in `block`; false when the block hasn't loaded yet.
-    #[must_use]
-    pub fn write_block<V: Clone>(
+    /// Sets `setting` in `block`.
+    pub fn write_block<V: Clone + 'static>(
         &self,
         block: Uuid,
         setting: &Setting<R, V>,
         value: Option<V>,
-    ) -> bool {
-        let content = self.core.content_of::<Document<R>>(block);
-        let Ok(own) = content.read(|content| content.root()) else {
-            return false;
-        };
-        content.operate(setting.set(&own, value));
-        true
+    ) -> Result<(), Unwritten> {
+        let setting = setting.clone();
+        self.edit_block(
+            block,
+            &[Rc::new(move |own| setting.set(own, value.clone()))],
+        )
     }
 }
 

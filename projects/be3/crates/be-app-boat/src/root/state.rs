@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use be_sdk_beui::be_block_content::{SettingsLayer, ViewStateKind};
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::{ContentProjection, Editor, KeptEdit, LayeredSettings, Task};
+use be_sdk_beui::{ContentProjection, Editor, KeptEdit, LayeredSettings, Task, Unwritten};
 use be_type_boat::{Boat, BoatContent, BoatKey, BoatSettings, BoatTerminal, TerminalAgent};
 use uuid::Uuid;
 
@@ -387,20 +387,18 @@ impl State {
     }
 
     /// Keeps a key boat accepted for the block's account, in the viewer's own owner-only
-    /// settings; false when the settings it goes in haven't loaded yet.
-    #[must_use]
-    pub(crate) fn keep_key(&self, key: BoatKey) -> bool {
+    /// settings.
+    pub(crate) fn keep_key(&self, key: BoatKey) -> Result<(), Unwritten> {
         let organization = self.filters.get_untracked().organization;
         let edit: KeptEdit<BoatSettings> =
             Rc::new(move |_| BoatSettings::set_key(&organization, Some(&key)));
-        if !self.settings.write_all(SettingsLayer::EveryDevice, &[edit]) {
-            return false;
-        }
+        self.settings
+            .write_all(SettingsLayer::EveryDevice, &[edit])?;
         self.failure.set(None);
         self.lacking.set(false);
         self.reconnecting.set(false);
         self.now.set(time::now());
-        true
+        Ok(())
     }
 
     pub(crate) fn set_organization(&self, organization: String) {

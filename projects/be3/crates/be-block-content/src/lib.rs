@@ -29,7 +29,7 @@ pub use blob::{Blob, BlobKind, BlobOp};
 pub use editor_view::{
     EditorView, EditorViewContent, VIEW_TYPE, ViewRef, ViewState, ViewStateKind,
 };
-pub use layered::{Follows, KindRule, KindVisibility, Layered, layered};
+pub use layered::{Follows, KindRule, KindVisibility, Layered, layered, settings_changed_by_newer};
 pub use log::{
     Along, KeptEntry, LogAppended, LogFold, LogImport, LogItem, LogNotAppended, LogPage, LogSearch,
     RefusedEntry, Signer,
