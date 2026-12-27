@@ -69,7 +69,7 @@ nothing opens.
 
 The fields' ids are the crate's `schema.lock`'s, which `./scripts/verify` keeps
 (projects/be3/guides/blocks/content_types.md, "The stored form"). Choose each field's kind by what two people changing it at once
-should get: a register (any `Schema` value, set whole; `#[schema(closed)]` on an
+should get: a register (any `Schema` value, set whole; `#[schema(grows)]` on an
 enum), a `Count` (concurrent changes add up), a `List<T>` of
 objects, a `Map<K, V>` of per-key registers, or a `Grid<T>` of cells.
 

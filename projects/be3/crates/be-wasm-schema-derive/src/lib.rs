@@ -127,12 +127,18 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
         let __path = #s::Describer::path(::core::module_path!(), #type_name, __arguments);
     };
 
-    let mut checks = Checks::default();
+    let grows = has_schema_word(&input.attrs, "grows");
+    let parameters = input.generics.type_params().map(|param| &param.ident);
+    let mut checks = Checks {
+        frozen,
+        grows,
+        ..Checks::default()
+    };
     let body = match &input.data {
         Data::Struct(data) => match &data.fields {
             Fields::Named(fields) => {
                 let entry = entry(&entries, &type_name);
-                let message = Message::new(fields, entry, &type_name, de, frozen, &mut checks);
+                let message = Message::new(fields, entry, &type_name, de, &mut checks);
                 let encode = message.encode(&quote!(self.));
                 let decode = message.decode(&quote!(Self));
                 let absent = message.absent(&quote!(Self));
@@ -197,9 +203,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 });
                 let mark = marks.as_ref().map(|marks| quote!(#marks marks(self);));
                 let mark_each = marks.map(|marks| quote!(#marks items.iter().for_each(marks);));
-                if frozen {
-                    checks.frozen(inner, &type_name);
-                }
+                checks.holds(inner, &type_name);
                 Body {
                     wire: quote!(<#inner as #s::Encode>::WIRE),
                     encode: quote!(#mark #s::Encode::encode(&self.0, __w)),
@@ -267,7 +271,10 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                     Err(#s::Error::new(#s::ErrorKind::UnknownVariant(key.id)))
                 }
             };
-            let mut open = false;
+            let mut growth = match grows {
+                true => quote!(Refused),
+                false => quote!(Never),
+            };
             let mut unknown_case = None;
             let mut default = None;
             for variant in &data.variants {
@@ -277,7 +284,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                     encode_arms.push(quote!(Self::#ident(kept) => kept.write(__w),));
                     unknown_arm =
                         quote!(_ => Ok(Self::#ident(#s::UnknownVariant::new(key, value)?)),);
-                    open = true;
+                    growth = quote!(Kept);
                     unknown_case = Some(ident);
                     continue;
                 }
@@ -300,9 +307,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                         // `#[schema(with = Via)]` on the held value: written as `Via`.
                         let via = schema_with(&fields.unnamed[0].attrs);
                         let wire = via.as_ref().unwrap_or(inner);
-                        if frozen {
-                            checks.frozen(wire, &within);
-                        }
+                        checks.holds(wire, &within);
                         match &via {
                             Some(via) => {
                                 encode_arms.push(quote! {
@@ -344,8 +349,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                     }
                     Fields::Named(fields) => {
                         let nested = entry_named(&entries, &format!("{type_name}#{ident}"));
-                        let message =
-                            Message::new(fields, nested, &within, de, frozen, &mut checks);
+                        let message = Message::new(fields, nested, &within, de, &mut checks);
                         let bindings = message.bindings();
                         let encode = message.encode(&quote!());
                         let decode = message.decode(&quote!(Self::#ident));
@@ -405,7 +409,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                     d.define(__path.clone(), |d| {
                         let mut variants: ::std::vec::Vec<#s::Member> = ::std::vec![#(#variants),*];
                         variants.sort_by_key(|variant| variant.id);
-                        #s::Definition::Enum { open: #open, variants }
+                        #s::Definition::Enum { growth: #s::Growth::#growth, variants }
                     })
                 },
                 examples: quote! {
@@ -437,7 +441,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
         decode: decode_body,
         extra_decode,
     } = body;
-    let frozen_checks = &checks.frozen;
+    let holds_checks = &checks.holds;
     let optional_checks = checks
         .optional
         .iter()
@@ -477,7 +481,8 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
         impl #encode_impl #s::Encode for #ty #encode_where {
             const WIRE: #s::Wire = #wire;
             const FROZEN: bool = #frozen;
-            const SCHEMA_CHECKS: () = { #(#frozen_checks)* };
+            const GROWS: bool = #grows #(|| <#parameters as #s::Encode>::GROWS)*;
+            const SCHEMA_CHECKS: () = { #(#holds_checks)* };
             fn encode(&self, __w: &mut #s::Writer) -> ::std::result::Result<(), #s::Error> {
                 let () = <Self as #s::Encode>::SCHEMA_CHECKS;
                 #encode_body
@@ -546,21 +551,40 @@ fn key(id: u32, attributes: &[syn::Attribute]) -> (TokenStream, bool, bool) {
 /// The compile-time checks a type's impls force.
 #[derive(Default)]
 struct Checks {
-    /// Asserting each type a frozen type holds is frozen.
-    frozen: Vec<TokenStream>,
+    /// Whether the type is `#[schema(frozen)]`, and `#[schema(grows)]`.
+    frozen: bool,
+    grows: bool,
+    /// Asserting each type a frozen type holds is frozen, and none grows that a type holds which
+    /// is not marked so, nor generic over one that is.
+    holds: Vec<TokenStream>,
     /// Each field added to a frozen type after freezing, with no default of its own, and the
     /// message if it does not decode when missing.
     optional: Vec<(syn::Type, String)>,
 }
 
 impl Checks {
-    fn frozen(&mut self, ty: &syn::Type, of: &str) {
+    /// What `of`, a member of the type or the type itself, may hold: `ty`, as it is written.
+    fn holds(&mut self, ty: &syn::Type, of: &str) {
         let shown = be_wasm_schema_lock::shape_of(ty);
-        let message = format!(
-            "{of} is frozen, so everything it holds is too, and {shown} is not: mark it #[schema(frozen)]"
-        );
-        self.frozen
-            .push(quote!(assert!(<#ty as ::be_wasm_schema::Encode>::FROZEN, #message);));
+        if self.frozen {
+            let message = format!(
+                "{of} is frozen, so everything it holds is too, and {shown} is not: mark it #[schema(frozen)]"
+            );
+            self.holds
+                .push(quote!(assert!(<#ty as ::be_wasm_schema::Encode>::FROZEN, #message);));
+        }
+        if !self.grows {
+            let message = format!(
+                "{of} holds {shown}, which may gain variants this build refuses, and is refused with it: mark its type #[schema(grows)] too, if whatever holds that keeps a value it cannot read (a model's register or map entry, signed bytes), makes it again or is of the same build"
+            );
+            self.holds.push(quote! {
+                assert!(
+                    !<#ty as ::be_wasm_schema::Encode>::GROWS
+                        || <Self as ::be_wasm_schema::Encode>::GROWS,
+                    #message
+                );
+            });
+        }
     }
 }
 
@@ -613,7 +637,6 @@ impl<'a> Message<'a> {
         entry: &Entry,
         of: &str,
         de: &Lifetime,
-        frozen: bool,
         checks: &mut Checks,
     ) -> Self {
         let mut fields = Vec::new();
@@ -630,9 +653,7 @@ impl<'a> Message<'a> {
             let default = schema_default(&field.attrs);
             let via = schema_with(&field.attrs);
             let wire_ty: &syn::Type = via.as_ref().unwrap_or(&field.ty);
-            if frozen {
-                checks.frozen(wire_ty, &format!("{of}.{ident}"));
-            }
+            checks.holds(wire_ty, &format!("{of}.{ident}"));
             if default.is_none() && entry.frozen_from.is_some_and(|from| id >= from) {
                 checks.optional.push((
                     wire_ty.clone(),

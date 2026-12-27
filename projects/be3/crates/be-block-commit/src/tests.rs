@@ -1,6 +1,7 @@
 use super::*;
 use crate::merge::merge_lines;
 
+mod a_commit_of_a_kind_only_a_newer_build_knows_is_read_and_written_as_it_was;
 mod a_cut_and_paste_conflicts_instead_of_interleaving;
 mod a_fast_clock_stamps_commits_the_server_takes;
 mod a_slow_clock_believes_what_others_stamped_honestly;

@@ -67,6 +67,10 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
     Ok(ExitCode::FAILURE)
 }
 
+fn is_the_standard_librarys(span: &Value) -> bool {
+    (span["file_name"].as_str()).is_some_and(|file| file.starts_with("/rustc/"))
+}
+
 fn matches(error: &Located, expectation: &Located) -> bool {
     error.file == expectation.file
         && error.line == expectation.line
@@ -126,9 +130,14 @@ fn errors(path: &str) -> Result<Vec<Located>, String> {
             .into_iter()
             .flatten()
             .find(|span| span["is_primary"] == true);
-        let Some(span) = primary else {
+        let Some(mut span) = primary else {
             continue;
         };
+        // A const's panic is reported in the standard library's `panic!`, whose expansion says
+        // where the case is.
+        while is_the_standard_librarys(span) && span["expansion"].is_object() {
+            span = &span["expansion"]["span"];
+        }
         found.push(Located {
             file: span["file_name"].as_str().unwrap_or_default().to_string(),
             line: span["line_start"].as_u64().unwrap_or_default(),
