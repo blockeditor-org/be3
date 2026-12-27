@@ -30,9 +30,39 @@ pub trait Recorder: Send + Sync {
     fn tape(&self, loading: Loading<'_>) -> Option<Box<dyn Tape>>;
 }
 
+/// Which recorder hears the apps of a host, and where those are among the apps it hears.
+#[derive(Clone)]
+pub struct Heard {
+    pub by: Arc<dyn Recorder>,
+    /// The ops of the `Instance`s from the first app to the one the host loads: none for that app.
+    pub path: Vec<u64>,
+}
+
+impl Heard {
+    /// The same for what that app spawns as `instance`.
+    pub fn spawned(&self, instance: u64) -> Self {
+        let path = self.path.iter().copied().chain([instance]);
+        Self {
+            by: Arc::clone(&self.by),
+            path: path.collect(),
+        }
+    }
+}
+
+impl From<Arc<dyn Recorder>> for Heard {
+    fn from(by: Arc<dyn Recorder>) -> Self {
+        Self {
+            by,
+            path: Vec::new(),
+        }
+    }
+}
+
 /// An app about to load.
 pub struct Loading<'a> {
     pub name: &'a str,
+    /// Its host's `Heard::path`.
+    pub path: &'a [u64],
     /// The SHA-256 of its module's bytes, which name the libraries it links by their own.
     pub module: [u8; 32],
     /// The most bytes its memory may hold, where its host set one.

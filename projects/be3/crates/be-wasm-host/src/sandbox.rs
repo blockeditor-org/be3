@@ -26,7 +26,7 @@ use crate::{
     App, Clock, Host, Imports, PresentedTexture, Presenting, Stored,
     capabilities::{Capable, Granted},
     engine,
-    tape::Recorder,
+    tape::Heard,
 };
 
 /// A module, by the SHA-256 of the bytes it was compiled from.
@@ -200,7 +200,7 @@ pub struct Config {
     /// libraries any module links, by its hash.
     pub shipped: Open,
     /// What gives it its tape, if anything does (`Host::with_recorder`).
-    pub recorder: Option<Arc<dyn Recorder>>,
+    pub recorder: Option<Heard>,
     /// Whether its spawner waits for it to be done, which the spawner changes as it likes. While
     /// it does, it wakes it as it is done with what it was sent and as the work of the interfaces
     /// it was granted begins or ends (`Instance::unsettled`); otherwise only for what it sends, or

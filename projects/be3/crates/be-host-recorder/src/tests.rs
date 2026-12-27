@@ -105,7 +105,7 @@ fn recorded(module: &[u8], run: &Run) -> App {
     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
     Host::new(device, queue)
         .expect("the host starts")
-        .with_recorder(Some(run.recorder()))
+        .with_recorder(Some(run.recorder().into()))
         .load_bytes(module)
         .expect("the guest loads")
 }

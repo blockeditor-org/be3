@@ -57,7 +57,7 @@ fn root_holds(start: &RootStart) -> Holds {
         host: Host {
             shipped: Arc::new(be_host_shipped::open),
             platform: start.platform.clone(),
-            recorder: start.recorder.clone(),
+            recorder: start.recorder.clone().map(Into::into),
         },
         modules: Modules::Shipped,
         instances: INSTANCES,
@@ -148,7 +148,7 @@ pub fn start_root(root: &str, start: RootStart) -> Result<be_wasm_root_host::Roo
     // grants its instances do: one clock for all of them.
     let module = host
         .with_clock(holds.clock.clone())
-        .with_recorder(start.recorder.clone())
+        .with_recorder(start.recorder.clone().map(Into::into))
         .load_from(root, be_host_shipped::open)?;
     Ok(be_wasm_root_host::Root::start(module, holds)?
         .with_fonts(root_fonts())
