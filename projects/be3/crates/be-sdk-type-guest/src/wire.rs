@@ -35,8 +35,9 @@ pub struct BaseState {
     pub part: Option<be_lib_parts::PartRef>,
     /// Origin, its highest `through`, and the sequence that holds it.
     pub origins: Vec<(u64, u64, u64)>,
-    /// How many times the session started over before this state.
-    pub restarts: u64,
+    /// What the positions `content` names are counted from. While it is empty, the commit the
+    /// state comes with stands for the one named here: loaded afresh, its content has them all.
+    pub positions: be_block_session::Positions,
 }
 
 impl BaseState {

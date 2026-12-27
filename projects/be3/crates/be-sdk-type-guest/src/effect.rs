@@ -91,12 +91,12 @@ pub(crate) enum Effect {
         epoch: u64,
         submission: be_block_session::Submission,
     },
-    /// Keeps what local edits became as they were carried over a restart (`host.keep-carried`).
+    /// Keeps what local edits became as they were carried over (`host.keep-carried`).
     KeepCarried {
         replica: ReplicaId,
         /// The opening that carried them (`Opened::epoch`).
         epoch: u64,
-        restarts: u64,
+        positions: be_block_session::Positions,
         carried: Vec<be_sdk_type_api::CarriedEdit>,
     },
     Rebase {
