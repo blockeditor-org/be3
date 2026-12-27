@@ -107,6 +107,8 @@ pub struct Options {
 /// server is its host's (`in_process::InProcess::link`).
 struct Device {
     account: Account,
+    /// Whether it is drawn, as [`Options::gpu`] says.
+    gpu: bool,
 }
 
 /// The be-host a test drives: in process (`in_process`), or, as the desktop, in a process of its
@@ -299,7 +301,7 @@ impl HostTest {
 
     /// Starts another device of this one's account, as [`HostTest::device`] does, and pairs it
     /// with this one, as a person adding a device does: the new device shows a code, which is
-    /// typed into this one. It returns once the new device shows its My files.
+    /// typed into this one. It is drawn if this one is, and returns once it shows its My files.
     pub fn another_device(&mut self) -> Self {
         let (mut other, code) = self.unpaired_device();
         self.wait("Add a device");
@@ -316,8 +318,8 @@ impl HostTest {
     /// (`Add a device`) as the new one asks, which a test answers, or holds unanswered while
     /// this one is busy.
     pub fn unpaired_device(&mut self) -> (Self, String) {
-        let account = self.joined("unpaired_device").account.clone();
-        let mut other = Self::join(&account, SHOW_A_CODE, false);
+        let Device { account, gpu } = self.joined("unpaired_device");
+        let mut other = Self::join(account, SHOW_A_CODE, *gpu);
         other.click(SHOW_A_CODE);
         other.wait("Type this code on the other device:");
         let tree = other.tree();
@@ -536,6 +538,7 @@ impl HostTest {
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
         let device = Device {
             account: account.clone(),
+            gpu,
         };
         Self::with_host(Host::InProcess(host), started, ready, false, Some(device))
     }

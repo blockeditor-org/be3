@@ -34,7 +34,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     assert_eq!(served.report(&format!("count {block} 0 0")), "counted 0");
 
     let asked = stack::thumbnail(&mut served.connection, block.into_bytes());
-    let read = served.answer(asked);
+    let read = served.answer(asked).expect("the block is on this device");
     assert_eq!(read.kept, None, "a block drawn by nothing yet has none");
     let source = read.source;
     assert!(!source.is_empty(), "the counter has content to draw");
@@ -52,7 +52,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     assert_eq!(served.answer(keep), Ok(()));
 
     let asked = stack::thumbnail(&mut served.connection, block.into_bytes());
-    let read = served.answer(asked);
+    let read = served.answer(asked).expect("the block is on this device");
     let kept = read.kept.expect("the thumbnail kept is read back");
     assert_eq!(kept.picture, picture);
     assert!(kept.current, "it shows the content it was drawn from");
