@@ -1,13 +1,14 @@
 //! Replays what the guests of a report were given (projects/be3/guides/running/replay.md): `modules`
 //! finds the modules it was recorded of, be-host-recorder's `Replay` steps one through its
-//! recording, `frames` names what came and went, and `painting` asks the guest what it paints where
-//! it stopped.
+//! recording, `frames` names what came and went, `painting` asks the guest what it paints where it
+//! stopped, and `window` puts together what all of them did.
 
 mod frames;
 mod modules;
 mod painting;
 #[cfg(test)]
 mod tests;
+mod window;
 
 use std::{
     cell::RefCell,
@@ -17,26 +18,28 @@ use std::{
 
 use be_host_recorder::{Archive, End, Header, Marked, Recorded, Replay, Step};
 use be_wasm_ops::MethodId;
-use beui_paint_format::ScreenPaintings;
+use beui_paint_format::{Painting, ScreenPaintings};
 use beui_paint_snapshot::Snapshot;
 
 pub use frames::Names;
 pub use modules::Modules;
+pub use window::{Window, window};
 
 /// Where the paintings go.
 const PAINTED: &str = "target/replays";
 const ROOT: &str = "root";
-const USAGE: &str = "usage: be-tool-replay REPORTS.zip [REPORT [GUEST [--to SECONDS]]]
+const WINDOW: &str = "window";
+const USAGE: &str = "usage: be-tool-replay REPORTS.zip [REPORT [GUEST|window [--to SECONDS]]]
     [--build APK|FOLDER]... [--module FILE]
 
 lists the reports, the guests of one by their numbers, or each step of one guest and what it paints
-at the end; projects/be3/guides/running/replay.md";
+at the end; `window` is what the window showed, of all of them; projects/be3/guides/running/replay.md";
 
 #[derive(Default)]
 struct Options {
     zip: PathBuf,
     report: Option<usize>,
-    guest: Option<usize>,
+    guest: Option<String>,
     to: Option<Duration>,
     build: Vec<PathBuf>,
     module: Option<PathBuf>,
@@ -59,14 +62,12 @@ fn parsed(arguments: &[String]) -> Result<Options, String> {
             _ => named.push(argument),
         }
     }
-    let number = |at: usize| {
-        let number: Option<&&String> = named.get(at);
-        let number = number.map(|number| number.parse().map_err(|_| USAGE.to_owned()));
-        number.transpose()
-    };
     options.zip = named.first().ok_or(USAGE)?.into();
-    options.report = number(1)?;
-    options.guest = number(2)?;
+    let report = named
+        .get(1)
+        .map(|number| number.parse().map_err(|_| USAGE.to_owned()));
+    options.report = report.transpose()?;
+    options.guest = named.get(2).map(|guest| guest.to_string());
     let plays = options.to.is_some() || options.module.is_some() || !options.build.is_empty();
     if named.len() > 3 || plays && options.guest.is_none() {
         return Err(USAGE.to_owned());
@@ -89,7 +90,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let report = numbered(&reports, number, "report")?;
     let about = report.about.as_ref().map_err(Clone::clone)?;
     let guests = &about.recordings;
-    let Some(number) = options.guest else {
+    let Some(guest) = options.guest else {
         println!("{}", said(report));
         println!("{}, of the tree {}", about.on.system, about.on.build);
         for (number, guest) in (1..).zip(guests) {
@@ -97,11 +98,28 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         }
         return Ok(());
     };
+    let modules = Modules::of(&about.on.build, options.build);
+    std::fs::create_dir_all(PAINTED).map_err(|why| format!("{PAINTED}: {why}"))?;
+    if guest == WINDOW {
+        if options.module.is_some() {
+            return Err(USAGE.to_owned());
+        }
+        let shown = window(&mut archive, guests, &modules, options.to);
+        let shown = shown.map_err(|why| why + &other_build(&about.on.build))?;
+        for missing in shown.missing {
+            println!("a box where it showed: {missing}");
+        }
+        let named = format!("{}-{WINDOW}", report.id);
+        let tree = Path::new(PAINTED).join(format!("{named}.tree"));
+        std::fs::write(&tree, shown.tree).map_err(|why| format!("{}: {why}", tree.display()))?;
+        println!("{}", tree.display());
+        return kept_as(&named, shown.painting);
+    }
+    let number = guest.parse().map_err(|_| USAGE.to_owned())?;
     let guest = numbered(guests, number, "guest")?;
     if guest.guest.contains(['/', '\\']) {
         return Err(format!("the guest's name is a path: {}", guest.guest));
     }
-    let modules = Modules::of(&about.on.build, options.build);
     let recorded = archive.recording(guest)?;
     if let Some(file) = &recorded.cut {
         println!("the recording is cut short: {file} is not whole");
@@ -116,20 +134,24 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     });
     let replayed = replayed.map_err(|why| why + &other_build(&about.on.build))?;
     let painted = replayed.painted?;
-    std::fs::create_dir_all(PAINTED).map_err(|why| format!("{PAINTED}: {why}"))?;
     for (screen, painting) in painted.screens {
-        let named = format!("{}-{}-{screen}", report.id, guest.guest);
-        let path = Path::new(PAINTED).join(named);
-        let snapshot = Snapshot::of_painting(painting)?;
-        let told = |why: &dyn std::fmt::Display| format!("{}: {why}", path.display());
-        std::fs::write(path.with_added_extension("paint"), snapshot.encode()?)
-            .map_err(|why| told(&why))?;
-        let picture = path.with_added_extension("png");
-        beui_paint_raster::render(&snapshot, 0)?
-            .save(&picture)
-            .map_err(|why| told(&why))?;
-        println!("{}, and as a .paint", picture.display());
+        kept_as(&format!("{}-{}-{screen}", report.id, guest.guest), painting)?;
     }
+    Ok(())
+}
+
+/// Writes `painting` as a picture and as a paint snapshot.
+fn kept_as(named: &str, painting: Painting) -> Result<(), String> {
+    let path = Path::new(PAINTED).join(named);
+    let snapshot = Snapshot::of_painting(painting)?;
+    let told = |why: &dyn std::fmt::Display| format!("{}: {why}", path.display());
+    std::fs::write(path.with_added_extension("paint"), snapshot.encode()?)
+        .map_err(|why| told(&why))?;
+    let picture = path.with_added_extension("png");
+    beui_paint_raster::render(&snapshot, 0)?
+        .save(&picture)
+        .map_err(|why| told(&why))?;
+    println!("{}, and as a .paint", picture.display());
     Ok(())
 }
 
@@ -196,8 +218,30 @@ pub fn replay(
     changed: Option<Vec<u8>>,
     modules: &Modules,
     to: Option<Duration>,
-    mut say: impl FnMut(&str),
+    say: impl FnMut(&str),
 ) -> Result<Replayed, String> {
+    let mut played = play(recording, changed, modules, to, say)?;
+    // None of the instances the root spawned is there to answer it.
+    let painted = painting::painted(&mut played, |_| None);
+    let steps = played.steps;
+    Ok(Replayed { steps, painted })
+}
+
+/// A guest where its replay stands.
+struct Played {
+    replay: Replay,
+    root: bool,
+    steps: Vec<Step>,
+    instances: painting::Instances,
+}
+
+fn play(
+    recording: Vec<u8>,
+    changed: Option<Vec<u8>>,
+    modules: &Modules,
+    to: Option<Duration>,
+    mut say: impl FnMut(&str),
+) -> Result<Played, String> {
     let header = Header::read(&recording)?;
     let recorded: String = header
         .module
@@ -237,11 +281,18 @@ pub fn replay(
             replay.step()?;
         }
     }
+    for call in replay.open() {
+        instances.sent(call);
+    }
     for step in steps.iter().filter(whole) {
         instances.went(step);
     }
-    let painted = painting::painted(&mut replay, header.name == ROOT, &mut instances);
-    Ok(Replayed { steps, painted })
+    Ok(Played {
+        replay,
+        root: header.name == ROOT,
+        steps,
+        instances,
+    })
 }
 
 /// A step, its frames and its calls, a line each.
