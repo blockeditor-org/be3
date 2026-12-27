@@ -151,6 +151,9 @@ pub struct ManifestFile {
     pub executable: bool,
 }
 
+/// The CDN the builds are published on.
+pub const PUBLIC: &str = "https://be3-ci.b-cdn.net";
+
 /// Where the CDN at `public` serves the manifest of `product` built at `commit`.
 pub fn manifest_url(public: &str, product: &str, commit: &str) -> String {
     format!(
