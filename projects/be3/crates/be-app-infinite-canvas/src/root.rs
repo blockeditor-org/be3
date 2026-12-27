@@ -52,7 +52,7 @@ use crate::geometry::MIN_SIZE;
 use beui::Direction;
 
 pub(crate) const INSPECTOR: &str = "inspector";
-const INSPECTOR_WIDTH: f32 = 280.0;
+const INSPECTOR_WIDTH: f32 = 284.0;
 const LAYERS_HEIGHT: f32 = 240.0;
 
 pub struct CanvasRoot;
