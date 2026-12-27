@@ -37,7 +37,7 @@ LATE_PLANS.push(() => {
   const nodes = { gatea: [5.2, w.lanes[0], 0], gateb: [2.1, 0, 0], land: [12.2, 3.1, Y[0]] }, ways = [], N = (k, n, u, v) => { nodes[n + k] = [...weirPt(k, u, v), Y[k]]; };
   for (let k = 0; k < 5; k++) {
     N(k, 'q', 2.4, 0); N(k, 'p', 2.4, -4.4); N(k, 'c', 8.8, 0); N(k, 'd', 8.8, -2.6); N(k, 'e', 8.8, -5.7); N(k, 'h', 11.2, k === 4 ? -1.2 : -2.6); N(k, 'g', 12.2, .75); ways.push(`q${k} p${k}`, `q${k} c${k}`, `c${k} d${k}`, `d${k} e${k}`, k === 4 ? ['c4', 'h4', [[...weirPt(4, 8.9, -1.2), Y[4]]]] : `d${k} h${k}`, `c${k} g${k}`);
-    if (k) { N(k, 'f', 8.8, 5.9); N(k, 'm', 8.8, 3.2); N(k, 'j', 12.4, 3.4); N(k, 'a', 7.4, 5.9); N(k, 'r', 2.4, 4.6); ways.push(`c${k} m${k}`, `m${k} f${k}`, `f${k} a${k}`, `m${k} j${k}`, `j${k} g${k}`, `q${k} r${k}`); if (k < 4) ways.push([`r${k}`, `a${k}`, [[...weirPt(k, 2.4, 5.9), Y[k]]]]); /* the wheel stands in the way of the last */ }
+    if (k) { N(k, 'f', 8.8, 5.9); N(k, 'm', 8.8, 3.2); N(k, 'j', 12.4, 3.4); N(k, 'a', 7.4, 5.9); N(k, 'r', 2.4, 4.6); ways.push(`c${k} m${k}`, `m${k} f${k}`, `f${k} a${k}`, `m${k} j${k}`, `j${k} g${k}`, `q${k} r${k}`); if (k < 4) ways.push([`r${k}`, `a${k}`, [[...weirPt(k, 3.75, 5.55), Y[k]]]]); /* the wheel stands in the way of the last */ }
     if (k < 4) { N(k, 'x', 12.85, -5.7); N(k, 'y', 12.85, -7.35); ways.push(`e${k} x${k}`, `x${k} y${k}`, [`y${k}`, `a${k + 1}`, [[...weirPt(k, 12.1, -7.35), Y[k]], [...weirPt(k, 6.5, -7.35), Y[k + 1]]]]); }
   }
   N(4, 'i', 12.9, -1.3); ways.push('h4 i4'); nodes.l1 = [1.8, 0, Y[1]]; nodes.l2 = [1.8, 0, Y[2]]; nodes.l3 = [1.8, 0, Y[3]]; ways.push('land g0', ['l1', 'q1', [[1.8, -2.4, Y[1]]]], ['l2', 'q2', [[1.8, -1.8, Y[2]], [-2.4, -1.8, Y[2]]]], ['l3', 'q3', [[1.8, 2.4, Y[3]]]]);
