@@ -234,6 +234,8 @@ impl<K: BlobKind> BlockContent for Blob<K> {
 impl<K: BlobKind> LiveEdit for Blob<K> {
     type Op = BlobOp<K::Header>;
 
+    crate::names_no_positions!();
+
     fn apply(&mut self, operation: &Self::Op) {
         match operation {
             BlobOp::SetHeader(header) => {
