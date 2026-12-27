@@ -2,6 +2,7 @@ use be_server_portal::{
     Account, IdentityRow, Page, PasskeyOffer, PasskeyStep, Problem, ProviderLink, Screen, Session,
     SessionKind,
 };
+use beui::reactive::{RootScope, Set, use_preference_layer};
 use beui::{MainPointer, PreferenceLayer, PreferenceSource};
 use beui_paint_snapshot::BrowserSnapshot;
 
@@ -49,7 +50,10 @@ fn painting(page: Page, size: [u32; 2]) -> BrowserSnapshot {
         pointer,
         ..PreferenceLayer::EMPTY
     };
-    beui::html::set_preference_layer(PreferenceSource::System, system);
+    {
+        let _root = RootScope::new();
+        use_preference_layer(PreferenceSource::System).set(system);
+    }
     BrowserSnapshot::new(size, &render(&page))
 }
 

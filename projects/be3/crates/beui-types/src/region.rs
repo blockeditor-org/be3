@@ -79,6 +79,8 @@ pub enum Area {
     Whole,
     Within(HitRegion),
     CaretHandles,
+    /// The lines of the texts in it, not what is beside or between them.
+    Text,
 }
 
 impl Area {

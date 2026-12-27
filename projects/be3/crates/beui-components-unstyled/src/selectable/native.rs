@@ -1058,7 +1058,7 @@ pub(super) fn NativeSelectable(
             focusable=true
             @node_ref=&focusable
             tab_stop=false
-            touch_target=false
+            touch_target={Area::Text}
             takes={move || drag_on.claim()}
             claims={vec![Claim::always(Area::CaretHandles)]}
         >

@@ -32,9 +32,9 @@ pub struct InteractiveNode {
     pub leaves_controls: bool,
     /// Which finger movement it takes, where (projects/be3/decisions/beui_touch_claims_are_core_arbitration.md).
     pub takes: FingerClaim,
-    /// Whether a finger landing on it hits it directly, rather than the touch reach picking the
+    /// Where a finger landing on it hits it directly, rather than the touch reach picking the
     /// nearest control.
-    pub touch_target: bool,
+    pub touch_target: Area,
     pub every_sample: bool,
     pub hovered: bool,
     pub hover_pos: Option<Pos2>,
@@ -74,7 +74,7 @@ impl InteractiveNode {
             press_focus: true,
             leaves_controls: false,
             takes: FingerClaim::none(),
-            touch_target: true,
+            touch_target: Area::Whole,
             every_sample: false,
             hovered: false,
             hover_pos: None,
@@ -136,8 +136,9 @@ impl InteractiveNode {
         !self.on_pointer.is_empty()
     }
 
+    /// Whether it is a control, which a finger a little beside it presses.
     pub fn is_touch_target(&self) -> bool {
-        self.touch_target && self.takes_presses()
+        self.touch_target == Area::Whole && self.takes_presses()
     }
 
     pub fn stops_middle(&self) -> bool {
@@ -485,7 +486,7 @@ impl Document {
         self.arena.touch_mut_as::<InteractiveNode>(id).takes = takes;
     }
 
-    pub fn set_interactive_touch_target(&mut self, id: NodeOf<InteractiveNode>, target: bool) {
+    pub fn set_interactive_touch_target(&mut self, id: NodeOf<InteractiveNode>, target: Area) {
         if self.arena.get_as::<InteractiveNode>(id).touch_target != target {
             self.arena.touch_mut_as::<InteractiveNode>(id).touch_target = target;
         }
@@ -534,7 +535,7 @@ impl Document {
 
     pub(crate) fn area_rects(&self, id: NodeId, area: &Area) -> Vec<Rect> {
         match area {
-            Area::Nowhere | Area::CaretHandles => Vec::new(),
+            Area::Nowhere | Area::CaretHandles | Area::Text => Vec::new(),
             Area::Whole => self.rects.visible(&id).into_iter().collect(),
             Area::Within(region) => {
                 self.rects
