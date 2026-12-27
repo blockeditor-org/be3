@@ -978,7 +978,8 @@ fn unread_count(
             return;
         }
         let edit: KeptEdit<ChatReads> = Rc::new(move |_| ChatReads::set_read(block, device, last));
-        // Not yet loaded, it is written on the next change instead.
+        // Not yet loaded, it is written on the next change instead. Refused, the messages stay
+        // unread: the person asked for nothing, so it is not told.
         let _ = reads.write_all(SettingsLayer::EveryDevice, &[edit]);
     });
     unread

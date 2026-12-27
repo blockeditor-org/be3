@@ -3,7 +3,7 @@ use be_sdk_beui::be_block::{
     DisplaySettings, DisplaySettingsContent, Settings, SettingsContent, SettingsProfile,
     SettingsProfileContent, ThemeKind,
 };
-use be_sdk_beui::be_block_content::Root;
+use be_sdk_beui::be_block_content::{BlockContent, Root};
 use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::beui::native::Shape;
 use be_sdk_beui::beui::{Color32, Key, Modifiers, Vec2};
@@ -29,6 +29,7 @@ mod a_focused_display_steps_to_the_next_place_from_the_keyboard;
 mod a_profile_shows_the_theme_it_inherits;
 mod a_scale_no_option_holds_is_shown_as_custom;
 mod a_screen_known_by_its_connector_is_this_devices_alone;
+mod a_setting_a_newer_build_changed_is_not_written_and_the_person_is_told;
 mod choosing_a_display_scale_stores_it_and_the_default_suits_the_display;
 mod choosing_a_keyboard_height_keeps_it_on_this_device;
 mod choosing_a_refresh_rate_stores_the_mode;

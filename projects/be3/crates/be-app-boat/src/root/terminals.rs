@@ -10,7 +10,7 @@ use std::rc::Rc;
 use be_sdk_beui::be_block_content::SettingsLayer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockParent, BlockQuery, Failure, KeptEdit, TerminalHostFile, TerminalHostSource,
+    BlockParent, BlockQuery, Failure, KeptEdit, TerminalHostFile, TerminalHostSource, Unwritten,
 };
 use be_type_boat::{Boat, BoatSettings, TerminalAgent};
 use be_type_terminal::TerminalContent;
@@ -675,7 +675,7 @@ impl State {
             .with_untracked(|own| own.contains_key(&block))
     }
 
-    fn keep_terminal(&self, block: Uuid, terminal: Option<TerminalAgent>) -> bool {
+    fn keep_terminal(&self, block: Uuid, terminal: Option<TerminalAgent>) -> Result<(), Unwritten> {
         let edit: KeptEdit<BoatSettings> =
             Rc::new(move |_| BoatSettings::set_terminal(block, terminal.as_ref()));
         self.settings.write_all(SettingsLayer::EveryDevice, &[edit])
@@ -728,14 +728,15 @@ impl State {
                 sandbox,
                 organization,
             };
-            if !state.keep_terminal(block, Some(terminal.clone())) {
+            if let Err(why) = state.keep_terminal(block, Some(terminal.clone())) {
                 // Nothing would keep the agent's credentials, so nothing could disconnect it.
                 let removed = state.editor.host().remove_agent(agent);
                 state.editor.then(removed, |_| {});
                 state.unmake(block);
-                state.editor.host().report_failure(
-                    "The terminal could not be made. Your settings have not loaded yet.",
-                );
+                state
+                    .editor
+                    .host()
+                    .report_failure(format!("The terminal could not be made. {why}"));
                 return;
             }
             state.install_terminal(block, terminal, account);
@@ -876,13 +877,8 @@ impl State {
                 credentials: with_token(&terminal.credentials, &token),
                 ..terminal
             };
-            if !state.keep_terminal(block, Some(terminal.clone())) {
-                return state.finished(
-                    block,
-                    Err(Trouble::Host(
-                        "your settings have not loaded yet".to_owned(),
-                    )),
-                );
+            if let Err(why) = state.keep_terminal(block, Some(terminal.clone())) {
+                return state.finished(block, Err(Trouble::Host(why.to_string())));
             }
             state.rewrite_terminal(block, terminal, account, refresh);
         });
@@ -940,7 +936,10 @@ impl State {
         if referenced && !self.read_only.get_untracked() {
             self.content.operate(Boat::remove_terminal(block));
         }
-        self.keep_terminal(block, None);
+        if let Err(why) = self.keep_terminal(block, None) {
+            let host = self.editor.host();
+            host.report_failure(format!("The terminal could not be forgotten. {why}"));
+        }
         self.set_status(block, None);
     }
 
