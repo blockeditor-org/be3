@@ -541,8 +541,8 @@ struct Kept
   3 current
 
 struct KnownKind
-  1 frozen
-  2 schema
+  1 retired frozen
+  2 retired schema
   3 blank
   4 derived
   5 reads
