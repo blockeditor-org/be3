@@ -37,6 +37,7 @@ function landingsNear(c = camera.position) {
 }
 /** What it says there: [floor of the car, arrow, words, lamp]. */
 function landingSays(k, f) {
+  if (liftOut(k)) return ['–', '', 'Out of service', false];
   const s = carAt(k), moving = s.f === null, at2 = s.f ?? Math.round(s.y), i = k.ride?.L.length ? null : lastStop(k, clk), stop = n => i === null ? k.ride?.L[n] : stopNo(k, i + n); let e = null, way = 0; const stands = !moving && at2 === f && s.open > .2;
   for (let n = 0; n < 40; n++) { const q = stop(n); if (!q || q.a > clk + 60 && !q.me && !q.seen && e) break; if (!e && q.f === f && (q.a > clk || !n && stands)) e = q; if (!way && q.a > clk && q.f !== f) way = Math.sign(q.f - f); if (e && way) break; }
   const here = e && stands, called = e && (e.me || e.seen || e.a - clk < 60), sec = e ? Math.max(0, Math.ceil(e.a - clk)) : 0;

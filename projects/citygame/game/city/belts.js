@@ -15,7 +15,7 @@ function beltsOf(p) {
 }
 const beltY = (b, z) => b.y0 + b.rise * clamp(1 - z / b.len, 0, 1);
 /** The escalator under somebody's feet. */
-const beltAt = (x, y, z) => { for (const b of BELTS) if (Math.abs(x - b.F.x) + Math.abs(z - b.F.z) < b.len + 3 && y > b.y0 - .4 && y < b.y0 + b.rise + .4) { const [u, v] = toL(b.F, x, z); if (Math.abs(u) < b.hw + .05 && v > 0 && v < b.len && Math.abs(beltY(b, v) - y) < .5) return b; } return null; };
+const beltAt = (x, y, z) => { for (const b of BELTS) if (!b.off && Math.abs(x - b.F.x) + Math.abs(z - b.F.z) < b.len + 3 && y > b.y0 - .4 && y < b.y0 + b.rise + .4) { const [u, v] = toL(b.F, x, z); if (Math.abs(u) < b.hw + .05 && v > 0 && v < b.len && Math.abs(beltY(b, v) - y) < .5) return b; } return null; };
 /** Everything of one that stands still, in its own frame with y from the foot. `deep` fills the space below it down to the ground. */
 function escalator(...a) { piece('escalator', () => escalator2(...a)); }
 function escalator2(b, col, deep) {
@@ -31,5 +31,5 @@ function escalator2(b, col, deep) {
 }
 /** Hand every step within sight to put(x, y, z, turn, width, height, depth, colour, material, room). */
 function beltSteps(put, tm, cx, cz) {
-  for (const b of BELTS) { if (Math.hypot(b.F.x - cx, b.F.z - cz) > 75) continue; const n = Math.ceil(b.len / BELT_D) + 1, o = (tm * BELT_V / BELT_D) % 1; for (let i = 0; i < n; i++) { const z = (i + (b.up > 0 ? -o : o)) * BELT_D; if (z < -.15 || z > b.len + .15) continue; const y = beltY(b, z), [x, w] = toW(b.F, 0, z), e = toW(b.F, 0, z + BELT_D / 2 - .02), r = y > 11 ? b.top : b.room; put(x, y - .3, w, b.F.a, b.hw * 2 - .02, .3, BELT_D, 0x6a7378, 11, r); put(e[0], y - .03, e[1], b.F.a, b.hw * 2 - .02, .034, .03, 0xffc23a, 0, r); } }
+  for (const b of BELTS) { if (Math.hypot(b.F.x - cx, b.F.z - cz) > 75) continue; const n = Math.ceil(b.len / BELT_D) + 1, o = b.off ? .3 : (tm * BELT_V / BELT_D) % 1; for (let i = 0; i < n; i++) { const z = (i + (b.up > 0 ? -o : o)) * BELT_D; if (z < -.15 || z > b.len + .15) continue; const y = beltY(b, z), [x, w] = toW(b.F, 0, z), e = toW(b.F, 0, z + BELT_D / 2 - .02), r = y > 11 ? b.top : b.room; put(x, y - .3, w, b.F.a, b.hw * 2 - .02, .3, BELT_D, 0x6a7378, 11, r); put(e[0], y - .03, e[1], b.F.a, b.hw * 2 - .02, .034, .03, 0xffc23a, 0, r); } }
 }
