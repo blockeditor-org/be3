@@ -4,6 +4,7 @@ pub mod anchored;
 pub mod back_slide;
 pub mod banner;
 pub mod bar_chart;
+pub mod bleed;
 pub mod button;
 pub mod calendar;
 pub mod choice;
@@ -85,6 +86,7 @@ pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use be_lib_rank::rank;
 pub use beui_view::drag::DragPoint;
+pub use bleed::Bleed;
 pub use button::{Button, ButtonApi, ButtonHandle, Opens};
 pub use calendar::{
     Calendar, CalendarCell, CalendarCellHandle, CalendarGrid, CalendarHandle, CalendarMode,
