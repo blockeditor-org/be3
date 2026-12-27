@@ -4122,18 +4122,82 @@ impl<S: ObjectStore> Peer<S> {
                 None => Err(error),
             },
             Err(ClientError::Refused(code, message)) => {
-                if offline::lost_access(code)
-                    && !self.refs.creating(block)
-                    && self.refs.refused_creation(block).is_none()
-                {
-                    self.forget_held_histories([block]);
-                    let _ = self.refs.lose_access(block);
-                    let _ = self.move_to_unsent(block, None);
+                if offline::lost_access(code) {
+                    self.not_there(block);
                 }
                 Err(ClientError::Refused(code, message))
             }
             Err(error) => Err(error),
         }
+    }
+
+    /// The server says `block` is not there for this account: what this device keeps of it is
+    /// let go of, unless it is one the server has yet to be told of.
+    fn not_there(&self, block: Uuid) {
+        if self.refs.creating(block) || self.refs.refused_creation(block).is_some() {
+            return;
+        }
+        self.forget_held_histories([block]);
+        let _ = self.refs.lose_access(block);
+        let _ = self.move_to_unsent(block, None);
+    }
+
+    /// Reads where each of `blocks`, which left a tree this device follows, went: keeps those
+    /// this account may still know of, and lets go of the rest (`not_there`).
+    pub async fn follow_out(&self, blocks: &[Uuid]) -> Result<Vec<BlockSummary>, ClientError> {
+        let found = self.read_summaries(blocks).await?;
+        self.learn(&found).await?;
+        for block in blocks {
+            if !found.iter().any(|summary| summary.id == *block) {
+                self.not_there(*block);
+            }
+        }
+        Ok(found)
+    }
+
+    /// Those of `blocks` this device takes this account to view.
+    pub fn viewed(&self, blocks: &[Uuid]) -> Vec<Uuid> {
+        let viewed = |block: &Uuid| {
+            self.refs
+                .summary(*block)
+                .is_some_and(|summary| summary.access.can_view())
+        };
+        blocks.iter().copied().filter(viewed).collect()
+    }
+
+    /// The blocks beneath `root`, as their summaries here place them.
+    pub fn below(&self, root: Uuid) -> std::collections::HashSet<Uuid> {
+        self.refs.below(root)
+    }
+
+    /// At most `most` of the blocks whose summary here changed since they were last taken, every
+    /// one at first (`known_summary` answers what each is now).
+    pub fn take_touched(&self, most: usize) -> Vec<Uuid> {
+        self.refs.take_touched(most)
+    }
+
+    pub fn has_touched(&self) -> bool {
+        self.refs.has_touched()
+    }
+
+    /// How far this device knows every block in the tree of `entry` (`set_listed_through`), kept
+    /// across restarts.
+    pub fn listed_through(&self, entry: Uuid) -> Option<crate::refs::ListedThrough> {
+        self.refs.listed_through(entry)
+    }
+
+    pub fn listed_entries(&self) -> Vec<Uuid> {
+        self.refs.listed_entries()
+    }
+
+    /// Notes that this device learned (`learn`) every change to the tree of `entry` through
+    /// `through`, or with None that it no longer keeps up with the tree.
+    pub fn set_listed_through(
+        &self,
+        entry: Uuid,
+        through: Option<crate::refs::ListedThrough>,
+    ) -> Result<(), ClientError> {
+        Ok(self.refs.set_listed_through(entry, through)?)
     }
 
     /// The blocks of `listing`; offline, what this device last heard, and for a local account
