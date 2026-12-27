@@ -1164,14 +1164,10 @@ impl Document {
         scroller
     }
 
-    /// Whether something that sticks in what scrolls `node` lies over it at `pos`.
+    /// Whether something that sticks in a list around `node` lies over it at `pos`.
     pub(crate) fn stuck_over(&self, node: NodeId, pos: Pos2) -> bool {
-        let scroller = self.scrolled_by(node);
         let mut child = node;
         while let Some(parent) = self.holder(child) {
-            if Some(parent) == scroller {
-                return false;
-            }
             if let Some(list) = self.arena.get(parent).as_any().downcast_ref::<ListNode>() {
                 let mut stuck = list.sticking().filter(|stuck| *stuck != child);
                 if stuck.any(|stuck| self.rects.get(&stuck).is_some_and(|at| at.contains(pos))) {
@@ -1186,7 +1182,9 @@ impl Document {
     /// Draws the handles `scroller` was handed, over what it scrolls and past its edges.
     pub(crate) fn paint_hung_handles(&self, scroller: NodeId, painter: &Painter) {
         for handle in self.hung.get(&scroller).into_iter().flatten() {
-            handle.paint(self, painter);
+            // Each in a group of its own, so one that moves has none of what lies between them
+            // drawn again.
+            handle.paint(self, &painter.transformed(Vec2::ZERO, 1.0));
         }
     }
 
