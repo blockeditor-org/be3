@@ -14,7 +14,7 @@ function millShift(c, until, now, go, stay) {
 function milled(kind, cls, m, n) {
   m.n = n; for (const q of m.rooms) q.has = acct(kind, cls, q.n.name); const way = acct(kind, cls, 'on the way'); m.rooms.forEach((q, i) => { const z = m.rooms[i + 1]; if (!z) return; const L = q.trips.length ? q.trips : [[3 * HOUR, 3 * HOUR + 60]]; L.forEach(([a, b], j) => { const k = Math.floor(n * (j + 1) / L.length) - Math.floor(n * j / L.length); handOver(a, q.has, way, k); handOver(b, way, z.has, k); }); }); return [m.rooms[0].has, m.rooms[m.rooms.length - 1].has];
 }
-const LITRES = { wc: 6, wash: 2, cook: 3, laundry: 45, shower: 35, brew: 1, water: 5, drink: 1 };
+const LITRES = { wc: 6, wash: 2, cook: 3, laundry: 45, shower: 35, brew: 1, water: 5, drink: 1, farm: 6, swim: 12 };
 /** Every tap, sheet and letter of the day, at the moment somebody uses it. */
 function smallThings() {
   const p = n => acct('sheet', n, n), w = n => acct('water', n, n), tank = w('tank'), used = w('used'), clean = w('clean'), shelf = p('shelf'), desk = p('desk'), box = p('postbox'), lob = p('letterbox'), old = p('oldpaper'), W9 = [], mail = []; let sheets = 0, letters = 0, taps = 0; const visit = [];

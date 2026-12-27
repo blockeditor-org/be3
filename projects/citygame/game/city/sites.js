@@ -80,5 +80,5 @@ function siteNet(p, N) {
 const sitePlaces = () => SITES.filter(s => s.nodes).flatMap(s => [...s.homes ? [{ p: s.p, out: 1, type: 'house', site: s, slots: s.homes }] : [], { p: s.p, out: 1, type: s.type, site: s, slots: s.spots }]);
 /** Tie the places in there to its ways: to the nearest node in sight on the same floor. Swimmers step in from a node at the edge of their pool, whose name begins with rim. */
 function tieSite(pl) { const s = pl.site, N = NET[pl.p]; for (const q of pl.slots) { q.n = -1; const L = Object.entries(s.net).filter(([k, n]) => k.startsWith('rim') === (q.k === 'swim') && Math.abs(n.y - q.y) < (q.k === 'swim' ? 1.5 : q.pose === 2 ? .7 : .35)).map(([, n]) => [Math.hypot(n.x - q.x, n.z - q.z), n]).sort((a, b) => a[0] - b[0]); for (const [l, n] of L) if (l < 9 && N.on[n.i] && (q.k === 'swim' || clearBelow(s, [q.x, q.z], [n.x, n.z], n.y, pl.type === 'house'))) { q.n = n.i; q.ac = l; break; } } }
-/** Who works at the spot put down last, one early and one late. */
-const siteJob = title => { SPOTS[SPOTS.length - 1].job = title; };
+/** Who works at the spot put down last, one early and one late; `must`: a place that cannot do without. */
+const siteJob = (title, must) => { const s = SPOTS[SPOTS.length - 1]; s.job = title; s.must = must; };
