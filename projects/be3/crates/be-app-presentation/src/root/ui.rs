@@ -585,7 +585,7 @@ fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
                                             create_effect(move || {
                                                 area.track();
                                                 if slide.current.get() {
-                                                    untrack(|| collection.get().reveal(&slide.key));
+                                                    untrack(|| collection.get().reveal(&slide.key.get()));
                                                 }
                                             });
                                             view! {
@@ -660,17 +660,17 @@ fn SlideMenu(editor: Editor, slides: Slides, duplicate: Action, id: Uuid) -> Chi
 }
 
 #[component]
-fn SlideTile(editor: Editor, slides: Slides, direction: Memo<Direction>, id: Uuid) -> NodeId {
+fn SlideTile(editor: Editor, slides: Slides, direction: Memo<Direction>, id: Memo<Uuid>) -> NodeId {
     // Beside each other the slides are as wide as each is, and down a column as wide as it.
     let width = move || match direction.get() {
         Direction::Horizontal => Length::Size(THUMBNAIL_WIDTH),
         Direction::Vertical => Length::FILL,
     };
-    let target = create_memo(move || slides.target(Some(id)));
-    let name = create_memo(move || slide_name(slides, id));
+    let target = create_memo(move || slides.target(Some(id.get())));
+    let name = create_memo(move || slide_name(slides, id.get()));
     let number = create_memo(move || {
         slides
-            .index_of(id)
+            .index_of(id.get())
             .map_or_else(String::new, |index| (index + 1).to_string())
     });
     view! {
@@ -681,7 +681,7 @@ fn SlideTile(editor: Editor, slides: Slides, direction: Memo<Direction>, id: Uui
                 fill=ColorRole::Control
                 border={Border::DEFAULT}
                 radius=Radius::Sm
-                @test_id={format!("presentation.slide.{id}.picture")}
+                @test_id={move || format!("presentation.slide.{}.picture", id.get())}
             >
                 <ChildBlock
                     editor={editor}
@@ -696,7 +696,7 @@ fn SlideTile(editor: Editor, slides: Slides, direction: Memo<Direction>, id: Uui
                 <ListItem grow=1.0>
                     <Text overflow=Overflow::Ellipsis style=TextStyle::CAPTION>{name}</Text>
                 </ListItem>
-                <CollectionEntryMenuButton @test_id={format!("presentation.slide.{id}.more")} />
+                <CollectionEntryMenuButton @test_id={move || format!("presentation.slide.{}.more", id.get())} />
             </List>
         </List>
     }

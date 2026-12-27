@@ -283,7 +283,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                                     format!("database-view.card.{}", row.as_uuid())
                                 }}
                             >|handle: CollectionEntryHandle<ObjectId>| {
-                                let lines = format!("database-view.card.{}.lines", handle.key.as_uuid());
+                                let lines = move || format!("database-view.card.{}.lines", handle.key.get().as_uuid());
                                 view! {
                                     <CardLines data={data} row={handle.key} @test_id={lines} />
                                 }
@@ -305,15 +305,15 @@ fn CardFace(data: Data, row: ObjectId) -> NodeId {
             radius={Radius::Tab}
             padding={Padding::symmetric(Space::Md, Space::Md)}
         >
-            <CardLines data={data} row={row} />
+            <CardLines data={data} row={create_memo(move || row)} />
         </Frame>
     }
 }
 
 #[component]
-fn CardLines(data: Data, row: ObjectId) -> NodeId {
-    let entry = create_memo(move || data.row(row));
-    let code = create_memo(move || short_id(&data.prefix.get(), row.as_uuid()));
+fn CardLines(data: Data, row: Memo<ObjectId>) -> NodeId {
+    let entry = create_memo(move || data.row(row.get()));
+    let code = create_memo(move || short_id(&data.prefix.get(), row.get().as_uuid()));
     let title = create_memo(move || {
         let field = data.title_field.get();
         entry.with(|entry| row_title(entry.as_deref(), field))

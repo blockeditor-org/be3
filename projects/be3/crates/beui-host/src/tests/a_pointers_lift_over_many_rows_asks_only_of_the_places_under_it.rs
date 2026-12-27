@@ -37,7 +37,7 @@ fn a_pointers_lift_over_many_rows_asks_only_of_the_places_under_it() {
                         keys={keys}
                         entry_test_id={|key: usize| format!("row.{key}")}
                     >|row: CollectionEntryHandle<usize>|
-                        <Text>{format!("row {}", row.key)}</Text>
+                        <Text>{create_memo(move || format!("row {}", row.key.get()))}</Text>
                     </CollectionTree>
                 </Collection>
             </Frame>

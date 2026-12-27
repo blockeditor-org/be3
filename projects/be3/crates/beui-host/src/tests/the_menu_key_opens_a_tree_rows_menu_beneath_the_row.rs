@@ -21,7 +21,7 @@ fn the_menu_key_opens_a_tree_rows_menu_beneath_the_row() {
                     keys={vec![0usize, 1]}
                     entry_test_id={|row: usize| format!("tree.{row}")}
                 >|face: CollectionEntryHandle<usize>|
-                    <Text>{format!("Row {}", face.key)}</Text>
+                    <Text>{create_memo(move || format!("Row {}", face.key.get()))}</Text>
                 </CollectionTree>
             </Collection>
         }

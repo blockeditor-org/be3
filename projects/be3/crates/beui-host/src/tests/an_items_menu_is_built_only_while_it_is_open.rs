@@ -26,7 +26,7 @@ fn an_items_menu_is_built_only_while_it_is_open() {
                     keys={(0usize..3).collect::<Vec<_>>()}
                     entry_test_id={|row: usize| format!("row.{row}")}
                 >|row: CollectionEntryHandle<usize>|
-                    <Text>{format!("Row {}", row.key)}</Text>
+                    <Text>{create_memo(move || format!("Row {}", row.key.get()))}</Text>
                 </CollectionList>
             </Collection>
         }

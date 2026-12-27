@@ -55,6 +55,10 @@ pub(crate) fn focus(node: NodeId) {
     with_document(|document| document.focus_focusable(node));
 }
 
+pub(crate) fn keep_row(node: NodeId, kept: bool) {
+    with_document(|document| document.keep_row(node, kept));
+}
+
 pub(crate) fn focus_into(node: NodeId) {
     with_document(|document| document.focus_into(node));
 }

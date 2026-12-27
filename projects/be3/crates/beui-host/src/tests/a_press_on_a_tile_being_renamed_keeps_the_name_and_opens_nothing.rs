@@ -30,7 +30,7 @@ fn a_press_on_a_tile_being_renamed_keeps_the_name_and_opens_nothing() {
                     size=TileSize::Large
                     leading={|_| Children::default()}
                 >|tile: CollectionEntryHandle<usize>|
-                    <Text>{format!("tile {}", tile.key)}</Text>
+                    <Text>{create_memo(move || format!("tile {}", tile.key.get()))}</Text>
                 </CollectionGrid>
             </Collection>
         }

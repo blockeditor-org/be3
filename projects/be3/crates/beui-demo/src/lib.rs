@@ -913,15 +913,15 @@ fn CatalogGroup(
                     leading={|row: CollectionEntryHandle<Page>| {
                         Children::from([into_segment(view! {
                             <Text align=TextAlign::Center>
-                                <Icon glyph={row.key.icon()} />
+                                <Icon glyph={move || row.key.get().icon()} />
                             </Text>
                         })])
                     }}
                 >|row: CollectionEntryHandle<Page>|
                     <List spacing=Space::None>
-                        <Text>{row.key.title()}</Text>
+                        <Text>{create_memo(move || row.key.get().title().to_owned())}</Text>
                         <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
-                            {row.key.summary()}
+                            {create_memo(move || row.key.get().summary().to_owned())}
                         </Text>
                     </List>
                 </CollectionList>

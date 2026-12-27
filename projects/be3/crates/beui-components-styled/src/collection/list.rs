@@ -165,8 +165,8 @@ where
                     <Header handle header />
                 };
             }
-            let named = entry_test_id.call(handle.key.clone());
-            let renaming = part_id(&named, "rename");
+            let named = create_memo(move || handle.key.with(|key| entry_test_id.call(key.clone())));
+            let renaming = part_id(named, "rename");
             let face = view! {
                 <EntryFace handle renaming size leading content />
             };
@@ -183,7 +183,7 @@ where
 #[component]
 fn EntryFace<K>(
     handle: CollectionEntryHandle<K>,
-    renaming: String,
+    renaming: Memo<String>,
     size: Prop<RowSize>,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     content: Option<RenderFn<CollectionEntryHandle<K>, NodeId>>,
@@ -195,10 +195,9 @@ where
     mute(&handle);
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
-    let renaming = store(renaming);
     let size = create_memo(move || size.get());
     let leads = create_memo(move || Length::Size(size.get().leading()));
-    let leading = leading.map(|leading| leading.call(handle.clone()).into_run());
+    let leading = leading.map(|leading| leading.call(handle).into_run());
     view! {
         <unstyled::CollectionEntryArea>
             <Frame
@@ -233,7 +232,7 @@ where
                         <Show
                             value={editing}
                             fallback={move || match content {
-                                Some(content) => content.call(handle.clone()),
+                                Some(content) => content.call(handle),
                                 None => {
                                     let item = handle.item;
                                     let color = create_memo(move || match item.with(|item| item.disabled) {
@@ -252,7 +251,7 @@ where
                             }}
                         >
                             <RenameField
-                                @test_id={renaming.with(String::clone)}
+                                @test_id={renaming}
                                 height={use_text_room(Size::Row)}
                                 padding=Space::Xs
                             />

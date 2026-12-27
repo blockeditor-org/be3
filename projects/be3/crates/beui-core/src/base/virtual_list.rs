@@ -1,11 +1,10 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::any::Any;
-use std::collections::VecDeque;
 use std::hash::Hash;
 use std::rc::Rc;
 
 use crate::base::offset::item_rect;
-use crate::document::Document;
+use crate::document::{Document, ROWS_READY};
 use crate::node::{Element, FocusChild, NodeOf, Rects};
 use crate::painter::Painter;
 use ::beui_reactive::{KeyedItems, ScopeContext, numbered, owner_scope};
@@ -36,7 +35,12 @@ pub struct VirtualListNode<K> {
     owner: Option<ScopeContext>,
     placed: Vec<Row<K>>,
     held: Vec<Row<K>>,
-    retained: VecDeque<K>,
+    /// The width its rows were last laid out at, across its direction.
+    cross: f32,
+    /// How many rows are left to make ready before one leaves (`Element::build_ready`).
+    unready: usize,
+    /// Those made ready so far, let go of together so that none is made of another.
+    ready: Vec<K>,
     origin: Option<(K, f32)>,
     /// The row its owner keeps in place (`set_virtual_list_anchor`): while built, it is the
     /// origin the next layout lays the rows out from, so rows around it measured anew move
@@ -57,7 +61,9 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
             owner: owner_scope(),
             placed: Vec::new(),
             held: Vec::new(),
-            retained: VecDeque::new(),
+            cross: 0.0,
+            unready: ROWS_READY,
+            ready: Vec::new(),
             origin: None,
             anchor: None,
             overscan: 0.0,
@@ -91,11 +97,11 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         });
         self.placed.retain(|row| indices.contains_key(&row.key));
         self.held.retain(|row| indices.contains_key(&row.key));
+        self.ready.retain(|key| indices.contains_key(key));
         for row in self.placed.iter_mut().chain(&mut self.held) {
             row.index = indices[&row.key];
         }
         self.held.sort_unstable_by_key(|row| row.index);
-        self.retained.retain(|key| indices.contains_key(key));
         self.keys = keys;
         self.indices = indices;
         self.unkept()
@@ -106,8 +112,9 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
             .placed
             .iter()
             .chain(&self.held)
-            .map(|row| row.key.clone())
-            .chain(self.retained.iter().cloned())
+            .map(|row| &row.key)
+            .chain(&self.ready)
+            .cloned()
             .collect();
         let rows = Rc::clone(&self.rows);
         move || {
@@ -125,28 +132,21 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
             .chain(&self.held[split..])
     }
 
-    /// The built rows laid out beside `rows`, those the window shows: the one the focus is in, and
-    /// `revealed`, which a scroll is about to bring into view and may be among those set aside.
+    /// Whether `row` stays built out of view: it is in use, or `revealed`, which a scroll is about to
+    /// bring into view.
+    fn stays(doc: &Document, revealed: Option<NodeId>, row: &Row<K>) -> bool {
+        Some(row.node) == revealed || doc.row_in_use(row.node)
+    }
+
+    /// The built rows laid out beside `rows`, those the window shows.
     fn holding(&self, doc: &Document, revealed: Option<NodeId>, rows: &[Row<K>]) -> Vec<Row<K>> {
-        let aside = self.retained.iter().filter_map(|key| {
-            let node = (self.rows.get(key)).filter(|node| Some(*node) == revealed)?;
-            Some(Row {
-                index: *self.indices.get(key)?,
-                key: key.clone(),
-                node,
-                position: 0.0,
-                length: 0.0,
-            })
-        });
         let shown: HashSet<&K> = rows.iter().map(|row| &row.key).collect();
         let mut held: Vec<Row<K>> = self
             .placed
             .iter()
             .chain(&self.held)
-            .filter(|row| Some(row.node) == revealed || doc.focus_is_within(row.node))
+            .filter(|row| !shown.contains(&row.key) && Self::stays(doc, revealed, row))
             .cloned()
-            .chain(aside)
-            .filter(|row| !shown.contains(&row.key))
             .collect();
         held.sort_unstable_by_key(|row| row.index);
         held
@@ -250,6 +250,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
             (window.0 - self.overscan).max(0.0),
             (window.1 + self.overscan).min(main.unwrap_or(f32::INFINITY)),
         );
+        self.let_go(doc, list, window);
         let pinned = doc.pinned_to_end() == Some(self.direction);
         let before = self.metrics.total();
         let mut rows = match pinned {
@@ -439,29 +440,31 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         0.0
     }
 
-    fn keep(&mut self, doc: &mut Document, rows: Vec<Row<K>>, held: Vec<Row<K>>) {
-        let placed: HashSet<K> = rows
-            .iter()
-            .chain(&held)
-            .map(|row| row.key.clone())
-            .collect();
-        for row in self.placed.iter().chain(&self.held).rev() {
-            if !placed.contains(&row.key) {
-                self.retained.push_front(row.key.clone());
-            }
-        }
-        let reach = rows.len();
-        let near = match (rows.first(), rows.last()) {
-            (Some(first), Some(last)) => {
-                first.index.saturating_sub(reach)..last.index.saturating_add(reach + 1)
-            }
-            _ => 0..0,
+    /// Lets go of the rows that are nowhere near `window`, for those that come to be made of them.
+    fn let_go(&mut self, doc: &mut Document, list: NodeId, (first, last): (f32, f32)) {
+        let revealed = doc.revealed_in(list);
+        let gone = |row: &Row<K>| {
+            let out = row.position + row.length < first || row.position > last;
+            out && !Self::stays(doc, revealed, row)
         };
-        let indices = &self.indices;
-        self.retained.retain(|key| {
-            !placed.contains(key) && indices.get(key).is_some_and(|index| near.contains(index))
-        });
-        self.retained.truncate(reach);
+        let before = self.placed.len();
+        self.placed.retain(|row| !gone(row));
+        if self.placed.len() != before {
+            self.end_readying();
+            doc.lend(self.unkept());
+        }
+    }
+
+    fn end_readying(&mut self) {
+        self.unready = 0;
+        self.ready.clear();
+    }
+
+    fn keep(&mut self, doc: &mut Document, rows: Vec<Row<K>>, held: Vec<Row<K>>) {
+        let kept: HashSet<&K> = rows.iter().chain(&held).map(|row| &row.key).collect();
+        if (self.placed.iter()).any(|row| !kept.contains(&row.key)) {
+            self.end_readying();
+        }
         self.placed = rows;
         self.held = held;
         doc.lend(self.unkept());
@@ -518,6 +521,10 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
             doc.invalidate_after_layout(node);
         }
         doc.report_anchor_shift(shift);
+        self.cross = cross;
+        if self.unready > 0 {
+            doc.ready_rows(node);
+        }
     }
 
     fn unplaced(&mut self, doc: &mut Document) {
@@ -594,6 +601,28 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
         let before = self.held.len();
         self.held.retain(|row| row.node != child);
         (self.held.len() != before).then(|| Box::new(self.unkept()) as Box<dyn FnOnce()>)
+    }
+
+    fn build_ready(&mut self, doc: &mut Document, id: NodeId, painter: &Painter) -> bool {
+        let next = (self.placed.last())
+            .filter(|_| self.unready > 0)
+            .map(|row| row.index + 1 + ROWS_READY - self.unready);
+        let Some(key) = next.and_then(|next| self.keys.get(next)).cloned() else {
+            self.end_readying();
+            doc.lend(self.unkept());
+            return false;
+        };
+        self.unready -= 1;
+        let node = self.build(doc, id, key.clone());
+        let offer = self.direction.axes(f32::INFINITY, self.cross);
+        crate::layout::measure(doc, painter, node, offer);
+        self.ready.push(key);
+        if self.unready > 0 {
+            return true;
+        }
+        self.end_readying();
+        doc.lend(self.unkept());
+        false
     }
 
     fn kind(&self) -> &'static str {

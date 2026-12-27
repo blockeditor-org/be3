@@ -26,6 +26,11 @@ impl OpenLayers {
         self.generation += 1;
     }
 
+    /// Whether `within` takes the overlay of a layer that is not gone yet.
+    pub(crate) fn holds(&self, within: &mut dyn FnMut(NodeId) -> bool) -> bool {
+        self.open.iter().any(|opened| within(opened.overlay.id()))
+    }
+
     /// Moves whenever a layer opens, closes or moves.
     pub(crate) fn generation(&self) -> u64 {
         self.generation

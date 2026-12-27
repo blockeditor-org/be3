@@ -125,7 +125,7 @@ pub(crate) fn MapCanvas(state: MapState) -> NodeId {
                             </ForEach>
                             <RegionOutline shown={has_region} rect={region_rect} />
                             <ForEach value={ids}>|id: Uuid| {
-                                let selected = selection.memo(Some(id));
+                                let selected = selection.memo(move || Some(id));
                                 let world = world;
                                 let scale = scale;
                                 view! {

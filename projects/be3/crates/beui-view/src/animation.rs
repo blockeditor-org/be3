@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::core::reactive::{Timer, create_timer, now};
-use crate::reactive::{Get, Memo, Stored, create_effect, on_cleanup, store};
+use crate::reactive::{Get, Memo, Stored, create_effect, on_cleanup, on_handed_on, store};
 
 pub use crate::types::{Easing, Fling, Motion, tween};
 
@@ -90,7 +90,8 @@ impl Animation {
 /// The tool for UI motion: `step` runs each frame with an `AnimationFrame` and returns
 /// whether another frame is needed; returning false finishes it. It asks for the very next
 /// frame, so never use it for motion that never ends (see `create_timer`). Publish
-/// animated values through signals.
+/// animated values through signals. In a row of a `VirtualList` it finishes at once as the row
+/// is handed another item.
 pub fn create_animation(
     step: impl Fn(AnimationFrame) -> bool + 'static,
     finish: impl Fn() + 'static,
@@ -137,6 +138,7 @@ pub fn create_animation(
             animation.finish();
         }
     });
+    on_handed_on(move || animation.finish());
     on_cleanup(move || animation.stop());
     animation
 }

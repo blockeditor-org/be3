@@ -41,7 +41,7 @@ fn CountedTree(editor: Editor, sorted: bool) -> NodeId {
     view! {
         <List spacing=Space::None>
             <ForEach value={keys}>|key: RowKey| {
-                let row = tree.row(key);
+                let row = tree.row(move || key.clone());
                 create_effect(move || woke(row.get().map(|row| row.label).unwrap_or_default()));
                 view! {
                     <Text>{""}</Text>

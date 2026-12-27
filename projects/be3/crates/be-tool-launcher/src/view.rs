@@ -283,7 +283,7 @@ fn details(pull_request: &PullRequest) -> String {
 
 #[component]
 fn PullRequestRow(model: Model, row: CollectionEntryHandle<u64>) -> NodeId {
-    let pull_request = model.pull_requests.get(&row.key);
+    let pull_request = create_memo(move || model.pull_requests.get(&row.key.get()).get());
     let item = row.item;
     let title = create_memo(move || item.with(|item| item.label.clone()));
     let details = create_memo(move || item.with(|item| item.description.clone()));

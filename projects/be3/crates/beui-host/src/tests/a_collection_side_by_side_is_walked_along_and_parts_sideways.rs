@@ -36,7 +36,7 @@ fn a_collection_side_by_side_is_walked_along_and_parts_sideways() {
                         <List direction=Direction::Horizontal align=Align::Center spacing=0.0>
                             <Frame width=80.0 height=40.0 />
                             <CollectionEntryMenuButton
-                                @test_id={format!("slide.{}.more", slide.key)}
+                                @test_id={move || format!("slide.{}.more", slide.key.get())}
                             />
                         </List>
                     </CollectionList>

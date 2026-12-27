@@ -27,18 +27,18 @@ fn a_control_in_a_collections_entry_keeps_its_press_from_the_entry() {
                             <Frame width=80.0 height=40.0 />
                             <Button
                                 label="Hide"
-                                @test_id={format!("row.{}.hide", row.key)}
+                                @test_id={move || format!("row.{}.hide", row.key.get())}
                                 on_click={move || clicks.update(|clicks| *clicks += 1)}
                             />
                             <Checkbox
                                 label="Done"
-                                @test_id={format!("row.{}.done", row.key)}
+                                @test_id={move || format!("row.{}.done", row.key.get())}
                                 checked
                             />
                             <Interactive press_focus=false>
                                 <Button
                                     label="Clear"
-                                    @test_id={format!("row.{}.clear", row.key)}
+                                    @test_id={move || format!("row.{}.clear", row.key.get())}
                                     on_click={move || clicks.update(|clicks| *clicks += 1)}
                                 />
                             </Interactive>

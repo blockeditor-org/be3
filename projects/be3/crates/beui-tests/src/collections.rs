@@ -90,7 +90,7 @@ pub fn TreeFixture() -> NodeId {
                             });
                         }}
                     >|row: CollectionEntryHandle<usize>|
-                        <Text>{NODES[row.key].0}</Text>
+                        <Text>{create_memo(move || NODES[row.key.get()].0.to_owned())}</Text>
                     </CollectionTree>
                 </Collection>
             </Frame>

@@ -238,9 +238,11 @@ fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
 }
 
 /// The test id of a part of the entry `named`, if it is named.
-fn part_id(named: &str, part: &str) -> String {
-    match named.is_empty() {
-        true => String::new(),
-        false => format!("{named}.{part}"),
-    }
+fn part_id(named: Memo<String>, part: &'static str) -> Memo<String> {
+    create_memo(move || {
+        named.with(|named| match named.is_empty() {
+            true => String::new(),
+            false => format!("{named}.{part}"),
+        })
+    })
 }

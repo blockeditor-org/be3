@@ -34,7 +34,7 @@ fn a_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
                         size=TileSize::Small
                         leading={|_| Children::default()}
                     >|tile: CollectionEntryHandle<usize>|
-                        <Text>{format!("tile {}", tile.key)}</Text>
+                        <Text>{create_memo(move || format!("tile {}", tile.key.get()))}</Text>
                     </CollectionGrid>
                 </Collection>
             </Frame>

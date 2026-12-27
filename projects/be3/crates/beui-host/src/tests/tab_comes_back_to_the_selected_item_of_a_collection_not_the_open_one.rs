@@ -98,12 +98,12 @@ fn Watched(row: CollectionEntryHandle<usize>, focused: Signal<Option<usize>>) ->
         key, focused: here, ..
     } = row;
     create_effect(move || match here.get() {
-        true => focused.set(Some(key)),
+        true => focused.set(Some(key.get())),
         false => focused.update(|focused| {
-            focused.take_if(|focused| *focused == key);
+            focused.take_if(|focused| *focused == key.get());
         }),
     });
     view! {
-        <Text>{format!("row {key}")}</Text>
+        <Text>{create_memo(move || format!("row {}", key.get()))}</Text>
     }
 }

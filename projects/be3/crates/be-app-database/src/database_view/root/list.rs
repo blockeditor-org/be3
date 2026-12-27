@@ -189,9 +189,10 @@ pub fn ListView(data: Data) -> NodeId {
                                         }}
                                         on_expand={move |(line, _): (Line, bool)| toggle(line)}
                                         header={move |handle: CollectionEntryHandle<Line>| {
-                                            let Line::Header(key) = handle.key else {
-                                                unreachable!("only a header is a heading")
-                                            };
+                                            let key = create_memo(move || match handle.key.get() {
+                                                Line::Header(key) => key,
+                                                Line::Row(_) => unreachable!("only a header is a heading"),
+                                            });
                                             view! {
                                                 <GroupHeader
                                                     data={data}
@@ -201,9 +202,10 @@ pub fn ListView(data: Data) -> NodeId {
                                             }
                                         }}
                                     >|handle: CollectionEntryHandle<Line>| {
-                                        let Line::Row(row) = handle.key else {
-                                            unreachable!("a header is a heading")
-                                        };
+                                        let row = create_memo(move || match handle.key.get() {
+                                            Line::Row(row) => row,
+                                            Line::Header(_) => unreachable!("a header is a heading"),
+                                        });
                                         view! {
                                             <RowLine data={data} row={row} />
                                         }
@@ -278,8 +280,9 @@ pub fn visible_groups(data: Data) -> Memo<Vec<Group>> {
 }
 
 #[component]
-fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: GroupKey) -> NodeId {
+fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: Memo<GroupKey>) -> NodeId {
     let group = create_memo(move || {
+        let key = key.get();
         groups.with(|groups| groups.iter().find(|group| group.key == key).cloned())
     });
     let label = create_memo(move || {
@@ -307,9 +310,9 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: GroupKey) -> NodeId {
     });
     let collapsed = create_memo(move || {
         let closed = group.with(|group| group.as_ref().is_some_and(|group| group.closed));
-        closed != data.toggled.with(|toggled| toggled.contains(&key))
+        closed != data.toggled.with(|toggled| toggled.contains(&key.get()))
     });
-    let toggle = move || data.toggle_group(key);
+    let toggle = move || data.toggle_group(key.get_untracked());
     let add = move || {
         let mut values = Vec::new();
         let field = data.group_by.get_untracked();
@@ -325,7 +328,9 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: GroupKey) -> NodeId {
         data.new_row(values);
     };
     let read_only = data.read_only;
-    let test_key = group_test_key(key);
+    let named = move |part: &'static str| {
+        move || format!("database-view.group.{}.{part}", group_test_key(key.get()))
+    };
     view! {
         <Frame fill=ColorRole::Surface padding={Padding::symmetric(Space::Sm, Space::Xs2)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
@@ -336,7 +341,7 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: GroupKey) -> NodeId {
                         true => "Expand".to_owned(),
                         false => "Collapse".to_owned(),
                     }}
-                    @test_id={format!("database-view.group.{test_key}.toggle")}
+                    @test_id={named("toggle")}
                     on_click={toggle}
                 />
                 <Show value={marked}>
@@ -352,7 +357,7 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: GroupKey) -> NodeId {
                     glyph=ICON_PLUS
                     label="Add a row to this group"
                     disabled={read_only}
-                    @test_id={format!("database-view.group.{test_key}.add")}
+                    @test_id={named("add")}
                     on_click={add}
                 />
             </List>
@@ -370,9 +375,9 @@ pub fn group_test_key(key: GroupKey) -> String {
 }
 
 #[component]
-fn RowLine(data: Data, row: ObjectId) -> NodeId {
-    let entry = create_memo(move || data.row(row));
-    let code = create_memo(move || short_id(&data.prefix.get(), row.as_uuid()));
+fn RowLine(data: Data, row: Memo<ObjectId>) -> NodeId {
+    let entry = create_memo(move || data.row(row.get()));
+    let code = create_memo(move || short_id(&data.prefix.get(), row.get().as_uuid()));
     let title = create_memo(move || {
         let field = data.title_field.get();
         entry.with(|entry| row_title(entry.as_deref(), field))

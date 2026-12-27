@@ -30,7 +30,7 @@ fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
                             keys={create_signal(vec![0usize, 1])}
                             entry_test_id={|key: usize| format!("tree.{key}")}
                         >|row: CollectionEntryHandle<usize>|
-                            <Text>{format!("row {}", row.key)}</Text>
+                            <Text>{create_memo(move || format!("row {}", row.key.get()))}</Text>
                         </CollectionTree>
                     </Collection>
                 </ListItem>

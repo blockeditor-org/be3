@@ -35,6 +35,8 @@ pub struct Roving<K: 'static> {
     at: StoredCell<usize>,
     typeahead: Stored<RefCell<Typeahead>>,
     nodes: Stored<RefCell<HashMap<K, NodeRef>>>,
+    /// Notified as `nodes` changes: a row handed on is another item's.
+    renoded: Trigger,
     disabled: Option<Func<K, bool>>,
     focus_disabled: bool,
     controlled: bool,
@@ -185,6 +187,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             at: StoredCell::new(0),
             typeahead: store(RefCell::default()),
             nodes: store(RefCell::default()),
+            renoded: create_trigger(),
             disabled,
             focus_disabled,
             controlled,
@@ -222,7 +225,8 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
 
     /// Whether the item of `key` is the composite's Tab stop.
     pub fn is_tab_stop(&self, key: &K) -> Memo<bool> {
-        self.tab_stops.memo(Some(key.clone()))
+        let key = key.clone();
+        self.tab_stops.memo(move || Some(key.clone()))
     }
 
     /// Whether the item of `key` is disabled, read tracked.
@@ -239,7 +243,8 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
 
     /// Whether the item of `key` is focused, read tracked.
     pub fn is_focused(&self, key: &K) -> Memo<bool> {
-        self.focused.memo(Some(key.clone()))
+        let key = key.clone();
+        self.focused.memo(move || Some(key.clone()))
     }
 
     /// Hears an item's node take or lose the focus. One that loses it because it was taken
@@ -487,23 +492,26 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         });
     }
 
-    /// Keeps `node` as the item `key`'s while the current scope lives.
+    /// Keeps `node` as the item `key`'s until the current scope or binding ends.
     fn hold_node(&self, key: K, node: NodeRef) {
-        let nodes = self.nodes;
+        let (nodes, renoded) = (self.nodes, self.renoded);
         nodes.value().borrow_mut().insert(key.clone(), node);
+        renoded.notify();
         on_cleanup(move || {
-            nodes.try_with(|nodes| {
+            let left = nodes.try_with(|nodes| {
                 let mut nodes = nodes.borrow_mut();
                 // A rebuilt item may hold its key by now.
-                if nodes.get(&key) == Some(&node) {
-                    nodes.remove(&key);
-                }
+                nodes.get(&key) == Some(&node) && nodes.remove(&key).is_some()
             });
+            if left == Some(true) && renoded.is_alive() {
+                renoded.notify();
+            }
         });
     }
 
-    /// The node of the item of `key`, while it is built.
+    /// The node of the item of `key`, while it is built, read tracked.
     pub fn node_of(&self, key: &K) -> Option<NodeId> {
+        self.renoded.track();
         self.nodes
             .with(|nodes| nodes.borrow().get(key).and_then(NodeRef::try_get))
     }
@@ -597,7 +605,7 @@ impl CompositeEntryApi {
 pub fn CompositeEntry<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<CompositeEntryApi>,
     roving: Roving<K>,
-    item_key: K,
+    item_key: Prop<K>,
     role: Role,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
@@ -634,10 +642,9 @@ where
     let active = create_signal(false);
     let has_focus = create_signal(false);
     let label = create_memo(move || label.get());
-    let disabled = disabled.unwrap_or_else(|| {
-        let key = item_key.clone();
-        create_memo(move || roving.is_disabled(&key))
-    });
+    let key = create_memo(move || item_key.get());
+    let disabled =
+        disabled.unwrap_or_else(|| create_memo(move || key.with(|key| roving.is_disabled(key))));
     component_accessibility(create_memo(move || {
         let mut node = Node::new(role);
         label.with(|label| {
@@ -686,7 +693,7 @@ where
         focused: has_focus.read_only(),
     });
     let built = NodeRef::new();
-    roving.hold_node(item_key.clone(), built);
+    create_binding(move || roving.hold_node(key.get(), built));
     let click = move || {
         if !disabled.get_untracked() {
             on_click.call(());
@@ -719,13 +726,12 @@ where
             false => click(),
         }),
     };
-    let (blur_key, focus_key) = (item_key.clone(), item_key);
     // An active descendant's items never take the keyboard: it stays where it is.
     let (tab_stop, focused): (Prop<bool>, Prop<bool>) = match roving.active_descendant {
         true => (Prop::Static(false), Prop::Static(false)),
         false => (
-            roving.tab_stops.memo(Some(focus_key.clone())).into_prop(),
-            roving.focused.memo(Some(focus_key)).into_prop(),
+            roving.tab_stops.memo(move || Some(key.get())).into_prop(),
+            roving.focused.memo(move || Some(key.get())).into_prop(),
         ),
     };
     let press = crate::Press::new().on_click_at(move |press: PointerPress| {
@@ -754,7 +760,7 @@ where
                 // An active descendant's highlight is the composite's alone: a click's focus or
                 // blur (the HTML core's) leaves it.
                 if !roving.active_descendant {
-                    roving.track(&blur_key, now);
+                    roving.track(&key.get_untracked(), now);
                 }
             }}
             on_activate={key_click}

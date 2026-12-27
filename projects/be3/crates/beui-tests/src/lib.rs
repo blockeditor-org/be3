@@ -840,7 +840,7 @@ fn TextHooksFixture() -> NodeId {
                 <Offset>
                     <VirtualList @node_ref=&rows value={keys} item_size=20.0>|row: ReadSignal<u32>|
                         <Frame height=20.0 fill={BLUE}>
-                            <Text color={PAPER}>{format!("Item {}", row.get_untracked())}</Text>
+                            <Text color={PAPER}>{create_memo(move || format!("Item {}", row.get()))}</Text>
                         </Frame>
                     </VirtualList>
                 </Offset>
@@ -1587,10 +1587,10 @@ fn VirtualListFixture() -> NodeId {
                     <VirtualList value={keys} item_size=20.0>|row: ReadSignal<u32>|
                         <Frame
                             height=30.0
-                            fill={if row.get_untracked() % 2 == 0 { BLUE } else { GREEN }}
-                            @test_id={format!("rows.row{}", row.get_untracked())}
+                            fill={move || Color::from(if row.get().is_multiple_of(2) { BLUE } else { GREEN })}
+                            @test_id={move || format!("rows.row{}", row.get())}
                         >
-                            <Text color={PAPER}>{format!("Row {}", row.get_untracked())}</Text>
+                            <Text color={PAPER}>{create_memo(move || format!("Row {}", row.get()))}</Text>
                         </Frame>
                     </VirtualList>
                 </Offset>
@@ -1628,7 +1628,7 @@ fn VirtualHandleFixture() -> NodeId {
                     <VirtualList value={keys} handle={rows} item_size=20.0>|row: ReadSignal<u32>|
                         <Frame
                             height=20.0
-                            fill={if row.get_untracked() == 0 { BLUE } else { GREEN }}
+                            fill={move || Color::from(if row.get() == 0 { BLUE } else { GREEN })}
                         />
                     </VirtualList>
                 </Show>

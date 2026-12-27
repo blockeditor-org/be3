@@ -6,9 +6,10 @@ fn jumping_up_a_virtual_scroll_only_builds_the_items_in_view() {
     let built = create_signal(Vec::new());
     let scroll = virtual_list(built);
     let mut harness = Harness::new(scroll.document);
+    harness.frame(Vec::new());
     harness
         .document_mut()
-        .set_scroll_offset(scroll.scroll, f32::MAX);
+        .set_scroll_offset(scroll.scroll, 100.0 * VIRTUAL_ITEM_HEIGHT);
     harness.frame(Vec::new());
 
     built.update(|built| built.clear());
@@ -26,6 +27,6 @@ fn jumping_up_a_virtual_scroll_only_builds_the_items_in_view() {
 
     built.update(|built| built.clear());
     harness.frame(Vec::new());
-    assert!(built.with_untracked(|built| built.is_empty()));
+    assert_eq!(built.get_untracked(), Vec::<usize>::new());
     assert_eq!(harness.document().children(scroll.list), children);
 }

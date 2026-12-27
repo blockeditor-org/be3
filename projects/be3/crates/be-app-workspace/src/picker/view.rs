@@ -825,10 +825,9 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                         }}
                         on_expand={move |(key, open): (TreeKey, bool)| act.call(PickAction::Unfold(key, open))}
                     >|item: beui::styled::CollectionEntryHandle<TreeKey>| {
-                        let key = item.key.clone();
-                        let row = create_memo({ let key = key.clone(); move || rows.with(|rows| rows.iter().find(|row| row.key == key).cloned()) });
+                        let row = create_memo(move || item.key.with(|key| rows.with(|rows| rows.iter().find(|row| row.key == *key).cloned())));
                         view! {
-                            <LinkRowFace tree_key={key} row />
+                            <LinkRowFace tree_key={item.key} row />
                         }
                     }</CollectionTree>
                 </Collection>
@@ -855,13 +854,15 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
 }
 
 #[component]
-fn LinkRowFace(tree_key: TreeKey, row: Memo<Option<TreeRow>>) -> NodeId {
+fn LinkRowFace(tree_key: Memo<TreeKey>, row: Memo<Option<TreeRow>>) -> NodeId {
     let label = create_memo(move || row.get().map(|row| row.name).unwrap_or_default());
     let detail = create_memo(move || row.get().map(|row| row.detail).unwrap_or_default());
     let unread = create_memo(move || row.with(|row| row.as_ref().map_or(0, |row| row.unread)));
-    let unread_test_id = tree_key
-        .id()
-        .map_or_else(String::new, |id| format!("picker.{id}.unread"));
+    let unread_test_id = move || {
+        tree_key
+            .with(TreeKey::id)
+            .map_or_else(String::new, |id| format!("picker.{id}.unread"))
+    };
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
             <Text color=TextColor::Muted size=TextSize::Sm align=TextAlign::Center>
@@ -886,7 +887,7 @@ fn LinkRowFace(tree_key: TreeKey, row: Memo<Option<TreeRow>>) -> NodeId {
             <Show value={move || unread.get() > 0}>
                 <Tooltip
                     label={move || format!("{} unread", unread.get())}
-                    @test_id={unread_test_id.clone()}
+                    @test_id={unread_test_id}
                 >
                     <CountBadge count={unread} />
                 </Tooltip>
