@@ -9,7 +9,7 @@ const FRAMES: usize = 60;
 #[test]
 fn on_a_phone_a_sheet_a_menus_row_opens_in_another_app_takes_its_place() {
     let mut host = HostTest::start(Options::default());
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.wait("TreeItem \"My files\"");
     host.run(&["tap", NEW]);
     host.wait_still("#sheet.handle");

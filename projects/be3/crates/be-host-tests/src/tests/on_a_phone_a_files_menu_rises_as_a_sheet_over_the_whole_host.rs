@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host() {
     let mut host = HostTest::start(Options::default());
-    host.run(&["resize", "390x800"]);
+    host.become_a_phone("390x800");
     host.wait("TreeItem \"My files\"");
     host.run(&[
         "tap",

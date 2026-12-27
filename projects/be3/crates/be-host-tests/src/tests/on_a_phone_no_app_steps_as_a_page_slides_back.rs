@@ -6,7 +6,7 @@ fn on_a_phone_no_app_steps_as_a_page_slides_back() {
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
     host.run(&["type", "A line of the text."]);
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.pause(600);
 
     host.run(&["step", "on"]);

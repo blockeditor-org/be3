@@ -11,7 +11,7 @@ fn on_a_phone_a_document_that_takes_long_slides_in_bare_and_then_says_that_it_lo
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
     host.run(&["type", "A line of the text."]);
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.click("#dock.back");
     host.pause(600);
     host.wait("TreeItem \"A line of the text.\"");

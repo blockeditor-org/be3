@@ -9,7 +9,7 @@ fn on_a_phone_a_closed_texts_picture_goes_with_its_tab() {
     host.click("#text.surface");
     host.type_text("Hello");
     host.wait("Hello");
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.click("#dock.back");
     host.pause(600);
     host.gone("Pane \"Text\"");

@@ -11,7 +11,7 @@ fn on_a_phone_back_leaves_each_document_opened_from_the_files() {
     host.click("#text.surface");
     host.type_text("Hello");
     host.wait("Hello");
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.click("#dock.back");
     host.pause(600);
     host.gone("Pane \"Text\"");

@@ -11,7 +11,7 @@ fn a_picker_opening_as_a_sheet_never_blanks_what_it_opens_over() {
         gpu: true,
         ..Options::default()
     });
-    host.run(&["resize", "390x800"]);
+    host.become_a_phone("390x800");
     host.click(NEW);
     host.wait_still("#sheet.handle");
     host.run(&["present", "late"]);

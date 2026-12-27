@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back() {
     let mut host = HostTest::start(Options::default());
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     open_add_to_my_files(&mut host);
     // On a phone the picker is a sheet, which slides up on the clock: a tap aimed at a row while
     // it slides lands where the row was (projects/be3/guides/running/drive.md, Targets). It slides away after.

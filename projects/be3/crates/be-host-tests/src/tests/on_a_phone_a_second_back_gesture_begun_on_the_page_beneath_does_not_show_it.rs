@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it() {
     let mut host = HostTest::start(Options::default());
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     open_add_to_my_files(&mut host);
     host.wait("#picker.more");
     host.pause(600);
