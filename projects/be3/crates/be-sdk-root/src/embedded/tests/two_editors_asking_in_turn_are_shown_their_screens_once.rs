@@ -25,6 +25,7 @@ fn screen(editor: u64, screen: u64) -> ScreenRequest {
         fit: false,
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     }
 }
 

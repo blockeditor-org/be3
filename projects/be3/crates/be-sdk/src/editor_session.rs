@@ -24,7 +24,7 @@ use uuid::Uuid;
 use crate::app::PaintTarget;
 use crate::app::{Frame, Instance, ShownView};
 use crate::{EditorHost, Module, Waker};
-use be_sdk_api::ViewRef;
+use be_sdk_api::{Insets, ViewRef};
 
 pub type Open = fn(EditorHost) -> Box<dyn Instance>;
 
@@ -94,6 +94,7 @@ struct ViewState {
     view_placement: Option<ViewPlacement>,
     host_place: Option<String>,
     origin: Option<Pos2>,
+    insets: Insets,
     anchor_space: Option<AnchorSpace>,
     anchored: Option<AnchoredPlacement>,
 }
@@ -494,6 +495,7 @@ impl EditorSession {
             state.view_placement = Some(request.placement);
             state.host_place.clone_from(&request.host_place);
             state.origin = request.origin;
+            state.insets = request.insets;
             state.anchor_space.clone_from(&request.anchor_space);
         }
     }
@@ -894,6 +896,7 @@ impl EditorSession {
             host_place: state.and_then(|state| state.host_place.clone()),
             anchor_space: state.and_then(|state| state.anchor_space),
             origin: state.and_then(|state| state.origin),
+            insets: state.map_or_else(Insets::default, |state| state.insets),
         }
     }
 

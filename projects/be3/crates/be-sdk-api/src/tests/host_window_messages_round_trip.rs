@@ -43,6 +43,7 @@ fn host_window_messages_round_trip() {
                 fullscreen: false,
                 stands: 0,
                 keyboard_ask: 0,
+                insets: Default::default(),
             }],
             occluders: Vec::new(),
             after: None,

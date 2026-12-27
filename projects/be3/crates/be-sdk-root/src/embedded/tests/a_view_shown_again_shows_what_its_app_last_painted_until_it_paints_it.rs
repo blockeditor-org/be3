@@ -28,6 +28,7 @@ fn main_request() -> ScreenRequest {
         anchor_space: None,
         fit: false,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     }
 }
 

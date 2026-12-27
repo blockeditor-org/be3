@@ -299,6 +299,10 @@ pub mod types {
         /// content, lists its screen at that size and reports it as the view's
         /// `view-size`.
         pub fit: bool,
+        /// How far from each edge of the view its placer draws over it, as a dock's bar floats
+        /// over a page: the view's background and what scrolls run on beneath, and the rest is laid
+        /// out clear of it.
+        pub insets: Insets,
         /// How its editor is shown. Every request of one editor carries the
         /// same; of two that differ the first wins.
         pub shown: EditorShown,
@@ -619,6 +623,9 @@ pub mod types {
         /// or a view that takes the keyboard (a dialog, a popover) is open, an
         /// ask does nothing.
         pub keyboard_ask: u64,
+        /// How far from each edge of `rect`, in the view's points, the placer draws over the
+        /// child: the child's `screen-request.insets`.
+        pub insets: Insets,
     }
 
     /// A rectangle that hides the children placed before it.

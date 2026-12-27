@@ -56,9 +56,9 @@ use std::rc::Rc;
 use be_lib_geometry::{Rect, pos2, vec2};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, EditorInstanceId,
-    HelloAccepted, HostTransform, LayoutCommit, OpenBlock, Opening, OpeningKind, ParentView,
-    ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, Vec2, View,
-    ViewAnchor, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
+    HelloAccepted, HostTransform, Insets, LayoutCommit, OpenBlock, Opening, OpeningKind,
+    ParentView, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, Vec2,
+    View, ViewAnchor, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
 };
 use uuid::Uuid;
 
@@ -154,6 +154,7 @@ impl ViewHandler for AnchoringViews {
                             false,
                             0,
                             0,
+                            Insets::default(),
                         )
                     });
                 }
@@ -312,6 +313,7 @@ impl Rig {
             anchor_space: layers,
             fit: false,
             shown: be_sdk_api::EditorShown::default(),
+            insets: Default::default(),
         }];
         screens.deliver(opening());
         let surfaces = Surfaces::new(spec).expect("the test runner has a gpu");

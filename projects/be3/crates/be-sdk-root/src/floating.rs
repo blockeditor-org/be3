@@ -104,6 +104,7 @@ impl Floating {
             // root's points, the desktop's, which be-root tells the session's views theirs in.
             origin: Some(self.rect.min),
             shown: be_sdk_api::EditorShown::default(),
+            insets: Default::default(),
         }
     }
 }

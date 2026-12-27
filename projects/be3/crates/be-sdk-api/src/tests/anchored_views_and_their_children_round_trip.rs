@@ -103,6 +103,7 @@ fn anchored_views_and_their_children_round_trip() {
                 fullscreen: false,
                 stands: 0,
                 keyboard_ask: 0,
+                insets: Default::default(),
             }],
             occluders: Vec::new(),
             after: None,

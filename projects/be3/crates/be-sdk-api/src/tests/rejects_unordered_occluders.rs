@@ -30,6 +30,7 @@ fn placements(occluders: Vec<Occluder>) -> LayoutCommit {
             fullscreen: false,
             stands: 0,
             keyboard_ask: 0,
+            insets: Default::default(),
         }],
         occluders,
         after: None,
