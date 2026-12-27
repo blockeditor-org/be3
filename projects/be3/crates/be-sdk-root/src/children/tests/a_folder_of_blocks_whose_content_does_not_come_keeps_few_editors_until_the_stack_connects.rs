@@ -9,6 +9,11 @@ fn drawing(children: &[Child]) -> Vec<u64> {
         .collect()
 }
 
+fn again(child: &Child) -> bool {
+    let thumb = child.editor.thumbnail.borrow();
+    matches!(&*thumb, thumbnails::Thumb::Late { again: true, .. })
+}
+
 #[test]
 fn a_folder_of_blocks_whose_content_does_not_come_keeps_few_editors_until_the_stack_connects() {
     let most = thumbnails::RENDERS_AT_ONCE + thumbnails::LATE_AT_ONCE;
@@ -24,7 +29,7 @@ fn a_folder_of_blocks_whose_content_does_not_come_keeps_few_editors_until_the_st
     }
     assert!(thumbnails::start_next(now).is_none(), "each had its turn");
     assert!(
-        !thumbnails::any_drawn(),
+        !children.iter().any(again),
         "and none is tried again by itself"
     );
     assert_eq!(drawing(&children), vec![99, 100], "the last wait on");
@@ -35,14 +40,8 @@ fn a_folder_of_blocks_whose_content_does_not_come_keeps_few_editors_until_the_st
 
     // Connected again, all are asked for again, those that waited on too: they read it offline.
     thumbnails::connected(true);
+    assert!(children.iter().all(again));
     thumbnails::connected(false);
     assert!(thumbnails::connected(true));
     assert!(!thumbnails::connected(true), "once each time it connects");
-    let connections = thumbnails::connections();
-    for child in &children {
-        assert!(matches!(
-            &*child.editor.thumbnail.borrow(),
-            thumbnails::Thumb::Late { connections: seen, .. } if *seen < connections
-        ));
-    }
 }

@@ -1058,8 +1058,9 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   asked (a place that goes takes its queued render with it), giving up after `RENDER_TIMEOUT`
   by the frame clock if its app drew nothing (one whose view says that it still loads gives
   its turn to the next and is kept once what it waits for has come; past `LATE_AT_ONCE` such, the
-  one waiting longest closes its editor, `Thumb::Late`, as a block whose content the stack could not read is, and all are asked for again as the stack
-  connects or their block's head moves), and the host reads a frame with nothing loading back and offers it to the
+  one waiting longest closes its editor, `Thumb::Late`, as a block is whose content could not be
+  read while the stack is not connected: all are asked for again as the stack connects, one as
+  its block's head moves, and the first each time a render is kept), and the host reads a frame with nothing loading back and offers it to the
   placer at once (`host.keep-picture`, answering the PNG), which the root keeps through the
   instance (`be3:stack`'s `keep-thumbnail`), so the editor closes with no second ask. Pictures are decoded and
   offered at most `THUMBNAIL_PIXELS` along a side (`pixels_of`, `MAX_PICTURE_SIDE`). A preview

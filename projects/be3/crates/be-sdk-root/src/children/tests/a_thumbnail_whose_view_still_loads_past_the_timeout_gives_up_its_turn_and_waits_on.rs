@@ -6,12 +6,11 @@ use super::*;
 fn a_thumbnail_whose_view_still_loads_past_the_timeout_gives_up_its_turn_and_waits_on() {
     let child = wanted(placed(rect((0.0, 0.0), (100.0, 100.0)), ChildMode::Preview));
     *child.editor.thumbnail.borrow_mut() = thumbnails::Thumb::Rendering {
-        started: Duration::ZERO,
         stale: None,
         app: "be3.image".to_owned(),
         source: vec![1],
         keeping: false,
-        slot: Some(thumbnails::slot()),
+        slot: Some(thumbnails::Slot::taken(Duration::ZERO)),
     };
     let Shown::Block(block) = &child.shown else {
         panic!("a block is placed");

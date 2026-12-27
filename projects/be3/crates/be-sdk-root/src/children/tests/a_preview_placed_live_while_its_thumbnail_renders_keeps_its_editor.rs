@@ -7,12 +7,11 @@ fn a_preview_placed_live_while_its_thumbnail_renders_keeps_its_editor() {
     // A preview whose editor draws its thumbnail, holding one of the places among renders.
     let previewed = wanted(placed(place, ChildMode::Preview));
     *previewed.editor.thumbnail.borrow_mut() = thumbnails::Thumb::Rendering {
-        started: Duration::ZERO,
         stale: None,
         app: "app".to_owned(),
         source: b"its content".to_vec(),
         keeping: true,
-        slot: Some(thumbnails::slot()),
+        slot: Some(thumbnails::Slot::taken(Duration::ZERO)),
     };
     let editor = Rc::clone(&previewed.editor);
     assert!(thumbnails::rendering(&editor));
