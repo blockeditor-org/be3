@@ -17,6 +17,7 @@ mod an_entry_reads_back_as_it_was_written;
 mod an_interrupted_step_replays_into_its_hang;
 mod past_what_all_may_hold_the_recordings_that_ended_first_go;
 mod reports_are_read_back_as_they_were_kept;
+mod turned_off_it_keeps_what_reports_name_and_records_no_more;
 
 /// A guest whose `step` is `body`, which may read the clock (`$clock`), draw 8 random bytes
 /// (`$random`), and send both as a frame with no head (`$send`).

@@ -66,6 +66,8 @@ pub(crate) trait Writes: Send + Sync {
 #[derive(Default)]
 pub(crate) struct Guests {
     all: Mutex<Vec<Arc<Guest>>>,
+    /// Whether recording was turned off, after which no guest joins them.
+    over: AtomicBool,
     /// How many were ever loaded, which numbers them.
     loaded: AtomicUsize,
     /// How many bytes wait to be written, and the most that did.
@@ -197,7 +199,10 @@ impl Guests {
 
     /// Nothing more is recorded of them.
     pub(crate) fn end(&self) {
-        let ended = std::mem::take(&mut *lock(&self.all));
+        let mut all = lock(&self.all);
+        self.over.store(true, Ordering::SeqCst);
+        let ended = std::mem::take(&mut *all);
+        drop(all);
         self.forget(&ended);
     }
 
@@ -206,6 +211,7 @@ impl Guests {
         for guest in guests {
             let mut log = lock(&guest.log);
             log.gone = true;
+            log.passed = 0;
             log.ends.clear();
             let waited = std::mem::take(&mut log.written).len();
             self.waiting.fetch_sub(waited, Ordering::Relaxed);
@@ -312,9 +318,14 @@ impl tape::Recorder for Recorder {
     fn tape(&self, loading: Loading<'_>) -> Option<Box<dyn Tape>> {
         let number = self.guests.loaded.fetch_add(1, Ordering::Relaxed);
         let guest = Arc::new(Guest::new(self.run, number, &loading));
+        let mut all = lock(&self.guests.all);
+        if self.guests.over.load(Ordering::SeqCst) {
+            return None;
+        }
         let header = lock(&guest.log).written.len();
         self.guests.waiting.fetch_add(header, Ordering::Relaxed);
-        lock(&self.guests.all).push(Arc::clone(&guest));
+        all.push(Arc::clone(&guest));
+        drop(all);
         let began = Instant::now();
         Some(Box::new(Recording {
             guest,
@@ -422,7 +433,10 @@ impl Tape for Recording {
             return;
         };
         match answer {
-            Answer::Nothing => lock(&self.guest.log).passed += 1,
+            Answer::Nothing => {
+                let mut log = lock(&self.guest.log);
+                log.passed += u64::from(log.records());
+            }
             answer => self.write(&Entry::Answered {
                 import,
                 tag: self.hash.tag(),
