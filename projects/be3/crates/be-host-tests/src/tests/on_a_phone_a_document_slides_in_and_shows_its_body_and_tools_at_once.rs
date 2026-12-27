@@ -45,7 +45,7 @@ fn on_a_phone_a_document_slides_in_and_shows_its_body_and_tools_at_once() {
         );
         bare += usize::from(!shown[0]);
         assert_eq!(left(&tree, "#dock.back"), Some(16.0), "the bar stays still");
-        lefts.push(left(&tree, "Toolbar \"Files\""));
+        lefts.push(left(&tree, TOOLS[0]));
         match frame < OPENING {
             true => host.run(&["state"]),
             false => host.run(&["--no-settle", "pause", "16"]),
@@ -54,7 +54,7 @@ fn on_a_phone_a_document_slides_in_and_shows_its_body_and_tools_at_once() {
     assert!(bare > 0, "the page slides before its app has drawn it");
     let slid = &lefts[OPENING..];
     assert!(slid[1] > slid[4] && slid[4] > slid[7], "{lefts:?}");
-    assert_eq!(lefts.last(), Some(&None), "it covers the files: {lefts:?}");
+    assert_eq!(slid[SLIDING - 2], slid[SLIDING - 1], "at rest: {lefts:?}");
     // Held as far as a finger takes it, and on its way once it is let go.
     host.run(&["--no-settle", "back", "left"]);
     for step in [

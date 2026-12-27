@@ -379,6 +379,10 @@ impl RootDock {
                         insets: Insets::between(rect, body.covered.get_untracked().inside(rect)),
                     },
                     opened: opened.with_untracked(|opened| opened.contains(&body.id)),
+                    inert: body
+                        .slot
+                        .node()
+                        .is_some_and(|node| document.is_in_inert(node)),
                     raster: display.map_or(1.0, |shown| shown.size.pixels_per_point),
                     space: AnchorSpace {
                         to_host: HostTransform {

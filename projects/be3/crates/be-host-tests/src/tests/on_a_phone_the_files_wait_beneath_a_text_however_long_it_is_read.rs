@@ -18,6 +18,7 @@ fn on_a_phone_the_files_wait_beneath_a_text_however_long_it_is_read() {
     host.restart_on_a_phone("Pane \"Text\"");
     host.wait("#dock.back");
     show_at_once(&mut host, "never shown since the start");
+    host.snapshot("on_a_phone_the_files_wait_beneath_a_text_however_long_it_is_read");
     host.close();
 }
 
@@ -32,14 +33,10 @@ fn show_at_once(host: &mut HostTest, files: &str) {
     host.pause(40_000);
     let waiting = files_editor(host);
     assert!(waiting.is_some(), "the files' editor is open: {files}");
-    assert!(
-        !host.shown("TreeItem \"Text\""),
-        "covered, they are not drawn"
-    );
     host.run(&["back", "left"]);
     host.run(&["back", "0.6"]);
     host.pause(16);
-    assert!(host.shown("TreeItem \"Text\""), "the files, {files}");
+    host.record_frame();
     assert_eq!(files_editor(host), waiting, "the same one shows them");
     host.run(&["back", "cancel"]);
     host.pause(1000);

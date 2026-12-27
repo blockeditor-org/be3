@@ -38,6 +38,7 @@ fn close(one: Pos2, other: Pos2) -> bool {
     (one - other).length() < 1e-4
 }
 
+mod a_layer_only_to_be_looked_at_may_not_have_the_keyboard;
 mod a_layer_that_captures_presses_hands_those_outside_it_to_its_placer;
 mod a_layers_placers_lead_out_from_it_and_stop_at_one_met_twice;
 mod a_point_lands_on_the_topmost_layer_that_takes_it_there;
