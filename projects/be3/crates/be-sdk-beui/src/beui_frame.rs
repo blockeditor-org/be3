@@ -253,7 +253,6 @@ fn menu_entries(nodes: &[MenuNode], actions: &mut Vec<be_sdk_api::Action>) -> Ve
                         None => MenuPin::None,
                         Some(Pin::Icon) => MenuPin::Icon,
                         Some(Pin::Label) => MenuPin::Label,
-                        Some(Pin::Title) => MenuPin::Title,
                     },
                 })
             }
@@ -508,7 +507,6 @@ fn frame_actions(
             editor.rename_block(id, crate::PickAnchor::from(tab))
         })
         .glyph(ICON_PENCIL_LINE)
-        .pin(Pin::Title)
         .enabled(can(|state| state.can_rename))
         .register(),
         // A local account has no server to share through, so it is offered no Share.
@@ -615,7 +613,7 @@ pub(crate) fn FrameMenu(
         let mut listed: Vec<MenuNode> = content
             .iter()
             .flat_map(|content| {
-                [&content.undo, &content.redo, &content.rename]
+                [&content.rename, &content.undo, &content.redo]
                     .into_iter()
                     .chain(&content.share)
             })

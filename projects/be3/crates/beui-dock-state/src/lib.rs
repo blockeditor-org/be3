@@ -1716,6 +1716,35 @@ impl DockState {
         }
     }
 
+    /// The tab of several documents that `tab` is shown in, if it is, its documents, and which of
+    /// them `tab` is or is part of.
+    pub fn document_of(&self, tab: TabId) -> Option<(Entry, Vec<Entry>, usize)> {
+        let mut document = Entry::Tab(tab);
+        loop {
+            let (leaf, _) = self.locate(document)?;
+            let Tree::Group(group) = self.tree_of(leaf)? else {
+                return None;
+            };
+            let within = Entry::Group(group);
+            if !self.is_pinned(group) {
+                let documents = self.documents(within);
+                let at = documents.iter().position(|held| *held == document)?;
+                return Some((within, documents, at));
+            }
+            document = within;
+        }
+    }
+
+    /// The document right after `tab`'s in its tab, or right before it: what it shows.
+    pub fn document_beside(&self, tab: TabId, after: bool) -> Option<TabId> {
+        let (_, documents, at) = self.document_of(tab)?;
+        let beside = match after {
+            true => at + 1,
+            false => at.checked_sub(1)?,
+        };
+        self.shown_tab(*documents.get(beside)?)
+    }
+
     /// The documents a tab holds, in its panes' order: itself, or, for a group the person made, each
     /// tab or pinned group in it.
     pub fn documents(&self, entry: Entry) -> Vec<Entry> {

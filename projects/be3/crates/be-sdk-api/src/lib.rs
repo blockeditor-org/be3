@@ -42,7 +42,6 @@ pub mod types {
         None,
         Icon,
         Label,
-        Title,
     }
 
     /// A command an editor offers in one of its views: what its menus name, the

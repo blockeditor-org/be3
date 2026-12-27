@@ -274,7 +274,9 @@ the layer. `unstyled::BackSlide` supplies the
 motion, as the stacked dock's tabs use it, both ways: `BackSlideApi::arrive` slides in a page opened
 over the one back goes to, and `go_back` takes it away as the system's back does, for a button. It
 hands `behind` how much of the page back goes to is still covered, which its face shades it by, and
-`on_slide` the same, for a bar that stays still over both. A gesture let
+`on_slide` each step as a `PageMove`, for a bar that stays still over both. `BackSlideApi::swipe` drives
+the same motion to the page on either side (`beside`, `has_beside`, `on_beside`), the two going together.
+A back gesture let
 go to go back does so even where its page is no longer shown by the time it slid
 away (a press on the page beneath), and one begun while a page called off is
 still returning catches that page (`on_hold`, which the root's dock tells

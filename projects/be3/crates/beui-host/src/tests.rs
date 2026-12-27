@@ -704,7 +704,7 @@ mod a_stacked_dock_fills_itself_with_the_focused_tab_and_keeps_its_panels;
 mod a_stacked_dock_gathers_the_panes_beside_a_joined_docks_stage;
 mod a_stacked_dock_goes_back_from_a_tab_back_does_not_close_and_leaves_it_open;
 mod a_stacked_dock_hands_on_the_keyboard_a_tabs_content_had_until_something_else_takes_it;
-mod a_stacked_dock_names_and_counts_a_joined_docks_stage_as_the_tab_it_joined;
+mod a_stacked_dock_names_a_joined_docks_stage_as_the_tab_it_joined;
 mod a_stacked_dock_shows_a_nested_docks_tabs_as_its_own;
 mod a_stacked_dock_shows_any_locked_tab_and_tiles_again_with_its_locks;
 mod a_stacked_docks_bar_keeps_its_presses_and_comes_before_its_page;
@@ -1335,6 +1335,9 @@ mod text_that_does_not_fit_ends_in_an_ellipsis;
 mod text_widgets_sit_in_the_text_and_blocks_below_their_line;
 mod text_with_spans_wraps_places_inline_items_and_answers_where_indices_are;
 mod the_arrow_keys_step_a_focused_sheet_handle_between_its_stops;
+mod a_swipe_on_a_stacked_docks_title_goes_through_its_tabs_documents;
+mod the_switcher_lists_the_documents_of_the_tab_shown_then_the_other_tabs;
+mod the_bar_of_a_stacked_dock_is_as_it_was_once_a_back_gesture_is_called_off;
 mod the_bar_of_a_stacked_dock_stays_still_as_its_back_button_slides_the_page_away;
 mod the_caret_of_a_focused_text_area_blinks_on_a_deadline;
 mod the_caret_of_a_text_input_paints_two_points_wide;
@@ -4349,6 +4352,8 @@ struct Stack {
     pressed: Signal<usize>,
     _root: crate::reactive::RootScope,
 }
+/// A page numbered higher is opened by a link in the one before it.
+const LINKED: u64 = 10;
 /// A stacked dock of the files and whatever `open` names, each with a page yet to open until `whole`
 /// names it.
 fn stack() -> Stack {
@@ -4372,6 +4377,7 @@ fn stack() -> Stack {
                         <ForEach value={open}>|id: u64|
                             <DockTab
                                 id
+                                opens_in={(id > LINKED).then(|| crate::dock::DockId::of(&(id - 1)))}
                                 title={format!("Page {id}")}
                                 on_close={move || {
                                     closed.update(|closed| closed.push(TabId::new(id)));
@@ -4427,6 +4433,42 @@ impl Stack {
     fn loads(&self) -> bool {
         let nodes = self.harness.accessible();
         nodes.iter().any(|node| node.label() == Some("Opening"))
+    }
+
+    /// Opens the pages 10, 11 and 12, documents of one tab, and shows 11.
+    fn documents(&mut self) {
+        self.whole.update(|whole| whole.extend([10, 11, 12]));
+        for page in [10, 11, 12] {
+            self.change(|stack| stack.open.update(|open| open.push(page)));
+            self.harness.settle();
+        }
+        self.change(|stack| stack.layout.show(&11));
+        self.harness.settle();
+        assert_eq!(self.left(11), Some(0.0));
+    }
+
+    /// Moves a finger that lies on `from` by `steps`, each over a frame.
+    fn drags(&mut self, from: Pos2, steps: &[Vec2]) -> Pos2 {
+        steps.iter().fold(from, |at, step| {
+            self.harness.touch(TouchPhase::Move, at + *step);
+            at + *step
+        })
+    }
+
+    /// Where the title is, which a swipe starts on. While the page moves, the other page's title
+    /// lies below it in the same place.
+    fn title(&self) -> Pos2 {
+        ::beui_reactive::flush();
+        let titles = self.harness.document().find_test_ids("dock.switch");
+        self.harness.center(*titles.last().expect("the bar has a title"))
+    }
+
+    /// Swipes the title by `by` over a few frames and lets go while the finger moves.
+    fn swipe(&mut self, by: Vec2) {
+        let from = self.title();
+        self.harness.touch(TouchPhase::Start, from);
+        let to = self.drags(from, &[by / 4.0; 4]);
+        self.harness.touch(TouchPhase::End, to);
     }
 
     /// Where the page 2 starts in each frame until it is at rest.

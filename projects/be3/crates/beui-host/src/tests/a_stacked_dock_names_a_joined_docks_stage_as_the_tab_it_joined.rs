@@ -2,20 +2,8 @@ use super::*;
 use crate::dock::{DockPane, DockSplit, DockTab, DockingLayout, SplitSize};
 use crate::reactive::*;
 
-fn count(harness: &Harness, test_id: &str) -> String {
-    let document = harness.document();
-    let mut pending = vec![harness.find(test_id)];
-    while let Some(node) = pending.pop() {
-        if let Some(text) = document.arena.kind_of::<TextNode>(node) {
-            return document.text(text).to_owned();
-        }
-        pending.extend(document.children(node));
-    }
-    String::new()
-}
-
 #[test]
-fn a_stacked_dock_names_and_counts_a_joined_docks_stage_as_the_tab_it_joined() {
+fn a_stacked_dock_names_a_joined_docks_stage_as_the_tab_it_joined() {
     let _root = crate::reactive::RootScope::new();
     let document = build_node(move || {
         let layout = DockingLayout::<u64>::new();
@@ -67,11 +55,6 @@ fn a_stacked_dock_names_and_counts_a_joined_docks_stage_as_the_tab_it_joined() {
         named("Report") && !named("Canvas"),
         "the bar names the document, not its editor's stage tab"
     );
-    assert_eq!(
-        count(&harness, "dock.switch"),
-        "1",
-        "the document counts as the one open tab"
-    );
 
     let at = harness.center(harness.find("dock.switch"));
     harness.click(at);
@@ -84,6 +67,6 @@ fn a_stacked_dock_names_and_counts_a_joined_docks_stage_as_the_tab_it_joined() {
     assert_eq!(
         card,
         Some(Some("Report".to_owned())),
-        "the switcher's card is the document, as the badge counts it"
+        "the switcher's card is the document"
     );
 }
