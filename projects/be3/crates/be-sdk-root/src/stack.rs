@@ -824,10 +824,13 @@ impl Stack {
         placer: u64,
         block: be_wasm_ops::ids::BlockId,
         image: u64,
-    ) -> Answer<ThumbnailAnswer> {
+    ) -> Answer<Result<ThumbnailAnswer, String>> {
         let read = self.ask(|connection| stack::thumbnail(connection, block));
         Box::pin(async move {
-            let be_wasm_stack_api::ThumbnailRead { head, source, kept } = read.await?;
+            let be_wasm_stack_api::ThumbnailRead { head, source, kept } = match read.await? {
+                Ok(read) => read,
+                Err(why) => return Ok(Err(why)),
+            };
             let kept = match kept {
                 Some(kept) => hosted(host::offer_png(placer, image, kept.picture))
                     .await?
@@ -839,7 +842,7 @@ impl Stack {
                     }),
                 None => None,
             };
-            Ok(ThumbnailAnswer { head, source, kept })
+            Ok(Ok(ThumbnailAnswer { head, source, kept }))
         })
     }
 
@@ -1536,8 +1539,22 @@ pub fn follow<T: 'static>(
 
 /// Follows the heads of the blocks the root shows as previews (`Stack::previewed_heads`), for
 /// its life: `wake` runs once they moved, so the next settle asks again for the thumbnails read
-/// at others (`children::thumbnails`).
+/// at others (`children::thumbnails`), and once the stack connects, for those whose content had
+/// not come.
 pub fn relay_previewed_heads(wake: impl Fn() + 'static) {
+    let wake = Rc::new(wake);
+    let connected = Rc::clone(&wake);
+    follow(
+        |stack, seen| Some(stack.core(seen)),
+        |core| core.generation,
+        move |heard| {
+            let now = matches!(heard, Heard::Said(core) if core.connected);
+            if crate::children::thumbnails::connected(now) {
+                connected();
+            }
+        },
+    )
+    .detach();
     follow(
         |reach, seen| Some(reach.previewed_heads(seen)),
         |heads| heads.generation,

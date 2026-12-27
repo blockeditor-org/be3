@@ -1087,7 +1087,7 @@ impl stack::Guest for Stack {
         })
     }
 
-    fn thumbnail(&self, block: [u8; 16]) -> LocalFuture<ThumbnailRead> {
+    fn thumbnail(&self, block: [u8; 16]) -> LocalFuture<Result<ThumbnailRead, String>> {
         use crate::thumbnails::{ThumbnailAnswer, ThumbnailAsk};
         let block = Uuid::from_bytes(block);
         let read = answered(&self.0, |reply| {
@@ -1099,10 +1099,8 @@ impl stack::Guest for Stack {
             });
         });
         Box::pin(async move {
-            let Ok(read) = read.await else {
-                return ThumbnailRead::default();
-            };
-            ThumbnailRead {
+            let read = read.await?;
+            Ok(ThumbnailRead {
                 head: read.head.map(head_bytes).unwrap_or_default(),
                 source: read.source.unwrap_or_default(),
                 kept: read.kept.map(|kept| StoredThumbnail {
@@ -1110,7 +1108,7 @@ impl stack::Guest for Stack {
                     current: kept.current,
                     app: kept.header.app,
                 }),
-            }
+            })
         })
     }
 

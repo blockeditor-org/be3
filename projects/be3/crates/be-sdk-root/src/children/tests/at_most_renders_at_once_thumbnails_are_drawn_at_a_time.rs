@@ -1,29 +1,5 @@
 use super::*;
 
-/// A preview of block `[id; 16]` whose thumbnail waits to be drawn, queued in turn.
-fn queued(id: u64) -> Child {
-    let mut placement = placed(rect((0.0, 0.0), (100.0, 100.0)), ChildMode::Preview);
-    placement.child = ChildId(id);
-    if let ChildContent::Block { block_id, .. } = &mut placement.content {
-        *block_id = [id as u8; 16];
-    }
-    let child = wanted(placement);
-    let app = be_wasm_stack_api::EditorApp {
-        app: "be3.canvas".to_owned(),
-        module: "canvas.wasm".to_owned(),
-        editor: [4; 16],
-        name: "Canvas".to_owned(),
-        preview: true,
-        pan_and_zoom: false,
-        pan: be_wasm_stack_api::PanMode::TwoFinger,
-        hosts_windows: false,
-        extensions: Vec::new(),
-    };
-    let thumb = thumbnails::queue(&Rc::downgrade(&child.editor), None, app, vec![id as u8]);
-    *child.editor.thumbnail.borrow_mut() = thumb;
-    child
-}
-
 fn rendering(children: &[Child]) -> Vec<u64> {
     children
         .iter()
