@@ -682,9 +682,22 @@ impl<R: Model> Document<R> {
         self.tree.session_state()
     }
 
-    /// The descriptor of `session_state`.
-    pub fn session_schema() -> String {
-        tree::session_schema()
+    /// The descriptor of `session_state`: empty for a model without a sequence, whose state always
+    /// is. An item's sequences are in a list, one itself.
+    pub fn session_schema() -> String
+    where
+        R: Model,
+    {
+        let holds_sequences = R::kind().properties.iter().any(|property| {
+            matches!(
+                property.shape,
+                Shape::Text | Shape::Rich | Shape::List(_) | Shape::Series { .. }
+            )
+        });
+        match holds_sequences {
+            true => tree::session_schema(),
+            false => String::new(),
+        }
     }
 
     pub fn adopt_session_state(&mut self, bytes: &[u8]) -> Result<(), Malformed> {
