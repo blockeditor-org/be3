@@ -2,7 +2,10 @@ use be_block_store::{ChunkerConfig, ContentKey, Keyring, MemoryStore, Vault};
 use uuid::Uuid;
 
 use super::*;
+use crate::merge::changed_regions;
 use crate::{commit::Commit, merge::merge_lines, retention::*};
+use std::cell::Cell;
+use std::hash::{Hash, Hasher};
 
 mod a_change_keeps_its_id_across_rewrites_and_an_older_commit_is_its_own_change;
 mod a_commit_chain_walks_to_its_root;
@@ -20,6 +23,7 @@ mod a_snapshot_that_resolved_a_merge_is_held_by_no_other_merge_of_the_same;
 mod commits_stamped_in_the_same_millisecond_keep_the_one_that_arrived_last;
 mod identical_edits_on_both_sides_merge_cleanly;
 mod no_commit_need_hold_all_that_two_sides_of_a_merge_do;
+mod of_short_lists_the_fewest_changes_are_found;
 mod pruned_history_leaves_the_remaining_chain_walkable;
 mod retention_keeps_bookmarks_and_recent_states;
 mod retention_keeps_what_it_kept_as_time_passes;
@@ -29,6 +33,7 @@ mod three_way_merge_combines_edits_to_separate_regions;
 mod three_way_merge_conflicts_when_both_sides_rewrite_a_region;
 mod two_devices_that_merged_one_head_meet_at_the_merge;
 mod walks_tell_a_thinned_gap_from_a_root;
+mod what_differs_is_found_in_steps_in_proportion_to_the_lengths;
 
 const CONTENT: Uuid = Uuid::from_u128(0x7465_7874_2d63_6f6e_7465_6e74_2d30_3031);
 const AUTHOR: Uuid = Uuid::from_u128(0xa170);
@@ -147,3 +152,22 @@ fn summary(id: CommitId, time: i64) -> CommitSummary {
         pinned: false,
     }
 }
+
+thread_local! {
+    static COMPARED: Cell<usize> = const { Cell::new(0) };
+}
+#[derive(Clone, Copy, Debug)]
+struct Counted(u32);
+impl PartialEq for Counted {
+    fn eq(&self, other: &Self) -> bool {
+        COMPARED.with(|compared| compared.set(compared.get() + 1));
+        self.0 == other.0
+    }
+}
+impl Eq for Counted {}
+impl Hash for Counted {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+const ITEMS: u32 = 20_000;

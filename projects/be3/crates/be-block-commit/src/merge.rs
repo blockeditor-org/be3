@@ -1,4 +1,6 @@
-use similar::{Algorithm, DiffOp, capture_diff_slices};
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
+use std::ops::Range;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Conflict<T> {
@@ -42,43 +44,177 @@ pub trait Merge: Sized {
     fn merge3(base: &Self, ours: &Self, theirs: &Self) -> MergeResult<Self>;
 }
 
-fn base_positions<T: Eq + std::hash::Hash + Ord>(base: &[T], side: &[T]) -> Vec<Option<usize>> {
-    let mut positions = vec![None; base.len()];
-    for operation in capture_diff_slices(Algorithm::Myers, base, side) {
-        if let DiffOp::Equal {
-            old_index,
-            new_index,
-            len,
-        } = operation
-        {
-            for offset in 0..len {
-                positions[old_index + offset] = Some(new_index + offset);
-            }
-        }
+fn base_positions<T: Eq + Hash>(base: &[T], side: &[T]) -> Vec<Option<usize>> {
+    let mut positions = Vec::with_capacity(base.len());
+    let mut at = 0;
+    for (old, new) in changed_regions(base, side) {
+        positions.extend((at..).take(old.start - positions.len()).map(Some));
+        positions.resize(old.end, None);
+        at = new.end;
     }
+    positions.extend((at..side.len()).map(Some));
     positions
 }
 
+/// A range of the old, and that of the new which stands in its place.
+pub type Region = (Range<usize>, Range<usize>);
+
+/// The items removed and added that `few_changes` looks for at most: it takes their square of
+/// steps.
+const FEW: usize = 64;
+
 /// Where `new` differs from `old`, in order: each region of `old` and what `new` holds in its
-/// place, with what the two share left out.
-pub fn changed_regions<T: Eq + std::hash::Hash + Ord>(
-    old: &[T],
-    new: &[T],
-) -> Vec<(std::ops::Range<usize>, std::ops::Range<usize>)> {
-    capture_diff_slices(Algorithm::Myers, old, new)
+/// place, with what the two share left out. It takes time in proportion to their lengths however
+/// much they differ: past `FEW` changes, what they share is found around the items each holds
+/// once, and what has more than that between two of those is one region.
+pub fn changed_regions<T: Eq + Hash>(old: &[T], new: &[T]) -> Vec<Region> {
+    if let Some(few) = few_changes(old, new) {
+        return few;
+    }
+    let mut regions: Vec<Region> = Vec::new();
+    let mut from = (0, 0);
+    for (a, b) in shared_once(old, new)
         .into_iter()
-        .filter_map(|operation| {
-            let (tag, old, new) = operation.as_tag_tuple();
-            (tag != similar::DiffTag::Equal).then_some((old, new))
-        })
-        .collect()
+        .chain([(old.len(), new.len())])
+    {
+        let within = few_changes(&old[from.0..a], &new[from.1..b])
+            .unwrap_or_else(|| vec![(0..a - from.0, 0..b - from.1)]);
+        regions.extend(within.into_iter().map(|region| moved(region, from)));
+        from = (a + 1, b + 1);
+    }
+    regions
 }
 
-pub fn merge_slices<T: Clone + Eq + std::hash::Hash + Ord>(
-    base: &[T],
-    ours: &[T],
-    theirs: &[T],
-) -> MergeOutcome<T> {
+/// A region found within what starts at `from`.
+pub fn moved((old, new): Region, from: (usize, usize)) -> Region {
+    (
+        old.start + from.0..old.end + from.0,
+        new.start + from.1..new.end + from.1,
+    )
+}
+
+/// Where each holds the items both hold exactly once: the most of them that stand in the same
+/// order in both.
+fn shared_once<T: Eq + Hash>(old: &[T], new: &[T]) -> Vec<(usize, usize)> {
+    let mut held: HashMap<&T, [Option<usize>; 2]> = HashMap::new();
+    let mut again = HashSet::new();
+    for (side, items) in [old, new].into_iter().enumerate() {
+        for (at, item) in items.iter().enumerate() {
+            if held.entry(item).or_default()[side].replace(at).is_some() {
+                again.insert(item);
+            }
+        }
+    }
+    let shared = old.iter().enumerate().filter_map(|(at, item)| {
+        let other = held[item][1].filter(|_| !again.contains(item))?;
+        Some((at, other))
+    });
+    // The longest increasing run: the pair each length ends lowest with, and the one before each.
+    let mut pairs: Vec<((usize, usize), Option<usize>)> = Vec::new();
+    let mut ends: Vec<usize> = Vec::new();
+    for pair in shared {
+        let length = ends.partition_point(|end| pairs[*end].0.1 < pair.1);
+        let before = length.checked_sub(1).map(|shorter| ends[shorter]);
+        match ends.get_mut(length) {
+            Some(end) => *end = pairs.len(),
+            None => ends.push(pairs.len()),
+        }
+        pairs.push((pair, before));
+    }
+    let mut at = ends.last().copied();
+    let mut run: Vec<(usize, usize)> = std::iter::from_fn(|| {
+        let (pair, before) = pairs[at?];
+        at = before;
+        Some(pair)
+    })
+    .collect();
+    run.reverse();
+    run
+}
+
+/// `changed_regions` with the fewest items removed and added there are, none if there are more
+/// than `FEW` (Myers, "An O(ND) Difference Algorithm and Its Variations").
+pub fn few_changes<T: Eq>(old: &[T], new: &[T]) -> Option<Vec<Region>> {
+    let alike = |(a, b): (&T, &T)| a == b;
+    let start = old.iter().zip(new).take_while(|pair| alike(*pair)).count();
+    let (old, new) = (&old[start..], &new[start..]);
+    let end = old
+        .iter()
+        .rev()
+        .zip(new.iter().rev())
+        .take_while(|pair| alike(*pair))
+        .count();
+    let (old, new) = (&old[..old.len() - end], &new[..new.len() - end]);
+    if old.is_empty() || new.is_empty() {
+        let whole = moved((0..old.len(), 0..new.len()), (start, start));
+        let differ = !old.is_empty() || !new.is_empty();
+        return Some(differ.then_some(whole).into_iter().collect());
+    }
+    // How far into `old` each path of as many changes gets, by how many more of them removed
+    // than added: -changes, -changes + 2 ... changes.
+    let mut paths: Vec<Vec<usize>> = Vec::new();
+    // Whether the path `at` of `changes` adds last, and how far the one it goes on from got.
+    let onward = |paths: &[Vec<usize>], changes: usize, at: usize| -> (bool, usize) {
+        let Some(before) = changes.checked_sub(1).map(|changes| &paths[changes]) else {
+            return (false, 0);
+        };
+        let removes = at.checked_sub(1).map(|at| before[at]);
+        match (removes, before.get(at)) {
+            (Some(removes), Some(adds)) if *adds > removes + 1 => (true, *adds),
+            (Some(removes), _) => (false, removes),
+            (None, adds) => (true, adds.copied().unwrap_or(0)),
+        }
+    };
+    let new_at = |old_at: usize, changes: usize, at: usize| old_at + changes - 2 * at;
+    let (changes, mut at) = 'found: {
+        for changes in 0..=FEW.min(old.len() + new.len()) {
+            let mut reached = Vec::with_capacity(changes + 1);
+            for at in 0..=changes {
+                let (adds, from) = onward(&paths, changes, at);
+                let mut old_at = from + usize::from(changes > 0 && !adds);
+                // Paths that ran off either end go nowhere more.
+                while let (Some(a), Some(b)) = (
+                    old.get(old_at),
+                    (old_at + changes)
+                        .checked_sub(2 * at)
+                        .and_then(|at| new.get(at)),
+                ) && a == b
+                {
+                    old_at += 1;
+                }
+                reached.push(old_at);
+                if old_at == old.len() && old_at + changes == new.len() + 2 * at {
+                    paths.push(reached);
+                    break 'found (changes, at);
+                }
+            }
+            paths.push(reached);
+        }
+        return None;
+    };
+    let mut regions: Vec<Region> = Vec::new();
+    for changes in (1..=changes).rev() {
+        let (adds, from) = onward(&paths, changes, at);
+        at -= usize::from(!adds);
+        let from = (from, new_at(from, changes - 1, at));
+        let to = (from.0 + usize::from(!adds), from.1 + usize::from(adds));
+        match regions.last_mut() {
+            Some((old, new)) if (old.start, new.start) == to => {
+                (old.start, new.start) = from;
+            }
+            _ => regions.push((from.0..to.0, from.1..to.1)),
+        }
+    }
+    regions.reverse();
+    Some(
+        regions
+            .into_iter()
+            .map(|region| moved(region, (start, start)))
+            .collect(),
+    )
+}
+
+pub fn merge_slices<T: Clone + Eq + Hash>(base: &[T], ours: &[T], theirs: &[T]) -> MergeOutcome<T> {
     let ours_positions = base_positions(base, ours);
     let theirs_positions = base_positions(base, theirs);
 

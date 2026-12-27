@@ -844,7 +844,8 @@ visibly did there (`LiveEdit::carry_over`): always after one that counts positio
 anew, where the ids it names may be other text's, and otherwise only when it would do
 nothing, as after a merge that wrote its line anew. `LiveEdit::follow` first brings what the editor showed up to what is visible, so that the
 edit lands beside the text it was made beside, wherever that moved. An edit some of which names what
-that content never held (`LiveEdit::holds`) is told as not sent. The replica keeps what the editors showed before each reload
+that content never held (`LiveEdit::holds`) is told as not sent, once an opening. An undo or redo
+given again after a crash goes without: what it edited is not told as not sent. The replica keeps what the editors showed before each reload
 one of them may still show. Detaching forgets the count. On the app protocol both directions travel
 through the editor's `replica` resource (projects/be3/guides/blocks/apps.md, Content on the app protocol); `editor::EditorMirror` is the editor's side,
 which `ContentProjection` is built on. Undo and redo are host `change`s, not

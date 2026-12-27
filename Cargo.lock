@@ -1300,7 +1300,6 @@ dependencies = [
  "be-block-store",
  "be-lib-parts",
  "be-wasm-schema",
- "similar",
  "uuid",
 ]
 

@@ -435,7 +435,7 @@ fn merged_characters(base: &[u8], ours: &[u8], theirs: &[u8]) -> Vec<u8> {
 }
 
 /// A line of a text merged by line: its bytes, and whether they end it.
-trait Line: Clone + Eq + std::hash::Hash + Ord {
+trait Line: Clone + Eq + std::hash::Hash {
     /// Ends it with a newline unless it already ends with one.
     fn end(&mut self);
 }
