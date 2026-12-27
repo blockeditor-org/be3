@@ -66,9 +66,11 @@ impl Element for LayersNode {
     }
 
     fn paint(&self, doc: &Document, painter: &Painter, rects: &Rects, _rect: Rect) {
-        for item in self.items.iter() {
-            crate::paint::paint(doc, painter, rects, *item);
-        }
+        crate::paint::paint_children(doc, painter, rects, self);
+    }
+
+    fn pointer_children(&self, doc: &Document) -> Vec<NodeId> {
+        doc.raised_layers_last(self.children())
     }
 
     fn children(&self) -> Vec<NodeId> {

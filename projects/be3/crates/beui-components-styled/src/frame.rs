@@ -1,7 +1,9 @@
 use crate::state_shade::StateShade;
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
-use beui_view::reactive::{Child, Get, IntoPropValue, Prop, create_signal, focus_ring};
+use beui_view::reactive::{
+    Callback, Child, Get, IntoPropValue, Prop, Set, create_signal, focus_ring,
+};
 use beui_view::reactive::{component, view};
 use beui_view::types::{Align2, Corners, Outline};
 use beui_view::types::{Color, InsetSides, Sides, Vec2};
@@ -374,13 +376,16 @@ pub fn Frame(
     let width = width.map(Length::px);
     let height = height.map(Length::px);
     let padding = padding.map(Padding::px);
-    let taken = create_signal(Sides::ZERO);
-    let (takes_insets, padding) = match fill_insets {
-        true => (
-            InsetSides::ALL,
-            Prop::dynamic(move || padding.get() + taken.get()),
-        ),
-        false => (InsetSides::NONE, padding),
+    let (takes_insets, on_insets, padding) = match fill_insets {
+        true => {
+            let taken = create_signal(Sides::ZERO);
+            (
+                InsetSides::ALL,
+                Callback::new(move |sides| taken.set(sides)),
+                Prop::dynamic(move || padding.get() + taken.get()),
+            )
+        }
+        false => (InsetSides::NONE, Callback::empty(), padding),
     };
     match children {
         Some(child) => view! {
@@ -399,7 +404,7 @@ pub fn Frame(
                 fade_edges
                 inert
                 takes_insets
-                on_insets={taken}
+                on_insets
             >
                 {child}
             </primitives::Frame>
@@ -420,7 +425,7 @@ pub fn Frame(
                 fade_edges
                 inert
                 takes_insets
-                on_insets={taken}
+                on_insets
             />
         },
     }

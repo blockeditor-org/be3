@@ -2545,6 +2545,13 @@ fn DockStack(dock: State) -> NodeId {
     };
     view! {
         <Layers>
+            <Frame raised=true>
+                <List spacing=0.0>
+                    <Show value={barred}>
+                        <Portal node={bar} />
+                    </Show>
+                </List>
+            </Frame>
             <Frame padding={covers}>
                 <Layers>
                     <Dynamic value={ahead} fallback=()>|_: TabId| {
@@ -2558,11 +2565,6 @@ fn DockStack(dock: State) -> NodeId {
                     {slide}
                 </Layers>
             </Frame>
-            <List spacing=0.0>
-                <Show value={barred}>
-                    <Portal node={bar} />
-                </Show>
-            </List>
             {switcher}
         </Layers>
     }

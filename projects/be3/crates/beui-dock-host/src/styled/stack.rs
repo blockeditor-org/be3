@@ -2,7 +2,7 @@ use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::Action;
-use beui_view::types::{AboveEmbeds, Overflow};
+use beui_view::types::{AboveEmbeds, Overflow, Sides};
 
 use crate::styled::DockMenu;
 use crate::unstyled::{DockStackHandle, DockStackPage, DockSwitcherCardHandle, DockSwitcherHandle};
@@ -12,13 +12,14 @@ use beui_components_styled::empty_state::EmptyState;
 use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize, TextStyle};
+use beui_components_styled::theme::{ThemeKind, use_theme};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
 use beui_components_styled::toolbar::ToolbarRoom;
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::title_action;
 use beui_dock::TabId;
-use beui_view::primitives::Layers;
+use beui_view::primitives::{Interactive, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
@@ -33,6 +34,10 @@ const BAR_MARGIN: Space = Space::Md;
 /// How far below it a page begins at rest.
 const BAR_CLEAR: Space = Space::Xs;
 const BAR_PADDING: Space = Space::Xs;
+/// Where the page fades out: from so far above the bar's edge, over which it is gone, to so far
+/// behind it, where only the bar's round ends show it.
+const FADE_ABOVE: Space = Space::Xs2;
+const FADE_BEHIND: Space = Space::Md;
 /// What its round ends keep of what it holds.
 const BAR_ENDS: Space = Space::Md;
 const BAR_SPACING: Space = Space::Xs2;
@@ -78,9 +83,23 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         true => 0.0,
         false => uncovered.get(),
     });
-    let slab = NodeRef::new();
+    let theme = use_theme().kind;
+    let fade = create_memo(move || match theme.get() {
+        ThemeKind::EPaper => Sides::ZERO,
+        _ => Sides::ZERO.bottom(FADE_ABOVE.px() + FADE_BEHIND.px()),
+    });
+    let [over, slab] = std::array::from_fn(|_| NodeRef::new());
     let built = view! {
-        <Frame padding={Padding::all(BAR_MARGIN).bottom(BAR_CLEAR)}>
+        <Layers>
+            // Nothing of a page is read above the bar, where the clock of a phone lies too.
+            <List spacing=Space::None>
+                <ListItem length={BAR_MARGIN.px() + FADE_BEHIND.px()}>
+                    <Frame @node_ref=&over fill=ColorRole::Background fill_insets=true fade_edges={fade} />
+                </ListItem>
+            </List>
+            <Frame padding={Padding::all(BAR_MARGIN).bottom(BAR_CLEAR)}>
+            // What is pressed between its buttons is not the page's beneath it.
+            <Interactive press_focus=false>
             <Frame
                 @node_ref=&slab
                 fill=ColorRole::Surface
@@ -114,10 +133,12 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                     <DockTabCount page below={below.read_only()} cover on_click={open_switcher} />
                 </List>
             </Frame>
-        </Frame>
+            </Interactive>
+            </Frame>
+        </Layers>
     };
-    if let Some(slab) = slab.try_get() {
-        above_embeds(slab, Some(AboveEmbeds::Paints));
+    for over in [over, slab] {
+        above_embeds(over.get(), Some(AboveEmbeds::Paints));
     }
     built
 }
