@@ -1210,7 +1210,10 @@ impl Workspace {
             if item.editor.is_some() {
                 self.switch_editor(tab, item);
             }
-            inner.layout.open(&tab);
+            match item.opened_in {
+                Some(from) => inner.layout.open_from(&tab, &from),
+                None => inner.layout.open(&tab),
+            }
             inner.active.set(Some(item.id));
             return;
         }

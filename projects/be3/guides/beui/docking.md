@@ -222,12 +222,12 @@ narrowing hides the shown tab.
 
 Back goes from a page to what it was opened from (`DockState::openers`), closing the page it leaves
 unless its tab says `back_closes=false` (a program's window, whose close ends the program), both are
-documents of one tab, or it was open before it was opened from there (`DockOpener::stays`). Where a
-dock joined in a tab's place, the page is that whole document, seen from outside it
+documents of one tab, or it was open before it was opened from there (`DockGoingBack::Stays`). With it
+close the documents opened from it, and from them, that are still in its tab. Where a dock joined in a tab's place, the page is that whole document, seen from outside it
 (`DockState::left_going_back`). **Opening** and **switching** are two things:
 
-- `DockingLayout::open` (`DockRequest::Open`) opens a tab from the one shown, whether the dock had it
-  or not: a link, a file, a menu's Settings. A tab newly declared that comes to the front is opened so by
+- `DockingLayout::open` (`DockRequest::Open`) opens a tab from the one shown, or from the one that holds
+  the link followed (`open_from`), whether the dock had it or not: a link, a file, a menu's Settings. A tab newly declared that comes to the front is opened so by
   itself.
 - `DockingLayout::show` (`DockRequest::Show`), the switcher, a tab bar and the tab keys switch to a tab:
   it keeps the back it had, or none.

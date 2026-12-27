@@ -284,7 +284,7 @@ impl State {
             DockRequest::MoveBar(bar, moved) => self.carry_bar(bar, moved),
             DockRequest::HideBar(bar, hidden) => self.hide_bar(bar, hidden),
             DockRequest::Show(_)
-            | DockRequest::Open(_)
+            | DockRequest::Open(..)
             | DockRequest::Restore(_)
             | DockRequest::Fullscreen(_)
             | DockRequest::PlaceWindow(..) => {}

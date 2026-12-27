@@ -1,6 +1,7 @@
 use crate::{
     ChildId, DockArranged, DockBar, DockCalled, DockCompact, DockCover, DockDeclaration,
-    DockHosted, DockOpener, DockPlacedBar, DockPlacedWindow, DockRequest, DockTab, DockTabPath,
+    DockHosted, DockOpen, DockOpener, DockPlacedBar, DockPlacedWindow, DockRequest, DockTab,
+    DockTabPath,
 };
 
 pub fn dock_prefix(host_key: &str, block: [u8; 16]) -> String {
@@ -125,7 +126,7 @@ fn arranged_as(
         (tab != from).then_some(DockOpener {
             tab,
             from,
-            stays: opener.stays,
+            going_back: opener.going_back,
         })
     });
     DockArranged {
@@ -140,7 +141,10 @@ impl DockRequest {
     pub fn through(&self, child: ChildId) -> DockRequest {
         match self {
             Self::Show(tab) => Self::Show(tab.clone().through(child)),
-            Self::Open(tab) => Self::Open(tab.clone().through(child)),
+            Self::Open(open) => Self::Open(DockOpen {
+                tab: open.tab.clone().through(child),
+                from: open.from.clone().map(|from| from.through(child)),
+            }),
             Self::Arrange(arranged) => Self::Arrange(arranged_as(arranged, &|tab| {
                 Some(tab.clone().through(child))
             })),

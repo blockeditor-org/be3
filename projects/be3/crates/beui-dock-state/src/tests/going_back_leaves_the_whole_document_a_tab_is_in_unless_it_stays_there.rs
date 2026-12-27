@@ -23,7 +23,7 @@ fn going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there() {
     assert_eq!(visit.from, files);
     assert_eq!(
         state.left_going_back(visit),
-        (document, vec![first, second]),
+        vec![(document, vec![first, second])],
         "from a tab of a document's own dock to outside it, the document is left"
     );
 
@@ -32,7 +32,7 @@ fn going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there() {
     assert_eq!(visit.from, first);
     assert_eq!(
         state.left_going_back(visit),
-        (second, vec![second]),
+        vec![(second, vec![second])],
         "between two of its tabs, only the tab is"
     );
     state.go_back(true);

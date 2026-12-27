@@ -1604,14 +1604,25 @@ pub mod types {
         pub openers: Vec<DockOpener>,
     }
 
-    /// `tab` was opened from the tab `from`, where back goes from it. One that `stays` was open
-    /// before, and back leaves it open.
+    /// `tab` was opened from the tab `from`, where back goes from it.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockOpener {
         pub tab: DockTabPath,
         pub from: DockTabPath,
-        pub stays: bool,
+        pub going_back: DockGoingBack,
+    }
+
+    /// What going back from a tab does with it: one open before stays open,
+    /// and one opened from there closes, unless both are documents of one
+    /// tab. Back then went from it already, and it closes with the tab it
+    /// was opened from.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockGoingBack {
+        Stays,
+        Closes,
+        Went,
     }
 
     /// How a compact dock arranges a tree with a bare stage pane, by the
@@ -1793,13 +1804,22 @@ pub mod types {
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
         Show(DockTabPath),
-        Open(DockTabPath),
+        Open(DockOpen),
         Arrange(DockArranged),
         Fullscreen(Option<DockTabPath>),
         PlaceBar(DockBarPlace),
         MoveBar(DockBarMove),
         HideBar(DockBarHide),
         PlaceWindow(DockPlacedWindow),
+    }
+
+    /// Opens `tab` from the tab `from`, which holds the link followed, else
+    /// from the tab shown.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockOpen {
+        pub tab: DockTabPath,
+        pub from: Option<DockTabPath>,
     }
 
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -5496,12 +5516,12 @@ pub use types::{
     DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose,
     DockChildEdit, DockChildHosted, DockChildRequest, DockCompact, DockCover, DockDeclaration,
     DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage, DockEdge, DockEdit,
-    DockFree, DockGroupTitle, DockHold, DockHosted, DockHostedArea, DockInstanceEdit,
-    DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft, DockLength, DockMessage, DockMode,
-    DockNodeId, DockNodeKind, DockNodePlace, DockOpener, DockParent, DockPicture, DockPlacedBar,
-    DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab,
-    DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening,
-    DockWindowPlace,
+    DockFree, DockGoingBack, DockGroupTitle, DockHold, DockHosted, DockHostedArea,
+    DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft, DockLength,
+    DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace, DockOpen, DockOpener,
+    DockParent, DockPicture, DockPlacedBar, DockPlacedWindow, DockRequest, DockSide, DockSnap,
+    DockSnapped, DockStack, DockTab, DockTabHold, DockTabPath, DockTreeNode, DockUpdate,
+    DockWindowAt, DockWindowOpening, DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,

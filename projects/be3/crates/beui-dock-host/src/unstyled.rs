@@ -1284,28 +1284,35 @@ impl State {
         self.edit(|state| state.show(tab));
     }
 
-    /// The tab that going back closes, however it was shown, and the tabs in it
-    /// (`DockState::left_going_back`), unless it stays (`DockState::stays_going_back`).
-    fn closed_going_back(&self, visit: DockStep) -> Option<(TabId, Vec<TabId>)> {
+    /// The tabs that going back closes, however it was shown, and the tabs in each
+    /// (`DockState::left_going_back`): none if the page it leaves stays
+    /// (`DockState::stays_going_back`).
+    fn closed_going_back(&self, visit: DockStep) -> Vec<(TabId, Vec<TabId>)> {
         if self.state.with(|state| state.stays_going_back(visit)) {
-            return None;
+            return Vec::new();
         }
-        let left = self.state.with(|state| state.left_going_back(visit));
-        let closes = self.closable.call(left.0) && self.back_closes.call(left.0);
-        closes.then_some(left)
+        let closes = |tab| self.closable.call(tab) && self.back_closes.call(tab);
+        let mut left = self.state.with(|state| state.left_going_back(visit));
+        if !left.first().is_some_and(|(page, _)| closes(*page)) {
+            return Vec::new();
+        }
+        left.retain(|(tab, _)| closes(*tab));
+        left
     }
 
-    /// Shows `tab` as one opened from the tab shown (`DockState::open`). A page a stacked dock goes
-    /// back to comes back as by back, past those between, which stay open.
-    fn open(&self, tab: TabId) {
+    /// Shows `tab` as one opened from `from`, or from the tab shown (`DockState::open`). A page a
+    /// stacked dock goes back to comes back as by back, past those between, which stay open.
+    fn open(&self, tab: TabId, from: Option<TabId>) {
         let way = match self.slide.try_get() {
-            Some(slide) => self
-                .state
-                .with_untracked(|state| Some((slide, state.way_back(tab)?))),
+            Some(slide) => self.state.with_untracked(|state| {
+                let shown = state.stacked_tab()?;
+                let here = from.is_none_or(|from| state.is_of(shown, from));
+                Some((slide, state.way_back(tab).filter(|_| here)?))
+            }),
             None => None,
         };
         let Some((slide, way)) = way else {
-            self.edit(|state| state.open(tab));
+            self.edit(|state| open_in(state, tab, from));
             return;
         };
         self.edit(|state| state.shorten(&way));
@@ -1334,12 +1341,12 @@ impl State {
         let closed = untrack(|| self.closed_going_back(visit));
         self.edit(|state| {
             if state.back() == Some(visit) {
-                state.go_back(closed.is_some());
-            } else if closed.is_none() {
+                state.go_back(!closed.is_empty());
+            } else if closed.is_empty() {
                 state.forget_opener(visit);
             }
         });
-        if let Some((closed, _)) = closed {
+        for (closed, _) in closed {
             self.close_tab(closed);
         }
     }
@@ -1760,6 +1767,13 @@ fn bar_index(entries: &[Entry], entry: Entry, after: Option<Entry>) -> Option<us
 }
 
 /// `title`, the one shown of `count`, as the name of them all: "Trip plan +2".
+fn open_in(state: &mut DockState, tab: TabId, from: Option<TabId>) {
+    match from {
+        Some(from) => state.open_from(tab, from),
+        None => state.open(tab),
+    }
+}
+
 fn several(title: String, count: usize) -> String {
     match count {
         0 | 1 => title,
@@ -2623,7 +2637,7 @@ fn page_beneath(dock: State, behind: TabId) -> DockStackPage {
     let mut after = dock.state.get_untracked();
     if let Some(visit) = after.back() {
         let closed = untrack(|| dock.closed_going_back(visit));
-        after.go_back(closed.is_some());
+        after.go_back(!closed.is_empty());
         for tab in closed.into_iter().flat_map(|(_, tabs)| tabs) {
             after.close(tab);
         }
@@ -4652,8 +4666,8 @@ impl DockApi {
         }
     }
 
-    pub(crate) fn open(&self, tab: TabId) {
-        self.0.open(tab);
+    pub(crate) fn open(&self, tab: TabId, from: Option<TabId>) {
+        self.0.open(tab, from);
     }
 
     pub(crate) fn focused_dialog(&self) -> Option<TabId> {

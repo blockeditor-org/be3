@@ -335,7 +335,11 @@ impl DockHosted {
 impl DockRequest {
     pub fn validate(&self) -> Result<(), DecodeError> {
         match self {
-            Self::Show(tab) | Self::Open(tab) => tab.validate(),
+            Self::Show(tab) => tab.validate(),
+            Self::Open(open) => {
+                open.tab.validate()?;
+                open.from.as_ref().map_or(Ok(()), DockTabPath::validate)
+            }
             Self::Arrange(arranged) => arranged.validate(),
             Self::Fullscreen(tab) => tab.as_ref().map_or(Ok(()), DockTabPath::validate),
             Self::PlaceBar(place) => {

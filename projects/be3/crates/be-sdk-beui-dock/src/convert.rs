@@ -5,9 +5,9 @@ use beui::Image;
 use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab,
-    DockDragStage, DockEdge, DockHosted, DockHostedArea, DockMode, DockOpener, DockRequest,
-    DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockState,
-    DockWindowOpening, DockWindowPlace, TabId, joined_host,
+    DockDragStage, DockEdge, DockGoingBack, DockHosted, DockHostedArea, DockMode, DockOpener,
+    DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane,
+    DockState, DockWindowOpening, DockWindowPlace, TabId, joined_host,
 };
 use beui::icons::Glyph;
 
@@ -316,7 +316,11 @@ fn arranged_to_api(spec: &DockSpec, path: PathOf<'_>) -> api::DockArranged {
                 Some(api::DockOpener {
                     tab: path(*page)?,
                     from: path(opener.from)?,
-                    stays: opener.stays,
+                    going_back: match opener.going_back {
+                        DockGoingBack::Stays => api::DockGoingBack::Stays,
+                        DockGoingBack::Closes => api::DockGoingBack::Closes,
+                        DockGoingBack::Went => api::DockGoingBack::Went,
+                    },
                 })
             })
             .collect(),
@@ -369,8 +373,12 @@ fn arrange_from_api(arranged: &api::DockArranged, tab: TabOf<'_>, spec: DockSpec
             .filter_map(|opener| {
                 let page = tab(&opener.tab)?;
                 let from = tab(&opener.from)?;
-                let stays = opener.stays;
-                Some((page, DockOpener { from, stays }))
+                let going_back = match opener.going_back {
+                    api::DockGoingBack::Stays => DockGoingBack::Stays,
+                    api::DockGoingBack::Closes => DockGoingBack::Closes,
+                    api::DockGoingBack::Went => DockGoingBack::Went,
+                };
+                Some((page, DockOpener { from, going_back }))
             })
             .collect(),
         ..spec
@@ -534,7 +542,10 @@ pub(crate) fn hosted_to_api(hosted: &DockHosted, path: PathOf<'_>) -> api::DockH
 pub fn request_to_api(request: &DockRequest) -> Option<api::DockRequest> {
     Some(match request {
         DockRequest::Show(tab) => api::DockRequest::Show(own(*tab)),
-        DockRequest::Open(tab) => api::DockRequest::Open(own(*tab)),
+        DockRequest::Open(tab, from) => api::DockRequest::Open(api::DockOpen {
+            tab: own(*tab),
+            from: from.map(own),
+        }),
         DockRequest::Restore(_) => return None,
         DockRequest::Fullscreen(None) => api::DockRequest::Fullscreen(None),
         DockRequest::Fullscreen(Some(tab)) => api::DockRequest::Fullscreen(Some(own(*tab))),
@@ -570,7 +581,10 @@ pub(crate) fn request_from_api(
 ) -> Option<DockRequest> {
     Some(match request {
         api::DockRequest::Show(tab) => DockRequest::Show(paths.tab(tab)),
-        api::DockRequest::Open(tab) => DockRequest::Open(paths.tab(tab)),
+        api::DockRequest::Open(open) => DockRequest::Open(
+            paths.tab(&open.tab),
+            open.from.as_ref().map(|from| paths.tab(from)),
+        ),
         api::DockRequest::Arrange(_) => return None,
         api::DockRequest::Fullscreen(None) => DockRequest::Fullscreen(None),
         api::DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(paths.tab(tab))),

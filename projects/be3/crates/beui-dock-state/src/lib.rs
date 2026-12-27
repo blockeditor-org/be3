@@ -27,7 +27,7 @@ pub use joined::{
     DockMapping, DockOutside, DockOutsidePlace, joined_host, joined_key, joined_prefix,
 };
 pub use names::is_made;
-pub use openers::{DockOpener, DockStep};
+pub use openers::{DockGoingBack, DockOpener, DockStep};
 pub use spec::{
     DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
     DockWindowOpening,
