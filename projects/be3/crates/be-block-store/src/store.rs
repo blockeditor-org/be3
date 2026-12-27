@@ -273,7 +273,17 @@ impl ObjectStore for FileStore {
     }
 
     fn remove(&self, hash: Hash) -> Result<(), StoreError> {
-        remove_if_present(&self.path(hash))
+        let path = self.path(hash);
+        let Some(unsynced) = &self.unsynced else {
+            return remove_if_present(&path);
+        };
+        // Held till it is gone, so that one put again meanwhile stays noted.
+        let mut unsynced = unsynced.lock().unwrap_or_else(PoisonError::into_inner);
+        remove_if_present(&path)?;
+        unsynced.files.remove(&hash);
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        unsynced.synced.remove(&hash);
+        Ok(())
     }
 
     #[cfg(any(target_os = "linux", target_os = "android"))]
