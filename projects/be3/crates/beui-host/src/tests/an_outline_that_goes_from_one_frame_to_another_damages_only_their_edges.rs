@@ -17,6 +17,7 @@ fn an_outline_that_goes_from_one_frame_to_another_damages_only_their_edges() {
                     @node_ref=&left
                     width=100.0
                     height=100.0
+                    fill=Color32::BLACK
                     radius=8.0
                     outline={move || ring(first.get())}
                 />
@@ -24,6 +25,7 @@ fn an_outline_that_goes_from_one_frame_to_another_damages_only_their_edges() {
                     @node_ref=&right
                     width=100.0
                     height=100.0
+                    fill=Color32::BLACK
                     radius=8.0
                     outline={move || ring(!first.get())}
                 />

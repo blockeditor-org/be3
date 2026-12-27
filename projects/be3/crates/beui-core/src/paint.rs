@@ -456,7 +456,10 @@ impl PaintCache {
             None => self
                 .damage
                 .add(self.window, absolute(display.bounds, placement.own)),
-            Some(old) => self.reconcile(old, placement.own, &display),
+            Some(old) => {
+                let still = old.placement.own == placement.own && old.at == at;
+                self.reconcile(old, placement.own, &display, still);
+            }
         }
         match recorded.deadline {
             Some(deadline) => self.deadlines.insert(id, deadline),
@@ -476,7 +479,8 @@ impl PaintCache {
         self.recorded = true;
     }
 
-    fn reconcile(&mut self, old: &Painted, now: PainterState, display: &Display) {
+    /// Damages what `display` paints other than `old` did. `in_place` is whether it is where that was.
+    fn reconcile(&mut self, old: &Painted, now: PainterState, display: &Display, in_place: bool) {
         let still = old.placement.own.sees(now);
         let after = Elements::of(display, now.scroll, &[]);
         let before = Elements::of(&old.display, now.scroll, &after.scrolls);
@@ -488,11 +492,12 @@ impl PaintCache {
                 scroll,
             });
         };
-        let (runs, mut drawn) = before.own();
+        let compared = in_place && same_order(&old.display.parts, &display.parts);
+        let (runs, mut drawn) = before.own(compared.then_some(&after));
         for placed in runs {
             stale(&mut self.stale, placed);
         }
-        let (runs, drawings) = after.own();
+        let (runs, drawings) = after.own(compared.then_some(&before));
         for (rect, _) in runs {
             self.damage.add(self.window, absolute(rect, now));
         }
@@ -792,42 +797,47 @@ impl<'a> Elements<'a> {
             .or(self.around)
     }
 
-    fn own(&self) -> (Vec<(Rect, Option<SpaceId>)>, Vec<Drawn<'a>>) {
+    /// Where its own shapes paint, and its drawings. Against `other`, which paints in the same order
+    /// (`same_order`), only the shapes that differ from its do.
+    fn own(&self, other: Option<&Self>) -> (Vec<(Rect, Option<SpaceId>)>, Vec<Drawn<'a>>) {
         let mut runs = Vec::new();
         let mut drawn = Vec::new();
-        for (path, start, end, placed) in &self.shapes {
+        for (index, (path, start, end, placed)) in self.shapes.iter().enumerate() {
             let shapes = &self.display.shapes[*start as usize..*end as usize];
+            let others = match other.map(|other| (other, &other.shapes[index])) {
+                Some((other, (_, from, to, _))) if from == start => {
+                    &other.display.shapes[*from as usize..*to as usize]
+                }
+                _ => &[],
+            };
             let scroll = self.scroll_of(*path);
-            if shapes.iter().all(outlines) {
-                let edges =
-                    (shapes.iter()).flat_map(|shape| painted(shape, crate::damage::bounds(shape)));
-                runs.extend(edges.map(|edge| (self.place(*path, edge), scroll)));
-                continue;
+            let mut damaged = Vec::new();
+            for shape in differing(shapes, others) {
+                if !matches!(shape, Shape::Drawing { .. }) {
+                    damaged.extend(painted(shape, crate::damage::bounds(shape)));
+                }
             }
-            if !shapes
-                .iter()
-                .any(|shape| matches!(shape, Shape::Drawing { .. }))
-            {
-                runs.push((*placed, scroll));
-                continue;
+            match damaged.len() > MOST_DAMAGED {
+                true => runs.push((*placed, scroll)),
+                false => {
+                    runs.extend((damaged.into_iter()).map(|rect| (self.place(*path, rect), scroll)))
+                }
             }
-            let mut bounds = Rect::NOTHING;
             for shape in shapes {
-                match shape {
-                    Shape::Drawing {
-                        rect,
-                        drawing,
-                        clip,
-                    } => drawn.push(Drawn {
+                if let Shape::Drawing {
+                    rect,
+                    drawing,
+                    clip,
+                } = shape
+                {
+                    drawn.push(Drawn {
                         path: *path,
                         rect: *rect,
                         clip: *clip,
                         drawing,
-                    }),
-                    shape => bounds = bounds.union(crate::damage::bounds(shape)),
+                    });
                 }
             }
-            runs.push((self.place(*path, bounds), scroll));
         }
         (runs, drawn)
     }
@@ -857,6 +867,29 @@ impl<'a> Elements<'a> {
         }
         Some(region)
     }
+}
+
+/// More rects than this of one run of shapes are damaged as the whole run.
+const MOST_DAMAGED: usize = 64;
+
+/// Those of `shapes` that are not what `others` paint in their place.
+fn differing<'a>(shapes: &'a [Shape], others: &[Shape]) -> impl Iterator<Item = &'a Shape> {
+    let others = others.iter().map(Some).chain(std::iter::repeat(None));
+    let differ = (shapes.iter().zip(others)).filter(|(shape, other)| Some(*shape) != *other);
+    differ.map(|(shape, _)| shape)
+}
+
+/// Whether two displays paint runs of shapes and the same children in the same groups and order.
+fn same_order(left: &[Part], right: &[Part]) -> bool {
+    left.len() == right.len()
+        && left.iter().zip(right).all(|parts| match parts {
+            (Part::Shapes { .. }, Part::Shapes { .. }) => true,
+            (Part::Child(id, ..), Part::Child(other, ..)) => id == other,
+            (Part::Group(group, inner), Part::Group(other, others)) => {
+                group.same_place(other) && same_order(inner, others)
+            }
+            _ => false,
+        })
 }
 
 fn same_path(left: &[Group], right: &[Group]) -> bool {
