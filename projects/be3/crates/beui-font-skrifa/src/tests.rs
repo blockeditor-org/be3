@@ -2,6 +2,35 @@ use super::*;
 use beui_core::font::Fonts;
 use beui_text_layout::rich::BREAK_ZONE_EMS;
 use beui_types::{FontId, TextLayout};
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
+thread_local! {
+    static HELD: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Counts the bytes each thread holds, so a test can bound what a cache keeps.
+struct Counting;
+
+// unsafe(global-alloc)
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let _ = HELD.try_with(|held| held.set(held.get() + layout.size() as isize));
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        let _ = HELD.try_with(|held| held.set(held.get() - layout.size() as isize));
+        unsafe { System.dealloc(ptr, layout) }
+    }
+}
+
+#[global_allocator]
+static COUNTING: Counting = Counting;
+
+fn held_bytes() -> isize {
+    HELD.get()
+}
 
 mod a_character_no_font_covers_is_looked_up_once_and_drawn_with_what_is_found;
 mod a_colour_bitmap_glyph_is_scaled_to_the_text_in_its_own_colours;
@@ -26,6 +55,7 @@ mod layered_colour_glyphs_are_drawn_in_their_palette_colours;
 mod letters_land_where_their_advances_put_them;
 mod replacing_the_fonts_lays_the_text_out_again;
 mod spaces_after_the_last_word_that_fits_hang_past_the_edge;
+mod typing_on_a_long_line_holds_no_more_than_the_cache_may;
 
 const SIZE: f32 = 14.0;
 
