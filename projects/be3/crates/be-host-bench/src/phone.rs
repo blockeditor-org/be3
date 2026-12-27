@@ -5,7 +5,7 @@ use std::time::Instant;
 use crate::documents::{NOTES, note_name, notes};
 use crate::{Host, LONG, Settings, server};
 
-const SIZE: &str = "390x844";
+pub const SIZE: &str = "390x844";
 /// What the phone's own keyboard leaves of it.
 const TYPING: &str = "390x520";
 const COUNT: usize = 50;
