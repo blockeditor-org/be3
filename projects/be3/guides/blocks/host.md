@@ -29,28 +29,27 @@ whose type no module has has no content in the host (`be_host_stack::provided`).
 
 ## Blocks saved by another build
 
-Every save stamps the derived `SCHEMA` metadata with `schema_fingerprint::<C>()` (a hash of
-`BlockContent::schema()`: the be-wasm-schema descriptor of its root, or of a blob's header, which
-begins with the encoding's own version). `be_host_stack::staleness` calls an unfrozen block (every
-block, for now) stale when its replica could not read it (`Status::unreadable`) or its stamp is
-another schema's; no stamp is not stale. `be_host_stack::reset` gives a stale block its type's
-default content and `try_anyway` opens it as it is for the session, but no screen offers either yet
-(projects/be3/plans/freezing_block_types.md). A block the host holds itself (settings, input
-remaps) is reset without asking, with a notice, when it does not read or reads in part
-(`Status::reads_in_part`: a value kept unread takes no change); one whose stamp alone differs, as
-after a field was added, is kept. It is never reset for a commit gone for good (below). Only content
-that was had and does not read is unreadable (`load-error.unreadable`). A load whose objects are not
-to be had now answers `load-error.not-yet`: the commit is a head another device replaced, which the server drops
-at once (it keeps no history the organization did not ask for, so a device that heard of a head can
-find it gone), or the connection is down. The replica is opened again (`Replicas::not_yet`): at once
-when what it loaded is no longer the head, once the head moves on or its join answers when it loaded
-the head it knew while joining, and once the connection comes back for a lost one. The same commit
-missing again after it opened, once a join has answered (or after a few openings while it still
-joins), is unreadable (`Replicas::retried`), so the wait is bounded, and nothing is reset for it
-(`Replicas::gone`): a journal that rests on that commit, or names it, is opened without its entries
-on the head, and the replica tells its edits were lost (`openable`). A replica that waits stays
-unopened rather than loading: it runs its jobs on no content, as an unreadable one does, so one
-asked to close closes.
+A block its replica could not read (`Status::unreadable`) is told to apps as `BlockInfo::unreadable`
+while the replica is open, and be-sdk-shell shows a bar above it (`UnreadableBar`) offering Delete.
+The replica is opened again once the server tells another head (`Replicas::read_newer`), as another
+version may save one that reads. One saved with another schema that still reads, as before a field
+was added, opens as any other. A block the host holds itself (settings, input remaps) is reset, with
+a notice, when it does not read or reads in part (`Status::reads_in_part`: a value kept unread takes
+no change). It is never reset for a commit gone for good (below). Only content that was had and does
+not read (`ClientError::is_unreadable`), or is gone for good, is unreadable
+(`load-error.unreadable`). A load that fails otherwise, as a busy server or a store that cannot be
+read has it, answers `load-error.not-yet`, and the replica is opened again after a while
+(`Replicas::load_retries`). So does one whose objects are not to be had now: the commit is a head
+another device replaced, which the server drops at once (it keeps no history the organization did
+not ask for, so a device that heard of a head can find it gone), or the connection is down. The
+replica is opened again (`Replicas::not_yet`): at once when what it loaded is no longer the head,
+once the head moves on or its join answers when it loaded the head it knew while joining, and once
+the connection comes back for a lost one. The same commit missing again after it opened, once a join
+has answered (or after a few openings while it still joins), is unreadable (`Replicas::retried`), so
+the wait is bounded, and nothing is reset for it (`Replicas::gone`): a journal that rests on that
+commit, or names it, is opened without its entries on the head, and the replica tells its edits were
+lost (`openable`). A replica that waits stays unopened rather than loading: it runs its jobs on no
+content, as an unreadable one does, so one asked to close closes.
 
 The host keeps `be-objects/` and the refs database across builds.
 
