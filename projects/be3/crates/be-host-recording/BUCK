@@ -1,0 +1,10 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_library", "cargo_package")
+
+cargo_package()
+
+# On Android this is be-host's library, by its name, which its Java loads.
+cargo_library(
+    soname = "libbe_host.so",
+)
+
+cargo_binary()
