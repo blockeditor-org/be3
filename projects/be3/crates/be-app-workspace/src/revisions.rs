@@ -446,7 +446,9 @@ fn RevisionHistoryPanel(history: RevisionHistory, of: TabId) -> NodeId {
                                         if let Some(revision) = row.get_untracked() {
                                             history.choose(revision);
                                             if workspace.phone().get_untracked() {
-                                                workspace.layout().open(&of);
+                                                // Not back to it, which would close the history
+                                                // and with it the preview.
+                                                workspace.layout().show(&of);
                                             }
                                         }
                                     }}
