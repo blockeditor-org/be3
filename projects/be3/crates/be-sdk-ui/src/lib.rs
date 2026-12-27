@@ -69,6 +69,7 @@ pub struct BlockTypeEntry {
     pub children: ChildOperations,
     pub press: Press,
     pub plain_file: bool,
+    pub frozen: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -191,6 +192,13 @@ impl BlockCatalog {
         self.types
             .get(&block_type)
             .is_some_and(|entry| entry.plain_file)
+    }
+
+    /// Whether `block_type` is one whose format may still change (`BlockTypeDescriptor::frozen`).
+    pub fn unfrozen(&self, block_type: Uuid) -> bool {
+        self.types
+            .get(&block_type)
+            .is_some_and(|entry| !entry.frozen)
     }
 
     pub fn editor(&self, editor: Uuid) -> Option<&EditorEntry> {

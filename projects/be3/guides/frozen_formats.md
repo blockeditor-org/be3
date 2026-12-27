@@ -38,7 +38,9 @@ only by adding to it:
 - **`Schema` types** (commits, manifests, metadata, the refs database's rows, documents and
   their registers). Mark them `#[schema(frozen)]`; what they may change then is
   be-wasm-schema's to say and check. A frozen type holds only frozen types, so freezing a
-  document's root freezes all it holds. An enum frozen `#[schema(closed)]` never gains a
+  document's root freezes all it holds. A block type's manifest says `frozen` too, or its tabs and
+  the add menu mark it as early (`be_sdk_beui::early_badge`); a be-tool-cli test holds it to the type.
+  An enum frozen `#[schema(closed)]` never gains a
   variant; one that may is `#[schema(grows)]`
   (projects/be3/guides/blocks/content_types.md, "The stored form").
   A struct keeps the fields a newer build gave it (`#[schema(unknown)]`), or says why it need not.

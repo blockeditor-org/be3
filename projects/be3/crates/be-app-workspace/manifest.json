@@ -57,7 +57,8 @@
       "color": [155, 112, 211],
       "children": {"add": true, "delete": true, "replace": true, "reorder": true},
       "press": "Zoom",
-      "module": "workspace_ui_types.wasm"
+      "module": "workspace_ui_types.wasm",
+      "frozen": true
     },
     "workspace": {
       "id": "776f726b-7370-6163-652d-626c6f636b01",
@@ -66,7 +67,8 @@
       "color": [211, 126, 59],
       "children": {"add": true, "delete": true, "replace": true, "reorder": true},
       "press": "Zoom",
-      "module": "workspace_ui_types.wasm"
+      "module": "workspace_ui_types.wasm",
+      "frozen": true
     },
     "view": {
       "id": "65646974-6f72-2d76-6965-772d626c6b31",
@@ -81,7 +83,8 @@
       "icon": "\ue0c0",
       "color": [65, 145, 210],
       "module": "workspace_ui_types.wasm",
-      "plain_file": true
+      "plain_file": true,
+      "frozen": true
     }
   },
   "extensions": ["be3:desktop"],

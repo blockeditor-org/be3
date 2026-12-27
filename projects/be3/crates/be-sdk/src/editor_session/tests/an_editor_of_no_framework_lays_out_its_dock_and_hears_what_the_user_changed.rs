@@ -36,6 +36,7 @@ impl Documents {
             closable: true,
             back_closes: true,
             unread: 0,
+            badge: None,
             group: None,
             notice: None,
             picture: None,
