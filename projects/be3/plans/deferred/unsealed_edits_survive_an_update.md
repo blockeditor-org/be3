@@ -16,3 +16,16 @@ be-sdk-type-guest's replica.rs). A field added to a frozen type is such a change
    say so, and the server refuses submissions under another tag while a journal holds anything
    (be-server's journal.rs). This replaces projects/be3/decisions/a_journal_is_tagged_by_its_formats.md.
    Depends on: step 2.
+
+## An edit made inside others' unsealed text
+
+Not from an update, but lost for the same reason: what no seal holds yet is in no commit. An edit is
+kept with the commit its positions are counted from (`OpenEdits::positions`), and given again after a
+stop it is carried from that commit. One typed inside text others added since, not yet numbered when its
+device stopped, and given again after the order restarted, names what the device can no longer read: it
+is dropped, and its editor is told so (`STALE_EDIT` in be-sdk-type-guest's replica.rs;
+`edits_kept_across_a_stop_land_where_they_were_made_though_the_order_restarted_since` has the case).
+Either closes it:
+
+- the device keeps, with such an edit, the text around the place it was made, and finds that again;
+- the device keeps the content the edit was made on until the edit is numbered.
