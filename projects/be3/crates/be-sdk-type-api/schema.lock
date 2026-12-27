@@ -414,6 +414,7 @@ struct Status
   13 sealed_taken
   14 journaled_taken
   15 epoch
+  16 reads_in_part
 
 struct Submission
   1 origin

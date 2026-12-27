@@ -54,6 +54,7 @@ be-wasm-thread-priority = { path = "../be-wasm-thread-priority" }
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+be-block-model = { path = "../be-block-model" }
 be-host-stack-guest-testing = { path = "../be-host-stack-guest-testing" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }

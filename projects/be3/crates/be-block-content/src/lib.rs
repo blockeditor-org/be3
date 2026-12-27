@@ -119,6 +119,12 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
         Self::decode(&stored.bytes)
     }
 
+    /// Whether this build reads all of it, rather than keeping some value it could not read as it
+    /// was and refusing changes there.
+    fn reads_whole(&self) -> bool {
+        true
+    }
+
     /// The bytes of a part this content hands back as `Part::Reused` and holds anyway, such as
     /// one it rebuilt from an operation that named the part by its hash and found to match
     /// (projects/be3/guides/type_modules.md, "Parts named by hash"), so reading it needs no `read-part`.

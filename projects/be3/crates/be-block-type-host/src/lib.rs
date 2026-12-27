@@ -63,15 +63,9 @@ pub trait Host: Sized + 'static {
     /// attached, so a `false` means its editors' edits are taken.
     fn set_marked(_shared: &Arc<Mutex<Self>>, _block: Uuid, _marked: bool) {}
 
-    /// Whether this device holds `block` as its own (its settings), so a replica resets it when
-    /// `reshaped` says its schema changed instead of joining it. None by default.
+    /// Whether this device holds `block` as its own (its settings), so a replica that cannot
+    /// read all of it resets it. None by default.
     fn owned(_shared: &Arc<Mutex<Self>>, _block: Uuid) -> bool {
-        false
-    }
-
-    /// Whether the schema `block` was stamped with differs from `schema`. Asked only of an
-    /// `owned` block.
-    fn reshaped(_shared: &Arc<Mutex<Self>>, _block: Uuid, _schema: &str) -> bool {
         false
     }
 
