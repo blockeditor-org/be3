@@ -27,6 +27,7 @@ mod a_root_focuses_the_joined_empty_pane_the_host_focuses;
 mod a_root_gives_a_joined_editors_dock_bar_to_the_tab_hosting_it;
 mod a_root_gives_a_tab_two_levels_down_its_owners_menu_block_and_dialog;
 mod a_root_hosts_a_childs_dock_again_after_the_child_withdraws_and_redeclares_it;
+mod a_root_lets_go_of_a_docked_child_whose_tab_names_another_editor;
 mod a_root_places_bars_of_one_kind_together_and_others_apart;
 mod a_root_shows_the_joined_tab_whose_body_the_host_focuses;
 mod a_tab_shown_again_on_a_display_of_its_own_scale_is_laid_out_at_it;
@@ -319,6 +320,8 @@ fn child_dock(
 
 thread_local! {
     static BODIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static EDITED_WITH: std::cell::Cell<Option<beui::reactive::Signal<Option<Uuid>>>> =
+        const { std::cell::Cell::new(None) };
     static CLOSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     // Each dock tab's block and menu, recorded by the test editor for these tests to read.
     #[allow(clippy::type_complexity)]
@@ -342,11 +345,16 @@ fn CountedBody(editor: crate::Editor) -> beui::NodeId {
     use crate::ChildBlock;
     use beui::reactive::*;
     BODIES.with(|built| built.set(built.get() + 1));
+    let edited_with = create_signal(None);
+    EDITED_WITH.with(|held| held.set(Some(edited_with)));
     view! {
         <beui::styled::List spacing=beui::styled::Space::None>
             <ChildBlock
                 editor={editor}
-                block={Some(crate::ChildTarget::new(DOCKED_CHILD, DOCKED_CHILD_TYPE))}
+                block={move || {
+                    let target = crate::ChildTarget::new(DOCKED_CHILD, DOCKED_CHILD_TYPE);
+                    Some(target.edited_with(edited_with.get()))
+                }}
                 mode=be_sdk_api::ChildMode::Live
                 own_frame=true
                 on_state={move |_: crate::ChildState| {}}
