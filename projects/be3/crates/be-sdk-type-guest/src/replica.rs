@@ -7333,9 +7333,9 @@ fn carried_from_seal<'a, C: LiveEdit>(
 
 /// `operation`, made on `before`, as it goes on `after`, content a reload left that counts its
 /// positions as `before` does: unchanged where it still applies, and otherwise as what it visibly
-/// did on `before` (`carry_over`), at the same place: the carry is positional, so where the content moved meanwhile it lands where
-/// the edit's place is now, not where its meaning went. None when nothing of it is left. One
-/// that changes nothing on `before` either goes unchanged.
+/// did on `before` (`carry_over`), at the same place: the carry is positional, so where the
+/// content moved meanwhile it lands where the edit's place is now, not where its meaning went.
+/// None when nothing of it is left. One that changes nothing on `before` either goes unchanged.
 fn carried_if_lost<C: LiveEdit + Clone>(
     operation: &C::Op,
     before: &C,

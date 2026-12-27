@@ -395,9 +395,10 @@ pub trait LiveEdit: BlockContent {
         *self = other.clone();
     }
 
-    /// An operation made on `before`, as `client` applies it to `after`: the same visible
-    /// content with other positions (loaded afresh, as when a session restarts), so whatever names positions must move (a
-    /// sequence edit travels as the visible splices it made). None when nothing of it is left.
+    /// An operation made on `before`, as `client` applies it to `after`: the same visible content
+    /// with other positions (loaded afresh, as when a session restarts), so whatever names
+    /// positions must move (a sequence edit travels as the visible splices it made). None when
+    /// nothing of it is left.
     /// Content that keeps no session state carries operations over unchanged.
     fn carry_over(
         operation: &Self::Op,

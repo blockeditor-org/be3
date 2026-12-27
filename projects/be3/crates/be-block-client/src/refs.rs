@@ -1154,8 +1154,8 @@ pub enum OpenEditsKept {
 }
 
 /// What the local edits through `through`, from the last one carried before them, became as
-/// their replica carried them onto the positions its content has (`OpenEdits::carried`): an operation of
-/// the block's type, or nothing.
+/// their replica carried them onto the positions its content has (`OpenEdits::carried`): an
+/// operation of the block's type, or nothing.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct KeptCarried {
