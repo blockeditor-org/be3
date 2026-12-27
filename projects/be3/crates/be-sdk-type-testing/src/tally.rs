@@ -47,6 +47,22 @@ impl LiveEdit for Tally {
         }
     }
 
+    fn follow(&mut self, other: &Self) {
+        self.clone_from(other);
+    }
+
+    fn carry_over(operation: &TallyOp, _: &Self, _: &Self, _: u64) -> Option<TallyOp> {
+        Some(operation.clone())
+    }
+
+    fn lands(&self, _: &TallyOp) -> bool {
+        true
+    }
+
+    fn holds(&self, _: &TallyOp) -> bool {
+        true
+    }
+
     fn session_state(&self) -> Vec<u8> {
         vec![0; self.state]
     }
