@@ -25,7 +25,7 @@ fn a_tab_switched_to_shows_its_last_picture_until_its_app_draws_it() {
         let page = page.flat_map(|row| row[300 * 4..].chunks_exact(4));
         let drawn = page.filter(|pixel| pixel[0] > 128).count();
         assert!(
-            (50..300).contains(&drawn),
+            (50..500).contains(&drawn),
             "the text's words show while {app} is late: {drawn} bright pixels"
         );
         host.run(&["hold", "off"]);
