@@ -51,8 +51,12 @@ function bare9(o, least, high = 0) {
 }
 /** Hang something from w0 to w1 wide where most people pass. make(x, z, r, w). */
 function hangUp(o, w0, w1, make, { near = [0, 1.2], high = 0, d = 0 } = {}) {
-  let best = null, bv = 1e9; for (const e of bare9(o, w0, high)) { const c = (e.a + e.b) / 2, v = long9((e.r & 1 ? e.at : c) - near[0], (e.r & 1 ? c : e.at) - near[1]) - Math.min(e.b - e.a, w1) * .6; if (v < bv - 1e-6) { bv = v; best = e; } } if (!best) return null;
-  const w = Math.min(w1, best.b - best.a), free = best.b - best.a - w, c = free > 1.3 ? best.a + w / 2 + .12 : (best.a + best.b) / 2, [x, z] = best.r & 1 ? [best.at, c] : [c, best.at]; (high ? o.high9 ??= [] : o.hung9 ??= []).push(turned(x, z, best.r, -w / 2, -.1, w / 2, .3)); make(...turnedAt(x, z, best.r, 0, d + .004), best.r, w); return [x, z, best.r];
+  const L = bare9(o, w0, high).map(e => { const c = (e.a + e.b) / 2; return [long9((e.r & 1 ? e.at : c) - near[0], (e.r & 1 ? c : e.at) - near[1]) - Math.min(e.b - e.a, w1) * .6, e]; }).sort((p, q) => p[0] - q[0]);
+  // tried on first: a partition, the frame of a door or a cupboard may be in the way that the plan of the room does not know of
+  for (const [, e] of L.slice(0, 6)) { const len = e.b - e.a; for (const w of len > w0 + .5 && w1 > w0 + .3 ? [Math.min(w1, len), Math.max(w0, Math.min(w1, len) * .6)] : [Math.min(w1, len)]) { const gap = len - w; for (const c of gap > .3 ? [gap > 1.3 ? e.a + w / 2 + .12 : (e.a + e.b) / 2, e.b - w / 2 - .02, e.a + w / 2 + .02] : [(e.a + e.b) / 2]) {
+    const [x, z] = e.r & 1 ? [e.at, c] : [c, e.at], put = () => make(...turnedAt(x, z, e.r, 0, d + .004), e.r, w); if (SP && tryOn(put).some(q => SP[0].hit(q, .012))) continue;
+    (high ? o.high9 ??= [] : o.hung9 ??= []).push(turned(x, z, e.r, -w / 2, -.1, w / 2, .3)); put(); return [x, z, e.r];
+  } } } return null;
 }
 /** What the walls carry that are still bare when the rest is done. A mural is painted twice at most, and never the same one again. */
 const paintOn = (...K) => (o, q) => { const k = K.find(k => !(q.murals ??= []).includes(k)); if (k === undefined || q.murals.length > 1) return null; const g = hangUp(o, 1.6, 3.6, (x, z, r, w) => F.mural(x, z, r, w, k), { near: q.lift }); if (g) q.murals.push(k); return g; }, hungBy = (w0, w1, make) => (o, q) => hangUp(o, w0, w1, make, { near: q.lift });
