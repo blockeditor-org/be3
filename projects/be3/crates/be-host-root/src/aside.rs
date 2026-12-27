@@ -18,7 +18,7 @@ use std::{
 use be_lib_layers::{LayerList, Surface};
 use be_wasm_guest_host::thread::{Pacer, paced};
 use be_wasm_host::{Clock, Display, PresentedTexture};
-use be_wasm_root_api::{AskedOfWindow, Device, FrameRequest, input::FileDrag};
+use be_wasm_root_api::{AskedOfWindow, Device, FrameRequest, Shows, input::FileDrag};
 use be_wasm_root_host::Root;
 
 /// How long letting go of the root waits for the frame it is drawing.
@@ -90,6 +90,8 @@ pub struct Drawn {
     pub draws: bool,
     /// What it asks of the host's window.
     pub asked: AskedOfWindow,
+    /// What it has to see (`frame-done.shows`).
+    pub to_see: Shows,
 }
 
 /// What came of the root since the host last asked.
@@ -571,6 +573,7 @@ fn draw<S: Serves>(
             surfaces,
             draws: root.draws(),
             asked: asked.unwrap_or_else(|| AskedOfWindow::nothing(None)),
+            to_see: done.shows,
         }),
         trees: tree.into_iter().collect(),
         asked: S::take_asked(root),

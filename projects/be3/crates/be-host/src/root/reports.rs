@@ -34,7 +34,7 @@ use be_lib_window_system::clip::Clip;
 use be_sdk_api::{FileSave, SavedFile};
 use be_wasm_root_api::{
     AskedOfWindow, ImeShown, KeptReports, ReportPicture, Reporting, SafeArea, SavedReports,
-    ShownWindow, WindowSize,
+    ShownWindow, Shows, WindowSize,
 };
 use be_wasm_root_host::{AskedOfRecording, AskedOfReports, Root};
 use beui::{Input, PenPhase, TouchPhase};
@@ -77,6 +77,8 @@ pub(super) struct Reports {
     shots: Vec<u64>,
     /// What be-reports last asked of the window.
     asked: AskedOfWindow,
+    /// What its last picture has to see, once it drew one.
+    to_see: Option<Shows>,
     ime: Option<Vec<u8>>,
     pasted: Rc<RefCell<Vec<(u64, Option<ClipItem>)>>>,
     tree: be_sdk_app_host::accessibility::Graft,
@@ -162,6 +164,7 @@ impl Reports {
             marks: Vec::new(),
             shots: Vec::new(),
             asked: AskedOfWindow::nothing(None),
+            to_see: None,
             ime: None,
             pasted: Rc::default(),
             tree: be_sdk_app_host::accessibility::Graft::new(
@@ -186,6 +189,7 @@ impl Reports {
             return;
         }
         self.keeper.read();
+        self.to_see = None;
         let started = Aside::start(Start {
             app: be_host_root::BE_REPORTS.to_owned(),
             device,
@@ -553,6 +557,11 @@ impl RootShell {
             self.open_reports(&mut reports, false);
             context.request_repaint();
         }
+        let to_see = match reports.aside {
+            Some(_) => reports.to_see,
+            None => Some(Shows::Nothing),
+        };
+        self.surfaces.set_over(to_see, &mut self.document);
         self.reports = Some(reports);
     }
 
@@ -788,6 +797,7 @@ impl RootShell {
                 ImeShown::Hidden | ImeShown::Unchanged => None,
             };
             reports.asked = drawn.asked;
+            reports.to_see = Some(drawn.to_see);
         }
         let acts = super::publish_tree(&mut reports.tree, context, area, super::whole(area));
         if !acts.is_empty() {

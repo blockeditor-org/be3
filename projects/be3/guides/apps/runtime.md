@@ -1181,6 +1181,8 @@ Then every guest is recorded (Recording a guest), and:
 - **The strip** is the top 20 points of the host's window under its safe area. A tap on it marks a
   moment, and so does Ctrl+Shift+F12 in any of be-host's windows; its end opens the list. The root's
   window is the rest, and it hears nothing of the strip (be-host's `root/reports.rs`).
+  The window is first seen once the strip is drawn and the root has something to show; the strip
+  alone is nothing to see, and the list is (`frame-done.shows`), though the root never drew.
 - **be-reports** draws the strip and the list: a root of its own over `be3:root/reports`, on a thread
   of its own (`be_host_root::aside`), so it answers whatever an app or be-root does, and what is
   typed in it is in no recording. While the list is open it has the host's main window and all its
