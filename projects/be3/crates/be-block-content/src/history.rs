@@ -207,7 +207,8 @@ impl<C: Undo, T: Moment> History<C, T> {
     }
 
     /// Takes back (`undone`) or makes again what the move `id` edited here, wherever its step
-    /// stands (`Undo::step_move`): none if it has no step here (any longer).
+    /// stands (`Undo::step_move`): none if it has no step here (any longer). The step stays where
+    /// it stands if `content` refuses what that takes.
     pub fn step_move(&mut self, content: &C, id: Uuid, undone: bool) -> Option<Vec<C::Op>> {
         let step = |recorded: &Recorded<C::Step>| match &recorded.moved {
             Some(of) => content.step_move(&recorded.step, of, undone),
@@ -218,24 +219,31 @@ impl<C: Undo, T: Moment> History<C, T> {
             .iter()
             .rposition(|(recorded, _)| recorded.is_of(id));
         let redo = self.redo.iter().rposition(|recorded| recorded.is_of(id));
+        let operations = match (undo, redo) {
+            (Some(at), _) if undone => step(&self.undo[at].0),
+            (_, Some(at)) => step(&self.redo[at]),
+            (Some(at), None) => step(&self.undo[at].0),
+            (None, None) => return None,
+        };
+        if operations
+            .iter()
+            .any(|operation| content.refuses(operation))
+        {
+            return Some(operations);
+        }
         // An undo or a redo here that came to it put it with the others already.
         match (undo, redo) {
             (Some(at), _) if undone => {
                 let (recorded, _) = self.undo.remove(at);
-                let operations = step(&recorded);
                 self.redo.push(recorded);
-                Some(operations)
             }
             (_, Some(at)) if !undone => {
                 let recorded = self.redo.remove(at);
-                let operations = step(&recorded);
                 self.keep((recorded, None));
-                Some(operations)
             }
-            (Some(at), _) => Some(step(&self.undo[at].0)),
-            (None, Some(at)) => Some(step(&self.redo[at])),
-            (None, None) => None,
+            _ => {}
         }
+        Some(operations)
     }
 
     /// Opens `gesture`, which must not be open: a caller given a begin under an open name
