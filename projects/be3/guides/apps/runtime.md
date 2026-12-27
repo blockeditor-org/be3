@@ -1183,7 +1183,8 @@ Then every guest is recorded (Recording a guest), and:
   system ends what it likes.
 - **A root that stopped** leaves be-host running: the list then fills the window until the person
   closes it.
-- **Saving** makes one `reports.zip` through the save dialog, or in `reports/` where that fails. Past
+- **Saving** makes one `reports.zip` through the save dialog, or in `reports/` where that fails. All
+  recordings are one zstd frame of it, `recordings.zst`, as the guests share most of what they hold. Past
   25 MB it leaves out the recordings of the oldest reports, which it and the list name, and then holds
   the pictures as the list shows them.
 

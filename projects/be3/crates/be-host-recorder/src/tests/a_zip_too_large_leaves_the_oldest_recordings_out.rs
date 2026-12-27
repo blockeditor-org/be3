@@ -39,12 +39,17 @@ fn a_zip_too_large_leaves_the_oldest_recordings_out() {
         );
         zipped.recv().expect("it answers").expect("it zips")
     };
-    assert!(zip(vec![small]).without.is_empty());
+    let fits = zip(vec![small]);
+    assert!(fits.without.is_empty());
+    let mut fits = Archive::open(fits.bytes).expect("it is a file of reports");
+    let of = fits.reports().unwrap().remove(0).about.recordings.remove(0);
+    let recording = fits.recording(&of).unwrap();
+    assert_eq!(steps(&mut replay(recording, &module)).len(), 1);
     let both = zip(vec![older, small]);
     assert_eq!(both.without, [older, small]);
     let read = zip::ZipArchive::new(std::io::Cursor::new(both.bytes)).expect("it is a zip");
     let mut names: Vec<_> = read.file_names().collect();
     names.sort_unstable();
-    assert_eq!(names.len(), 5, "{names:?}");
-    assert_eq!(names[4], "without-recordings.txt");
+    assert_eq!(names.len(), 6, "{names:?}");
+    assert_eq!(names[5], "without-recordings.txt");
 }

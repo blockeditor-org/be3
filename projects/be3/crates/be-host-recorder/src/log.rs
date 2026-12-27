@@ -93,7 +93,10 @@ impl Header {
         into.extend_from_slice(&self.module);
         number(into, self.memory_limit.map_or(0, |limit| limit as u64 + 1));
         time(into, self.at);
-        number(into, self.from.map_or(0, |from| from.as_micros() as u64 + 1));
+        number(
+            into,
+            self.from.map_or(0, |from| from.as_micros() as u64 + 1),
+        );
     }
 }
 
