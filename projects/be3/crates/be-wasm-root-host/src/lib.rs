@@ -43,6 +43,8 @@ mod native;
 pub use compositor::Asked;
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{Polled, Root};
+#[cfg(not(target_arch = "wasm32"))]
+mod watch;
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]
