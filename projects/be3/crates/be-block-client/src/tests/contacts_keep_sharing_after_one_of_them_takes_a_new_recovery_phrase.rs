@@ -73,7 +73,9 @@ async fn contacts_keep_sharing_after_one_of_them_takes_a_new_recovery_phrase() {
         )
         .unwrap();
     let block = Uuid::new_v4();
-    let before = owner.sign_authored(block, b"before");
+    let organization = owner.organization();
+    let before_said = wrote(organization, block, b"before");
+    let before = owner.keys().identity().sign(&before_said);
     let old = owner.keys().identity().clone();
     take_phrase(
         &owner.connection(),
@@ -91,15 +93,11 @@ async fn contacts_keep_sharing_after_one_of_them_takes_a_new_recovery_phrase() {
         Some(fresh.identity()),
         "the guest took the owner's new key from the change it sealed with its old one"
     );
+    let after = wrote(organization, block, b"after");
+    let signed = owner.keys().identity().sign(&after);
     assert_eq!(
         guest
-            .verify_authored(
-                owner.account(),
-                block,
-                b"after",
-                &owner.sign_authored(block, b"after"),
-                None,
-            )
+            .verify_authored(owner.account(), &after, &signed, None)
             .await
             .unwrap(),
         Signer::Verified,
@@ -108,7 +106,7 @@ async fn contacts_keep_sharing_after_one_of_them_takes_a_new_recovery_phrase() {
     watcher.refresh_contacts().await.unwrap();
     assert_eq!(
         watcher
-            .verify_authored(owner.account(), block, b"before", &before, None)
+            .verify_authored(owner.account(), &before_said, &before, None)
             .await
             .unwrap(),
         Signer::Changed,
@@ -119,7 +117,7 @@ async fn contacts_keep_sharing_after_one_of_them_takes_a_new_recovery_phrase() {
         .expect("the watcher measured the server's clock");
     assert_eq!(
         watcher
-            .verify_authored(owner.account(), block, b"before", &before, Some(0))
+            .verify_authored(owner.account(), &before_said, &before, Some(0))
             .await
             .unwrap(),
         Signer::Changed,
@@ -129,8 +127,7 @@ async fn contacts_keep_sharing_after_one_of_them_takes_a_new_recovery_phrase() {
         watcher
             .verify_authored(
                 owner.account(),
-                block,
-                b"before",
+                &before_said,
                 &before,
                 Some(now + 2 * 60 * 1000),
             )
@@ -140,13 +137,13 @@ async fn contacts_keep_sharing_after_one_of_them_takes_a_new_recovery_phrase() {
         "one the server took after is louder than a changed key, but not called forged"
     );
     // The owner's phone, not yet told of the new phrase, still signs with the old key.
-    let from_phone = old.sign_authored(block.into_bytes(), b"from the phone");
+    let said = wrote(organization, block, b"from the phone");
+    let from_phone = old.sign(&said);
     assert_eq!(
         watcher
             .verify_authored(
                 owner.account(),
-                block,
-                b"from the phone",
+                &said,
                 &from_phone,
                 Some(now + 2 * 60 * 1000),
             )

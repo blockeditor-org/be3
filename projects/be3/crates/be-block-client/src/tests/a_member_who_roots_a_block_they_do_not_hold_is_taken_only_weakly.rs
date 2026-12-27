@@ -21,8 +21,7 @@ async fn a_member_who_roots_a_block_they_do_not_hold_is_taken_only_weakly() {
     let planted = Entry::root(
         intruder.keys().identity(),
         intruder.account().into_bytes(),
-        be_block_keys::LogKind::Block,
-        secret.into_bytes(),
+        admin.block_log(secret),
     );
     let key = Uuid::new_v4();
     let carried = CarriedKey {

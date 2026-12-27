@@ -11,7 +11,7 @@ fn a_path_keeps_whole_only_the_invitations_its_members_came_by() {
     let (admin_id, reader_id, other_id) = ([1; 16], [2; 16], [3; 16]);
     let organization = [9; 16];
     let none = |_: &Asked| None;
-    let root = Entry::root(&admin, admin_id, LogKind::Organization, organization);
+    let root = Entry::root(&admin, admin_id, LogId::Organization(organization));
     let pinned = root.hash();
     let mut log = vec![root];
     let invitation = |log: &mut Vec<Entry>, code: &InviteCode, open| {
@@ -19,7 +19,7 @@ fn a_path_keeps_whole_only_the_invitations_its_members_came_by() {
         log.push(Entry::sign(
             &admin,
             admin_id,
-            organization,
+            LogId::Organization(organization),
             Some(previous),
             false,
             Record::Invitation(Invitation {
@@ -30,7 +30,7 @@ fn a_path_keeps_whole_only_the_invitations_its_members_came_by() {
     };
     let whole_invitations = |log: &[Entry]| {
         let path = proof_path(LogKind::Organization, log, reader_id, [], false);
-        check_log(LogKind::Organization, organization, pinned, &path, &none)
+        check_log(LogId::Organization(organization), pinned, &path, &none)
             .expect("the path checks");
         path.iter()
             .filter_map(Step::entry)
@@ -76,6 +76,6 @@ fn a_path_keeps_whole_only_the_invitations_its_members_came_by() {
         few,
         "invitations no member on the path came by are reduced, open or ended"
     );
-    let whole = check_log(LogKind::Organization, organization, pinned, &log, &none).unwrap();
+    let whole = check_log(LogId::Organization(organization), pinned, &log, &none).unwrap();
     assert!(whole.member(reader_id).is_some() && whole.member(other_id).is_some());
 }

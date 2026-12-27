@@ -264,7 +264,7 @@ impl<S: ObjectStore> Peer<S> {
             .next(
                 self.keys.identity(),
                 me,
-                block.into_bytes(),
+                self.block_log(block),
                 Record::Ban(Ban {
                     account: account.into_bytes(),
                     authority,
@@ -330,8 +330,7 @@ impl<S: ObjectStore> Peer<S> {
             Err(_) => return Ok(None),
         };
         let Ok(organization) = be_block_keys::check_log(
-            LogKind::Organization,
-            self.organization.into_bytes(),
+            be_block_keys::LogId::Organization(self.organization.into_bytes()),
             pinned,
             &entries,
             &|_| None,

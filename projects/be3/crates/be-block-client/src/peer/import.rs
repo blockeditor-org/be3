@@ -7,7 +7,10 @@ use be_block_store::{ObjectStore, StoreError};
 use be_lib_parts::Hash;
 use uuid::Uuid;
 
-use super::{Peer, deduplicated};
+use super::{
+    Peer, deduplicated,
+    log::{ImportedEntry, Payload},
+};
 use crate::{
     ClientError,
     refs::{Creation, Op, Pending},
@@ -139,10 +142,14 @@ impl<S: ObjectStore> Peer<S> {
         original: &crate::ExportedEntry,
     ) -> Result<Op, ClientError> {
         let id = Uuid::new_v4();
-        let plain = original.sealed(place, count);
+        let plain = Payload::Imported(ImportedEntry {
+            place,
+            count,
+            original: original.clone(),
+        })
+        .encode();
         let payload = self.commits.vault().seal(key, &plain)?;
-        let signature =
-            self.sign_authored(block, &be_block_protocol::log_signed(id, Hash::of(&plain)));
+        let signature = self.sign_entry(block, id, ImportedEntry::hash(&plain));
         Ok(Op::Append(crate::refs::Appending {
             block,
             id,

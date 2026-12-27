@@ -1,7 +1,7 @@
 use super::a_share_link_grants_view_to_an_account_no_one_granted::personal;
 use super::*;
 
-use be_block_keys::{Admits, Authority, Entry, Level, LogKind, Record, RecoveryPhrase, ShareLink};
+use be_block_keys::{Admits, Authority, Entry, Level, Record, RecoveryPhrase, ShareLink};
 use be_type_text::TextContent;
 
 /// A server that serves a Join link's opener a log of its own making (a root it signed, naming
@@ -27,11 +27,11 @@ async fn a_join_link_opener_refuses_a_log_the_server_makes_up() {
     // The server's own log for the block, rooted at keys it holds.
     let impostor = RecoveryPhrase::generate().secret();
     let creator = owner.account().into_bytes();
-    let root = Entry::root(&impostor, creator, LogKind::Block, world.into_bytes());
+    let root = Entry::root(&impostor, creator, owner.block_log(world));
     let link = Entry::sign(
         &impostor,
         creator,
-        world.into_bytes(),
+        owner.block_log(world),
         Some(root.hash()),
         false,
         Record::ShareLink(ShareLink {

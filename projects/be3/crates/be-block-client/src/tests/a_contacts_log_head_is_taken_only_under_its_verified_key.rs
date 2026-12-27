@@ -18,19 +18,22 @@ async fn a_contacts_log_head_is_taken_only_under_its_verified_key() {
     let from_bo = SignedLogHead {
         account: bo.account(),
         head: kept,
-        signature: bo.keys().identity().sign_log_head(
-            ada.organization().into_bytes(),
-            chat.into_bytes(),
-            kept.size,
-            kept.root.as_bytes(),
-        ),
+        signature: bo
+            .keys()
+            .identity()
+            .sign(&crate::peer::forks::head_statement(
+                ada.organization(),
+                chat,
+                kept.size,
+                &kept.root,
+            )),
     };
 
     // Ada pins Bo's key as the server names it, verifying something Bo signed.
-    let said = b"hello";
-    let signature = bo.sign_authored(chat, said);
+    let said = wrote(ada.organization(), chat, b"hello");
+    let signature = bo.keys().identity().sign(&said);
     assert_eq!(
-        ada.verify_authored(bo.account(), chat, said, &signature, None)
+        ada.verify_authored(bo.account(), &said, &signature, None)
             .await
             .unwrap(),
         be_block_content::Signer::Unverified

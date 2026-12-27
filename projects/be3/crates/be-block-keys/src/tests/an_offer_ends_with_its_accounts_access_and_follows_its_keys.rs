@@ -13,10 +13,16 @@ fn an_offer_ends_with_its_accounts_access_and_follows_its_keys() {
     let (creator_id, heir_id) = ([1; 16], [2; 16]);
     let block = [7; 16];
     let none = |_: &Asked| None;
-    let check =
-        |entries: &[Entry]| check_log(LogKind::Block, block, entries[0].hash(), entries, &none);
+    let check = |entries: &[Entry]| check_log(log_of(block), entries[0].hash(), entries, &none);
     let sign = |by: &RecoverySecret, signer, previous: &Entry, lowers, record| {
-        Entry::sign(by, signer, block, Some(previous.hash()), lowers, record)
+        Entry::sign(
+            by,
+            signer,
+            log_of(block),
+            Some(previous.hash()),
+            lowers,
+            record,
+        )
     };
     let grant = |level, identity| {
         Record::Grant(Grant {
@@ -33,7 +39,7 @@ fn an_offer_ends_with_its_accounts_access_and_follows_its_keys() {
         })
     };
 
-    let root = Entry::root(&creator, creator_id, LogKind::Block, block);
+    let root = Entry::root(&creator, creator_id, log_of(block));
     let granted = sign(
         &creator,
         creator_id,
@@ -55,7 +61,7 @@ fn an_offer_ends_with_its_accounts_access_and_follows_its_keys() {
     );
 
     // The heir takes a new phrase: the offer moves to its new keys.
-    let retired = Entry::retirement(&heir, &renewed, heir_id, block, offer.hash(), false);
+    let retired = Entry::retirement(&heir, &renewed, heir_id, log_of(block), offer.hash(), false);
     let mut after = log.clone();
     after.push(retired.clone());
     assert_eq!(
@@ -120,7 +126,15 @@ fn an_offer_ends_with_its_accounts_access_and_follows_its_keys() {
         })
     };
     let made = sign(&creator, creator_id, &root, false, link(true));
-    let opened = Entry::opened(&code, block, made.hash(), heir_id, &heir, Level::View);
+    let opened = Entry::opened(
+        &code,
+        ORGANIZATION,
+        block,
+        made.hash(),
+        heir_id,
+        &heir,
+        Level::View,
+    );
     let offer = sign(&creator, creator_id, &opened, false, owner(heir.identity()));
     let closed = sign(&creator, creator_id, &offer, true, link(false));
     let linked = vec![root.clone(), made, opened, offer, closed.clone()];

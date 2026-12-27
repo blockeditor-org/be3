@@ -271,7 +271,7 @@ async fn what_one_account_keeps_on_the_server_is_bounded() {
     let acceptance = be_block_keys::Entry::sign(
         &secret,
         account.into_bytes(),
-        given.into_bytes(),
+        block_log(organization, given),
         None,
         true,
         be_block_keys::Record::Owner(be_block_keys::Owner {

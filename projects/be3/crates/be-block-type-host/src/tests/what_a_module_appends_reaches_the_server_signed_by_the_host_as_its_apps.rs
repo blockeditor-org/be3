@@ -1,7 +1,7 @@
 use super::*;
 
 /// A module appends bytes to its block's signed log and nothing more: the host signs them for
-/// the person, as the module's app (`be_block_client::by_app`), so what reaches the server is
+/// the person, as the module's app (`Said::hash`), so what reaches the server is
 /// always signed, and verifies as that app's alone. Bytes a module makes up to pass for another
 /// app's entry verify as nobody's there, and the replica is handed each entry with who signed it.
 #[test]

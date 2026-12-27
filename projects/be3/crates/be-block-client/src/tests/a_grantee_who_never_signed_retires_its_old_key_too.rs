@@ -45,7 +45,7 @@ async fn a_grantee_who_never_signed_retires_its_old_key_too() {
     let stolen = Entry::sign(
         &old,
         member.account().into_bytes(),
-        team.into_bytes(),
+        owner.block_log(team),
         retired.last().map(Entry::hash),
         false,
         Record::Grant(Grant {

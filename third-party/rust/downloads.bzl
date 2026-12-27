@@ -374,12 +374,6 @@ downloads = {
         "size_bytes": 20907,
         "version": "3.1.1",
     },
-    "atomic-polyfill-1.0.3": {
-        "name": "atomic-polyfill",
-        "sha256": "8cf2bce30dfe09ef0bfaef228b9d414faaf7e563035494d7fe092dba54b300f4",
-        "size_bytes": 11581,
-        "version": "1.0.3",
-    },
     "atomic-waker-1.1.2": {
         "name": "atomic-waker",
         "sha256": "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0",
@@ -812,12 +806,6 @@ downloads = {
         "size_bytes": 213869,
         "version": "0.3.0-pre.1",
     },
-    "cobs-0.3.0": {
-        "name": "cobs",
-        "sha256": "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1",
-        "size_bytes": 15639,
-        "version": "0.3.0",
-    },
     "codespan-reporting-0.13.1": {
         "name": "codespan-reporting",
         "sha256": "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681",
@@ -967,12 +955,6 @@ downloads = {
         "sha256": "9481c1c90cbf2ac953f07c8d4a58aa3945c425b7185c9154d67a65e4230da511",
         "size_bytes": 40723,
         "version": "1.5.0",
-    },
-    "critical-section-1.2.0": {
-        "name": "critical-section",
-        "sha256": "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b",
-        "size_bytes": 19133,
-        "version": "1.2.0",
     },
     "crossbeam-channel-0.5.16": {
         "name": "crossbeam-channel",
@@ -1345,18 +1327,6 @@ downloads = {
         "sha256": "900f37e7e18d74a2347389af6cd69e3a30d5cc9e697f40004865679aa75e9c7c",
         "size_bytes": 51761,
         "version": "0.14.3",
-    },
-    "embedded-io-0.4.0": {
-        "name": "embedded-io",
-        "sha256": "ef1a6892d9eef45c8fa6b9e0086428a2cca8491aca8f787c534a3d6d0bcb3ced",
-        "size_bytes": 12901,
-        "version": "0.4.0",
-    },
-    "embedded-io-0.6.1": {
-        "name": "embedded-io",
-        "sha256": "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d",
-        "size_bytes": 13133,
-        "version": "0.6.1",
     },
     "emojis-0.9.0": {
         "name": "emojis",
@@ -1826,12 +1796,6 @@ downloads = {
         "size_bytes": 291579,
         "version": "0.12.0",
     },
-    "hash32-0.2.1": {
-        "name": "hash32",
-        "sha256": "b0c35f58762feb77d74ebe43bdbc3210f09be9fe6742234d573bacc26ed92b67",
-        "size_bytes": 11168,
-        "version": "0.2.1",
-    },
     "hashbrown-0.12.3": {
         "name": "hashbrown",
         "sha256": "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888",
@@ -1867,12 +1831,6 @@ downloads = {
         "sha256": "6ba4ff7128dee98c7dc9794b6a411377e1404dba1c97deb8d1a55297bd25d8af",
         "size_bytes": 28928,
         "version": "0.9.1",
-    },
-    "heapless-0.7.17": {
-        "name": "heapless",
-        "sha256": "cdc6457c0eb62c71aac4bc17216026d8410337c4126773b9c5daba343f17964f",
-        "size_bytes": 75767,
-        "version": "0.7.17",
     },
     "heck-0.5.0": {
         "name": "heck",
@@ -3301,12 +3259,6 @@ downloads = {
         "sha256": "b4a596a2b3d2752d94f51fac2d4a96737b8705dddd311a32b9af47211f08671e",
         "size_bytes": 29466,
         "version": "0.9.0",
-    },
-    "postcard-1.1.3": {
-        "name": "postcard",
-        "sha256": "6764c3b5dd454e283a30e6dfe78e9b31096d9e32036b5d1eaac7a6119ccb9a24",
-        "size_bytes": 43968,
-        "version": "1.1.3",
     },
     "potential_utf-0.1.5": {
         "name": "potential_utf",

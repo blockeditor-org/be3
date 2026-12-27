@@ -884,7 +884,7 @@ impl ServerStore {
             let entry = be_block_keys::Entry::decode(&signed).map_err(|_| {
                 ServerError::Refused(ErrorCode::InvalidRequest, "the record does not read".into())
             })?;
-            let be_block_keys::Record::Member(named) = entry.record else {
+            let be_block_keys::Record::Member(named) = &entry.record else {
                 return Err(ServerError::Refused(
                     ErrorCode::InvalidRequest,
                     "a member is signed in or out by a member record".into(),

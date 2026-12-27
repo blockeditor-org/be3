@@ -249,6 +249,15 @@ impl Error {
         }
     }
 
+    /// Whether what was read is a newer build's, holding a variant or a must-understand member this
+    /// one does not know, rather than no value of the type at all.
+    pub fn is_newer(&self) -> bool {
+        matches!(
+            self.kind,
+            ErrorKind::UnknownVariant(_) | ErrorKind::NotUnderstood(_)
+        )
+    }
+
     /// The error, found under field `name`.
     pub fn within(mut self, name: &'static str) -> Self {
         self.path.push(name);

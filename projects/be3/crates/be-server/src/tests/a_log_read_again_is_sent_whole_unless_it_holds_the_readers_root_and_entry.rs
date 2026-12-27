@@ -1,3 +1,4 @@
+use super::block_log;
 use be_block_keys::{Authority, Entry, Grant, Level, LogKind, Record, RecoveryPhrase};
 use be_block_protocol::HeldEntry;
 use rusqlite::params;
@@ -18,15 +19,14 @@ fn a_log_read_again_is_sent_whole_unless_it_holds_the_readers_root_and_entry() {
     let mut entries = vec![Entry::root(
         &creator,
         [1; 16],
-        LogKind::Block,
-        block.into_bytes(),
+        block_log(organization, block),
     )];
     for index in 0..4u8 {
         let previous = entries.last().unwrap().hash();
         entries.push(Entry::sign(
             &creator,
             [1; 16],
-            block.into_bytes(),
+            block_log(organization, block),
             Some(previous),
             false,
             Record::Grant(Grant {
@@ -74,7 +74,7 @@ fn a_log_read_again_is_sent_whole_unless_it_holds_the_readers_root_and_entry() {
     assert_eq!(page.entries.len(), 2);
 
     let stranger = RecoveryPhrase::generate().secret();
-    let other_root = Entry::root(&stranger, [2; 16], LogKind::Block, block.into_bytes()).hash();
+    let other_root = Entry::root(&stranger, [2; 16], block_log(organization, block)).hash();
     let page = read(HeldEntry {
         root: other_root,
         ..held.clone()

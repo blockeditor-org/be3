@@ -280,7 +280,7 @@ fn handshake(
         let (joining, first) = loop {
             match peer.join_host(block, host.account).await {
                 Ok(started) => break started,
-                Err(ClientError::Forged(_)) => return,
+                Err(ClientError::Forged(_) | ClientError::Newer(_)) => return,
                 Err(_) if tries < JOIN_HOST_TRIES => {
                     tries += 1;
                     peer.connection().clock().sleep(SLOWED * 4).await;

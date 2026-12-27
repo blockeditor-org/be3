@@ -14,11 +14,11 @@ fn a_proof_path_proves_one_right_and_still_tells_what_lowered_anyone() {
     let (creator_id, manager_id, editor_id, reader_id) = ([1; 16], [2; 16], [3; 16], [4; 16]);
     let block = [7; 16];
     let none = |_: &Asked| None;
-    let root = Entry::root(&creator, creator_id, LogKind::Block, block);
+    let root = Entry::root(&creator, creator_id, log_of(block));
     let mut log = vec![root.clone()];
     let append = |log: &mut Vec<Entry>, by: &RecoverySecret, signer, record| {
-        let checked = check_log(LogKind::Block, block, root.hash(), log, &none).unwrap();
-        log.push(checked.next(by, signer, block, record).unwrap());
+        let checked = check_log(log_of(block), root.hash(), log, &none).unwrap();
+        log.push(checked.next(by, signer, log_of(block), record).unwrap());
     };
     let grant = |grantee, identity, level| {
         Record::Grant(Grant {
@@ -63,11 +63,14 @@ fn a_proof_path_proves_one_right_and_still_tells_what_lowered_anyone() {
         creator_id,
         grant(editor_id, editor.identity(), Level::None),
     );
-    assert!(log.last().unwrap().lowers, "a revocation says it lowers");
+    assert!(
+        log.last().unwrap().outline.lowers,
+        "a revocation says it lowers"
+    );
 
-    let whole = check_log(LogKind::Block, block, root.hash(), &log, &none).unwrap();
+    let whole = check_log(log_of(block), root.hash(), &log, &none).unwrap();
     let path = proof_path(LogKind::Block, &log, reader_id, [], false);
-    let checked = check_log(LogKind::Block, block, root.hash(), &path, &none).unwrap();
+    let checked = check_log(log_of(block), root.hash(), &path, &none).unwrap();
     assert!(checked.partial && !whole.partial && checked.hides_lowering);
     assert_eq!(checked.head, whole.head, "the path reaches the same head");
     assert_eq!(checked.positions, whole.positions);
@@ -105,7 +108,7 @@ fn a_proof_path_proves_one_right_and_still_tells_what_lowered_anyone() {
             .next(
                 &manager,
                 manager_id,
-                block,
+                log_of(block),
                 grant(editor_id, editor.identity(), Level::View)
             )
             .is_none(),
@@ -116,10 +119,10 @@ fn a_proof_path_proves_one_right_and_still_tells_what_lowered_anyone() {
             .next(
                 &reader,
                 reader_id,
-                block,
+                log_of(block),
                 grant(reader_id, reader.identity(), Level::None)
             )
-            .is_some_and(|leaving| leaving.lowers),
+            .is_some_and(|leaving| leaving.outline.lowers),
         "a reader leaves, and says so"
     );
 
@@ -129,17 +132,20 @@ fn a_proof_path_proves_one_right_and_still_tells_what_lowered_anyone() {
     quiet.push(Entry::sign(
         &creator,
         creator_id,
-        block,
-        last.previous,
+        log_of(block),
+        last.outline.previous,
         false,
         last.record.clone(),
     ));
-    assert!(check_log(LogKind::Block, block, root.hash(), &quiet, &none).is_err());
+    assert!(check_log(log_of(block), root.hash(), &quiet, &none).is_err());
     let mut relabelled = path.clone();
     if let Some(Step::Reduced(reduced)) = relabelled.last_mut() {
-        reduced.lowers = false;
+        reduced.outline = AsWritten::new(Outline {
+            lowers: false,
+            ..*reduced.outline
+        });
     }
-    let relabelled = check_log(LogKind::Block, block, root.hash(), &relabelled, &none).unwrap();
+    let relabelled = check_log(log_of(block), root.hash(), &relabelled, &none).unwrap();
     assert!(
         !relabelled.holds(&whole.head),
         "a relabelled entry is another entry, so the path no longer reaches the head"

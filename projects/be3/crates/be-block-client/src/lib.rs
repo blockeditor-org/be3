@@ -23,6 +23,7 @@ pub use connection::{Answer, Connection, Credentials, Event, ask, out_of_step};
 pub use contacts::Contact;
 pub use keys::{EscrowWarning, KeyBook};
 pub use peer::account_block::AccountRecords;
+pub use peer::entry_statement;
 pub use peer::forks::{HeadVia, LogAgreement, Relayed, SignedLogHead};
 pub use peer::hosted::{Admitted, Admitting, Joining};
 pub use peer::journal::SharedJournal;
@@ -30,7 +31,7 @@ pub use peer::log::{Appended, ExportedEntry, LOG_SALT_BYTES, LogRead, LoggedEntr
 pub use peer::{
     BlockRead, Drained, Listed, Lowering, MAX_NOTIFICATION_AGE_MILLISECONDS, MAX_NOTIFICATION_TEXT,
     NewContent, Notification, OpenedNotification, Peer, PeerConfig, PendingRotation, Reconciled,
-    Resolver, Saved, Sealed, SealsJournal, SentSince, UPDATE_ATTEMPTS, Write, by_app,
+    Resolver, Saved, Sealed, SealsJournal, SentSince, UPDATE_ATTEMPTS, Write,
 };
 pub use refs::{
     Aside, ForkKind, HeadFrom, KeptCarried, KeptChange, KeptEdit, KeptLogHead, ListedBlock,
@@ -165,6 +166,10 @@ pub enum ClientError {
     /// The server served access records for the block that do not check back to the root
     /// this device pinned (projects/be3/guides/blocks/keys.md).
     Forged(uuid::Uuid),
+    /// The access log of the block, or of the organization of this id, holds what a newer build
+    /// signed and this one does not know (`KeyError::Newer`): not forged, but nothing is taken from
+    /// it, or signed on it, until this device is updated.
+    Newer(uuid::Uuid),
     /// The server served the block's access log (or, for the organization's id, the
     /// organization's) short of what this device checked of it before: it holds back history,
     /// so nothing is taken from it (projects/be3/guides/blocks/keys.md, "Epochs name their heads").
@@ -221,6 +226,9 @@ impl fmt::Display for ClientError {
             Self::Forged(_) => {
                 formatter.write_str("the server served access records its members did not sign")
             }
+            Self::Newer(_) => formatter.write_str(
+                "this needs an update of the app: a newer version changed who may use it",
+            ),
             Self::Outdated(_) => formatter.write_str(
                 "this edit was locked offline with a key someone who lost access may hold, so it was not sent",
             ),

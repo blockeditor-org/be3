@@ -9,14 +9,15 @@ async fn a_record_found_forged_is_not_asked_about_again() {
     let block = Uuid::new_v4();
     // `other` is no contact of the guest's, so it takes the guest's key from the server.
     let liar = be_block_keys::RecoveryPhrase::generate().secret();
-    let forged = liar.sign_authored(block.into_bytes(), b"hello");
-    let verify = async |bytes: &[u8], signature: &[u8]| {
+    let hello = wrote(owner.organization(), block, b"hello");
+    let forged = liar.sign(&hello);
+    let verify = async |said: &be_block_keys::Statement, signature: &[u8]| {
         other
-            .verify_authored(guest.account(), block, bytes, signature, None)
+            .verify_authored(guest.account(), said, signature, None)
             .await
             .unwrap()
     };
-    assert_eq!(verify(b"hello", &forged).await, Signer::Bad);
+    assert_eq!(verify(&hello, &forged).await, Signer::Bad);
 
     // The server now names the forger's key as the guest's. Asked again, the record found
     // forged is answered from what this device learned, without the server; a record it never
@@ -29,13 +30,14 @@ async fn a_record_found_forged_is_not_asked_about_again() {
         )
         .unwrap();
     assert_eq!(
-        verify(b"hello", &forged).await,
+        verify(&hello, &forged).await,
         Signer::Bad,
         "a forged row shown again costs no round trip"
     );
-    let new = liar.sign_authored(block.into_bytes(), b"hullo");
+    let hullo = wrote(owner.organization(), block, b"hullo");
+    let new = liar.sign(&hullo);
     assert_eq!(
-        verify(b"hullo", &new).await,
+        verify(&hullo, &new).await,
         Signer::Changed,
         "a record not asked about before is asked about"
     );
