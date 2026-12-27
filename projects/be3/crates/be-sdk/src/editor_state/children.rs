@@ -42,12 +42,19 @@ pub struct ChildState {
 }
 
 impl ChildState {
+    /// What is known of a child before the host tells of it: whether there is one.
+    fn unknown(placed: bool) -> Self {
+        Self {
+            placed,
+            ..Self::default()
+        }
+    }
+
     pub fn of(host: &EditorHost, child: Option<ChildId>) -> Self {
         let Some(status) = child.and_then(|child| host.child_status(child)) else {
             return Self {
-                placed: child.is_some(),
                 child,
-                ..Self::default()
+                ..Self::unknown(child.is_some())
             };
         };
         Self {
@@ -182,15 +189,21 @@ impl PlacedChild {
             return;
         }
         self.slot.child.set(None);
-        if *self.slot.state.borrow() != ChildState::default() {
-            self.slot.tell(ChildState::default());
+        let unknown = ChildState::unknown(content.is_some());
+        if *self.slot.state.borrow() != unknown {
+            self.slot.tell(unknown);
         }
     }
 
-    pub fn place(&self, child: Option<ChildId>) {
-        if self.slot.child.replace(child) != child {
+    /// Whether it needs another frame to tell: it said that a child is placed, and none is, as in a
+    /// row out of view.
+    pub fn place(&self, child: Option<ChildId>) -> bool {
+        let state = self.slot.state.borrow();
+        let untrue = child.is_none() && state.placed && state.child.is_none();
+        if self.slot.child.replace(child) != child || untrue {
             self.moved.set(true);
         }
+        untrue
     }
 }
 
