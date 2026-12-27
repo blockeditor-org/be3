@@ -26,7 +26,8 @@ fn a_value_this_build_cannot_read_locks_its_object_and_is_saved_as_it_was() {
     assert_eq!(older.root().label, "shirt");
     assert_eq!(older.root().size, 0);
     assert!(older.is_locked(ObjectId::ROOT));
-    assert!(newer.reads_whole() && !older.reads_whole());
+    assert_eq!(newer.misread(), None);
+    assert_eq!(older.misread(), Some(Misread::Damaged));
     older.apply(&Amount::SIZE.set(ObjectId::ROOT, &4).into());
 
     assert_eq!(older.to_bytes(), newer.to_bytes());

@@ -171,6 +171,13 @@ struct ChecklistItem
   1 text
   2 done
 
+struct Choices
+  1 chosen
+  2 owner
+  3 unset
+  4 votes
+  5 last
+
 struct ClippedItem
   1 name
   2 clip
@@ -296,11 +303,19 @@ struct Log
   1 lines
   2 cards
 
+struct Look
+  1 theme
+  2 scale
+
 struct Mentions
   1 blocks
 
 struct MergedNote
   1 text
+
+enum Misread
+  1 Damaged
+  2 Newer
 
 struct Mixed
   1 name
@@ -320,6 +335,14 @@ struct NestedRow
 struct NewerFolder
   1 name
   2 items
+
+struct NewerLook
+  1 theme
+  2 scale
+
+enum NewerTheme
+  1 Light
+  2 Dim
 
 struct Node
   1 name
@@ -439,6 +462,9 @@ struct Tagged
   1 text
   2 colour
   3 pinned
+
+enum Theme
+  1 Light
 
 struct Trace
   1 points

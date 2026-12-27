@@ -2058,10 +2058,13 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                             false => self.vault.load(&stored.manifest),
                         };
                         loaded.map(be_sdk_type_api::Loaded::of).map_err(|error| {
-                            be_sdk_type_api::LoadError::Unreadable(error.to_string())
+                            be_sdk_type_api::LoadError::Unreadable {
+                                why: error.to_string(),
+                                misread: be_block_content::Misread::Damaged,
+                            }
                         })
                     }
-                    None => Err(be_sdk_type_api::LoadError::Unreadable(
+                    None => Err(be_sdk_type_api::LoadError::Unhad(
                         "no such commit".to_owned(),
                     )),
                 };

@@ -303,7 +303,7 @@ where
         };
         let mut map = Self::default();
         for (key, stamped) in held {
-            let Some(key) = decode::<K>(key) else {
+            let Ok(key) = decode::<K>(key) else {
                 continue;
             };
             map.stamps.insert(key.clone(), stamped.stamp);
