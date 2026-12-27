@@ -15,7 +15,8 @@ use beui_view::reactive::*;
 /// items that are a `heading`: a tree one level deep, walked, opened and closed as unstyled's
 /// `CollectionTree` is, that shows no level. A header is what `header` draws, the whole width of
 /// the list, and a row is a [`CollectionList`](super::CollectionList)'s: its `content`. It has no
-/// `Scroll` of its own, and builds only the rows in view, by `item_size`, about how tall a row is.
+/// `Scroll` of its own, and builds only the rows in view, by `item_size`, about how tall a row is
+/// with a mouse and text of the usual size.
 #[component]
 pub fn CollectionGroups<K>(
     keys: Prop<Vec<K>>,
@@ -30,13 +31,14 @@ where
 {
     let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
     let size = RowSize::here();
+    let about = RowSize::about(size, item_size);
     view! {
         <unstyled::CollectionTree keys on_expand={on_expand}>|rows: CollectionEntriesHandle<K>| {
             let row = RenderFn::new(move |key: Prop<K>| view! {
                 <Row key entry_test_id size={size} header={Some(header)} content={Some(content)} />
             });
             view! {
-                <Rows rows spacing=Space::None item_size={Some(Prop::Static(item_size))} row />
+                <Rows rows spacing=Space::None item_size={Some(about.into_prop())} row />
             }
         }</unstyled::CollectionTree>
     }

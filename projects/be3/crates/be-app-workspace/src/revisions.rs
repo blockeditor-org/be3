@@ -298,7 +298,7 @@ impl RevisionHistory {
 
 /// About how tall a revision's row is with the space below it, which the list estimates the
 /// rows it has not built by.
-const REVISION_ROW: f32 = 40.0;
+const REVISION_ROW: Size = Size::Custom(40.0);
 
 /// Empties `rows`: no block's revisions are shown.
 fn clear(
@@ -346,6 +346,7 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
         Some(item) => workspace.label(item.id, item.block_type).name,
         None => "Open a file to see its revision history.".to_owned(),
     });
+    let revision_row = use_tap_room(REVISION_ROW);
     // The listing has its own boundary, so the workspace never waits for it: before the first
     // listing arrives it says so here.
     let fallback = move |pending: Pending| match pending {
@@ -381,7 +382,7 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
                     </Show>
                     <VirtualList
                         value={history.order}
-                        item_size=REVISION_ROW
+                        item_size={move || revision_row.get().px()}
                     >|key: ReadSignal<[u8; 32]>| {
                         let row = create_memo(move || {
                             let commit = key.get();
