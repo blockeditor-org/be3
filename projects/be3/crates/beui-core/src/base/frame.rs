@@ -693,6 +693,12 @@ impl Document {
         frame.is_some_and(|frame| frame.inert)
     }
 
+    /// Whether `node` is within such a frame.
+    pub fn is_in_inert(&self, node: NodeId) -> bool {
+        std::iter::successors(Some(node), |node| self.arena.parent(*node))
+            .any(|node| self.is_inert(node))
+    }
+
     pub fn set_frame_inert(&mut self, frame: NodeOf<FrameNode>, inert: bool) {
         if self.arena.get_as::<FrameNode>(frame).inert != inert {
             self.arena.get_mut_as::<FrameNode>(frame).inert = inert;

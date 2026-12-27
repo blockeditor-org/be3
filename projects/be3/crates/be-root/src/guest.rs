@@ -2894,10 +2894,13 @@ impl frames::exports::Guest for Root {
                 root.tab_on();
                 root.keys_on();
                 let list = root.layers(session);
+                // Those that may be asked to take the keyboard: one inert waits until it is not.
                 let drawn_layers: Vec<LayerId> = list
                     .windows
                     .iter()
-                    .flat_map(|window| window.layers.iter().map(|layer| layer.id))
+                    .flat_map(|window| window.layers.iter())
+                    .filter(|layer| !layer.input.inert)
+                    .map(|layer| layer.id)
                     .collect();
                 // The list is taken as drawn first, so an ask can focus a layer it holds.
                 // The session's editor takes the chords it intercepts over its children's views.
