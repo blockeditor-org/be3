@@ -455,6 +455,14 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         }
     }
 
+    /// The next row to make ahead, beyond those in view: none where that is fewer than all of them,
+    /// as in a list that fits, until it grows.
+    fn next_ready(&self) -> Option<&K> {
+        let last = self.placed.last().filter(|_| self.unready > 0)?.index;
+        self.keys.get(last + ROWS_READY)?;
+        self.keys.get(last + 1 + ROWS_READY - self.unready)
+    }
+
     fn end_readying(&mut self) {
         self.unready = 0;
         self.ready.clear();
@@ -522,7 +530,7 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
         }
         doc.report_anchor_shift(shift);
         self.cross = cross;
-        if self.unready > 0 {
+        if self.next_ready().is_some() {
             doc.ready_rows(node);
         }
     }
@@ -604,12 +612,12 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
     }
 
     fn build_ready(&mut self, doc: &mut Document, id: NodeId, painter: &Painter) -> bool {
-        let next = (self.placed.last())
-            .filter(|_| self.unready > 0)
-            .map(|row| row.index + 1 + ROWS_READY - self.unready);
-        let Some(key) = next.and_then(|next| self.keys.get(next)).cloned() else {
-            self.end_readying();
-            doc.lend(self.unkept());
+        let Some(key) = self.next_ready().cloned() else {
+            if !self.ready.is_empty() {
+                self.ready.clear();
+                self.unready = ROWS_READY;
+                doc.lend(self.unkept());
+            }
             return false;
         };
         self.unready -= 1;

@@ -184,6 +184,15 @@ struct Inner {
     layout: Signal<TextAreaLayout>,
 }
 
+fn from_the_start(mut core: Core) -> Core {
+    let start = core.position(0);
+    core.execute_command(EditorCommand::SetSelection {
+        anchor: start,
+        focus: start,
+    });
+    core
+}
+
 #[derive(Clone, Copy)]
 pub struct TextAreaState(Stored<Inner>);
 
@@ -201,12 +210,8 @@ impl TextAreaState {
         Self::from_core(core)
     }
 
-    fn from_core(mut core: Core) -> Self {
-        let start = core.position(0);
-        core.execute_command(EditorCommand::SetSelection {
-            anchor: start,
-            focus: start,
-        });
+    fn from_core(core: Core) -> Self {
+        let core = from_the_start(core);
         let content = create_trigger();
         let cursors = create_signal(Cursors::default());
         let layout = create_signal(TextAreaLayout::default());
@@ -243,6 +248,22 @@ impl TextAreaState {
         }));
         state.sync();
         state
+    }
+
+    /// Shows `document` as one newly opened: with nothing to undo of the last, the caret at its start
+    /// and the find bar closed.
+    pub fn open(&self, document: Arc<dyn beui_text_editor_core::Document>) {
+        let inner = self.0.value();
+        let mut core = Core::new(document);
+        {
+            let last = inner.core.borrow();
+            core.config = last.config.clone();
+            core.set_schema(last.schema());
+        }
+        inner.core.replace(from_the_start(core));
+        inner.snapshot.replace(Snapshot::default());
+        inner.find.open.set(false);
+        self.sync();
     }
 
     pub fn with_core<R>(&self, read: impl FnOnce(&Core) -> R) -> R {

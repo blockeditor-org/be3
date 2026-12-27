@@ -2,6 +2,7 @@ use crate::components::virtual_list::VirtualListProps;
 use crate::reactive::Callback;
 use crate::reactive::ForEachFill;
 use crate::reactive::Get;
+use crate::reactive::HandedOn;
 use crate::reactive::OwnedSignal;
 use crate::reactive::Scope;
 use crate::reactive::Set;
@@ -11,7 +12,6 @@ use crate::reactive::create_effect;
 use crate::reactive::create_trigger;
 use crate::reactive::on_cleanup;
 use crate::reactive::owner_scope;
-use crate::reactive::provide_handed_on;
 use crate::reactive::untrack;
 use crate::selection::RowKey;
 use crate::selection::RowWatcher;
@@ -28,14 +28,14 @@ use std::rc::Rc;
 use std::rc::Weak;
 
 struct Slot<K: 'static> {
+    /// Dropped before what is built in it reads.
+    scope: Scope,
     node: NodeId,
     key: OwnedSignal<K>,
     /// Which of its key's rows this is, for a key shown more than once.
     repeat: usize,
     index: OwnedSignal<usize>,
-    /// Notified once it was handed another key (`on_handed_on`).
-    handed: Trigger,
-    scope: Scope,
+    handed: HandedOn,
 }
 
 type Held<K> = Rc<RefCell<Option<Slot<K>>>>;
@@ -86,17 +86,21 @@ where
             let slot = match reusable(&building, &key) {
                 Some(mut slot) => {
                     let handed = slot.key.with_untracked(|shown| *shown != key);
+                    slot.repeat = repeat;
+                    let place = || {
+                        slot.key.set(key);
+                        slot.index.set(index);
+                    };
+                    let show = || {
+                        slot.scope.resume();
+                        slot.scope.flush_owned();
+                    };
                     if handed {
                         with_document(|document| document.hand_on_row(slot.node));
-                    }
-                    slot.repeat = repeat;
-                    slot.key.set(key);
-                    slot.index.set(index);
-                    slot.scope.resume();
-                    slot.scope.flush_owned();
-                    if handed {
-                        slot.handed.notify();
-                        slot.scope.flush_owned();
+                        slot.handed.hand_on(place, show);
+                    } else {
+                        place();
+                        show();
                     }
                     slot
                 }
@@ -110,9 +114,8 @@ where
                     let place = OwnedSignal::new(index);
                     let handed = (signal.read_only(), place.read_only());
                     let (node, handed) = scope.run(|| {
-                        let trigger = create_trigger();
-                        provide_handed_on(trigger);
-                        (item.call(handed), trigger)
+                        let row = HandedOn::provide();
+                        (item.call(handed), row)
                     });
                     scope.flush_owned();
                     Slot {
@@ -231,12 +234,12 @@ fn reusable<K: Eq>(pool: &Rc<RefCell<Pool<K>>>, key: &K) -> Option<Slot<K>> {
             return Some(held.free.swap_remove(at));
         }
     }
-    loop {
-        let slot = pool.borrow_mut().free.pop()?;
-        if !with_document(|document| document.row_in_use(slot.node)) {
-            return Some(slot);
-        }
-    }
+    let slot = pool.borrow_mut().free.pop()?;
+    debug_assert!(
+        !with_document(|document| document.row_in_use(slot.node)),
+        "a list lets go of no row in use"
+    );
+    Some(slot)
 }
 
 struct Rows<K: 'static> {

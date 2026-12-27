@@ -3,7 +3,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::core::reactive::{Timer, create_timer, now};
-use crate::reactive::{Get, Memo, Stored, create_effect, on_cleanup, on_handed_on, store};
+use crate::reactive::{
+    Get, HandedOn, Memo, Stored, before_handed_on, create_effect, on_cleanup, store,
+};
 
 pub use crate::types::{Easing, Fling, Motion, tween};
 
@@ -26,6 +28,7 @@ struct State {
     active: Cell<bool>,
     running: Rc<Cell<usize>>,
     paused: Option<Memo<bool>>,
+    row: Option<HandedOn>,
     generation: Cell<u64>,
     started: Cell<Instant>,
     stepped: Cell<Instant>,
@@ -52,7 +55,10 @@ impl Animation {
         state.generation.set(state.generation.get().wrapping_add(1));
         state.started.set(now());
         state.stepped.set(now());
-        if !motion().animates() || state.paused.is_some_and(|paused| paused.get_untracked()) {
+        if !motion().animates()
+            || state.paused.is_some_and(|paused| paused.get_untracked())
+            || state.row.as_ref().is_some_and(HandedOn::under_way)
+        {
             self.finish();
             return;
         }
@@ -90,8 +96,8 @@ impl Animation {
 /// The tool for UI motion: `step` runs each frame with an `AnimationFrame` and returns
 /// whether another frame is needed; returning false finishes it. It asks for the very next
 /// frame, so never use it for motion that never ends (see `create_timer`). Publish
-/// animated values through signals. In a row of a `VirtualList` it finishes at once as the row
-/// is handed another item.
+/// animated values through signals. In a row of a `VirtualList` it finishes, as its
+/// item's, before the row is handed another, and what that one starts by coming finishes at once.
 pub fn create_animation(
     step: impl Fn(AnimationFrame) -> bool + 'static,
     finish: impl Fn() + 'static,
@@ -101,6 +107,7 @@ pub fn create_animation(
         active: Cell::new(false),
         running: crate::core::animation::running(),
         paused,
+        row: HandedOn::around(),
         generation: Cell::new(0),
         started: Cell::new(now()),
         stepped: Cell::new(now()),
@@ -138,7 +145,7 @@ pub fn create_animation(
             animation.finish();
         }
     });
-    on_handed_on(move || animation.finish());
+    before_handed_on(move || animation.finish());
     on_cleanup(move || animation.stop());
     animation
 }
