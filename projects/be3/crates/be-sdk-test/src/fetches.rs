@@ -4,11 +4,11 @@ use be_sdk_api::Failure;
 use be_sdk_api::network::Request;
 use be_sdk_api::network::ResponseHead;
 use be_sdk_api::network::embed::Call;
+use be_sdk_api::ops::Carried;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
-use be_sdk_api::ops::encode;
 use be_sdk_app_host::editor_wire::EditorWire;
 
 type BodyItem = Result<Vec<u8>, Failure>;
@@ -33,7 +33,7 @@ struct Held {
     /// The body's stream, by its op, once the editor asked for it.
     body: Option<OpId>,
     /// The body's items, each encoded as the stream yields it.
-    items: VecDeque<Vec<u8>>,
+    items: VecDeque<Carried>,
     ended: bool,
 }
 
@@ -102,7 +102,7 @@ impl Fetches {
         held.items.extend(
             chunks
                 .into_iter()
-                .map(|chunk| encode::<BodyItem>(&Ok(chunk))),
+                .map(|chunk| Carried::of::<BodyItem>(&Ok(chunk))),
         );
         held.ended = true;
     }
@@ -113,7 +113,7 @@ impl Fetches {
             .get_mut(&fetch.op())
             .expect("the editor still holds the fetch the test fails");
         held.head.get_or_insert(Err(failure.clone()));
-        held.items.push_back(encode::<BodyItem>(&Err(failure)));
+        held.items.push_back(Carried::of::<BodyItem>(&Err(failure)));
         held.ended = true;
     }
 

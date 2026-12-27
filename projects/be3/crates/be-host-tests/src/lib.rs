@@ -105,7 +105,7 @@ pub struct Options {
     pub space: Option<&'static str>,
     /// Records its guests ([`HostTest::recordings`]). In process only.
     pub recording: bool,
-    /// Hears which frames its guests are given and send say they carry a secret
+    /// Hears which frames its guests are given and send say they are secret
     /// ([`HostTest::secrets`]), in place of recording them. In process only.
     pub secrets: bool,
     /// Records for bug reports, as one whose person turned that on before it started: with the
@@ -795,9 +795,9 @@ impl HostTest {
         }
     }
 
-    /// The frames that said they carry a secret since this was last asked, oldest first, each with
-    /// the guest that was given or sent it ([`Options::secrets`]).
-    pub fn secrets(&self) -> Vec<(String, Secret)> {
+    /// The frames that said they are secret since this was last asked, oldest first
+    /// ([`Options::secrets`]).
+    pub fn secrets(&self) -> Vec<Secret> {
         match self.driven() {
             Host::InProcess(host) => host.secrets(),
             Host::Process(_) => self.fail("only a host in process hears its guests' frames"),

@@ -6,11 +6,13 @@
 //! Zeroing covers this value only: the text field it was typed into, the buffers that encoded
 //! it and the frames that carried it are not scrubbed by it.
 
+use be_wasm_schema::Secrecy;
+
 /// A password as typed. It is neither cloned nor compared: the host checks it against the
 /// platform and drops it. It travels as its bytes, in a frame that says it
-/// carries a secret (`be_wasm_ops::is_secret`).
+/// holds a secret (`be_wasm_ops::secrecy`).
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, secret = |_| true)]
+#[schema(unfrozen, secrecy = |_| Secrecy::Held)]
 pub struct Password(Vec<u8>);
 
 // unsafe(memory)
@@ -58,10 +60,13 @@ impl std::fmt::Debug for Password {
 }
 
 /// Whether a view shows a masked field: one typed in as a password is, of which it shows no more
-/// than its length. A frame that says so says it carries a secret (`be_wasm_ops::is_secret`), as
-/// what comes after it may be what is typed there.
+/// than its length. A frame that says so says that a secret may follow (`be_wasm_ops::secrecy`):
+/// what is typed there.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, secret = |masked| masked.0)]
+#[schema(unfrozen, secrecy = |masked| match masked.0 {
+    true => Secrecy::Ahead,
+    false => Secrecy::Open,
+})]
 pub struct Masked(pub bool);
 
 #[cfg(test)]
