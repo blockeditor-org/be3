@@ -75,18 +75,17 @@ pub(crate) trait Writes: Send + Sync {
 pub(crate) struct Guests {
     pub(crate) run: u64,
     all: Mutex<Vec<Arc<Guest>>>,
-    /// Whether recording was turned off, after which no guest joins them.
-    over: AtomicBool,
-    /// How many were ever loaded, which numbers them.
-    loaded: AtomicUsize,
-    /// How many bytes wait to be written, and the most that did.
-    /// How many bytes are not on the disk yet, and the most that were not.
-    most: AtomicUsize,
-    steps: AtomicUsize,
-    /// Whether the thread was asked to write, and at once.
     /// Whether it records: once it does not, no guest joins them.
     on: AtomicBool,
     pub(crate) larges: Larges,
+    /// How many were ever loaded, which numbers them.
+    loaded: AtomicUsize,
+    /// How many bytes are not on the disk yet, and the most that were not.
+    waiting: AtomicUsize,
+    most: AtomicUsize,
+    steps: AtomicUsize,
+    /// How many of `WAITS` the thread was asked for since it last wrote.
+    asked: AtomicU8,
 }
 
 /// One guest, from its start.
@@ -127,18 +126,19 @@ struct Log {
 
 /// What a report says of a guest.
 #[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
-pub(crate) struct Recorded {
-    pub(crate) guest: String,
+pub struct Recorded {
+    pub guest: String,
     /// The SHA-256 of its module.
-    pub(crate) module: String,
+    pub module: String,
     /// When it began, in nanoseconds since the Unix epoch.
-    pub(crate) began: u64,
-    /// The files that hold it, in order, each zstd frames; none where nothing is kept.
-    pub(crate) files: Vec<String>,
+    pub began: u64,
+    /// The files that hold it, each zstd frames: the large frames it was given, then its own in
+    /// order. None where nothing is kept.
+    pub files: Vec<String>,
     /// How many steps it had begun; none where only its files tell.
-    pub(crate) steps: Option<u64>,
+    pub steps: Option<u64>,
     /// Why it is recorded no further, if it is not.
-    pub(crate) left_out: Option<String>,
+    pub left_out: Option<String>,
 }
 
 impl Log {
@@ -154,12 +154,12 @@ impl Log {
         self.begun = true;
     }
 
-    fn records(&self) -> bool {
     /// Keeps all of it whatever comes.
     fn settle(&mut self) {
         self.settled = self.written.len();
     }
 
+    fn records(&self) -> bool {
         self.left_out.is_none() && !self.gone
     }
 }
@@ -215,7 +215,6 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 impl Guests {
-    pub(crate) fn all(&self) -> Vec<Arc<Guest>> {
     pub(crate) fn new(run: u64, on: bool) -> Self {
         Self {
             run,
@@ -234,10 +233,11 @@ impl Guests {
         self.on.load(Ordering::SeqCst)
     }
 
+    pub(crate) fn all(&self) -> Vec<Arc<Guest>> {
         lock(&self.all).clone()
     }
 
-    /// Nothing more is recorded of them.
+    /// Nothing more is recorded of them. What reports are of is still written.
     pub(crate) fn end(&self) {
         let all = lock(&self.all);
         self.on.store(false, Ordering::SeqCst);
@@ -252,16 +252,11 @@ impl Guests {
     fn forget(&self, guests: &[Arc<Guest>]) {
         for guest in guests {
             let mut log = lock(&guest.log);
-            log.gone = true;
-            log.passed = 0;
             log.ends.clear();
-            let waited = std::mem::take(&mut log.written).len();
-            self.waiting.fetch_sub(waited, Ordering::Relaxed);
-        }
             self.cut(&mut log, 0);
-    /// Each guest that runs and is recorded no more, and why.
-    pub(crate) fn left_out(&self) -> Vec<String> {
-        let mut said = Vec::new();
+        }
+    }
+
     /// Records no more in `log`, and keeps the first `left` bytes of what it has yet to write.
     fn cut(&self, log: &mut Log, left: usize) {
         log.gone = true;
@@ -285,6 +280,9 @@ impl Guests {
         alone
     }
 
+    /// Each guest that runs and is recorded no more, and why.
+    pub(crate) fn left_out(&self) -> Vec<String> {
+        let mut said = Vec::new();
         for guest in self.all() {
             let log = lock(&guest.log);
             if let (false, Some(why)) = (log.ended, log.left_out) {
@@ -294,9 +292,6 @@ impl Guests {
         said
     }
 
-    /// Whether a guest that runs may show or hold a secret.
-    pub(crate) fn private(&self) -> bool {
-        self.all().iter().any(|guest| {
     /// Whether one of these guests named `guest` was given a secret.
     pub(crate) fn hid(&self, guest: &str) -> bool {
         let all = lock(&self.all);
@@ -304,6 +299,9 @@ impl Guests {
         named.any(|named| lock(&named.log).left_out == Some(LeftOut::Secret))
     }
 
+    /// Whether a guest that runs may show or hold a secret.
+    pub(crate) fn private(&self) -> bool {
+        self.all().iter().any(|guest| {
             let log = lock(&guest.log);
             !log.ended && log.left_out == Some(LeftOut::Secret)
         })
@@ -323,58 +321,55 @@ impl Guests {
             let mut log = lock(&guest.log);
             let before = log.written.len();
             log.pass();
+            self.waiting
+                .fetch_add(log.written.len() - before, Ordering::Relaxed);
             if log.begun {
                 let end = log.written.len();
                 log.ends.push(end);
                 log.part += 1;
                 log.begun = false;
             }
-            let files = match log.gone {
-                true => 0..0,
-                false => 0..log.part,
-            };
-            Recorded {
             log.settle();
             let mut files = Vec::new();
             if !log.gone {
                 files.extend(log.larges.iter().map(|key| large::file(self.run, *key)));
                 files.extend((0..log.part).map(|part| logs::file(&guest.id, part)));
             }
+            Recorded {
+                guest: guest.name.clone(),
+                module: guest.module.clone(),
+                began: nanos(guest.at),
+                files,
                 steps: Some(log.steps),
                 left_out: log.left_out.map(|why| why.why().to_owned()),
             }
         });
-                files,
+        marked.collect()
     }
 
     /// Hands `write` what waits to be written: each guest, the number of its file, and what is to
-    /// be appended to that.
-    pub(crate) fn take(&self, mut write: impl FnMut(&Guest, usize, &[u8])) {
-        self.asked.store(false, Ordering::SeqCst);
-        self.prompted.store(false, Ordering::SeqCst);
-        for guest in self.all() {
     /// be appended to that. Of a guest `write` answers false for, the rest is lost. What is not
     /// settled waits on, unless this is to be `all`.
     pub(crate) fn take(&self, all: bool, mut write: impl FnMut(&Guest, usize, &[u8]) -> bool) {
         self.asked.store(0, Ordering::SeqCst);
-            drop(log);
-            self.waiting.fetch_sub(written.len(), Ordering::Relaxed);
+        for guest in self.all() {
+            let mut log = lock(&guest.log);
             if all {
                 log.settle();
             }
             let settled = std::mem::take(&mut log.settled);
             let left = log.written.split_off(settled);
             let written = std::mem::replace(&mut log.written, left);
+            let ends = std::mem::take(&mut log.ends);
+            let first = log.part - ends.len();
+            drop(log);
+            let mut from = 0;
             for (after, end) in ends.into_iter().chain([written.len()]).enumerate() {
-                if end > from {
-                    write(&guest, first + after, &written[from..end]);
-                from = end;
-            }
                 if end > from && !write(&guest, first + after, &written[from..end]) {
                     break;
-
-    /// Steps begun, and the most bytes that waited.
-    pub(crate) fn cost(&self) -> (usize, usize) {
+                }
+                from = end;
+            }
             self.wrote(written.len());
         }
     }
@@ -394,6 +389,11 @@ impl Guests {
             && usize::from(self.asked.fetch_max(reached as u8, Ordering::SeqCst)) < reached
         {
             writes.write_soon(WAITS[reached - 1].1);
+        }
+    }
+
+    /// Steps begun, and the most bytes that waited.
+    pub(crate) fn cost(&self) -> (usize, usize) {
         (
             self.steps.load(Ordering::Relaxed),
             self.most.load(Ordering::Relaxed),
@@ -403,16 +403,16 @@ impl Guests {
 
 /// Records the guests of the host it is given to (`be_wasm_host::Host::with_recorder`).
 pub(crate) struct Recorder {
-    pub(crate) run: u64,
     pub(crate) guests: Arc<Guests>,
     pub(crate) writes: Arc<dyn Writes>,
 }
 
+impl tape::Recorder for Recorder {
     fn tape(&self, loading: Loading<'_>) -> Option<Box<dyn Tape>> {
         let number = self.guests.loaded.fetch_add(1, Ordering::Relaxed);
-        let guest = Arc::new(Guest::new(self.run, number, &loading));
+        let guest = Arc::new(Guest::new(self.guests.run, number, &loading));
         let mut all = lock(&self.guests.all);
-        if self.guests.over.load(Ordering::SeqCst) {
+        if !self.guests.on() {
             return None;
         }
         let header = lock(&guest.log).written.len();
@@ -420,18 +420,18 @@ pub(crate) struct Recorder {
         all.push(Arc::clone(&guest));
         drop(all);
         let began = Instant::now();
+        self.guests.wait(0, &*self.writes);
         Some(Box::new(Recording {
             guest,
             guests: Arc::clone(&self.guests),
             writes: Arc::clone(&self.writes),
             private: false,
-        self.guests.wait(0, &*self.writes);
+            sent: false,
             began,
             step: began,
             hash: Hash::default(),
             calling: None,
         }))
-            sent: false,
     }
 }
 
@@ -441,12 +441,12 @@ struct Recording {
     writes: Arc<dyn Writes>,
     /// Whether it was left out for a secret, after which nothing of it is heard.
     private: bool,
+    /// Whether its step sent anything yet.
+    sent: bool,
     began: Instant,
     /// When its step began.
     step: Instant,
     hash: Hash,
-    /// Whether its step sent anything yet.
-    sent: bool,
     /// The import it called, until that is answered.
     calling: Option<MethodId>,
 }
@@ -458,6 +458,7 @@ impl Recording {
             return;
         }
         let guests = &self.guests;
+        // Each large frame is counted as it is kept, so an entry of a few passes with them.
         if guests.waiting.load(Ordering::Relaxed) >= BEHIND {
             drop(log);
             return self.leave_out(LeftOut::Behind);
@@ -465,19 +466,11 @@ impl Recording {
         if let Entry::Began { .. } = entry {
             log.steps += 1;
             guests.steps.fetch_add(1, Ordering::Relaxed);
-        // Each large frame is counted as it is kept, so an entry of a few passes with them.
         }
         let before = log.written.len();
         log.pass();
         log.write(entry);
         let added = log.written.len() - before;
-        let waiting = guests.waiting.fetch_add(added, Ordering::Relaxed) + added;
-        drop(log);
-        guests.most.fetch_max(waiting, Ordering::Relaxed);
-        if !guests.asked.swap(true, Ordering::SeqCst) {
-            self.writes.write_soon(false);
-        }
-        if waiting >= PROMPT && !guests.prompted.swap(true, Ordering::SeqCst) {
         guests.wait(added, &*self.writes);
     }
 
@@ -485,27 +478,27 @@ impl Recording {
     fn given<'a>(&self, frame: &'a [u8]) -> Given<'a> {
         if frame.len() < large::LEAST {
             return Given::Frame(frame.into());
-        if self.guest.leave_out(why) {
+        }
         let mut log = lock(&self.guest.log);
         if !log.records() {
             return Given::Frame(Default::default());
-    }
+        }
         let (key, added) = self.guests.larges.keep(frame);
         log.larges.insert(key);
         drop(log);
         self.guests.wait(added, &*self.writes);
         Given::Large(key)
+    }
+
+    fn leave_out(&self, why: LeftOut) {
+        if self.guest.leave_out(why) {
+            self.writes.left_out();
+        }
+    }
 
     /// It holds a secret from here on, or may soon.
     fn hide(&mut self) {
         self.private = true;
-        self.leave_out(LeftOut::Secret);
-    }
-}
-
-impl Tape for Recording {
-    fn delivered(&mut self, frames: &[Vec<u8>]) {
-        if self.private {
         let mut log = lock(&self.guest.log);
         let settled = log.settled;
         let dropped = log.written.len() - settled;
@@ -513,21 +506,29 @@ impl Tape for Recording {
         log.passed = 0;
         drop(log);
         self.guests.wrote(dropped);
+        self.leave_out(LeftOut::Secret);
+    }
+}
+
+impl Tape for Recording {
+    fn delivered(&mut self, frames: &[Vec<u8>]) {
+        if self.private {
             return;
         }
         if frames.iter().any(|frame| secrecy(frame) != Secrecy::Open) {
             return self.hide();
         }
-        let frames = frames.iter().map(|frame| frame.as_slice().into()).collect();
-        self.write(&Entry::Delivered(frames));
+        let given = frames.iter().map(|frame| self.given(frame));
+        self.write(&Entry::Delivered(given.collect()));
     }
 
     fn began(&mut self, call: Call) {
         if self.private {
             return;
-        let guest = Arc::new(Guest::new(self.guests.run, number, &loading));
+        }
         self.step = Instant::now();
-        if !self.guests.on() {
+        self.hash = Hash::default();
+        self.sent = false;
         let at = self.step - self.began;
         self.write(&Entry::Began { call, at });
     }
@@ -535,7 +536,6 @@ impl Tape for Recording {
     fn called(&mut self, called: &Called<'_>) -> Option<Answer<'static>> {
         if !self.private {
             self.hash.called(called);
-        self.sent = false;
             self.calling = Some(called.import);
         }
         None
@@ -563,6 +563,7 @@ impl Tape for Recording {
         if self.private {
             return;
         }
+        self.sent = true;
         match secrecy(frame) {
             Secrecy::Open => self.hash.sent(frame),
             Secrecy::Ahead => self.hide(),
@@ -570,23 +571,22 @@ impl Tape for Recording {
                 // Nothing said that one would come: it was typed or pasted as anything else is,
                 // and what the person does reaches every guest through the root.
                 self.hide();
-        self.sent = true;
                 let mut holds = self.guests.all();
                 holds.retain(|guest| guest.name == ROOT || Arc::ptr_eq(guest, &self.guest));
                 for guest in &holds {
                     guest.leave_out(LeftOut::Secret);
                 }
                 self.guests.forget(&holds);
+                let larges = self.guests.larges_alone(&holds);
                 self.writes.left_out();
-                self.writes.forget(holds);
+                self.writes.forget(holds, larges);
             }
         }
     }
 
     fn ended(&mut self, returned: bool, failure: Option<&str>) {
-                let larges = self.guests.larges_alone(&holds);
         if let Some(why) = failure {
-                self.writes.forget(holds, larges);
+            self.writes.failed(&self.guest.name, why);
         }
         if self.private {
             return;
@@ -597,6 +597,9 @@ impl Tape for Recording {
             returned,
             failure: failure.map(Into::into),
         });
+        if self.sent {
+            lock(&self.guest.log).settle();
+        }
     }
 }
 

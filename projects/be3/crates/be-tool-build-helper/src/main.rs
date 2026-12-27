@@ -51,7 +51,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let mut arguments = env::args().skip(1);
     let mut address: SocketAddr = "127.0.0.1:9091".parse()?;
     let (mut checkout, mut state, mut keystore) = (None, None, None);
-    let mut public = "https://be3-ci.b-cdn.net".to_owned();
+    let mut public = be_tool_build_helper_protocol::PUBLIC.to_owned();
     let mut max_buck_out_gb: u64 = 40;
     while let Some(argument) = arguments.next() {
         let mut value = || arguments.next().ok_or(format!("{argument} needs a value"));
