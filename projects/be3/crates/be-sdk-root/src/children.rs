@@ -279,6 +279,8 @@ struct Stacked {
     at: usize,
     /// The occluders of the view that hide it (`occluders_of`), in the view's points.
     occluders: Vec<Rect>,
+    /// `RootBody::inert`.
+    inert: bool,
 }
 
 /// A body of a joined dock's tab or bar an editor placed (`ChildContent::DockTab`): the view
@@ -2018,6 +2020,7 @@ impl Children {
                     Stacked {
                         at: index,
                         occluders: occluders_of(placements, index),
+                        inert: false,
                     },
                 );
                 let ask = asking.entry(placements.instance).or_insert((0, child));
@@ -4161,6 +4164,11 @@ impl Stack {
         let mut shown = Vec::new();
         nested.layers(&request, body, &mut shown, escaping);
         self.cover(&mut shown, stacked);
+        if stacked.inert {
+            for layer in &mut shown {
+                layer.input.inert = true;
+            }
+        }
         match placement.layer {
             ChildLayer::Below => {
                 self.holes

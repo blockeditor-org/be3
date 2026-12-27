@@ -1,9 +1,8 @@
 use super::*;
 
-/// Where the text and the files are across the phone: the text's left edge, and the files'.
-fn across(host: &mut HostTest) -> (f32, f32) {
-    let files = host.place("#file-tree.filter").0;
-    (host.place("Pane \"Text\"").0, files)
+/// How far across the phone the text starts.
+fn across(host: &mut HostTest) -> f32 {
+    host.place("Pane \"Text\"").0
 }
 
 /// The files, opened to a folder, go back too, to the files above. A text swiped back shows them
@@ -28,7 +27,7 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     for progress in ["0.2", "0.4", "0.6", "0.8", "1"] {
         host.run(&["back", progress]);
         host.pause(16);
-        let (text, _) = across(&mut host);
+        let text = across(&mut host);
         assert!(
             text > left + 10.0,
             "the text follows the finger at {progress}: {left} then {text}"
@@ -37,7 +36,7 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     }
     host.run(&["back", "cancel"]);
     host.pause(1000);
-    assert_eq!(host.place("Pane \"Text\"").0, 0.0, "the text is back whole");
+    assert_eq!(across(&mut host), 0.0, "the text is back whole");
     host.gone("#file-tree.filter");
 
     // The next gesture takes hold of the text as it returns, not of the files it still uncovers.
@@ -46,25 +45,25 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     host.pause(16);
     host.run(&["back", "cancel"]);
     host.pause(16);
-    let returning = across(&mut host).0;
+    let returning = across(&mut host);
     assert!(returning > 10.0, "the text is on its way back: {returning}");
     host.run(&["back", "left"]);
     host.run(&["back", "1"]);
     host.pause(16);
-    let held = across(&mut host).0;
+    let held = across(&mut host);
     assert!(held >= returning, "held again: {returning} then {held}");
     host.run(&["back", "cancel"]);
     host.pause(1000);
-    assert_eq!(host.place("Pane \"Text\"").0, 0.0, "the text is back again");
+    assert_eq!(across(&mut host), 0.0, "the text is back again");
 
     host.run(&["back", "left"]);
     host.run(&["back", "0.6"]);
     host.pause(16);
-    assert!(across(&mut host).0 > 10.0, "held part of the way");
+    assert!(across(&mut host) > 10.0, "held part of the way");
     host.run(&["background"]);
     host.run(&["foreground"]);
     host.pause(1000);
-    let left = host.place("Pane \"Text\"").0;
+    let left = across(&mut host);
     assert_eq!(left, 0.0, "leaving the app cancels the gesture");
 
     host.run(&["back"]);

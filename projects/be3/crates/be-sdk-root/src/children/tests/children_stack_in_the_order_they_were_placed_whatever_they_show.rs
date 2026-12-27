@@ -23,6 +23,7 @@ fn children_stack_in_the_order_they_were_placed_whatever_they_show() {
             let stacked = Stacked {
                 at,
                 occluders: vec![cover],
+                inert: false,
             };
             let key = (place.editor, place.view, child);
             children.stacking.insert(key, stacked);

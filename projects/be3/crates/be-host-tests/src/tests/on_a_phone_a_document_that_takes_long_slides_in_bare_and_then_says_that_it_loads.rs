@@ -18,25 +18,24 @@ fn on_a_phone_a_document_that_takes_long_slides_in_bare_and_then_says_that_it_lo
     host.run(&["step", "on"]);
     host.run(&["hold", "be3.text"]);
     host.run(&["--no-settle", "tap", "TreeItem \"A line of the text.\""]);
-    for frame in 0..SLIDE {
+    let mut slid = 0;
+    loop {
         host.run(&["--no-settle", "pause", "16"]);
         let tree = host.tree();
-        if !tree.contains("Pane \"Files\"") {
-            break;
-        }
-        assert!(
-            !tree.contains("Opening"),
-            "it slides in saying it loads:\n{tree}"
-        );
         assert!(
             !tree.contains("#text.surface"),
             "it has part of the text:\n{tree}"
         );
-        if frame == 3 {
+        if tree.contains("Opening") {
+            break;
+        }
+        slid += 1;
+        assert!(slid < SLIDE, "it says that it loads:\n{tree}");
+        if slid == 4 {
             host.record_frame();
         }
     }
-    // From the frame in which it came to rest.
+    assert!(slid > 4, "it says so while it slides in, frame {slid}");
     host.wait("ProgressIndicator \"Opening\"");
     host.gone("Pane \"Files\"");
     host.gone("Button \"Undo\"");

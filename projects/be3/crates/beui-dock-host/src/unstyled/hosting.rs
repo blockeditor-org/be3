@@ -147,6 +147,7 @@ pub struct DockHostLayout {
     dragged_splits: Signal<Vec<(super::SplitId, super::SplitSize)>>,
     moving: Signal<usize>,
     holding_page: Signal<bool>,
+    pub(super) lingering: Signal<Vec<TabId>>,
     pointed: Signal<Option<u32>>,
     cleared: Signal<Option<Vec<TabId>>>,
     declared: Signal<Option<Rc<Declared>>>,
@@ -201,6 +202,7 @@ impl DockHostLayout {
             dragged_splits: create_signal(Vec::new()),
             moving: create_signal(0),
             holding_page: create_signal(false),
+            lingering: create_signal(Vec::new()),
             pointed: create_signal(None),
             cleared: create_signal(None),
             declared: create_signal(None),
@@ -454,6 +456,7 @@ impl DockHostLayout {
         let areas = areas.collect();
         let pointed = self.pointed.get();
         let (calls, called) = self.attention.get();
+        let lingering = self.lingering.get();
         self.state.with(|state| {
             let mut shared = state.clone();
             if let Some(above) = &above {
@@ -475,7 +478,7 @@ impl DockHostLayout {
                 visible: tabs
                     .iter()
                     .copied()
-                    .filter(|tab| state.is_shown(*tab, mode))
+                    .filter(|tab| state.is_shown(*tab, mode) || lingering.contains(tab))
                     .collect(),
                 fullscreen: state.fullscreen(),
                 mode,
@@ -917,6 +920,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 dragged_splits: layout.dragged_splits,
                 moving: layout.moving,
                 holding_page: layout.holding_page,
+                lingering: layout.lingering,
                 bars_away: create_memo(move || bars_hosted.with(Option::is_some)),
                 bars_lent: bars_joined.then(|| crate::unstyled::BarsLent {
                     hosted: create_memo(move || bars_hosted.get()),
