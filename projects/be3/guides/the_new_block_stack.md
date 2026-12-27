@@ -32,6 +32,7 @@ be-block-protocol      the wire format (`be3:server`)           client + server
 be-block-keys          account-level cryptography               client + server
 be-block-model         objects with ids, merge, undo            client
 be-lib-sequence        the ordered sequence under text/lists    client
+be-lib-diff            where two lists or texts differ          client
 be-lib-search          the full-text index, kept as parts       client (projects/be3/guides/blocks/host.md, Search)
 be-block-content       content traits, metadata, blobs          client + type modules
 be-block               the built-ins every editor's frame reads client

@@ -248,7 +248,8 @@ So the ABI's wgpu conversions are `projects/be3/crates/be-wasm-gpu-convert`, apa
 |---|---|
 | be-block-content | the traits, metadata, `Root`, blobs |
 | be-block-model, be-lib-sequence | `Document<R>`, text and lists |
-| be-block-commit, `similar` | `MergeResult`; `similar` is the line diff under be-block-model's sequence merge (`merge_lines`; projects/be3/decisions/type_modules_keep_similar.md) |
+| be-block-commit | `MergeResult`, `merge_lines` |
+| be-lib-diff, `similar` | where two lists or texts differ, for be-block-model's merges and edits as data; `similar` finds it (projects/be3/decisions/type_modules_keep_similar.md) |
 | be-lib-parts, be-block-store, sha2 | `Part`/`PartRef`/`Hash`, `Manifest` |
 | be-wasm-schema | the encoding of documents, operations and what crosses the wasm boundary |
 | be-block-session | the order (`Sequencer`) and `SessionMessage` the replica runs |

@@ -8,7 +8,7 @@ license.workspace = true
 be-wasm-schema = { path = "../be-wasm-schema" }
 memchr.workspace = true
 be-lib-sequence = { path = "../be-lib-sequence" }
-similar.workspace = true
+be-lib-diff = { path = "../be-lib-diff" }
 tree-sitter.workspace = true
 tree-sitter-md = { workspace = true, features = ["parser"] }
 tree-sitter-rust.workspace = true

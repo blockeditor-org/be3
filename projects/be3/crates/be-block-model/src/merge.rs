@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use be_block_commit::merge::{changed_regions, join_lines, split_lines};
+use be_block_commit::merge::{join_lines, split_lines};
 use be_block_commit::{merge_lines, merge_slices, render_conflicts};
+use be_lib_diff::changed_regions;
 
 use be_lib_sequence::marks::{Rich, Scope, Seed};
 
@@ -416,7 +417,7 @@ fn both_changed_lines(
 /// The most bytes a side of the lines both sides changed may hold for them to be merged a
 /// character at a time: past it what the two share is not all found, so larger lines refuse the
 /// merge (`Conflicts::refused`) rather than lose what ours wrote there.
-const CHARACTER_MERGE_BYTES: usize = be_block_commit::merge::COMPARED_WHOLE;
+const CHARACTER_MERGE_BYTES: usize = be_lib_diff::COMPARED_WHOLE;
 
 /// Whether lines both sides changed are past `CHARACTER_MERGE_BYTES`.
 fn too_long(base: &[u8], ours: &[u8], theirs: &[u8]) -> bool {

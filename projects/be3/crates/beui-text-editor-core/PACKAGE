@@ -17,12 +17,12 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",
@@ -36,12 +36,12 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",
@@ -55,12 +55,12 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",
@@ -74,12 +74,12 @@ write_package_value("rust.crate", {
         "linux-x86_64-html": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",
@@ -93,12 +93,12 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",
@@ -112,12 +112,12 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",
@@ -131,12 +131,12 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",
@@ -150,12 +150,12 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",
@@ -169,12 +169,12 @@ write_package_value("rust.crate", {
         "wasi-html": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",
@@ -188,12 +188,12 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",
@@ -207,12 +207,12 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-diff:be-lib-diff",
                 "//projects/be3/crates/be-lib-graphemes:be-lib-graphemes",
                 "//projects/be3/crates/be-lib-sequence:be-lib-sequence",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:similar-3.1.1",
                 "//third-party/rust:tree-sitter-0.26.11",
                 "//third-party/rust:tree-sitter-md-0.5.3",
                 "//third-party/rust:tree-sitter-rust-0.24.2",

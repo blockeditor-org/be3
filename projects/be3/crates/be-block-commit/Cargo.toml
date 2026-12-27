@@ -14,7 +14,7 @@ store = ["be-block-store/vault"]
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-store = { path = "../be-block-store", default-features = false }
 be-lib-parts = { path = "../be-lib-parts" }
-similar.workspace = true
+be-lib-diff = { path = "../be-lib-diff" }
 uuid = { workspace = true, features = ["default", "v4"] }
 
 [lints]

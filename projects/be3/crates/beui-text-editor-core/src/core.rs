@@ -1,8 +1,8 @@
 use std::{cmp::Ordering, ops::Range, sync::Arc};
 
+use be_lib_diff::{joined, text_regions};
 use be_lib_graphemes::{WordClass, is_grapheme_boundary, word_around, word_classes};
 pub use be_lib_ui_types::clipboard::{MarkValue, TextChunk, TextFragment, TextMark, TextShape};
-use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 mod ime;
 mod rich;
@@ -1982,18 +1982,14 @@ impl Core {
             return;
         };
         let document = DocumentView::new(&*read);
-        let operations = capture_diff_slices(Algorithm::Myers, document.bytes(), replacement);
-        let replacements = operations
+        let replacements = joined(text_regions(document.bytes(), replacement))
             .into_iter()
-            .filter_map(|operation| {
-                let (tag, old, new) = operation.as_tag_tuple();
-                (tag != DiffTag::Equal).then(|| {
-                    (
-                        Position::at(&document, old.start),
-                        old.len(),
-                        replacement[new].to_vec(),
-                    )
-                })
+            .map(|(old, new)| {
+                (
+                    Position::at(&document, old.start),
+                    old.len(),
+                    replacement[new].to_vec(),
+                )
             })
             .collect();
         drop(document);
