@@ -36,6 +36,8 @@ beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
 
 [dev-dependencies]
+zip = { workspace = true, features = ["deflate"] }
+image = { workspace = true, features = ["png"] }
 # The root some tests run and the app it spawns, for what they draw and where.
 be-wasm-painter-testing = { path = "../be-wasm-painter-testing" }
 be-wasm-root-testing = { path = "../be-wasm-root-testing" }
