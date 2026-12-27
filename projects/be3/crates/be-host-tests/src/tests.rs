@@ -1,20 +1,5 @@
 use crate::{HostTest, Options, Player, server};
 
-<<<<<<< HEAD
-||||||| parent of 52d2c83b3b (feat: a kind of content says that it holds secrets)
-mod where_there_is_a_share_sheet_reports_are_handed_to_it;
-mod a_reports_file_asked_for_as_the_list_closes_is_saved;
-mod a_window_closed_over_the_reports_asks_about_what_is_not_saved;
-mod a_locked_session_shows_no_reports_and_marks_a_moment;
-mod a_host_whose_frame_panics_ended_by_itself_at_the_next_start;
-=======
-mod no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block;
-mod where_there_is_a_share_sheet_reports_are_handed_to_it;
-mod a_reports_file_asked_for_as_the_list_closes_is_saved;
-mod a_window_closed_over_the_reports_asks_about_what_is_not_saved;
-mod a_locked_session_shows_no_reports_and_marks_a_moment;
-mod a_host_whose_frame_panics_ended_by_itself_at_the_next_start;
->>>>>>> 52d2c83b3b (feat: a kind of content says that it holds secrets)
 mod a_beui_demos_dock_joins_the_workspace_dock_as_a_locked_group;
 mod a_block_added_from_the_files_is_named_in_its_row;
 mod a_block_added_to_my_files_from_a_slow_server_stays_in_it;
@@ -68,6 +53,7 @@ mod a_fling_paints_only_the_strip_it_uncovers;
 mod a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online;
 mod a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back;
 mod a_host_panel_over_a_canvas_draws_and_takes_its_presses;
+mod a_host_whose_frame_panics_ended_by_itself_at_the_next_start;
 mod a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves;
 mod a_joined_blocks_tabs_carry_its_menu;
 mod a_joined_demos_tab_bodies_are_in_the_accessibility_tree;
@@ -78,6 +64,7 @@ mod a_large_file_picked_into_a_canvas_streams_in_steps_no_longer_than_a_small_on
 mod a_local_accounts_block_menus_offer_no_share;
 mod a_lock_time_chosen_in_settings_is_the_one_a_desktop_locks_at;
 mod a_locked_session_leaves_nothing_to_a_root_in_space_that_goes_on_drawing_an_old_picture;
+mod a_locked_session_shows_no_reports_and_marks_a_moment;
 mod a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed;
 mod a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on;
 mod a_map_reads_its_tiles_past_a_redirect_that_stays_on_its_host_and_none_that_leaves_it;
@@ -118,7 +105,10 @@ mod a_program_window_that_opens_or_is_switched_to_has_the_keyboard;
 mod a_programs_own_title_bar_moves_and_resizes_its_window;
 mod a_programs_popup_shows_and_takes_presses_past_its_window;
 mod a_programs_window_menu_is_its_tabs_opened_where_it_asked;
+mod a_report_deleted_in_a_host_that_records_no_more_is_gone;
 mod a_report_holds_a_picture_of_what_the_window_showed;
+mod a_report_replays_from_its_zip_alone_to_what_the_app_painted_at_the_mark;
+mod a_reports_file_asked_for_as_the_list_closes_is_saved;
 mod a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost;
 mod a_restarted_desktop_shows_the_tab_its_session_had_shown;
 mod a_restarted_host_starts_the_apps_it_had_in_use_before_their_first_use;
@@ -126,8 +116,10 @@ mod a_root_opens_a_window_of_its_own_draws_into_it_and_closes_it;
 mod a_root_shows_its_own_surface_with_an_apps_screen_over_it;
 mod a_root_that_describes_a_tree_that_is_not_one_stops_be_host_with_it;
 mod a_root_that_locks_its_session_leaves_nothing_of_it_to_a_root_in_space;
+mod a_root_that_never_drew_leaves_its_report_to_see;
 mod a_root_that_never_ends_a_step_marks_itself_and_the_reports_outlive_it;
 mod a_root_that_stops_marks_itself_and_its_report_can_be_written_in;
+mod a_run_that_ends_by_itself_in_front_is_a_report_at_the_next_start;
 mod a_second_click_on_a_zoomed_workspaces_add_button_closes_its_menu;
 mod a_second_finger_leaves_a_drag_on_a_canvass_card_alone;
 mod a_second_finger_pinches_a_canvas_only_before_the_first_drags;
@@ -171,6 +163,7 @@ mod a_tile_shows_an_edit_made_since_its_picture_was_drawn;
 mod a_tool_bar_carried_over_an_open_editor_is_drawn_above_it;
 mod a_tooltip_from_the_files_reaches_past_them;
 mod a_triangle_that_keeps_stopping_leaves_the_one_beside_it_running;
+mod a_window_closed_over_the_reports_asks_about_what_is_not_saved;
 mod a_window_dragged_on_the_desktop_sends_the_apps_nothing_until_it_is_let_go;
 mod a_window_never_shows_the_frame_in_which_its_root_locks_the_session;
 mod a_window_over_a_tab_docked_on_the_desktop_draws_above_it;
@@ -264,6 +257,9 @@ mod my_files_offers_no_delete;
 mod names_an_app_that_stopped_though_it_opened_again;
 mod names_an_app_that_stopped_while_a_wait_ran;
 mod names_what_it_shows_to_drive;
+mod no_file_of_a_devices_recording_holds_its_secrets;
+mod no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block;
+mod no_file_of_a_recording_holds_a_secret;
 mod no_frame_of_an_ordinary_session_says_it_carries_a_secret;
 mod on_a_narrow_window_the_add_menu_from_the_files_rises_as_a_sheet;
 mod on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too;
@@ -278,6 +274,7 @@ mod on_a_phone_a_picture_picked_from_a_file_lands_in_the_text_and_typing_goes_on
 mod on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it;
 mod on_a_phone_a_sheet_a_menus_row_opens_in_another_app_takes_its_place;
 mod on_a_phone_a_start_shows_nothing_and_then_the_whole_screen;
+mod on_a_phone_a_start_that_records_shows_the_strip_with_the_first_screen;
 mod on_a_phone_a_start_whose_workspace_hangs_shows_a_bar_and_later_the_menu;
 mod on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage;
 mod on_a_phone_back_at_the_accounts_leaves_the_app;
@@ -412,6 +409,13 @@ fn share_link(host: &mut HostTest) -> String {
             value.contains("#share/").then(|| value.to_owned())
         })
         .expect("the share dialog shows the link it made")
+}
+
+fn opens_the_performance_panel(host: &mut HostTest) {
+    host.click("#file-tree.host-menu");
+    host.wait("#host.menu.status");
+    host.click("#host.menu.panel.Performance");
+    host.wait("#performance.record");
 }
 
 /// The question the root asks before it closes with changes not saved.

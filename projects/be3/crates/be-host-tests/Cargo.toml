@@ -30,6 +30,7 @@ be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 beui = { path = "../beui" }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 uuid = { workspace = true, features = ["default", "v4"] }
+be-tool-replay = { path = "../be-tool-replay" }
 be-tool-drive = { path = "../be-tool-drive" }
 beui-layer-drive = { path = "../beui-layer-drive" }
 beui-paint-format = { path = "../beui-paint-format" }

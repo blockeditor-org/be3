@@ -48,6 +48,9 @@ pub(super) struct Surfaces {
     background: Signal<Option<[u8; 4]>>,
     /// What the host's own window has to see of the root.
     ready: Signal<Readiness>,
+    /// And of be-reports (`Drawn::to_see`), none until it draws where it is to: the window is first
+    /// seen with the strip.
+    over: Signal<Option<Readiness>>,
     /// The windows the root opened (`frame-done.window-requests`), each a `Window` of the
     /// document, which beui hosts as it hosts windows on the platform: a window of its own
     /// where the platform opens them (displays under DRM, headless tests), else an overlay in
@@ -137,7 +140,13 @@ impl Surfaces {
             let background = create_signal(background);
             let ready = create_signal(Readiness::Nothing);
             let covered = create_signal(false);
-            shown = Some((drawing, windows, background, ready, covered));
+            let over = create_signal(Some(Readiness::Nothing));
+            shown = Some((drawing, windows, background, (ready, over), covered));
+            let ready = create_memo(move || match over.get() {
+                Some(Readiness::Nothing) => ready.get(),
+                Some(seen) => seen,
+                None => Readiness::Nothing,
+            });
             view! {
                 <WindowRoot title="be-host" background ready>
                     <Layers>
@@ -154,7 +163,7 @@ impl Surfaces {
                 </WindowRoot>
             }
         });
-        let (shown, opened, background, ready, covered) =
+        let (shown, opened, background, (ready, over), covered) =
             shown.expect("the drawing's signals are made while the document is built");
         let surfaces = Self {
             main: Composited::new(shown),
@@ -163,6 +172,7 @@ impl Surfaces {
             covered,
             background,
             ready,
+            over,
             opened,
             displays: None,
             pointer: beui::Pos2::ZERO,
@@ -202,7 +212,16 @@ impl Surfaces {
         shows: be_wasm_root_api::Shows,
         document: &mut beui::native::Document,
     ) {
-        super::set_shows(self.ready, shows, document);
+        super::set_shows(self.ready, super::readiness(shows), document);
+    }
+
+    /// Tells it what be-reports' last picture has to see, or that it is to draw its first.
+    pub(super) fn set_over(
+        &self,
+        shows: Option<be_wasm_root_api::Shows>,
+        document: &mut beui::native::Document,
+    ) {
+        super::set_shows(self.over, shows.map(super::readiness), document);
     }
 
     /// Does what the root asked of its windows (`frame-done.window-requests`). A window it asks

@@ -19,7 +19,7 @@ const APART: &[&str] = &["pause", "1000"];
 const FILTER: &str = "SearchInput \"Filter files\"";
 const PALETTE: &str = "Dialog \"Command palette\"";
 /// The kinds of block opened, as the documents are named, and what shows once one opened.
-const KINDS: [(&str, &str); 4] = [
+pub const KINDS: [(&str, &str); 4] = [
     ("text", "Label value=\"The quick brown"),
     ("canvas", SHAPE),
     ("database", "database-view.column."),
@@ -89,7 +89,7 @@ impl Host {
     }
 
     /// What is done in the open block `block`, of the kind `kind`.
-    fn inside(&mut self, block: &str, kind: &str) -> Result<(), String> {
+    pub fn inside(&mut self, block: &str, kind: &str) -> Result<(), String> {
         let name = |does: &str| format!("{does} in {block}");
         let scrolled = ["scroll", INSIDE, "300"];
         let back: &[&str] = &["scroll", INSIDE, "-300"];

@@ -1,8 +1,8 @@
 //! A root on a thread of its own, apart from the host's frame thread, which steps be-root: the
 //! one that shows be-root's windows in space (be-host-space), and the one that shows the reports
-//! (be-host's `root::reports`). It can spawn nothing. Neither waits for the other: the host leaves what it has for the root's next frame
-//! (`Aside::before`, `hand`, `ask`) and takes what it last drew (`Aside::take`), under a lock
-//! held only to swap them.
+//! (be-host's `root::reports`). It can spawn nothing. Neither waits for the other: the host leaves
+//! what it has for the root's next frame (`Aside::before`, `hand`, `ask`) and takes what it last drew
+//! (`Aside::take`), under a lock held only to swap them.
 //!
 //! The root draws a frame once it has something new to draw it from, no sooner than a refresh of
 //! the window after the last. With the frame clock held (`Pace::Turns`) it draws one for each
@@ -18,7 +18,7 @@ use std::{
 use be_lib_layers::{LayerList, Surface};
 use be_wasm_guest_host::thread::{Pacer, paced};
 use be_wasm_host::{Clock, Display, PresentedTexture};
-use be_wasm_root_api::{AskedOfWindow, Device, FrameRequest, input::FileDrag};
+use be_wasm_root_api::{AskedOfWindow, Device, FrameRequest, Shows, input::FileDrag};
 use be_wasm_root_host::Root;
 
 /// How long letting go of the root waits for the frame it is drawing.
@@ -90,6 +90,8 @@ pub struct Drawn {
     pub draws: bool,
     /// What it asks of the host's window.
     pub asked: AskedOfWindow,
+    /// What it has to see (`frame-done.shows`).
+    pub to_see: Shows,
 }
 
 /// What came of the root since the host last asked.
@@ -571,6 +573,7 @@ fn draw<S: Serves>(
             surfaces,
             draws: root.draws(),
             asked: asked.unwrap_or_else(|| AskedOfWindow::nothing(None)),
+            to_see: done.shows,
         }),
         trees: tree.into_iter().collect(),
         asked: S::take_asked(root),

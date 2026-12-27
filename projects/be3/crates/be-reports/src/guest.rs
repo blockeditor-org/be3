@@ -2,7 +2,7 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     future::Future,
     rc::Rc,
     time::Duration,
@@ -192,8 +192,8 @@ impl Root {
     async fn save(self, reports: Vec<u64>) {
         self.enter(|shown| shown.save.set(Save::Asked));
         let save = match reports::save(reports.clone()).await {
-            Ok(Ok(SavedReports::Cancelled)) => Save::None,
-            Ok(Ok(saved)) => Save::Done { reports, saved },
+            Ok(Ok(None)) => Save::None,
+            Ok(Ok(Some(saved))) => Save::Done { reports, saved },
             Ok(Err(why)) => Save::Failed(why),
             Err(_) => Save::Failed("The app could not be asked.".to_owned()),
         };

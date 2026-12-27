@@ -8,7 +8,6 @@ use super::*;
 fn a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zip() {
     let mut host = HostTest::start(Options {
         reports: true,
-        recording: true,
         ..Options::default()
     });
     add_to_my_files(&mut host, "Text");
@@ -72,10 +71,17 @@ fn a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zi
             );
         }
     }
+    let recorded = saved.file_names().filter(|name| name.starts_with("logs/"));
+    assert!(recorded.count() > 2, "the guests' recordings are in it");
     std::fs::remove_file(&zip).expect("the zip goes");
     host.click("#reports.saved.delete");
-    host.wait("No reports yet");
+    host.wait(&format!("#reports.{}.undo", ids[0]));
+    host.click(&format!("#reports.{}.undo", ids[1]));
+    host.wait(&format!("#reports.{}.delete", ids[1]));
+    host.snapshot("a_report_deleted_can_be_brought_back_until_the_list_closes");
     host.click("#reports.back");
+    host.wait("Reports (1)");
+    host.gone("Marked ");
     host.wait("Notes on");
 
     let holds = |held: &[u8], text: &str| held.windows(text.len()).any(|at| at == text.as_bytes());

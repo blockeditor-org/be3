@@ -1,7 +1,5 @@
 //! What it shows: the strip, or the list over the whole window.
 
-use std::collections::BTreeSet;
-
 use be_wasm_root_api::Report;
 use beui::{
     Align, Align2, Direction, Justify, NodeId, Overflow,
@@ -15,8 +13,30 @@ use super::*;
 /// How long the strip says that a moment was marked.
 const MARKED: Duration = Duration::from_secs(4);
 
-const PRIVACY: &str = "Each report holds a picture of the window, what you write here and how fast \
-    the app ran. They stay on this device until you save them somewhere or delete them.";
+/// What is in the reports, whose recordings reach back to `since`.
+fn privacy(since: Option<String>) -> String {
+    let since = since.map_or_else(String::new, |since| format!(" since {since}"));
+    format!(
+        "Each report holds a picture of the window, what you write here, how fast the app ran, the \
+         device and the app's version, why anything stopped, and what you did and what was \
+         open{since}: whatever the workspace holds, its keys and links, contacts' names and emails, \
+         what you copied or pasted, and what a terminal showed, passwords typed there or in ordinary \
+         text included. So record in a workspace meant for testing. Left out are password fields and \
+         your account's keys. The reports stay on this device until you save them somewhere or \
+         delete them."
+    )
+}
+
+/// The moment `nanos` since the Unix epoch, by its day and time.
+fn moment(nanos: u64, offset: i32) -> String {
+    let at = local(nanos, offset);
+    format!(
+        "{} {}, {}",
+        at.date.day,
+        at.date.month_name(),
+        at.time.format(HourCycle::H24)
+    )
+}
 
 #[component]
 pub(super) fn Reports(
@@ -25,6 +45,15 @@ pub(super) fn Reports(
     on_save: Callback<Vec<u64>>,
 ) -> NodeId {
     let open = create_memo(move || shown.reporting.with(|reporting| reporting.open));
+    create_effect_on_change(
+        move || open.get(),
+        move |open, _| {
+            // What it says of the reports that were saved is over, as are those that were deleted.
+            if !open && shown.save.with_untracked(|save| *save != Save::Asked) {
+                shown.save.set(Save::None);
+            }
+        },
+    );
     view! {
         <Show
             value={open}
@@ -47,12 +76,13 @@ fn Strip(shown: Shown) -> NodeId {
         says.set(false);
         None
     });
-    create_effect(move || {
-        if marked.get().is_some() {
+    create_effect_on_change(
+        move || marked.get(),
+        move |_, _| {
             says.set(true);
             over.restart(MARKED);
-        }
-    });
+        },
+    );
     let label = create_memo(move || match marked.get().filter(|_| says.get()) {
         Some(at) => format!(
             "Marked {}",
@@ -60,7 +90,14 @@ fn Strip(shown: Shown) -> NodeId {
                 .time
                 .format(HourCycle::H24)
         ),
-        None => "Tap here when something goes wrong".to_owned(),
+        None => match reporting.with(|reporting| reporting.left_out.join(", ")) {
+            none if none.is_empty() => "Tap here when something goes wrong".to_owned(),
+            left_out => format!("Tap when something goes wrong. Not recorded: {left_out}"),
+        },
+    });
+    let said = create_memo(move || match says.get() {
+        true => label.get(),
+        false => String::new(),
     });
     let color = create_memo(move || match says.get() {
         true => TextColor::Success,
@@ -86,6 +123,7 @@ fn Strip(shown: Shown) -> NodeId {
                         <Line glyph=ICON_BUG label={label} color={color} />
                     </Pressable>
                 </ListItem>
+                <Status said={said} />
                 <Pressable
                     label={count}
                     radius=Radius::None
@@ -129,15 +167,21 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
     });
     let left_out = create_signal(BTreeSet::<u64>::new());
     let chosen = create_memo(move || {
-        let mut ids = ids.get();
-        left_out.with(|left_out| ids.retain(|id| !left_out.contains(id)));
-        ids
+        reporting.with(|reporting| {
+            let reports = reporting.reports.iter().filter(|report| !report.deleted);
+            let ids = reports.map(|report| report.id);
+            left_out.with(|left_out| ids.filter(|id| !left_out.contains(id)).collect::<Vec<_>>())
+        })
     });
     let some = create_memo(move || ids.with(|ids| !ids.is_empty()));
     let saving = create_memo(move || shown.save.with(|save| *save == Save::Asked));
     let save_label = create_memo(move || match chosen.with(Vec::len) {
         1 => "Save 1 report".to_owned(),
         count => format!("Save {count} reports"),
+    });
+    let holds = create_memo(move || {
+        let since = reporting.with(|reporting| reporting.since);
+        privacy(since.map(|since| moment(since, shown.utc_offset.get())))
     });
     view! {
         <Page
@@ -146,8 +190,8 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
                 false => "Reports".to_owned(),
             }}
             description={move || match stopped.get() {
-                Some(why) => format!("It stopped because {why}."),
-                None => PRIVACY.to_owned(),
+                Some(why) => format!("It stopped because {why}. {}", holds.get()),
+                None => holds.get(),
             }}
             narrow=true
         >
@@ -187,13 +231,22 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
                     />
                 </Show>
             </List>
-            <Saved save={shown.save} />
+            <Saved shown />
             <Show
                 value={some}
-                fallback={|| view! {
+                fallback={move || view! {
                     <EmptyState
                         title="No reports yet"
-                        message="Tap the strip at the top of the window, or press Ctrl+Shift+F12, when something goes wrong."
+                        message={move || match reporting.with(|reporting| reporting.recording) {
+                            true => {
+                                "Tap the strip at the top of the window when something goes wrong. \
+                                 On a keyboard, Ctrl+Shift+F12 does the same."
+                            }
+                            false => {
+                                "Turn on recording in the performance panel to mark when something \
+                                 goes wrong."
+                            }
+                        }.to_owned()}
                     />
                 }}
             >
@@ -209,23 +262,53 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
 
 /// What came of saving, which offers to delete what was saved.
 #[component]
-fn Saved(save: Signal<Save>) -> NodeId {
+fn Saved(shown: Shown) -> NodeId {
+    let save = shown.save;
     let says = create_memo(move || {
         save.with(|save| match save {
             Save::None | Save::Asked => None,
-            Save::Done { saved, .. } => Some(match saved {
-                SavedReports::Kept(kept) => format!(
-                    "The file could not be saved elsewhere ({}). It is at {}. Delete the reports in it?",
-                    kept.why, kept.path
-                ),
-                SavedReports::Saved | SavedReports::Cancelled => {
-                    "Saved. Delete the saved reports from this device?".to_owned()
+            Save::Done { saved, .. } => {
+                let mut says = match &saved.kept {
+                    Some(kept) => format!(
+                        "The file could not be saved elsewhere ({}). It is at {} until you save \
+                         again or delete any report.",
+                        kept.why, kept.path
+                    ),
+                    None => "Saved.".to_owned(),
+                };
+                let of = |ids: &[u64]| {
+                    let offset = shown.utc_offset.get();
+                    shown.reporting.with(|reporting| {
+                        let mut reports = reporting.reports.clone();
+                        reports.retain(|report| ids.contains(&report.id));
+                        let of = reports.iter().map(|report| moment(report.marked, offset));
+                        of.collect::<Vec<_>>().join("; ")
+                    })
+                };
+                if !saved.without.is_empty() {
+                    says += &format!(
+                        " To keep the file small it has only some of the recordings of the \
+                         reports of {}: take fewer at once to have more.",
+                        of(&saved.without)
+                    );
                 }
-            }),
+                if !saved.small.is_empty() {
+                    says += &format!(
+                        " It has only small pictures in the reports of {}.",
+                        of(&saved.small)
+                    );
+                }
+                if saved.kept.is_none() {
+                    says += " Delete the saved reports from this device?";
+                }
+                Some(says)
+            }
             Save::Failed(why) => Some(format!("The reports could not be saved: {why}")),
         })
     });
-    let done = create_memo(move || save.with(|save| matches!(save, Save::Done { .. })));
+    let done = create_memo(move || {
+        save.with(|save| matches!(save, Save::Done { saved, .. } if saved.kept.is_none()))
+    });
     let delete = move || {
         if let Save::Done { reports, .. } = save.get_untracked() {
             tell(reports::delete(reports));
@@ -289,13 +372,7 @@ fn Row(
     let picture = create_memo(move || shown.pictures.with(|pictures| pictures.get(&id).cloned()));
     let when = create_memo(move || {
         let marked = report.with(|report| report.as_ref().map_or(0, |report| report.marked));
-        let at = local(marked, shown.utc_offset.get());
-        format!(
-            "{} {}, {}",
-            at.date.day,
-            at.date.month_name(),
-            at.time.format(HourCycle::H24)
-        )
+        moment(marked, shown.utc_offset.get())
     });
     let fault = create_memo(move || report.with(|report| report.as_ref()?.fault.clone()));
     let lost = create_memo(move || of(|report| report.lost));
@@ -317,47 +394,67 @@ fn Row(
         text.set(written.clone());
         tell(reports::write(id, written));
     };
-    view! {
-        <Card>
-            <List spacing=Space::Md>
-                <List direction=Direction::Horizontal spacing=Space::Md align=Align::Center>
-                    <ListItem grow=1.0>
-                        <Checkbox
-                            label={when}
-                            checked={Binding::new(chosen, Callback::new(choose))}
-                            @test_id={format!("reports.{id}.chosen")}
+    let deleted = create_memo(move || of(|report| report.deleted));
+    let gone = create_memo(move || format!("Deleted: {}", when.get()));
+    let kept = move || {
+        view! {
+            <Card>
+                <List spacing=Space::Md>
+                    <List direction=Direction::Horizontal spacing=Space::Md align=Align::Center>
+                        <ListItem grow=1.0>
+                            <Checkbox
+                                label={when}
+                                checked={Binding::new(chosen, Callback::new(choose))}
+                                @test_id={format!("reports.{id}.chosen")}
+                            />
+                        </ListItem>
+                        <Button
+                            label="Delete this report"
+                            icon_only=true
+                            glyph=ICON_TRASH
+                            @test_id={format!("reports.{id}.delete")}
+                            on_click={move || tell(reports::delete(vec![id]))}
                         />
-                    </ListItem>
-                    <Button
-                        label="Delete this report"
-                        icon_only=true
-                        glyph=ICON_TRASH
-                        @test_id={format!("reports.{id}.delete")}
-                        on_click={move || tell(reports::delete(vec![id]))}
+                    </List>
+                    <Show value={fault}>|fault: ReadSignal<String>|
+                        <Text style=TextStyle::CAPTION color=TextColor::Danger>{fault}</Text>
+                    </Show>
+                    <Show value={lost}>
+                        <Text style=TextStyle::CAPTION color=TextColor::Muted>
+                            "What was recorded of it is gone, or part of it, to make room for newer \
+                             recordings."
+                        </Text>
+                    </Show>
+                    <Show value={move || picture.with(Option::is_some)}>
+                        <Frame height={Size::Custom(PICTURE)}>
+                            <Picture image={picture} radius=Radius::Md />
+                        </Frame>
+                    </Show>
+                    <TextInput
+                        value={Binding::new(text, Callback::new(write))}
+                        label="What went wrong"
+                        placeholder="What went wrong? You can leave this empty."
+                        @test_id={format!("reports.{id}.text")}
                     />
                 </List>
-                <Show value={fault}>|fault: ReadSignal<String>|
-                    <Text style=TextStyle::CAPTION color=TextColor::Danger>{fault}</Text>
-                </Show>
-                <Show value={lost}>
-                    <Text style=TextStyle::CAPTION color=TextColor::Muted>
-                        "What was recorded of it is gone, or part of it, to make room for newer \
-                         recordings."
-                    </Text>
-                </Show>
-                <Show value={move || picture.with(Option::is_some)}>
-                    <Frame height={Size::Custom(PICTURE)}>
-                        <Picture image={picture} radius=Radius::Md />
-                    </Frame>
-                </Show>
-                <TextInput
-                    value={Binding::new(text, Callback::new(write))}
-                    label="What went wrong"
-                    placeholder="What went wrong? You can leave this empty."
-                    @test_id={format!("reports.{id}.text")}
-                />
-            </List>
-        </Card>
+            </Card>
+        }
+    };
+    view! {
+        <Show value={deleted} fallback={kept}>
+            <Card>
+                <List direction=Direction::Horizontal spacing=Space::Md align=Align::Center>
+                    <ListItem grow=1.0>
+                        <Text color=TextColor::Muted>{gone}</Text>
+                    </ListItem>
+                    <Button
+                        label="Undo"
+                        @test_id={format!("reports.{id}.undo")}
+                        on_click={move || tell(reports::restore(id))}
+                    />
+                </List>
+            </Card>
+        </Show>
     }
 }
 

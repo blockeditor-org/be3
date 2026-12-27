@@ -1,11 +1,11 @@
-use std::{io::Read as _, sync::mpsc, time::Duration};
+use std::{sync::mpsc, time::Duration};
 
 use be_host_root::keeper::{Fault, Moment, Shot, Told, ZIP};
 
 use super::Directory;
 use crate::Reports;
 
-fn moment(at: u64, fault: Option<Fault>) -> Moment {
+pub(super) fn moment(at: u64, fault: Option<Fault>) -> Moment {
     Moment {
         at: Duration::from_millis(at),
         fault,
@@ -16,7 +16,6 @@ fn moment(at: u64, fault: Option<Fault>) -> Moment {
             desktop: false,
             origin: None,
         },
-        memory: Some((vec![7; 70_000], Duration::from_millis(3))),
     }
 }
 
@@ -93,7 +92,17 @@ fn reports_are_read_back_as_they_were_kept() {
         }),
     );
     let zip = zipped.recv().expect("it answers").expect("it zips");
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip)).expect("it is a zip");
+    assert!(zip.without.is_empty() && zip.small.is_empty());
+    let (keeps, kept) = mpsc::channel();
+    let keep = |bytes: Vec<u8>| {
+        let keeps = keeps.clone();
+        reports.keep(bytes, Box::new(move |kept| drop(keeps.send(kept))));
+        kept.recv().expect("it answers").expect("it is kept")
+    };
+    let beside = keep(zip.bytes.clone());
+    assert_eq!(beside, data.0.join("reports").join(ZIP));
+    assert_eq!(std::fs::read(&beside).ok().as_ref(), Some(&zip.bytes));
+    let zip = zip::ZipArchive::new(std::io::Cursor::new(zip.bytes)).expect("it is a zip");
     let mut names: Vec<_> = zip.file_names().map(str::to_owned).collect();
     names.sort();
     assert_eq!(
@@ -107,13 +116,8 @@ fn reports_are_read_back_as_they_were_kept() {
             format!("{faulted}/report.json"),
         ]
     );
-    let mut about = String::new();
-    zip.by_name(&format!("{first}/report.json"))
-        .expect("it says what it is of")
-        .read_to_string(&mut about)
-        .expect("it is text");
-    assert!(about.contains("\"bytes\": 70000"), "{about}");
     reports.delete(vec![first, again, faulted]);
+    reports.forget_deleted();
     reports.finish();
     assert!(reports.reports().is_empty());
     std::fs::create_dir(data.0.join("reports/12")).expect("one cut off as it was written");

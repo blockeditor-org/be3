@@ -46,13 +46,23 @@ fn what_begins_in_the_strip_is_the_strips_until_it_is_let_go() {
     // Another window has no strip.
     let other = WindowId::from_raw(7);
     assert_eq!(routes.route(other, &moved(10.0), STRIP, false), To::Root);
-    // Under the list the root hears nothing but what holds for both.
+    // Under the list the root hears nothing of its window but what holds for both, and all that is
+    // of its other windows.
     routes.open = true;
     assert_eq!(
         routes.route(WindowId::MAIN, &moved(90.0), STRIP, false),
         To::Reports
     );
-    assert_eq!(routes.route(other, &moved(90.0), STRIP, false), To::Nobody);
+    assert_eq!(routes.route(other, &moved(90.0), STRIP, false), To::Root);
+    let focus = |window, focused| (window, Input::Focus(focused));
+    for ((window, input), to) in [
+        (focus(WindowId::MAIN, false), To::Reports),
+        (focus(other, true), To::Root),
+        (focus(other, false), To::Root),
+        (focus(WindowId::MAIN, true), To::Reports),
+    ] {
+        assert_eq!(routes.route(window, &input, STRIP, false), to);
+    }
     assert_eq!(
         routes.route(WindowId::MAIN, &Input::PointersCancelled, STRIP, false),
         To::Both
