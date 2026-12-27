@@ -5,7 +5,7 @@ use be_block_protocol::{BlockSummary, KeySet};
 use be_block_store::StoreError;
 use uuid::Uuid;
 
-use super::{KeptLog, Listing, Op, Refs, Row, State, Table, encode_raw, kept_logs, row};
+use super::{KeptLog, Listing, Op, Refs, Row, State, Table, kept_logs, row, wrap_key};
 
 /// Changes to what `Refs` holds, written to the database in one commit however many they are
 /// (`write`). Memory has each at once, so no one else may run between the first and the write,
@@ -89,8 +89,7 @@ impl Batch<'_> {
                 continue;
             }
             let sequence = state.take();
-            let mut key = wrap.key.as_bytes().to_vec();
-            key.extend(encode_raw(&wrap.wrapped_by));
+            let key = wrap_key(wrap.key, &wrap.wrapped_by);
             self.rows
                 .push(row(Table::Wrap, key, &(sequence, wrap.clone())));
             let held = state.wraps.insert(slot, (sequence, wrap.clone()));

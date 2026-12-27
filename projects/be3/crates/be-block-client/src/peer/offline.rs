@@ -1786,6 +1786,7 @@ impl<S: ObjectStore> Peer<S> {
             {
                 let blocks = self.refs.below(summary.id);
                 self.forget_held_histories(blocks.iter().copied());
+                self.refs.unlist(&blocks)?;
                 forgotten += self.refs.forget(&blocks)?;
             }
         }
@@ -1796,6 +1797,7 @@ impl<S: ObjectStore> Peer<S> {
         let mut blocks = self.refs.below(block);
         blocks.insert(block);
         self.forget_held_histories(blocks.iter().copied());
+        self.refs.unlist(&blocks)?;
         Ok(self.refs.forget(&blocks)?)
     }
 
@@ -2026,7 +2028,7 @@ pub(crate) fn unreachable(error: &ClientError) -> bool {
     error.is_unreachable()
 }
 
-pub(super) fn lost_access(code: ErrorCode) -> bool {
+pub(crate) fn lost_access(code: ErrorCode) -> bool {
     matches!(code, ErrorCode::PermissionDenied | ErrorCode::BlockNotFound)
 }
 

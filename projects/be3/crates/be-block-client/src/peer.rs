@@ -77,6 +77,7 @@ pub use journal::Submitted;
 pub mod log;
 mod notifications;
 mod offline;
+pub(crate) use offline::lost_access;
 mod prefixes;
 mod reseal;
 mod rotation;
@@ -1215,6 +1216,14 @@ impl<S: ObjectStore> Peer<S> {
             database,
             ..
         } = info.await?;
+        if self
+            .database
+            .lock()
+            .unwrap()
+            .is_some_and(|was| was != database)
+        {
+            self.refs.server_restored()?;
+        }
         *self.database.lock().unwrap() = Some(database);
         let be_block_protocol::Organization {
             role,
@@ -4120,6 +4129,8 @@ impl<S: ObjectStore> Peer<S> {
 
     /// What the server says of a block, or offline what this device last heard.
     pub(super) async fn server_summary(&self, block: Uuid) -> Result<BlockSummary, ClientError> {
+        // One this device does not know yet may be made here, and taken, before the answer.
+        let unknown = self.uncreated(block) || self.refs.summary(block).is_none();
         let response = self.asked_summary(block).await;
         match response {
             Ok(block) => {
@@ -4131,18 +4142,94 @@ impl<S: ObjectStore> Peer<S> {
                 None => Err(error),
             },
             Err(ClientError::Refused(code, message)) => {
-                if offline::lost_access(code)
-                    && !self.refs.creating(block)
-                    && self.refs.refused_creation(block).is_none()
-                {
-                    self.forget_held_histories([block]);
-                    let _ = self.refs.lose_access(block);
-                    let _ = self.move_to_unsent(block, None);
+                if offline::lost_access(code) && !unknown {
+                    self.not_there(block);
                 }
                 Err(ClientError::Refused(code, message))
             }
             Err(error) => Err(error),
         }
+    }
+
+    /// The server says `block` is not there for this account: what this device keeps of it is
+    /// let go of, its name too once nothing of it waits unsent. Not for one the server had yet to
+    /// be told of: made here since it was asked, or before, which the caller looks at as it asks,
+    /// since the creation may have been taken by now.
+    fn not_there(&self, block: Uuid) {
+        if self.uncreated(block) {
+            return;
+        }
+        self.forget_held_histories([block]);
+        let _ = self.refs.lose_access(block);
+        let _ = self.move_to_unsent(block, None);
+        let _ = self.refs.forget(&[block].into());
+    }
+
+    /// Reads where each of `blocks`, which left a tree this device follows, went: keeps those
+    /// this account may still know of, and lets go of the rest (`not_there`). One the server has
+    /// yet to be told of went nowhere, and is not asked for.
+    pub async fn follow_out(&self, blocks: &[Uuid]) -> Result<Vec<BlockSummary>, ClientError> {
+        let mut blocks = blocks.to_vec();
+        blocks.retain(|block| !self.uncreated(*block));
+        let found = self.read_summaries(&blocks).await?;
+        self.learn(&found).await?;
+        let there: std::collections::HashSet<Uuid> =
+            found.iter().map(|summary| summary.id).collect();
+        for block in blocks {
+            if !there.contains(&block) {
+                self.not_there(block);
+            }
+        }
+        Ok(found)
+    }
+
+    /// Those of `blocks` this device takes this account to view.
+    pub fn viewed(&self, blocks: &[Uuid]) -> Vec<Uuid> {
+        let viewed = |block: &Uuid| {
+            self.refs
+                .summary(*block)
+                .is_some_and(|summary| summary.access.can_view())
+        };
+        blocks.iter().copied().filter(viewed).collect()
+    }
+
+    /// The blocks beneath `root`, as their summaries here place them.
+    pub fn below(&self, root: Uuid) -> std::collections::HashSet<Uuid> {
+        self.refs.below(root)
+    }
+
+    /// At most `most` of the blocks whose summary here changed since they were last taken, every
+    /// one at first (`known_summary` answers what each is now).
+    pub fn take_touched(&self, most: usize) -> Vec<Uuid> {
+        self.refs.take_touched(most)
+    }
+
+    pub fn has_touched(&self) -> bool {
+        self.refs.has_touched()
+    }
+
+    /// How far this device knows every block in the tree of `entry` (`set_listed_through`), kept
+    /// across restarts.
+    pub fn listed_through(&self, entry: Uuid) -> Option<crate::refs::ListedThrough> {
+        self.refs.listed_through(entry)
+    }
+
+    pub fn listed_entries(&self) -> Vec<Uuid> {
+        self.refs.listed_entries()
+    }
+
+    pub fn listed_count(&self) -> usize {
+        self.refs.listed_count()
+    }
+
+    /// Notes that this device learned (`learn`) every change to the tree of `entry` through
+    /// `through`, or with None that it no longer keeps up with the tree.
+    pub fn set_listed_through(
+        &self,
+        entry: Uuid,
+        through: Option<crate::refs::ListedThrough>,
+    ) -> Result<(), ClientError> {
+        Ok(self.refs.set_listed_through(entry, through)?)
     }
 
     /// The blocks of `listing`; offline, what this device last heard, and for a local account
@@ -5556,7 +5643,6 @@ impl<S: ObjectStore> Peer<S> {
         since: u64,
         follow: bool,
     ) -> Result<(Vec<BlockSummary>, Vec<Uuid>, u64), ClientError> {
-        const PAGE: u32 = 200;
         let (mut summaries, mut removed) = (Vec::new(), Vec::new());
         let mut after = ChangeCursor {
             changed: since,
@@ -5564,7 +5650,14 @@ impl<S: ObjectStore> Peer<S> {
         };
         let mut follow = follow;
         loop {
-            let page = self.changed_page(entry, after, PAGE, follow).await?;
+            let page = self
+                .changed_page(
+                    entry,
+                    after,
+                    be_block_protocol::MAX_CHANGES_PER_PAGE,
+                    follow,
+                )
+                .await?;
             follow = false;
             self.learn(&page.summaries).await?;
             summaries.extend(page.summaries);
