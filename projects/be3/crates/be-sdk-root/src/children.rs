@@ -3857,14 +3857,15 @@ impl Children {
             };
             let clip = to_window.bounds(clip).intersect(shown);
             let place = from_window.bounds(clip);
-            // Its surface is cleared to its backdrop where its app drew: the fill is needed only
-            // where its place reaches past that, the room it grew into.
+            // Its surface is cleared to its backdrop where its app drew, but under its overlays: the
+            // fill is needed only there, and where its place reaches past that, the room it grew
+            // into.
             let drew = Rect::from_min_max(
                 pos2(0.0, 0.0),
                 pos2(shown_child.size.0 as f32, shown_child.size.1 as f32),
             );
             let grown = !waiting && !drew.expand(0.5).contains_rect(place);
-            if grown {
+            if grown || !waiting && app.has_overlays(child.screen(editor)) {
                 shown_child.fill = backdrop;
             }
             shown_child.clip = match shown_child.fill.is_some() {
