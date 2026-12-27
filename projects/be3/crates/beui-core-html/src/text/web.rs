@@ -612,7 +612,7 @@ fn boxes(model: &TextModel, frame: &Frame, stops: &Stops) -> Vec<(&'static str, 
                 ),
                 vec2(caret.width, frame.line as f32),
             );
-            let (shape, corners, angle) = handle_shape(area, handle);
+            let (shape, corners, angle) = handle_shape(area, handle, 1.0);
             boxes.push((
                 "beui-caret-handle",
                 format!(
