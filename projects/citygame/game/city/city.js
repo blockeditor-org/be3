@@ -246,7 +246,7 @@ function* chunkBits(b, f, dry, mesher) {
     if (hasBalcony(b, f)) for (const u of units(b, f)) if (u.balcony !== undefined) at(0, 0, 0, u.r, () => door(u.balcony, side(E, u.r).h - .15, 0, 1.2, 2.5, { c: 0x9fd0ce, m: 0 }));
     if (f === b.g && carsOf(b).length > 1 && !b.sealed) liftStands(b);
   });
-  yield; { const A = roof ? null : pts(b, f, -.3); at(0, f * FH, 0, 0, () => setDown(sp, A && (q => { const [x, z] = toL(b.F, q[0], q[2]), r = Math.min(q[3], q[5]) * .9; return sdPoly(A, x, z) < .02 - Math.min(r, .3); }))); } if (!dry && !roof && typeof belongings === 'function') belongings(b, f, sp); SP = sp0; RBS = null;
+  yield; { const A = roof ? null : pts(b, f, -.3); at(0, f * FH, 0, 0, () => setDown(sp, A && (q => { const [x, z] = toL(b.F, q[0], q[2]), r = Math.min(q[3], q[5]) * .9; return sdPoly(A, x, z) < .02 - Math.min(r, .3); }))); } if (!dry && !roof && typeof belongings === 'function') yield* belongings(b, f, sp); if (!dry && roof && b.home9 && typeof keepsakes === 'function') keepsakes(b.home9, b.poly || b.id % 3 !== 1 ? [] : PEOPLE.filter(c => c.bed.pl.b === b && c.bed.pl.f === f), b.seed * 5 + 607, 0); SP = sp0; RBS = null;
   if (dry) { FR = F_WORLD; CH = null; SPOTS = null; return ch; } yield;
   if (!roof) { chainRooms(b.rooms[f], ch.rooms[0], ty[0] === 'priv' ? ch.rooms[1] : 0, ch.rooms); for (const d of ch.doors) if (!d.lift) for (const s of [0, 1]) { // each face of a door has the light of its side
     const k = s ? -.16 : .16, [u, w] = toL(b.F, d.x + Math.sin(d.a) * k, d.z + Math.cos(d.a) * k); d[s ? 'back' : 'room'] = sdPoly(pts(b, f), u, w) > 0 ? 0 : lightAt(b.rooms[f], u, d.y + 1, w); }
@@ -258,16 +258,15 @@ function* chunkBits(b, f, dry, mesher) {
 const atticTop = b => { const rect = !b.poly, E = ext(b, b.hi - 1), D = rect ? E[3] - E[1] : 0, ap = rect ? D / 2 : walls(b, b.hi - 1)[0].h; return b.hat === 'hull' ? 3.6 : 1 + ap * (b.hat === 'spire' ? 2.3 : b.hat === 'dome' ? 1.15 : b.hat === 'cone' ? 1.5 : D < 14 ? 1.02 : .78); };
 function furnishAttic(b) {
   { const q = b.hat === 'hull' ? .3 : 1.2, A = b.poly ? null : ext(b, b.hi - 1); if (A) newRoomBox(A[0] + q, 0, A[1] + q, A[2] - q, 3.5, A[3] - q); else { const r = b.poly.R(b.hi - 1) * .6; newRoomBox(-r, 0, -r, r, 3.5, r); } }
-  R = b.rooms[b.hi]; const E = ext(b, b.hi - 1), W = b.poly ? 14 : E[2] - E[0], k = b.id % 3; box(-1.2, 3.0, -.12, 1.2, 3.03, .12, 0xffd9a0, 6); for (const s of [-1, 1]) cyl(s, 3.03, 0, .012, .012, Math.max(.5, b.rooms[b.hi] ? atticTop(b) - 3.4 : 1), 0x333333, 0, 4); F.rug(0, -2.6, 3.4, 2.4);
-  if (k === 0) { F.sofa(0, -4.2, 0, 2.2, pick(CLOTH)); F.round(0, -2.6, .4, 0xa9764a, .4); F.books(-CW - .4, 2.6, 3, 1.8); F.lamp(1.7, -4); } else if (k === 1) { for (const x of [-2.4, 0, 2.4]) F.bed(x, -3.6, 0, 1); F.lamp(1.2, -4.2); } else { F.table(0, -2.8, 2.2, 1); F.chair(-.6, -3.7, 0, pick(CLOTH), .3); F.chair(.6, -1.9, 2, pick(CLOTH), .3); F.shelf(-CW - .5, 2.6, 3, 1.8); }
+  R = b.rooms[b.hi]; const E = ext(b, b.hi - 1), W = b.poly ? 14 : E[2] - E[0], k = b.id % 3; box(-1.2, 3.0, -.12, 1.2, 3.03, .12, 0xffd9a0, 6); for (const s of [-1, 1]) cyl(s, 3.03, 0, .012, .012, Math.max(.5, b.rooms[b.hi] ? atticTop(b) - 3.4 : 1), 0x333333, 0, 4); garret(b, E, W, k);
   if (b.hat === 'hull') { // under the lid of a block in Warren: a floor of its own, lamps, and beds of greens to one side of the living room, shelves to the other
     const [ax, az, hx, hz] = [E[0] + .3, E[1] + .3, E[2] - .3, E[3] - .3]; for (const [x0, z0, x1, z1] of [[ax, az, hx, HZ0], [ax, HZ1, hx, hz], [ax, HZ0, HX0, HZ1], [HX1, HZ0, hx, HZ1]]) if (x1 - x0 > .05 && z1 - z0 > .05) box(x0, 0, z0, x1, .012, z1, 0x9a6b42, 3, 0, 4);
     for (let x = ax + 2.2; x < hx - 1.4; x += 3.4) for (let z = az + 2; z < hz - 1.2; z += 3.4) if (Math.abs(x) > CW + .9 || z < -1.2 || z > 5.2) box(x - .5, 3.44, z - .14, x + .5, 3.47, z + .14, 0xffe8c8, 6);
     const S4 = [[ax + 1, -CW - 1.6, 1], [CW + 1.6, hx - 1, 0]]; for (const [x0, x1, green] of S4) for (let z = az + 1.5; z < hz - .9; z += green ? 2 : 2.2) if (x1 - x0 > 1.9) { const w = Math.min(x1 - x0, green ? 3.1 : 2.4), n = Math.max(1, Math.floor((x1 - x0 + 1) / (w + 1))); for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (i + .5) / n; green ? F.hydro(x, z, 0, w, 1) : RN() < .7 ? F.shelf(x, z, 0, w, 1.9) : F.crate(x, z); } }
     if (hz > 8) { F.table(0, hz - 2.2, 2.4, 1); for (const x of [-.7, .7]) { F.chair(x, hz - 3.1, 0, pick(CLOTH), .3); F.chair(x, hz - 1.3, 2, pick(CLOTH), .3); } }
-    F.plant(3.6, -3.4, 1.2); spot(1.4, 0, -1.2, 1); return;
+    spot(1.4, 0, -1.2, 1); return;
   }
-  if (W > 14) for (let i = 0; i < 9; i++) F.crate((i & 1 ? 1 : -1) * (W / 2 - 2.1 - RN() * 2), (i >> 1) * 1.1 - 2.2); F.plant(3.6, -3.4, 1.2); spot(1.4, 0, -1.2, 1);
+  if (W > 14) for (let i = 0; i < 9; i++) F.crate((i & 1 ? 1 : -1) * (W / 2 - 2.1 - RN() * 2), (i >> 1) * 1.1 - 2.2); spot(1.4, 0, -1.2, 1);
 }
 // ---------- decks
 const LIGHTS = perPlat();
