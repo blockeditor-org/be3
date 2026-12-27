@@ -4,9 +4,6 @@
 
 use be_wasm_schema::Schema;
 
-mod material;
-pub use material::{Material, Tone};
-
 /// What a host that draws glass calls it.
 pub const NAME: &str = "glass";
 

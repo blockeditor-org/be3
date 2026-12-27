@@ -130,12 +130,20 @@ impl FrameNode {
         if let Some(effect) = effect.filter(|effect| windows.hosts_effect(effect.name)) {
             // The effect shows through its window from under it, whatever the window drew there,
             // and so does what lies between panes of it.
-            if effect.part != EffectPart::Gap || !self.style.fill.is_clear() {
-                painter.punch(rect, self.style.radius.least());
+            let fill = self.style.fill;
+            match effect.part {
+                EffectPart::Pane { .. } => painter.punch(rect, self.style.radius.least()),
+                EffectPart::Gap { shade } if !fill.is_clear() => {
+                    painter.punch(rect, self.style.radius.least());
+                    let fill = doc.preferences().resolve_color(fill);
+                    painter.rect_filled(rect, self.style.radius, fill.scale_alpha(shade));
+                }
+                EffectPart::Gap { .. } => {}
             }
             if let Some(child) = self.child {
                 crate::paint::paint(doc, painter, rects, child);
             }
+            self.paint_outline(doc, painter, rect, |outline| outline.over_effect);
             return;
         }
         if !self.style.fill.is_clear() {
@@ -148,7 +156,17 @@ impl FrameNode {
         if let Some(child) = self.child {
             crate::paint::paint(doc, painter, rects, child);
         }
-        if let Some(outline) = self.style.outline {
+        self.paint_outline(doc, painter, rect, |_| true);
+    }
+
+    fn paint_outline(
+        &self,
+        doc: &Document,
+        painter: &Painter,
+        rect: Rect,
+        drawn: impl FnOnce(&Outline) -> bool,
+    ) {
+        if let Some(outline) = self.style.outline.filter(drawn) {
             painter.rect_stroke(
                 rect.expand(outline.offset),
                 self.style.radius,
@@ -708,7 +726,8 @@ impl Document {
     }
 
     /// The panes in `window` of the effects its host draws, as last painted, by their frames and
-    /// with their effects' names, in its points: what the host draws under it. In no order.
+    /// with their effects' names, in its points: what the host draws under it. In no order. An opacity
+    /// or a turn of what a pane is in reaches none of it.
     pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, &'static str, EffectPane)> {
         // With none drawn, none is looked for.
         let hosted = !self.painted_effects.is_empty();
