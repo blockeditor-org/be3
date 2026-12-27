@@ -403,6 +403,9 @@ struct Paint
 struct PartedLinks
   1 links
 
+struct Path
+  1 points
+
 struct Picture
   1 pixels
 
@@ -461,6 +464,10 @@ struct Signs
 
 struct SnapshotNote
   1 body
+
+struct Spot
+  1 x
+  2 y
 
 struct Stamp
   1 time

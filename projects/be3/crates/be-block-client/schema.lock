@@ -18,6 +18,15 @@ enum Aside
   5 Uncombined
   6 Entries
 
+enum Authored
+  1 Said
+  2 Imported
+
+struct Authored#Said
+  1 app
+  2 salt
+  3 bytes
+
 struct Contact
   1 account
   2 email
@@ -55,6 +64,7 @@ struct ExportedEntry
   5 arrival
   6 said
   7 signature
+  8 organization
 
 enum ForkKind
   1 Forked
@@ -91,6 +101,11 @@ struct Holding
   1 block
   2 objects
   3 lasting
+
+struct ImportedEntry
+  1 place
+  2 count
+  3 original
 
 struct JournalHead
   1 tag
@@ -273,6 +288,10 @@ struct OwnContact
   3 through
   4 holds
 
+enum Payload
+  1 Said
+  2 Imported
+
 struct Pending
   1 block
   2 commit
@@ -297,6 +316,10 @@ struct RefusedEntry
   2 payload
   3 why
   4 since
+
+enum Relayed
+  1 Module
+  2 LogHead
 
 struct Said
   1 salt
@@ -331,16 +354,20 @@ struct SharedHead
   3 signature
   4 updated
 
-newtype Signed
+struct SignedLogHead
+  1 account
+  2 head
+  3 signature
 
 struct Unsealed
   1 block
   2 id
-  3 salt
-  4 bytes
+  3 retired salt
+  4 retired bytes
   5 signature
   6 announcement
   7 redacts
+  8 said
 
 struct Unsent
   1 head

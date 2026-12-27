@@ -2,14 +2,42 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct AccessEntry
+  1 log
+  2 outline
+  3 record
+  4 below
+  5 signer
+
+struct Administrator
+  1 account
+  2 identity
+  3 administrator
+
 enum Admits
   1 Members
   2 Anyone
   3 One
 
+enum Authority
+  1 Log
+  2 Organization
+  3 Inherited
+
+struct Ban
+  1 account
+  2 authority
+
 struct Below
   1 block
   2 head
+
+struct CarriedKey
+  1 key
+  2 label
+  3 block
+  4 root
+  5 heads
 
 struct Checked
   1 head
@@ -48,7 +76,39 @@ struct Frontier
   1 size
   2 nodes
 
+struct Grant
+  1 grantee
+  2 identity
+  3 level
+  4 authority
+
+struct Heads
+  1 block
+  2 organization
+
+struct Invitation
+  1 key
+  2 open
+
 newtype InviteCode
+
+struct Invited
+  1 key
+  2 endorsement
+
+struct KeyChange
+  1 account
+  2 new
+
+enum KeyRole
+  1 Data
+  2 Scope
+  3 Escrow
+
+struct Label
+  1 id
+  2 kind
+  3 epoch
 
 enum Level
   1 None
@@ -57,6 +117,25 @@ enum Level
   4 View
   5 Edit
   6 Manage
+
+struct Link
+  1 block
+  2 head
+
+enum LogId
+  1 Block
+  2 Organization
+
+struct LogId#Block
+  1 organization
+  2 block
+
+struct Member
+  1 account
+  2 identity
+  3 member
+  4 agent
+  5 invitation
 
 struct NameCard
   1 account
@@ -67,6 +146,30 @@ struct NameCard
 struct Named
   1 identity
   2 maker
+
+struct Opened
+  1 grantee
+  2 identity
+  3 level
+  4 key
+  5 endorsement
+
+struct Opening
+  1 level
+  2 authority
+
+struct Outline
+  1 previous
+  2 lowers
+  3 places
+  4 owns
+  5 administers
+  6 retires
+  7 retires_administrator
+
+struct Owner
+  1 account
+  2 identity
 
 enum PairingMessage
   1 Request
@@ -79,6 +182,10 @@ struct PairingMessage#Reply
 struct PairingMessage#Request
   1 message
   2 device
+
+struct Parent
+  1 placement
+  2 authority
 
 enum Placement
   1 Top
@@ -95,6 +202,100 @@ struct PublicIdentity
   1 public
   2 signing
 
+enum Record
+  1 Root
+  2 Retirement
+  3 Grant
+  4 Administrator
+  5 Member
+  6 Invitation
+  7 Opening
+  8 Parent
+  9 Owner
+  10 ShareLink
+  11 Opened
+  12 Ban
+
 newtype RecoveryPublic
 
+struct Reduced
+  1 outline
+  2 digest
+
+struct Retirement
+  1 account
+  2 old
+  3 new
+  4 endorsement
+  5 administrator
+
+struct Root
+  1 creator
+  2 identity
+
+struct ShareLink
+  1 key
+  2 level
+  3 admits
+  4 open
+  5 authority
+
+struct SignedBytes
+  1 bytes
+  2 signature
+
 newtype SigningPublic
+
+enum Statement
+  1 Access
+  2 Name
+  3 Escrow
+  4 LogEntry
+  5 LogHead
+  6 Retires
+  7 Accepts
+  8 Opens
+
+struct Statement#Accepts
+  1 organization
+  2 account
+  3 identity
+  4 key
+
+struct Statement#Escrow
+  1 organization
+  2 previous
+  3 maker
+  4 id
+  5 epoch
+  6 public
+  7 head
+
+struct Statement#LogEntry
+  1 organization
+  2 block
+  3 id
+  4 said
+
+struct Statement#LogHead
+  1 organization
+  2 block
+  3 size
+  4 root
+
+struct Statement#Opens
+  1 log
+  2 previous
+  3 grantee
+  4 identity
+  5 key
+  6 level
+
+struct Statement#Retires
+  1 log
+  2 account
+  3 new
+
+enum Step
+  1 Entry
+  2 Reduced
