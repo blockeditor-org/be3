@@ -758,6 +758,9 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// What the next `reopen` is told the host submitted for the device's origin
     /// (`opening.kept-submitted`).
     kept_submitted: u64,
+    /// Whether a replica opened again joins before it is given what was kept (the host's
+    /// `withheld`).
+    withholds: bool,
     /// Every opening is given again the edits the order lacks, as a host gives them.
     keeps_edits: bool,
     /// What the next `open` or `reopen` gives the replica again of what its editors sent before.
@@ -887,6 +890,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             largest_base_state: usize::MAX,
             base_parts: Vec::new(),
             kept_submitted: 0,
+            withholds: false,
             keeps_edits: false,
             given_again: Vec::new(),
             steps_again: Vec::new(),
@@ -1226,6 +1230,9 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 replica.attach(host, *editor, true, acknowledged)
             });
         }
+        if self.withholds {
+            self.settle();
+        }
         self.give_again(device, &editors);
         self.with_replica(device, |replica, host| {
             for editor in editors {
@@ -1249,9 +1256,13 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             for editor in &departed {
                 replica.attach(host, *editor, true, 0);
             }
-            for (editor, message) in again {
+        });
+        for (editor, message) in again {
+            self.with_replica(device, |replica, host| {
                 replica.message(host, Endpoint::Editor(editor), message.encode(), now);
-            }
+            });
+        }
+        self.with_replica(device, |replica, host| {
             for step in steps {
                 let _ = replica.change(host, step);
             }

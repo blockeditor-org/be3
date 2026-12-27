@@ -24,6 +24,7 @@ fn the_host_is_told_once_what_edits_given_again_became() {
     sim.held.clear();
     sim.stalled_from = None;
     sim.journal = journal;
+    sim.withholds = true;
     let before = sim.devices[1].told_carried;
     sim.reopen(1);
     assert_eq!(sim.devices[1].told_carried, before + 1);
