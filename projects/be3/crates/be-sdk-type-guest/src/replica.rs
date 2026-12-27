@@ -980,6 +980,10 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     reload_commits: BTreeMap<CommitId, C>,
     /// The content opened on, while the commits its journal's reloads name are read.
     opened_content: Option<C>,
+    /// The stored bytes `visible` was decoded from, for the first editor to decode too rather
+    /// than have it all encoded again: none once an editor has them or `visible` is anything but
+    /// what they hold.
+    stored_form: Option<Vec<u8>>,
     /// The last barrier applied.
     replaced_at: u64,
     /// The counter of this replica's last submission, from a random start: ids never repeat.
@@ -1604,6 +1608,7 @@ where
             reloads_putting: VecDeque::new(),
             reload_commits: BTreeMap::new(),
             opened_content: None,
+            stored_form: None,
             replaced_at: 0,
             // Leaves room for 2^48 submissions after it.
             counter: Uuid::new_v4().as_u64_pair().0 >> 16,
@@ -3261,19 +3266,32 @@ where
             self.not_yet = true;
             return;
         }
-        let Some(Wait::Reads { slots, .. }) = &mut self.waiting else {
+        let Some(Wait::Reads { slots, then }) = &mut self.waiting else {
             return;
         };
+        // The first read is of the commit opened on; what is read beside it is not shown.
+        let opens = matches!(then, Then::Load)
+            && matches!(slots.first(), Some(Slot::Waiting(waiting)) if *waiting == token);
         let Some(slot) = slots
             .iter_mut()
             .find(|slot| matches!(slot, Slot::Waiting(waiting) if *waiting == token))
         else {
             return;
         };
+        if opens {
+            self.stored_form = None;
+        }
         let decoded = match result {
-            Ok(stored) => {
-                C::from_stored(&stored).map_err(|error| (error.to_string(), Some(error.misread())))
-            }
+            Ok(stored) => match C::from_stored(&stored) {
+                Ok(content) => {
+                    // A type that loads only its first part has little to encode.
+                    if opens && C::LOADS == be_block_content::Loads::Whole {
+                        self.stored_form = Some(stored.bytes);
+                    }
+                    Ok(content)
+                }
+                Err(error) => Err((error.to_string(), Some(error.misread()))),
+            },
             Err(LoadError::Unreadable { why, misread }) => Err((why, Some(misread))),
             Err(LoadError::NotYet(why) | LoadError::Unhad(why)) => Err((why, None)),
         };
@@ -4429,6 +4447,7 @@ where
                     );
                     continue;
                 }
+                self.stored_form = None;
                 let op = SessionOp {
                     id: OpId {
                         origin: entry.origin,
@@ -4460,6 +4479,9 @@ where
         self.projected = Settling::new(self.visible.clone(), Vec::new());
         self.loaded = true;
         self.misread = self.confirmed.misread();
+        if self.misread.is_some() || self.incompatible {
+            self.stored_form = None;
+        }
         self.described = true;
         // A type whose content folds its log reads it, which follows the log from now on.
         self.read_on();
@@ -5211,6 +5233,7 @@ where
     }
 
     fn journal(&mut self, entry: Journaled<C::Op>, origin: Option<EditorId>) {
+        self.stored_form = None;
         self.described = true;
         self.changes += 1;
         let replaced = matches!(entry, Journaled::Replaced);
@@ -6365,7 +6388,10 @@ where
         // Its snapshot waits for `resent`, after what the host gives again of its edits.
         self.holding.insert(editor);
         if first {
+            // Which leaves what is visible as it is.
+            let stored = self.stored_form.take();
             self.journal(Journaled::Replaced, None);
+            self.stored_form = stored;
         }
         if !self.presence.is_empty() || !self.heard.is_empty() {
             let presence = self.peer_presence();
@@ -6406,10 +6432,11 @@ where
         self.tell_editor(editor, &ToEditor::Snapshot(snapshot));
     }
 
-    fn snapshot_for(&self, editor: EditorId) -> Snapshot {
+    fn snapshot_for(&mut self, editor: EditorId) -> Snapshot {
+        let stored = self.stored_form.take();
         let applied = self.acknowledged.get(&editor).copied().unwrap_or_default();
         let settled = self.projected.settled();
-        let bytes = settled.encode();
+        let bytes = stored.unwrap_or_else(|| settled.encode());
         let length = match C::LOADS {
             be_block_content::Loads::Whole => bytes.len() as u64,
             be_block_content::Loads::FirstPart => settled.parts().length(),
