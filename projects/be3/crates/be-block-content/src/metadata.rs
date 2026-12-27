@@ -168,15 +168,15 @@ pub type Entries = BTreeMap<Uuid, Vec<u8>>;
 
 pub type Definition = (Uuid, Option<Vec<u8>>);
 
-/// `value` as `Entries` hold it: as `Some` of it, so always a message, in which
-/// `BlockMetadata::references` finds the blocks a key it does not know names.
+/// `value` as `Entries` hold it, in which `BlockMetadata::references` finds the blocks a key it
+/// does not know names.
 pub fn encode_value<T: Encode>(value: &T) -> Vec<u8> {
-    be_wasm_schema::encode(&Some(value)).expect("a metadata value encodes")
+    be_wasm_schema::encode(value).expect("a metadata value encodes")
 }
 
 /// The value `encode_value` wrote, or none for one of another type.
 pub fn decode_value<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<T> {
-    be_wasm_schema::decode(value).ok().flatten()
+    be_wasm_schema::decode(value).ok()
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]

@@ -75,8 +75,8 @@ pub struct EditorView {
 
 /// A view state as it is stored: the value encoded, the blocks its `ViewRef`s name in place.
 /// Read with `decode` (or `EditorView::view_state`) and written only through
-/// `EditorView::set_view_state`; the field is
-/// public, and hidden, so a test can store a value that cannot be read.
+/// `EditorView::set_view_state`; the field is public, and hidden, so a test can store a value
+/// that cannot be read.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ViewState {
