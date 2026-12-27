@@ -18,8 +18,7 @@ fn another_account_opened_behind_a_silent_server_leaves_every_edit_on_the_disk()
     harness.relay().stall();
     add(block, 2);
     wait_for_count(block, 3);
-    wait_until("kept the edit", |shared| shared.undurable == 0);
-    assert!(peer.edits_wait(block));
+    wait_until_kept(&peer, block);
     assert!(status().unsaved > 0, "an edit yet to be written is unsaved");
     wait_out(stop_and_wait);
     assert!(!peer.any_waits(), "written as it stops");

@@ -20,15 +20,13 @@ fn a_stop_from_the_background_behind_a_silent_server_loses_nothing_made_since() 
     harness.relay().stall();
     add(block, 2);
     wait_for_count(block, 3);
-    wait_until("kept the edit", |shared| shared.undurable == 0);
-    assert!(peer.edits_wait(block));
+    wait_until_kept(&peer, block);
     let _kept = background();
     assert!(!peer.edits_wait(block), "written as it goes");
 
     add(block, 4);
     wait_for_count(block, 7);
-    wait_until("kept the edit", |shared| shared.undurable == 0);
-    assert!(peer.edits_wait(block));
+    wait_until_kept(&peer, block);
     runtime().block_on(async {
         let mut stopping = std::pin::pin!(crate::stop_and_tell());
         let waits = std::future::poll_fn(|context| {

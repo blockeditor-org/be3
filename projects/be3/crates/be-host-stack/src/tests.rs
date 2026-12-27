@@ -1042,6 +1042,15 @@ fn wait_until(what: &str, ready: impl Fn(&Shared) -> bool) {
     crate::wait_until(what, |shared| ready(shared).then_some(()));
 }
 
+/// Waits until this device keeps an edit made in `block`, which it has yet to write. Its replica
+/// answers before the worker counts the edit, so `undurable` alone may be from before it.
+#[track_caller]
+fn wait_until_kept<S: be_block_store::ObjectStore>(peer: &be_block_client::Peer<S>, block: Uuid) {
+    wait_until("kept the edit", |shared| {
+        shared.undurable == 0 && peer.edits_wait(block)
+    });
+}
+
 /// Whether the container's type made a child change (`change_child`), once it answers.
 #[track_caller]
 fn made(changed: Option<crate::ChildChanged>) -> bool {
