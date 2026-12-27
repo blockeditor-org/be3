@@ -165,6 +165,7 @@ members = [
     "projects/be3/crates/be-tool-paint-review",
     "projects/be3/crates/be-tool-paint-review-manifest",
     "projects/be3/crates/be-tool-paint-review-web",
+    "projects/be3/crates/be-tool-replay",
     "projects/be3/crates/be-tool-terminal-emulator",
     "projects/be3/crates/be-tool-wayland-window",
     "projects/be3/crates/be-type-audio",

@@ -1036,13 +1036,15 @@ pub(crate) fn monotonic() -> u64 {
     origin().elapsed().as_nanos() as u64
 }
 
+/// What the wall clock reads to a guest on `clock`, in nanoseconds since the epoch.
+pub(crate) fn wall(clock: &Clock) -> u64 {
+    (clock.wall()).unwrap_or_else(|| nanoseconds(Ok(SystemTime::now())))
+}
+
 /// What `clock` reads to the guest `wasi` answers, in nanoseconds.
 fn now(wasi: &Wasi, clock: u32) -> u64 {
     match clock {
-        REALTIME => wasi
-            .clock
-            .wall()
-            .unwrap_or_else(|| nanoseconds(Ok(SystemTime::now()))),
+        REALTIME => wall(&wasi.clock),
         _ => wasi.clock.now(),
     }
 }

@@ -11,7 +11,7 @@ pub(crate) struct Reports {
     watchers: Vec<Reply<Reporting>>,
     /// The `picture` calls, by the report each asks of.
     pictures: Vec<(u64, Reply<Option<ReportPicture>>)>,
-    saving: Vec<Reply<Result<SavedReports, String>>>,
+    saving: Vec<Reply<Result<Option<SavedReports>, String>>>,
     asked: Vec<AskedOfReports>,
 }
 
@@ -28,6 +28,8 @@ pub enum AskedOfReports {
     Write { report: u64, text: String },
     /// `reports.delete`.
     Delete(Vec<u64>),
+    /// `reports.restore`.
+    Restore(u64),
     /// `reports.save`, answered with `Root::answer_saved`.
     Save(Vec<u64>),
     /// `reports.close`.
@@ -62,6 +64,7 @@ impl Reports {
                 reply,
             } => (AskedOfReports::Write { report, text }, reply),
             Call::Delete { reports, reply } => (AskedOfReports::Delete(reports), reply),
+            Call::Restore { report, reply } => (AskedOfReports::Restore(report), reply),
             Call::Close { reply } => (AskedOfReports::Close, reply),
         };
         self.asked.push(asked);
@@ -98,7 +101,7 @@ impl Reports {
 
     pub(crate) fn answer_saved(
         &mut self,
-        saved: &Result<SavedReports, String>,
+        saved: &Result<Option<SavedReports>, String>,
         connection: &mut Connection,
     ) {
         for reply in self.saving.drain(..) {

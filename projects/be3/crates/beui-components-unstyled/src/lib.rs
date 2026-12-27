@@ -198,6 +198,7 @@ pub use sheet::{
     stand_sheet,
 };
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
+pub use status::Status;
 pub use table::{Table, TableCell, TableColumnHeader, TableRow, TableRowHeader};
 pub use text_area::{
     CaretKind, Completion, CompletionMenu, CompletionRowHandle, Cursors, DocumentGeometry,

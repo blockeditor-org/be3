@@ -5,7 +5,7 @@ use beui_view::reactive::*;
 
 /// What a screen reader is told as `said` changes, once it does, and nothing to see.
 #[component]
-pub(crate) fn Status(said: Prop<String>) -> NodeId {
+pub fn Status(said: Prop<String>) -> NodeId {
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Status);
         node.set_live(Live::Polite);

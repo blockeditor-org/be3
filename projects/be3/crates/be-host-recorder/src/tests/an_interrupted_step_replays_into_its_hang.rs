@@ -7,10 +7,10 @@ use super::*;
 #[test]
 fn an_interrupted_step_replays_into_its_hang() {
     let module = guest("(call $clock) (call $send) (call $wake) (loop $spin (br $spin))");
-    let recorder = Arc::new(Recorder::default());
+    let run = Run::new("an_interrupted_step_replays_into_its_hang");
     let host = Host::on_demand(|| Err("no gpu".to_owned()))
         .unwrap()
-        .with_recorder(Some(Arc::clone(&recorder) as _));
+        .with_recorder(Some(run.recorder()));
     let interrupter = host.interrupter();
     let (woken, wakes) = mpsc::channel();
     let hanging = module.clone();
@@ -26,7 +26,7 @@ fn an_interrupted_step_replays_into_its_hang() {
     interrupter.interrupt();
     hung.join().unwrap();
 
-    let recording = recording(&recorder);
+    let recording = run.recording();
     let mut replay = replay(recording, &module);
     assert!(matches!(
         replay.step(),

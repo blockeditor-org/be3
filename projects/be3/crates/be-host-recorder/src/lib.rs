@@ -1,13 +1,16 @@
 //! Records what a development host's guests are given, and plays each again alone
-//! (projects/be3/guides/apps/runtime.md, Recording a guest): `Recorder` is what be-wasm-host hands
-//! a guest's frames and its host's answers to, `log` is how a guest's recording is written, and
-//! `Replay` steps a guest through one with no gpu, no clock and none of the guests it talked to.
-//! `Reports` keeps what a person or a fault marked (the same guide, Reports).
+//! (projects/be3/guides/apps/runtime.md, Recording a guest): `recorder` is what be-wasm-host hands
+//! a guest's frames and its host's answers to, `log` is how a guest's recording is written, `logs`
+//! the files that hold it, `Archive` the one file of reports a person sends, and `Replay` steps a
+//! guest through one with no gpu, no clock and none of the guests it talked to. `Reports` keeps all
+//! of that and what a person or a fault marked (the same guide, Reports).
 #![cfg(not(target_arch = "wasm32"))]
 
+mod archive;
 mod hash;
 mod large;
 mod log;
+mod logs;
 mod recorder;
 mod replay;
 mod reports;
@@ -15,7 +18,9 @@ mod reports;
 #[cfg(test)]
 mod tests;
 
+pub use archive::{Archive, Marked};
 pub use log::Header;
-pub use recorder::Recorder;
+pub use logs::{Unpacked, unpack};
+pub use recorder::Recorded;
 pub use replay::{End, Replay, Step};
-pub use reports::Reports;
+pub use reports::{About, Ran, Reports};
