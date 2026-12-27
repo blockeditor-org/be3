@@ -524,24 +524,22 @@ pub(crate) fn HexView(state: State) -> NodeId {
             }
         }));
     let built = view! {
-        <Frame fill=ColorRole::Surface>
-            <Scroll>
-                <Interactive
-                    presses={gesture.presses()}
-                    on_pointer={gesture.on_pointer()}
-                    @node_ref=&bytes
-                    @test_id={"text.hex_bytes"}
-                    focusable=true
-                    on_key={move |press: KeyPress| key(state, press)}
-                    on_text={move |typed: String| type_text(state, &typed)}
-                    cursor=CursorIcon::Text
-                >
-                    <Frame width=width height=height>
-                        <Drawing draw={draw} />
-                    </Frame>
-                </Interactive>
-            </Scroll>
-        </Frame>
+        <Scroll>
+            <Interactive
+                presses={gesture.presses()}
+                on_pointer={gesture.on_pointer()}
+                @node_ref=&bytes
+                @test_id={"text.hex_bytes"}
+                focusable=true
+                on_key={move |press: KeyPress| key(state, press)}
+                on_text={move |typed: String| type_text(state, &typed)}
+                cursor=CursorIcon::Text
+            >
+                <Frame width=width height=height>
+                    <Drawing draw={draw} />
+                </Frame>
+            </Interactive>
+        </Scroll>
     };
     report_size(built, size);
     built

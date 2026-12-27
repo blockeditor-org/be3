@@ -11,6 +11,8 @@ pub enum Place {
     Bar,
     /// A row, or a heading or field no taller than one.
     Row,
+    /// A title bar, whose pieces its buttons fill.
+    Title,
     /// Beside fields, in a setting, or in a bar for fingers: as tall as on a page.
     Line,
 }
@@ -63,7 +65,11 @@ impl Place {
 
 /// What `content` builds, at `place`.
 #[component]
-pub fn AtPlace(place: Place, #[prop(children)] content: Build<NodeId>) -> NodeId {
-    place.provide();
+pub fn AtPlace(place: Prop<Place>, #[prop(children)] content: Build<NodeId>) -> NodeId {
+    match place {
+        Prop::Static(place) => Placed::Fixed(place),
+        place => Placed::Changing(create_memo(move || place.get())),
+    }
+    .provide();
     content.call()
 }
