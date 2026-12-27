@@ -1168,7 +1168,8 @@ pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
     let canvas = NodeRef::new();
     // A carried tool bar only opens and closes bands, so the panels beside them resize then.
     let carrying = create_memo(move || dock.carried().is_some());
-    create_effect_on(
+    // A pane that a carry opens had no size as it was lifted.
+    create_effect_on_change(
         move || carrying.get(),
         move |&carrying, _| {
             let size = carrying
