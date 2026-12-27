@@ -552,8 +552,13 @@ impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
     }
 
     fn reveal(&self, key: &K) {
-        if let Some((node, part)) = untrack(|| self.part(key)) {
-            node.reveal_part(part);
+        match untrack(|| self.entry(key)) {
+            Some(entry) => entry.reveal(),
+            None => {
+                if let Some((list, part)) = untrack(|| self.part(key)) {
+                    list.reveal_part(part);
+                }
+            }
         }
     }
 }
