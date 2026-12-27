@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    io::Read as _,
     path::Path,
     sync::{Arc, mpsc},
     time::{Duration, Instant},
@@ -224,11 +225,12 @@ impl Drop for Directory {
 
 /// The names of the files `zip` holds that are of `logs`.
 fn logs_in(zip: Vec<u8>) -> Vec<String> {
-    let read = zip::ZipArchive::new(std::io::Cursor::new(zip)).expect("it is a zip");
-    let names = read
-        .file_names()
-        .filter_map(|name| name.strip_prefix("logs/"));
-    names.map(str::to_owned).collect()
+    let mut read = zip::ZipArchive::new(std::io::Cursor::new(zip)).expect("it is a zip");
+    let mut held = Vec::new();
+    let mut packed = read.by_name("recordings.zst").expect("it holds them");
+    packed.read_to_end(&mut held).expect("it is read");
+    let files = logs::packed(&held).expect("they are packed");
+    files.into_keys().collect()
 }
 
 /// A directory of `files`, each with how many MB it has and how long after the first it was
