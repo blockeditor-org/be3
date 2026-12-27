@@ -126,6 +126,7 @@ mod two_filters_each_change_the_region_they_cover;
 mod two_regions_repainted_under_a_blur_match_a_full_repaint;
 mod two_renderers_on_one_set_of_resources_make_their_pipelines_once;
 mod two_renderers_on_one_set_of_resources_share_their_glyphs_and_images;
+mod what_is_painted_over_a_punch_fades_out_with_the_scroll_once;
 mod what_lies_around_many_holes_is_clipped_to_one_path;
 mod zoomed_text_stretches_the_glyphs_it_was_rasterised_at;
 
@@ -138,7 +139,10 @@ use beui_core::document::Document;
 use beui_core::filter::{ColorVision, Filter};
 use beui_core::painter::Painter;
 use beui_types::FontId;
+use beui_types::{Effect, EffectPart};
 use beui_types::{Image, Pos2, Rect, pos2, vec2};
+use beui_view::primitives::*;
+use beui_view::reactive::*;
 
 const SIZE: u32 = 64;
 
