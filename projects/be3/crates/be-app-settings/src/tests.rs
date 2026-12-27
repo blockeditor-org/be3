@@ -127,7 +127,7 @@ impl SetUp {
         store.hold(Some(settings), held);
         store.hold(Some(shared), DisplaySettingsContent::new(&every_device));
         let mut own = SettingsProfileContent::default();
-        own.apply(&SettingsProfile::set_class(Some(class)));
+        own.apply(&SettingsProfile::set_class(Some(class.clone())));
         let display = class.display_settings();
         if display != DisplaySettings::default() {
             let here = Uuid::from_u128(0x5e77_0105);
