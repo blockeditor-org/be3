@@ -25,8 +25,10 @@ fn a_granted_instance_s_sleep_on_a_held_clock_ends_only_as_its_host_moves_the_cl
         // The file's report comes in the step the sleep began in, or after it, so once it
         // arrives the host holds the sleep.
         let commands = ["sleep 50", "file ready here"];
-        instance.send(commands.map(be_wasm_capabilities_testing::command).to_vec());
-        let frames = instance.next().await.unwrap().expect("the guest runs");
+        instance.send(Frames(
+            commands.map(be_wasm_capabilities_testing::command).to_vec(),
+        ));
+        let frames = instance.next().await.unwrap().expect("the guest runs").0;
         assert_eq!(
             frames,
             [b"wrote here".to_vec()],
@@ -48,7 +50,7 @@ fn a_granted_instance_s_sleep_on_a_held_clock_ends_only_as_its_host_moves_the_cl
         "the sleep waits while the clock is short of it"
     );
     pump.server.hold_clock(Some(due));
-    let frames = pump.run(async move { instance.next().await.unwrap().expect("the guest runs") });
+    let frames = pump.run(async move { instance.next().await.unwrap().expect("the guest runs").0 });
     assert_eq!(
         frames,
         [b"slept".to_vec()],

@@ -1,5 +1,5 @@
 use super::*;
-use crate::ops::{Connection, Incoming, Outcome, Side};
+use crate::ops::{Carried, Connection, Incoming, Outcome, Side};
 
 #[test]
 fn a_watch_answers_its_next_with_the_latest_change() {
@@ -11,7 +11,7 @@ fn a_watch_answers_its_next_with_the_latest_change() {
             name: "a watch's next",
             op: crate::ops::OpKind::Standing,
         };
-        let op = guest.start(None, next, Vec::new());
+        let op = guest.start(None, next, Carried::default());
         for frame in guest.take_outbound() {
             host.receive(&frame).unwrap();
         }

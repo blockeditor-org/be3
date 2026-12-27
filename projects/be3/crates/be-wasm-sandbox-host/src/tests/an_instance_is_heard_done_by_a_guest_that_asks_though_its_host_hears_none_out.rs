@@ -16,7 +16,9 @@ fn an_instance_is_heard_done_by_a_guest_that_asks_though_its_host_hears_none_out
         instance.started().await.unwrap().unwrap();
         for _ in 0..3 {
             // Serving an interface no one calls sends nothing.
-            instance.send(vec![be_wasm_capabilities_testing::command("serve shelf")]);
+            instance.send(Frames(vec![be_wasm_capabilities_testing::command(
+                "serve shelf",
+            )]));
             instance.taken_in().await.unwrap();
             instance.settled().await.unwrap();
         }

@@ -14,7 +14,10 @@ fn a_next_leaves_what_is_too_long_for_one_answer_for_the_one_after() {
             .expect("the echo guest compiles");
         let instance = guest::Instance::new(Module::Compiled(module), config());
         let started = instance.next().await.unwrap();
-        assert_eq!(started, Ok(vec![be_wasm_guest_echo::STARTED.to_vec()]));
+        assert_eq!(
+            started,
+            Ok(Frames(vec![be_wasm_guest_echo::STARTED.to_vec()]))
+        );
         instance
     });
     let lengths = [NEXT_BYTES + 1, NEXT_BYTES / 2, NEXT_BYTES / 2, 1];
@@ -23,7 +26,7 @@ fn a_next_leaves_what_is_too_long_for_one_answer_for_the_one_after() {
     let answers = pump.run(async move {
         let mut answers = Vec::new();
         for _ in 0..3 {
-            let frames = instance.next().await.unwrap().unwrap();
+            let frames = instance.next().await.unwrap().unwrap().0;
             answers.push(frames.iter().map(Vec::len).collect::<Vec<_>>());
         }
         answers

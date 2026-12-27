@@ -104,7 +104,7 @@ impl Sandboxed {
                 let next = std::pin::pin!(instance.next());
                 match futures_util::future::select(next, &mut stopped).await {
                     Either::Left((Ok(Ok(frames)), _)) => {
-                        tell(Event::Ran(Produced::sent(frames, StepTime::default())));
+                        tell(Event::Ran(Produced::sent(frames.0, StepTime::default())));
                     }
                     Either::Left((Ok(Err(why)), _)) => return tell(Event::Failed(why)),
                     Either::Left((Err(error), _)) => return tell(failed(error)),
@@ -126,7 +126,7 @@ impl Channel for Sandboxed {
         );
         let stopped = self.stopped.clone();
         be_wasm_ops::guest::spawn(async move {
-            instance.send(frames);
+            instance.send(be_wasm_ops::Frames(frames));
             let stepped = std::pin::pin!(instance.settled());
             let event = match futures_util::future::select(stepped, stopped).await {
                 Either::Left((Ok(()), _)) => {

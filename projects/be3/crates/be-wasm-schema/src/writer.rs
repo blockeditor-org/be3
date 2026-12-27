@@ -10,6 +10,7 @@ pub struct Writer {
     len: usize,
     /// How many messages and lists the value being written is inside.
     depth: u32,
+    secret: bool,
 }
 
 impl Writer {
@@ -18,6 +19,7 @@ impl Writer {
             bytes: Some(Vec::new()),
             len: 0,
             depth: 0,
+            secret: false,
         }
     }
 
@@ -36,6 +38,7 @@ impl Writer {
             bytes: None,
             len: 0,
             depth: 0,
+            secret: false,
         }
     }
 
@@ -46,7 +49,18 @@ impl Writer {
             bytes: Some(Vec::new()),
             len: 0,
             depth: self.depth,
+            secret: false,
         }
+    }
+
+    /// Says that what is written holds a secret, as a type marked `#[schema(secret = ..)]` does.
+    pub fn secret(&mut self) {
+        self.secret = true;
+    }
+
+    /// Whether what is written holds a secret.
+    pub fn is_secret(&self) -> bool {
+        self.secret
     }
 
     pub fn len(&self) -> usize {

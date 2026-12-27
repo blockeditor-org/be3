@@ -36,7 +36,7 @@ fn covers_in_rounds(run: Run, held: Option<Hold>) -> (Vec<Vec<u8>>, u64, Vec<be_
             });
             holder.grant(grant).await.unwrap().unwrap();
             let told = be_wasm_capabilities_testing::command("serve shelf");
-            server.send(vec![told]);
+            server.send(Frames(vec![told]));
             for instance in [&holder, &server] {
                 instance.started().await.unwrap().unwrap();
                 instance.settled().await.unwrap();
@@ -46,7 +46,7 @@ fn covers_in_rounds(run: Run, held: Option<Hold>) -> (Vec<Vec<u8>>, u64, Vec<be_
         let before = rounds.trace().last().map_or(0, |step| step.round);
         let holder = pump.run(async move {
             let asked = be_wasm_capabilities_testing::command("cover shelf Emma");
-            holder.send(vec![asked]);
+            holder.send(Frames(vec![asked]));
             holder
         });
         let awaited = format!("holder awaits server's answer to method {:#x}", cover().id);
@@ -57,7 +57,7 @@ fn covers_in_rounds(run: Run, held: Option<Hold>) -> (Vec<Vec<u8>>, u64, Vec<be_
             // has a step under way: what it reports of the answer is there once it is.
             holder.settled().await.unwrap();
             let settled = stepping.trace().len();
-            let heard = holder.next().await.unwrap().expect("the guest runs");
+            let heard = holder.next().await.unwrap().expect("the guest runs").0;
             assert_eq!(stepping.trace().len(), settled, "no step ran since");
             drop(server);
             heard
