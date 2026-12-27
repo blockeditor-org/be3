@@ -644,6 +644,15 @@ fn choose_type(host: &mut HostTest, label: &str) {
     host.gone("#picker.search");
 }
 
+/// Checks in the list a phone's title opens that no document is open, and closes it.
+fn nothing_open(host: &mut HostTest) {
+    host.click("#dock.switch");
+    host.wait("Nothing else is open.");
+    host.run(&["back"]);
+    host.pause(600);
+    host.gone("#sheet.handle");
+}
+
 fn row_menu(host: &mut HostTest, title: &str) -> String {
     let tree = host.tree();
     let row = format!("TreeItem \"{title}\"");

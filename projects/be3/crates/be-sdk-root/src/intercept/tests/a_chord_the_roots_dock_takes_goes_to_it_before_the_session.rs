@@ -14,7 +14,7 @@ fn a_chord_the_roots_dock_takes_goes_to_it_before_the_session() {
         chords: vec![KeyChord::new(Key::Tab, CTRL)],
         handles_back: false,
         carries: false,
-        holds_page: false,
+        holds_back: false,
     });
     let hands = HandsTo {
         screen: Some(Handed::Screen(SESSION, SESSION_SURFACE)),

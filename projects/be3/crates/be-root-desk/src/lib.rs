@@ -12,6 +12,7 @@ use be_lib_ui_types::{ScreenInputState, WatchedScreen};
 use beui::dock_host::styled::{DockDisplay, DockHost, DockHostLayout};
 use beui::reactive::*;
 use beui::styled::*;
+use beui::unstyled::layer_blocks;
 use beui::{Align, Direction, Modifiers, NodeId, Pos2, Rect};
 
 use edges::HiddenBands;
@@ -45,7 +46,8 @@ pub fn Desk(
     on_watch: Callback<WatchedScreen>,
     /// Hears whether what shows in it is on its way somewhere (`DockHostLayout::carries`).
     on_carry: Callback<bool>,
-    /// Hears whether the next back gesture is the dock's to catch (`DockHostLayout::holds_page`).
+    /// Hears whether the next back gesture is the dock's to catch: for a page it holds
+    /// (`DockHostLayout::holds_page`), or a sheet or menu of its own open over everything.
     on_hold: Callback<bool>,
     #[prop(children)] dock: Build<NodeId>,
 ) -> NodeId {
@@ -63,7 +65,8 @@ pub fn Desk(
     });
     let carries = create_memo(move || layout.carries());
     create_effect(move || on_carry.call(carries.get()));
-    let holds = create_memo(move || layout.holds_page());
+    let blocks = layer_blocks();
+    let holds = create_memo(move || layout.holds_page() || blocks.get());
     create_effect(move || on_hold.call(holds.get()));
     let pointed = create_memo(move || around.with(|around| around.pointed));
     create_effect(move || {

@@ -39,7 +39,7 @@ fn on_a_phone_back_leaves_each_document_opened_from_the_files() {
          {document_x}, the files at {files_x}"
     );
     assert!(
-        host.shown("Button \"Rename\""),
+        host.shown("Button \"Hello\""),
         "the page sliding away is the document under its own bar, not a copy of the files"
     );
     host.run(&["back", "commit"]);

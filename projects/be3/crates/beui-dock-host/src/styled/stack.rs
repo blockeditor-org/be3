@@ -257,6 +257,7 @@ fn DockTitleButton(page: DockStackPage, on_click: Callback<()>) -> NodeId {
         <unstyled::Button
             @test_id={"dock.switch"}
             label={title}
+            press_focus=false
             on_click={on_click}
         >|handle: unstyled::ButtonHandle| {
             let unstyled::ButtonHandle { hovered, focused, .. } = handle;

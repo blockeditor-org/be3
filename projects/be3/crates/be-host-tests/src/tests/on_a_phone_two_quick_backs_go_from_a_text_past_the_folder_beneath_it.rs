@@ -39,7 +39,7 @@ fn on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it() {
             host.shown("TreeItem \"My files\""),
             "the folder's zoom is gone too after {at}"
         );
-        host.wait("Button \"No open tabs\"");
+        nothing_open(&mut host);
         host.run(&["tap", "TreeItem \"My files\""]);
         host.wait("#file-tree.back");
         host.pause(600);
