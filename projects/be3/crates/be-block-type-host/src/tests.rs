@@ -23,6 +23,7 @@ mod a_block_known_without_a_head_whose_join_fails_is_not_shown_empty;
 mod a_block_opened_again_as_it_closes_opens_again;
 mod a_block_opened_and_closed_again_as_it_rejoins_closes;
 mod a_block_opened_without_access_opens_once_the_account_has_it;
+mod a_block_read_once_an_editor_has_it_open_is_read_as_it_is;
 mod a_block_reopened_while_its_rejoin_is_held_opens_again_holding_its_journaled_edits;
 mod a_block_sent_while_its_replica_owes_a_seal_is_asked_for_it_once;
 mod a_block_whose_access_comes_back_joins_again_without_reconnecting;
@@ -183,6 +184,8 @@ struct Quiet {
     released: Vec<Uuid>,
     /// How many times the replicas were counted.
     counted: usize,
+    /// The content each block was last said to hold.
+    contents: std::collections::HashMap<Uuid, Vec<u8>>,
     /// The blocks found locked, until keys arrive.
     locked: std::collections::HashSet<Uuid>,
 }
@@ -222,6 +225,10 @@ impl Host for Quiet {
             true => held.locked.insert(block),
             false => held.locked.remove(&block),
         };
+    }
+
+    fn content(shared: &Arc<Mutex<Self>>, block: Uuid, _: Uuid, bytes: Vec<u8>) {
+        shared.lock().unwrap().contents.insert(block, bytes);
     }
 
     fn to_editor(shared: &Arc<Mutex<Self>>, _: Uuid, editor: EditorId, frame: Vec<u8>) -> bool {

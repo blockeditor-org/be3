@@ -3068,6 +3068,9 @@ impl<H: Host> Replicas<H> {
             if reader && !open.reader {
                 open.reader = true;
                 self.attach_now(replica, HOST_EDITOR, true);
+                // An editor opened it first: it may have said what it holds already, and says it
+                // again only as it changes.
+                self.ask_content(replica);
             }
             return Ok(());
         }
@@ -4284,6 +4287,21 @@ impl<H: Host> Replicas<H> {
                 handle.resent(connection, editor);
             }
         });
+    }
+
+    /// Asks the replica for the content the host reads, which `Host::content` takes.
+    fn ask_content(&mut self, replica: ReplicaId) {
+        let Some(open) = self.open.get(&replica) else {
+            return;
+        };
+        let (module, handle) = (open.module, open.handle);
+        if let Some(ticket) = self
+            .modules
+            .call(module, |connection| handle.content(connection))
+        {
+            self.contents
+                .insert((module, ticket.op()), (replica, ticket));
+        }
     }
 
     fn with_replica(&mut self, replica: ReplicaId, call: impl FnOnce(Replica, &mut Connection)) {
@@ -9070,15 +9088,8 @@ impl<H: Host> Replicas<H> {
                 let reader = self.open.get(&replica).is_some_and(|open| open.reader);
                 let references = peer.resolve(block, description.references.clone(), &[]);
                 H::described(shared, block, references, description);
-                if reader && let Some(open) = self.open.get(&replica) {
-                    let handle = open.handle;
-                    if let Some(ticket) = self
-                        .modules
-                        .call(module, |connection| handle.content(connection))
-                    {
-                        self.contents
-                            .insert((module, ticket.op()), (replica, ticket));
-                    }
+                if reader {
+                    self.ask_content(replica);
                 }
                 true
             }
