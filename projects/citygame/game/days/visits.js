@@ -4,12 +4,12 @@
 /** By the kind of place: seconds, and what somebody says they are doing. */
 const VISIT = {
   wc: [11, 'in the washroom'], wash: [7, 'washing my hands'], cook: [17, 'cooking'], laundry: [9, 'doing the washing'], hang: [13, 'hanging up the washing'], shelf: [7, 'looking for a book'], dress: [8, 'choosing what to wear'], shower: [17, 'taking a shower'],
-  copy: [9, 'copying something'], brew: [11, 'making coffee'], board: [15, 'working something out on the board'], mail: [14, 'sorting the post'], vend: [7, 'getting something to drink'], lift: [24, 'lifting weights'], post: [5, 'posting a letter'], bin: [4, 'throwing something away'], water: [13, 'watering the plants'],
+  copy: [9, 'copying something'], brew: [11, 'making coffee'], board: [15, 'working something out on the board'], mail: [14, 'sorting the post'], vend: [7, 'getting something to drink'], lift: [24, 'lifting weights'], post: [5, 'posting a letter'], bin: [4, 'throwing something away'], water: [13, 'watering the plants'], drink: [6, 'having a drink of water'],
 };
 /** During what, in which places, and which errands with how likely each is. Several joined by + are done one after another. */
 const HABITS = [
   [/breakfast|supper|at home|resting/, null, { 'wc+wash': .3, wash: .15, 'laundry+hang': .1, laundry: .07, hang: .3, shower: .1, dress: .2, shelf: .06, water: .1 }], [/at work/, /office|lab|works|clinic|studio/, { brew: .55, copy: .55, plates: .15, board: .4, 'wc+wash': .5, shelf: .25, vend: .3, wash: .2 }],
-  [/at work/, /lobby/, { mail: 1, bin: .3 }], [/at school/, null, { plates: .12, 'wc+wash': .25, wash: .1, shelf: .12 }], [/training/, null, { lift: .8, vend: .3, shower: .3, 'wc+wash': .2 }], [/reading|gallery|pictures|arcade/, null, { shelf: .8, vend: .4, 'wc+wash': .1 }], [/baths/, null, { shower: .6, 'wc+wash': .2 }], [/air|chatting|lunch|drink|shopping/, null, { crates: .4, browse: .6, bin: .35, water: .45, post: .6, vend: .5, 'wc+wash': .15 }],
+  [/at work/, /lobby/, { mail: 1, bin: .3 }], [/at school/, null, { plates: .12, 'wc+wash': .25, wash: .1, shelf: .12 }], [/training/, null, { lift: .8, vend: .3, shower: .3, 'wc+wash': .2 }], [/reading|gallery|pictures|arcade/, null, { shelf: .8, vend: .4, 'wc+wash': .1 }], [/baths/, null, { shower: .6, 'wc+wash': .2 }], [/air|chatting|lunch|drink|shopping/, null, { crates: .4, browse: .6, bin: .35, water: .45, drink: .5, post: .6, vend: .5, 'wc+wash': .15 }],
 ];
 const VISITS = { n: 0, by: {}, runs: new Map() };
 /** The places of one kind that are nearest to a seat and that this person may use: of the same flat or firm, or everybody's. */

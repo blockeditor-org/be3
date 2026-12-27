@@ -15,7 +15,7 @@ function haulParts(c, t, cur, go, stay, until) {
 }
 /** Books every part of the day. */
 function supplies() {
-  const r = (cls, name) => acct('r', cls, name), M9 = game.matter = { rock: r('rock', 'the rock'), oven: r('oven', 'furnace'), dock: r('dock', 'dock'), worn: r('wornout', 'worn parts at the dock'), ship: r('ship', 'cargo ship'), used: 0 };
+  const r = (cls, name) => acct('r', cls, name), M9 = game.matter = { rock: r('rock', 'the rock'), oven: r('oven', 'furnace'), dock: r('dock', 'dock'), worn: r('wornout', 'worn parts at the dock'), ship: r('ship', 'cargo ship'), used: 0, ice: r('ice', 'the melt house') };
   const stores = PLACES.filter(p => p.type === 'p:store' && p.b); for (const s of stores) { s.parts = r('stores', 'store'); s.worn = r('wornout', 'worn parts'); s.need = {}; } const M8 = { oven: 0, cloth: 0, glass: 0 }, wants = (s, o, n) => { const k = millOf(o); s.need[k] = (s.need[k] || 0) + n; M8[k] += n; }, near = p => stores.filter(s => s.b.p === p);
   for (const h of HAULS) h.c.parts ??= r('carried', 'crate'), h.c.worn ??= r('wornout', 'crate of worn parts');
   for (const o of OUTS) if (o.mends) { o.parts = r('shops9', 'workshop'); o.worn = r('wornout', 'worn parts'); const N = o.mends.length, L = HAULS.filter(h => h.o === o && h.end && isOpen(o, h.seg.t0 + 3)); for (const t of o.mends) handOver(t, o.parts, o.worn, 1); M9.used += N;
@@ -23,7 +23,7 @@ function supplies() {
     if (!L.length) { const s = near(o.pl.p)[o.id % Math.max(1, near(o.pl.p).length)] || stores[0]; wants(s, o, N); handOver(3.2 * HOUR, s.parts, o.parts, N); handOver(3.2 * HOUR, o.worn, s.worn, N); } }
   const ends = { oven: [M9.worn, M9.dock] }; for (const k of ['cloth', 'glass']) ends[k] = MILLS[k].rooms.length ? milled('r', 'mills', MILLS[k], M8[k]) : ends.oven; M9.milled = M8;
   for (const s of stores) for (const [k, n] of Object.entries(s.need)) { handOver(2.5 * HOUR, ends[k][1], s.parts, n); handOver(2.5 * HOUR, s.worn, ends[k][0], n); }
-  for (let i = 0; i < PODS.n; i++) { const t = (i + .5) * DAYS / PODS.n, n = Math.floor(M8.oven * (i + 1) / PODS.n) - Math.floor(M8.oven * i / PODS.n); handOver(t, M9.worn, M9.oven, n); handOver(t, M9.oven, M9.dock, n + PODS.extra); handOver(t - 20, M9.rock, M9.oven, PODS.extra); } handOver((SHIP.goes - .3) * HOUR, M9.dock, M9.ship, PODS.n * PODS.extra); bookWorks(r, M9);
+  for (let i = 0; i < PODS.n; i++) { const t = (i + .5) * DAYS / PODS.n, n = Math.floor(M8.oven * (i + 1) / PODS.n) - Math.floor(M8.oven * i / PODS.n); handOver(t, M9.worn, M9.oven, n); handOver(t, M9.oven, M9.dock, n + PODS.extra); handOver(t - 20, M9.rock, M9.oven, PODS.extra); handOver(t, M9.rock, M9.ice, 2); /* as much water leaves with the ship as comes in as ice: the city only changes old for new */ } handOver((SHIP.goes - .3) * HOUR, M9.dock, M9.ship, PODS.n * PODS.extra); handOver((SHIP.goes - .3) * HOUR, M9.ice, M9.ship, PODS.n * 2); bookWorks(r, M9);
 }
 const haulOf = c => { let last = null; for (const h of HAULS) if (h.c === c && c.T >= h.out.t0 - 1 && c.T <= h.end.t0) { if (c.T < h.seg.t0 + 3) return h; last = h; } return last; };
 /** What a storekeeper says about the crate in their arms. */

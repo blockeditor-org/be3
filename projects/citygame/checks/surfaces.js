@@ -2,7 +2,7 @@
 // place, finds faces that lie in each other, and looks along a ray as an eye would. world.mjs keeps MESHES for a check that
 // names them: [mesh, material].
 // what is let into walls, roofs, stairs and decks on purpose
-const BUILTIN = /^(railing|tower entrance|covered alley|deck support|window clutter|tower number|deck stairs|balcony|stair street|landmark, .*|.*, bracket|service (level walls|stairs|pipes|lift|fittings|sign)|plant room|airlock|oxygen plant)$/;
+const BUILTIN = /^(railing|stair pipes|tower entrance|covered alley|deck support|window clutter|tower number|deck stairs|balcony|stair street|landmark, .*|.*, bracket|service (level walls|stairs|pipes|lift|fittings|sign)|plant room|airlock|oxygen plant)$/;
 class Soup {
     /** Triangles of the meshes that lie in the box [x0, y0, z0, x1, y1, z1], in cells of `size` metres. */
     constructor(meshes, box, size = 2) {

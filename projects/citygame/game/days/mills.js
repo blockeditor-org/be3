@@ -14,14 +14,14 @@ function millShift(c, until, now, go, stay) {
 function milled(kind, cls, m, n) {
   m.n = n; for (const q of m.rooms) q.has = acct(kind, cls, q.n.name); const way = acct(kind, cls, 'on the way'); m.rooms.forEach((q, i) => { const z = m.rooms[i + 1]; if (!z) return; const L = q.trips.length ? q.trips : [[3 * HOUR, 3 * HOUR + 60]]; L.forEach(([a, b], j) => { const k = Math.floor(n * (j + 1) / L.length) - Math.floor(n * j / L.length); handOver(a, q.has, way, k); handOver(b, way, z.has, k); }); }); return [m.rooms[0].has, m.rooms[m.rooms.length - 1].has];
 }
-const LITRES = { wc: 6, wash: 2, cook: 3, laundry: 45, shower: 35, brew: 1, water: 5 };
+const LITRES = { wc: 6, wash: 2, cook: 3, laundry: 45, shower: 35, brew: 1, water: 5, drink: 1 };
 /** Every tap, sheet and letter of the day, at the moment somebody uses it. */
 function smallThings() {
   const p = n => acct('sheet', n, n), w = n => acct('water', n, n), tank = w('tank'), used = w('used'), clean = w('clean'), shelf = p('shelf'), desk = p('desk'), box = p('postbox'), lob = p('letterbox'), old = p('oldpaper'), W9 = [], mail = []; let sheets = 0, letters = 0, taps = 0; const visit = [];
   for (const c of PEOPLE) for (const q of c.segs) if (!q.a) { const l = LITRES[q.s.k]; if (l) { handOver(q.t0 + 2, tank, used, l); taps += l; } if (q.s.k === 'copy') visit.push([q.t0 + 3, 'copy']); else if (q.s.k === 'post') visit.push([q.t0 + 2.4, 'post']); else if (q.s.k === 'mail') mail.push(q.t0 + 4); }
   for (const [t, k] of visit) if (k === 'copy') { sheets += 4; handOver(t, shelf, desk, 4); handOver(t + 2 * HOUR, desk, old, 4); } else { letters++; handOver(t, shelf, box, 1); } mail.sort((a, b) => a - b); const M9 = mail.length ? mail : [9 * HOUR]; M9.forEach((t, j) => { const k = Math.floor(letters * (j + 1) / M9.length) - Math.floor(letters * j / M9.length); handOver(t, box, lob, k); handOver(t + 9 * HOUR, lob, old, k); });
   if (MILLS.paper.rooms.length) { const n = sheets + letters, [a, b] = milled('sheet', 'mill', MILLS.paper, n); handOver(2.6 * HOUR, old, a, n); handOver(2.6 * HOUR, b, shelf, n); } else handOver(2.6 * HOUR, old, shelf, sheets + letters);
-  for (let k = 0; k < 48; k++) { const n = Math.floor(taps * (k + 1) / 48) - Math.floor(taps * k / 48); handOver(k * 60 + 30, used, clean, n); handOver(k * 60 + 58, clean, tank, n); } settle(tank, 20000); for (const a of ACCTS) if (a.kind === 'sheet' || a.kind === 'water' && a !== tank) settle(a, a === shelf ? 200 : 0); game.small = { taps, sheets, letters };
+  for (let k = 0; k < 48; k++) { const n = Math.floor(taps * (k + 1) / 48) - Math.floor(taps * k / 48); handOver(k * 60 + 30, used, clean, n); handOver(k * 60 + 58, clean, tank, n); } settle(tank, 20000); for (const a of ACCTS) if (a.kind === 'sheet' || a.kind === 'water' && a !== tank) settle(a, a === shelf ? 200 : 0); game.small = { taps, sheets, letters }; waterDay();
 }
 const PAPER9 = [['shelf', 'Blank, by the copiers'], ['desk', 'On desks'], ['postbox', 'In post boxes'], ['letterbox', 'In letterboxes'], ['oldpaper', 'Read, thrown away'], ['mill', 'In the paper mill']], WATER9 = [['tank', 'Clean, in the tanks'], ['used', 'Down the drain today'], ['clean', 'In the filters']];
 /** The third page of the books. */
