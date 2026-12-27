@@ -10,7 +10,12 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
+    // Lifted first, as a hand lifts it: the canvas hangs its menu from its tab, whose title is
+    // wider where it would hold both.
+    let tab = host.place("Tab \"Text\"");
+    let beside = format!("{},{}", tab.0 + tab.2 / 2.0 + 10.0, tab.1 + tab.3 / 2.0);
     host.run(&["down", "Tab \"Text\""]);
+    host.run(&["move", &beside]);
     host.run(&["move", "700,300"]);
     host.pause(1000);
 
@@ -59,9 +64,10 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.run(&["settle"]);
     host.run(&["frames"]);
     host.pause(100);
-    // The text hears of the pointer, which it opens under.
+    // The text hears of the pointer, which it opens under, and of the keyboard, which its pane
+    // gives it, and the workspace draws what it shows then.
     let mut stepped = stepped(&mut host);
-    stepped.retain(|app| app != "be3.text");
+    stepped.retain(|app| app != "be3.text" && app != "be3.workspace-ui");
     assert_eq!(stepped, Vec::<String>::new(), "nothing as it springs there");
     host.pause(1000);
     let rested = host.place("#infinite-canvas.canvas");

@@ -400,8 +400,8 @@ impl Driver for Board {
         self.frame_by(carry)
     }
 
-    fn step(&self, toward: beui_view::types::Vec2) -> bool {
-        Board::step(self, toward)
+    fn step(&self, toward: beui_view::types::Vec2, past: bool) -> bool {
+        Board::step(self, toward, past)
     }
 
     fn retrack(&self) {

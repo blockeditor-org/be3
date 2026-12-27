@@ -27,9 +27,9 @@ fn focusable_around(document: &Document, node: NodeId) -> NodeId {
 }
 
 /// A dock tab with the keyboard's focus lifts with Move, steps between the dock's places with
-/// the arrows, saying each ("right of Tab 3"), and drops into the one chosen with Enter. Carried
-/// off its bar it keeps the focus: its row is hidden and its slot closes, but it is not
-/// collapsed.
+/// the arrows, saying each ("beside all tabs, right of Tab 3"), and drops into the one chosen with
+/// Enter. Carried off its bar it keeps the focus: its row is hidden and its slot closes, but it is
+/// not collapsed.
 #[test]
 fn a_tab_carried_by_the_keyboard_steps_into_a_panes_edge_keeping_its_focus() {
     let _root = RootScope::new();
@@ -71,20 +71,22 @@ fn a_tab_carried_by_the_keyboard_steps_into_a_panes_edge_keeping_its_focus() {
         "a focused tab offers Move"
     );
     harness.settle();
-    let mut steps = 0;
-    while !said(&harness)
-        .iter()
-        .any(|said| said.starts_with("Over right of Tab 3"))
-    {
-        steps += 1;
-        assert!(
-            steps <= 12,
-            "the arrows reach the right edge of the other pane: {:?}",
-            said(&harness)
-        );
-        harness.key(Key::ArrowRight, Modifiers::NONE);
-        harness.settle();
-    }
+    let mut steps = |key: Key, onto: &str| {
+        let there = |harness: &Harness| said(harness).iter().any(|said| said.starts_with(onto));
+        for _ in 0..12 {
+            harness.key(key, Modifiers::NONE);
+            harness.settle();
+            if there(&harness) {
+                return;
+            }
+        }
+        panic!("the arrows reach {onto}: {:?}", said(&harness));
+    };
+    steps(Key::ArrowRight, "Over first");
+    steps(Key::ArrowRight, "Over with Tab 3");
+    steps(Key::ArrowDown, "Over with Tab 3");
+    steps(Key::ArrowRight, "Over in this tab, right of Tab 3");
+    steps(Key::ArrowRight, "Over beside all tabs, right of Tab 3");
     assert_eq!(
         harness.document().input().focused(),
         Some(button),

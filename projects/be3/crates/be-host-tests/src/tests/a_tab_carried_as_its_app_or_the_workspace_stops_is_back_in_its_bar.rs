@@ -21,6 +21,7 @@ fn a_tab_carried_as_its_app_or_the_workspace_stops_is_back_in_its_bar() {
         host.run(&["down", tab]);
         host.run(&["move", "930,300"]);
         host.run(&["move", "930,690"]);
+        host.pause(1000);
         host.wait("#dock.drop");
     };
 

@@ -7,7 +7,7 @@ fn the_blocks_area_splits_into_two_with_block_tabs_in_each() {
 
     fixture.drag_text(
         "Budget",
-        be_sdk_beui::beui::Pos2::new(WIDE.x - 40.0, WIDE.y / 2.0),
+        be_sdk_beui::beui::Pos2::new(WIDE.x - 10.0, WIDE.y / 2.0),
     );
 
     let mut shown = fixture.shown();

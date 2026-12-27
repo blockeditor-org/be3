@@ -312,6 +312,7 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
         hovered: hovered.read_only(),
         active: active.read_only(),
         focused: focused.read_only(),
+        takes: create_memo(|| false),
         dragged: create_memo(|| false),
         closable: create_memo(move || dock.closable.call(tab)),
         waiting: create_memo(move || dock.waiting(&[tab])),

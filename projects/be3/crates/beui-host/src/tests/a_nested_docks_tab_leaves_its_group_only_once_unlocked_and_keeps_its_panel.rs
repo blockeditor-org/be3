@@ -36,9 +36,8 @@ fn a_nested_docks_tab_leaves_its_group_only_once_unlocked_and_keeps_its_panel() 
     }
     harness.frame(Vec::new());
     assert!(
-        harness.document().find_test_id("dock.drop").is_some()
-            && harness.document().find_test_id("dock.drop.label").is_some(),
-        "over a pane's middle the drop names the tab it would be grouped with"
+        harness.document().find_test_id("dock.drop").is_some(),
+        "over a pane's middle it is shown in the tab there"
     );
     harness.up(into_side, PointerButton::Primary);
     harness.frames_to_settle();
