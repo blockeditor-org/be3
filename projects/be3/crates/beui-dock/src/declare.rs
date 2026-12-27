@@ -251,6 +251,7 @@ pub(crate) enum EntryKind {
         unread: Memo<u32>,
         on_close: Option<Callback<()>>,
         back_closes: bool,
+        opens_in: Option<DockId>,
         may_fullscreen: Memo<bool>,
         may_hide: bool,
         see_through: bool,
@@ -439,7 +440,8 @@ where
 /// out, for a body that fills the panel itself.
 ///
 /// `back_closes=false` keeps back from closing the tab as it leaves it (a program's window, whose close ends
-/// the program). `see_through` shows what is drawn under the dock, so nothing fills behind it and it
+/// the program). `opens_in` is the document a link in opened this one, which is added to that one's
+/// tab, after it, rather than as a tab of its own; it counts only as the tab is added. `see_through` shows what is drawn under the dock, so nothing fills behind it and it
 /// never floats into a window. `group` names which tabs are one app's, for `next_of_group`.
 /// `unread` shows beside the title as a badge (`CountBadge`, "3 unread" to a pointer or a screen
 /// reader) when it is not zero: what is unread in a tab's block. `notice` shows in place
@@ -457,6 +459,7 @@ pub fn DockTab(
     #[prop(default = 0)] unread: Prop<u32>,
     on_close: Option<Callback<()>>,
     #[prop(default = true)] back_closes: bool,
+    opens_in: Option<DockId>,
     #[prop(default = false)] may_fullscreen: Prop<bool>,
     #[prop(default = false)] may_hide: bool,
     #[prop(default = false)] see_through: bool,
@@ -474,6 +477,7 @@ pub fn DockTab(
             unread: create_memo(move || unread.get()),
             on_close,
             back_closes,
+            opens_in,
             may_fullscreen: create_memo(move || may_fullscreen.get()),
             may_hide,
             see_through,

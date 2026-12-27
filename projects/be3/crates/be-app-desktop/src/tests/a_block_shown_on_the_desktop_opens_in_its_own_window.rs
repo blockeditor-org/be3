@@ -11,6 +11,7 @@ fn a_block_shown_on_the_desktop_opens_in_its_own_window() {
         block_type: SHOWN_TYPE,
         via: None,
         editor: None,
+        from: None,
     });
     fixture.settle();
     fixture.host.show_block(be_sdk_beui::ShowRequest {
@@ -18,6 +19,7 @@ fn a_block_shown_on_the_desktop_opens_in_its_own_window() {
         block_type: SHOWN_TYPE,
         via: None,
         editor: None,
+        from: None,
     });
     fixture.settle();
 

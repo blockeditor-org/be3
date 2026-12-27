@@ -69,7 +69,7 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
     });
     let shown = || {
         shows.borrow().iter().any(|request| {
-            matches!(request, ShowRequest::Block(open) if open.block_id == other.into_bytes())
+            matches!(request, ShowRequest::Block(show) if show.open.block_id == other.into_bytes())
         })
     };
     app.until(shown);

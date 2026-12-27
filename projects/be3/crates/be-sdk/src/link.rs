@@ -10,7 +10,7 @@ use be_sdk_api::EditorInstanceId;
 use be_sdk_api::blocks::BlockSubject;
 use be_sdk_api::blocks::BlockValue;
 use be_sdk_api::blocks::OpenRequest as WireOpen;
-use be_sdk_api::blocks::ShowRequest;
+use be_sdk_api::blocks::{ShowBlock, ShowRequest};
 use be_sdk_api::blocks::guest as blocks;
 use be_sdk_api::ops::Window;
 use be_sdk_api::ops::guest::Pending;
@@ -262,11 +262,12 @@ impl Link {
                 move |requests| {
                     for request in requests {
                         match request {
-                            ShowRequest::Block(open) => host.show_block(crate::ShowRequest {
+                            ShowRequest::Block(ShowBlock { open, from }) => host.show_block(crate::ShowRequest {
                                 block_id: Uuid::from_bytes(open.block_id),
                                 block_type: Uuid::from_bytes(open.block_type),
                                 via: open.via.map(Uuid::from_bytes),
                                 editor: open.editor.map(Uuid::from_bytes),
+                                from: from.map(Uuid::from_bytes),
                             }),
                             ShowRequest::Panel(panel) => host.show_panel(panel),
                             ShowRequest::History(history) => {

@@ -3509,6 +3509,16 @@ pub mod blocks {
         pub at: Option<SearchLocation>,
     }
 
+    /// A block to show, asked for in the editor of `from`, one the shell shows
+    /// itself, or in what that places: a link there. None for one opened
+    /// otherwise.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShowBlock {
+        pub open: OpenRequest,
+        pub from: Option<BlockId>,
+    }
+
     /// A block's version history, at a commit when named.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
@@ -3521,7 +3531,7 @@ pub mod blocks {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ShowRequest {
-        Block(OpenRequest),
+        Block(ShowBlock),
         Panel(HostPanel),
         History(HistoryRequest),
     }

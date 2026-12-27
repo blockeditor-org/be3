@@ -29,6 +29,7 @@ fn a_folder_shown_on_the_desktop_opens_in_a_window_of_its_own() {
         block_type: SHOWN_TYPE,
         via: None,
         editor: None,
+        from: None,
     });
     fixture.settle();
 

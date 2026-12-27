@@ -1023,6 +1023,14 @@ impl AnyDockingLayout {
             .collect();
         spec.see_through.sort();
         spec.see_through.dedup();
+        let opens_in = |entry: &DockEntry| match &entry.kind {
+            EntryKind::Tab { opens_in, .. } => opens_in.as_ref().map(|from| self.mint(from)),
+            EntryKind::Group { .. } => None,
+        };
+        let tabs = found.tabs.iter();
+        spec.opens_in = tabs
+            .filter_map(|(tab, entry)| Some((*tab, opens_in(entry)?)))
+            .collect();
         spec
     }
 

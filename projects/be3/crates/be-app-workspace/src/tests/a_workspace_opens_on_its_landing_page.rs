@@ -43,6 +43,7 @@ fn a_workspace_opens_on_its_landing_page() {
         block_type: WORKSPACE_TYPE,
         via: None,
         editor: None,
+        from: None,
     });
     fixture.settle();
     let shown: Vec<Uuid> = fixture

@@ -169,7 +169,7 @@ impl Serving {
         }
     }
 
-    pub fn show_block(&mut self, instance: EditorInstanceId, request: OpenRequest) {
+    pub fn show_block(&mut self, instance: EditorInstanceId, request: be_sdk_api::blocks::ShowBlock) {
         let request = ShowRequest::Block(request);
         match self.blocks.get_mut(&instance) {
             Some(entry) => ShowRequest::queue(&mut entry.shows, request),

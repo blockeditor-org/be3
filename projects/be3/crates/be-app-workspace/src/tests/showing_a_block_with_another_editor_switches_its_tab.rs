@@ -21,6 +21,7 @@ fn with_editor(fixture: &mut Fixture, id: Uuid, editor: Uuid) {
         block_type: SHOWN_TYPE,
         via: None,
         editor: Some(editor),
+        from: None,
     });
     fixture.settle();
 }
