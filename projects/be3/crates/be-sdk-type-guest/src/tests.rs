@@ -208,6 +208,7 @@ mod an_editor_is_not_told_again_a_snapshot_it_holds_when_its_replica_reopens;
 mod an_editor_joins_with_a_snapshot_and_follows_operations;
 mod an_editor_keeps_its_landed_edits_through_a_replica_reopened_under_it;
 mod an_editor_reads_content_its_replica_could_not_open_as_failed;
+mod an_editor_several_reloads_behind_a_reopening_types_where_it_shows;
 mod an_editor_that_detaches_mid_group_leaves_its_group_as_a_step_where_it_left;
 mod an_editors_calls_are_answered_once_though_its_replica_reopens_before_the_answers;
 mod an_editors_edit_made_before_two_restarts_it_was_not_shown_lands;
@@ -226,6 +227,7 @@ mod closing_seals_and_releases;
 mod concurrent_edits_converge;
 mod edits_after_an_own_entry_the_journal_holds_are_sent_again_though_the_base_names_no_longer_their_origin;
 mod edits_are_committed_once_they_rest_for_the_quiet_interval;
+mod edits_given_again_before_the_host_hears_of_a_restart_land_where_they_were_made;
 mod edits_kept_across_a_stop_land_where_they_were_made_though_the_order_restarted_since;
 mod edits_made_before_a_join_land_where_they_were_made;
 mod edits_on_their_way_when_another_head_lands_land_on_it;
@@ -243,6 +245,8 @@ mod seeded_edits_land_beside_the_text_they_were_made_beside;
 mod seeded_stops_and_late_copies_land_each_edit_once;
 mod status_cuts_count_a_held_drag_once_it_commits;
 mod tentative;
+mod the_host_is_told_once_what_edits_given_again_became;
+mod the_hosts_own_edit_given_again_lands_where_it_was_made;
 mod the_next_editor_holds_the_lease_once_its_holder_leaves;
 mod the_places_missing_between_a_logs_entries_are_told_in_order;
 mod two_drags_in_one_block_commit_as_one_step_when_the_second_ends;
@@ -679,6 +683,8 @@ struct Device {
     /// host keeps them (`host.keep-carried`): given each opening with them.
     made_on: be_block_session::Positions,
     carried: Vec<be_sdk_type_api::CarriedEdit>,
+    /// How often it was told those.
+    told_carried: usize,
     /// Whether its account may edit the block; a viewer's is not, which the server holds it to.
     may_edit: bool,
     module: Option<Module>,
@@ -833,6 +839,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     kept: Vec::new(),
                     made_on: Default::default(),
                     carried: Vec::new(),
+                    told_carried: 0,
                     may_edit: true,
                     module: None,
                     executor: None,
@@ -1067,20 +1074,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         };
         let replica = self.to(device, |host| Replica::new(host, opening));
         self.devices[device].replica = Some(replica);
-        // The editors that made them are gone.
-        let departed: BTreeSet<EditorId> = self.given_again.iter().map(|(from, _)| *from).collect();
-        self.with_replica(device, |replica, host| {
-            for editor in &departed {
-                replica.attach(host, *editor, true, 0);
-            }
-        });
-        self.give_again(device);
-        self.with_replica(device, |replica, host| {
-            for editor in &departed {
-                replica.detach(host, *editor);
-            }
-            replica.all_resent(host);
-        });
+        self.give_again(device, &[]);
+        self.with_replica(device, |replica, host| replica.all_resent(host));
         if let Some(head) = self.head
             && local != self.head
             && settles_on != self.head
@@ -1231,7 +1226,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 replica.attach(host, *editor, true, acknowledged)
             });
         }
-        self.give_again(device);
+        self.give_again(device, &editors);
         self.with_replica(device, |replica, host| {
             for editor in editors {
                 replica.resent(host, editor);
@@ -1242,17 +1237,26 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     }
 
     /// Gives the device's replica what was kept of its edits (`given_again`), as the host does
-    /// between attaching the editors and `resent`.
-    fn give_again(&mut self, device: usize) {
+    /// between attaching the editors and `resent`: those of editors gone since, all but
+    /// `attached`, from editors attached for as long.
+    fn give_again(&mut self, device: usize, attached: &[EditorId]) {
         let now = self.now;
         let again = std::mem::take(&mut self.given_again);
         let steps = std::mem::take(&mut self.steps_again);
+        let mut departed: BTreeSet<EditorId> = again.iter().map(|(from, _)| *from).collect();
+        departed.retain(|editor| !attached.contains(editor));
         self.with_replica(device, |replica, host| {
+            for editor in &departed {
+                replica.attach(host, *editor, true, 0);
+            }
             for (editor, message) in again {
                 replica.message(host, Endpoint::Editor(editor), message.encode(), now);
             }
             for step in steps {
                 let _ = replica.change(host, step);
+            }
+            for editor in &departed {
+                replica.detach(host, *editor);
             }
         });
     }
@@ -2083,6 +2087,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 if epoch == held.status.epoch {
                     held.made_on = positions;
                     held.carried = carried;
+                    held.told_carried += 1;
                 }
             }
             Call::ReadLog { reply, from, limit } => {
