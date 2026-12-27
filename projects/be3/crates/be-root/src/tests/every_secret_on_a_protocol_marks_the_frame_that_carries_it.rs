@@ -1,4 +1,8 @@
-use be_sdk_api::{BlockAgent, LinkAdmits, SecretText, ShareLink, WifiRequest, WifiSecurity};
+use be_lib_parts::WrittenContent;
+use be_sdk_api::{
+    BlockAgent, HoldsSecrets, LinkAdmits, ReplicaFrame, SecretText, ShareLink, WifiRequest,
+    WifiSecurity,
+};
 use be_wasm_ops::{Carried, Secrecy, secrecy};
 use be_wasm_root_api::host::__args::HostUnlockArgs;
 use be_wasm_stack_api::{
@@ -71,6 +75,22 @@ fn every_secret_on_a_protocol_marks_the_frame_that_carries_it() {
         proxy_header: password(),
     })));
     assert!(!marked(Carried::of(&SecretCommand::ContactLink)));
+
+    // Content a kind says may hold one, whatever is in it, as it is handed on, written or stored.
+    let frame = |secrets| {
+        marked(Carried::of(&ReplicaFrame {
+            bytes: Vec::new().into(),
+            secrets: HoldsSecrets(secrets),
+        }))
+    };
+    assert!(frame(true) && !frame(false));
+    let written = |secrets| {
+        marked(Carried::of(&WrittenContent {
+            secrets: HoldsSecrets(secrets),
+            ..WrittenContent::whole(b"key".to_vec())
+        }))
+    };
+    assert!(written(true) && !written(false));
 
     let text = || SecretText::from("hunter2".to_owned());
     let link = |url| ShareLink {

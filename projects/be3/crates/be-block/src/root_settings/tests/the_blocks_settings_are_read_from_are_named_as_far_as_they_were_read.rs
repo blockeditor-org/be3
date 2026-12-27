@@ -25,7 +25,14 @@ impl SettingsGraph for Read {
         (block == *profile).then(|| content.root().clone())
     }
 
-    fn create(&self, _: Uuid, _: Uuid, _: Vec<u8>, _: BlockParent, _: bool) -> Uuid {
+    fn create(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: be_lib_parts::WrittenContent,
+        _: BlockParent,
+        _: bool,
+    ) -> Uuid {
         unreachable!("reading makes nothing")
     }
 

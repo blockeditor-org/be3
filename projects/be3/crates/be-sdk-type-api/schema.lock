@@ -442,6 +442,7 @@ struct TypeInfo
   10 blank_description
   11 reads
   12 tag
+  13 secrets
 
 struct UndoState
   1 can_undo
