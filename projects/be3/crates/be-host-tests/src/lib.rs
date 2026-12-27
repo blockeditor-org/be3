@@ -109,6 +109,9 @@ pub struct Options {
     /// Records for bug reports, as one whose person turned that on before it started: with the
     /// strip over its root ([`HostTest::recordings`]). In process only.
     pub reports: bool,
+    /// Has its recordings go on from copies of its guests' memories all the time, as those of a
+    /// long run do, with [`Options::reports`].
+    pub copies: bool,
 }
 
 /// What a host joined to a test's [`Server`] keeps: its account. Its own network to the

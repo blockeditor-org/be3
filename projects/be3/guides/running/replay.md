@@ -29,6 +29,9 @@ that step), and neither does the root of a recording made while `drive` held the
   as the recorded one did, and stops at the first step that differs, saying how. Logging changes
   nothing recorded (a guest's `eprintln!` shows as the tool runs), so build the app at the report's
   commit with the lines you need and read what it says.
+- **A long run** is there from a copy of the guest's memory on, up to minutes before the mark rather
+  than from the guest's start. Only the recorded module can go on from one, so `--module` refuses
+  such a recording.
 - **A recording that is missing** says why: the guest held a secret, is granted files or the network
   and never recorded, or the file grew too large (`without-recordings.txt`).
 

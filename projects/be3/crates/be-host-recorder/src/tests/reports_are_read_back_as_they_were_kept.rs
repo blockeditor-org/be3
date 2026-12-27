@@ -16,7 +16,6 @@ pub(super) fn moment(at: u64, fault: Option<Fault>) -> Moment {
             desktop: false,
             origin: None,
         },
-        memory: Some((vec![7; 70_000], Duration::from_millis(3))),
     }
 }
 
@@ -112,7 +111,7 @@ fn reports_are_read_back_as_they_were_kept() {
         .expect("it says what it is of")
         .read_to_string(&mut about)
         .expect("it is text");
-    assert!(about.contains("\"bytes\": 70000"), "{about}");
+    assert!(about.contains("Desktop a test"), "{about}");
     reports.delete(vec![first, again, faulted]);
     reports.finish();
     assert!(reports.reports().is_empty());

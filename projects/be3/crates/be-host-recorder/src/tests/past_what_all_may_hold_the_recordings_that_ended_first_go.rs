@@ -20,7 +20,7 @@ fn past_what_all_may_hold_the_recordings_that_ended_first_go() {
         let after = Duration::from_secs(10 - ended as u64);
         file.set_modified(start + after).expect("it has a time");
     }
-    let ours = BTreeMap::from([("2-0".to_owned(), true), ("2-1".to_owned(), false)]);
+    let ours = BTreeMap::from([("2-0".to_owned(), (true, 0)), ("2-1".to_owned(), (false, 0))]);
     let kept: BTreeSet<String> = named[..3].iter().map(|name| (*name).to_owned()).collect();
     assert_eq!(tidy(&directory.0, &kept, &ours), 160 << 20);
     let left = found(&directory.0).into_iter();
