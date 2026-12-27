@@ -37,8 +37,8 @@ pub use log::{
 pub use metadata::{
     ARTIFACT, ARTIFACT_MADE, Artifact, BlockMetadata, CREATED_BY, DELETED_FROM, Definition,
     DeletedFrom, EXECUTABLE, Entries, ICON, ICON_COLOR, INTRINSIC_NAME, LOCAL_ID, MATERIAL_ICON,
-    MY_FILES, MetaKey, NAME, Origin, ROW_PREFIX, SCHEMA, SEARCH_INDEX, SETTINGS, THUMBHASH,
-    THUMBNAIL, Thumbhash, VIEW_EDITOR,
+    MY_FILES, MetaKey, NAME, Origin, ROW_PREFIX, SEARCH_INDEX, SETTINGS, THUMBHASH, THUMBNAIL,
+    Thumbhash, VIEW_EDITOR,
 };
 pub use model::Root;
 pub use setting::{Layers, Setting, SettingsLayer};
@@ -229,13 +229,8 @@ impl SearchDocument {
     }
 }
 
-pub fn schema_fingerprint<C: BlockContent>() -> String {
-    be_lib_parts::Hash::of(C::schema().as_bytes()).to_hex()[..16].to_owned()
-}
-
 pub fn derived_metadata<C: BlockContent>(content: &C) -> Entries {
     let mut metadata = BlockMetadata::default();
-    metadata.insert(&SCHEMA, &schema_fingerprint::<C>());
     if let Some(name) = content.name() {
         metadata.insert(&INTRINSIC_NAME, &name);
     }
