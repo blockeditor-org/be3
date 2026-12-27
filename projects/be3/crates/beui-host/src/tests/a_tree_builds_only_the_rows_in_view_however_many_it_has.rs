@@ -20,7 +20,7 @@ fn built_of(rows: usize) -> [usize; 2] {
                 >|row: CollectionEntryHandle<usize>| {
                     built.set(built.get() + 1);
                     view! {
-                        <Text>{format!("row {}", row.key)}</Text>
+                        <Text>{create_memo(move || format!("row {}", row.key.get()))}</Text>
                     }
                 }</CollectionTree>
             </Collection>

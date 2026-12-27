@@ -46,7 +46,7 @@ where
                             <unstyled::CollectionEntry
                                 entry_key={key}
                             >|handle: CollectionEntryHandle<K>| {
-                                let named = entry_test_id.call(handle.key.clone());
+                                let named = create_memo(move || handle.key.with(|key| entry_test_id.call(key.clone())));
                                 view! {
                                     <Tile handle named size leading content />
                                 }
@@ -62,7 +62,7 @@ where
 #[component]
 fn Tile<K>(
     handle: CollectionEntryHandle<K>,
-    named: String,
+    named: Memo<String>,
     size: Memo<TileSize>,
     leading: RenderFn<CollectionEntryHandle<K>, Children<ListItem>>,
     content: RenderFn<CollectionEntryHandle<K>, NodeId>,
@@ -76,13 +76,12 @@ where
     let width = create_memo(move || Length::Size(size.get().width()));
     let height = create_memo(move || Length::Size(size.get().height()));
     let picture = create_memo(move || Length::Size(size.get().picture()));
-    let renaming = store(part_id(&named, "rename"));
-    let leading = leading.call(handle.clone());
+    let leading = leading.call(handle);
     view! {
         <FocusRing focused={focused} radius=Radius::Md>
             <unstyled::CollectionEntryArea>
                 <Frame
-                    @test_id={part_id(&named, "row")}
+                    @test_id={part_id(named, "row")}
                     padding={Padding::all(TILE_PADDING)}
                     radius=Radius::Md
                     fill={fill}
@@ -93,10 +92,10 @@ where
                             <Frame width={picture} height={picture} align=Align2::CENTER>
                                 <List spacing=Space::None>{leading}</List>
                             </Frame>
-                            <Show value={editing} fallback={move || content.call(handle.clone())}>
+                            <Show value={editing} fallback={move || content.call(handle)}>
                                 <Frame width=Length::FILL>
                                     <RenameField
-                                        @test_id={renaming.with(String::clone)}
+                                        @test_id={part_id(named, "rename")}
                                         height={use_text_room(RENAME_HEIGHT)}
                                         padding=Space::Xs
                                     />

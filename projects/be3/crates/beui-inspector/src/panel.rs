@@ -382,7 +382,11 @@ fn TreePanel(
                                 }}
                             >|row: CollectionEntryHandle<Key>| {
                                 create_effect(move || {
-                                    state.value().hover(row.key.node(), row.hovered.get());
+                                    let node = row.key.get().node();
+                                    if row.hovered.get() {
+                                        state.value().hover(node, true);
+                                        on_cleanup(move || state.value().hover(node, false));
+                                    }
                                 });
                                 view! {
                                     <TreeCells row_key={row.key} entries={entries} />
@@ -988,22 +992,24 @@ fn percentage(count: usize, total: usize) -> usize {
 
 fn entry_field<T: Clone + Default + PartialEq + 'static>(
     entries: &Entries,
-    key: Key,
+    key: Memo<Key>,
     read: impl Fn(&Entry) -> T + 'static,
 ) -> Memo<T> {
     let entries = *entries;
-    create_memo(move || entries.with(|entries| entries.get(&key).map(&read).unwrap_or_default()))
+    create_memo(move || {
+        entries.with(|entries| entries.get(&key.get()).map(&read).unwrap_or_default())
+    })
 }
 
 #[component]
-fn TreeCells(row_key: Key, entries: Entries) -> NodeId {
+fn TreeCells(row_key: Memo<Key>, entries: Entries) -> NodeId {
     let kind = entry_field(&entries, row_key, |entry| entry.kind.to_owned());
     let detail = entry_field(&entries, row_key, |entry| entry.detail.clone());
     let size = entry_field(&entries, row_key, |entry| entry.size.clone());
 
     view! {
         <List
-            @test_id={row_key.test_id()}
+            @test_id={move || row_key.get().test_id()}
             direction=Direction::Horizontal
             align=Align::Center
             spacing=ROW_SPACING

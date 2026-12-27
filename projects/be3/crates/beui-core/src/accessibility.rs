@@ -1657,7 +1657,7 @@ impl Document {
         let id = key.node();
         AccessNodeId(
             ((self.accessibility_id as u64) << DOCUMENT_SHIFT)
-                | (u64::from(id.generation() as u8) << GENERATION_SHIFT)
+                | (u64::from(self.arena.identity(id)) << GENERATION_SHIFT)
                 | (u64::from(key.slot()) << SLOT_SHIFT)
                 | u64::from(id.index()),
         )
@@ -1670,7 +1670,7 @@ impl Document {
         let local = self
             .arena
             .id_at(id.0 as u32 & INDEX_MASK)
-            .filter(|local| (id.0 >> GENERATION_SHIFT) as u8 == local.generation() as u8)?;
+            .filter(|local| (id.0 >> GENERATION_SHIFT) as u8 == self.arena.identity(*local))?;
         Some(match (id.0 >> SLOT_SHIFT) as u32 & SLOT_MASK {
             0 => SpaceId::of(local),
             slot => SpaceId::inside(local, slot as u8),

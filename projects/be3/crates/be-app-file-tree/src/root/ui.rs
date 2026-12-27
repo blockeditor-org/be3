@@ -418,18 +418,24 @@ fn RowTree(
             on_expand={move |(key, expanded): (RowKey, bool)| tree.toggle(&key, !expanded)}
             on_reveal={on_reveal}
             leading={move |item: CollectionEntryHandle<RowKey>| view! {
-                <RowGlyph row={tree.row(item.key)} />
+                <RowGlyph row={tree.row(move || item.key.get())} />
             }}
         >|item: CollectionEntryHandle<RowKey>| {
-            let row = tree.row(item.key.clone());
-            let workspace = row.get_untracked().is_some_and(|row| row.is_workspace());
-            if workspace {
-                return view! {
-                    <SectionRow editor={editor} row={row} item filter={filter} />
-                };
-            }
+            let row = tree.row(move || item.key.get());
+            let workspace = create_memo(move || row.with(|row| row.as_ref().is_some_and(|row| row.is_workspace())));
             view! {
-                <TreeRow editor={editor} row={row} item filter={filter} />
+                <Frame>
+                    <Dynamic value={workspace}>|workspace: bool| {
+                        match workspace {
+                            true => view! {
+                                <SectionRow editor={editor} row={row} item filter={filter} />
+                            },
+                            false => view! {
+                                <TreeRow editor={editor} row={row} item filter={filter} />
+                            },
+                        }
+                    }</Dynamic>
+                </Frame>
             }
         }</CollectionTree>
     }
@@ -600,7 +606,6 @@ fn TreeRow(
         false => String::new(),
     });
     let unread = create_memo(move || row.with(|row| row.as_ref().map_or(0, |row| row.unread)));
-    let unread_test_id = format!("{}.unread", row_test_id(&item.key));
     let generated_color = TextColor::Muted;
     let access_color = TextColor::Muted;
     let muted = move || {
@@ -657,7 +662,7 @@ fn TreeRow(
             <Show value={move || unread.get() > 0}>
                 <Tooltip
                     label={move || format!("{} unread", unread.get())}
-                    @test_id={unread_test_id.clone()}
+                    @test_id={move || format!("{}.unread", item.key.with(row_test_id))}
                 >
                     <CountBadge count={unread} />
                 </Tooltip>
@@ -673,7 +678,7 @@ fn TreeRow(
                 <RowActions
                     editor={editor}
                     row={row}
-                    key={item.key.clone()}
+                    key={item.key}
                     row_focused={row_focused}
                 />
             </Show>
@@ -732,7 +737,7 @@ fn SectionRow(
                 <RowActions
                     editor={editor}
                     row={row}
-                    key={item.key.clone()}
+                    key={item.key}
                     row_focused={row_focused}
                 />
             </Show>
@@ -878,7 +883,7 @@ fn RowButton(
     row_focused: ReadSignal<bool>,
     glyph: Glyph,
     label: &'static str,
-    named: String,
+    named: Prop<String>,
     on_click: be_sdk_beui::beui::reactive::Callback<()>,
 ) -> NodeId {
     let focused = create_signal(false);
@@ -903,11 +908,10 @@ fn has_actions(row: &Row) -> bool {
 fn RowActions(
     editor: Editor,
     row: Memo<Option<Row>>,
-    key: RowKey,
+    key: Memo<RowKey>,
     row_focused: ReadSignal<bool>,
 ) -> NodeId {
-    let prefix = row_test_id(&key);
-    let (share_id, settings_id) = (format!("{prefix}.share"), format!("{prefix}.settings"));
+    let named = move |part: &'static str| move || format!("{}.{part}", key.with(row_test_id));
     let settings = create_memo(move || row.get().and_then(|row| row.settings));
     let share = move || {
         if let Some(id) = row.get_untracked().and_then(|row| row.id) {
@@ -933,7 +937,7 @@ fn RowActions(
                     row_focused={row_focused}
                     glyph=ICON_SHARE_2
                     label="Share: access is set here"
-                    named={share_id.clone()}
+                    named={named("share")}
                     on_click={share}
                 />
             </Show>
@@ -942,7 +946,7 @@ fn RowActions(
                     row_focused={row_focused}
                     glyph=ICON_SETTINGS
                     label="Settings"
-                    named={settings_id.clone()}
+                    named={named("settings")}
                     on_click={open_settings}
                 />
             </Show>

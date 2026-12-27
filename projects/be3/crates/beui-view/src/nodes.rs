@@ -32,6 +32,9 @@ pub trait TreeNode {
     fn focusables_within(&self) -> Vec<NodeId>;
     /// Those of them that Tab stops at, which a disabled control is not.
     fn tab_stops_within(&self) -> Vec<NodeId>;
+    /// Whether the row of a `VirtualList` that this is in stays built and its item's for this, as it
+    /// does for the focus: where it holds something else of a person's, as a selection.
+    fn keep_row(&self, kept: bool);
     fn raise_overlay(&self);
     fn close_overlay(&self);
     fn is_overlay_open(&self) -> bool;
@@ -87,6 +90,10 @@ impl TreeNode for NodeId {
 
     fn tab_stops_within(&self) -> Vec<NodeId> {
         Active::node_tab_stops_within(*self)
+    }
+
+    fn keep_row(&self, kept: bool) {
+        Active::node_keep_row(*self, kept);
     }
 
     fn raise_overlay(&self) {

@@ -20,7 +20,7 @@ fn a_disabled_row_of_a_tree_still_shows_what_is_beneath_it() {
                     entry_test_id={|key: usize| format!("row.{key}")}
                     on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
                 >|row: CollectionEntryHandle<usize>|
-                    <Text>{format!("row {}", row.key)}</Text>
+                    <Text>{create_memo(move || format!("row {}", row.key.get()))}</Text>
                 </CollectionTree>
             </Collection>
         }

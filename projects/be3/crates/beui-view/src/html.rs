@@ -217,6 +217,10 @@ impl crate::contract::Backend for Html {
         nodes::focus_into(node)
     }
 
+    fn node_keep_row(node: NodeId, kept: bool) {
+        nodes::keep_row(node, kept)
+    }
+
     fn node_focus_is_within(node: NodeId) -> bool {
         nodes::focus_is_within(node)
     }

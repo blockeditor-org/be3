@@ -291,7 +291,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
                     <RulerTick tick />
                 </ForEach>
                 <ForEach value={ids}>|id: Uuid| {
-                    let selected = selection.memo(Some(id));
+                    let selected = selection.memo(move || Some(id));
                     let row = create_memo(move || {
                         rows.get().into_iter().find(|row| row.id == id).unwrap_or(Lane {
                             id,

@@ -402,6 +402,7 @@ mod a_link_reads_as_a_link_with_its_url;
 mod a_link_to_what_a_page_came_from_goes_there_while_the_page_still_slides_in;
 mod a_list_in_a_scroll_lays_out_only_the_rows_near_the_view;
 mod a_list_items_reactive_props_move_a_child_between_fixed_and_growing;
+mod a_list_makes_a_few_rows_ready_once_nothing_goes_on;
 mod a_list_refuses_another_lists_rows_it_does_not_accept_and_nothing_in_it_moves;
 mod a_list_row_whose_leading_shows_nothing_leaves_no_room_for_it;
 mod a_list_sizes_plain_nodes_handed_to_it_intrinsically;
@@ -581,7 +582,11 @@ mod a_row_another_list_declines_glides_back_and_is_said_nowhere;
 mod a_row_arriving_above_a_carry_leaves_it_on_the_row_under_the_pointer;
 mod a_row_carried_into_another_list_opens_a_gap_and_drops_into_it;
 mod a_row_flicked_out_of_its_list_leaves_at_once_and_drops_where_it_is_let_go;
+mod a_row_handed_on_begins_what_is_its_own_anew;
+mod a_row_handed_on_is_another_one_to_accessibility;
+mod a_row_handed_on_shows_its_item_at_once_whatever_the_list_goes_through;
 mod a_row_held_where_the_selection_bar_comes_up_scrolls_clear_of_it;
+mod a_row_in_use_stays_its_items_however_far_its_list_scrolls;
 mod a_row_let_go_away_from_every_list_glides_home_without_the_list_jumping;
 mod a_row_moved_into_another_list_by_ctrl_shift_is_announced_where_it_lands;
 mod a_row_no_other_list_takes_stays_in_its_list_and_settles_in_its_slot;
@@ -2407,7 +2412,7 @@ impl CollectionRows {
                         keys={(0usize..6).collect::<Vec<_>>()}
                         entry_test_id={|key: usize| format!("row.{key}")}
                     >|row: CollectionEntryHandle<usize>|
-                        <Text>{format!("row {}", row.key)}</Text>
+                        <Text>{create_memo(move || format!("row {}", row.key.get()))}</Text>
                     </CollectionList>
                 </Collection>
             }
@@ -4579,3 +4584,100 @@ fn lands(several: bool, at: impl FnOnce(&Docks) -> Pos2) -> Docks {
     docks
 }
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Above, Side::Below];
+
+/// A long tree each of whose rows holds a button with a popover, text that can be selected, a scroll
+/// and a checkbox nobody else hears of, and is renamed, dragged and has a menu.
+pub(crate) struct LongTree {
+    pub(crate) harness: Harness,
+    pub(crate) editing: Signal<Option<usize>>,
+    scroll: NodeId,
+}
+
+impl LongTree {
+    pub(crate) const ROWS: usize = 400;
+
+    pub(crate) fn new() -> Self {
+        let editing = create_signal(None);
+        let document = build_node(move || {
+            view! {
+                <Collection
+                    item={|key: usize| CollectionItem {
+                        label: format!("row {key}"),
+                        ..CollectionItem::default()
+                    }}
+                    editing
+                    on_rename={move |_: (usize, String)| editing.set(None)}
+                    on_cancel_edit={move |_: usize| editing.set(None)}
+                    menu={|key: usize| Some(ItemMenu::new(move || Children::from(view! {
+                        <MenuItem label={format!("Open {key}")} />
+                    })))}
+                    drag={|keys: Vec<usize>| Some(crate::drag::Carry::new(keys))}
+                >||
+                    <CollectionTree
+                        keys={(0..Self::ROWS).collect::<Vec<_>>()}
+                        entry_test_id={|key: usize| format!("row.{key}")}
+                    >|row: CollectionEntryHandle<usize>|
+                        <LongTreeRow key={row.key} />
+                    </CollectionTree>
+                </Collection>
+            }
+        });
+        let mut harness = Harness::sized(document, WIDE_VIEWPORT);
+        harness.settle();
+        let root = harness.document().root().expect("a root");
+        let scroll = harness.document().first_offset_within(root);
+        Self {
+            scroll: scroll.expect("the tree scrolls").id(),
+            harness,
+            editing,
+        }
+    }
+
+    pub(crate) fn scroll_to(&mut self, offset: f32) {
+        let scroll = self.scroll;
+        self.harness
+            .document_mut()
+            .set_scroll_offset(scroll, offset);
+        self.harness.frame(Vec::new());
+        self.harness.frame(Vec::new());
+    }
+
+    /// Whether the row of `key` is built.
+    pub(crate) fn holds(&self, key: usize) -> bool {
+        let named = self
+            .harness
+            .document()
+            .find_test_id(&format!("row.{key}.row"));
+        named.is_some()
+    }
+
+    pub(crate) fn part(&self, key: usize, part: &str) -> Pos2 {
+        self.harness
+            .center(self.harness.find(&format!("row.{key}.{part}")))
+    }
+}
+
+#[component]
+fn LongTreeRow(key: Memo<usize>) -> NodeId {
+    use crate::styled::Frame;
+    let id = move |part: &'static str| move || format!("row.{}.{part}", key.get());
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=8.0>
+            <Text>{create_memo(move || format!("name {}", key.get()))}</Text>
+            <Button label="Card" @test_id={id("card")}>|_: PopupHandle|
+                <Text>"A card"</Text>
+            </Button>
+            <Frame width={Size::Custom(160.0)}>
+                <SelectableText @test_id={id("text")}>
+                    <Text>{create_memo(move || format!("words of {}", key.get()))}</Text>
+                </SelectableText>
+            </Frame>
+            <Frame width={Size::Custom(60.0)} height={Size::Custom(16.0)} @test_id={id("strip")}>
+                <Scroll direction=Direction::Horizontal>
+                    <Frame width={Size::Custom(300.0)} height={Size::Custom(10.0)} />
+                </Scroll>
+            </Frame>
+            <Checkbox label="Done" @test_id={id("done")} />
+        </List>
+    }
+}

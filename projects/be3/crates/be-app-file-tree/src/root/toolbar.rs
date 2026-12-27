@@ -214,7 +214,7 @@ fn NewButton(adding: Adding) -> NodeId {
                 }}
                 menu={view! {
                     <ForEach value={workspaces}>|id: Uuid| {
-                        let row = tree.row(RowKey::Block(vec![id]));
+                        let row = tree.row(move || RowKey::Block(vec![id]));
                         view! {
                             <MenuItem
                                 label={move || {

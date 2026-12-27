@@ -3939,7 +3939,8 @@ fn DiskFiles() -> NodeId {
         true => ICON_FOLDER,
         false => ICON_FILE,
     };
-    let name = move |at: usize| create_memo(move || names.with(|names| names[at].clone()));
+    let name =
+        move |at: Memo<usize>| create_memo(move || names.with(|names| names[at.get()].clone()));
     view! {
         <List spacing=SECTION_SPACING>
             <SegmentedControl
@@ -3999,7 +4000,7 @@ fn DiskFiles() -> NodeId {
                                     leading={move |row: CollectionEntryHandle<usize>| {
                                         Children::from([into_segment(view! {
                                             <Text color=TextColor::Muted>
-                                                <Icon glyph={glyph(row.key)} />
+                                                <Icon glyph={move || glyph(row.key.get())} />
                                             </Text>
                                         })])
                                     }}
@@ -4014,7 +4015,7 @@ fn DiskFiles() -> NodeId {
                                     leading={move |row: CollectionEntryHandle<usize>| {
                                         Children::from([into_segment(view! {
                                             <Text color=TextColor::Muted align=TextAlign::Center>
-                                                <Icon glyph={glyph(row.key)} />
+                                                <Icon glyph={move || glyph(row.key.get())} />
                                             </Text>
                                         })])
                                     }}
@@ -4054,7 +4055,7 @@ fn DiskFiles() -> NodeId {
                                                 color=TextColor::Muted
                                                 align=TextAlign::Center
                                             >
-                                                <Icon glyph={glyph(tile.key)} />
+                                                <Icon glyph={move || glyph(tile.key.get())} />
                                             </Text>
                                         })])
                                     }}
@@ -4358,10 +4359,10 @@ fn ProjectTree() -> NodeId {
                             });
                         }}
                         leading={move |row: CollectionEntryHandle<usize>| {
-                            let glyph = match nodes.with_untracked(|nodes| has_children(nodes, row.key)) {
+                            let glyph = create_memo(move || match nodes.with(|nodes| has_children(nodes, row.key.get())) {
                                 true => ICON_FOLDER,
                                 false => ICON_FILE,
-                            };
+                            });
                             Children::from([into_segment(view! {
                                 <Text color=TextColor::Muted>
                                     <Icon glyph=glyph />
@@ -4377,7 +4378,7 @@ fn ProjectTree() -> NodeId {
                             });
                         }}
                     >|row: CollectionEntryHandle<usize>|
-                        <Text>{create_memo(move || name(row.key))}</Text>
+                        <Text>{create_memo(move || name(row.key.get()))}</Text>
                     </CollectionTree>
                 </Collection>
             </ListItem>

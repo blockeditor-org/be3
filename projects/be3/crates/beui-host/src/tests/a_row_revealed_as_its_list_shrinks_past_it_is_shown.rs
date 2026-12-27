@@ -1,45 +1,48 @@
 use super::*;
 use crate::reactive::*;
-use std::cell::Cell;
-use std::rc::Rc;
 
-/// The row a smaller window no longer shows is still built, but not laid out, when it is revealed.
+/// Revealed in the update that makes the window too small to show it, as when a keyboard opens, a
+/// row built is shown, and so is one revealed once it was let go.
 #[test]
 fn a_row_revealed_as_its_list_shrinks_past_it_is_shown() {
-    let revealed = Rc::new(Cell::new(None));
-    let document = build_node({
-        let revealed = revealed.clone();
-        move || {
+    let _root = crate::reactive::RootScope::new();
+    for let_go in [false, true] {
+        let collection = ComponentRef::<CollectionApi<usize>>::new();
+        let document = build_node(move || {
             view! {
-                <PlainScroll>
-                    <VirtualList value={indices(40)} item_size=50.0>|index: ReadSignal<usize>| {
-                        let row = view! {
-                            <Interactive>
-                                <Frame height=50.0>
-                                    <Frame />
-                                </Frame>
-                            </Interactive>
-                        };
-                        if index.get_untracked() == 5 {
-                            revealed.set(Some(row));
-                        }
-                        row
-                    }</VirtualList>
-                </PlainScroll>
+                <Collection
+                    api={collection}
+                    item={|key: usize| CollectionItem {
+                        label: format!("row {key}"),
+                        ..CollectionItem::default()
+                    }}
+                >||
+                    <CollectionTree
+                        keys={indices(40)}
+                        entry_test_id={|key: usize| format!("row.{key}")}
+                    >|row: CollectionEntryHandle<usize>|
+                        <Text>{create_memo(move || format!("row {}", row.key.get()))}</Text>
+                    </CollectionTree>
+                </Collection>
             }
+        });
+        let mut harness = Harness::sized(document, vec2(200.0, 300.0));
+        harness.settle();
+        let height = harness.rect(harness.find("row.9.row")).bottom();
+        harness.resize(vec2(200.0, height - 90.0));
+        if let_go {
+            harness.settle();
+            let row = harness.document().find_test_id("row.9.row");
+            assert_eq!(row.and_then(|row| harness.document().node_rect(row)), None);
         }
-    });
-    let mut harness = Harness::sized(document, vec2(200.0, 300.0));
-    harness.frame(Vec::new());
-    harness.resize(vec2(200.0, 170.0));
-    harness.frame(Vec::new());
-
-    let row = revealed.get().expect("the sixth row was built");
-    harness.document_mut().reveal_node(row);
-    harness.frame(Vec::new());
-    let rect = harness.rect(row);
-    assert!(
-        rect.top() >= -0.01 && rect.bottom() <= 170.01,
-        "the row is at {rect:?}"
-    );
+        with_installed(harness.document_mut(), || {
+            collection.get().reveal(&9);
+        });
+        harness.settle();
+        let rect = harness.rect(harness.find("row.9.row"));
+        assert!(
+            rect.top() >= -0.01 && rect.bottom() <= height - 89.99,
+            "the row is at {rect:?}"
+        );
+    }
 }

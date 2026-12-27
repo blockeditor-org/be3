@@ -31,7 +31,7 @@ fn a_virtual_list_reorders_its_rows_by_key() {
                             >|key: ReadSignal<u32>|
                                 <ReorderEntry reorder item={key}>|_: ReorderEntryHandle|
                                     <Frame
-                                        @test_id={format!("row.{}", key.get_untracked())}
+                                        @test_id={move || format!("row.{}", key.get())}
                                         height=REORDER_ROW
                                     />
                                 </ReorderEntry>

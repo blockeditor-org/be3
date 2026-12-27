@@ -87,7 +87,7 @@ pub struct CollectionTreeToggleHandle {
 /// in, while that has rows beneath it.
 #[component]
 pub fn CollectionTreeToggle(
-    #[prop(default = String::new())] button_test_id: String,
+    #[prop(default = String::new())] button_test_id: Prop<String>,
     #[prop(children)] face: RenderFn<CollectionTreeToggleHandle, NodeId>,
 ) -> DynamicSegment<ListItem> {
     let CollectionEntryRoot { item, toggle, .. } = CollectionEntryRoot::of("CollectionTreeToggle");

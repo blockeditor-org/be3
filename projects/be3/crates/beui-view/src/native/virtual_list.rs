@@ -11,6 +11,7 @@ use crate::reactive::create_effect;
 use crate::reactive::create_trigger;
 use crate::reactive::on_cleanup;
 use crate::reactive::owner_scope;
+use crate::reactive::provide_handed_on;
 use crate::reactive::untrack;
 use crate::selection::RowKey;
 use crate::selection::RowWatcher;
@@ -32,6 +33,8 @@ struct Slot<K: 'static> {
     /// Which of its key's rows this is, for a key shown more than once.
     repeat: usize,
     index: OwnedSignal<usize>,
+    /// Notified once it was handed another key (`on_handed_on`).
+    handed: Trigger,
     scope: Scope,
 }
 
@@ -82,11 +85,19 @@ where
             let index = announcing.place(&key, repeat).unwrap_or(0);
             let slot = match reusable(&building, &key) {
                 Some(mut slot) => {
+                    let handed = slot.key.with_untracked(|shown| *shown != key);
+                    if handed {
+                        with_document(|document| document.hand_on_row(slot.node));
+                    }
                     slot.repeat = repeat;
                     slot.key.set(key);
                     slot.index.set(index);
                     slot.scope.resume();
                     slot.scope.flush_owned();
+                    if handed {
+                        slot.handed.notify();
+                        slot.scope.flush_owned();
+                    }
                     slot
                 }
                 None => {
@@ -98,13 +109,18 @@ where
                     let signal = OwnedSignal::new(key);
                     let place = OwnedSignal::new(index);
                     let handed = (signal.read_only(), place.read_only());
-                    let node = scope.run(|| item.call(handed));
+                    let (node, handed) = scope.run(|| {
+                        let trigger = create_trigger();
+                        provide_handed_on(trigger);
+                        (item.call(handed), trigger)
+                    });
                     scope.flush_owned();
                     Slot {
                         node,
                         key: signal,
                         repeat,
                         index: place,
+                        handed,
                         scope,
                     }
                 }
@@ -217,7 +233,7 @@ fn reusable<K: Eq>(pool: &Rc<RefCell<Pool<K>>>, key: &K) -> Option<Slot<K>> {
     }
     loop {
         let slot = pool.borrow_mut().free.pop()?;
-        if !with_document(|document| document.focus_is_within(slot.node)) {
+        if !with_document(|document| document.row_in_use(slot.node)) {
             return Some(slot);
         }
     }

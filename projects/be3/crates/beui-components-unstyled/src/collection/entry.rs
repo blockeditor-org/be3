@@ -23,10 +23,10 @@ use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
 use beui_view::types::{BackGesture, CursorIcon, Key, KeyPress, Modifiers, PointerPress};
 
-/// What an entry's face is drawn from, in every arrangement.
-#[derive(Clone)]
-pub struct CollectionEntryHandle<K> {
-    pub key: K,
+/// What an entry's face is drawn from, in every arrangement: signals all, as an entry in a list that
+/// builds only the rows in view shows one item after another.
+pub struct CollectionEntryHandle<K: 'static> {
+    pub key: Memo<K>,
     pub item: Memo<CollectionItem>,
     /// Whether it is selected, or the one highlighted.
     pub selected: Memo<bool>,
@@ -44,6 +44,14 @@ pub struct CollectionEntryHandle<K> {
     /// Whether it has a menu, for a [`CollectionEntryMenuButton`].
     pub has_menu: bool,
 }
+
+impl<K> Clone for CollectionEntryHandle<K> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<K> Copy for CollectionEntryHandle<K> {}
 
 /// What the parts of the entry around them act on.
 #[derive(Clone, Copy)]
@@ -78,8 +86,9 @@ enum Finish {
 /// focused entry (the current one, else the first). A press selects only where its face places a
 /// [`CollectionEntryArea`]; elsewhere it moves the focus alone.
 ///
-/// A `VirtualList` hands its row one key after another: `face` is built anew for each, so nothing of
-/// one item is left in the next.
+/// A `VirtualList` hands its row one key after another, and `face` stays built for all of one kind:
+/// headings or not, with a menu or without. What a face keeps that is neither its handle's nor
+/// derived from it starts anew in `on_handed_on`.
 #[component]
 pub fn CollectionEntry<K>(
     entry_key: Prop<K>,
@@ -95,15 +104,33 @@ where
         .expect("a `CollectionEntry` is placed in an arrangement of its `Collection`");
     let shown = match entry_key.clone() {
         Prop::Static(entry_key) => view! {
-            <KeyedEntry root arrangement entry_key face />
+            <KeyedEntry root arrangement key={create_memo(move || entry_key.clone())} face />
         },
-        entry_key => view! {
-            <List spacing=0.0>
-                <Dynamic value={entry_key}>|entry_key: K|
-                    <KeyedEntry root arrangement entry_key face />
-                </Dynamic>
-            </List>
-        },
+        entry_key => {
+            let key = create_memo(move || entry_key.get());
+            let kind = create_memo(move || {
+                let key = key.get();
+                let heading = root.item.call(key.clone()).heading;
+                (heading, menu_of(root.menu, &key).is_some())
+            });
+            view! {
+                <List spacing=0.0>
+                    <Dynamic value={kind}>|built: (bool, bool)| {
+                        // A face is asked about no item of another kind, however late it is taken away.
+                        let last = RefCell::new(key.get_untracked());
+                        let key = create_memo(move || {
+                            if kind.get() == built {
+                                last.replace(key.get());
+                            }
+                            last.borrow().clone()
+                        });
+                        view! {
+                            <KeyedEntry root arrangement key face />
+                        }
+                    }</Dynamic>
+                </List>
+            }
+        }
     };
     match arrangement.parting {
         None => shown,
@@ -113,40 +140,39 @@ where
     }
 }
 
-/// The entry of one key.
+/// The entry of one key after another of a kind.
 #[component]
 fn KeyedEntry<K>(
     root: CollectionRoot<K>,
     arrangement: Arrangement<K>,
-    entry_key: K,
+    key: Memo<K>,
     face: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let key = store(entry_key.clone());
-    let item = create_memo(move || root.item.call(key.with(K::clone)));
-    let chosen = root.chosen.memo(entry_key.clone());
-    let named = Some(entry_key.clone());
-    let current = root.opened.memo(named.clone());
-    let highlighted = root.highlighted.memo(named.clone());
-    let editing = root.editing.memo(named.clone());
-    let buries_current = arrangement.buried.memo(named.clone());
+    let item = create_memo(move || root.item.call(key.get()));
+    let chosen = root.chosen.memo(move || key.get());
+    let named = move || Some(key.get());
+    let current = root.opened.memo(named);
+    let highlighted = root.highlighted.memo(named);
+    let editing = root.editing.memo(named);
+    let buries_current = arrangement.buried.memo(named);
     let landing = arrangement.landing.memo(named);
     let disabled = create_memo(move || item.with(|item| item.disabled));
     let selected = create_memo(move || chosen.get() && !disabled.get());
     let click = Callback::new(move |press: PointerPress| {
         if !disabled.get_untracked() {
-            root.click(&key.value(), press.clicks, press.modifiers);
+            root.click(&key.get_untracked(), press.clicks, press.modifiers);
         }
     });
     let open_beside = Callback::new(move |()| {
         if !disabled.get_untracked() {
-            root.open(&key.value(), 1, true);
+            root.open(&key.get_untracked(), 1, true);
         }
     });
     let toggle = Callback::new(move |()| {
-        let key = key.with(K::clone);
+        let key = key.get_untracked();
         // What is beneath a disabled one can still be looked at.
         if !disabled.get_untracked() {
             root.focus(key.clone());
@@ -161,7 +187,7 @@ where
         Func::new(
             move |()| match editing.get_untracked() || disabled.get_untracked() {
                 true => None,
-                false => untrack(|| root.lift(drag, &key.value())),
+                false => untrack(|| root.lift(drag, &key.get_untracked())),
             },
         )
     });
@@ -169,11 +195,19 @@ where
     let (hovered, active) = (create_signal(false), create_signal(false));
     // Not to be selected with others.
     let plain = create_memo(move || item.with(|item| item.disabled || item.heading));
-    let menu = menu_of(root.menu, &entry_key).map(|menu| match root.many {
+    let menu = menu_of(root.menu, &key.get_untracked()).map(|menu| ItemContextMenu {
+        // Of the item it is as the menu opens.
+        items: ItemMenu::new(move || {
+            menu_of(root.menu, &key.get_untracked())
+                .map_or_else(Children::default, |menu| menu.items.build())
+        }),
+        ..menu
+    });
+    let menu = menu.map(|menu| match root.many {
         false => menu,
         true => ItemContextMenu {
             items: ItemMenu::new(move || {
-                let select = Callback::new(move |()| root.hold(&key.value()));
+                let select = Callback::new(move |()| root.hold(&key.get_untracked()));
                 match plain.get_untracked() {
                     true => menu.items.build(),
                     false => view! {
@@ -194,25 +228,24 @@ where
         dragged,
         hovered,
         active,
-        finish: Callback::new(move |finish| finish_edit(root, &key.value(), item, finish)),
+        finish: Callback::new(move |finish| finish_edit(root, &key.get_untracked(), item, finish)),
         has_menu,
     });
     let held = match (root.many, has_menu) {
         (true, _) => Held::Selects {
             can: create_memo(move || !editing.get() && !plain.get()),
-            held: Callback::new(move |()| root.hold(&key.value())),
+            held: Callback::new(move |()| root.hold(&key.get_untracked())),
         },
         (false, true) => Held::OpensMenu,
         (false, false) => Held::Lifts,
     };
     let tree = arrangement.on_expand.is_some();
     let roving = arrangement.roving;
-    let handle_key = entry_key.clone();
     view! {
         <DraggedRow lift held across={arrangement.across} dragged>
             <CompositeEntry
                 roving
-                item_key={entry_key.clone()}
+                item_key={key}
                 role={match tree {
                     true => Role::TreeItem,
                     false => Role::ListBoxOption,
@@ -225,10 +258,10 @@ where
                 level={move || tree.then(|| item.with(|item| item.depth + 1))}
                 disabled
                 press_clicks=false
-                on_click={move || root.click(&key.value(), 1, Modifiers::NONE)}
-                on_activate={move || root.choose(&key.value(), 2)}
+                on_click={move || root.click(&key.get_untracked(), 1, Modifiers::NONE)}
+                on_activate={move || root.choose(&key.get_untracked(), 2)}
                 on_key={move |press: KeyPress| {
-                    let key = key.with(K::clone);
+                    let key = key.get_untracked();
                     // One disabled with the keyboard on it only lets it go on.
                     if disabled.get_untracked() {
                         return arrangement.key_press.call((key, press));
@@ -271,11 +304,11 @@ where
                     true
                 }}
                 on_text={move |text: String| {
-                    roving.typeahead(&key.value(), &text, |key| root.item.call(key.clone()).label);
+                    roving.typeahead(&key.get_untracked(), &text, |key| root.item.call(key.clone()).label);
                 }}
             >|handle: CompositeEntryHandle| {
                 let handle = CollectionEntryHandle {
-                    key: handle_key,
+                    key,
                     item,
                     selected: create_memo(move || selected.get() || highlighted.get()),
                     current,

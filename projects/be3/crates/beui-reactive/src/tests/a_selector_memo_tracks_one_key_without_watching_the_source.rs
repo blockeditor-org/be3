@@ -8,7 +8,7 @@ fn a_selector_memo_tracks_one_key_without_watching_the_source() {
     let calls = Rc::new(Cell::new(0));
     let (selector, first) = scope.run(|| {
         let selector = create_selector(move || selected.get());
-        let first = selector.memo(0);
+        let first = selector.memo(|| 0);
         (selector, first)
     });
     let seen = Rc::new(RefCell::new(Vec::new()));

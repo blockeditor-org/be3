@@ -96,7 +96,7 @@ where
     let row = RenderFn::new(move |key: Prop<K>| {
         view! {
             <unstyled::CollectionEntry entry_key={key}>|handle: CollectionEntryHandle<K>| {
-                let named = entry_test_id.call(handle.key.clone());
+                let named = create_memo(move || handle.key.with(|key| entry_test_id.call(key.clone())));
                 view! {
                     <Frame padding={margin}>
                         <TreeRow handle named sized height leading content />
@@ -155,7 +155,7 @@ fn RevealButton(handle: CollectionRevealHandle, named: String) -> NodeId {
 #[component]
 fn TreeRow<K>(
     handle: CollectionEntryHandle<K>,
-    named: String,
+    named: Memo<String>,
     sized: Memo<Metrics>,
     height: Memo<Size>,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
@@ -173,13 +173,9 @@ where
         editing,
         has_menu,
         ..
-    } = handle.clone();
+    } = handle;
     let (fill, border) = highlight(&handle);
-    let renaming = store(part_id(&named, "rename"));
-    let lead = {
-        let handle = handle.clone();
-        move || leading.map_or_else(Children::default, |leading| leading.call(handle.clone()))
-    };
+    let lead = move || leading.map_or_else(Children::default, |leading| leading.call(handle));
     let leading = lead();
     let shown = content.call(handle);
     let area = view! {
@@ -189,7 +185,7 @@ where
         view! {
             <LeadingAnd leading={lead()}>
                 <RenameField
-                    @test_id={renaming.with(String::clone)}
+                    @test_id={part_id(named, "rename")}
                     height={move || Size::Custom(height.get().px() - 2.0 * OUTLINE_WIDTH.px())}
                     padding={Space::Custom(PADDING_HORIZONTAL.px() - OUTLINE_WIDTH.px())}
                 />
@@ -215,11 +211,10 @@ where
     let body = match has_menu {
         false => named_field,
         true => {
-            let more = part_id(&named, "more");
             view! {
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     <ListItem grow=1.0>{named_field}</ListItem>
-                    <CollectionEntryMenuButton @test_id={more} />
+                    <CollectionEntryMenuButton @test_id={part_id(named, "more")} />
                 </List>
             }
         }
@@ -232,11 +227,11 @@ where
                     marked={buries_current}
                     sized
                     height
-                    named={part_id(&named, "chevron")}
+                    named={part_id(named, "chevron")}
                 />
                 <ListItem grow=1.0>
                     <Frame
-                        @test_id={part_id(&named, "row")}
+                        @test_id={part_id(named, "row")}
                         height={height}
                         fill={fill}
                         border={border}
@@ -269,7 +264,7 @@ fn Chevron(
     marked: Memo<bool>,
     sized: Memo<Metrics>,
     height: Memo<Size>,
-    named: String,
+    named: Memo<String>,
 ) -> NodeId {
     let zone = create_memo(move || {
         let sized = sized.get();

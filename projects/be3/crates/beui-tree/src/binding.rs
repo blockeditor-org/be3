@@ -1,4 +1,4 @@
-use beui_reactive::{Get, Reader, Set, Signal, Trackable, create_signal};
+use beui_reactive::{Get, Reader, Set, Signal, Trackable, create_signal, on_handed_on};
 
 use crate::callback::Callback;
 use crate::prop::{IntoProp, Prop};
@@ -25,6 +25,13 @@ impl<T> Clone for Source<T> {
 
 impl<T> Copy for Source<T> {}
 
+/// The signal of a binding no owner gave one, which a row handed another item begins anew.
+pub(crate) fn own_signal<T: 'static>(first: impl Fn() -> T + 'static) -> Signal<T> {
+    let signal = create_signal(first());
+    on_handed_on(move || signal.set_unconditionally(first()));
+    signal
+}
+
 impl<T> Clone for Binding<T> {
     fn clone(&self) -> Self {
         *self
@@ -41,7 +48,7 @@ impl<T: Clone + 'static> Binding<T> {
         let write = write.into_prop_value();
         match read.into_prop_value() {
             Prop::Static(value) => {
-                let signal = create_signal(value);
+                let signal = own_signal(move || value.clone());
                 Self(Source::Derived(
                     signal.into(),
                     Callback::new(move |value: T| {

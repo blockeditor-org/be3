@@ -48,7 +48,7 @@ fn a_tile_carried_over_a_grid_parts_the_tiles_or_drops_into_one() {
                         size=TileSize::Small
                         leading={|_| Children::default()}
                     >|tile: CollectionEntryHandle<usize>|
-                        <Text>{format!("tile {}", tile.key)}</Text>
+                        <Text>{create_memo(move || format!("tile {}", tile.key.get()))}</Text>
                     </CollectionGrid>
                 </Collection>
             </Frame>

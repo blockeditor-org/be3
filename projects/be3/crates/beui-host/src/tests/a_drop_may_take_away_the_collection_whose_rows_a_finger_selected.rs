@@ -51,7 +51,7 @@ fn Rows(taken: Callback<()>) -> NodeId {
                 keys={vec![0usize, 1, 2, 3]}
                 entry_test_id={|key: usize| format!("row.{key}")}
             >|row: CollectionEntryHandle<usize>|
-                <Text>{format!("row {}", row.key)}</Text>
+                <Text>{create_memo(move || format!("row {}", row.key.get()))}</Text>
             </CollectionList>
         </Collection>
     }

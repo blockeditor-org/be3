@@ -216,7 +216,10 @@ where
         ..
     } = state;
     let label = create_memo(move || label.get());
-    let selected = state.selector.memo(Some(value.clone()));
+    let selected = state.selector.memo({
+        let value = value.clone();
+        move || Some(value.clone())
+    });
     let pressed = value.clone();
     let from = value.clone();
     view! {
