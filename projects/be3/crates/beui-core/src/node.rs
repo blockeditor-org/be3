@@ -3,6 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
 
+use crate::accessibility::Mark;
 use crate::painter::Painter;
 use beui_types::PixelGrid;
 use beui_types::layout::{Direction, Sides};
@@ -779,6 +780,8 @@ pub struct Arena {
     everything: bool,
     reparented: Cell<bool>,
     moves: Cell<u64>,
+    /// What accessibility has to look at, and for what (`accessibility::Mark`).
+    marked: RefCell<Vec<(NodeId, Mark)>>,
     watched: Vec<NodeId>,
     watched_slots: Vec<bool>,
 }
@@ -931,6 +934,17 @@ impl Arena {
     pub fn touch_mut_as<T: Element>(&mut self, node: NodeOf<T>) -> &mut T {
         self.changed.push(node.id);
         self.downcast_mut(node)
+    }
+
+    /// Has accessibility describe `id` again, as what it says of itself changed: its role, label,
+    /// text, test ids or focus. What a node holds and where it is placed is heard without it.
+    pub(crate) fn describe_again(&self, id: NodeId) {
+        self.marked.borrow_mut().push((id, Mark::OWN));
+    }
+
+    pub(crate) fn take_marked(&self) -> Vec<(NodeId, Mark)> {
+        self.adopt();
+        std::mem::take(&mut *self.marked.borrow_mut())
     }
 
     pub fn touch(&mut self, id: NodeId) {
@@ -1176,6 +1190,7 @@ impl Arena {
                 continue;
             }
             adopted[slot] = revision;
+            self.marked.borrow_mut().push((parent, Mark::LISTS));
             element.for_each_child(&mut |child| {
                 let Some(held) = self.slot(child).map(|slot| &mut parents[slot]) else {
                     return;
@@ -1252,10 +1267,6 @@ impl Arena {
 
     pub fn relaid_since(&self, watermark: usize) -> &[NodeId] {
         self.relaid.get(watermark..).unwrap_or_default()
-    }
-
-    pub fn changed(&self) -> &[NodeId] {
-        &self.changed
     }
 
     pub fn take_changed(&mut self) -> Vec<NodeId> {

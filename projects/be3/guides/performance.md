@@ -198,6 +198,11 @@ What keeps a gesture's cost independent of the document's size:
   the grid (which the eraser also tests against).
 - Accessibility follows the camera: each space a node lays children into is one accessibility
   node whose transform is the space's, so a pan or scroll changes that one transform.
+- Accessibility looks only at the nodes something marked, and at what holds them, for why they were
+  marked (`accessibility::Mark`): one that moved has its place told, one whose list changed puts the
+  list together again from what is kept of those in it, and only one whose own content changed is
+  described again. What changes what a node says of itself (its text, label, test ids or focus)
+  marks it with `Arena::describe_again`; a colour does so only as it becomes clear or no longer is.
 - A pen move costs the same at the end of a long stroke as at its start: the pen appends only new
   points (`InfiniteCanvasOperation::Extend`), the projection rereads only what was appended
   (`Model::reread`), and `freehand::LiveStroke` recomputes only the stroke's end, painting the
@@ -616,13 +621,6 @@ Crate splits and cut edges measured for what an edit rebuilds, and how to measur
 projects/be3/decisions/no_crate_splits_inside_dependency_chains.md,
 projects/be3/decisions/app_tests_compile_with_their_app.md,
 projects/be3/decisions/native_test_binaries_link_statically.md.
-
-**Walking less of the accessibility tree.** A change of colour alone was made not to mark its node for the
-tree's next walk (December 2026, paced scrolls of files and text). An app's walk went from 0.03 ms a frame to
-0.02 at best, with steps of 1.2 to 1.5 ms differing by 0.3 between runs of the same build, for a second list
-of changed nodes and a rule that is easily got wrong (a colour that becomes clear does change the tree).
-be-host's own share is 0.03 to 0.05 ms: most of what a profile showed there was `drive` writing the tree out
-before each input, which it no longer does under `--changes=0`. be-host's whole `Document::show` is 0.1 ms.
 
 **Optimising more of the guests' code.** Of a scroll step's 1.2 to 1.6 ms in an app, a quarter to a third runs
 in code Liftoff compiled, with its frame setup, and half of what builds a list's row. None of it is code the
