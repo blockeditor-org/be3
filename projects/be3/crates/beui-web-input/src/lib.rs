@@ -9,4 +9,7 @@ mod agent;
 pub use agent::text_agent;
 
 #[cfg(target_arch = "wasm32")]
+pub mod preferences;
+
+#[cfg(target_arch = "wasm32")]
 pub mod share;
