@@ -348,7 +348,7 @@ struct NestedRow
 
 enum NewerCell
   1 Number
-  2 Money
+  2 Linked
 
 struct NewerCellRow
   1 cells

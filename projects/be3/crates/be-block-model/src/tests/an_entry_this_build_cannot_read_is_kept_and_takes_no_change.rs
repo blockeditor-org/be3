@@ -1,5 +1,7 @@
 use be_wasm_schema::Schema;
 
+use uuid::Uuid;
+
 use super::*;
 use crate::{BlockRef, Locked};
 
@@ -55,9 +57,12 @@ fn an_entry_this_build_cannot_read_is_kept_and_takes_no_change() {
             rows: List::with_ids([(
                 row,
                 NewerCellRow {
-                    cells: [(1, NewerCell::Number(first)), (2, NewerCell::Linked(block.into()))]
-                        .into_iter()
-                        .collect(),
+                    cells: [
+                        (1, NewerCell::Number(first)),
+                        (2, NewerCell::Linked(block.into())),
+                    ]
+                    .into_iter()
+                    .collect(),
                     name: name.to_owned(),
                 },
             )]),
@@ -71,7 +76,10 @@ fn an_entry_this_build_cannot_read_is_kept_and_takes_no_change() {
     assert!(cells.is_unread(&2) && !cells.is_unread(&1) && !cells.is_unread(&3));
     assert!(!older.root().rows[0].unread, "only the entry is locked");
 
-    assert!(older.locks_in(block), "the entry names it whatever an edit asks");
+    assert!(
+        older.locks_in(block),
+        "the entry names it whatever an edit asks"
+    );
     assert!(!older.locks_in(Uuid::from_u128(8)));
 
     for value in [Some(&Cell::Number(9)), None] {

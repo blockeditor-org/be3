@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use be_wasm_schema::Schema;
+use uuid::Uuid;
 
 use crate::items::ItemsState;
 use crate::rebase::Spot;
@@ -261,8 +262,10 @@ impl Tree {
         object: ObjectId,
         block: Uuid,
     ) -> bool {
-        let fields = self.object(object).map_or(&[][..], |held| &held.fields);
-        fields.iter().zip(0..).any(|(value, field)| {
+        let Some(held) = self.object(object) else {
+            return false;
+        };
+        held.fields.iter().zip(0..).any(|(value, field)| {
             let Value::Map(entries) = value else {
                 return false;
             };
