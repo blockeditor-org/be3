@@ -1,7 +1,7 @@
 use super::*;
 
 /// No honest path reduces an administrator record (`proof_path`), and a reduced entry says
-/// whether it is one (`Reduced::administers`), so `check_log` refuses a path that reduces one.
+/// whether it is one (`Outline::administers`), so `check_log` refuses a path that reduces one.
 /// Else a server could serve an administrator taking a new phrase a log in which their own
 /// promotion is reduced: their device would sign that the retirement retires a member
 /// (`Retirement::administrator`), and the server would then serve readers a path with the
@@ -13,11 +13,11 @@ fn a_path_that_reduces_an_administrator_record_is_refused() {
     let bob = RecoveryPhrase::generate().secret();
     let (alice_id, bob_id) = ([1; 16], [2; 16]);
     let organization = [9; 16];
-    let root = Entry::root(&alice, alice_id, LogKind::Organization, organization);
+    let root = Entry::root(&alice, alice_id, LogId::Organization(organization));
     let bob_administers = Entry::sign(
         &alice,
         alice_id,
-        organization,
+        LogId::Organization(organization),
         Some(root.hash()),
         false,
         Record::Administrator(Administrator {
@@ -29,8 +29,7 @@ fn a_path_that_reduces_an_administrator_record_is_refused() {
     let log = [root.clone(), bob_administers.clone()];
     let check = |steps: &[Step]| {
         check_log(
-            LogKind::Organization,
-            organization,
+            LogId::Organization(organization),
             root.hash(),
             steps,
             &|_| None,
@@ -64,7 +63,10 @@ fn a_path_that_reduces_an_administrator_record_is_refused() {
     // Nor can the server pass the promotion off as another kind of record: the hash commits to
     // what it is.
     let passed_off = Reduced {
-        administers: false,
+        outline: AsWritten::new(Outline {
+            administers: false,
+            ..*bob_administers.outline
+        }),
         ..bob_administers.reduced()
     };
     assert_ne!(passed_off.hash(), bob_administers.hash());

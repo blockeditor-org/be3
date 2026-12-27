@@ -26,7 +26,7 @@ fn a_retired_keys_record_below_naming_a_head_before_the_retirement_is_refused() 
         Entry::sign(
             by,
             signer,
-            log,
+            log_of(log),
             Some(previous.hash()),
             false,
             Record::Grant(Grant {
@@ -38,7 +38,7 @@ fn a_retired_keys_record_below_naming_a_head_before_the_retirement_is_refused() 
         )
     };
 
-    let folder_root = Entry::root(&alice, alice_id, LogKind::Block, folder);
+    let folder_root = Entry::root(&alice, alice_id, log_of(folder));
     let bob_manages = grant(
         &alice,
         alice_id,
@@ -49,11 +49,11 @@ fn a_retired_keys_record_below_naming_a_head_before_the_retirement_is_refused() 
         Level::Manage,
         Authority::Log,
     );
-    let note_root = Entry::root(&alice, alice_id, LogKind::Block, note);
+    let note_root = Entry::root(&alice, alice_id, log_of(note));
     let note_placed = Entry::sign(
         &alice,
         alice_id,
-        note,
+        log_of(note),
         Some(note_root.hash()),
         false,
         Record::Parent(Parent {
@@ -81,7 +81,14 @@ fn a_retired_keys_record_below_naming_a_head_before_the_retirement_is_refused() 
     // Bob takes a new phrase: his old key is retired in the folder's log, committing to the
     // note's log at Carol's grant. The note's own log is left out of the retirements (as a
     // server could leave it out), so its last word on Bob's key is the old one.
-    let retired = Entry::retirement(&bob, &bob_new, bob_id, folder, bob_manages.hash(), true);
+    let retired = Entry::retirement(
+        &bob,
+        &bob_new,
+        bob_id,
+        log_of(folder),
+        bob_manages.hash(),
+        true,
+    );
     let committed = retired.clone().committing(
         &bob_new,
         vec![Below {
@@ -92,9 +99,9 @@ fn a_retired_keys_record_below_naming_a_head_before_the_retirement_is_refused() 
     let check_note = |folder_log: Vec<Entry>, note_log: &[Entry]| {
         let steps: Vec<Step> = folder_log.into_iter().map(Step::from).collect();
         let log = move |_: LogKind, block: [u8; 16]| (block == folder).then(|| steps.clone());
-        let logs = Logs::new([0; 16], None, &log);
+        let logs = Logs::new(ORGANIZATION, None, &log);
         let outside = |asked: &Asked| answer(&logs, note, asked);
-        check_log(LogKind::Block, note, note_root.hash(), note_log, &outside)
+        check_log(log_of(note), note_root.hash(), note_log, &outside)
     };
     let honest = [note_root.clone(), note_placed.clone(), to_carol.clone()];
     let folder_log = vec![folder_root.clone(), bob_manages.clone(), committed];

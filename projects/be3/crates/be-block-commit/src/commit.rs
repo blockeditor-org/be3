@@ -118,7 +118,7 @@ pub struct Commit {
 }
 
 /// A head of a block's signed log (`Commit::log_through`): its size and Merkle root, and the
-/// author's signature over them (`RecoverySecret::sign_log_head`).
+/// author's signature over them (`Statement::LogHead`).
 #[derive(Clone, Debug, PartialEq, Eq, Schema)]
 #[schema(unfrozen)]
 pub struct LogThrough {

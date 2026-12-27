@@ -16,11 +16,11 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
     let none = |_: &Asked| None;
 
     // Alice's folder, which she grants Bob Manage on.
-    let folder_root = Entry::root(&alice, alice_id, LogKind::Block, folder);
+    let folder_root = Entry::root(&alice, alice_id, log_of(folder));
     let bob_manages = Entry::sign(
         &alice,
         alice_id,
-        folder,
+        log_of(folder),
         Some(folder_root.hash()),
         false,
         Record::Grant(Grant {
@@ -35,7 +35,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
         Entry::sign(
             by,
             signer,
-            log,
+            log_of(log),
             Some(previous),
             false,
             Record::Parent(Parent {
@@ -50,7 +50,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
     };
 
     // A folder in the middle, and Alice's note inside it.
-    let middle_root = Entry::root(&alice, alice_id, LogKind::Block, middle);
+    let middle_root = Entry::root(&alice, alice_id, log_of(middle));
     let middle_placed = place(
         &alice,
         alice_id,
@@ -60,7 +60,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
         Authority::Log,
     );
     let middle_log = vec![middle_root.clone(), middle_placed.clone()];
-    let note_root = Entry::root(&alice, alice_id, LogKind::Block, note);
+    let note_root = Entry::root(&alice, alice_id, log_of(note));
     let note_placed = place(
         &alice,
         alice_id,
@@ -83,7 +83,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
     let to_carol = Entry::sign(
         &bob,
         bob_id,
-        note,
+        log_of(note),
         Some(note_placed.hash()),
         false,
         Record::Grant(Grant {
@@ -101,9 +101,9 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
         }
     };
     let check_note = |log: &dyn Fn(LogKind, [u8; 16]) -> Option<Vec<Step>>, entries: &[Entry]| {
-        let logs = Logs::new([0; 16], None, log);
+        let logs = Logs::new(ORGANIZATION, None, log);
         let outside = |asked: &Asked| answer(&logs, note, asked);
-        check_log(LogKind::Block, note, note_root.hash(), entries, &outside)
+        check_log(log_of(note), note_root.hash(), entries, &outside)
     };
     let honest = logs_of(vec![
         (folder, folder_log.clone()),
@@ -122,7 +122,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
 
     // The same folder, served as a log rooted at a creator the server controls: the placement
     // names the real root, so it does not check.
-    let forged_root = Entry::root(&bob, bob_id, LogKind::Block, folder);
+    let forged_root = Entry::root(&bob, bob_id, log_of(folder));
     let forged = logs_of(vec![
         (folder, vec![forged_root]),
         (middle, middle_log.clone()),
@@ -137,7 +137,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
     );
 
     // Placed elsewhere, the folder is not above it, whatever the server's tree says.
-    let elsewhere_root = Entry::root(&alice, alice_id, LogKind::Block, elsewhere);
+    let elsewhere_root = Entry::root(&alice, alice_id, log_of(elsewhere));
     let placed_elsewhere = place(
         &alice,
         alice_id,
@@ -149,7 +149,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
     let granted_elsewhere = Entry::sign(
         &bob,
         bob_id,
-        note,
+        log_of(note),
         Some(placed_elsewhere.hash()),
         false,
         Record::Grant(Grant {
@@ -214,7 +214,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
     let granted_after = Entry::sign(
         &bob,
         bob_id,
-        note,
+        log_of(note),
         Some(note_placed.hash()),
         false,
         Record::Grant(Grant {
@@ -246,7 +246,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
     let viewer = Entry::sign(
         &alice,
         alice_id,
-        note,
+        log_of(note),
         Some(note_placed.hash()),
         false,
         Record::Grant(Grant {
@@ -302,16 +302,15 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
     );
     assert!(
         check_log(
-            LogKind::Block,
-            note,
+            log_of(note),
             note_root.hash(),
             &[note_root.clone(), under_itself],
             &none
         )
         .is_err()
     );
-    let organization = [20; 16];
-    let organization_root = Entry::root(&alice, alice_id, LogKind::Organization, organization);
+    let organization = ORGANIZATION;
+    let organization_root = Entry::root(&alice, alice_id, LogId::Organization(organization));
     let placed = place(
         &alice,
         alice_id,
@@ -322,8 +321,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
     );
     assert!(
         check_log(
-            LogKind::Organization,
-            organization,
+            LogId::Organization(organization),
             organization_root.hash(),
             &[organization_root.clone(), placed],
             &none

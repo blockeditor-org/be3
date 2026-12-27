@@ -23,10 +23,11 @@ fn made_by(
         maker: maker.account(),
         signature: Vec::new(),
     };
-    escrow.signature = maker
-        .keys()
-        .identity()
-        .sign_escrow(&escrow.chained(organization, previous));
+    escrow.signature = maker.keys().identity().sign(&crate::keys::escrow_statement(
+        organization,
+        previous,
+        &escrow,
+    ));
     put_escrow(harness, organization, &escrow);
     escrow
 }

@@ -2316,7 +2316,7 @@ impl Client {
                         revocations,
                     } => {
                         let account = be_block_keys::Entry::decode(&signed).ok().and_then(
-                            |entry| match entry.record {
+                            |entry| match &entry.record {
                                 be_block_keys::Record::Member(named) => {
                                     Some(Uuid::from_bytes(named.account))
                                 }

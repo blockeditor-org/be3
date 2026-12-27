@@ -60,7 +60,7 @@ fn a_replica_joining_its_session_trades_log_heads_with_the_participants() {
                     ..
                 } = on_phone.recv().await.expect("the phone hears the session")
                     && relayed == block
-                    && let Ok(be_block_client::Relayed::LogHead(signed)) =
+                    && let Ok(Some(be_block_client::Relayed::LogHead(signed))) =
                         phone.unseal(block, &payload)
                 {
                     break (signed.account, signed.head);

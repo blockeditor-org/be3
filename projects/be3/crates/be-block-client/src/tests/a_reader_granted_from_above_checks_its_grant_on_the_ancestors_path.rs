@@ -59,7 +59,7 @@ async fn a_reader_granted_from_above_checks_its_grant_on_the_ancestors_path() {
             .await
             .unwrap()
             .into_iter()
-            .find_map(|entry| match entry.record {
+            .find_map(|entry| match entry.record.clone() {
                 Record::Grant(grant) if grant.grantee == reader.account().into_bytes() => {
                     Some(grant.authority)
                 }

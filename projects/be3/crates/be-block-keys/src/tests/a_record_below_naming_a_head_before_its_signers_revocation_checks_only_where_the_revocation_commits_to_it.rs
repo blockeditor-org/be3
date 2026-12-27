@@ -29,7 +29,7 @@ fn a_record_below_naming_a_head_before_its_signers_revocation_checks_only_where_
         Entry::sign(
             by,
             signer,
-            log,
+            log_of(log),
             Some(previous.hash()),
             lowers,
             Record::Grant(Grant {
@@ -42,7 +42,7 @@ fn a_record_below_naming_a_head_before_its_signers_revocation_checks_only_where_
     };
 
     // Alice's folder, which Bob manages, and her note in it.
-    let folder_root = Entry::root(&alice, alice_id, LogKind::Block, folder);
+    let folder_root = Entry::root(&alice, alice_id, log_of(folder));
     let bob_manages = grant(
         &alice,
         alice_id,
@@ -54,11 +54,11 @@ fn a_record_below_naming_a_head_before_its_signers_revocation_checks_only_where_
         Level::Manage,
         Authority::Log,
     );
-    let note_root = Entry::root(&alice, alice_id, LogKind::Block, note);
+    let note_root = Entry::root(&alice, alice_id, log_of(note));
     let note_placed = Entry::sign(
         &alice,
         alice_id,
-        note,
+        log_of(note),
         Some(note_root.hash()),
         false,
         Record::Parent(Parent {
@@ -107,9 +107,9 @@ fn a_record_below_naming_a_head_before_its_signers_revocation_checks_only_where_
     let check_note = |folder_log: Vec<Entry>, note_log: &[Entry]| {
         let steps: Vec<Step> = folder_log.into_iter().map(Step::from).collect();
         let log = move |_: LogKind, block: [u8; 16]| (block == folder).then(|| steps.clone());
-        let logs = Logs::new([0; 16], None, &log);
+        let logs = Logs::new(ORGANIZATION, None, &log);
         let outside = |asked: &Asked| answer(&logs, note, asked);
-        check_log(LogKind::Block, note, note_root.hash(), note_log, &outside)
+        check_log(log_of(note), note_root.hash(), note_log, &outside)
     };
     let honest = [note_root.clone(), note_placed.clone(), to_carol.clone()];
     let folder_log = vec![folder_root.clone(), bob_manages.clone(), committed.clone()];

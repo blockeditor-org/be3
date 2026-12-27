@@ -110,8 +110,7 @@ async fn an_organizations_log_read_again_sends_only_what_was_appended() {
     let forged = Entry::root(
         owner.keys().identity(),
         owner.account().into_bytes(),
-        be_block_keys::LogKind::Organization,
-        organization.into_bytes(),
+        be_block_keys::LogId::Organization(organization.into_bytes()),
     );
     harness
         .database()

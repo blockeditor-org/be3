@@ -7,12 +7,15 @@ async fn a_signature_is_verified_by_a_contacts_key_pinned_from_the_server_or_ref
     let guest = harness.member(&owner, "guest@example.com").await;
     let other = harness.member(&owner, "other@example.com").await;
     let block = Uuid::new_v4();
-    let signed = guest.sign_authored(block, b"hello");
-    let forged = other.sign_authored(block, b"hello");
+    let organization = owner.organization();
+    let hello = wrote(organization, block, b"hello");
+    let signed = guest.keys().identity().sign(&hello);
+    let forged = other.keys().identity().sign(&hello);
 
     let account = guest.account();
-    let verify = async |peer: &Peer<MemoryStore>, bytes: &[u8], signature: Vec<u8>| {
-        peer.verify_authored(account, block, bytes, &signature, None)
+    let verify = async |peer: &Peer<MemoryStore>, text: &[u8], signature: Vec<u8>| {
+        let said = wrote(organization, block, text);
+        peer.verify_authored(account, &said, &signature, None)
             .await
             .unwrap()
     };
@@ -32,9 +35,10 @@ async fn a_signature_is_verified_by_a_contacts_key_pinned_from_the_server_or_ref
         "another member cannot sign as the guest"
     );
     assert_eq!(verify(&owner, b"hullo", signed.clone()).await, Signer::Bad);
+    let elsewhere = wrote(organization, Uuid::new_v4(), b"hello");
     assert_eq!(
         owner
-            .verify_authored(guest.account(), Uuid::new_v4(), b"hello", &signed, None)
+            .verify_authored(guest.account(), &elsewhere, &signed, None)
             .await
             .unwrap(),
         Signer::Bad,
@@ -57,7 +61,7 @@ async fn a_signature_is_verified_by_a_contacts_key_pinned_from_the_server_or_ref
             rusqlite::params![liar.signing().0.to_vec(), guest.account().to_string()],
         )
         .unwrap();
-    let lie = liar.sign_authored(block.into_bytes(), b"hello");
+    let lie = liar.sign(&hello);
     assert_eq!(
         verify(&other, b"hello", lie.clone()).await,
         Signer::Changed,

@@ -68,7 +68,7 @@ async fn a_reader_granted_from_above_checks_its_grant_past_a_revocation_above() 
             .await
             .unwrap()
             .into_iter()
-            .find_map(|entry| match entry.record {
+            .find_map(|entry| match entry.record.clone() {
                 Record::Grant(grant) if grant.grantee == reader.account().into_bytes() => {
                     Some(grant.authority)
                 }
@@ -123,7 +123,7 @@ async fn a_reader_granted_from_above_checks_its_grant_past_a_revocation_above() 
     assert!(
         path.iter().all(|step| match step {
             Step::Entry(_) => true,
-            Step::Reduced(reduced) => !reduced.lowers,
+            Step::Reduced(reduced) => !reduced.outline.lowers,
         }),
         "the path reduces no entry that lowered anyone"
     );

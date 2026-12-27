@@ -10,7 +10,7 @@ fn a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker() {
     let agent_id = agent_account(person_id, &agent.identity());
     let organization = [9; 16];
     let none = |_: &Asked| None;
-    let root = Entry::root(&admin, admin_id, LogKind::Organization, organization);
+    let root = Entry::root(&admin, admin_id, LogId::Organization(organization));
     let pinned = root.hash();
     let member = |by: &RecoverySecret,
                   signer,
@@ -22,7 +22,7 @@ fn a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker() {
         Entry::sign(
             by,
             signer,
-            organization,
+            LogId::Organization(organization),
             Some(previous),
             false,
             Record::Member(Member {
@@ -38,7 +38,7 @@ fn a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker() {
         Entry::sign(
             by,
             signer,
-            organization,
+            LogId::Organization(organization),
             Some(previous),
             false,
             Record::Invitation(Invitation {
@@ -48,7 +48,7 @@ fn a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker() {
         )
     };
     let check =
-        |entries: &[Entry]| check_log(LogKind::Organization, organization, pinned, entries, &none);
+        |entries: &[Entry]| check_log(LogId::Organization(organization), pinned, entries, &none);
 
     let code = InviteCode::generate();
     let invited = invitation(&admin, admin_id, pinned, &code, true);
@@ -217,7 +217,7 @@ fn a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker() {
     let promoted = Entry::sign(
         &admin,
         admin_id,
-        organization,
+        LogId::Organization(organization),
         Some(pinned),
         false,
         Record::Administrator(Administrator {
@@ -230,7 +230,7 @@ fn a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker() {
     let demoted = Entry::sign(
         &admin,
         admin_id,
-        organization,
+        LogId::Organization(organization),
         Some(by_deputy.hash()),
         true,
         Record::Administrator(Administrator {
@@ -252,7 +252,7 @@ fn a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker() {
     let again = Entry::sign(
         &admin,
         admin_id,
-        organization,
+        LogId::Organization(organization),
         Some(demoted.hash()),
         false,
         Record::Administrator(Administrator {
@@ -272,14 +272,14 @@ fn a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker() {
     let code = InviteCode::generate();
     let opened = invitation(&admin, admin_id, pinned, &code, true);
     let endorsed = Entry::accepted(&code, organization, opened.hash(), person_id, &stranger);
-    let Record::Member(mut member) = endorsed.record else {
+    let Record::Member(mut member) = endorsed.record.clone() else {
         unreachable!()
     };
     member.identity = Some(person.identity());
     let claimed = Entry::signed_with(
         &code.invitation_signing(organization),
         person_id,
-        organization,
+        LogId::Organization(organization),
         Some(opened.hash()),
         false,
         Record::Member(member),

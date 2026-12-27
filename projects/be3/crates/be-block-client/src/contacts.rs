@@ -625,8 +625,7 @@ pub async fn create_organization(
     let root = be_block_keys::Entry::root(
         identity,
         account.into_bytes(),
-        be_block_keys::LogKind::Organization,
-        id.into_bytes(),
+        be_block_keys::LogId::Organization(id.into_bytes()),
     );
     let pinned = Pinned {
         root: Some(root.hash()),
@@ -1353,7 +1352,16 @@ pub fn new_identity(
                 old,
                 fresh,
                 account.into_bytes(),
-                log.log.into_bytes(),
+                be_block_keys::LogId::of(
+                    match log.kind {
+                        be_block_protocol::LogKind::Block => be_block_keys::LogKind::Block,
+                        be_block_protocol::LogKind::Organization => {
+                            be_block_keys::LogKind::Organization
+                        }
+                    },
+                    log.organization.into_bytes(),
+                    log.log.into_bytes(),
+                ),
                 head,
                 !not_administered.contains(&(log.log, head)),
             );
@@ -1393,8 +1401,8 @@ pub fn new_identity(
 /// as the answer carries it (`organization_logs`, the account's proof path, served to an account
 /// that left the organization too), checked from its root to that head. A log that reaches the
 /// head is the one the retirement follows, whatever root it has, and no path reduces an
-/// administrator record (`Reduced::administers`), so the server cannot pass an administrator off
-/// as a member, whose retirement a path may hide (`Reduced::retires_administrator`). Every other
+/// administrator record (`Outline::administers`), so the server cannot pass an administrator off
+/// as a member, whose retirement a path may hide (`Outline::retires_administrator`). Every other
 /// retirement says it may administer (`new_identity`), so a log the server labels a block's
 /// (`SignedLog::kind`) fails safe. Forged when an organization's log is listed without a path
 /// that proves what it says.
@@ -1423,13 +1431,12 @@ pub(crate) fn not_administered(
             .iter()
             .map(|step| be_block_keys::Step::decode(step))
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| forged())?;
+            .map_err(|error| crate::peer::unread(organization, error))?;
         let head: be_block_keys::EntryHash =
             log.head.as_slice().try_into().map_err(|_| forged())?;
         let root = steps.first().ok_or_else(forged)?.hash();
         let checked = be_block_keys::check_log(
-            be_block_keys::LogKind::Organization,
-            organization.into_bytes(),
+            be_block_keys::LogId::Organization(organization.into_bytes()),
             root,
             &steps,
             &|_| None,
@@ -2110,7 +2117,7 @@ pub async fn invite(
         .next(
             identity,
             me.account,
-            organization.into_bytes(),
+            be_block_keys::LogId::Organization(organization.into_bytes()),
             be_block_keys::Record::Invitation(be_block_keys::Invitation {
                 key: code.invitation_key(organization.into_bytes()),
                 open: true,

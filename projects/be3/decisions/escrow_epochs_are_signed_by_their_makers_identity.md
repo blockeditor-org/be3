@@ -1,9 +1,8 @@
 # Escrow epochs are signed by their maker's identity
 
 An escrow key is an X25519 key and nothing else. Each epoch is signed by the
-administrator who made it, with the account signing key
-(`RecoverySecret::sign_escrow`), over `EscrowKey::chained` in the escrow chain's
-own domain, which be-block-keys holds with every other domain that key signs in.
+administrator who made it, with the account signing key, over
+`Statement::Escrow`, which names the epoch before it.
 
 ## Why
 

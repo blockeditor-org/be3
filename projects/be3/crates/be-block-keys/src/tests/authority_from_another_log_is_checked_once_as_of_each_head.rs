@@ -12,7 +12,7 @@ fn authority_from_another_log_is_checked_once_as_of_each_head() {
     let (top, below) = ([0xa5; 16], [0xa6; 16]);
 
     // The top: many grants, then Alice grants the manager Manage.
-    let top_root = Entry::root(&alice, alice_id, LogKind::Block, top);
+    let top_root = Entry::root(&alice, alice_id, log_of(top));
     let mut top_log = vec![top_root];
     for index in 0..ABOVE {
         let mut grantee = [0; 16];
@@ -20,7 +20,7 @@ fn authority_from_another_log_is_checked_once_as_of_each_head() {
         let next = Entry::sign(
             &alice,
             alice_id,
-            top,
+            log_of(top),
             Some(top_log.last().unwrap().hash()),
             false,
             Record::Grant(Grant {
@@ -35,7 +35,7 @@ fn authority_from_another_log_is_checked_once_as_of_each_head() {
     let manages = Entry::sign(
         &alice,
         alice_id,
-        top,
+        log_of(top),
         Some(top_log.last().unwrap().hash()),
         false,
         Record::Grant(Grant {
@@ -48,11 +48,11 @@ fn authority_from_another_log_is_checked_once_as_of_each_head() {
     top_log.push(manages);
 
     // Below it, a grant the manager signs on authority from the top as of its head.
-    let root = Entry::root(&alice, alice_id, LogKind::Block, below);
+    let root = Entry::root(&alice, alice_id, log_of(below));
     let placed = Entry::sign(
         &alice,
         alice_id,
-        below,
+        log_of(below),
         Some(root.hash()),
         false,
         Record::Parent(Parent {
@@ -66,7 +66,7 @@ fn authority_from_another_log_is_checked_once_as_of_each_head() {
     let granted = Entry::sign(
         &manager,
         manager_id,
-        below,
+        log_of(below),
         Some(placed.hash()),
         false,
         Record::Grant(Grant {
@@ -86,17 +86,11 @@ fn authority_from_another_log_is_checked_once_as_of_each_head() {
     };
     let kept = CheckedAsOf::new(1 << 16);
     let check = || {
-        let held = Logs::new([0; 16], None, &log).keeping(&kept);
+        let held = Logs::new(ORGANIZATION, None, &log).keeping(&kept);
         let outside = |asked: &Asked| answer(&held, below, asked);
         let before = signatures_verified();
-        let checked = check_log(
-            LogKind::Block,
-            below,
-            below_log[0].hash(),
-            &below_log,
-            &outside,
-        )
-        .expect("a grant resting on the top checks");
+        let checked = check_log(log_of(below), below_log[0].hash(), &below_log, &outside)
+            .expect("a grant resting on the top checks");
         assert!(checked.grants.contains_key(&[9; 16]));
         (signatures_verified() - before, held.checks())
     };
