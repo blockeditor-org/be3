@@ -1995,7 +1995,7 @@ impl DockState {
 
     /// The group `entries` go into when dropped on `onto`: the one it is, but for a pinned group
     /// other than their own, which is one document, grouped with as a tab is.
-    fn joined_by(&self, onto: Entry, entries: &[Entry]) -> Option<GroupId> {
+    pub fn joined_by(&self, onto: Entry, entries: &[Entry]) -> Option<GroupId> {
         let group = onto.group()?;
         let key = self.group_key(group);
         let own = |tab: &TabId| self.declared_in.get(tab).map(String::as_str) == key;
