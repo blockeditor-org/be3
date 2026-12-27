@@ -7,7 +7,7 @@ use be_sdk_beui::beui::dock::{
     DockBar, DockPane, DockSplit, DockTab, Docking, DockingLayout, SplitSize, use_dock_bar,
 };
 use be_sdk_beui::beui::icons::{
-    ICON_CORNER_DOWN_RIGHT, ICON_PAUSE, ICON_PLAY, ICON_PLUS, ICON_SCAN, ICON_SCISSORS,
+    ICON_CORNER_DOWN_RIGHT, ICON_FILE_PLUS_CORNER, ICON_PAUSE, ICON_PLAY, ICON_SCAN, ICON_SCISSORS,
     ICON_SKIP_BACK, ICON_SKIP_FORWARD, ICON_TRASH, ICON_ZOOM_IN, ICON_ZOOM_OUT,
 };
 use be_sdk_beui::beui::reactive::*;
@@ -253,7 +253,7 @@ fn TimelineTools(state: VideoState) -> NodeId {
             </Frame>
             <Button
                 icon_only=true
-                glyph=ICON_PLUS
+                glyph=ICON_FILE_PLUS_CORNER
                 label="Add a clip to the end of the base track"
                 @test_id={"video.add-clip"}
                 on_click={move || state.open_picker(None)}

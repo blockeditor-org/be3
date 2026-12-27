@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashSet;
 
 use be_sdk_beui::Editor;
 use be_sdk_beui::beui::icons::{
-    ICON_ARROW_UP, ICON_BOXES, ICON_CHEVRON_DOWN, ICON_CIRCLE_USER_ROUND, ICON_FILE_PLUS, ICON_PLUS,
+    ICON_ARROW_UP, ICON_BOXES, ICON_CHEVRON_DOWN, ICON_CIRCLE_USER_ROUND, ICON_FILE_PLUS_CORNER,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -205,7 +205,7 @@ fn NewButton(adding: Adding) -> NodeId {
                 leading={view! {
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs2>
                         <Text align=TextAlign::Center>
-                            <Icon glyph=ICON_PLUS />
+                            <Icon glyph=ICON_FILE_PLUS_CORNER />
                         </Text>
                         <Text size=TextSize::Xs color=TextColor::Muted align=TextAlign::Center>
                             <Icon glyph=ICON_CHEVRON_DOWN />
@@ -220,7 +220,7 @@ fn NewButton(adding: Adding) -> NodeId {
                                 label={move || {
                                     format!("New in {}…", row.get().map(|row| row.label).unwrap_or_default())
                                 }}
-                                glyph=ICON_FILE_PLUS
+                                glyph=ICON_FILE_PLUS_CORNER
                                 @test_id={format!("file-tree.new-in.{id}")}
                                 on_click={move || add_into(id)}
                             />
@@ -248,7 +248,7 @@ fn NewButton(adding: Adding) -> NodeId {
                 <Show value={addable} fallback={menu}>|id: ReadSignal<Uuid>|
                     <Button
                         @node_ref={&here}
-                        glyph=ICON_PLUS
+                        glyph=ICON_FILE_PLUS_CORNER
                         label="New"
                         role=ButtonRole::Primary
                         @test_id={"file-tree.new"}

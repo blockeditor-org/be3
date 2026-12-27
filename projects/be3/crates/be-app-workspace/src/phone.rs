@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::icons::{
-    ICON_FILE_PLUS, ICON_PENCIL_LINE, ICON_SHARE_2, ICON_TRASH, ICON_UNLINK,
+    ICON_FILE_PLUS_CORNER, ICON_PENCIL_LINE, ICON_SHARE_2, ICON_TRASH, ICON_UNLINK,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -157,7 +157,7 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                 <ActionRow
                     @test_id={"workspace.details.new"}
                     label="New file here"
-                    glyph=ICON_FILE_PLUS
+                    glyph=ICON_FILE_PLUS_CORNER
                     on_click={new_here}
                 />
                 <ActionRow

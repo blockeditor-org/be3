@@ -1,6 +1,6 @@
 use be_sdk_beui::be_block_content::{BlockContent, ObjectId};
 use be_sdk_beui::beui::icons::{
-    ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_ELLIPSIS, ICON_EXTERNAL_LINK, ICON_FILE_PLUS,
+    ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_ELLIPSIS, ICON_EXTERNAL_LINK, ICON_FILE_PLUS_CORNER,
     ICON_TRASH, ICON_X,
 };
 use be_sdk_beui::beui::reactive::*;
@@ -188,7 +188,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                         <Show value={move || page.get().is_none()}>
                             <List direction=Direction::Horizontal spacing=Space::None>
                                 <Button
-                                    glyph=ICON_FILE_PLUS
+                                    glyph=ICON_FILE_PLUS_CORNER
                                     label="Write a description"
                                     disabled={page_off}
                                     @test_id={"database-view.detail.add-page"}
