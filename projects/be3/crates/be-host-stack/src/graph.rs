@@ -691,9 +691,11 @@ impl Deletions<'_> {
 
     /// Whether `node`'s parent holds it: the parent's content references it, or was last
     /// published before the block was its child, unless it let go of it since (`let_go`); or,
-    /// while the parent's content is not read, as the server says (`held`).
+    /// while the parent's content is not read, as the server says (`held`), which does not know
+    /// of one this device put there and has yet to send (`unplaced`).
     fn holds(&mut self, node: &Node) -> bool {
         let graph = self.graph;
+        let held = node.held || node.unplaced.is_some();
         if graph.placing.contains(&node.id) {
             return true;
         }
@@ -717,11 +719,11 @@ impl Deletions<'_> {
                             REFERENCES_GATHERED.set(REFERENCES_GATHERED.get() + references.len());
                             references.iter().copied().collect()
                         });
-                        set.contains(&node.id) || (node.held && !graph.references_current(parent))
+                        set.contains(&node.id) || (held && !graph.references_current(parent))
                     }
-                    None => node.held,
+                    None => held,
                 },
-                _ => node.held,
+                _ => held,
             },
         }
     }
