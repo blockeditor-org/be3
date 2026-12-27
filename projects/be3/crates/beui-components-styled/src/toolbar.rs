@@ -47,7 +47,7 @@ pub fn Toolbar(
     let around = Placed::here();
     let place = create_memo(move || match (around.get(), room.get()) {
         (Place::Row, _) => Place::Row,
-        (_, ToolbarRoom::Phone) => Place::Line,
+        (_, ToolbarRoom::Phone | ToolbarRoom::Named) => Place::Line,
         (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
     Placed::Changing(place).provide();

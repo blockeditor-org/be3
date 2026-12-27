@@ -38,8 +38,10 @@ pub enum ToolbarRoom {
     Wide,
     /// For icons.
     Narrow,
-    /// For icons, on a bar whose caller shows the action pinned with `Pin::Title` itself.
+    /// For icons, on a line of its own to be hit by a finger.
     Phone,
+    /// For one icon beside a page's name: that of the first action pinned with `Pin::Icon`.
+    Named,
 }
 
 #[derive(Clone, Copy)]
@@ -67,10 +69,18 @@ pub fn ToolbarActions(
     let named = create_memo(move || {
         direction.get() == Direction::Horizontal && room.get() == ToolbarRoom::Wide
     });
+    let first = create_memo(move || {
+        menu.with(|nodes| {
+            let mut pins = pinned(nodes).into_iter();
+            pins.find(|action| action.pinned() == Some(Pin::Icon))
+                .map(|action| action.key())
+        })
+    });
     let shows = move |action: &Action| match (action.pinned(), direction.get()) {
-        (None, _) => false,
-        (Some(Pin::Icon), _) => true,
-        (Some(Pin::Title), _) => room.get() == ToolbarRoom::Phone,
+        (None | Some(Pin::Title), _) => false,
+        (Some(Pin::Icon), _) => {
+            room.get() != ToolbarRoom::Named || first.get() == Some(action.key())
+        }
         (Some(Pin::Label), Direction::Horizontal) => named.get(),
         (Some(Pin::Label), Direction::Vertical) => action.glyph().with(Option::is_some),
     };
