@@ -30,7 +30,7 @@ function deckEdge(u) {
 /** What stands on floor f of a platform, by what it is. `walk` is all of it that has no roof of its own. */
 const PLANS9 = new Map();
 function planPaths(p, f) {
-  const key = p * 100 + f, old = PLANS9.get(key); if (old) return old; const own = p === GIANT.p, N = () => new Path2D(), o = { rim: N(), mass: N(), walk: N(), walls: N(), floors: new Map(), locked: new Map(), cores: N(), ghost: N(), treads: N(), strips: [], halls: [], up: f > 0 && !own };
+  const key = p * 100 + f, old = PLANS9.get(key); if (old) return old; const own = p === GIANT.p, N = () => new Path2D(), o = { rim: N(), mass: N(), walk: N(), walls: N(), floors: new Map(), locked: new Map(), cores: N(), ghost: N(), treads: N(), strips: [], halls: [], up: !!f && !own };
   const into = (m, k) => m.get(k) || m.set(k, N()).get(k), sill = ([x, z, w, a]) => addPoly(o.walk, inFrame(mkFrame(x, z, a), boxPoly([-w / 2, -.8, w / 2, own ? .8 : 1.3])));
   if (own) {
     const C = crag(), F = C.floors[f], put = (path, is) => { for (const q of bayRects(is)) addPoly(path, rectP(q)); }, held = (u, v, i) => F.way[i] || F.rock[i] || F.own[i] >= 0 || inBooks(f, u, v) || oldBore(f, u, v); put(o.rim, held); put(o.mass, (u, v, i) => F.rock[i]); put(o.walk, (u, v, i) => F.way[i] > 0);
@@ -38,7 +38,7 @@ function planPaths(p, f) {
     for (const n of backsOn(f)) { const Q = inFrame(n.F, boxPoly([n.in[0], n.in[1], n.in[2], 0])); addPoly(into(o.floors, PLANC.shop), Q); addWalls(o.walls, Q, n.doors.map(d => [d.x, d.z, n.e * 2])); for (const d of n.doors) sill([d.x, d.z, n.e * 2, d.a]); }
     if (f < BOOKROOM[2]) { const Q = rectP(BOOKROOM.slice(3)); addPoly(into(o.floors, '#cfe3d8'), Q); addWalls(o.walls, Q, bookDoors(f).map(([u, v]) => [u * M, v * M, 1.8])); }
     for (const w of C.wells) if (w[1] === f || w[2] === f) treadsIn(o.treads, mkFrame((w[3] + w[5]) / 2 * M, (w[4] + w[6]) / 2 * M, [0, 1, 2, 3][w.k] * HPI), 2 * M - .3, 4 * M);
-  } else {
+  } else if (f < 0) rigPlan(o, f, hungOf(p)); else {
     addPoly(o.rim, RIM[p]); if (!f) { addPoly(o.walk, RIM[p]); for (const w of WALLS[p]) w.pts.forEach((q, i) => i ? o.walls.lineTo(...q) : o.walls.moveTo(...q)); }
     for (const u of UPS) if (u.p === p) { if (u.f === f) addPoly(o.walk, deckEdge(u)); } if (f) for (const q of BRIDGES) if (q.p === p && (q.A.f === f || q.Z.f === f)) o.strips.push([[q.A.x, q.A.z], q.a, q.b, [q.Z.x, q.Z.z]]);
     if (!f) { for (const q of STAIRS[p]) o.stairs = [...o.stairs || [], [mkFrame(...toW(q.F, 0, 3.4), q.F.a), 3, 7]]; for (const c of CLIMBS) if (c.p === p) o.stairs.push([mkFrame(...toW(c.F, 0, c.n * STEPM / 2), c.F.a), c.w * 2, c.n * STEPM]); for (const q of o.stairs || []) treadsIn(o.treads, ...q);
@@ -53,6 +53,13 @@ function planPaths(p, f) {
   }
   PLANS9.set(key, o); return o;
 }
+/** The decks of a hanging quarter that belong to floor f, with their huts and stairs. */
+function rigPlan(o, f, Q9) {
+  const s = Q9.site, F = s.F, poly = q => sitePoly(F, ...q), at9 = y => Math.round(y / FH) === f; addPoly(o.rim, RIM[s.p]); for (const a of s.air) if (at9(a[5]) && a[0] === 'deck') addPoly(o.walk, poly(a.slice(1, 5))); if (Q9.bridge) { const b = RIG.bridge, q = RIG.cafe; if (f === rigFloors()[1]) addPoly(o.walk, poly([b.x - .9, b.z0, b.x + .9, b.z1])); if (at9(RIG.Y[3])) addPoly(o.walk, Array.from({ length: 24 }, (_, i) => toW(F, q.x + Math.sin(i / 12 * Math.PI) * q.r, q.z + Math.cos(i / 12 * Math.PI) * q.r))); }
+  for (const [n, a, b, c, d, k, , side, w] of Q9.huts) if (at9(Q9.Y[k])) { const Q = poly([a, b, c, d]), door = toW(F, ...{ n: [w, b], s: [w, d], w: [a, w], e: [c, w] }[side]); addPoly(n.startsWith('home') ? o.mass : into9(o.floors, tint(s.bg, .8)), Q); addWalls(o.walls, Q, [[...door, 1.2]]); }
+  for (const [x, z, y, r, n = 16] of Q9.flights) if (at9(y) || at9(y - n * .2)) { const l = n * .28, [u, v] = toW(F, x + COS[r] * l / 2, z - SIN[r] * l / 2); treadsIn(o.treads, mkFrame(u, v, F.a + (r + 1) * HPI), 1.6, l); }
+}
+const into9 = (m, k) => m.get(k) || m.set(k, new Path2D()).get(k);
 /** Steps, seen from above: w metres wide and l long, in a frame whose z runs along them. */
 function treadsIn(path, F9, w, l) { for (const s of [-1, 1]) { path.moveTo(...toW(F9, s * w / 2, -l / 2)); path.lineTo(...toW(F9, s * w / 2, l / 2)); } const n = Math.round(l / .9); for (let i = 0; i <= n; i++) { const z = -l / 2 + l * i / n; path.moveTo(...toW(F9, -w / 2, z)); path.lineTo(...toW(F9, w / 2, z)); } }
 /** Draw it. t is the weight of a wall in metres; `focus` the district the picture is about. */
@@ -61,7 +68,7 @@ function paintPlan(x, p, f, t = WALLW, focus = null, wide = false) {
   x.save(); x.lineJoin = 'miter'; x.lineCap = 'butt'; x.miterLimit = 3;
   if (o.up) { x.fillStyle = '#f1f4f2'; x.fill(o.rim); line(o.rim, PLANC.faint, t); x.fillStyle = PLANC.ghost; x.fill(o.ghost); } else { line(o.rim, wall, t * 2); x.fillStyle = own ? PLANC.mass : PLANC.floor; x.fill(o.rim); }
   if (own || f) { line(o.walk, wall, t * 2); strip(wall, 2.4 + t * 2); x.fillStyle = PLANC.floor; x.fill(o.walk); strip(PLANC.floor, 2.4); }
-  if (!own) { const e = PLAT[p].s, X = stopX(p); x.strokeStyle = MAPC.station; x.lineWidth = 2.2; if (f <= 3) { x.beginPath(); x.moveTo(X - (f ? 0 : e * 24), 0); x.lineTo(X + e * 110, 0); x.stroke(); } }
+  if (!own) { const e = PLAT[p].s, X = stopX(p); x.strokeStyle = MAPC.station; x.lineWidth = 2.2; if (f >= 0 && f <= 3) { x.beginPath(); x.moveTo(X - (f ? 0 : e * 24), 0); x.lineTo(X + e * 110, 0); x.stroke(); } }
   for (const [c, g] of o.halls) { x.fillStyle = c; x.fill(g); }
   if (!own) { x.fillStyle = PLANC.mass; x.fill(o.mass); } else { x.save(); x.clip(o.walk); x.fillStyle = PLANC.mass; x.fill(housesIn(o, p, f)); x.restore(); }
   for (const [k, g] of o.floors) { x.fillStyle = k.c ? tint(k.c, far(k) ? .93 : .86) : k; x.fill(g); }
@@ -98,7 +105,7 @@ function towerTag(S2, b, f0, far, wide) {
 function floorBadge(S2, X, Y, up, f, lift) { const { x } = S2, h = 24, t = floorTag(f); x.save(); x.textAlign = 'left'; x.textBaseline = 'middle'; font(x, 700, 19); const tw = x.measureText(t).width, n = 9 + 13 + 4 + tw + 10; S2.mark(X - n / 2, Y - h / 2, n, h, 3); x.fillStyle = PLANC.wall; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.roundRect(X - n / 2, Y - h / 2, n, h, lift ? 5 : h / 2); x.stroke(); x.fill(); arrowSym(x, up ? 0 : 4, X - n / 2 + 15.5, Y, 6.5, '#fff'); x.fillStyle = '#fff'; x.fillText(t, X - n / 2 + 26, Y + 1.5); x.restore(); }
 /** Stairs and glass lifts between the decks, on both of the floors they join. */
 function stepBadges(S2, f) { for (const s of STEPS) { if (s.p !== S2.p) continue; const g = s.base ? s.base.f : 0; if (g !== f && s.u.f !== f || !S2.inside(s.x, s.z, 20)) continue; floorBadge(S2, ...S2.at(s.x, s.z), g === f, g === f ? s.u.f : g, !!cageOf(s)); } }
-function siteTags(S2) { for (const s of SITES) if (s.p === S2.p && !s.back && S2.inside(...s.mid, 30)) { font(S2.x, 700, 19); const [X, Y] = S2.at(...s.mid), w = S2.x.measureText(s.name).width + 19, [u, v] = S2.room(X, Y, w, 27, [[0, 0], [0, 26], [0, -26], [0, 48], [0, -48], [w * .5, 0], [-w * .5, 0], [w * .5, 30], [-w * .5, 30], [w * .5, -30], [-w * .5, -30], [0, 74], [0, -74]]); S2.mark(u - w / 2, v - 13, w, 27, 4); nameTag(S2.x, s.name, u, v, s.bg); } }
+function siteTags(S2, f = 0) { for (const s of f ? S2.p === 0 ? [{ ...WEIR.site, mid: toW(WEIR.site.F, ...weirPt(deckFloors(WEIR).indexOf(f), 11, 0)) }] : [{ ...RIG.site, ...f === rigFloors()[3] ? { name: 'The Low Point', bg: '#2f8f88', mid: toW(RIG.site.F, 35, 8.6) } : { mid: toW(RIG.site.F, 33.5, f === rigFloors()[1] ? 16 : 3) } }] : SITES) if (s.p === S2.p && !s.back && S2.inside(...s.mid, 30)) { font(S2.x, 700, 19); const [X, Y] = S2.at(...s.mid), w = S2.x.measureText(s.name).width + 19, [u, v] = S2.room(X, Y, w, 27, [[0, 0], [0, 26], [0, -26], [0, 48], [0, -48], [w * .5, 0], [-w * .5, 0], [w * .5, 30], [-w * .5, 30], [w * .5, -30], [-w * .5, -30], [0, 74], [0, -74]]); S2.mark(u - w / 2, v - 13, w, 27, 4); nameTag(S2.x, s.name, u, v, s.bg); } }
 function nameTag(x, t, X, Y, c, size = 19) { x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; font(x, 700, size); const w = x.measureText(t).width + size, h = size * 1.42; x.fillStyle = c; x.beginPath(); x.roundRect(X - w / 2, Y - h / 2, w, h, h * .22); x.fill(); x.fillStyle = '#fff'; x.fillText(t, X, Y + size * .08); x.restore(); }
 const stationTag = (S2, X, Y, wide) => { S2.mark(X - 58, Y - 20, 116, 40, 5); nameTag(S2.x, 'Station', X, Y, MAPC.station, wide ? 22 : 27); };
 /** What light, solid and dark mean, in one line. */

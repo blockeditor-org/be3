@@ -78,7 +78,7 @@ function drawLift() {
 const linkWord = (b, f) => { const d = f === b.g ? [] : (b.doors[f] || []).filter(o => !o.join || o.sky); return d.some(o => o.to === 'Trains') || joinsOf(b, f).decks.includes('Station') ? ', station' : d.some(o => o.deck) ? ', ' + d.find(o => o.deck).to : d.some(o => o.to !== 'Terrace') ? ', to ' + chipsOf(joinsOf(b, f).T, b.dist, true).map(q => q[0].slice(2)).join(', ') : d.length ? ', terrace' : ''; };
 // ---------- station and train displays
 function drawBoards() {
-  hangFloors(); boardsBelow();
+  hangFloors(); boardsBelow(); dockBoard();
   disp.clock.draw(clockText(), (x, w, h) => { x.fillStyle = '#0b0e10'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffb35a'; font(x, 700, 190); x.textAlign = 'center'; x.fillText(clockText(), w / 2, 192); });
   for (const p of PS) { const e = LINE.indexOf(p), N = CALLS.length, rows = [1, -1].map(w => { const i = w > 0 ? e : N - 1 - e, on = CALLS.slice(i + 1, w > 0 ? N / 2 : N), t = trains.find(t => t.s.i === i && t.s.at === p), v = trains[0].s, s = t?.s; return [`Track ${w > 0 ? 1 : 2}`, on.length ? on.map(o => PLAT[o].name).join(', ') : 'Trains end here', s ? on.length ? s.left > 2 ? 'Boarding' : 'Closing' : 'All off' : Math.ceil(v.left) + ' s', !!s]; });
     disp.board[p].draw(rows.join('|'), (x, w, h) => { x.fillStyle = '#0b0e10'; x.fillRect(0, 0, w, h); rows.forEach((r, i) => { const y = i * 128; if (i) { x.fillStyle = '#39424c'; x.fillRect(24, y - 1, w - 48, 3); } x.fillStyle = '#9fb0b6'; font(x, 500, 48); x.fillText(r[0], 32, y + 82); x.fillStyle = PAPER; fit(x, r[1], 600, 74, w - 640); x.fillText(r[1], 220, y + 90); x.fillStyle = '#ffb35a'; x.textAlign = 'right'; x.fillText(r[2], w - 32, y + 90); x.textAlign = 'left'; }); }); }

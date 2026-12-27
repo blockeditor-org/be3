@@ -16,6 +16,8 @@ const inBooks = (f, u, v) => f < BOOKROOM[2] && u >= BOOKROOM[3] && u <= BOOKROO
 const FLIGHTS = [[0, 3, 5], [3, 5, 4], [5, 8, 4], [8, 11, 3]];
 /** The streets of some levels are two that do not meet: the line parts the third, and higher up there is open air between two peaks. */
 const partOf = (f, u, v) => f === 3 ? Math.sign(v) : f > 5 ? u * .7 + v > 0 ? 1 : -1 : 0, PARTS = { 3: ['North', 'South'], 8: ['West', 'East'], 11: ['West', 'East'], 15: ['West', 'East'] };
+/** Where a lane of the ground floor leads out through the hull into the dock (dock.js): the bay, and which of BESIDE lies outside. */
+const DOCKWAY = { u: 10, v: -20, k: 3 };
 let ROCK2 = null;
 const crag = () => ROCK2 ??= carve(7);
 function carve(seed) {

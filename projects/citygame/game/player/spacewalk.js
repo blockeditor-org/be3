@@ -6,8 +6,8 @@ const SHAFTS = []; // the places of city/sites.js with a lift like those below
 let belowMesh = null, suitGeo = null;
 const HOOKS = 5, SUITS0 = 3, REACH9 = .62; // hooks at an airlock, suits on them to begin with, metres of rail to a hand's reach
 const inBox9 = (u, z, h, e = 0) => Math.abs(u - h.u) < .8 + e && Math.abs(z - h.z) < .8 + e;
-/** A box of moving things from two corners in the platform's metres. */
-const box9 = (d, a, b) => { const [x0, z0] = underW(d, a[0], a[2]), [x1, z1] = underW(d, b[0], b[2]); return [Math.min(x0, x1), a[1], Math.min(z0, z1), Math.max(x0, x1), b[1], Math.max(z0, z1)]; };
+/** A box of moving things from two corners in the platform's metres; where the place itself stands askew, the box carries its frame. */
+const box9 = (d, a, b) => { if (d.F && Math.abs(d.F.s * d.F.c) > 1e-6) return [a[0], a[1], a[2], b[0], b[1], b[2], d.F]; const [x0, z0] = underW(d, a[0], a[2]), [x1, z1] = underW(d, b[0], b[2]); return [Math.min(x0, x1), a[1], Math.min(z0, z1), Math.max(x0, x1), b[1], Math.max(z0, z1)]; };
 /** The gate of a hoist at one of its landings: side 0 faces +z, 1 +u, 2 -z, 3 -u. */
 const gateBox = (h, y, open) => { const n = [[0, 1], [1, 0], [0, -1], [-1, 0]][h.side], w = .8, t = .03, up = open * 1.9; return n[0] ? [[h.u + n[0] * w - t, y + up, h.z - w], [h.u + n[0] * w + t, y + 1.1 + up * .45, h.z + w]] : [[h.u - w, y + up, h.z + n[1] * w - t], [h.u + w, y + 1.1 + up * .45, h.z + n[1] * w + t]]; };
 const gateSolid = (h, y) => { const [a, b] = gateBox(h, y, 0); return [a, [b[0], y + 2.2, b[2]]]; };
@@ -24,6 +24,13 @@ function pushBelow() {
     for (const h of d.hoists) pushHoist(d, h);
     for (const l of d.locks) { const b = l.box; if (l.inner < .75) add([b.u0, b.y0, b.z0], [b.u1, b.y1, b.z1]); if (!l.down) add([l.hatch[0] + .02, l.y, l.z0], [l.hatch[0] + .3, l.y + 2.5, l.z1]); } // the way out is not walked: hands take over at the rail
   }
+}
+/** Below the lowest deck of a hanging quarter, against the bubble that holds its air. */
+const inBubble = P2 => HUNGS.some(q => { const { x, z, a, b, y, h } = q.bubble, [u, v] = toL(q.site.F, P2.x, P2.z); return P2.y < y - h - 1 && Math.abs(u - x) < a + 6 && Math.abs(v - z) < b + 6; });
+/** How far the hanging bridge has swung under whoever walks on it, -1 to 1; it creaks. Null anywhere else. */
+function onSway(P2, v, dt) {
+  const b = RIG.bridge, [u, z] = toL(RIG.site.F, P2.x, P2.z), on = P2.ground && Math.abs(u - b.x) < b.w / 2 + .1 && z > b.z0 && z < b.z1 && Math.abs(P2.y - rigSag(z)) < .4; b.swing = lerp(b.swing || 0, on ? Math.sin((z - b.z0) / (b.z1 - b.z0) * Math.PI) * (.25 + Math.min(1, v / 4)) : 0, 1 - Math.exp(-dt * 2)); if (b.swing < .004) return null;
+  b.creak = (b.creak || 0) - dt * (.3 + v * .4); if (on && b.creak <= 0) { b.creak = 1.1; sound.burst(190 + 60 * Math.sin(game.time * 7), .35, .05); } return b.swing * Math.sin(game.time * 1.9);
 }
 /** Street level is solid ground, except where it was dug out. */
 const dugOut = (x, y, z) => !!underAir(x, y, z, .1) || !!siteAir(x, y, z, .1);
@@ -94,7 +101,7 @@ function movedBelow() {
 /** Boxes for all that moves, and the suits on their hooks. */
 function drawBelow() {
   if (!movedBelow()) return;
-  const m = belowMesh, M4 = m.instanceMatrix.array, A = m.geometry.attributes, room = (u, y, z, d) => { const [x, w] = underW(d, u, z); return roomBelow(x, y, w); }; let n = 0; const put = (d, a, b, c, mt, r) => { if (n >= m.cap) return; const q = box9(d, a, b), o = n * 16; M4.fill(0, o, o + 16); M4[o] = q[3] - q[0]; M4[o + 5] = q[4] - q[1]; M4[o + 10] = q[5] - q[2]; M4[o + 12] = (q[0] + q[3]) / 2; M4[o + 13] = q[1]; M4[o + 14] = (q[2] + q[5]) / 2; M4[o + 15] = 1; const k = n * 4; A.acol.array[k] = c >> 16; A.acol.array[k + 1] = c >> 8 & 255; A.acol.array[k + 2] = c & 255; A.acol.array[k + 3] = mt; A.room.array[n] = r; n++; };
+  const m = belowMesh, M4 = m.instanceMatrix.array, A = m.geometry.attributes, room = (u, y, z, d) => { const [x, w] = underW(d, u, z); return roomBelow(x, y, w); }; let n = 0; const put = (d, a, b, c, mt, r) => { if (n >= m.cap) return; const q = box9(d, a, b), o = n * 16, F9 = q[6] || F_WORLD, w = q[3] - q[0], e = q[5] - q[2], [X, Z] = toW(F9, (q[0] + q[3]) / 2, (q[2] + q[5]) / 2); M4.fill(0, o, o + 16); M4[o] = w * F9.c; M4[o + 2] = -w * F9.s; M4[o + 5] = q[4] - q[1]; M4[o + 8] = e * F9.s; M4[o + 10] = e * F9.c; M4[o + 12] = X; M4[o + 13] = q[1]; M4[o + 14] = Z; M4[o + 15] = 1; const k = n * 4; A.acol.array[k] = c >> 16; A.acol.array[k + 1] = c >> 8 & 255; A.acol.array[k + 2] = c & 255; A.acol.array[k + 3] = mt; A.room.array[n] = r; n++; };
   const hoist8 = (d, h, W) => { const r = h.at > -.4 && !d.F ? 0 : room(h.u, h.at + .5, h.z, d), y = h.at, c = W ? 0xe8703a : 0x8a5a38; put(d, [h.u - .78, y - .1, h.z - .78], [h.u + .78, y, h.z + .78], c, W ? 11 : 3, r); const b = [[-1, -1], [1, -1], [1, 1], [-1, 1]][h.side]; put(d, [h.u + b[0] * .66 - .04, y, h.z + b[1] * .66 - .04], [h.u + b[0] * .66 + .04, y + 1.05, h.z + b[1] * .66 + .04], 0x23282e, 11, r); put(d, [h.u + b[0] * .66 - .06, y + 1.05, h.z + b[1] * .66 - .06], [h.u + b[0] * .66 + .06, y + 1.1, h.z + b[1] * .66 + .06], h.moving ? 0xffd05a : 0x5fe08a, 14, r); h.y.forEach((v, i) => { const [a, e] = gateBox(h, v, h.open[i]), R9 = v === 0 && !d.F ? 0 : room(h.u, v + .5, h.z, d); for (let k = 0; k < 3; k++) { const t = k / 2 * .92; put(d, [a[0], lerp(a[1], e[1], t), a[2]], [e[0], lerp(a[1], e[1], t) + .07, e[2]], k & 1 ? 0xf4f6f6 : W ? 0xe8703a : 0xe0b04c, 11, R9); } }); };
   for (const d of SHAFTS) if (showsShaft(d)) for (const h of d.hoists) hoist8(d, h, 0);
   for (const d of UNDER) {

@@ -3,10 +3,10 @@
 // deck, the one you stand on unless you leaf up or down. Warren has pages of its own kind, in levels.js.
 const MAPC = { page: '#e6ebe9', land: '#f8f4ea', ink: '#14181c', soft: '#5d6a6e', station: '#d2452b', sky: '#2c5f74' };
 /** The floors a platform has streets on, from below. */
-const floorsOf = p => FLOORS9[p] ??= [...new Set([0, ...UPS.filter(u => u.p === p).map(u => u.f)])].sort((a, b) => a - b), FLOORS9 = [];
+const floorsOf = p => FLOORS9[p] ??= [...new Set([0, ...UPS.filter(u => u.p === p).map(u => u.f), ...hungOf(p) ? deckFloors(hungOf(p)) : []])].sort((a, b) => a - b), FLOORS9 = [];
 /** The one of them that somebody at height y is on, or came up from. */
-const floorAt = (p, y) => { const f = Math.round(y / FH); return floorsOf(p).reduce((o, s) => s <= f && (s <= 0 || s > o || !o) ? s : o, floorsOf(p)[0]); };
-const floorTag = f => f ? String(f) : 'G';
+const floorAt = (p, y) => { const f = Math.max(y > -6 ? 0 : -99, Math.round(y / FH)); return floorsOf(p).reduce((o, s) => s <= f && (s <= 0 || s > o || !o) ? s : o, floorsOf(p)[0]); };
+const floorTag = f => f < 0 ? 'B' + -f : f ? String(f) : 'G';
 class Sheet {
   /** rect on the paper, middle of the picture in the world, pixels a metre, and the heading that is up */
   constructor(x, p, rect, cx, cz, s, yaw = 0) { Object.assign(this, { x, p, rect, cx, cz, s, yaw, c: Math.cos(yaw), n: Math.sin(yaw), mx: rect[0] + rect[2] / 2, my: rect[1] + rect[3] / 2 }); }
@@ -23,8 +23,8 @@ class Sheet {
   *slowly(focus, o = {}) {
     const { x, p, s } = this, f = o.f || 0; x.save(); x.beginPath(); x.rect(...this.rect); x.clip();
     this.world(() => { if (through(p)) { x.strokeStyle = MAPC.station; x.lineWidth = 2.2; x.beginPath(); x.moveTo(-160, 0); x.lineTo(160, 0); x.stroke(); } paintPlan(x, p, f, Math.max(WALLW, 1.3 / s), focus, o.wide); }); this.marks = []; this.hereAt(); let n = 0; yield;
-    const T = B.filter(b => b.p === p), far = b => !o.wide && focus && b.dist !== focus; for (const b of T) { if (n++ % 4 === 3) yield; if (!far(b)) towerTag(this, b, f, false, o.wide); else if (openAt(b, shown(b, f))) this.mark(...liftBox(this, b), 1.5); } yield; if (f <= 3) stationTag(this, ...this.at(stopX(p), 0), o.wide);
-    if (!o.wide) { if (!f) siteTags(this); stepBadges(this, f); } yield; this.names(focus, o); yield; for (const b of T) if (far(b)) { towerTag(this, b, f, true); if (n++ % 4 === 3) yield; } x.restore(); x.textAlign = 'left';
+    const T = B.filter(b => b.p === p), far = b => !o.wide && focus && b.dist !== focus; for (const b of T) { if (n++ % 4 === 3) yield; if (!far(b)) towerTag(this, b, f, false, o.wide); else if (openAt(b, shown(b, f))) this.mark(...liftBox(this, b), 1.5); } yield; if (f >= 0 && f <= 3) stationTag(this, ...this.at(stopX(p), 0), o.wide);
+    if (!o.wide) { if (f <= 0) siteTags(this, f); stepBadges(this, f); } yield; this.names(focus, o); yield; for (const b of T) if (far(b)) { towerTag(this, b, f, true); if (n++ % 4 === 3) yield; } x.restore(); x.textAlign = 'left';
   }
   /** The names of the districts, where they cover the fewest numbers. */
   names(focus, o) {
@@ -37,7 +37,7 @@ function districtSheet(x, d, rect, yaw = 0, also = []) { const c = Math.cos(yaw)
 /** The right-hand column of a district page. */
 function indexCol(x, d, X, foot, f = 0) {
   x.fillStyle = d.c; x.fillRect(X, 0, 1600 - X, 150); symbol(x, d.name, X + 78, 76, 46); x.fillStyle = '#fff'; font(x, 700, 84); x.fillText(d.name, X + 146, 92); font(x, 500, 28); x.fillText(PLAT[d.p].name + ' platform', X + 150, 130); d.T.forEach((b, i) => { const y = 200 + i * 54; x.fillStyle = d.c; x.beginPath(); x.roundRect(X + 34, y - 27, 50, 42, 10); x.fill(); x.fillStyle = '#fff'; font(x, 700, 32); x.textAlign = 'center'; x.fillText(b.no, X + 59, y + 6); x.textAlign = 'left'; x.fillStyle = MAPC.ink; fit(x, b.name, 500, 36, 1600 - X - 130); x.fillText(b.name, X + 102, y + 7); });
-  { const L = floorsOf(d.p), w = Math.min(64, (1600 - X - 60) / L.length); L.forEach((g, i) => { const a = X + 34 + i * w, y = 634, on = g === f; x.fillStyle = on ? PLANC.here : '#e4ebe8'; x.beginPath(); x.roundRect(a, y, w - 8, 46, 9); x.fill(); x.fillStyle = on ? INK : MAPC.soft; x.textAlign = 'center'; font(x, 700, 30); x.fillText(floorTag(g), a + (w - 8) / 2, y + 34); }); x.textAlign = 'left'; }
+  { const L = floorsOf(d.p), w = Math.min(64, (1600 - X - 60) / L.length); L.forEach((g, i) => { const a = X + 34 + i * w, y = 634, on = g === f; x.fillStyle = on ? PLANC.here : '#e4ebe8'; x.beginPath(); x.roundRect(a, y, w - 8, 46, 9); x.fill(); x.fillStyle = on ? INK : MAPC.soft; x.textAlign = 'center'; font(x, 700, w < 50 ? 22 : 30); x.fillText(floorTag(g), a + (w - 8) / 2, y + (w < 50 ? 31 : 34)); }); x.textAlign = 'left'; }
   openKey(x, X + 34, 728); foot(X + 34, 784);
 }
 const wideSheet = (x, p, rect) => { const Q = PS.flatMap(p => RIM[p].map(q => [q[0] - PLAT[p].cx, q[1]])), m = k => Math.max(...Q.map(q => Math.abs(q[k]))) * 2; return new Sheet(x, p, rect, PLAT[p].cx, 0, Math.min((rect[2] - 20) / m(0), (rect[3] - 16) / m(1))); }; // all at one scale and level, so that the line between them is straight

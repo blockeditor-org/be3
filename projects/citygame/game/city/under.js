@@ -63,7 +63,7 @@ function underHoles(p, h) {
   return { top: d.air.filter(a => a[7]?.includes('up')).map(a => R(a[1], a[2], a[3], a[4])), low: [H ? R(H.u0, H.z0, H.u1, H.z1) : Array.from({ length: 36 }, (_, i) => underW(d, Math.sin(i / 18 * Math.PI) * q.r, Math.cos(i / 18 * Math.PI) * q.r)), ...d.locks.filter(l => l.down).map(l => R(l.hatch[0] - .6, l.hatch[1] - .6, l.hatch[0] + .6, l.hatch[1] + .6))] };
 }
 /** The deck slab of a region, with those openings in it. */
-function slabUnder(p, g, holes, c, m, side) { const U9 = underHoles(p, g.h); polySlab(g.pts, -4, g.h, c, m, holes, 1, null, [...U9.top, ...siteCuts(p, g.h)]); slabSides(p, g, ...(side || [c, m])); polySlab(g.pts, -4, g.h, c, m, holes, 2, null, U9.low); }
+function slabUnder(p, g, holes, c, m, side) { const U9 = underHoles(p, g.h); polySlab(g.pts, -4, g.h, c, m, holes, 1, null, [...U9.top, ...siteCuts(p, g.h)]); slabSides(p, g, ...(side || [c, m])); polySlab(g.pts, -4, g.h, c, m, holes, 2, null, g.h ? [] : [...U9.low, ...SITES.filter(s => s.p === p).flatMap(s => s.through || [])]); }
 /** What comes up into the street, stairs and lift housings, as rectangles in the world, and where one steps off. */
 function mouthsOf(p) {
   const d = underOf(p); if (!d) return { taken: [], off: [] }; const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]], H = d.hoists.filter(h => h.y[1] === 0), rect = (u0, z0, u1, z1) => { const a = underW(d, u0, z0), b = underW(d, u1, z1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
