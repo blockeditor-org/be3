@@ -42,6 +42,9 @@ use routes::{Routes, To};
 /// How high the strip is, in points, under what the platform keeps clear.
 const STRIP: f32 = 20.0;
 
+/// How long the window is kept unseen at most for be-reports to draw first.
+const WAITED: Duration = Duration::from_secs(3);
+
 /// Where it ends, in points, under the `clear` the platform keeps clear.
 fn strip(clear: f32, scale: f32) -> f32 {
     ((clear + STRIP) * scale).round() / scale
@@ -74,6 +77,8 @@ pub(super) struct Reports {
     asked: AskedOfWindow,
     /// What its last picture has to see, once it drew one.
     to_see: Option<Shows>,
+    /// When it started, or was yet to, by the frame clock.
+    since: Option<Instant>,
     ime: Option<Vec<u8>>,
     pasted: Rc<RefCell<Vec<(u64, Option<ClipItem>)>>>,
     tree: be_sdk_app_host::accessibility::Graft,
@@ -160,6 +165,7 @@ impl Reports {
             shots: Vec::new(),
             asked: AskedOfWindow::nothing(None),
             to_see: None,
+            since: None,
             ime: None,
             pasted: Rc::default(),
             tree: be_sdk_app_host::accessibility::Graft::new(
@@ -185,6 +191,7 @@ impl Reports {
         }
         self.keeper.read();
         self.to_see = None;
+        self.since = None;
         let started = Aside::start(Start {
             app: be_host_root::BE_REPORTS.to_owned(),
             device,
@@ -368,6 +375,20 @@ impl Reports {
         })
     }
 
+    /// What there is to see of it, none while the window waits for it: no longer than `WAITED`, so
+    /// one that never draws keeps nobody from the root.
+    fn to_see(&mut self, context: &beui::native::Context) -> Option<Shows> {
+        if self.to_see.is_none() {
+            let now = context.clock().now();
+            let waited = now.saturating_duration_since(*self.since.get_or_insert(now));
+            match WAITED.checked_sub(waited).filter(|left| !left.is_zero()) {
+                Some(left) => context.request_repaint_after(left),
+                None => return Some(Shows::Nothing),
+            }
+        }
+        self.to_see
+    }
+
     pub(super) fn ask_painting(&mut self) {
         self.painting = self.aside.is_some();
     }
@@ -435,7 +456,7 @@ impl Reports {
         self.keeper.finish();
     }
 
-    /// The host ends as its frame panicked: by itself.
+    /// The host ends as it panicked: by itself.
     pub(super) fn finish(&self) {
         self.keeper.finish();
     }
@@ -540,7 +561,7 @@ impl RootShell {
             context.request_repaint();
         }
         let to_see = match reports.aside {
-            Some(_) => reports.to_see,
+            Some(_) => reports.to_see(context),
             None => Some(Shows::Nothing),
         };
         self.surfaces.set_over(to_see, &mut self.document);

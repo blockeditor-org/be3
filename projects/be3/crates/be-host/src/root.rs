@@ -168,7 +168,7 @@ pub(crate) fn run_background(
         heard = Some(be_wasm_guest_host::bell::rung());
         stepped.frame(Vec::new());
     }
-    stepped.program_mut().exiting();
+    stepped.program_mut().exiting(false);
     ended(stepped.program_mut());
 }
 
@@ -397,9 +397,6 @@ pub struct RootShell {
     app_steps: std::collections::BTreeMap<String, beui::native::FrameTimes>,
     /// How its last frames went, for the report a person copies (`host.performance-report`).
     report: crate::report::Report,
-    /// Whether a frame is under way: still so as it exits, that frame panicked.
-    #[cfg(not(target_arch = "wasm32"))]
-    in_frame: bool,
     /// The threads its frames wait on, which the system is told of.
     threads: crate::frame_threads::FrameThreads,
     /// Wakes the window for a frame, which asks the root for what drive asked.
@@ -779,8 +776,6 @@ impl RootShell {
             passes: beui::native::FrameTimes::default(),
             app_steps: Default::default(),
             report: crate::report::Report::new(Instant::now()),
-            #[cfg(not(target_arch = "wasm32"))]
-            in_frame: false,
             threads: Default::default(),
             waker: None,
             notices: None,
@@ -2238,10 +2233,6 @@ impl beui::native::Program for RootShell {
 
     fn update(&mut self, context: &beui::native::Context, rect: beui::Rect) {
         // The frame clock's time, which stands still while drive's clock is stopped.
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.in_frame = true;
-        }
         let now = context.clock().now();
         let origin = *self.time_origin.get_or_insert(now);
         let time = now.saturating_duration_since(origin);
@@ -2380,10 +2371,6 @@ impl beui::native::Program for RootShell {
         // The window brought forward, as a program window asking for the focus brings it.
         if output.raise {
             context.windows().raise();
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.in_frame = false;
         }
         let ended = self.stopped.borrow().is_some();
         #[cfg(not(target_arch = "wasm32"))]
@@ -2759,7 +2746,7 @@ impl beui::native::Program for RootShell {
         steps
     }
 
-    fn exiting(&mut self) {
+    fn exiting(&mut self, #[cfg_attr(target_arch = "wasm32", expect(unused))] failed: bool) {
         // Its window went, or its frame panicked, with nobody asking the root. One that ran no
         // frame yet holds nothing to save: a push's root ends so for the activity, which waits.
         #[cfg(not(target_arch = "wasm32"))]
@@ -2777,7 +2764,7 @@ impl beui::native::Program for RootShell {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(mut reports) = self.reports.take() {
-            match self.in_frame {
+            match failed {
                 true => reports.finish(),
                 false => reports.leave(),
             }
