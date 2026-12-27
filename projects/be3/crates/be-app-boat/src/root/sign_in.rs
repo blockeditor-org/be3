@@ -76,11 +76,8 @@ pub(super) fn SignIn(state: State) -> NodeId {
                         login,
                     });
                     match kept {
-                        true => secret.set(String::new()),
-                        false => problem.set(Some(
-                            "Your settings haven't loaded yet, so the key couldn't be kept. Try again in a moment."
-                                .to_owned(),
-                        )),
+                        Ok(()) => secret.set(String::new()),
+                        Err(why) => problem.set(Some(format!("The key couldn't be kept. {why}"))),
                     }
                 }
                 Err(BoatError::Reconnect { expired: true }) => {

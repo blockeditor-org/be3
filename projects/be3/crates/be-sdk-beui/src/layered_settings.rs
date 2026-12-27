@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::root_settings::{SettingsGraph, own_settings_blocks};
 use crate::{
     Editor, KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget as Target,
-    Subscription,
+    Subscription, Unwritten,
 };
 
 const KEPT: &str = "Kept on this device";
@@ -202,18 +202,18 @@ where
     pub fn set<V: Clone + PartialEq + 'static>(&self, setting: &Setting<R, V>, value: Option<V>) {
         let Some(layer) = self.layer(setting) else {
             if let Target::Block(block) = self.target.get_untracked() {
-                self.write_block(block, setting, value);
+                self.told(self.write_block(block, setting, value));
             }
             return;
         };
-        if layer == SettingsLayer::EveryDevice {
-            let old = self.every.with_untracked(|every| setting.get(every));
-            if old == value {
-                return;
-            }
+        let old = self.every.with_untracked(|every| setting.get(every));
+        let every = layer == SettingsLayer::EveryDevice;
+        if every && old == value {
+            return;
+        }
+        if self.told(self.write(layer, setting, value)) && every {
             self.note(setting, old);
         }
-        self.write(layer, setting, value);
     }
 
     pub fn setter<V: Clone + PartialEq + 'static>(
@@ -245,7 +245,7 @@ where
             }
             false => None,
         };
-        self.write(SettingsLayer::ThisDevice, setting, value);
+        self.told(self.write(SettingsLayer::ThisDevice, setting, value));
     }
 
     pub fn block_for<V: Clone>(&self, setting: &Setting<R, V>) -> Option<Uuid> {
@@ -345,7 +345,7 @@ where
                 };
                 changes.with(|changes| match answer {
                     Some(answer) => changes.log.answer(answer, |kept| {
-                        this.keep_here(kept);
+                        this.told(this.write_all(SettingsLayer::ThisDevice, kept));
                     }),
                     None => changes.log.dismiss(),
                 });
@@ -359,7 +359,7 @@ where
         let undo = {
             let (setting, old) = (setting.clone(), old.clone());
             move || {
-                this.write(SettingsLayer::EveryDevice, &setting, old.clone());
+                this.told(this.write(SettingsLayer::EveryDevice, &setting, old.clone()));
             }
         };
         let here = {
@@ -373,21 +373,21 @@ where
             .with(|changes| changes.log.note(setting.key(), setting.name(), undo, here));
     }
 
-    // A LayeredSettings waits for its blocks before anything it backs is shown (`ready`), so
-    // its writes land; one that couldn't (a block made on another device not yet loaded) is
-    // what a person sees as a setting not taking, and is tried again on the next change.
-    fn keep_here(&self, kept: &[KeptEdit<R>]) -> bool {
-        untrack(|| {
-            self.blocks
-                .with(|blocks| blocks.write_all(&self.editor, SettingsLayer::ThisDevice, kept))
-        })
+    /// Whether what the person asked for was written, telling them why a layer refused it. A
+    /// LayeredSettings waits for its blocks before anything it backs is shown (`ready`), so one
+    /// not loaded (a block made on another device) is rare: the person sees the setting not
+    /// taking, and it is tried again on the next change.
+    fn told(&self, written: Result<(), Unwritten>) -> bool {
+        if let Err(Unwritten::Newer(why)) = &written {
+            self.editor.host().report_failure(why);
+        }
+        written.is_ok()
     }
 
     /// Applies `edits` to this kind in `layer` as whole edits of its content (a map entry, say,
-    /// where a `Setting` names one value), making the blocks it needs. False when what it
-    /// writes to hasn't loaded yet (`SettingsLayers::write_all`).
-    #[must_use]
-    pub fn write_all(&self, layer: SettingsLayer, edits: &[KeptEdit<R>]) -> bool {
+    /// where a `Setting` names one value), making the blocks it needs. The caller tells the
+    /// person why one they asked for was not made.
+    pub fn write_all(&self, layer: SettingsLayer, edits: &[KeptEdit<R>]) -> Result<(), Unwritten> {
         untrack(|| {
             self.blocks
                 .with(|blocks| blocks.write_all(&self.editor, layer, edits))
@@ -406,19 +406,19 @@ where
         layer: SettingsLayer,
         setting: &Setting<R, V>,
         value: Option<V>,
-    ) -> bool {
+    ) -> Result<(), Unwritten> {
         untrack(|| {
             self.blocks
                 .with(|blocks| blocks.write(&self.editor, layer, setting, value))
         })
     }
 
-    fn write_block<V: Clone>(
+    fn write_block<V: Clone + 'static>(
         &self,
         block: Uuid,
         setting: &Setting<R, V>,
         value: Option<V>,
-    ) -> bool {
+    ) -> Result<(), Unwritten> {
         untrack(|| {
             self.blocks
                 .with(|blocks| blocks.write_block(block, setting, value))
