@@ -129,10 +129,11 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
     /// `revealed`, which a scroll is about to bring into view and may be among those set aside.
     fn holding(&self, doc: &Document, revealed: Option<NodeId>, rows: &[Row<K>]) -> Vec<Row<K>> {
         let aside = self.retained.iter().filter_map(|key| {
+            let node = (self.rows.get(key)).filter(|node| Some(*node) == revealed)?;
             Some(Row {
                 index: *self.indices.get(key)?,
                 key: key.clone(),
-                node: self.rows.get(key)?,
+                node,
                 position: 0.0,
                 length: 0.0,
             })
@@ -144,7 +145,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
             .chain(&self.held)
             .filter(|row| Some(row.node) == revealed || doc.focus_is_within(row.node))
             .cloned()
-            .chain(aside.filter(|row| Some(row.node) == revealed))
+            .chain(aside)
             .filter(|row| !shown.contains(&row.key))
             .collect();
         held.sort_unstable_by_key(|row| row.index);
