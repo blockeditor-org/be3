@@ -62,9 +62,10 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
     let late = second + thumbnails::RENDER_TIMEOUT + Duration::from_millis(1);
     assert!(!thumbnails::gave_up(
         &children[0].editor,
-        second + thumbnails::RENDER_TIMEOUT
+        second + thumbnails::RENDER_TIMEOUT,
+        false
     ));
-    assert!(thumbnails::gave_up(&children[0].editor, late));
+    assert!(thumbnails::gave_up(&children[0].editor, late, false));
     assert!(matches!(
         &*children[0].editor.thumbnail.borrow(),
         thumbnails::Thumb::Rendered { kept: None, .. }
@@ -80,7 +81,7 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
     assert!(!thumbnails::failed([4; 16], &[4]));
     while thumbnails::start_next(late).is_some() {}
     assert_eq!(rendering(&children), vec![4, 5]);
-    assert!(!thumbnails::gave_up(&children[2].editor, late));
+    assert!(!thumbnails::gave_up(&children[2].editor, late, false));
     assert_eq!(thumbnails::running(), 2);
 
     // Only so many failures are remembered: past the most, those before are let go.

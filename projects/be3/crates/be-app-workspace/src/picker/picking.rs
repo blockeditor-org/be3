@@ -8,7 +8,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::sheet_stands_at;
 use be_sdk_beui::{
     BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, DialogAnswer,
-    Editor, EditorHost,
+    Editor, EditorHost, ImportedBlock,
 };
 use uuid::Uuid;
 
@@ -228,16 +228,20 @@ impl Picker {
                 let picker = *self;
                 let parent = held.import_parent();
                 // A file brings its name; a copy of a template is new, and asks for one.
-                let named = matches!(action, PickAction::Import);
                 let asked = match action {
-                    PickAction::CopyTemplate(template) => self.host().copy_blocks(template, parent),
+                    PickAction::CopyTemplate(template) => {
+                        let copied = self.host().copy_blocks(template, parent);
+                        copied.map(|copied| {
+                            copied.map(|copied| copied.map(|(block, kind)| unnamed(block, kind)))
+                        })
+                    }
                     _ => self.host().import_blocks(parent),
                 };
                 self.editor.then(asked, move |imported| {
                     if let Some(held) = picker.held.get_untracked()
                         && held.importing == Some(ask)
                     {
-                        picker.resolve(held.imported(imported, named));
+                        picker.resolve(held.imported(imported));
                     }
                 });
                 held.importing = Some(ask);
@@ -259,7 +263,7 @@ impl Picker {
                 .editor
                 .blocks()
                 .create(&FolderContent::default(), held.import_parent());
-            return self.resolve(held.imported(Ok(Some((made, template.block_type))), false));
+            return self.resolve(held.imported(Ok(Some(unnamed(made, template.block_type)))));
         }
         match held.act(action) {
             PickOutcome::Open(mut held) => {
@@ -353,5 +357,13 @@ impl Picker {
                 self.host().answer_pick(answer);
             }
         }
+    }
+}
+
+fn unnamed(block: Uuid, block_type: Uuid) -> ImportedBlock {
+    ImportedBlock {
+        block_id: block.into_bytes(),
+        block_type: block_type.into_bytes(),
+        name: None,
     }
 }

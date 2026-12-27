@@ -1329,6 +1329,7 @@ enum HostingHere
 struct ImportedBlock
   1 block_id
   2 block_type
+  3 name
 
 struct IncomingNotification
   1 id
@@ -1823,8 +1824,9 @@ struct PickedBlock
   1 block_id
   2 block_type
   3 linked
-  4 named
+  4 retired named
   5 placed
+  6 name
 
 struct Picture
   1 width

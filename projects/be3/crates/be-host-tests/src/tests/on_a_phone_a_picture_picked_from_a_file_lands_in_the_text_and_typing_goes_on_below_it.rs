@@ -39,7 +39,20 @@ fn on_a_phone_a_picture_picked_from_a_file_lands_in_the_text_and_typing_goes_on_
     tap(&mut host, "#text.insert-block");
     host.pause(600);
     host.wait("#picker.import");
+    host.run(&["back"]);
+    host.pause(600);
+    host.gone("#picker.import");
+    let state = host.run(&["state"]);
+    assert!(
+        state.contains("its keyboard shown"),
+        "picking none goes back to typing: {state}"
+    );
+    tap(&mut host, "#text.insert-block");
+    host.pause(600);
+    host.wait("#picker.import");
     host.run(&["upload", &path, "#picker.import"]);
+    // It clicks with a mouse, which would stay over the format bar: a phone has none.
+    host.run(&["leave"]);
     host.pause(600);
     host.gone("#picker.import");
     assert!(host.tree().contains(")\\n\" focused"), "{}", host.tree());
@@ -48,7 +61,7 @@ fn on_a_phone_a_picture_picked_from_a_file_lands_in_the_text_and_typing_goes_on_
     assert!(state.contains("its keyboard shown"), "{state}");
     host.type_text("after");
     let tree = host.tree();
-    assert!(tree.contains("before\\n![Image]("), "{tree}");
+    assert!(tree.contains("before\\n![Blue.png]("), "{tree}");
     assert!(tree.contains(")\\nafter\""), "{tree}");
     host.run(&["settle"]);
     host.snapshot("be_root_on_a_phone_a_picture_picked_from_a_file_lands_in_the_text");

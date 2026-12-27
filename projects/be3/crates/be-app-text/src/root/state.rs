@@ -218,10 +218,15 @@ impl State {
 
     /// Embeds a block where the caret is, which goes behind it. A picture gets a line of its own,
     /// which shows it, and so does a block put on an empty line; one put among words stays there
-    /// as a link.
+    /// as a link. It is a step of its own to undo.
+    ///
+    /// With several carets it goes to the first, which is left alone: one block is embedded once.
     pub fn embed(&self, id: Uuid, block_type: Uuid, name: &str) {
         let markdown = self.text.language() == TextLanguage::Markdown;
         let link_base = self.link_base.get_untracked();
+        if let [first, _, ..] = &self.text.selection_ranges()[..] {
+            self.text.select(first.clone());
+        }
         let mut directive =
             image_embed_directive(&link_base, self.organization_id, &id, name, markdown);
         if markdown {
@@ -231,9 +236,17 @@ impl State {
                 directive = format!("{above}{directive}\n");
             }
         }
+        self.text.end_undo_group();
         self.text
             .execute(EditorCommand::InsertText(directive.as_bytes()));
+        self.text.end_undo_group();
         self.text.reveal_cursor();
+    }
+
+    /// Whether the text shows as text, not bytes, and may be changed: what its actions wait for.
+    pub fn text_edits(&self) -> Memo<bool> {
+        let (hex, editable) = (self.hex_view, self.editor.editable());
+        create_memo(move || !hex.get() && editable.get())
     }
 
     /// Whether the caret's line is blank before it, and after it.

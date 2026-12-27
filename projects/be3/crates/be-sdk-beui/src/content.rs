@@ -462,7 +462,7 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
     /// A preview it is asked for in waits for it (`hold_picture_while`).
     pub fn payload(&self) -> AsyncMemo<Payload> {
         let payload = self.read_payload();
-        crate::loading::hold_picture_while(move || payload.get() == Err(Pending::Loading));
+        crate::loading::hold_picture_while(move || payload.with(Result::is_err));
         payload
     }
 

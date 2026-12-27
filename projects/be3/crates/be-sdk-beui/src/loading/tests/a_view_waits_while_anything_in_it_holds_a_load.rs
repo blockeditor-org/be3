@@ -23,7 +23,7 @@ fn a_view_waits_while_anything_in_it_holds_a_load() {
         let view = Scope::new();
         view.run(|| {
             provide_context(loads.clone());
-            Loads::hold_picture();
+            hold_picture_while(|| true);
         });
         assert_eq!(loads.loading(), waits);
     }

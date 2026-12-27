@@ -77,6 +77,7 @@ fn a_template_of_the_workspace_is_copied_into_place() {
         Ok(Some(ImportedBlock {
             block_id: copy.into_bytes(),
             block_type: SHOWN_TYPE.into_bytes(),
+            name: None,
         })),
     );
     fixture.settle();
@@ -86,7 +87,7 @@ fn a_template_of_the_workspace_is_copied_into_place() {
             block_id: copy.into_bytes(),
             block_type: SHOWN_TYPE.into_bytes(),
             linked: false,
-            named: false,
+            name: None,
             placed: false,
         }))],
         "the copy answers the pick"

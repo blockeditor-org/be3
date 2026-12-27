@@ -34,6 +34,7 @@ fn copied(test: &mut Harness, deck: Uuid, source: Uuid, copy: Uuid, block_type: 
         Ok(Some(ImportedBlock {
             block_id: copy.into_bytes(),
             block_type: block_type.into_bytes(),
+            name: None,
         })),
     );
     test.run();

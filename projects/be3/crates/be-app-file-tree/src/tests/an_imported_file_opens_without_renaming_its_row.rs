@@ -31,7 +31,7 @@ fn an_imported_file_opens_without_renaming_its_row() {
         block_id: imported.into_bytes(),
         block_type: Uuid::from_u128(7).into_bytes(),
         linked: false,
-        named: true,
+        name: Some("Photo.png".to_owned()),
         placed: false,
     })));
     fixture.settle();

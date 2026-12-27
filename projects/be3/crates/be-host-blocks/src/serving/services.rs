@@ -586,11 +586,12 @@ impl Serving {
                 }
                 let answering = self.answering(instance, reply);
                 let created_by = self.created_by();
-                let imported = |imported: Result<(Uuid, Uuid), String>| {
+                let imported = |imported: Result<(Uuid, Uuid), String>, name: String| {
                     imported.map(|(block, block_type)| {
                         Some(ImportedBlock {
                             block_id: block.into_bytes(),
                             block_type: block_type.into_bytes(),
+                            name: Some(name),
                         })
                     })
                 };
@@ -609,6 +610,7 @@ impl Serving {
                         != be_block_client::transfer::EXTENSION
                     {
                         let block = Uuid::now_v7();
+                        let name = file.name.clone();
                         return be_host_stack::import_stored(
                             block,
                             file.name,
@@ -619,22 +621,22 @@ impl Serving {
                                 if !answering.withdrawn() {
                                     answering.imported(imported(
                                         made.map(|block_type| (block, block_type)),
+                                        name,
                                     ));
                                 }
                             },
                         );
                     }
+                    let name = std::path::Path::new(&file.name).file_stem();
+                    let name = name.unwrap_or_default().to_string_lossy().into_owned();
                     be_host_stack::read_stored(&file.stored, move |read| {
                         let data = match read {
                             Ok(data) => data,
                             Err(error) => return answering.imported(Err(error)),
                         };
                         if !answering.withdrawn() {
-                            answering.imported(imported(be_host_stack::import(
-                                &data,
-                                parent,
-                                created_by.as_deref(),
-                            )));
+                            let made = be_host_stack::import(&data, parent, created_by.as_deref());
+                            answering.imported(imported(made, name));
                         }
                     });
                 };
@@ -738,6 +740,7 @@ impl Serving {
                                 Some(ImportedBlock {
                                     block_id: block.into_bytes(),
                                     block_type: block_type.into_bytes(),
+                                    name: None,
                                 })
                             },
                         )
