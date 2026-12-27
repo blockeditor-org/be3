@@ -298,6 +298,10 @@ its content can keep clear (a scroll pads its content by it, a highlighted row i
 </Frame>
 ```
 
+The styled `Frame` has `fill_insets` instead: a surface that reaches out over them on every side and
+offers them on to what it holds, so its fill runs to the edge and its content stays clear. What draws
+its own content (a canvas) reaches out whole, inside a `beui::canvas::Bleed`.
+
 So a child never repeats its container's padding, as a negative margin would. `on_insets` is a
 callback the caller fills with a signal of its own, since a `Frame`'s children are built before it.
 
@@ -309,7 +313,7 @@ What reaches a frame depends on where it sits:
   position: in a card taller than its list, the last child still reaches down by the card's bottom
   padding, short of its edge.
 - A `Grid` offers each side's to the cells at that side, `Layers` all of them to every child, an
-  `Interactive` all to its child, and a `VirtualList` the ones across it to its rows.
+  `Interactive` and a `Portal` all to theirs, and a `VirtualList` the ones across it to its rows.
 - A `Frame` adds its padding to what it was offered and has not taken, so a picture in a padded
   section reaches the card's edge. One given a fill, a radius, an outline or faded edges is a
   surface: it offers its own padding and nothing from outside it. What it is given decides, not how
@@ -318,14 +322,15 @@ What reaches a frame depends on where it sits:
   from outside it along that, so a scroll in a box of 200 is 200 long. To bound a scroll that
   should still reach the edge of the surface it is in, give its `ListItem` a `length` or a `max`:
   the scroll reaches past those.
-- Everything else (an `Offset`, so any scroll, a `Canvas`, a `Portal`, an overlay) offers none.
+- Everything else (an `Offset`, so any scroll, a `Canvas`, an overlay) offers none.
 
 A document's root is offered what its window keeps clear beside it (`Windows::set_safe_area`: the
 system's bars, a cutout, a soft keyboard). The document is laid out clear of all that, and what
 takes insets at the window's edge reaches under it: a page's scroll, whose content rests clear of
 the bars and scrolls beneath them, and a backdrop. Its popups and dialogs stay clear, while a
 dialog's scrim covers the whole window. The HTML core's root offers none, as the browser keeps the
-page clear itself.
+page clear itself. An app's view is offered what its placer draws over it (`screen-request.insets`,
+a phone's bar) the same way.
 
 A scroll that took insets tells its `Offset` (`insets`), and its `ScrollPosition` says how much of
 its viewport they cover (`covered`). What is left is what counts as shown (`clear()`): what a

@@ -53,7 +53,7 @@ use lines::{Lines, RowModel, SingleLine};
 use rows::{BODY_SIZE, Composition, Inline, InlineItem, PlacedRow, line_of};
 use state::{AreaGeometry, Grab};
 
-use beui_view::types::{Extent, Sides};
+use beui_view::types::{Extent, InsetSides, Sides};
 pub use completion::{Completion, CompletionMenu, CompletionRowHandle};
 pub use emoji::search_emoji;
 pub use geometry::{DocumentGeometry, TextAreaGeometry};
@@ -207,6 +207,8 @@ struct Surface {
     autoscroll: Signal<bool>,
     drag_on: DragOn,
     viewport: NodeRef,
+    /// How far from each edge of the view something covers it (the insets it took).
+    covers: ReadSignal<Sides>,
     list: NodeRef,
     anchor: NodeId,
     masked: Memo<bool>,
@@ -507,7 +509,7 @@ impl Surface {
             return;
         }
         let position = self.scroll.get_untracked();
-        if position.viewport <= 0.0 {
+        if position.clear() <= 0.0 {
             return;
         }
         if let Some(anchor) = self.state.pending_scroll() {
@@ -529,8 +531,8 @@ impl Surface {
         if rect.min.y - REVEAL_MARGIN.y < offset {
             offset = rect.min.y - REVEAL_MARGIN.y;
         }
-        if rect.max.y + REVEAL_MARGIN.y > offset + position.viewport {
-            offset = rect.max.y + REVEAL_MARGIN.y - position.viewport;
+        if rect.max.y + REVEAL_MARGIN.y > offset + position.clear() {
+            offset = rect.max.y + REVEAL_MARGIN.y - position.clear();
         }
         self.offset
             .set_unconditionally(offset.clamp(0.0, position.max_offset().max(offset)));
@@ -617,11 +619,18 @@ impl Surface {
         }
     }
 
+    /// What of the view nothing covers, in the window.
+    fn clear_rect(&self) -> Option<Rect> {
+        let scale = self.scale();
+        let view = self.node_rect(&self.viewport)?.scaled(scale.recip());
+        Some(self.covers.get_untracked().inside(view).scaled(scale))
+    }
+
     /// The view got shorter by more than rounding (a keyboard or a bar came up under it) while focused: a caret that was in
     /// sight stays in sight. One already scrolled away is left there.
     fn keep_caret_in_sight(&self, position: ScrollPosition, was: f32) {
         if self.single_line
-            || position.viewport >= was - SHRINK_TO_REVEAL
+            || position.clear() >= was - SHRINK_TO_REVEAL
             || !self.focused.get_untracked()
         {
             return;
@@ -639,7 +648,7 @@ impl Surface {
 
     fn reveal_rect(&self, rect: Rect) {
         let position = self.scroll.get_untracked();
-        let middle = rect.center().y - position.viewport / 2.0;
+        let middle = rect.center().y - position.clear() / 2.0;
         self.offset
             .set_unconditionally(middle.clamp(0.0, position.max_offset()));
     }
@@ -753,7 +762,7 @@ impl Surface {
         let Some(caret) = self.caret_rect_at(byte) else {
             return false;
         };
-        let Some(viewport) = self.node_rect(&self.viewport) else {
+        let Some(viewport) = self.clear_rect() else {
             return true;
         };
         match self.single_line {
@@ -801,7 +810,7 @@ impl Surface {
     }
 
     fn inside(&self, pos: Pos2) -> (Pos2, Option<Beyond>) {
-        let Some(rect) = self.node_rect(&self.viewport) else {
+        let Some(rect) = self.clear_rect() else {
             return (pos, None);
         };
         let (along, start, end) = match self.single_line {
@@ -1449,6 +1458,7 @@ pub fn TextArea(
     let focused = create_signal(false);
     let autoscroll = create_signal(false);
     let viewport = NodeRef::new();
+    let covers = create_signal(Sides::ZERO);
     let (outer, inner) = match single_line {
         true => (NodeRef::new(), viewport),
         false => (viewport, NodeRef::new()),
@@ -1467,7 +1477,7 @@ pub fn TextArea(
     let remote_cursors = create_memo(move || remote_cursors.get());
     let drop_caret = create_memo(move || drop_caret.get());
     let text_extent = create_signal(Vec2::ZERO);
-    let view_width = create_memo(move || size.get().x);
+    let view_width = create_memo(move || (size.get().x - covers.get().amount().x).max(0.0));
 
     let role = match single_line {
         true => Role::TextInput,
@@ -1666,12 +1676,13 @@ pub fn TextArea(
         offset,
         shift,
         view_width,
-        view_height: create_memo(move || size.get().y),
+        view_height: create_memo(move || (size.get().y - covers.get().amount().y).max(0.0)),
         focused,
         keyboard: use_document_keyboard(),
         autoscroll,
         drag_on: DragOn::new(),
         viewport,
+        covers: covers.read_only(),
         list: NodeRef::new(),
         anchor,
         masked,
@@ -1781,7 +1792,7 @@ pub fn TextArea(
     create_effect(move || {
         let position = scrolled.get();
         extents.track();
-        if single_line || position.viewport <= 0.0 {
+        if single_line || position.clear() <= 0.0 {
             return;
         }
         untrack(|| match state.pending_scroll() {
@@ -1796,7 +1807,7 @@ pub fn TextArea(
     create_effect_on(
         move || scrolled.get(),
         move |&position, was| {
-            cx.keep_caret_in_sight(position, was.map_or(0.0, |was| was.viewport));
+            cx.keep_caret_in_sight(position, was.map_or(0.0, |was| was.clear()));
         },
     );
     let hover_cursor = create_signal(CursorIcon::Text);
@@ -1849,7 +1860,14 @@ pub fn TextArea(
     }
 
     let built = view! {
-        <Frame @node_ref=&outer>
+        <Frame
+            @node_ref=&outer
+            takes_insets={match single_line {
+                true => InsetSides::NONE,
+                false => InsetSides::ALL,
+            }}
+            on_insets={covers}
+        >
             <List spacing=0.0>
                 {match single_line {
                     true => view! {
@@ -1861,14 +1879,16 @@ pub fn TextArea(
                         <ListItem grow=1.0>
                             <Canvas width={width} height={height}>
                                 <CanvasItem x=0.0 y=0.0 width={width} height={height}>
-                                    {scroll.call(TextAreaScrollHandle {
-                                        gutter,
-                                        offset: offset.read_only(),
-                                        on_change: Callback::new(move |at: ScrollPosition| scrolled.set(at)),
-                                        content: view! {
-                                            <Editing field={field} />
-                                        },
-                                    })}
+                                    <Frame padding={covers}>
+                                        {scroll.call(TextAreaScrollHandle {
+                                            gutter,
+                                            offset: offset.read_only(),
+                                            on_change: Callback::new(move |at: ScrollPosition| scrolled.set(at)),
+                                            content: view! {
+                                                <Editing field={field} />
+                                            },
+                                        })}
+                                    </Frame>
                                 </CanvasItem>
                             </Canvas>
                         </ListItem>

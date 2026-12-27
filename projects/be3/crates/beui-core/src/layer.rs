@@ -874,8 +874,11 @@ impl Document {
         let mut found: Vec<(Vec<usize>, NodeId, Rect)> = self
             .above_embeds
             .iter()
-            .filter(move |(_, above)| !painted || **above != AboveEmbeds::Reaches)
             .filter(|(node, _)| self.arena.contains(**node))
+            .filter(move |(node, above)| match painted {
+                true => **above != AboveEmbeds::Reaches,
+                false => !self.is_inert(**node),
+            })
             .filter(move |(node, _)| self.window_of(**node) == window)
             .filter_map(|(node, _)| Some((*node, self.node_rect(*node)?)))
             .filter(|(_, rect)| rect.is_positive())
