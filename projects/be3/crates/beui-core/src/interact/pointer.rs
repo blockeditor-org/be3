@@ -644,13 +644,11 @@ fn down(
         PointerButton::Middle if kind.buttons => Role::Middle,
         _ => Role::Other,
     };
-    let hit = hit(
-        doc,
-        frame.rects,
-        event.window,
-        event.pos,
-        kind.reaches && role == Role::Press,
-    );
+    // What claims the press where the finger is, such as a selection's handle, is under it.
+    let reaches = kind.reaches
+        && role == Role::Press
+        && hit::claimant(doc, frame.rects, event.window, event.pos, event.modifiers).is_none();
+    let hit = hit(doc, frame.rects, event.window, event.pos, reaches);
     let role = match role {
         Role::Press
             if kind.buttons
