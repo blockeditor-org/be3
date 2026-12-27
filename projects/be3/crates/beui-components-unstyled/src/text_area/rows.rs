@@ -10,7 +10,7 @@ use beui_view::types::Color;
 use beui_view::types::SpanStyle;
 use beui_view::types::Vec2;
 use beui_view::types::text::BLANK;
-use beui_view::types::{DEFAULT_FONT_SIZE, GapWidth, Piece};
+use beui_view::types::{GapWidth, Piece};
 use beui_view::types::{FontId, TextAlign, TextLayout};
 
 use super::geometry::DocumentGeometry;
@@ -24,7 +24,9 @@ pub use quote::{quote_in_text, quoted_nesting_em};
 
 pub use table::{CellAlign, RowTable, TableColumns, table_columns};
 
-pub const BODY_SIZE: f32 = DEFAULT_FONT_SIZE;
+/// The size of body text that a document's measures are given for: other text has them in the same
+/// proportion, so no document's or canvas's text lays out anew as the interface's sizes change.
+pub const BODY_SIZE: f32 = 14.0;
 pub const CODE_SIZE: f32 = BODY_SIZE;
 
 /// The size markup laid out unseen in a share of the row is set in (a shared rule's
