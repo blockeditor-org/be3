@@ -435,6 +435,7 @@ impl Image {
         let at = DrawAt {
             rect: [0.0, 0.0, width, height],
             clip: [0.0, 0.0, width, height],
+            damage: beui::Rect::from_min_size(beui::Pos2::ZERO, beui::vec2(width, height)).into(),
             screen: beui::vec2(width, height),
             pixels_per_point,
             format: SRGB,
