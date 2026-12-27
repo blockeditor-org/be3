@@ -14,14 +14,16 @@ use std::{
 use be_wasm_guest_host::STEP_TIMEOUT;
 use be_wasm_host::{App, Display, PresentedTexture};
 use be_wasm_host_types::Notice;
+use be_wasm_ops::Connection;
 use be_wasm_root_api::{
-    FrameDone, FrameRequest, Picture, host::LockState, host::PowerAction, host::StatisticRow,
+    FrameDone, FrameRequest, Picture, ReportPicture, Reporting, SavedReports, host::LockState,
+    host::PowerAction, host::StatisticRow,
 };
 use be_wasm_sandbox_host::{Holds, Server};
 
 use crate::{
-    Asked, Core, FileReply, Inline, Password, Progress, WindowScale, compositor::Compositor,
-    watch::Watch,
+    Asked, AskedOfRecording, AskedOfReports, Core, FileReply, Inline, Password, Progress,
+    WindowScale, compositor::Compositor, reports::Reports, watch::Watch,
 };
 
 /// How many rounds a frame under `sim` may run at most, past which it fails: a count, so a
@@ -1067,6 +1069,67 @@ impl Root {
             .unwrap_or_default()
     }
 
+    /// Serves the root `be3:root/reports`, as it shows the person's reports: what the host has it
+    /// show (`show_reports`), and what it asks (`take_asked_of_reports`).
+    pub fn showing_reports(mut self) -> Self {
+        self.core.reports = Some(Default::default());
+        self
+    }
+
+    /// Has the root show `reporting`, whose generation is this one's to count.
+    pub fn show_reports(&mut self, reporting: Reporting) {
+        self.of_reports(|reports, connection| reports.show(reporting, connection));
+    }
+
+    /// Answers the root's calls for `report`'s picture (`AskedOfReports::Picture`).
+    pub fn answer_picture(&mut self, report: u64, picture: &Option<ReportPicture>) {
+        self.of_reports(|reports, connection| {
+            reports.answer_picture(report, picture, connection);
+            true
+        });
+    }
+
+    /// Answers the root's calls to save reports (`AskedOfReports::Save`).
+    pub fn answer_saved(&mut self, saved: &Result<SavedReports, String>) {
+        self.of_reports(|reports, connection| {
+            reports.answer_saved(saved, connection);
+            true
+        });
+    }
+
+    fn of_reports(&mut self, tell: impl FnOnce(&mut Reports, &mut Connection) -> bool) {
+        let core = &mut self.core;
+        if let Some(reports) = &mut core.reports
+            && tell(reports, &mut core.connection)
+        {
+            self.bell.ring();
+        }
+    }
+
+    /// What the root asked of the reports it shows since the last call, in order.
+    pub fn take_asked_of_reports(&mut self) -> Vec<AskedOfReports> {
+        self.core
+            .reports
+            .as_mut()
+            .map(Reports::take_asked)
+            .unwrap_or_default()
+    }
+
+    /// The root's memory as it is now, between its steps.
+    pub fn copy_memory(&self) -> Vec<u8> {
+        self.core.guest.app.copy_memory()
+    }
+
+    /// Says how the host stands with recording (`host.recording`), as one that can record does.
+    pub fn can_record(&mut self, recording: be_wasm_root_api::Recording) {
+        self.core.recording = Some(recording);
+    }
+
+    /// What the root asked of recording since the last call, in order.
+    pub fn take_asked_of_recording(&mut self) -> Vec<AskedOfRecording> {
+        std::mem::take(&mut self.core.asked_of_recording)
+    }
+
     /// A frame under `sim` (`start`): the root steps until it waits on its instances, which then
     /// step a round, and so on. A compile the root asked for runs on a thread of its own, outside
     /// the rounds, so the frame waits for it before each time the root steps: the root takes in
@@ -1110,11 +1173,7 @@ impl Root {
         let deadline = pacer.frame_rounds();
         let mut rounds = 0;
         loop {
-            if !self
-                .core
-                .sandbox
-                .finish_compiles(STEP_TIMEOUT)
-            {
+            if !self.core.sandbox.finish_compiles(STEP_TIMEOUT) {
                 return Some(
                     self.core
                         .fail_frame("a compile the root asked for ran past its time".to_owned()),
