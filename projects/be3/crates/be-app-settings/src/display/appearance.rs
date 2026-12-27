@@ -29,12 +29,12 @@ pub(super) fn AppearanceSection(
     let motion_row = settings.row(&motion);
     let set_theme = settings.setter(&theme);
     let set_motion = settings.setter(&motion);
-    // Only where it does something: this host may draw no glass, and the E-paper theme has none.
-    let has_glass = create_memo(move || {
+    // Only where it does something: this host may draw no glass, and not every theme has glass.
+    let offers_glass = create_memo(move || {
         let sources = sources.get();
         let theme = chosen_theme.get().or(below_theme.get());
         let theme = theme.unwrap_or(sources.system.resolve().theme);
-        sources.effects != HostEffects::None && theme != ThemeKind::EPaper
+        sources.effects != HostEffects::None && has_glass(theme)
     });
     let glass = DisplaySettings::glass_setting();
     let chosen_glass = settings.value(&glass);
@@ -111,7 +111,7 @@ pub(super) fn AppearanceSection(
                     />
                 </ListItem>
             </LayeredSettingsRow>
-            <Show value={has_glass}>
+            <Show value={offers_glass}>
                 <LayeredSettingsRow
                     setting={glass_row}
                     label="Glass"

@@ -44,19 +44,3 @@ fn a_dock_tab_in_a_window_opens_its_menu_over_the_window() {
         "closing its only tab closes the window"
     );
 }
-
-fn right_click(harness: &mut Harness, dock: NodeId, title: &str) {
-    let pos = harness.center(dock_tab(harness.document(), dock, title));
-    harness.frame(vec![Input::PointerMoved(pos)]);
-    harness.frame(vec![Input::PointerButton {
-        pos,
-        button: PointerButton::Secondary,
-        pressed: true,
-    }]);
-    harness.frame(vec![Input::PointerButton {
-        pos,
-        button: PointerButton::Secondary,
-        pressed: false,
-    }]);
-    harness.frame(Vec::new());
-}

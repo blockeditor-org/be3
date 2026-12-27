@@ -40,8 +40,8 @@ enum Key {
 }
 
 impl Key {
-    /// What a canvas shows of `surface`, if one does: program windows run only natively, and a
-    /// layer of no surface shows its fill alone.
+    /// What a canvas shows of `surface`, if one does: program windows run only natively, a layer
+    /// of no surface shows its fill alone, and a page draws no effects (`Root::effects`).
     fn of(surface: Surface) -> Option<Self> {
         let (instance, surface, anchored) = match surface {
             Surface::Root(surface) => return Some(Self::Root(surface)),
