@@ -1,9 +1,20 @@
 use super::*;
 use be_block_graph::BlockParent;
+use be_block_model::{BlockRef, Document, List, Model};
 use be_sdk_api::VersionCommand;
 
-/// A document whose root holds nothing but field 100, which holds nothing and must be understood.
-const NEWER: [u8; 5] = [0x18, 3, 0x00, 0x91, 0x03];
+/// A folder as a newer build writes it, with a block listed where this one does not read it.
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct NewerFolder {
+    entries: List<be_type_workspace::FolderEntry>,
+    #[schema(critical)]
+    pinned: Option<BlockRef>,
+}
+
+impl be_block_content::Root for NewerFolder {
+    const CONTENT_TYPE: Uuid = be_type_workspace::FolderContent::CONTENT_TYPE;
+}
 
 fn roots_of(content_type: Uuid) -> usize {
     with_shared(|shared| {
@@ -34,13 +45,17 @@ fn a_folder_a_newer_build_wrote_is_asked_before_a_checkout_or_fork_is_made_in_it
     harness.connect();
     let versioned = start_versioning("hello\n");
     let (newer, note, unused) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let content = Document::new(&NewerFolder {
+        pinned: Some(BlockRef(note)),
+        ..NewerFolder::default()
+    });
     ask_for(vec![Query::Roots, Query::Subtree(newer)]);
     create(
         newer,
         be_type_workspace::FolderContent::CONTENT_TYPE,
         BlockParent::Root,
         be_block_content::BlockMetadata::named("Newer folder"),
-        Some(be_lib_parts::WrittenContent::whole(NEWER.to_vec())),
+        Some(be_lib_parts::WrittenContent::whole(content.to_bytes())),
         false,
     );
     create(

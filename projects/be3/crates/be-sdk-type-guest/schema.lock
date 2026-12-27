@@ -115,6 +115,10 @@ struct Lacked
   2 operation
   3 failed
 
+struct Named
+  1 by
+  2 title
+
 struct NewerEntry
   1 block
   2 pinned
@@ -142,6 +146,12 @@ struct PeerPresence
 
 struct Prose
   1 body
+
+struct RenamedEntry
+  1 block
+
+struct RenamedListing
+  1 entries
 
 newtype Scrolled
 

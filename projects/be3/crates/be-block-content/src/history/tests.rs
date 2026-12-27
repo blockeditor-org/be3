@@ -51,9 +51,7 @@ impl LiveEdit for Cells {
 
     crate::names_no_positions!();
 
-    fn locked(&self, _: &Set) -> crate::Locked {
-        crate::Locked::Nothing
-    }
+    crate::locks_nothing!();
 
     fn apply(&mut self, Set { cell, value }: &Set) {
         match value {

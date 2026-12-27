@@ -5804,7 +5804,9 @@ where
         let undone = step == MoveStep::Undone;
         let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
         if step != MoveStep::Made
-            && let Some(operations) = self.history.step_move(content, of.id, undone)
+            && let Some(operations) =
+                self.history
+                    .step_move(content, of.id, undone, &of.leaving(into))
         {
             return Some(operations);
         }
@@ -5826,7 +5828,7 @@ where
                 operations
             }
         };
-        if !undone && !self.visible.refuses_child(&operations) {
+        if !undone && !self.visible.refuses_child(&operations, &of.leaving(into)) {
             let mut content = content.clone();
             for operation in &operations {
                 self.history.record_move(&content, operation, of.clone());
@@ -6291,10 +6293,11 @@ where
     fn change(&mut self, id: RequestId, change: Change) {
         match change {
             Change::Child(change) => {
+                let leaving = change.leaving();
                 let Some(operations) = self.visible.child_operations(change, self.client) else {
                     return self.reply(id, Answer::Changed(false));
                 };
-                if self.visible.refuses_child(&operations) {
+                if (self.visible).refuses_child(&operations, leaving.as_slice()) {
                     return self.reply(id, Answer::Locked);
                 }
                 for operation in operations {
@@ -6309,9 +6312,10 @@ where
                 made,
             } => {
                 let mut locked = false;
+                let leaving = of.leaving(into);
                 let moved = self.step(|replica| {
                     let operations = replica.step_move(of, step, into, made)?;
-                    locked = replica.visible.refuses_child(&operations);
+                    locked = replica.visible.refuses_child(&operations, &leaving);
                     (!locked).then(|| Stepped {
                         operations,
                         ..Stepped::default()

@@ -208,8 +208,17 @@ impl<C: Undo, T: Moment> History<C, T> {
 
     /// Takes back (`undone`) or makes again what the move `id` edited here, wherever its step
     /// stands (`Undo::step_move`): none if it has no step here (any longer). The step stays where
-    /// it stands if `content` refuses what that takes.
-    pub fn step_move(&mut self, content: &C, id: Uuid, undone: bool) -> Option<Vec<C::Op>> {
+    /// it stands if `content` refuses what that takes, which the blocks `leaving` it are part of.
+    pub fn step_move(
+        &mut self,
+        content: &C,
+        id: Uuid,
+        undone: bool,
+        leaving: &[Uuid],
+    ) -> Option<Vec<C::Op>>
+    where
+        C: Clone,
+    {
         let step = |recorded: &Recorded<C::Step>| match &recorded.moved {
             Some(of) => content.step_move(&recorded.step, of, undone),
             None => Vec::new(),
@@ -225,7 +234,7 @@ impl<C: Undo, T: Moment> History<C, T> {
             (Some(at), None) => step(&self.undo[at].0),
             (None, None) => return None,
         };
-        if content.refuses_child(&operations) {
+        if content.refuses_child(&operations, leaving) {
             return Some(operations);
         }
         // An undo or a redo here that came to it put it with the others already.

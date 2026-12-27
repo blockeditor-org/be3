@@ -420,7 +420,7 @@ pub fn request_parts() -> PartReader {
     })
 }
 
-fn child<C: LiveEdit + Default>(
+fn child<C: LiveEdit + Clone + Default>(
     bytes: Option<&[u8]>,
     change: ChildChange,
     client: u64,
@@ -429,10 +429,11 @@ fn child<C: LiveEdit + Default>(
         Some(bytes) => C::decode(bytes).map_err(|error| error.to_string())?,
         None => C::default(),
     };
+    let leaving = change.leaving();
     let Some(operations) = content.child_operations(change, client) else {
         return Ok(None);
     };
-    if content.refuses_child(&operations) {
+    if content.refuses_child(&operations, leaving.as_slice()) {
         return Err(be_block_content::changed_by_newer("that place"));
     }
     for operation in &operations {

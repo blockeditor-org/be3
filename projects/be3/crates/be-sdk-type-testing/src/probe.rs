@@ -75,9 +75,7 @@ impl LiveEdit for Probe {
 
     be_block_content::names_no_positions!();
 
-    fn locked(&self, _: &Option<PartRef>) -> be_block_content::Locked {
-        be_block_content::Locked::Nothing
-    }
+    be_block_content::locks_nothing!();
 
     fn apply(&mut self, operation: &Option<PartRef>) {
         self.target = *operation;

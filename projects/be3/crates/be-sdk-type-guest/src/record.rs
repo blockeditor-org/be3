@@ -20,8 +20,14 @@ pub trait Recorder<C: LiveEdit>: Default + 'static {
         let _ = (content, operation, moved);
     }
 
-    fn step_move(&mut self, content: &C, id: Uuid, undone: bool) -> Option<Vec<C::Op>> {
-        let _ = (content, id, undone);
+    fn step_move(
+        &mut self,
+        content: &C,
+        id: Uuid,
+        undone: bool,
+        leaving: &[Uuid],
+    ) -> Option<Vec<C::Op>> {
+        let _ = (content, id, undone, leaving);
         None
     }
 
@@ -89,7 +95,7 @@ pub struct NoHistory;
 
 impl<C: LiveEdit> Recorder<C> for NoHistory {}
 
-impl<C: Undo> Recorder<C> for History<C, u64> {
+impl<C: Undo + Clone> Recorder<C> for History<C, u64> {
     fn record(
         &mut self,
         content: &C,
@@ -105,8 +111,14 @@ impl<C: Undo> Recorder<C> for History<C, u64> {
         History::record_move(self, content, operation, moved);
     }
 
-    fn step_move(&mut self, content: &C, id: Uuid, undone: bool) -> Option<Vec<C::Op>> {
-        History::step_move(self, content, id, undone)
+    fn step_move(
+        &mut self,
+        content: &C,
+        id: Uuid,
+        undone: bool,
+        leaving: &[Uuid],
+    ) -> Option<Vec<C::Op>> {
+        History::step_move(self, content, id, undone, leaving)
     }
 
     fn begin(&mut self, gesture: GestureId, kind: GestureKind) {

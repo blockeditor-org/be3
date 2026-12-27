@@ -446,9 +446,7 @@ impl LiveEdit for SearchIndexContent {
 
     be_block_content::names_no_positions!();
 
-    fn locked(&self, _: &SetIndex) -> be_block_content::Locked {
-        be_block_content::Locked::Nothing
-    }
+    be_block_content::locks_nothing!();
 
     /// An index whose header or parts do not agree is ignored.
     fn apply(&mut self, operation: &SetIndex) {

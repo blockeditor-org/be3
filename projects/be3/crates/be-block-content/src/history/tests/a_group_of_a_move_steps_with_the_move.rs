@@ -27,7 +27,7 @@ fn a_group_of_a_move_steps_with_the_move() {
     for (undone, shown) in [(true, &[][..]), (false, &both)] {
         let operations = desk
             .history
-            .step_move(&desk.written, moved.id, undone)
+            .step_move(&desk.written, moved.id, undone, &[])
             .expect("a step of it");
         for operation in operations {
             desk.written.apply(&operation);
@@ -38,7 +38,7 @@ fn a_group_of_a_move_steps_with_the_move() {
     desk.set(1, None, 3, 30);
     let operations = desk
         .history
-        .step_move(&desk.written, moved.id, true)
+        .step_move(&desk.written, moved.id, true, &[])
         .expect("a step of it");
     for operation in operations {
         desk.written.apply(&operation);
