@@ -1945,11 +1945,7 @@ impl Harness {
     }
 
     pub(crate) fn close_button_center(&self) -> Pos2 {
-        let tiled = "dock.tools.pin.inspector.close";
-        match self.inspector().document.find_test_id(tiled) {
-            Some(_) => self.inspector_center(tiled),
-            None => self.inspector_center("dock.pin.inspector.close"),
-        }
+        self.inspector_center("dock.tools.pin.inspector.close")
     }
 
     pub(crate) fn program_rect(&self) -> Rect {

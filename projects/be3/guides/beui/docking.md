@@ -189,8 +189,8 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
   rest is laid out below it. Above the bar the page fades into the background, so nothing of it is
   read there, under a phone's clock too. The bar comes before the page for the keyboard, and has an
   icon and title, a count that opens a sheet of open tabs, and back. A tab's `Pin::Title` action
-  makes the title a button that runs it, with the action's glyph after the title as the cue for
-  what a tap does (a pencil for Rename; a chevron when it has none; `dock.title.cue`). A joined editor's stage (the one
+  makes the title a button that runs it, and stays in the menu too. Beside the title there is room
+  for one pinned icon, the menu's first (Undo); the rest are in the menu (`ToolbarRoom::Named`). A joined editor's stage (the one
   bare pane of its group) is named and counted as the tab its dock took the place of
   (`DockState::standing_in`), so a document reads as itself. No tab bars, splitters or
   windows, but the whole state is kept, so widening tiles it again. Locks are ignored while

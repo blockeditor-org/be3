@@ -8,8 +8,8 @@ use beui::icons::Glyph;
 use beui::icons::{
     ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
     ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER, ICON_IMAGE, ICON_INFO,
-    ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_SAVE, ICON_SQUARE, ICON_STAR, ICON_TABLE,
-    ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
+    ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE, ICON_SQUARE, ICON_STAR,
+    ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
     ICON_ZOOM_IN, ICON_ZOOM_OUT,
 };
 use beui::keyboard::styled::SoftwareKeyboard;
@@ -1993,6 +1993,9 @@ fn EditorActions() -> NodeId {
     let undo = action("toolbar.undo", "Undo", ICON_UNDO_2)
         .pin(Pin::Icon)
         .detached();
+    let redo = action("toolbar.redo", "Redo", ICON_REDO_2)
+        .pin(Pin::Icon)
+        .detached();
     let share = action("toolbar.share", "Share", ICON_SHARE_2)
         .pin(Pin::Label)
         .detached();
@@ -2005,6 +2008,7 @@ fn EditorActions() -> NodeId {
     let delete = action("toolbar.delete", "Delete", ICON_TRASH).detached();
     let menu = vec![
         MenuNode::action(&undo),
+        MenuNode::action(&redo),
         MenuNode::action(&share),
         MenuNode::action(&publish),
         MenuNode::Separator,
@@ -2023,7 +2027,7 @@ fn EditorActions() -> NodeId {
             <Toolbar
                 label="A document on a phone"
                 actions={menu.clone()}
-                room=ToolbarRoom::Phone
+                room=ToolbarRoom::Named
                 test_prefix={"bar.narrow".to_owned()}
             />
             <List direction=Direction::Horizontal spacing=Space::None>

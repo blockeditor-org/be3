@@ -19,10 +19,6 @@ fn on_a_phone_tapping_a_files_name_runs_its_rename() {
         .child;
     fixture.settle();
     fixture.test.settle();
-    assert!(
-        !fixture.test.shown("dock.title.cue"),
-        "a name nothing renames shows no cue"
-    );
     fixture.test.report_children(|placement, status| {
         status.interaction = InteractionMode::Live;
         if placement.child == child {
@@ -44,10 +40,6 @@ fn on_a_phone_tapping_a_files_name_runs_its_rename() {
     });
     fixture.settle();
     fixture.test.settle();
-    assert!(
-        fixture.test.shown("dock.title.cue"),
-        "a name tapping renames carries the rename's pencil"
-    );
     fixture
         .test
         .snapshot("a_phones_bar_offers_its_files_name_to_rename");
