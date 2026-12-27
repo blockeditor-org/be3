@@ -2,7 +2,7 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     future::Future,
     rc::Rc,
     time::Duration,
@@ -70,6 +70,8 @@ struct Shown {
     /// The pictures that came so far, by their reports.
     pictures: Signal<HashMap<u64, Image>>,
     save: Signal<Save>,
+    /// The reports the person deleted since the list opened, which go as it closes.
+    deleted: Signal<BTreeSet<u64>>,
 }
 
 /// How far saving reports went.
@@ -137,6 +139,7 @@ impl Root {
                     utc_offset: create_signal(0),
                     pictures: create_signal(HashMap::default()),
                     save: create_signal(Save::None),
+                    deleted: create_signal(BTreeSet::new()),
                 };
                 makes.set(Some(shown));
                 let pictures = root.clone();
@@ -192,8 +195,8 @@ impl Root {
     async fn save(self, reports: Vec<u64>) {
         self.enter(|shown| shown.save.set(Save::Asked));
         let save = match reports::save(reports.clone()).await {
-            Ok(Ok(SavedReports::Cancelled)) => Save::None,
-            Ok(Ok(saved)) => Save::Done { reports, saved },
+            Ok(Ok(None)) => Save::None,
+            Ok(Ok(Some(saved))) => Save::Done { reports, saved },
             Ok(Err(why)) => Save::Failed(why),
             Err(_) => Save::Failed("The app could not be asked.".to_owned()),
         };

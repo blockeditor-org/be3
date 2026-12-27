@@ -11,7 +11,7 @@ pub(crate) struct Reports {
     watchers: Vec<Reply<Reporting>>,
     /// The `picture` calls, by the report each asks of.
     pictures: Vec<(u64, Reply<Option<ReportPicture>>)>,
-    saving: Vec<Reply<Result<SavedReports, String>>>,
+    saving: Vec<Reply<Result<Option<SavedReports>, String>>>,
     asked: Vec<AskedOfReports>,
 }
 
@@ -98,7 +98,7 @@ impl Reports {
 
     pub(crate) fn answer_saved(
         &mut self,
-        saved: &Result<SavedReports, String>,
+        saved: &Result<Option<SavedReports>, String>,
         connection: &mut Connection,
     ) {
         for reply in self.saving.drain(..) {

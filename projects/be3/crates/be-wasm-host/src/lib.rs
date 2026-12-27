@@ -831,13 +831,6 @@ impl Running {
         self.with(|scope, _| self.state().view_in(scope).size())
     }
 
-    fn copy_memory(&self) -> Vec<u8> {
-        self.with(|scope, _| {
-            let view = self.state().view_in(scope);
-            let size = u32::try_from(view.size()).unwrap_or(u32::MAX);
-            view.read(0, size).unwrap_or_default()
-        })
-    }
 }
 
 impl Drop for Running {
@@ -880,6 +873,7 @@ impl App {
                     Code::Compiled(id, _) => *id,
                 },
                 memory_limit: host.memory_limit,
+                at: Duration::from_nanos(wasi::wall(&host.clock)),
             })
         });
         if let Some(tape) = &mut tape {
@@ -926,11 +920,6 @@ impl App {
 
     pub fn step(&mut self) -> Result<(), String> {
         self.call(Call::Step)
-    }
-
-    /// Its memory as it is now, between its steps.
-    pub fn copy_memory(&self) -> Vec<u8> {
-        self.running.copy_memory()
     }
 
     pub fn on_wake(&self, notify: impl Fn() + Send + Sync + 'static) {
