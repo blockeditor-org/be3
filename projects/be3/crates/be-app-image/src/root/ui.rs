@@ -3,7 +3,7 @@ use be_sdk_beui::beui::canvas::{Canvas, CanvasItem};
 use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Image, ImageFit, NodeId, Pos2, Rect, Thumbhash, Vec2};
+use be_sdk_beui::beui::{Image, ImageFit, InsetSides, NodeId, Pos2, Rect, Thumbhash, Vec2};
 use be_sdk_beui::{ContentFileReplace, Editor, fit_content};
 
 use super::picture::{thumbhash, watch};
@@ -118,7 +118,7 @@ fn Artwork(
     let canvas = NodeRef::new();
     editor.name_canvas(&canvas);
     let built = view! {
-        <Canvas @node_ref=&canvas view={editor.canvas()}>
+        <Frame><Frame takes_insets={InsetSides::ALL}><Canvas @node_ref=&canvas view={editor.canvas()}>
             <CanvasItem
                 x={move || shape.get().left()}
                 y={move || shape.get().top()}
@@ -128,7 +128,7 @@ fn Artwork(
             >
                 <Picture image={image} thumbhash={thumbhash} fit=ImageFit::Fill />
             </CanvasItem>
-        </Canvas>
+        </Canvas></Frame></Frame>
     };
     report_size(built, room);
     built

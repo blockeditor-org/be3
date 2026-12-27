@@ -14,7 +14,7 @@ fn on_a_phone_pages_run_on_beneath_the_bar() {
     host.run(&["type", &lines.join("\n")]);
     host.run(&["settle"]);
     host.snapshot("on_a_phone_a_texts_end_beneath_the_bar");
-    host.run(&["scroll", "#text.surface", "4000"]);
+    host.run(&["scroll", "#text.surface", "-4000"]);
     host.snapshot("on_a_phone_a_texts_start_below_the_bar");
     host.close();
 }

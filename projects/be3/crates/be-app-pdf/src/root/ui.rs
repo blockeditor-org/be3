@@ -7,7 +7,7 @@ use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_ARROW_RIGHT};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Color32, ImageFit, NodeId, PointerPress, Pos2, Rect, Vec2};
+use be_sdk_beui::beui::{Color32, ImageFit, InsetSides, NodeId, PointerPress, Pos2, Rect, Vec2};
 use be_sdk_beui::{ContentFileReplace, Editor};
 
 use super::pages::{Pages, Shown, Viewport};
@@ -46,7 +46,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
             waker.clone(),
             viewport(
                 placed.get(),
-                canvas_rect.get().min,
+                canvas_rect.get(),
                 canvas.get(),
                 size,
                 device.get(),
@@ -252,7 +252,7 @@ fn Viewer(editor: Editor, content: NodeRef, shown: Memo<Shown>) -> NodeId {
                 on_pointer={press.on_pointer()}
                 on_wheel={pan.wheel}
             >
-                <PageCanvas shown={shown} view={editor.canvas()} canvas />
+                <Frame takes_insets={InsetSides::ALL}><PageCanvas shown={shown} view={editor.canvas()} canvas /></Frame>
             </Interactive>
         </Frame>
     }
@@ -348,7 +348,7 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
             &performance,
             &editor.host(),
             waker.clone(),
-            viewport(placed.get(), placed.get().min, None, size, device.get()),
+            viewport(placed.get(), placed.get(), None, size, device.get()),
         );
     });
     let content = NodeRef::new();
@@ -360,11 +360,11 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
     }
 }
 
-/// What of the page shows in `content`, the content's rect in the frame's points. `view` is
-/// in the page canvas's own points, and `canvas_corner` is where that canvas is laid out.
+/// What of the page shows in `canvas`, the page canvas's rect in the frame's points. `view` is in
+/// that canvas's own points; with none, the page is fitted to `content`.
 fn viewport(
     content: Rect,
-    canvas_corner: Pos2,
+    canvas: Rect,
     view: Option<CanvasView>,
     page_size: Vec2,
     pixels_per_point: f32,
@@ -372,12 +372,12 @@ fn viewport(
     let page_rect = match view {
         Some(view) => view
             .rect_to_screen(Rect::from_min_size(Pos2::ZERO, page_size))
-            .translate(canvas_corner.to_vec2()),
+            .translate(canvas.min.to_vec2()),
         None => fitted(content, page_size),
     };
     Viewport {
         page_rect,
-        visible: page_rect.intersect(content),
+        visible: page_rect.intersect(canvas),
         pixels_per_point,
     }
 }

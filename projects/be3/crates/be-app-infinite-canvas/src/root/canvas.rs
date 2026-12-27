@@ -31,19 +31,21 @@ use super::text::{EntityText, text_region, writes};
 use crate::freehand::LiveStroke;
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
-use beui::{ClipItem, Sides};
+use beui::{ClipItem, InsetSides, Sides};
 
 const ITEM_MARGIN: f32 = 2.0;
 
 #[component]
 pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
+    // The stage, and where its canvas is laid out: beyond the stage, beneath what covers its edges.
+    let clear = create_signal(Rect::ZERO);
     let placed = create_signal(Rect::ZERO);
     let parent = state.editor().placed_content();
     let shown = create_memo(move || match parent.get() {
         Some(parent) => parent.intersect(placed.get()),
         None => placed.get(),
     });
-    create_effect(move || state.set_stage(shown.get()));
+    create_effect(move || state.set_stage(clear.get(), shown.get()));
 
     // The camera is in the canvas's own points, and the canvas is laid out at `shown`.
     let canvas = NodeRef::new();
@@ -52,7 +54,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     let view = state.editor().canvas();
     let world = state.editor().world();
     let camera = create_memo(move || {
-        let stage = placed.get().translate(-shown.get().min.to_vec2());
+        let stage = clear.get().translate(-shown.get().min.to_vec2());
         super::state::camera_view(view.get(), world.get(), stage, state.framed())
     });
     let viewed = create_memo(move || {
@@ -144,8 +146,9 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                 false => ColorRole::None,
             },
         );
+    let reaching = NodeRef::new();
     let built = view! {
-        <CanvasMenu disabled={previewing}>
+        <Frame><Frame @node_ref=&reaching takes_insets={InsetSides::ALL}><CanvasMenu disabled={previewing}>
             <Frame padding={inset} fill={outside_frames}>
                 <CanvasSurface state={state}>
                     <Canvas
@@ -181,10 +184,15 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                     </Canvas>
                 </CanvasSurface>
             </Frame>
-        </CanvasMenu>
+        </CanvasMenu></Frame></Frame>
     };
     create_effect(move || {
         if let Some(shown) = follow_window_rect(built) {
+            clear.set(shown);
+        }
+    });
+    create_effect(move || {
+        if let Some(shown) = follow_window_rect(reaching.get()) {
             placed.set(shown);
         }
     });

@@ -6,7 +6,7 @@ use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, Sp
 use be_sdk_beui::beui::icons::ICON_PANEL_LEFT_OPEN;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{CursorIcon, NodeId, Rect, Vec2, pos2, vec2};
+use be_sdk_beui::beui::{CursorIcon, InsetSides, NodeId, Rect, Vec2, pos2, vec2};
 use be_sdk_beui::{Editor, ZoomBar};
 
 const STAGE: &str = "stage";
@@ -100,7 +100,6 @@ pub fn PanZoom(editor: Editor) -> NodeId {
     let selected = create_signal(None::<usize>);
     let stage = NodeRef::new();
     editor.content(&stage);
-    editor.name_canvas(&stage);
     editor.keep_fitted(|| Some(Fit::Area(Rect::from_min_size(pos2(0.0, 0.0), WORLD))));
 
     let chrome = editor.chrome_shown();
@@ -196,12 +195,18 @@ fn FocusRow(editor: Editor, index: usize, selected: Signal<Option<usize>>) -> No
 #[component]
 fn Stage(editor: Editor, selected: Signal<Option<usize>>) -> NodeId {
     let scale = editor.scale();
+    let canvas = NodeRef::new();
+    editor.name_canvas(&canvas);
     view! {
-        <Canvas view={editor.canvas()} @test_id={"pan_zoom.stage"}>
-            <ForEach value={card_indices()}>|index: usize|
-                <CardView index scale={scale} selected={selected} />
-            </ForEach>
-        </Canvas>
+        <Frame>
+            <Frame takes_insets={InsetSides::ALL}>
+                <Canvas @node_ref=&canvas view={editor.canvas()} @test_id={"pan_zoom.stage"}>
+                    <ForEach value={card_indices()}>|index: usize|
+                        <CardView index scale={scale} selected={selected} />
+                    </ForEach>
+                </Canvas>
+            </Frame>
+        </Frame>
     }
 }
 
