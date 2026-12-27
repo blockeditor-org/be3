@@ -10,12 +10,11 @@ fn on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host() {
         "#file-tree.6d792d66-696c-6573-2d6f-662d61636374.more",
     ]);
     host.run(&["pause", "900"]);
-    let (_, files_y, _, _) = host.place("Pane \"Files\"");
     let (outside_x, outside_y, outside_width, _) = host.place("#sheet.outside");
     let (row_x, row_y, row_width, row_height) = host.place("#file-tree.section.settings");
     assert!(
-        outside_y < files_y && outside_x <= 0.0 && outside_width >= 390.0,
-        "the sheet's layer spans the whole host, its top bar too, not just the files: from {outside_y}, the files from {files_y}"
+        outside_y <= 0.0 && outside_x <= 0.0 && outside_width >= 390.0,
+        "the sheet's layer spans the whole host, its top bar too: from {outside_y}"
     );
     assert!(
         row_y + row_height > 760.0 && row_x < 20.0 && row_width > 350.0,

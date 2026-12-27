@@ -16,7 +16,9 @@ use beui_view::measure::window_rect;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::types::window::WindowId;
-use beui_view::types::{CanvasArrangement, Direction, Modifiers, Pos2, Rect, Vec2};
+use beui_view::types::{
+    CanvasArrangement, Direction, InsetSides, Modifiers, Pos2, Rect, Sides, Vec2,
+};
 
 use beui_dock_state::*;
 
@@ -892,13 +894,17 @@ pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
             vec![(0, Rect::from_min_size(Pos2::ZERO, size))]
         }))
     });
-    let built = view! {
-        <Canvas arrangement>
-            <CanvasItem arranged=0u64 clip=false>{children}</CanvasItem>
-        </Canvas>
-    };
-    canvas.fill(built);
-    built
+    // A canvas passes on no insets, so it reaches over them and offers them to the panel itself.
+    let covers = create_signal(Sides::ZERO);
+    view! {
+        <Frame takes_insets={InsetSides::ALL} on_insets={covers}>
+            <Canvas @node_ref=&canvas arrangement>
+                <CanvasItem arranged=0u64 clip=false>
+                    <Frame padding={covers}>{children}</Frame>
+                </CanvasItem>
+            </Canvas>
+        </Frame>
+    }
 }
 
 /// The carried tab or pane over one of `surface`'s places, drawn the size of where it
