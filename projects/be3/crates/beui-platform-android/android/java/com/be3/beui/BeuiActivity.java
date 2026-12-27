@@ -54,9 +54,13 @@ public class BeuiActivity extends Activity {
     private boolean backHandled;
     private Object backCallback;
     private boolean goingBack;
-    private long picking;
-    private long saving;
-    private byte[] savingData;
+    /**
+     * What the dialogs that are open are for. Static, as `revealed`: whichever activity is current
+     * as one closes hears of it, which another than the one that opened it may be.
+     */
+    private static long picking;
+    private static long saving;
+    private static byte[] savingData;
     private ConnectivityManager.NetworkCallback networkCallback;
 
     protected void loadNativeLibrary() {
