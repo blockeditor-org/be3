@@ -300,7 +300,7 @@ seam of `SPLITTER_LINE`, held from `SPLITTER_REACH` past either side. Only a flo
 (`DockChromeHandle`'s and `DockBarHandle`'s `window`) has round corners, a close button red under the pointer,
 and an outline, in the accent while it is focused and `ColorRole::WindowEdge` else; `DockPlateHandle::shape` says which edges of it a pane's body
 lies along. The focused pane's shown tab has an accent line along its top, but in a floating window of no other
-pane, whose outline says so. Where the theme is `lined` (e-paper, where every material is white), a row ends in a
+pane (a tab's one pane there too), whose outline says so. Where the theme is `lined` (e-paper, where every material is white), a row ends in a
 line but under its shown tab, a seam is a hairline, and a cut strip has an ellipsis instead of a fade.
 
 `DockHost`'s `drag_modifier` makes the dock a window manager while those modifiers are held: a
@@ -396,8 +396,8 @@ for a tab from another pane, `part_for_bar`), each tree canvas lays its panes an
 as the place's state would (`State::previewed`) and springs every rect from where it is drawn
 (`Parting`, as `provide_settle` says): a pane that would close shrinks into its edge away from the
 neighbour taking its room, and a pane that only the drop makes grows out of its edge. A pane's panel
-keeps the size it was laid out at while the dock carries anything (`DockHeldSize`), clipped by
-the pane as it moves, and once dropped has the size it comes to rest at, though the pane has yet to
+with the tool bars around it keeps the size it was laid out at while the dock carries anything
+(`DockHeldSize`), clipped by the pane as it moves (a bar at an edge the pane draws in from is out of sight), and once dropped has the size it comes to rest at, though the pane has yet to
 spring there (`Springing`). Its bars keep their size, and what they cover of it, until all is at
 rest. The root holds back where the screens in it are meanwhile (`DockHostLayout::carries`,
 `Embedding::place_carried`), a tab gliding home, a gap closing in a bar and a stacked page that slides
