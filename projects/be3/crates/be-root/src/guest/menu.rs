@@ -109,9 +109,9 @@ pub(super) enum MenuShape {
 /// The root's menu, the organization's: how its changes sync; its unsent edits while there are
 /// some; why the escrow key is not trusted yet, while it is not; the blocks it keeps hosting, each
 /// to stop; contacts and opening a share link; inviting a member to a company's organization, and
-/// its members and invitations for an administrator; agents, the account's settings, sessions, switching organization or
-/// account, and a new recovery phrase; About, and Close be-host where the host can close; every
-/// host panel, and the host's inspector. Each row has be-host's test id.
+/// its members and invitations for an administrator; agents, the account's settings, sessions,
+/// switching organization or account, and a new recovery phrase; About, and Close be-host where the
+/// host can close; every host panel, and the host's inspector. Each row has be-host's test id.
 #[component]
 pub(super) fn HostMenu(
     core: Signal<RootView>,

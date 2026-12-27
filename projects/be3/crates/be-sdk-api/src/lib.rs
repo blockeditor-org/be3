@@ -1413,6 +1413,9 @@ pub mod types {
         /// What is unread in the tab's block, which the tab shows beside its
         /// title as a badge; zero shows none.
         pub unread: u32,
+        /// The document this tab is a side pane of, such as its history: a tab
+        /// that holds both goes by the document alone.
+        pub side_pane_of: Option<DockTabPath>,
         /// Names the tabs whose windows belong together, such as one
         /// program's, which the user steps through apart from the others.
         pub group: Option<String>,

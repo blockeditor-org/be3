@@ -2790,7 +2790,10 @@ fn switcher_handle(
             test_key: dock.test_key(dock.standing(tab)),
             title: create_memo(move || dock.title(dock.standing(tab))),
             icon: create_memo(move || dock.icon(dock.standing(tab))),
-            current: create_memo(move || shown.get() == Some(tab)),
+            current: create_memo(move || {
+                let shown = shown.get();
+                shown.map(|shown| state.with(|state| state.document_of(shown))) == Some(tab)
+            }),
             closable: dock.standing_closable(tab),
             menu: create_memo(move || {
                 closing_switcher(
@@ -2808,10 +2811,11 @@ fn switcher_handle(
 }
 
 /// `tabs` with one tab for each document they show: a joined editor's stage and the tab it stands
-/// in for (`DockState::standing_in`) are one, kept at the first.
+/// in for (`DockState::standing_in`) are one, kept at the first, and so is its side pane.
 fn one_per_document(state: &DockState, tabs: Vec<TabId>) -> Vec<TabId> {
     let mut seen = Vec::new();
     tabs.into_iter()
+        .map(|tab| state.document_of(tab))
         .filter(|tab| {
             let standing = state.standing_in(*tab);
             let new = !seen.contains(&standing);

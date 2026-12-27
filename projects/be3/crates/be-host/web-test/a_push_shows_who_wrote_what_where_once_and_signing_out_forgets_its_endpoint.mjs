@@ -43,7 +43,8 @@ export default async function (test) {
     await test.drive("wait", "not", 'Dialog "Contacts"');
 
     // Dev turns notifications on, which registers this browser's endpoint with the server.
-    await press(test, 'Tab "Settings"');
+    await press(test, "#file-tree.host-menu");
+    await press(test, "#host.menu.settings");
     await test.drive("wait", "#settings.push-device");
     await press(test, "#settings.push-device");
     await test.drive("wait", 'Switch "Notifications on this device" toggled=True');
@@ -53,7 +54,6 @@ export default async function (test) {
     }, "the server holding Dev's endpoint");
 
     // Dev makes a chat, Roadmap, and shares it with Ada, who opens it.
-    await press(test, 'Tab "Files"');
     await press(test, "#file-tree.new");
     await press(test, 'MenuItem "New in My files…"');
     await test.drive("wait", "#picker.more");

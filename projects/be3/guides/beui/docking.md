@@ -307,6 +307,10 @@ A document whose dock is joined is a pinned group (below), which counts as one d
 dropped on its middle groups with it rather than entering its dock, and its own panes are part of it
 and no level.
 
+A tab that `opens_in` `Beside` a document (below) is a side pane of it while both are in one tab, and no document
+there (`DockSpec::side_panes`, in the root's dock too): it gives the tab no name, icon or count, and a
+phone's switcher neither lists nor counts it. Whoever declares it closes it with its document.
+
 `DockState::documents` lists a tab's, `shown_document` is the one it shows or showed last, which its
 title is made from ("Trip plan +2"; the person cannot name it) and which has the focus when the tab
 is shown again (`show_entry`), and its icons are its first three documents'. Closing a tab closes

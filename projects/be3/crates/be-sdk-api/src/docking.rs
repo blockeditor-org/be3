@@ -103,6 +103,9 @@ impl DockDeclaration {
             tab.tab.validate()?;
             tab.node.validate()?;
             tab.within.as_ref().map_or(Ok(()), DockNodeId::validate)?;
+            tab.side_pane_of
+                .as_ref()
+                .map_or(Ok(()), DockTabPath::validate)?;
             string(&tab.key)?;
             string(&tab.title)?;
             string(&tab.glyph)?;
@@ -185,8 +188,9 @@ impl DockDeclaration {
     pub fn validate_own(&self) -> Result<(), DecodeError> {
         self.validate()?;
         let bars = self.bars.iter();
-        let own = self.tabs.iter().all(|tab| tab.tab.is_own())
-            && self.focus.as_ref().is_none_or(DockTabPath::is_own)
+        let own = self.tabs.iter().all(|tab| {
+            tab.tab.is_own() && tab.side_pane_of.as_ref().is_none_or(DockTabPath::is_own)
+        }) && self.focus.as_ref().is_none_or(DockTabPath::is_own)
             && self.groups.iter().all(|group| group.via.is_empty())
             && (self.dialogs.iter()).all(|dialog| dialog.tab.is_own() && dialog.parent.is_own())
             && bars
