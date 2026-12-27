@@ -14,7 +14,6 @@ impl HostsChildren for Barred {
     fn declared(&self, _child: ChildId) -> Option<Rc<api::DockDeclaration>> {
         Some(Rc::new(api::DockDeclaration {
             focus: None,
-            root: None,
             groups: Vec::new(),
             tabs: Vec::new(),
             dialogs: Vec::new(),

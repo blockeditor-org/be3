@@ -12,9 +12,9 @@ mod bars;
 mod compact;
 mod following;
 mod hidden;
-mod history;
 mod joined;
 mod names;
+mod openers;
 mod owned;
 mod snapshot;
 mod spec;
@@ -23,11 +23,11 @@ mod switch;
 use bars::Bar;
 pub use bars::{DockAlign, DockBand, DockBarPane, DockBarPlacement, DockEdge};
 pub use compact::{COMPACT_SHARE, COMPACT_SIDE, DockCompact, compact_length};
-pub use history::DockVisit;
 pub use joined::{
     DockMapping, DockOutside, DockOutsidePlace, joined_host, joined_key, joined_prefix,
 };
 pub use names::is_made;
+pub use openers::DockVisit;
 pub use spec::{
     DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
     DockWindowOpening,
@@ -484,7 +484,7 @@ enum Restored {
 
 /// Everything about a dock's layout as plain data, with no reactivity: surfaces (the main one, then
 /// floating windows bottom to top, the focused one topmost), their trees, groups and locks,
-/// history, bars and compact sizes. The tree tidies itself after every change: a group left with
+/// openers, bars and compact sizes. The tree tidies itself after every change: a group left with
 /// one tab becomes that tab, and a tab bar holding only a group takes the group's contents.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockState {
@@ -495,7 +495,8 @@ pub struct DockState {
     declared_in: BTreeMap<TabId, String>,
     focus: Option<LeafId>,
     recent: Vec<TabId>,
-    history: Vec<DockVisit>,
+    openers: BTreeMap<TabId, TabId>,
+    opens: u64,
     next: u64,
     seeded: bool,
     restored: Restored,
@@ -506,7 +507,6 @@ pub struct DockState {
     walk: Option<DockWalk>,
     lookup: Lookup,
     shows: u64,
-    root: Option<TabId>,
     see_through: Vec<TabId>,
     compact: Vec<DockCompact>,
     hidden: Vec<SurfaceId>,
@@ -530,7 +530,8 @@ impl DockState {
             declared_in: BTreeMap::new(),
             focus: None,
             recent: Vec::new(),
-            history: Vec::new(),
+            openers: BTreeMap::new(),
+            opens: 0,
             next: 0,
             seeded: false,
             restored: Restored::None,
@@ -541,7 +542,6 @@ impl DockState {
             walk: None,
             lookup: Lookup::default(),
             shows: 0,
-            root: None,
             see_through: Vec::new(),
             compact: Vec::new(),
             hidden: Vec::new(),
@@ -1087,7 +1087,6 @@ impl DockState {
         if self.recent.first() == Some(&tab) {
             return;
         }
-        self.record_visit(tab);
         self.recent.retain(|other| *other != tab);
         self.recent.insert(0, tab);
     }
@@ -1249,7 +1248,7 @@ impl DockState {
             return false;
         }
         self.recent.retain(|other| *other != tab);
-        self.forget_visits(tab);
+        self.forget_page(tab);
         if self.fullscreen == Some(tab) {
             self.fullscreen = None;
         }
@@ -1260,18 +1259,14 @@ impl DockState {
 
     pub fn close(&mut self, tab: TabId) -> bool {
         let shown = self.stacked_tab() == Some(tab);
-        let opener = self.back_index().map(|index| self.history[index].from);
         if !self.remove(tab) {
             return false;
         }
         if !shown {
             return true;
         }
-        let next = opener
-            .filter(|opener| self.contains(*opener))
-            .or_else(|| self.recent_tabs().first().copied());
-        if let Some(next) = next {
-            self.return_to(next);
+        if let Some(next) = self.recent_tabs().first().copied() {
+            self.show(next);
         }
         true
     }
@@ -1684,6 +1679,16 @@ impl DockState {
         match self.tree_of(leaf)? {
             Tree::Group(group) if !self.is_pinned(group) => Some(group),
             _ => None,
+        }
+    }
+
+    /// The tab in the top row `tab` is in: itself, or the group the person made that holds it or what
+    /// it stands in for.
+    pub fn top_entry(&self, tab: TabId) -> Option<Entry> {
+        let (leaf, _) = self.locate(Entry::Tab(tab))?;
+        match self.document_group_of(self.standing_leaf(leaf)) {
+            Some(group) => Some(Entry::Group(group)),
+            None => Some(Entry::Tab(self.standing_in(tab))),
         }
     }
 

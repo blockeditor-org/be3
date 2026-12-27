@@ -1009,7 +1009,7 @@ impl Workspace {
             inner.layout.restore(restored.dock);
             // Opened before the layout was back, over what it showed.
             if let Some(latest) = latest {
-                inner.layout.show(&latest);
+                inner.layout.open(&latest);
             }
         }
     }
@@ -1207,7 +1207,7 @@ impl Workspace {
             if item.editor.is_some() {
                 self.switch_editor(tab, item);
             }
-            self.show(tab);
+            inner.layout.open(&tab);
             inner.active.set(Some(item.id));
             return;
         }

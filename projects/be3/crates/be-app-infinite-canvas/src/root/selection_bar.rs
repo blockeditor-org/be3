@@ -37,7 +37,7 @@ pub(crate) fn SelectionTools(
     let bind_lines = actions.bind_lines.clone();
     let lining = create_memo(move || state.tool.get().draws_a_line());
     let embedded = create_memo(move || embedded_block(&state).is_some());
-    let tune = move || layout.show(&INSPECTOR);
+    let tune = move || layout.open(&INSPECTOR);
     view! {
         <Frame
             fill=ColorRole::Surface

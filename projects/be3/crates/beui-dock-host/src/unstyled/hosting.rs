@@ -13,7 +13,7 @@ use beui_dock::{
 };
 use beui_dock_state::{
     DockEdge, DockMode, DockSpec, DockSpecNode, DockState, DockWindowOpening, GroupId, LeafId,
-    SurfaceId, TabId, joined_host, joined_key,
+    SurfaceId, TabId, joined_host,
 };
 use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::*;
@@ -170,22 +170,6 @@ impl Default for DockHostLayout {
     }
 }
 
-pub(crate) fn standing_in(state: &DockState, tab: TabId) -> TabId {
-    if state.contains(tab) {
-        return tab;
-    }
-    let Some(group) = state.find_group(&joined_key(tab)) else {
-        return tab;
-    };
-    let inside = state.group_tabs(group);
-    state
-        .recent_tabs()
-        .into_iter()
-        .find(|recent| inside.contains(recent))
-        .or_else(|| inside.first().copied())
-        .unwrap_or(tab)
-}
-
 impl DockHostLayout {
     pub fn new() -> Self {
         let owner = RootScope::new();
@@ -310,9 +294,17 @@ impl DockHostLayout {
 
     pub fn show(&self, tab: TabId) {
         self.edit(|state| {
-            let shown = standing_in(state, tab);
+            let shown = state.shown_of(tab);
             state.show(shown);
         });
+    }
+
+    fn open(&self, tab: TabId) {
+        let shown = self.state.with_untracked(|state| state.shown_of(tab));
+        match self.inner().dock.get().and_then(|dock| dock.try_get()) {
+            Some(dock) => dock.open(shown),
+            None => self.edit(|state| state.open(shown)),
+        }
     }
 
     fn edit(&self, change: impl FnOnce(&mut DockState)) {
@@ -371,6 +363,7 @@ impl DockHostLayout {
             | DockRequest::MoveBar(bar, _)
             | DockRequest::HideBar(bar, _) => Some(*bar),
             DockRequest::Show(_)
+            | DockRequest::Open(_)
             | DockRequest::Restore(_)
             | DockRequest::Fullscreen(_)
             | DockRequest::PlaceWindow(..) => None,
@@ -388,6 +381,7 @@ impl DockHostLayout {
         }
         match request {
             DockRequest::Show(tab) => self.show(tab),
+            DockRequest::Open(tab) => self.open(tab),
             DockRequest::Restore(mut state) => {
                 state.mark_restored();
                 self.opening.set(Vec::new());
@@ -843,7 +837,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         });
         layout.state.with(|state| {
             held.into_iter()
-                .map(|(dialog, parent)| (dialog, standing_in(state, parent)))
+                .map(|(dialog, parent)| (dialog, state.shown_of(parent)))
                 .collect::<Vec<_>>()
         })
     });

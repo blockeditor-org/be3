@@ -48,6 +48,7 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
     assert_eq!(fixture.shown(), vec![second], "one file is shown at a time");
 
     tap(&mut fixture, "dock.back");
+    fixture.test.settle();
     assert!(
         placed(&fixture, second).is_none(),
         "back closes the file opened from another"
@@ -94,7 +95,7 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
     assert_eq!(
         fixture.shown(),
         vec![second],
-        "closing the file on show moves to the one it was reached from"
+        "closing the file on show moves to the one shown before it"
     );
     assert_eq!(fixture.open_tabs(), 0, "a phone draws no tab bars");
     fixture.test.back();

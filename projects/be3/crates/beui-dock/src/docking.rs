@@ -88,7 +88,8 @@ struct LayoutInner {
     dialogs: RefCell<HashMap<TabId, ForeignDialog>>,
     place: Cell<Option<RenderFn<TabId, NodeId>>>,
     /// The tab asked for before it was declared (`DockingLayout::show`).
-    awaited: RefCell<Option<DockId>>,
+    /// The tab asked for before the dock had it, and whether to open it rather than show it.
+    awaited: RefCell<Option<(DockId, bool)>>,
     /// Whether a layout was restored since the host's was last heard.
     restoring: Cell<bool>,
 }
@@ -249,11 +250,17 @@ impl<K: DockKey> DockingLayout<K> {
         keys
     }
 
-    /// Brings its tab to the front: at once, or as it is declared, unless the person goes to another
-    /// tab first. A tab whose declaration appears in an open dock comes to the front by itself, so
-    /// this is for one the dock has, and for one declared together with a layout restored.
+    /// Switches to its tab: at once, or as it is declared, unless the person goes to another tab
+    /// first. Back goes from it where it did before.
     pub fn show(&self, key: &K) {
-        self.any.show_id(DockId::of(key));
+        self.any.ask_for(DockId::of(key), false);
+    }
+
+    /// Shows its tab as `show` does, as one opened from the tab shown, which back returns to. A tab
+    /// whose declaration appears in an open dock is opened by itself, so this is for one the dock
+    /// has, and for one declared together with a layout restored.
+    pub fn open(&self, key: &K) {
+        self.any.ask_for(DockId::of(key), true);
     }
 
     pub fn bar_placement(&self, key: &K) -> Option<DockBarPlacement> {
@@ -388,15 +395,18 @@ impl AnyDockingLayout {
         }
     }
 
-    fn show_id(&self, id: DockId) {
+    fn ask_for(&self, id: DockId, opens: bool) {
         let tab = self.tab_of_id(&id);
         let held = tab.filter(|tab| untrack(|| self.contains_tab(Some(*tab))));
         self.inner().awaited.replace(match held {
             Some(_) => None,
-            None => Some(id),
+            None => Some((id, opens)),
         });
         if let Some(tab) = held {
-            self.ask(DockRequest::Show(tab));
+            self.ask(match opens {
+                true => DockRequest::Open(tab),
+                false => DockRequest::Show(tab),
+            });
         }
     }
 
@@ -919,8 +929,8 @@ impl AnyDockingLayout {
             self.ask(DockRequest::Restore(grafted));
         }
         let awaited = inner.awaited.take();
-        if let Some(awaited) = awaited {
-            self.show_id(awaited);
+        if let Some((id, opens)) = awaited {
+            self.ask_for(id, opens);
         }
     }
 
@@ -928,7 +938,6 @@ impl AnyDockingLayout {
         &self,
         nodes: &[Rc<DockNode>],
         focus: Option<&DockId>,
-        root: Option<&DockId>,
         found: &mut Found,
     ) -> DockSpec {
         let mut spec = DockSpec::default();
@@ -1003,7 +1012,6 @@ impl AnyDockingLayout {
             Some(focus) => Some(self.mint(focus)),
             None => found.stage.as_ref().map(|(_, tab)| *tab),
         };
-        spec.root = root.map(|root| self.mint(root));
         spec.see_through = found
             .tabs
             .iter()
@@ -1624,14 +1632,11 @@ pub fn provide_dock_chrome(shown: ReadSignal<bool>) {
 
 /// `layout` is the caller's handle on the dock, for a caller that reads it, shows tabs by key or
 /// saves it; left out, the dock makes its own. The dock starts focused on `focus`, else on its
-/// stage, else on its first pane. `root` is the tab every other is stacked over where the dock is
-/// too narrow for panes and shows one tab at a time: back ends there, however either was reached. A
-/// dock joined into another has none there: only the outer one's own counts.
+/// stage, else on its first pane.
 #[component]
 pub fn Docking(
     layout: Option<AnyDockingLayout>,
     focus: Option<DockId>,
-    root: Option<DockId>,
     children: Children<DockNode>,
 ) -> NodeId {
     let layout = layout.unwrap_or_else(AnyDockingLayout::new);
@@ -1715,7 +1720,7 @@ pub fn Docking(
             chrome_shown: chrome.is_none_or(|chrome| chrome.0.get()),
             ..Found::default()
         };
-        let declared = layout.spec(&items, focus.as_ref(), root.as_ref(), &mut held);
+        let declared = layout.spec(&items, focus.as_ref(), &mut held);
         let dialogs = held.dialogs.clone();
         let hosts: Vec<TabId> = held.hosts.iter().map(|(host, _, _)| *host).collect();
         untrack(|| {

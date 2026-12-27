@@ -32,7 +32,7 @@ use beui_components_unstyled::ChoiceOptionHandle;
 use beui_components_unstyled::DragPoint;
 use beui_components_unstyled::PopupHandle;
 use beui_components_unstyled::Window;
-use beui_components_unstyled::back_slide::{BackSlide, Unpressable};
+use beui_components_unstyled::back_slide::{BackSlide, BackSlideApi, Unpressable};
 use beui_components_unstyled::context_menu::ContextMenu;
 use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
@@ -423,6 +423,8 @@ struct State {
     in_motion: Memo<bool>,
     /// Whether a back gesture holds the stacked page (`DockHostLayout::holds_page`).
     holding_page: Signal<bool>,
+    /// The slide of the stacked dock's pages, while it is stacked.
+    slide: ComponentRef<BackSlideApi>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
 }
 
@@ -1269,6 +1271,39 @@ impl State {
         closes.then_some(left)
     }
 
+    /// Shows `tab` as one opened from the tab shown (`DockState::open`). A page a stacked dock goes
+    /// back to comes back at once, past those between, which leave as by back.
+    fn open(&self, tab: TabId) {
+        let way = match self.slide.try_get() {
+            Some(slide) => self
+                .state
+                .with_untracked(|state| Some((slide, state.way_back(tab)?))),
+            None => None,
+        };
+        let Some((slide, way)) = way else {
+            self.edit(|state| state.open(tab));
+            return;
+        };
+        let left = way.iter().skip(1);
+        let left: Vec<_> = untrack(|| {
+            left.filter_map(|step| self.closed_going_back(*step))
+                .collect()
+        });
+        self.edit(|state| state.shorten(&way));
+        match self.state.with_untracked(DockState::back) {
+            Some(back) if back.from == tab => slide.go_back(),
+            back => {
+                self.show(tab);
+                if let Some(back) = back {
+                    self.go_back_from(back);
+                }
+            }
+        }
+        for (page, _) in left {
+            self.close_tab(page);
+        }
+    }
+
     fn go_back(&self) {
         if let Some(visit) = self.state.with_untracked(DockState::back) {
             self.go_back_from(visit);
@@ -2082,6 +2117,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         dragged_splits,
         moving,
         holding_page,
+        slide: ComponentRef::new(),
         in_motion: create_memo(move || moving.get() > 0),
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
@@ -2363,8 +2399,8 @@ fn DockFullscreenView(dock: State) -> NodeId {
 fn DockStack(dock: State) -> NodeId {
     let state = dock.state;
     let stacked = create_memo(move || state.with(DockState::stacked_tab));
-    let slide_api = ComponentRef::new();
-    let Arriving { covered, late } = arriving(dock, stacked, slide_api);
+    let slide_api = dock.slide;
+    let Arriving { covered, late } = arriving(dock, stacked);
     let staged = create_memo(move || {
         let tab = stacked.get()?;
         state.with(|state| state.compact_tree_of(tab))
@@ -4551,6 +4587,10 @@ impl DockApi {
         if self.0.panels.is_alive() {
             self.0.ask_bar(request);
         }
+    }
+
+    pub(crate) fn open(&self, tab: TabId) {
+        self.0.open(tab);
     }
 
     pub(crate) fn focused_dialog(&self) -> Option<TabId> {
