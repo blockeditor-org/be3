@@ -16,8 +16,6 @@ fn opens_a_picker_as_a_sheet_on_a_phone() {
         block.0 + block.2 / 2.0,
         block.1 + block.3 / 2.0
     );
-    host.become_a_phone("520x900");
-    host.run(&["settle"]);
     host.run(&["tap", &block]);
     // The sheet slides up on the clock, and drive's tree does not see into the root's views for
     // `wait_still` to watch it come to rest, so the clock is moved past its slide.

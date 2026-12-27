@@ -22,5 +22,5 @@ fn on_a_phone_a_start_whose_workspace_hangs_shows_a_bar_and_later_the_menu() {
     assert_eq!(shows(&mut host, "1000"), (true, true), "after five");
     host.run(&["--no-settle", "close"]);
     host.wait("Button \"Close anyway\"");
-    host.stops_after(&["--no-settle", "click", "Button \"Close anyway\""]);
+    host.stops_after(&["--no-settle", "tap", "Button \"Close anyway\""]);
 }
