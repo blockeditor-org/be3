@@ -25,9 +25,8 @@ async fn an_owner_s_offline_save_after_its_revocation_s_answer_was_lost_is_never
     // kept log's judgement nor set aside, but tried again at the next drain.
     let revocation = withhold_newest(&lost.harness, lost.tablet.organization(), Some(lost.team));
     let grant = withhold_newest(&lost.harness, lost.tablet.organization(), Some(lost.team));
-    assert_eq!(
-        lost.tablet.drain(|_| false).await.unwrap(),
-        [Drained::Failed { block: lost.note }],
+    assert!(
+        matches!(lost.tablet.drain(|_| false).await.unwrap().as_slice(), [Drained::Failed { block, .. }] if *block == lost.note),
         "an edit judged while the log is withheld was not tried again later"
     );
     assert!(lost.tablet.unsent().is_empty());

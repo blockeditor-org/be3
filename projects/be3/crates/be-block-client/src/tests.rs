@@ -232,6 +232,7 @@ mod a_log_entry_made_offline_is_sent_under_a_key_one_revoked_meanwhile_never_get
 mod a_log_entry_waits_for_a_key_on_its_way_however_many_drains_it_takes;
 mod a_log_entry_waits_for_who_may_make_its_new_key_however_many_drains_it_takes;
 mod a_log_entry_whose_new_key_never_comes_is_given_back_after_some_drains;
+mod a_log_that_cites_one_stopped_at_a_newer_builds_record_is_not_called_forged;
 mod a_log_that_does_not_arrive_holds_back_only_the_block_it_judges;
 mod a_log_that_grows_while_heads_are_compared_is_read_again;
 mod a_log_the_server_cut_or_forked_is_reported_and_not_taken;
@@ -450,6 +451,7 @@ mod metadata_is_sealed_on_the_server_and_opened_by_members;
 mod metadata_that_does_not_decode_is_an_error_rather_than_blank;
 mod moving_a_block_to_the_top_follows_who_may_make_workspaces;
 mod notes_made_offline_are_sent_under_the_epoch_there_is;
+mod nothing_is_sealed_by_a_log_that_stops_at_a_newer_builds_record;
 mod objects_move_between_devices_and_a_bucket_directly;
 mod objects_move_through_the_servers_own_s3_endpoint;
 mod of_two_joins_of_one_block_on_their_way_only_the_newer_answers_for_the_session;
@@ -488,6 +490,7 @@ mod what_the_server_refused_of_a_fast_clock_is_sent_once_the_clock_is_right;
 mod what_waits_in_a_folder_someone_else_made_goes_there_and_outlives_what_was_made_of_it;
 mod what_waits_under_a_key_no_log_can_be_read_to_judge_is_not_sent;
 mod what_was_made_in_a_folder_moved_offline_is_made_in_it_where_it_is;
+mod what_was_made_offline_waits_while_a_log_stops_at_a_newer_builds_record;
 mod whether_a_blocks_key_is_here_is_not_told_offline;
 
 struct Harness {
@@ -667,6 +670,12 @@ impl Harness {
                 .await
                 .expect("the server signs the device in");
         peer.attach(connection, signed_in.token.0).await.unwrap();
+    }
+
+    /// A relay to the server.
+    fn relay(&self) -> be_block_fault_relay::Relay {
+        let server = self.url.trim_start_matches("ws://").parse();
+        be_block_fault_relay::Relay::start(server.expect("the server listens on an address"))
     }
 
     fn database(&self) -> rusqlite::Connection {
@@ -1359,12 +1368,7 @@ impl LostRevocation {
             .await
             .unwrap();
         admin.tend().await.unwrap();
-        let server = harness
-            .url
-            .trim_start_matches("ws://")
-            .parse()
-            .expect("the server listens on an address");
-        let relay = std::sync::Arc::new(be_block_fault_relay::Relay::start(server));
+        let relay = std::sync::Arc::new(harness.relay());
         let refs = refs::RefsDb::memory();
         let store = MemoryStore::new();
         let tablet = Peer::connect(
@@ -1676,12 +1680,7 @@ async fn relayed_device(
     std::sync::Arc<be_block_fault_relay::Relay>,
     Peer<MemoryStore>,
 ) {
-    let server = harness
-        .url
-        .trim_start_matches("ws://")
-        .parse()
-        .expect("the server listens on an address");
-    let relay = std::sync::Arc::new(be_block_fault_relay::Relay::start(server));
+    let relay = std::sync::Arc::new(harness.relay());
     let device = Peer::connect(
         PeerConfig::new(
             &relay.url(),
@@ -2052,4 +2051,17 @@ async fn server_journal(
         journal.base.sequence,
         journal.entries.iter().map(|entry| entry.sequence).collect(),
     ))
+}
+
+/// Has the server's answers through `relay` hold, in the place of `record`, one of a kind this
+/// build does not know, as a newer build's log would.
+fn serve_as_newer(relay: &be_block_fault_relay::Relay, record: &be_block_keys::Record) {
+    let known = be_wasm_schema::encode(record).unwrap();
+    let mut newer = known.clone();
+    // Past the key and length of the record: the key of its variant, whose id is then past the
+    // ones `Record` has.
+    newer[2] |= 0xf0;
+    let read = be_wasm_schema::decode::<be_block_keys::Record>(&newer);
+    assert!(read.unwrap_err().is_newer());
+    relay.rewrite_answers(Some((known[2..].to_vec(), newer[2..].to_vec())));
 }

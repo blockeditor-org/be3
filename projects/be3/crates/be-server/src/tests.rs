@@ -188,6 +188,7 @@ mod accepting_either_kind_of_link_makes_two_contacts;
 mod accounts_stranded_by_a_removed_provider_are_counted;
 mod adding_a_provider_or_moving_its_email_tells_the_account;
 mod adding_or_removing_a_passkey_needs_a_fresh_proof_and_keeps_the_last_way_in;
+mod an_access_log_entry_is_bounded;
 mod an_account_adds_ways_to_sign_in_only_so_often_a_day_and_always_removes_them;
 mod an_account_creates_a_bounded_number_of_agents;
 mod an_account_holds_a_bounded_number_of_passkeys;
@@ -208,6 +209,7 @@ mod an_email_with_no_account_is_answered_the_same_and_sent_nothing;
 mod an_endpoint_its_push_service_says_is_gone_is_dropped;
 mod an_endpoint_on_a_host_taken_off_the_list_is_dropped_at_send;
 mod an_endpoint_that_keeps_failing_for_a_day_is_dropped;
+mod an_entry_only_a_newer_build_knows_is_refused;
 mod an_expired_or_revoked_invitation_is_refused;
 mod an_http_answer_leaves_what_would_overflow_it_for_the_next_post;
 mod an_invitation_ends_when_its_inviter_stops_administering;
@@ -1397,6 +1399,17 @@ impl TestClient {
     /// Moves `account` to a new phrase with nothing sealed to it to reseal, retiring its old keys
     /// in every log it signed in, and answers the new secret, which it signs with from now on.
     async fn new_phrase(&mut self, account: Uuid) -> be_block_keys::RecoverySecret {
+        self.new_phrase_retiring(account, |retirement| retirement)
+            .await
+            .expect("the server takes a new phrase")
+    }
+
+    /// `new_phrase`, whose entries retiring the old keys are sent as `retiring` makes them.
+    async fn new_phrase_retiring(
+        &mut self,
+        account: Uuid,
+        retiring: impl Fn(Vec<u8>) -> Vec<u8>,
+    ) -> Result<be_block_keys::RecoverySecret, Error> {
         let old = test_secret(account);
         let new = be_block_keys::RecoveryPhrase::generate().secret();
         let found = self
@@ -1407,24 +1420,26 @@ impl TestClient {
             .expect("reading the recovery key failed");
         let mut retirements = Vec::new();
         for log in found.logs {
-            retirements.push(self.retirement(&old, &new, account, log).await);
+            let retirement = self.retirement(&old, &new, account, log).await;
+            retirements.push(be_block_protocol::Retirement {
+                entry: retiring(retirement.entry),
+                ..retirement
+            });
         }
         let identity = new.identity();
-        let response = self
-            .call(|peer| {
-                peer.write::<()>(be_block_protocol::Op::SetRecoveryKey {
-                    public: identity.public.0,
-                    signing: identity.signing.0,
-                    sealed: Vec::new(),
-                    unopened: Vec::new(),
-                    changes: Vec::new(),
-                    retirements,
-                })
+        self.call(|peer| {
+            peer.write::<()>(be_block_protocol::Op::SetRecoveryKey {
+                public: identity.public.0,
+                signing: identity.signing.0,
+                sealed: Vec::new(),
+                unopened: Vec::new(),
+                changes: Vec::new(),
+                retirements,
             })
-            .await;
-        assert!(matches!(response, Ok(())), "{response:?}");
+        })
+        .await?;
         remember_secret(account, new.clone());
-        new
+        Ok(new)
     }
 
     /// The access log of `block`, in the organization open.
@@ -2588,6 +2603,16 @@ impl TestClient {
         access: be_block_graph::Access,
     ) -> Result<(), Error> {
         let signed = self.signed_grant(block, account, access).await;
+        self.send_grant(block, account, access, signed).await
+    }
+
+    async fn send_grant(
+        &mut self,
+        block: Uuid,
+        account: Uuid,
+        access: be_block_graph::Access,
+        signed: Option<Vec<u8>>,
+    ) -> Result<(), Error> {
         self.call(|peer| {
             peer.write::<()>(be_block_protocol::Op::AppendLog(
                 be_block_protocol::LogRecord::Grant {

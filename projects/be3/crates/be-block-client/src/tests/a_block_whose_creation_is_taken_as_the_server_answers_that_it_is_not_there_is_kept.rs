@@ -14,8 +14,7 @@ async fn a_block_whose_creation_is_taken_as_the_server_answers_that_it_is_not_th
     drop(laptop);
     let laptop = harness.offline(&owner, &refs, &store);
     let note = made_offline::<TextContent>(&laptop, "Note", team).await;
-    let server = harness.url.trim_start_matches("ws://");
-    let relay = be_block_fault_relay::Relay::start(server.parse().unwrap());
+    let relay = harness.relay();
     reconnect_through(&relay, &laptop, &owner).await;
     assert!(laptop.creating(note));
 

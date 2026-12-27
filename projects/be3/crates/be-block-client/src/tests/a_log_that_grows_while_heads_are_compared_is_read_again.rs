@@ -28,12 +28,7 @@ async fn a_log_that_grows_while_heads_are_compared_is_read_again() {
     let older = laptop.signed_log_head(chat).unwrap();
     append("three").await;
 
-    let server = harness
-        .url
-        .trim_start_matches("ws://")
-        .parse()
-        .expect("the server listens on an address");
-    let relay = be_block_fault_relay::Relay::start(server);
+    let relay = harness.relay();
     let tablet = std::sync::Arc::new(
         Peer::connect(
             PeerConfig::new(

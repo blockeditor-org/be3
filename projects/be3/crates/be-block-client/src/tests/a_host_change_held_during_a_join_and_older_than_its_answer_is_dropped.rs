@@ -11,12 +11,7 @@ use crate::Event;
 #[tokio::test]
 async fn a_host_change_held_during_a_join_and_older_than_its_answer_is_dropped() {
     let harness = Harness::start().await;
-    let server = harness
-        .url
-        .trim_start_matches("ws://")
-        .parse()
-        .expect("the server listens on an address");
-    let relay = be_block_fault_relay::Relay::start(server);
+    let relay = harness.relay();
     let email = "laptop@example.com";
     let laptop = Peer::connect(
         PeerConfig::new(

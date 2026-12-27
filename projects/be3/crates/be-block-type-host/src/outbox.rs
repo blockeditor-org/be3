@@ -52,7 +52,7 @@ impl Sent {
                 }
                 // One refused for now waits still, and goes again.
                 Drained::Diverged { block, .. }
-                | Drained::Failed { block }
+                | Drained::Failed { block, .. }
                 | Drained::Refused { block, .. } => Some(*block),
                 _ => None,
             })

@@ -188,6 +188,11 @@ impl<S: ObjectStore> Peer<S> {
             };
             match sent {
                 Ok(()) | Err(ClientError::Refused(..)) => {}
+                // Nothing seals it until what hangs on a log not read is known: it goes later.
+                Err(error) if error.is_for_now() && !error.is_unreachable() => {
+                    self.refs.unsent_announcements(&held)?;
+                    failed = Some(error);
+                }
                 Err(error) if error.is_unreachable() => {
                     let unsent: Vec<Announcing> = held
                         .into_iter()

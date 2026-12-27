@@ -30,12 +30,7 @@ async fn a_key_judged_while_the_log_it_goes_by_is_being_read_waits_for_the_read(
 
     let refs = refs::RefsDb::memory();
     let store = MemoryStore::new();
-    let server = harness
-        .url
-        .trim_start_matches("ws://")
-        .parse()
-        .expect("the server listens on an address");
-    let relay = be_block_fault_relay::Relay::start(server);
+    let relay = harness.relay();
     let config = || PeerConfig {
         url: relay.url(),
         ..harness.config(&carol, &refs)
