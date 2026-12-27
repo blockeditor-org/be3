@@ -302,9 +302,9 @@ cycling a `DockTab`'s `group`, and `window_actions(disabled)`, which returns `do
 (projects/be3/guides/desktop/window_manager.md); the demo's Window manager page puts them in a menu.
 
 The styled host draws a window, tiled or floating, as one design. A pane's title bar is its row of tabs, as
-high as `Density::title_bar`, which is as wide as a sidebar of icons. The row holds the grip, the tabs, the
+high as `title_row()` (it grows with larger text and for a finger), which is as wide as a sidebar of icons. The row holds the grip, the tabs, the
 empty rest with the shown tab's menu at its end, and the close button, each a `Pane` of its own `Material`, a
-hairline (`ColorRole::Seam`) apart; a button is its whole piece. A strip of more tabs than fit has no scroll bar:
+hairline apart; a button is its whole piece. `use_window_chrome` is how much larger a window is than its page. A strip of more tabs than fit has no scroll bar:
 it fades where it is cut, and ends in a menu of them all. The shown tab is one `Plate` with the body
 it lies on (`DockPlateFace`), so a tab's content fills itself with no colour of its own. Panes are parted by a
 seam of `SPLITTER_LINE`, held from `SPLITTER_REACH` past either side. Only a floating window

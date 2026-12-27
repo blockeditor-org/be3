@@ -318,7 +318,8 @@ What reaches a frame depends on where it sits:
   `Interactive` and a `Portal` all to theirs, and a `VirtualList` the ones across it to its rows.
 - A `Frame` adds its padding to what it was offered and has not taken, so a picture in a padded
   section reaches the card's edge. One given a fill, a radius, an outline or faded edges is a
-  surface: it offers its own padding and nothing from outside it. What it is given decides, not how
+  surface: it offers its own padding and nothing from outside it, and with `fill_insets`, of its
+  padding what it took: the rest is clear of all it holds. What it is given decides, not how
   it looks: a row filled only under the pointer is a surface always, so nothing in it moves.
   One given a width or a height of its own, a fraction of its place included, passes on nothing
   from outside it along that, so a scroll in a box of 200 is 200 long. To bound a scroll that

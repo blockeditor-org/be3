@@ -22,9 +22,10 @@ use beui_view::types::{
 use beui_dock_state::*;
 
 use super::{
-    DockBarHandle, DockDragged, DockGripHandle, DockPreviewHandle, DockStripHandle, DockTabHandle,
-    EDGE_ZONE, GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, State, arranged, leaf_key, middle_target,
-    split_key,
+    DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockPlateShape,
+    DockPreviewHandle, DockStripHandle, DockTabHandle, EDGE_ZONE, GRAB_OFFSET, OUTER_EDGE,
+    OUTER_EDGE_HELD, State, arranged, in_window, leaf_key, lines_focus, middle_target, pane_edges,
+    split_key, strip_menu,
 };
 
 /// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that
@@ -293,7 +294,7 @@ impl State {
         let mut body = rect;
         match state.is_vertical(leaf) {
             true if bar.right() > body.left() && bar.right() < body.right() => {
-                body.min.x = bar.right();
+                body.min.x = (bar.right() + self.thickness).min(body.max.x);
             }
             true => {}
             false => body.min.y = body.min.y.max(bar.bottom()).min(body.max.y),
@@ -560,6 +561,14 @@ impl State {
     /// after the drop there; tracked.
     pub(super) fn previewed(&self) -> Option<Rc<DockState>> {
         self.place_over().map(|place| place.after)
+    }
+
+    /// Reads the state the dock is drawn as, carrying or not; tracked.
+    pub(super) fn drawn<T>(&self, read: impl FnOnce(&DockState) -> T) -> T {
+        match self.previewed() {
+            Some(after) => read(&after),
+            None => self.state.with(read),
+        }
     }
 
     /// The state last drawn in a part made for a drop: dropped, there is no such state any more, and
@@ -1264,6 +1273,7 @@ pub(super) fn DockJoined(dock: State, leaf: LeafId, whole: bool) -> NodeId {
 #[component]
 fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
     let after = dock.previewed_last();
+    let no = create_memo(|| false);
     // Of one carry, whatever makes this pane has its tabs on the same side.
     let vertical = after.with_untracked(|after| {
         let after = after.as_ref();
@@ -1273,7 +1283,7 @@ fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
         after.with(|after| {
             let after = after.as_ref().filter(|_| vertical)?;
             Some(match after.is_icons_only(leaf) {
-                true => dock.icon_sidebar_width,
+                true => dock.icon_sidebar_width.get(),
                 false => after.sidebar_width(leaf),
             })
         })
@@ -1287,9 +1297,29 @@ fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
             <ListItem length={width}>
                 <DockRowAfter dock leaf vertical />
             </ListItem>
+            {vertical.then(|| view! {
+                <ListItem length={dock.thickness}>
+                    {dock.chrome.call(DockChromeHandle {
+                        window: false,
+                        inside: no,
+                        focused: no,
+                        see_through: no,
+                        content: view! {
+                            <Frame />
+                        },
+                    })}
+                </ListItem>
+            })}
         </List>
     };
-    dock.preview.call(DockPreviewHandle::Opening { row })
+    let shape = create_memo(move || DockPlateShape {
+        floating: after.with(|after| after.as_ref().is_some_and(|after| in_window(after, leaf))),
+        edges: after.with(|after| match after {
+            Some(after) => pane_edges(after, leaf),
+            None => InsetSides::NONE,
+        }),
+    });
+    dock.preview.call(DockPreviewHandle::Opening { row, shape })
 }
 
 /// The row of tabs of `leaf` of the state after a drop, to look at only.
@@ -1320,7 +1350,18 @@ pub(super) fn DockRowAfter(
         })
     });
     let no = create_memo(|| false);
+    let focused = create_memo(move || {
+        after.with(|after| {
+            after
+                .as_ref()
+                .is_some_and(|after| after.focused_bar() == Some(leaf))
+        })
+    });
+    let lit = create_memo(move || {
+        after.with(|after| after.as_ref().is_some_and(|after| lines_focus(after, leaf)))
+    });
     let still = create_signal(false).read_only();
+    let lone = create_memo(move || entries.with(Vec::len) == 1);
     let tabs = view! {
         <List direction spacing={dock.tab_spacing}>
             <ForEach value={entries}>|entry: Entry| {
@@ -1340,7 +1381,13 @@ pub(super) fn DockRowAfter(
                     dock.entry_icons_in(after.as_deref(), entry)
                 });
                 let row = view! {
-                    <ListItem @node_ref={&tab}>
+                    <ListItem
+                        @node_ref={&tab}
+                        shrink={move || match lone.get() {
+                            true => 1.0,
+                            false => 0.0,
+                        }}
+                    >
                         {dock.tab.call(DockTabHandle {
                             entry,
                             leaf,
@@ -1355,6 +1402,7 @@ pub(super) fn DockRowAfter(
                             tabs: create_memo(Vec::new),
                             has_next: no,
                             selected,
+                            pane_focused: lit,
                             hovered: still,
                             active: still,
                             focused: still,
@@ -1381,32 +1429,42 @@ pub(super) fn DockRowAfter(
             }</ForEach>
         </List>
     };
+    let shown = create_memo(move || {
+        after.with(|after| after.as_ref().and_then(|after| after.active_entry(leaf)))
+    });
     let test_prefix = "dock.drop".to_owned();
     let tabs = dock.strip.call(DockStripHandle {
         direction,
         tabs,
-        menu: create_memo(Vec::new),
+        last: no,
+        bare: create_memo(move || entries.with(Vec::is_empty)),
+        menu: strip_menu(dock, entries, shown, |_| {}),
         test_prefix: test_prefix.clone(),
     });
-    dock.bar.call(DockBarHandle {
-        floating: false,
+    let bar = dock.bar.call(DockBarHandle {
+        window: false,
         vertical,
         icons_only,
-        focused: no,
-        grip: dock.grip.call(DockGripHandle {
+        grip: Some(dock.grip.call(DockGripHandle {
             floating: false,
             vertical,
-            focused: no,
+            focused,
             locked: no,
-        }),
+        })),
         tabs: Some(tabs),
         title: create_memo(String::new),
-        vacant: no,
         closable: create_memo(move || {
             entries.with(|entries| entries.iter().all(|entry| dock.entry_closable(*entry)))
         }),
         menu: create_memo(Vec::new),
         close: Callback::new(|()| {}),
         test_prefix,
+    });
+    dock.chrome.call(DockChromeHandle {
+        window: false,
+        inside: no,
+        focused: no,
+        see_through: no,
+        content: bar,
     })
 }

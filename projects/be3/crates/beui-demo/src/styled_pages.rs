@@ -5346,9 +5346,7 @@ pub(crate) fn ThemesPage() -> NodeId {
 fn MaterialSample() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
-            <Text color=TextColor::Muted>
-                "A pane of a window's frame is made of a material."
-            </Text>
+            <Text color=TextColor::Muted>"A pane of a window's frame is made of a material."</Text>
             <Frame fill=ColorRole::Border radius=Radius::Md border={Border::DEFAULT}>
                 <List direction=Direction::Horizontal spacing={Space::Custom(1.0)}>
                     <ForEach value={Material::ALL.to_vec()}>|material: Material|
