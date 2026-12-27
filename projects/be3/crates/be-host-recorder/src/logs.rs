@@ -174,6 +174,8 @@ pub(crate) fn larges(directory: &Path) -> Vec<(u64, String, u64)> {
 /// A guest of this run something is kept of.
 pub(crate) struct Ours {
     pub(crate) runs: bool,
+    /// The number of the first of its files it needs.
+    pub(crate) first: usize,
     /// The files of the large frames it was given.
     pub(crate) larges: BTreeSet<String>,
 }
@@ -198,36 +200,43 @@ enum Rank {
     Runs,
 }
 
-/// Deletes what nobody has a use for: the files `named` does not hold of guests that are not `ours`,
-/// nor of a run that is yet to be made a report of, and the large frames none of these was given.
+/// Deletes what nobody has a use for: the files `named` does not hold that are not `ours`, those of
+/// `run`, nor of another run that is yet to be made a report of, and the large frames none of these
+/// was given.
 /// Then, past `LARGEST`, those of whole guests, by `Rank` and the last written last, each with the
 /// large frames no other is left that was given.
 pub(crate) fn tidy(
     directory: &Path,
     named: &BTreeSet<String>,
+    run: u64,
     mut ours: BTreeMap<String, Ours>,
 ) -> Tidied {
     let gone = |file: &str| {
         let deleted = std::fs::remove_file(directory.join(file));
         crate::reports::said("a recording was not deleted", deleted);
     };
-    let unreported: BTreeSet<u64> = runs(directory).into_iter().map(|(run, _)| run).collect();
+    let unreported = runs(directory).into_iter().map(|(run, _)| run);
+    let unreported: BTreeSet<u64> = unreported.filter(|other| *other != run).collect();
     let mut tidied = Tidied::default();
     let mut guests = BTreeMap::<String, (Rank, Duration, Vec<Found>)>::new();
     let mut of_runs = BTreeMap::<u64, usize>::new();
     for file in found(directory) {
         let (guest, name) = (file.name.guest(), file.name.file());
-        let runs = ours.get(&guest).map(|ours| ours.runs);
+        let of = ours.get(&guest);
         let is_named = named.contains(&name);
-        if runs.is_none() && !is_named && !unreported.contains(&file.name.run) {
+        let needed = match of {
+            Some(of) => file.name.part >= of.first,
+            None => unreported.contains(&file.name.run),
+        };
+        if !needed && !is_named {
             gone(&name);
             continue;
         }
         tidied.left += file.bytes;
         *of_runs.entry(file.name.run).or_default() += 1;
         let (rank, at, files) = guests.entry(guest).or_default();
-        *rank = (*rank).max(match (runs, is_named) {
-            (Some(true), _) => Rank::Runs,
+        *rank = (*rank).max(match (of, is_named) {
+            (Some(Ours { runs: true, .. }), _) => Rank::Runs,
             (_, true) => Rank::Named,
             (_, false) => Rank::Unnamed,
         });

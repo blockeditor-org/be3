@@ -2,6 +2,7 @@ use std::{
     collections::BTreeMap,
     path::Path,
     sync::{Arc, mpsc},
+    time::{Duration, Instant},
 };
 
 use be_host_root::keeper::Keeper;
@@ -13,10 +14,10 @@ use crate::logs::{Ours, Tidied, found, larges, tidy};
 use crate::tests::reports_are_read_back_as_they_were_kept::moment;
 use std::collections::BTreeSet;
 use std::fs::File;
-use std::time::Duration;
 use std::time::SystemTime;
 
 mod a_changed_answer_is_noticed_at_the_step_that_took_it;
+mod a_copy_of_a_guests_memory_takes_the_place_of_what_came_before;
 mod a_file_cut_short_is_read_up_to_its_last_whole_frame;
 mod a_guest_that_calls_every_shape_of_the_gpu_replays_without_one;
 mod a_guest_that_sends_nothing_stops_no_other;
@@ -39,6 +40,7 @@ mod reports_are_read_back_as_they_were_kept;
 mod the_newest_report_has_the_guest_in_front_whatever_its_size;
 mod turned_off_it_keeps_what_reports_name_and_records_no_more;
 mod what_a_guest_given_a_secret_said_as_it_stopped_is_left_out;
+mod what_came_before_the_first_copy_a_recording_needs_goes;
 mod what_a_run_left_waits_for_its_report;
 mod what_came_since_a_guest_last_sent_anything_goes_as_it_says_a_secret_may_follow;
 
@@ -74,11 +76,23 @@ struct Run {
 
 impl Run {
     fn new(name: &str) -> Self {
+        Self::within(
+            name,
+            Limits {
+                due: u64::MAX,
+                rests: Duration::ZERO,
+                must: u64::MAX,
+                long: 32 << 20,
+            },
+        )
+    }
+
+    fn within(name: &str, limits: Limits) -> Self {
         let data = Directory::new(name);
         std::fs::create_dir_all(data.0.join("reports")).expect("a directory");
         std::fs::write(data.0.join("reports/recording"), b"").expect("the switch is on");
         Self {
-            reports: Reports::open(&data.0),
+            reports: Reports::within(&data.0, limits),
             data,
         }
     }
@@ -239,6 +253,7 @@ fn names<const N: usize>(names: [&str; N]) -> BTreeSet<String> {
 fn ours(runs: bool, larges: &[&str]) -> Ours {
     Ours {
         runs,
+        first: 0,
         larges: larges.iter().map(|large| (*large).to_owned()).collect(),
     }
 }

@@ -7,13 +7,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Tape};
+use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Memory, Tape};
 use be_wasm_ops::{MethodId, Secrecy, secrecy};
 
 use crate::{
     hash::Hash,
     large::{self, Key, Larges},
-    log::{Entry, Given, Header},
+    log::{Entry, Given, Header, before_memory},
     logs,
 };
 
@@ -40,7 +40,7 @@ pub(crate) fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) enum LeftOut {
     /// It was given a secret, or shows where one is typed.
     Secret,
-    /// Its recording is as long as one may be.
+    /// Its recording is as long as one may be, and its memory could not be copied to go on from.
     Long,
     /// It was given more than the thread could write.
     Behind,
@@ -90,6 +90,8 @@ pub(crate) struct Guests {
     larges_waiting: AtomicUsize,
     most: AtomicUsize,
     steps: AtomicUsize,
+    /// The longest a guest waited for its memory to be copied, in microseconds.
+    held: AtomicUsize,
     /// How many of `WAITS` the thread was asked for since it last wrote.
     asked: AtomicU8,
 }
@@ -100,9 +102,36 @@ pub(crate) struct Guest {
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) module: String,
-    /// When it began, by its wall clock.
-    pub(crate) at: Duration,
+    /// What its files begin with.
+    header: Header,
+    began: Instant,
     log: Mutex<Log>,
+}
+
+/// When a guest's memory is copied, for its recording to go on from there without what came before.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    /// How many bytes the disk holds of it since the last copy before the next is due,
+    pub due: u64,
+    /// which is made once it rested for this long.
+    pub rests: Duration,
+    /// Past how many bytes it is copied as the guest's next step ends, which waits for it.
+    pub must: u64,
+    /// Past how many the guest is recorded no more.
+    pub long: u64,
+}
+
+/// Where a recording can begin: with the guest, or with a copy of its memory.
+#[derive(Default)]
+struct Span {
+    /// Its first file.
+    part: usize,
+    /// The large frames the guest was given in it.
+    larges: BTreeSet<Key>,
+    /// How many steps came before.
+    steps: u64,
+    /// How long after the guest began.
+    at: Duration,
 }
 
 #[derive(Default)]
@@ -117,16 +146,25 @@ struct Log {
     /// The number of the file being written, and whether anything is of it.
     part: usize,
     begun: bool,
-    /// The large frames it was given, those since `settled` apart.
-    larges: BTreeSet<Key>,
+    /// The large frames it was given since `settled`.
     unsettled: BTreeSet<Key>,
     /// The imports called since the last entry, which answered nothing.
     passed: u64,
     steps: u64,
     /// When its last step began, by its wall clock.
-    last: Duration,
-    /// How many bytes the disk holds of it.
+    stepped: Duration,
+    /// The first span the files hold, and the one being written.
+    first: Span,
+    last: Span,
+    /// How many bytes the disk holds of `last`, its large frames apart.
     kept: u64,
+    memory: Option<Memory>,
+    /// When its last step ended, if nothing was written since.
+    rests: Option<Instant>,
+    /// Asks for its memory as its next step ends, and has room for it.
+    room: Option<Vec<u8>>,
+    /// What `last` begins with, until that is written.
+    copied: Option<Vec<u8>>,
     left_out: Option<LeftOut>,
     /// Nothing more is kept of it, and only what reports are of is still written.
     gone: bool,
@@ -139,14 +177,14 @@ pub struct Recorded {
     pub guest: String,
     /// The SHA-256 of its module.
     pub module: String,
-    /// When it began, in nanoseconds since the Unix epoch.
+    /// When what is kept of it begins, in nanoseconds since the Unix epoch.
     pub began: u64,
     /// The files that hold it, each zstd frames: the large frames it was given, then its own in
     /// order. None where nothing is kept.
     pub files: Vec<String>,
     /// When it last began a step, as `began`: what is in front of the person did just now.
     pub last: u64,
-    /// How many steps it had begun; none where only its files tell.
+    /// How many steps those hold; none where only its files tell.
     pub steps: Option<u64>,
     /// Why it is recorded no further, if it is not.
     pub left_out: Option<String>,
@@ -163,6 +201,50 @@ impl Log {
     fn write(&mut self, entry: &Entry<'_>) {
         entry.write(&mut self.written);
         self.begun = true;
+        self.rests = None;
+    }
+
+    /// Goes on in a new file, after `copied`, which holds the guest's memory as it is now, and
+    /// answers the large frames its files name no more.
+    fn go_on(&mut self, copied: Vec<u8>, at: Duration) -> BTreeSet<Key> {
+        if self.begun {
+            self.ends.push(self.written.len());
+            self.part += 1;
+        }
+        self.begun = true;
+        let next = Span {
+            part: self.part,
+            larges: BTreeSet::new(),
+            steps: self.steps,
+            at,
+        };
+        let last = std::mem::replace(&mut self.last, next);
+        let gone = std::mem::replace(&mut self.first, last);
+        self.kept = 0;
+        self.copied = Some(copied);
+        gone.larges
+    }
+
+    /// The large frames it was given in the spans its files hold.
+    fn larges(&self) -> impl Iterator<Item = Key> {
+        self.first.larges.union(&self.last.larges).copied()
+    }
+
+    fn holds(&self, key: &Key) -> bool {
+        [&self.first.larges, &self.last.larges, &self.unsettled]
+            .iter()
+            .any(|larges| larges.contains(key))
+    }
+
+    /// How many bytes the disk holds of `last`, with its large frames, of `larges`.
+    fn since_copied(&self, larges: &Larges) -> u64 {
+        self.kept + larges.bytes(&self.last.larges)
+    }
+
+    /// Whether all of it is kept whatever comes, and so may be a copy of the guest's memory, which
+    /// has all it was given.
+    fn is_settled(&self) -> bool {
+        self.settled == self.written.len()
     }
 
     fn records(&self) -> bool {
@@ -176,41 +258,100 @@ impl Guest {
             begun: true,
             ..Log::default()
         };
-        Header {
+        let header = Header {
             name: loading.name.to_owned(),
             module: loading.module,
             memory_limit: loading.memory_limit,
             at: loading.at,
-        }
-        .write(&mut log.written);
+            from: None,
+        };
+        header.write(&mut log.written);
         log.settled = log.written.len();
-        log.last = loading.at;
+        log.stepped = loading.at;
         Self {
             id: logs::guest(run, number),
             name: loading.name.to_owned(),
             module: hex(&loading.module),
-            at: loading.at,
+            header,
+            began: Instant::now(),
             log: Mutex::new(log),
         }
     }
 
-    /// Whether it still runs, if anything is kept of it.
-    pub(crate) fn runs(&self) -> Option<bool> {
-        let log = lock(&self.log);
-        (!log.gone).then_some(!log.ended)
+    /// Puts a copy of `memory` in `into`, as a file begins with it, and answers what `Memory::copy`
+    /// does and when that was.
+    fn copy(&self, memory: &Memory, into: &mut Vec<u8>) -> (Option<u64>, Duration) {
+        let at = self.began.elapsed();
+        let from = Some(at);
+        let header = self.header.clone();
+        into.clear();
+        Header { from, ..header }.write(into);
+        before_memory(into, memory.size());
+        (memory.copy(into), at)
     }
 
-    /// Counts `bytes` more that the disk holds of it, and answers how many it does with its large
-    /// frames, of `larges`.
+    /// Copies its memory if `limits` say it is time, and answers the large frames its files name no
+    /// more if it did, or when to look again.
+    fn copy_if_due(
+        &self,
+        limits: Limits,
+        larges: &Larges,
+    ) -> Result<Option<BTreeSet<Key>>, Duration> {
+        let mut log = lock(&self.log);
+        let kept = log.since_copied(larges);
+        if !log.records() || kept <= limits.due || log.copied.is_some() {
+            return Ok(None);
+        }
+        let Some(memory) = log.memory.clone() else {
+            return Ok(None);
+        };
+        let must = kept > limits.must;
+        let settled = log.is_settled();
+        let mut room = log.room.take().unwrap_or_default();
+        let rested = log.rests.map(|since| since.elapsed());
+        if settled && rested >= Some(limits.rests) {
+            drop(log);
+            let (calls, at) = self.copy(&memory, &mut room);
+            log = lock(&self.log);
+            let still = calls.is_some_and(|calls| memory.rests(calls));
+            if still && log.rests.is_some() && log.is_settled() && log.records() {
+                return Ok(Some(log.go_on(room, at)));
+            }
+        }
+        if must {
+            // Written once here, so that the guest's thread finds its pages there.
+            room.resize(memory.size() + memory.size() / 8, 0);
+            log.room = Some(room);
+        }
+        // One that runs has more to write as its step ends, after which this is asked again.
+        match rested.filter(|rested| *rested < limits.rests) {
+            Some(rested) => Err(limits.rests - rested),
+            None => Ok(None),
+        }
+    }
+
+    /// When what is kept of it begins, since the epoch.
+    fn since(&self, log: &Log) -> Duration {
+        self.header.at + log.first.at
+    }
+
+    /// Whether it still runs, and the first of its files it needs, if anything is kept of it.
+    pub(crate) fn needs(&self) -> Option<(bool, usize)> {
+        let log = lock(&self.log);
+        (!log.gone).then_some((!log.ended, log.first.part))
+    }
+
+    /// Counts `bytes` more that the disk holds of it, and answers how many it does since its memory
+    /// was copied, with its large frames, of `larges`.
     pub(crate) fn kept(&self, bytes: u64, larges: &Larges) -> u64 {
         let mut log = lock(&self.log);
         log.kept += bytes;
-        log.kept + larges.bytes(&log.larges)
+        log.since_copied(larges)
     }
 
     /// The large frames it was given, if anything is kept of it.
     pub(crate) fn larges(&self) -> BTreeSet<Key> {
-        lock(&self.log).larges.clone()
+        lock(&self.log).larges().collect()
     }
 
     /// Records it no more, unless that is so already, and answers whether this changed why.
@@ -240,6 +381,7 @@ impl Guests {
             larges_waiting: AtomicUsize::new(0),
             most: AtomicUsize::new(0),
             steps: AtomicUsize::new(0),
+            held: AtomicUsize::new(0),
             asked: AtomicU8::new(0),
         }
     }
@@ -274,7 +416,8 @@ impl Guests {
         for guest in guests {
             let mut log = lock(&guest.log);
             log.ends.clear();
-            larges.append(&mut log.larges);
+            larges.append(&mut log.first.larges);
+            larges.append(&mut log.last.larges);
             larges.append(&mut log.unsettled);
             self.cut(&mut log, 0);
         }
@@ -297,7 +440,9 @@ impl Guests {
         let mut changed = false;
         for guest in self.all() {
             let mut log = lock(&guest.log);
-            let given = log.larges.remove(&key) | log.unsettled.remove(&key);
+            let given = log.first.larges.remove(&key)
+                | log.last.larges.remove(&key)
+                | log.unsettled.remove(&key);
             drop(log);
             changed |= given && guest.leave_out(LeftOut::Unwritten);
         }
@@ -311,6 +456,10 @@ impl Guests {
         log.passed = 0;
         let dropped = log.settled - left;
         log.settled = left;
+        log.room = None;
+        if log.last.part == log.part || left == 0 {
+            log.copied = None;
+        }
         log.written.truncate(left);
         self.wrote(dropped);
     }
@@ -322,7 +471,7 @@ impl Guests {
         log.settled = log.written.len();
         self.waiting.fetch_add(added, Ordering::Relaxed);
         let larges = self.larges.settle(&log.unsettled);
-        log.larges.append(&mut log.unsettled);
+        log.last.larges.append(&mut log.unsettled);
         self.larges_waiting.fetch_add(larges, Ordering::Relaxed);
         added + larges
     }
@@ -332,7 +481,7 @@ impl Guests {
         if !larges.is_empty() {
             for guest in self.all() {
                 let log = lock(&guest.log);
-                larges.retain(|key| !log.larges.contains(key) && !log.unsettled.contains(key));
+                larges.retain(|key| !log.holds(key));
             }
         }
         self.wrote_large(self.larges.forget(&larges));
@@ -369,8 +518,11 @@ impl Guests {
     /// When the first of what is kept began, since the epoch.
     pub(crate) fn since(&self) -> Option<Duration> {
         let all = lock(&self.all);
-        let kept = all.iter().filter(|guest| !lock(&guest.log).gone);
-        kept.map(|guest| guest.at).min()
+        let kept = all.iter().filter_map(|guest| {
+            let log = lock(&guest.log);
+            (!log.gone).then(|| guest.since(&log))
+        });
+        kept.min()
     }
 
     /// Ends each guest's file here, and says what is of each up to now.
@@ -388,16 +540,18 @@ impl Guests {
             self.settle(&mut log);
             let mut files = Vec::new();
             if !log.gone {
-                files.extend(log.larges.iter().map(|key| large::file(self.run, *key)));
-                files.extend((0..log.part).map(|part| logs::file(&guest.id, part)));
+                let larges = log.larges();
+                files.extend(larges.map(|key| large::file(self.run, key)));
+                let parts = log.first.part..log.part;
+                files.extend(parts.map(|part| logs::file(&guest.id, part)));
             }
             Recorded {
                 guest: guest.name.clone(),
                 module: guest.module.clone(),
-                began: nanos(guest.at),
+                began: nanos(guest.since(&log)),
                 files,
-                last: nanos(log.last),
-                steps: Some(log.steps),
+                last: nanos(log.stepped),
+                steps: Some(log.steps - log.first.steps),
                 left_out: log.left_out.map(|why| why.why().to_owned()),
             }
         });
@@ -405,9 +559,9 @@ impl Guests {
     }
 
     /// Hands `write` what waits to be written: each guest, the number of its file, and what is to
-    /// be appended to that. Of a guest `write` answers false for, the rest is lost. What is not
-    /// settled waits on.
-    pub(crate) fn take(&self, mut write: impl FnMut(&Guest, usize, &[u8]) -> bool) {
+    /// be appended to that, and whether this is a copy of its memory. Of a guest `write` answers
+    /// false for, the rest is lost. What is not settled waits on.
+    pub(crate) fn take(&self, mut write: impl FnMut(&Guest, usize, &[u8], bool) -> bool) {
         self.asked.store(0, Ordering::SeqCst);
         for guest in self.all() {
             let mut log = lock(&guest.log);
@@ -416,10 +570,18 @@ impl Guests {
             let written = std::mem::replace(&mut log.written, left);
             let ends = std::mem::take(&mut log.ends);
             let first = log.part - ends.len();
+            let begins = log.last.part;
+            let mut copied = log.copied.take();
             drop(log);
             let mut from = 0;
             for (after, end) in ends.into_iter().chain([written.len()]).enumerate() {
-                if end > from && !write(&guest, first + after, &written[from..end]) {
+                if first + after == begins
+                    && let Some(copied) = copied.take()
+                    && !write(&guest, begins, &copied, true)
+                {
+                    break;
+                }
+                if end > from && !write(&guest, first + after, &written[from..end], false) {
                     break;
                 }
                 from = end;
@@ -459,12 +621,34 @@ impl Guests {
         }
     }
 
+    /// Copies the memory of each guest for which `limits` say it is time. Answers whether of any,
+    /// and in how long to look again, if one is due and does not rest.
+    pub(crate) fn copy_due(&self, limits: Limits) -> (bool, Option<Duration>) {
+        let (mut copied, mut again) = (false, None::<Duration>);
+        for guest in self.all() {
+            match guest.copy_if_due(limits, &self.larges) {
+                Ok(None) => {}
+                Ok(Some(larges)) => {
+                    copied = true;
+                    self.let_go(larges);
+                }
+                Err(wait) => again = Some(again.map_or(wait, |before| before.min(wait))),
+            }
+        }
+        (copied, again)
+    }
+
     /// Steps begun, and the most bytes that waited.
     pub(crate) fn cost(&self) -> (usize, usize) {
         (
             self.steps.load(Ordering::Relaxed),
             self.most.load(Ordering::Relaxed),
         )
+    }
+
+    /// The longest a guest waited for its memory to be copied.
+    pub(crate) fn held(&self) -> Duration {
+        Duration::from_micros(self.held.load(Ordering::Relaxed) as u64)
     }
 }
 
@@ -486,16 +670,14 @@ impl tape::Recorder for Recorder {
         self.guests.waiting.fetch_add(header, Ordering::Relaxed);
         all.push(Arc::clone(&guest));
         drop(all);
-        let began = Instant::now();
         self.guests.wait(&*self.writes);
         Some(Box::new(Recording {
+            step: guest.began,
             guest,
             guests: Arc::clone(&self.guests),
             writes: Arc::clone(&self.writes),
             private: false,
             sent: false,
-            began,
-            step: began,
             hash: Hash::default(),
             calling: None,
         }))
@@ -510,7 +692,6 @@ struct Recording {
     private: bool,
     /// Whether its step sent anything yet.
     sent: bool,
-    began: Instant,
     /// When its step began.
     step: Instant,
     hash: Hash,
@@ -532,7 +713,7 @@ impl Recording {
         }
         if let Entry::Began { at, .. } = entry {
             log.steps += 1;
-            log.last = self.guest.at + *at;
+            log.stepped = self.guest.header.at + *at;
             guests.steps.fetch_add(1, Ordering::Relaxed);
         }
         log.pass();
@@ -561,7 +742,7 @@ impl Recording {
             self.leave_out(LeftOut::Behind);
             return Given::Frame(Default::default());
         };
-        if !log.larges.contains(&key) {
+        if !log.last.larges.contains(&key) {
             log.unsettled.insert(key);
         }
         Given::Large(key)
@@ -588,6 +769,10 @@ impl Recording {
 }
 
 impl Tape for Recording {
+    fn loaded(&mut self, memory: Memory) {
+        lock(&self.guest.log).memory = Some(memory);
+    }
+
     fn delivered(&mut self, frames: &[Vec<u8>]) {
         if self.private {
             return;
@@ -606,7 +791,7 @@ impl Tape for Recording {
         self.step = Instant::now();
         self.hash = Hash::default();
         self.sent = false;
-        let at = self.step - self.began;
+        let at = self.step - self.guest.began;
         self.write(&Entry::Began { call, at });
     }
 
@@ -676,6 +861,26 @@ impl Tape for Recording {
         if self.sent {
             self.settle();
         }
+        if !returned || failure.is_some() {
+            return;
+        }
+        let mut log = lock(&self.guest.log);
+        log.rests = Some(Instant::now());
+        if log.is_settled()
+            && log.records()
+            && let Some(memory) = log.memory.clone()
+            && let Some(mut room) = log.room.take()
+        {
+            let started = Instant::now();
+            if let (Some(_), at) = self.guest.copy(&memory, &mut room) {
+                let larges = log.go_on(room, at);
+                drop(log);
+                let took = started.elapsed().as_micros() as usize;
+                self.guests.held.fetch_max(took, Ordering::Relaxed);
+                self.guests.let_go(larges);
+                self.writes.write_soon(Duration::ZERO);
+            }
+        }
     }
 }
 
@@ -685,6 +890,8 @@ impl Drop for Recording {
         self.settle();
         let mut log = lock(&self.guest.log);
         log.ended = true;
+        log.memory = None;
+        log.room = None;
         let said = log.left_out.is_some();
         drop(log);
         if said {

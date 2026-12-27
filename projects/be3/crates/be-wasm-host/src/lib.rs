@@ -546,6 +546,8 @@ pub(crate) struct Setup {
     /// command's `_start` runs them itself).
     pub(crate) initialize: bool,
     pub(crate) tape: Option<Box<dyn Tape>>,
+    /// The memory it goes on with (`Tape::resumes`).
+    pub(crate) resumes: Option<Vec<u8>>,
 }
 
 /// What a guest runs: a module's bytes, or a module the sandbox compiled, by its id (sandbox.rs).
@@ -678,6 +680,12 @@ impl Running {
         };
         let state = NonNull::from(Box::leak(Box::new(state)));
         let made = Self::instantiate(scope, host, &program, memory, state, setup.initialize);
+        let made = made.and_then(|exports| {
+            // the instance is made, and nothing of the guest runs.
+            // unsafe(memory)
+            Self::resume(scope, unsafe { state.as_ref() }, setup.resumes, memory, exports)?;
+            Ok(exports)
+        });
         match made {
             Ok(exports) => Ok((state, v8::Global::new(scope, exports))),
             Err(error) => {
@@ -746,6 +754,28 @@ impl Running {
                 dylink::link(scope, &answers, modules, &linked, first)
             }
         }
+    }
+
+    /// Has the guest go on with the memory its tape held, if it did.
+    fn resume(
+        scope: &mut v8::PinScope<'_, '_>,
+        state: &State,
+        held: Option<Vec<u8>>,
+        memory: Option<v8::Local<'_, v8::Object>>,
+        exports: v8::Local<'_, v8::Object>,
+    ) -> Result<(), String> {
+        let Some(held) = held else { return Ok(()) };
+        let memory = match memory {
+            Some(memory) => Some(memory),
+            None => engine::get(scope, exports, MEMORY).and_then(|memory| memory.to_object(scope)),
+        };
+        let memory = memory.ok_or("the module has no memory to go on with")?;
+        let has = state.view_in(scope).size();
+        let more = held.len().checked_sub(has);
+        let more = more.ok_or("the module begins with more memory than its guest had")?;
+        dylink::grow(scope, memory, engine::pages(more) as u32)
+            .ok_or("the memory could not grow to what its guest had")?;
+        state.view_in(scope).write(0, &held)
     }
 
     pub(crate) fn state(&self) -> &State {
@@ -830,6 +860,14 @@ impl Running {
     pub(crate) fn measure(&self) -> usize {
         self.with(|scope, _| self.state().view_in(scope).size())
     }
+
+    fn copy_memory(&self) -> Vec<u8> {
+        self.with(|scope, _| {
+            let view = self.state().view_in(scope);
+            let size = u32::try_from(view.size()).unwrap_or(u32::MAX);
+            view.read(0, size).unwrap_or_default()
+        })
+    }
 }
 
 impl Drop for Running {
@@ -849,6 +887,8 @@ impl Drop for Running {
 
 pub struct App {
     running: Running,
+    /// Says to whoever copies its memory when it runs, if it has a tape.
+    memory: Option<tape::Memory>,
     wake: Arc<Wake>,
     stopped: bool,
     gauge: Arc<gauge::Gauge>,
@@ -875,6 +915,7 @@ impl App {
                 at: Duration::from_nanos(wasi::wall(&host.clock)),
             })
         });
+        let resumes = tape.as_mut().and_then(|tape| tape.resumes());
         if let Some(tape) = &mut tape {
             tape.began(Call::Start);
         }
@@ -895,15 +936,26 @@ impl App {
             },
             initialize: true,
             tape,
+            resumes,
         };
-        let running = Running::new(host, code, beside, &wake, setup)?;
+        let mut running = Running::new(host, code, beside, &wake, setup)?;
         for name in [Call::Start, Call::Step, Call::Shutdown].map(Call::export) {
             if !running.exports(name) {
                 return Err(format!("the app has no usable {name} export"));
             }
         }
+        let state = running.state_mut();
+        let memory = match (&mut state.tape, &state.memory) {
+            (Some(tape), Memory::Fixed(store)) => {
+                let memory = tape::Memory::new(store.clone());
+                tape.loaded(memory.clone());
+                Some(memory)
+            }
+            _ => None,
+        };
         let app = Self {
             running,
+            memory,
             wake,
             stopped: false,
             gauge: gauge::Gauge::register(host.name.clone().unwrap_or_else(|| "wasm".to_owned())),
@@ -919,6 +971,11 @@ impl App {
 
     pub fn step(&mut self) -> Result<(), String> {
         self.call(Call::Step)
+    }
+
+    /// Its memory as it is now, between its steps.
+    pub fn copy_memory(&self) -> Vec<u8> {
+        self.running.copy_memory()
     }
 
     pub fn on_wake(&self, notify: impl Fn() + Send + Sync + 'static) {
@@ -957,6 +1014,9 @@ impl App {
             self.stopped = true;
             return Err(INTERRUPTED.to_owned());
         }
+        if let Some(memory) = &self.memory {
+            memory.begin();
+        }
         if let Some(tape) = &mut self.state_mut().tape
             && call != Call::Start
         {
@@ -975,6 +1035,11 @@ impl App {
             }
             Ok(()) => self.state_mut().take_error().map_or(Ok(()), Err),
         };
+        if let Some(memory) = &self.memory
+            && returned
+        {
+            memory.end();
+        }
         if let Some(tape) = &mut self.state_mut().tape {
             tape.ended(returned, outcome.as_ref().err().map(String::as_str));
         }
