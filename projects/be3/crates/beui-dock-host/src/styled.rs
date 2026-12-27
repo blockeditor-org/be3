@@ -29,7 +29,7 @@ use beui_components_styled::count_badge::CountBadge;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
 use beui_components_styled::theme::{
-    Density, NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_HEIGHT, ThemeKind, use_density, use_theme,
+    Density, NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_HEIGHT, use_density, use_theme,
 };
 use beui_components_styled::tokens::{CornerSet, Movement, Padding, Size, Space, Stroke};
 use beui_components_styled::toolbar::{Toolbar, ToolbarRoom};
@@ -50,14 +50,15 @@ use beui_view::types::Vec2;
 use beui_view::types::{Align, Direction};
 use std::rc::Rc;
 
-use beui_view::primitives::Layers;
+use beui_view::primitives::{Layers, Spacer};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Image;
 use beui_view::types::Modifiers;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{
-    ICON_CHEVRON_DOWN, ICON_GRIP_VERTICAL, ICON_LOCK, ICON_MAXIMIZE, ICON_MINIMIZE, ICON_X,
+    ICON_CHEVRON_DOWN, ICON_ELLIPSIS, ICON_GRIP_VERTICAL, ICON_LOCK, ICON_MAXIMIZE, ICON_MINIMIZE,
+    ICON_X,
 };
 use stack::{DockStackBar, DockSwitcher};
 use switch::DockSwitchPanel;
@@ -70,25 +71,22 @@ const PLATE_EDGE: Space = Space::Xs2;
 const WINDOW_RADIUS: Radius = Radius::Lg;
 const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
 const ACCENT_LINE: Size = Size::Custom(Stroke::Focus.px());
-const CARD_RADIUS: Radius = Radius::Lg;
 const TAB_SPACING: Space = Space::Md;
 const ROOMY_BAR: f32 = 400.0;
 const BAR_PADDING: Space = Space::Xs;
 const BAR_MARGIN: Space = Space::Md;
-const GRIP_WIDTH: Size = Size::Sm;
-const ICON_SIDEBAR: f32 = 38.0;
+const GRIP_WIDTH: Size = Size::Md;
 const WINDOW_OUTLINE: Stroke = Stroke::Focus;
 /// The seam between two panes, where what is behind the window shows.
 const SPLITTER_LINE: f32 = 3.0;
 const SPLITTER_REACH: f32 = 3.0;
-/// On either side of the line an e-paper seam is.
+/// On either side of the line a seam is where lines alone tell panes apart.
 const SEAM_EDGE: Space = Space::Custom((SPLITTER_LINE - Stroke::Hairline.px()) / 2.0);
 const GROUP_GLYPH: Size = Size::Xs;
-pub const WINDOW_CHROME: beui_view::types::Vec2 =
-    beui_view::types::Vec2::new(
-        2.0 * PLATE_EDGE.px(),
-        Density::Compact.title_bar().px() + 2.0 * PLATE_EDGE.px(),
-    );
+pub const WINDOW_CHROME: beui_view::types::Vec2 = beui_view::types::Vec2::new(
+    2.0 * PLATE_EDGE.px(),
+    Density::Compact.title_bar().px() + 2.0 * PLATE_EDGE.px(),
+);
 const DROP_OPACITY: f32 = 0.25;
 const DROP_LABEL_MARGIN: Space = Space::Md;
 const DROP_LABEL_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
@@ -102,27 +100,20 @@ const CURVES: DockCurves = DockCurves {
     pull: Movement::Pull.spring(),
 };
 
-/// What a dock's bars are sized for, which is a finger on a phone whatever is around the dock.
-#[derive(Clone, Copy)]
-struct BarDensity(Memo<Density>);
-
-fn bar_density() -> Memo<Density> {
-    use_context().map_or_else(use_density, |BarDensity(density)| density)
-}
-
+/// How high a bar's row is, and how wide a square piece of it and a sidebar of icons.
 fn row_height() -> Memo<Length> {
-    let density = bar_density();
+    let density = use_density();
     create_memo(move || Length::Size(density.get().title_bar()))
 }
 
-/// How high a piece of a title bar is. On e-paper, where every piece is one white, the row ends in
-/// a line but under the shown tab, which is one with its page.
+/// How high a piece of a title bar is. Where lines alone tell pieces apart the row ends in one, but
+/// under the shown tab, which is one with its page.
 fn piece_height(shown: impl Fn() -> bool + 'static) -> Memo<Length> {
-    let density = bar_density();
-    let theme = use_theme().kind;
+    let density = use_density();
+    let lined = use_theme().lined;
     create_memo(move || {
         let row = density.get().title_bar();
-        match theme.get() == ThemeKind::EPaper && !shown() {
+        match lined.get() && !shown() {
             true => Length::Size(Size::Custom(row.px() - Stroke::Hairline.px())),
             false => Length::Size(row),
         }
@@ -139,11 +130,7 @@ pub fn DockHost(
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let mode = layout.mode();
-    let around = use_density();
-    provide_context(BarDensity(create_memo(move || match mode.get() {
-        DockMode::Tiled => around.get(),
-        DockMode::Compact | DockMode::Stacked => Density::Comfortable,
-    })));
+    let density = use_density();
     let theme = use_theme();
     let back_shade = create_memo(move || ColorRole::ScrimSoft.resolve(&theme));
     let through = beui_dock::dock_shows_through();
@@ -164,7 +151,7 @@ pub fn DockHost(
             tab_keys
             splitter_thickness=SPLITTER_LINE
             splitter_reach=SPLITTER_REACH
-            icon_sidebar_width=ICON_SIDEBAR
+            icon_sidebar_width={create_memo(move || density.get().title_bar().px())}
             tab_spacing={GAP.px()}
             back_shade={back_shade}
             menu={|popup: PopupHandle| view! {
@@ -207,7 +194,6 @@ pub fn DockHost(
                 <DockDialogSheetFace handle />
             }}
             curves=CURVES
-            window_border={PLATE_EDGE.px()}
             plate={move |handle: DockPlateHandle| view! {
                 <DockPlateFace handle />
             }}
@@ -378,7 +364,10 @@ fn TabPiece(
         (true, false) => CornerSet::TOP,
         (true, true) => CornerSet::LEFT,
     });
-    let lit = create_memo(move || shown.get() && pane_focused.get());
+    let line = create_memo(move || match shown.get() && pane_focused.get() {
+        true => ColorRole::Accent,
+        false => ColorRole::None,
+    });
     let (line_width, line_height) = match vertical {
         false => (Length::INTRINSIC, Length::Size(ACCENT_LINE)),
         true => (Length::Size(ACCENT_LINE), Length::INTRINSIC),
@@ -394,9 +383,7 @@ fn TabPiece(
         >
             <Layers>
                 {children}
-                <Show value={lit}>
-                    <Frame width=line_width height=line_height fill=ColorRole::Accent />
-                </Show>
+                <Frame width=line_width height=line_height fill={line} />
             </Layers>
         </Pane>
     }
@@ -424,6 +411,8 @@ fn DockIconTab(
             (false, false) => TextColor::Muted,
         },
     );
+    let density = use_density();
+    let width = create_memo(move || Length::AtLeast(density.get().title_bar()));
     let glyph = create_memo(move || icons.with(|icons| icons.first().copied()));
     let initial = create_memo(move || {
         title
@@ -439,7 +428,7 @@ fn DockIconTab(
     view! {
         <Tooltip label={title}>
             <TabPiece vertical selected pane_focused hovered active focused dragged noticed>
-                <Frame width={Length::AtLeast(Size::TitleBar)} align=Align::Center>
+                <Frame width={width} align=Align::Center>
                     <List align=Align::Center spacing=Space::None>
                         <Show
                             value={move || picture.with(Option::is_some)}
@@ -581,12 +570,12 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
     // What is around it fills the seams within it too.
     let fill = create_memo(move || match see_through.get() || inside.get() {
         true => ColorRole::None,
-        false => ColorRole::Border,
+        false => ColorRole::Seam,
     });
     let border = create_memo(move || {
         window.then(|| match focused.get() {
             true => Border::new(ColorRole::Accent).width(WINDOW_OUTLINE),
-            false => Border::DEFAULT,
+            false => Border::new(ColorRole::WindowEdge),
         })
     });
     let radius = match window {
@@ -649,7 +638,7 @@ fn dialog_outline(focused: Memo<bool>, attention: Memo<bool>) -> Memo<Option<Bor
         let color = match (attention.get(), focused.get()) {
             (true, _) => ColorRole::Danger,
             (false, true) => ColorRole::Accent,
-            (false, false) => ColorRole::Border,
+            (false, false) => ColorRole::WindowEdge,
         };
         Some(Border::new(color).width(WINDOW_OUTLINE))
     })
@@ -719,7 +708,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
     view! {
         <Backdrop
             radius={move || match over_dialog.get() {
-                true => CARD_RADIUS,
+                true => WINDOW_RADIUS,
                 false => Radius::None,
             }}
         >
@@ -728,7 +717,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
                 width=width
                 fill=ColorRole::Surface
                 border={dialog_outline(focused, create_memo(move || attention.get()))}
-                radius=CARD_RADIUS
+                radius=WINDOW_RADIUS
             >
                 <List spacing=Space::None>
                     <Interactive
@@ -743,7 +732,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
                                 <Pane
                                     material
                                     height
-                                    radius=CARD_RADIUS
+                                    radius=WINDOW_RADIUS
                                     corners
                                     padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}
                                 >
@@ -863,17 +852,12 @@ fn DockTitleBar(
                             room
                             test_prefix={test_prefix.clone()}
                         />
-                        <DockClose
+                        <DockEnd
                             closable
                             window
                             corners
                             close={close}
                             test_prefix={test_prefix.clone()}
-                        />
-                        <DockCorner
-                            shown={move || window && !closable.get()}
-                            corners
-                            height={piece_height(|| false)}
                         />
                     </List>
                 }
@@ -895,16 +879,21 @@ fn DockSideBar(
     close: Callback<()>,
     test_prefix: String,
 ) -> NodeId {
-    let narrow = test_prefix.clone();
-    let column = test_prefix;
     let named = title.clone();
-    let column_named = title.clone();
-    let wide = create_memo(move || !icons_only.get());
     let height = row_height();
     let corners = match window {
         true => CornerSet::new(false, false, false, true),
         false => CornerSet::NONE,
     };
+    // Its tools and close button follow the grip, or in a column of icons its tabs.
+    let menu_in = move |column: bool| {
+        create_memo(move || match icons_only.get() == column {
+            true => menu.get(),
+            false => Vec::new(),
+        })
+    };
+    let closable_in =
+        move |column: bool| create_memo(move || icons_only.get() == column && closable.get());
     let rest = tabs.unwrap_or_else(|| {
         view! {
             <Pane material=Material::Clear padding={Padding::all(BAR_PADDING)}>
@@ -920,49 +909,34 @@ fn DockSideBar(
                     <ListItem grow=1.0>
                         <Pane material=Material::Clear />
                     </ListItem>
-                    <Show value={wide}>|| {
-                        let (tab, test_prefix) = (named.clone(), narrow.clone());
-                        view! {
-                            <List direction=Direction::Horizontal spacing=GAP>
-                                <DockTools
-                                    menu
-                                    tab
-                                    room=ToolbarRoom::Narrow
-                                    test_prefix={test_prefix.clone()}
-                                />
-                                <DockClose
-                                    closable
-                                    window
-                                    corners=CornerSet::NONE
-                                    close={close}
-                                    test_prefix
-                                />
-                            </List>
-                        }
-                    }</Show>
+                    <DockTools
+                        menu={menu_in(false)}
+                        tab={named.clone()}
+                        room=ToolbarRoom::Narrow
+                        test_prefix={test_prefix.clone()}
+                    />
+                    <DockEnd
+                        closable={closable_in(false)}
+                        window
+                        close={close}
+                        test_prefix={test_prefix.clone()}
+                    />
                 </List>
             </Frame>
             <ListItem grow=1.0>{rest}</ListItem>
-            <Show value={icons_only}>|| {
-                let (tab, test_prefix) = (column_named.clone(), column.clone());
-                view! {
-                    <List spacing=GAP>
-                        <DockTools
-                            menu
-                            tab
-                            direction=Direction::Vertical
-                            test_prefix={test_prefix.clone()}
-                        />
-                        <DockClose closable window corners close={close} test_prefix />
-                    </List>
-                }
-            }</Show>
-            <DockCorner shown={move || window && !(icons_only.get() && closable.get())} corners />
+            <DockTools
+                menu={menu_in(true)}
+                tab={named}
+                direction=Direction::Vertical
+                test_prefix={test_prefix.clone()}
+            />
+            <DockEnd closable={closable_in(true)} window corners close={close} test_prefix />
         </List>
     }
 }
 
-/// The menu of `tab` as a piece of its row.
+/// The menu of `tab`, at the end of the empty rest of its row: no seam parts them, as a page's own
+/// tools join those its tab came with a frame later.
 #[component]
 fn DockTools(
     menu: Memo<Vec<MenuNode>>,
@@ -974,18 +948,14 @@ fn DockTools(
     let label = tools_label(tab);
     let room = create_memo(move || room.get());
     let height = rest_height(direction);
-    // A page's own tools join those its tab came with a frame later. On e-paper a seam beside them
-    // would then be drawn twice, as it moves.
-    let theme = use_theme().kind;
-    let gap = create_memo(move || (theme.get() == ThemeKind::EPaper).then_some(0.0));
     view! {
         <Show value={move || menu.with(|menu| !menu.is_empty())}>|| {
             let (label, test_prefix) = (label.clone(), test_prefix.clone());
             view! {
-                <ListItem gap>
-                    <Pane material=Material::Chrome height align=Align2::CENTER>
+                <ListItem gap=0.0>
+                    <Pane material=Material::Clear height align=Align2::CENTER>
                         <Interactive capture_presses=true>
-                            <AtPlace place={in_title_bar()}>||
+                            <AtPlace place=Place::Title>||
                                 <Toolbar label actions=menu room direction test_prefix />
                             </AtPlace>
                         </Interactive>
@@ -994,11 +964,6 @@ fn DockTools(
             }
         }</Show>
     }
-}
-
-fn in_title_bar() -> Memo<Place> {
-    let density = bar_density();
-    create_memo(move || Place::Title(density.get()))
 }
 
 fn tools_label(tab: Prop<String>) -> Prop<String> {
@@ -1024,10 +989,10 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
     // The scroll fades the edge its hidden tabs lie past, seams and all, into the bar. While the
     // tabs are longer than the strip with the room the menu takes, it ends in a menu of every tab,
     // but for a lone one.
-    let content = create_signal(0.0);
+    let position = create_signal(None::<ScrollPosition>);
     let room = NodeRef::new();
     let clipped = create_memo(move || {
-        let content = content.get();
+        let content = position.get().map_or(0.0, |position| position.content);
         let laid = room.try_get().and_then(|room| measure(room).get());
         laid.is_some_and(|laid| content > direction.main(laid.size()))
             && menu.with(|menu| menu.len() > 1)
@@ -1042,18 +1007,22 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                 length={move || bare.get().then_some(0.0)}
             >
                 <Frame fill=ColorRole::Surface>
-                    <Scroll
-                        direction
-                        on_change={move |position: ScrollPosition| {
-                            if content.get_untracked() != position.content {
-                                content.set(position.content);
-                            }
-                        }}
-                    >
-                        <ListItem shrink=1.0>
-                            <Frame fill=ColorRole::Border>{tabs}</Frame>
-                        </ListItem>
-                    </Scroll>
+                    <Layers>
+                        <Scroll
+                            direction
+                            bar=false
+                            on_change={move |now: ScrollPosition| {
+                                if position.get_untracked() != Some(now) {
+                                    position.set(Some(now));
+                                }
+                            }}
+                        >
+                            <ListItem shrink=1.0>
+                                <Frame fill=ColorRole::Seam>{tabs}</Frame>
+                            </ListItem>
+                        </Scroll>
+                        <StripCuts direction position />
+                    </Layers>
                 </Frame>
             </ListItem>
             <ListItem grow=1.0 gap={move || bare.get().then_some(0.0)}>
@@ -1072,6 +1041,39 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
     }
 }
 
+/// Where lines alone tell pieces apart, and so nothing fades: an ellipsis at each edge a strip of
+/// tabs is cut at, so that what is left of a title does not read as one.
+#[component]
+fn StripCuts(direction: Direction, position: ReadSignal<Option<ScrollPosition>>) -> NodeId {
+    let lined = use_theme().lined;
+    let cut = move |past: fn(ScrollPosition) -> f32| {
+        let shown = create_memo(move || {
+            lined.get() && position.get().is_some_and(|position| past(position) > 0.5)
+        });
+        view! {
+            <Show value={shown}>
+                <Pane
+                    material=Material::Clear
+                    height={rest_height(direction)}
+                    padding={Padding::symmetric(Space::Xs2, Space::None)}
+                    align=Align2::CENTER
+                >
+                    <Text align=TextAlign::Center>
+                        <Icon glyph=ICON_ELLIPSIS />
+                    </Text>
+                </Pane>
+            </Show>
+        }
+    };
+    view! {
+        <List direction spacing=Space::None>
+            {cut(|position| position.offset)}
+            <Spacer />
+            {cut(|position| position.max_offset() - position.offset)}
+        </List>
+    }
+}
+
 /// The menu a clipped strip ends in.
 #[component]
 fn AllTabs(direction: Direction, menu: Memo<Vec<MenuNode>>, id: String) -> NodeId {
@@ -1079,7 +1081,7 @@ fn AllTabs(direction: Direction, menu: Memo<Vec<MenuNode>>, id: String) -> NodeI
     view! {
         <Pane material=Material::Chrome height={rest_height(direction)} align=Align2::CENTER>
             <Interactive capture_presses=true>
-                <AtPlace place={in_title_bar()}>||
+                <AtPlace place=Place::Title>||
                     <Button
                         icon_only=true
                         @test_id={id}
@@ -1128,25 +1130,48 @@ fn CloseButton(named: String, label: &'static str, place: Place, on_click: Callb
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum End {
+    Close,
+    Corner,
+}
+
+/// What a bar ends in: the button that closes what the bar is of while it is `closable`, or else, at
+/// the corner of a floating window, an empty piece rounded like it.
 #[component]
-fn DockClose(
+fn DockEnd(
     closable: Memo<bool>,
     /// Whether it closes a floating window.
     window: bool,
-    /// The corners it has of a floating window, being the end of its bar.
+    /// The corners it has of a floating window.
+    #[prop(default = CornerSet::NONE)]
     corners: CornerSet,
     close: Callback<()>,
     test_prefix: String,
 ) -> DynamicSegment<ListItem> {
-    let named = format!("{test_prefix}.close");
+    let end = create_memo(move || match closable.get() {
+        true => Some(End::Close),
+        false => (corners != CornerSet::NONE).then_some(End::Corner),
+    });
     let height = piece_height(|| false);
     view! {
-        <Show value={closable}>|| {
-            let named = named.clone();
-            view! {
-                <CloseWindow named label="Close pane" window corners height on_click={close} />
+        <Dynamic value={end}>|end: End| {
+            let named = format!("{test_prefix}.close");
+            match end {
+                End::Close => view! {
+                    <CloseWindow named label="Close pane" window corners height on_click={close} />
+                },
+                End::Corner => view! {
+                    <Pane
+                        material=Material::Clear
+                        width={Size::Custom(WINDOW_RADIUS.px())}
+                        height={Size::Custom(WINDOW_RADIUS.px())}
+                        radius=WINDOW_RADIUS
+                        corners
+                    />
+                },
             }
-        }</Show>
+        }</Dynamic>
     }
 }
 
@@ -1166,7 +1191,7 @@ fn CloseWindow(
         false => Material::Chrome,
     };
     let width = create_memo({
-        let density = bar_density();
+        let density = use_density();
         move || Length::AtLeast(density.get().title_bar())
     });
     view! {
@@ -1195,22 +1220,6 @@ fn CloseWindow(
                 }
             </unstyled::Button>
         </Interactive>
-    }
-}
-
-/// The end of a floating window's bar with no close button: the window's rounded corner.
-#[component]
-fn DockCorner(
-    shown: Prop<bool>,
-    corners: CornerSet,
-    #[prop(default = Length::INTRINSIC)] height: Prop<Length>,
-) -> DynamicSegment<ListItem> {
-    view! {
-        <Show value={shown}>
-            <ListItem length={WINDOW_RADIUS.px()}>
-                <Pane material=Material::Clear height radius=WINDOW_RADIUS corners />
-            </ListItem>
-        </Show>
     }
 }
 
@@ -1265,25 +1274,24 @@ fn DockSplitterFace(handle: DockSplitterHandle) -> NodeId {
     let lit = create_memo(move || match (active.get(), hovered.get()) {
         (true, _) => ColorRole::Accent,
         (false, true) => ColorRole::TextMuted,
-        (false, false) => ColorRole::Border,
+        (false, false) => ColorRole::Seam,
     });
     let padding = match direction {
         Direction::Horizontal => Padding::horizontal(Space::Custom(SPLITTER_REACH)),
         Direction::Vertical => Padding::vertical(Space::Custom(SPLITTER_REACH)),
     };
     let ring = focus_ring(focused);
-    // On e-paper the seam is a line as thin as its others.
-    let theme = use_theme().kind;
-    let beside = create_memo(move || match (theme.get(), direction) {
-        (ThemeKind::EPaper, Direction::Horizontal) => Padding::horizontal(SEAM_EDGE),
-        (ThemeKind::EPaper, Direction::Vertical) => Padding::vertical(SEAM_EDGE),
-        _ => Padding::ZERO,
+    let lined = use_theme().lined;
+    let beside = create_memo(move || match (lined.get(), direction) {
+        (true, Direction::Horizontal) => Padding::horizontal(SEAM_EDGE),
+        (true, Direction::Vertical) => Padding::vertical(SEAM_EDGE),
+        (false, _) => Padding::ZERO,
     });
     let line = view! {
         <Frame
-            fill={move || match theme.get() {
-                ThemeKind::EPaper => ColorRole::Background,
-                _ => ColorRole::None,
+            fill={move || match lined.get() {
+                true => ColorRole::Background,
+                false => ColorRole::None,
             }}
             padding={beside}
         >

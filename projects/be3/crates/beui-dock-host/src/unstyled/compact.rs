@@ -43,7 +43,7 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
                         </ListItem>
                     },
                     (true, true) => {
-                        let across = (!portrait).then_some(dock.icon_sidebar_width);
+                        let across = move || (!portrait).then(|| dock.icon_sidebar_width.get());
                         view! {
                             <ListItem grow=1.0>
                                 <List direction spacing=0.0>
@@ -269,13 +269,12 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
             </DockPlate>
         },
     };
-    let narrow = dock.icon_sidebar_width;
     let parts = ChromeParts {
         floating: false,
         window: false,
         focused,
         vertical,
-        sidebar_width: create_memo(move || narrow),
+        sidebar_width: dock.icon_sidebar_width,
         sidebar_splitter: None,
         bar: Some(bar),
         bar_shown: create_memo(|| true),

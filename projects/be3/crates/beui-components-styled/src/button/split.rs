@@ -11,6 +11,7 @@ use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::place::{Place, Placed};
 use crate::text::{Icon, Text};
+use crate::theme::use_density;
 use crate::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 
@@ -29,6 +30,7 @@ pub(super) fn SplitFrame(
     main: NodeId,
     arrow: NodeId,
 ) -> NodeId {
+    let density = use_density();
     component_accessibility(unstyled::labelled_node(Role::Group, None, label));
     let fill = create_memo(move || role.get().fill(place.get(), disabled.get(), false, false));
     let border = create_memo(move || role.get().border(place.get()));
@@ -39,7 +41,7 @@ pub(super) fn SplitFrame(
             border={border}
             radius=Radius::Md
             padding=INSET
-            height={place.look(|place| place.height(false))}
+            height={move || place.get().height(false, density.get())}
         >
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow={grow}>{main}</ListItem>
@@ -62,6 +64,7 @@ pub(super) fn MainFace(
     widest: Option<Prop<String>>,
     leading: Option<Child>,
 ) -> NodeId {
+    let density = use_density();
     let justify = create_memo(move || match wide.get() {
         true => Justify::Center,
         false => Justify::Start,
@@ -76,7 +79,7 @@ pub(super) fn MainFace(
                 <ButtonContent
                     handle
                     role
-                    text={place.look(|place| place.text(false))}
+                    text={move || place.get().text(false, density.get())}
                     image
                     busy={busy}
                     justify={justify}
@@ -91,6 +94,7 @@ pub(super) fn MainFace(
 
 #[component]
 pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, place: Placed) -> NodeId {
+    let density = use_density();
     let padding = create_memo(move || {
         let (_, arrow, vertical) = place.get().split_padding();
         Padding::symmetric(arrow, vertical)
@@ -122,7 +126,7 @@ pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, place: Pla
                 <HalfFace handle role held side=Side::Trailing padding={padding}>
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                         <Text
-                            size={place.look(|place| place.text(false))}
+                            size={move || place.get().text(false, density.get())}
                             color={ink}
                             align=TextAlign::Center
                         >

@@ -24,6 +24,10 @@ pub enum ColorRole {
     /// a highlighted lane.
     Shade,
     Border,
+    /// Between the panes of a window and the pieces of its bars.
+    Seam,
+    /// Around a floating window.
+    WindowEdge,
     Text,
     TextMuted,
     Accent,
@@ -58,7 +62,7 @@ pub enum ColorRole {
 }
 
 impl ColorRole {
-    pub const ROLES: [ColorRole; 41] = [
+    pub const ROLES: [ColorRole; 43] = [
         ColorRole::Background,
         ColorRole::Surface,
         ColorRole::Control,
@@ -66,6 +70,8 @@ impl ColorRole {
         ColorRole::State(StateShade::Hover),
         ColorRole::State(StateShade::Pressed),
         ColorRole::Border,
+        ColorRole::Seam,
+        ColorRole::WindowEdge,
         ColorRole::Text,
         ColorRole::TextMuted,
         ColorRole::Accent,
@@ -120,6 +126,8 @@ impl ColorRole {
             ColorRole::Control => theme.control.get(),
             ColorRole::Shade => theme.shade.get(),
             ColorRole::Border => theme.border.get(),
+            ColorRole::Seam => theme.seam.get(),
+            ColorRole::WindowEdge => theme.window_edge.get(),
             ColorRole::Text => theme.text.get(),
             ColorRole::TextMuted => theme.text_muted.get(),
             ColorRole::Accent => theme.accent.get(),
@@ -159,6 +167,8 @@ impl ColorRole {
             ColorRole::Control => "control",
             ColorRole::Shade => "shade",
             ColorRole::Border => "border",
+            ColorRole::Seam => "seam",
+            ColorRole::WindowEdge => "window edge",
             ColorRole::Text => "text",
             ColorRole::TextMuted => "text muted",
             ColorRole::Accent => "accent",

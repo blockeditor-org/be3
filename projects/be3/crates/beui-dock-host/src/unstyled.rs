@@ -117,7 +117,8 @@ pub struct DockTabHandle {
     pub tabs: Memo<Vec<TabId>>,
     pub has_next: Memo<bool>,
     pub selected: Memo<bool>,
-    /// Whether its pane is the focused one.
+    /// Whether its tab says that its pane is the focused one, as nothing else does: a floating
+    /// window with no other pane is outlined for it.
     pub pane_focused: Memo<bool>,
     pub hovered: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
@@ -333,7 +334,7 @@ struct State {
     group_inset: f32,
     tab_spacing: f32,
     back_shade: Memo<Color>,
-    icon_sidebar_width: f32,
+    icon_sidebar_width: Memo<f32>,
     rect: ReadSignal<Rect>,
     outer: ReadSignal<Vec2>,
     dock_body: NodeRef,
@@ -389,7 +390,6 @@ struct State {
     dialog_chrome: RenderFn<DockDialogHandle, NodeId>,
     dialog_sheet: Option<RenderFn<DockDialogSheetHandle, NodeId>>,
     curves: DockCurves,
-    window_border: f32,
     dialog_frames: Stored<RefCell<HashMap<TabId, NodeRef>>>,
     dialog_bodies: Stored<RefCell<HashMap<TabId, NodeRef>>>,
     dialog_focus: Signal<Option<TabId>>,
@@ -1216,7 +1216,7 @@ impl State {
         let narrow = self.icon_sidebar_width;
         create_memo(move || match leaf {
             Some(leaf) => state.with(|state| match state.is_icons_only(leaf) {
-                true => narrow,
+                true => narrow.get(),
                 false => state.sidebar_width(leaf),
             }),
             None => SIDEBAR_WIDTH,
@@ -1825,8 +1825,8 @@ impl Grip {
         }
     }
 
-    fn rect(self, upright: bool, size: Vec2, border: f32) -> Rect {
-        let (reach, corner) = (HANDLE_REACH + border, GRIP_CORNER);
+    fn rect(self, upright: bool, size: Vec2) -> Rect {
+        let (reach, corner) = (HANDLE_REACH, GRIP_CORNER);
         let far = pos2(size.x - reach, size.y - reach);
         let along = vec2(size.x - corner * 2.0, reach);
         let down = vec2(reach, size.y - corner * 2.0);
@@ -1896,20 +1896,24 @@ impl Grip {
 /// The edges of its surface that the body of `leaf` lies along: those its pane does, but where the
 /// pane's own bar is between, and in a group those of the pane showing the group.
 fn body_edges(state: &DockState, leaf: LeafId) -> InsetSides {
-    let edges = || {
-        let tree = state.tree_of(leaf)?;
-        let shape = tree_shape(state, tree)?;
-        let (around, titled) = match tree {
+    let around =
+        match state.tree_of(leaf) {
             // A floating window of several panes has its title bar over all of them.
-            Tree::Surface(surface) => (
-                InsetSides::ALL,
-                state.window_rect(surface).is_some() && matches!(shape, DockShape::Split { .. }),
-            ),
-            Tree::Group(group) => (body_edges(state, state.holder(group)?.0), false),
+            Some(Tree::Surface(surface)) => InsetSides::ALL
+                .top(state.window_rect(surface).is_none() || fills_window(state, leaf)),
+            Some(Tree::Group(group)) => (state.holder(group))
+                .map_or(InsetSides::NONE, |(holder, _)| body_edges(state, holder)),
+            None => InsetSides::NONE,
         };
-        edges_along(&shape, leaf, around.top(around.top && !titled))
-    };
-    let at = edges().unwrap_or_default();
+    let at =
+        (state.splits_around(leaf).into_iter()).fold(around, |at, (direction, second)| {
+            match (direction, second) {
+                (Direction::Horizontal, false) => at.right(false),
+                (Direction::Horizontal, true) => at.left(false),
+                (Direction::Vertical, false) => at.bottom(false),
+                (Direction::Vertical, true) => at.top(false),
+            }
+        });
     match (
         state.is_bare(leaf) || barless(state, leaf),
         state.is_vertical(leaf),
@@ -1920,23 +1924,10 @@ fn body_edges(state: &DockState, leaf: LeafId) -> InsetSides {
     }
 }
 
-/// Which edges of `around`, those `shape` lies along, `leaf` of it does.
-fn edges_along(shape: &DockShape, leaf: LeafId, around: InsetSides) -> Option<InsetSides> {
-    match shape {
-        DockShape::Leaf(held) => (*held == leaf).then_some(around),
-        DockShape::Split {
-            direction,
-            first,
-            second,
-            ..
-        } => {
-            let (before, after) = match direction {
-                Direction::Horizontal => (around.right(false), around.left(false)),
-                Direction::Vertical => (around.bottom(false), around.top(false)),
-            };
-            edges_along(first, leaf, before).or_else(|| edges_along(second, leaf, after))
-        }
-    }
+/// Whether `leaf` is all there is of a floating window, whose title bar is its own.
+fn fills_window(state: &DockState, leaf: LeafId) -> bool {
+    matches!(state.tree_of(leaf), Some(Tree::Surface(surface))
+        if state.window_rect(surface).is_some() && state.splits_around(leaf).is_empty())
 }
 
 /// Whether `leaf` shows no bar at all, holding nothing and hiding its bar while it does.
@@ -1979,7 +1970,7 @@ pub(crate) struct DockConfig {
     pub(crate) group_inset: f32,
     pub(crate) tab_spacing: f32,
     pub(crate) back_shade: Memo<Color>,
-    pub(crate) icon_sidebar_width: f32,
+    pub(crate) icon_sidebar_width: Memo<f32>,
     pub(crate) inset: Prop<f32>,
     pub(crate) tab: RenderFn<DockTabHandle, NodeId>,
     pub(crate) content: RenderFn<TabId, NodeId>,
@@ -2002,7 +1993,6 @@ pub(crate) struct DockConfig {
     pub(crate) dialog_chrome: Option<RenderFn<DockDialogHandle, NodeId>>,
     pub(crate) dialog_sheet: Option<RenderFn<DockDialogSheetHandle, NodeId>>,
     pub(crate) curves: DockCurves,
-    pub(crate) window_border: f32,
     pub(crate) bar_margin: f32,
     pub(crate) covers: Signal<BarCovers>,
     pub(crate) attention: Signal<(u64, Option<TabId>)>,
@@ -2075,7 +2065,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         dialog_chrome,
         dialog_sheet,
         curves,
-        window_border,
         bar_margin,
         bar_band,
         attention,
@@ -2182,7 +2171,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
             .unwrap_or_else(|| RenderFn::new(|handle: DockDialogHandle| handle.body)),
         dialog_sheet,
         curves,
-        window_border,
         dialog_frames: store(RefCell::default()),
         dialog_bodies: store(RefCell::default()),
         dialog_focus,
@@ -3791,8 +3779,9 @@ fn DockTabView(
         Entry::Tab(_) => false,
     };
     let floating = dock.floats(leaf);
-    let pane_focused =
-        create_memo(move || dock.state.with(|state| state.focused_bar() == Some(leaf)));
+    let pane_focused = create_memo(move || {
+        (dock.state).with(|state| state.focused_bar() == Some(leaf) && !fills_window(state, leaf))
+    });
     let host = match entry {
         Entry::Group(group) => untrack(|| dock.group_host.call(group)),
         Entry::Tab(_) => None,
@@ -4145,7 +4134,7 @@ fn DockSidebarSplitter(dock: State, leaf: LeafId) -> NodeId {
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Splitter);
         node.set_numeric_value(f64::from(width.get()));
-        node.set_min_numeric_value(f64::from(narrow));
+        node.set_min_numeric_value(f64::from(narrow.get()));
         node
     }));
     let face = dock.splitter.call(DockSplitterHandle {
@@ -4159,7 +4148,7 @@ fn DockSidebarSplitter(dock: State, leaf: LeafId) -> NodeId {
     let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
         let start = state.with_untracked(|state| state.sidebar_width(leaf));
         let start = match state.with_untracked(|state| state.is_icons_only(leaf)) {
-            true => narrow,
+            true => narrow.get_untracked(),
             false => start,
         };
         grabbed.set(Some((start, press.pos, press.pos.x)));
@@ -4647,7 +4636,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                             </CanvasItem>
                             <ForEach value={GRIPS.to_vec()}>|(grip, upright): (Grip, bool)| {
                                 let dock = dock;
-                                let handle_rect = create_memo(move || grip.rect(upright, size.get(), dock.window_border));
+                                let handle_rect = create_memo(move || grip.rect(upright, size.get()));
                                 let x = create_memo(move || handle_rect.get().min.x);
                                 let y = create_memo(move || handle_rect.get().min.y);
                                 let width = create_memo(move || handle_rect.get().width());

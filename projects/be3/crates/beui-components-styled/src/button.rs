@@ -9,8 +9,8 @@ use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::place::{Place, Placed};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
-use crate::theme::Density;
 use crate::text::{Icon, Text, TextColor, TextSize};
+use crate::theme::{Density, use_density};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -39,8 +39,8 @@ impl Place {
     pub(crate) fn padding(self, icon_only: bool) -> Padding {
         let (horizontal, vertical) = match (self, icon_only) {
             (Place::Row, true) => (Space::Xs2, Space::Xs2),
-            (Place::Title(_), true) => (Space::Xs2, Space::None),
-            (Place::Title(_), false) => (Space::Sm, Space::None),
+            (Place::Title, true) => (Space::Xs2, Space::None),
+            (Place::Title, false) => (Space::Sm, Space::None),
             (Place::Row, false) => (Space::Sm, Space::Xs2),
             (Place::Bar, true) => (Space::Xs, Space::Xs),
             (Place::Bar, false) => (Space::Md, Space::None),
@@ -50,22 +50,22 @@ impl Place {
         Padding::symmetric(horizontal, vertical)
     }
 
-    pub(crate) fn width(self, icon_only: bool) -> Length {
+    pub(crate) fn width(self, icon_only: bool, density: Density) -> Length {
         match (self, icon_only) {
             (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, true) => Length::AtLeast(MIN_HIT),
-            (Place::Title(density), true) => Length::AtLeast(density.title_bar()),
+            (Place::Title, true) => Length::AtLeast(density.title_bar()),
             (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
             (_, false) => Length::INTRINSIC,
         }
     }
 
-    pub(crate) fn height(self, icon_only: bool) -> Length {
+    pub(crate) fn height(self, icon_only: bool, density: Density) -> Length {
         match (self, icon_only) {
             (Place::Bar, false) => Length::Size(Size::Toolbar),
             (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, _) => Length::AtLeast(MIN_HIT),
-            (Place::Title(density), _) => Length::Size(density.title_bar()),
+            (Place::Title, _) => Length::Size(density.title_bar()),
             (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
             (Place::Page | Place::Line, false) => Length::INTRINSIC,
         }
@@ -73,7 +73,7 @@ impl Place {
 
     pub(crate) fn align(self) -> Align2 {
         match self {
-            Place::Bar | Place::Title(_) => Align2::CENTER,
+            Place::Bar | Place::Title => Align2::CENTER,
             _ => Align2::STRETCH,
         }
     }
@@ -81,15 +81,16 @@ impl Place {
     pub(crate) fn radius(self) -> Radius {
         match self {
             Place::Bar => Radius::Tab,
-            Place::Title(_) => Radius::None,
+            Place::Title => Radius::None,
             _ => Radius::Md,
         }
     }
 
-    pub(crate) fn text(self, icon_only: bool) -> TextSize {
+    pub(crate) fn text(self, icon_only: bool, density: Density) -> TextSize {
         match (self, icon_only) {
-            (Place::Row | Place::Title(Density::Compact), true) => TextSize::Xs,
-            (Place::Row | Place::Title(Density::Compact), false) => TextSize::Sm,
+            (Place::Title, _) if density == Density::Comfortable => TextSize::Base,
+            (Place::Row | Place::Title, true) => TextSize::Xs,
+            (Place::Row | Place::Title, false) => TextSize::Sm,
             _ => TextSize::Base,
         }
     }
@@ -98,7 +99,7 @@ impl Place {
     /// above and below both.
     fn split_padding(self) -> (Space, Space, Space) {
         match self {
-            Place::Row | Place::Title(_) => (Space::Xs, Space::Xs2, Space::None),
+            Place::Row | Place::Title => (Space::Xs, Space::Xs2, Space::None),
             Place::Page | Place::Line => (Space::Lg, Space::Xs, Space::Sm),
             Place::Bar => (Space::Sm, Space::Xs2, Space::None),
         }
@@ -108,7 +109,7 @@ impl Place {
         match self {
             Place::Row => Stroke::Hairline,
             // Inside its piece of the bar.
-            Place::Title(_) => Stroke::Custom(-Stroke::Focus.px()),
+            Place::Title => Stroke::Custom(-Stroke::Focus.px()),
             _ => Stroke::Focus,
         }
     }
@@ -413,8 +414,9 @@ pub fn ButtonFace(
         }
         (place, icon_only) => place.padding(icon_only),
     });
-    let width = create_memo(move || place.get().width(icon_only.get()));
-    let height = create_memo(move || place.get().height(icon_only.get()));
+    let density = use_density();
+    let width = create_memo(move || place.get().width(icon_only.get(), density.get()));
+    let height = create_memo(move || place.get().height(icon_only.get(), density.get()));
     view! {
         <Tooltip label={tooltip}>
             <FocusRing
@@ -434,7 +436,7 @@ pub fn ButtonFace(
                     <ButtonContent
                         handle
                         role
-                        text={move || place.get().text(icon_only.get())}
+                        text={move || place.get().text(icon_only.get(), density.get())}
                         trailing_glyph
                         image
                         busy

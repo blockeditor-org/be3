@@ -1,6 +1,7 @@
 use crate::Action;
 use crate::frame::{Border, ColorRole, Frame};
 use crate::state_shade::StateShade;
+use crate::theme::use_density;
 use accesskit::{Node, Role};
 use beui_view::types::icons::Glyph;
 
@@ -67,9 +68,10 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
         (Place::Page, false) => Padding::symmetric(Space::Lg, Space::Md),
         (place, icon_only) => place.padding(icon_only),
     });
-    let width = create_memo(move || place.get().width(icon_only.get()));
-    let text = create_memo(move || place.get().text(icon_only.get()));
-    let height = create_memo(move || place.get().height(icon_only.get()));
+    let density = use_density();
+    let width = create_memo(move || place.get().width(icon_only.get(), density.get()));
+    let text = create_memo(move || place.get().text(icon_only.get(), density.get()));
+    let height = create_memo(move || place.get().height(icon_only.get(), density.get()));
     let text_color = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
         false => TextColor::Default,
