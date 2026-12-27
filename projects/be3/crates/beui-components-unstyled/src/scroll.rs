@@ -1489,6 +1489,7 @@ fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
             grabs_pointer={autoscroll.active}
             @node_ref=&catcher
             claims={coasting}
+            touch_target={move || coasting.with(|claims| !claims.is_empty())}
             presses={press.presses()}
             on_pointer={press.on_pointer()}
             on_hover_move={move |press: PointerPress| {
