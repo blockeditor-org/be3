@@ -2,8 +2,6 @@
 
 Depends on: none.
 
-The user decides whether this is built: it is a new feature, and nothing is lost without it.
-
 A folder keeps no steps: `FolderContent` and `WorkspaceContent` are not registered with `undo`
 (projects/be3/crates/be-block-content), so their history says `can_undo: false` and Ctrl+Z does
 nothing (seen in a test). A file moved, added, renamed or removed in the files pane is put back
