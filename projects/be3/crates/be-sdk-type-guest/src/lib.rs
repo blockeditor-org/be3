@@ -802,7 +802,7 @@ impl Module {
                     lacking::Carried {
                         editor_calls: lacking::EditorCalls::default(),
                         lost_edits: false,
-                        made_on: None,
+                        before: None,
                         ..replica.carry(epoch)
                     }
                 })
@@ -1393,6 +1393,11 @@ impl replicas::GuestReplica for OpenReplica {
 
     fn resent(&self, editor: EditorId) -> LocalFuture<()> {
         self.module.input(self.id, Input::Resent { editor });
+        Box::pin(ready(()))
+    }
+
+    fn all_resent(&self) -> LocalFuture<()> {
+        self.module.input(self.id, Input::AllResent);
         Box::pin(ready(()))
     }
 

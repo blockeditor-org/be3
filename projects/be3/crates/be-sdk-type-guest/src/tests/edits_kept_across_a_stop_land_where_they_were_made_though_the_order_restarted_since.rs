@@ -45,9 +45,8 @@ fn edits_kept_across_a_stop_land_where_they_were_made_though_the_order_restarted
             "the session restarted while the device was away"
         );
 
-        sim.kept_opening = Some(made_on);
-        sim.open(1);
         sim.given_again = vec![(1, kept)];
+        sim.open(1);
         sim.attach(1, 1, true);
         sim.follow_lacking(1, 1);
         assert_eq!(prose(&sim.content(1)), after);

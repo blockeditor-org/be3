@@ -70,9 +70,7 @@ fn an_edit_whose_first_copy_is_passed_over_is_given_again_after_a_crash() {
 
     // The host gives again what the order does not hold, with what it was carried to.
     let held = Submitted::decode(&carried.payload).expect("a submission decodes");
-    sim.kept_opening = Some(made_on);
     sim.kept_submitted = held.through;
-    sim.carried = sim.kept_carried[&1].clone();
     sim.given_again = vec![(1, typed)];
     // The submissions taken on their way are never answered: the replica they went from is
     // opened again.

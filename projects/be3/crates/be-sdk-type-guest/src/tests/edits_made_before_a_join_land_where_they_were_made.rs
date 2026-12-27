@@ -61,12 +61,8 @@ fn edited_before_a_join(deletes: bool, typed_since: bool, stops: bool) {
     };
     match stops {
         true => {
-            let made_on = sim.devices[1].status.positions;
-            let kept = sim.devices[1].kept.clone();
             sim.crash(1);
-            sim.kept_opening = Some(made_on);
             sim.open(1);
-            sim.given_again = kept;
             sim.attach(1, 1, true);
             sim.type_at(1, 1, sim.typed(1, 1).len(), "!");
             let at = since.len() + "zero".len();
