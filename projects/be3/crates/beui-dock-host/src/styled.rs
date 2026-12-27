@@ -1,4 +1,5 @@
-use beui_components_styled::material::{Material, Pane};
+use beui_components_styled::Material;
+use beui_components_styled::material::Pane;
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
@@ -27,7 +28,9 @@ use beui_components_styled::card::BEAK;
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
 use beui_components_styled::sheet::ModalSheet;
-use beui_components_styled::text::{Icon, Text, TextColor, TextSize, use_text_room};
+use beui_components_styled::text::{
+    Icon, Text, TextColor, TextSize, provide_on_glass, use_text_room,
+};
 use beui_components_styled::theme::{NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_HEIGHT, use_theme};
 use beui_components_styled::tokens::{CornerSet, Movement, Padding, Size, Space, Stroke};
 use beui_components_styled::toolbar::{Toolbar, ToolbarRoom};
@@ -44,9 +47,8 @@ use beui_view::primitives::Interactive;
 use beui_view::types::Align2;
 use beui_view::types::PointerPress;
 use beui_view::types::ScrollPosition;
-use beui_view::types::Vec2;
 use beui_view::types::pixel_grid::PixelGrid;
-use beui_view::types::{Align, Direction};
+use beui_view::types::{Align, Direction, Sides, Vec2};
 use std::rc::Rc;
 
 use beui_view::primitives::{Layers, Spacer};
@@ -65,6 +67,10 @@ use switch::DockSwitchPanel;
 const TAB_PADDING_HORIZONTAL: Space = Space::Md;
 /// How far apart the pieces of a row are.
 const GAP: Space = Space::Custom(Stroke::Hairline.px());
+/// How far past the dock's own edge a plate goes on, so that its rounded edge is out of sight.
+const PLATE_REACH: f32 = 16.0;
+/// How far a shown tab reaches into its body's plate, to be one with it.
+const TAB_REACH: f32 = 8.0;
 const WINDOW_RADIUS: Radius = Radius::Lg;
 const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
 const ACCENT_LINE: Size = Size::Custom(Stroke::Focus.px());
@@ -255,6 +261,7 @@ fn DockAwayFace(handle: DockAwayHandle) -> NodeId {
 
 #[component]
 fn DockTabFace(handle: DockTabHandle) -> NodeId {
+    provide_on_glass(true);
     let DockTabHandle {
         entry,
         title,
@@ -364,6 +371,11 @@ fn TabPiece(
         true => ColorRole::Accent,
         false => ColorRole::None,
     });
+    let reach = create_memo(move || match (shown.get(), vertical) {
+        (false, _) => Sides::ZERO,
+        (true, false) => Sides::ZERO.bottom(TAB_REACH),
+        (true, true) => Sides::ZERO.right(TAB_REACH),
+    });
     let (line_width, line_height) = match vertical {
         false => (Length::INTRINSIC, Length::Size(ACCENT_LINE)),
         true => (Length::Size(ACCENT_LINE), Length::INTRINSIC),
@@ -376,6 +388,7 @@ fn TabPiece(
             height
             radius=SHOWN_TAB_RADIUS
             corners
+            reach
         >
             <Layers>
                 {children}
@@ -572,9 +585,9 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         content,
     } = handle;
     // What is around it fills the seams within it too.
-    let fill = create_memo(move || match see_through.get() || inside.get() {
-        true => ColorRole::None,
-        false => ColorRole::Border,
+    let material = create_memo(move || match see_through.get() || inside.get() {
+        true => Material::None,
+        false => Material::Seam,
     });
     // A node of its own, so that the focus coming or going paints the outline alone.
     let outline = create_memo(move || {
@@ -589,7 +602,7 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
     };
     view! {
         <Layers>
-            <Frame fill radius fill_insets=true>{content}</Frame>
+            <Pane material radius corners=CornerSet::ALL fill_insets=true>{content}</Pane>
             {window.then(|| view! {
                 <Frame inert=true border={outline} radius />
             })}
@@ -633,6 +646,19 @@ fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
             inset(edges.bottom),
         )
     });
+    let reach = create_memo(move || {
+        let DockPlateShape { floating, edges } = shape.get();
+        let past = |along: bool| match along && !floating {
+            true => PLATE_REACH,
+            false => 0.0,
+        };
+        Sides::new(
+            past(edges.left),
+            past(edges.top),
+            past(edges.right),
+            past(edges.bottom),
+        )
+    });
     view! {
         <Pane
             material={move || match see_through.get() {
@@ -642,6 +668,7 @@ fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
             radius=WINDOW_RADIUS
             corners
             padding
+            reach
             fill_insets=true
         >
             {body}
@@ -707,7 +734,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
     let width = create_memo(move || Size::Custom(size.get().x + 2.0 * PLATE_EDGE.px()));
     let material = create_memo(move || match notice.with(Option::is_some) {
         true => Material::Active,
-        false => Material::Clear,
+        false => Material::Bar,
     });
     let height = title_row();
     let corners = CornerSet::new(true, !closable, false, false);
@@ -747,6 +774,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
                             <ListItem grow=1.0>
                                 <Pane
                                     material
+                                    solid=true
                                     height
                                     radius=WINDOW_RADIUS
                                     corners
@@ -776,6 +804,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
                                     label="Close"
                                     glyph=ICON_X
                                     material=Material::Danger
+                                    solid=true
                                     corners={CornerSet::new(false, true, false, false)}
                                     height
                                     on_click={close}
@@ -840,6 +869,7 @@ fn DockTitleBar(
     close: Callback<()>,
     test_prefix: String,
 ) -> NodeId {
+    provide_on_glass(true);
     let named = title.clone();
     let corners = match window {
         true => CornerSet::new(false, true, false, false),
@@ -854,7 +884,7 @@ fn DockTitleBar(
     let rest = tabs.unwrap_or_else(|| {
         view! {
             <Pane
-                material=Material::Clear
+                material=Material::Bar
                 height={piece_height(|| false)}
                 radius=WINDOW_RADIUS
                 corners={rest_corners}
@@ -915,6 +945,7 @@ fn DockSideBar(
     close: Callback<()>,
     test_prefix: String,
 ) -> NodeId {
+    provide_on_glass(true);
     let (named, ends_named) = (title.clone(), title.clone());
     let ends_prefix = test_prefix.clone();
     let height = title_row();
@@ -934,7 +965,7 @@ fn DockSideBar(
         move |column: bool| create_memo(move || icons_only.get() == column && closable.get());
     let rest = tabs.unwrap_or_else(|| {
         view! {
-            <Pane material=Material::Clear padding={Padding::all(BAR_PADDING)}>
+            <Pane material=Material::Bar padding={Padding::all(BAR_PADDING)}>
                 <Text overflow=Overflow::Ellipsis>{title}</Text>
             </Pane>
         }
@@ -945,7 +976,7 @@ fn DockSideBar(
                 <List direction=Direction::Horizontal spacing=GAP>
                     {grip}
                     <ListItem grow=1.0>
-                        <Pane material=Material::Clear />
+                        <Pane material=Material::Bar />
                     </ListItem>
                     <DockTools
                         menu={menu_in(false)}
@@ -1003,7 +1034,7 @@ fn DockTools(
             view! {
                 <ListItem gap=0.0>
                     <Pane
-                        material=Material::Clear
+                        material=Material::Bar
                         height
                         align=Align2::CENTER
                         radius=WINDOW_RADIUS
@@ -1035,6 +1066,7 @@ fn rest_height(direction: Direction) -> Prop<Length> {
 
 #[component]
 fn DockStrip(handle: DockStripHandle) -> NodeId {
+    provide_on_glass(true);
     let DockStripHandle {
         direction,
         tabs,
@@ -1081,7 +1113,7 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                             }}
                         >
                             <ListItem shrink=1.0>
-                                <Frame fill=ColorRole::Border>{tabs}</Frame>
+                                <Pane material=Material::Seam>{tabs}</Pane>
                             </ListItem>
                         </Scroll>
                         <StripCuts direction position />
@@ -1099,7 +1131,7 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                 <Pane
                     material={move || match bare.get() {
                         true => Material::Plate,
-                        false => Material::Clear,
+                        false => Material::Bar,
                     }}
                     height={rest_height(direction)}
                     radius=WINDOW_RADIUS
@@ -1128,7 +1160,7 @@ fn StripCuts(direction: Direction, position: Signal<Option<ScrollPosition>>) -> 
         view! {
             <Show value={shown}>
                 <Pane
-                    material=Material::Clear
+                    material=Material::Bar
                     height={rest_height(direction)}
                     padding={Padding::symmetric(Space::Xs2, Space::None)}
                     align=Align2::CENTER
@@ -1254,6 +1286,9 @@ fn PieceButton(
     #[prop(default = Material::Chrome)] material: Material,
     opens: Option<unstyled::Opens>,
     #[prop(default = CornerSet::NONE)] corners: Prop<CornerSet>,
+    /// Filled where others are glass.
+    #[prop(default = false)]
+    solid: bool,
     height: Prop<Length>,
     on_click: Callback<()>,
 ) -> NodeId {
@@ -1276,6 +1311,7 @@ fn PieceButton(
                     <Tooltip label={tooltip}>
                         <Pane
                             material
+                            solid
                             hovered={move || hovered.get() || active.get() || open.is_open()}
                             focus={focused}
                             width={move || Length::AtLeast(row.get())}
@@ -1297,6 +1333,7 @@ fn PieceButton(
 
 #[component]
 fn DockGrip(handle: DockGripHandle) -> NodeId {
+    provide_on_glass(true);
     let DockGripHandle {
         floating,
         vertical,
@@ -1321,7 +1358,7 @@ fn DockGrip(handle: DockGripHandle) -> NodeId {
     });
     view! {
         <Pane
-            material=Material::Clear
+            material=Material::Bar
             width={use_text_room(GRIP_WIDTH)}
             height
             align=Align::Center
@@ -1343,10 +1380,11 @@ fn DockSplitterFace(handle: DockSplitterHandle) -> NodeId {
         active,
         focused,
     } = handle;
+    // Lit, it is drawn over the seam.
     let lit = create_memo(move || match (active.get(), hovered.get()) {
         (true, _) => ColorRole::Accent,
         (false, true) => ColorRole::TextMuted,
-        (false, false) => ColorRole::Border,
+        (false, false) => ColorRole::None,
     });
     let ring = focus_ring(focused);
     let lined = use_theme().lined;
@@ -1381,7 +1419,9 @@ fn DockSplitterFace(handle: DockSplitterHandle) -> NodeId {
                         false => 1.0,
                     }}
                 >
-                    <Frame fill={lit} />
+                    <Pane material=Material::Seam>
+                        <Frame fill={lit} />
+                    </Pane>
                 </ListItem>
                 <Show value={lined}>
                     <Spacer />
@@ -1444,6 +1484,7 @@ fn DockDragPreview(title: Prop<String>, icons: Memo<Vec<Glyph>>) -> NodeId {
         <Frame @test_id={"dock.preview"} opacity=PREVIEW_OPACITY>
             <Pane
                 material=Material::Chrome
+                solid=true
                 border={Border::FOCUS}
                 radius=SHOWN_TAB_RADIUS
                 corners=CornerSet::ALL

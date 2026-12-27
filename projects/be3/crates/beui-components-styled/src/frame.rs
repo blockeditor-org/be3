@@ -307,14 +307,17 @@ impl Border {
     }
 }
 
-fn fill_color(fill: Prop<ColorRole>, theme: ThemeStore) -> Prop<Color> {
+pub(crate) fn fill_color(fill: Prop<ColorRole>, theme: ThemeStore) -> Prop<Color> {
     match fill {
         Prop::Static(role) if !role.themed() => Prop::Static(role.resolve(&theme)),
         fill => Prop::dynamic(move || fill.get().resolve(&theme)),
     }
 }
 
-fn border_outline(border: Prop<Option<Border>>, theme: ThemeStore) -> Prop<Option<Outline>> {
+pub(crate) fn border_outline(
+    border: Prop<Option<Border>>,
+    theme: ThemeStore,
+) -> Prop<Option<Outline>> {
     match border {
         Prop::Static(None) => Prop::Static(None),
         Prop::Static(Some(border)) if !border.color.themed() => {
@@ -326,7 +329,7 @@ fn border_outline(border: Prop<Option<Border>>, theme: ThemeStore) -> Prop<Optio
 
 /// The outline a frame draws: the keyboard focus ring, an accent outline `offset` outside the
 /// frame, while `focus` shows one, and the border's the rest of the time.
-fn focus_outline(
+pub(crate) fn focus_outline(
     focus: Prop<bool>,
     offset: Prop<Stroke>,
     under: Prop<Option<Outline>>,
@@ -339,10 +342,35 @@ fn focus_outline(
     Prop::dynamic(move || match ring.get() {
         true => Some(
             Outline::new(ColorRole::Accent.resolve(&theme), Stroke::Focus.px())
-                .offset(offset.get().px()),
+                .offset(offset.get().px())
+                .over_effect(true),
         ),
         false => under.get(),
     })
+}
+
+pub(crate) fn rounded(radius: Prop<Radius>, corners: Prop<CornerSet>) -> Prop<Corners> {
+    match (radius, corners) {
+        (radius, Prop::Static(CornerSet::ALL)) => radius.map(Radius::corners),
+        (radius, corners) => Prop::dynamic(move || corners.get().of(radius.get().corners())),
+    }
+}
+
+/// The sides a frame reaches out over the insets of, what hears by how much, and its padding, which
+/// keeps what it holds clear of them.
+pub(crate) fn over_insets(
+    fill_insets: bool,
+    padding: Prop<Sides>,
+) -> (InsetSides, Callback<Sides>, Prop<Sides>) {
+    if !fill_insets {
+        return (InsetSides::NONE, Callback::empty(), padding);
+    }
+    let taken = create_signal(Sides::ZERO);
+    (
+        InsetSides::ALL,
+        Callback::new(move |sides| taken.set(sides)),
+        Prop::dynamic(move || padding.get() + taken.get()),
+    )
 }
 
 /// A frame: a box with a fill, a rounded corner, an outline, padding and a size. `focus`
@@ -374,24 +402,10 @@ pub fn Frame(
     let theme = use_theme();
     let fill = fill_color(fill, theme);
     let outline = focus_outline(focus, focus_offset, border_outline(border, theme), theme);
-    let radius = match (radius, corners) {
-        (radius, Prop::Static(CornerSet::ALL)) => radius.map(Radius::corners),
-        (radius, corners) => Prop::dynamic(move || corners.get().of(radius.get().corners())),
-    };
+    let radius = rounded(radius, corners);
     let width = width.map(Length::px);
     let height = height.map(Length::px);
-    let padding = padding.map(Padding::px);
-    let (takes_insets, on_insets, padding) = match fill_insets {
-        true => {
-            let taken = create_signal(Sides::ZERO);
-            (
-                InsetSides::ALL,
-                Callback::new(move |sides| taken.set(sides)),
-                Prop::dynamic(move || padding.get() + taken.get()),
-            )
-        }
-        false => (InsetSides::NONE, Callback::empty(), padding),
-    };
+    let (takes_insets, on_insets, padding) = over_insets(fill_insets, padding.map(Padding::px));
     match children {
         Some(child) => view! {
             <primitives::Frame
