@@ -1198,8 +1198,8 @@ Then every guest is recorded (Recording a guest), and:
   system ends what it likes.
 - **A root that stopped** leaves be-host running: the list then fills the window until the person
   closes it.
-- **Saving** makes one `reports.zip`, which goes to the window's share sheet where it has one, else
-  through the save dialog, or in `reports/` where that fails. Past 25 MB it leaves out recordings one
+- **Saving** makes one `reports.zip`, which goes through the save dialog, or in `reports/` where that
+  fails, where it stays until a report is deleted or the next is asked for. Past 25 MB it leaves out recordings one
   by one, those of the older reports first and in each of the guests that stepped last the longest ago,
   but never the root's nor that of the guest in front at the newest; `without-recordings.txt` names
   them. If the rest is too large, it holds the pictures of the oldest as the list shows them.

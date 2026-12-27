@@ -397,7 +397,6 @@ mod what_a_keystroke_sends_across_does_not_grow_with_the_texts_length;
 mod what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times;
 mod what_arrives_together_reaches_an_app_together;
 mod what_opens_and_closes_under_a_resting_mouse_is_hovered_as_if_it_had_moved;
-mod where_there_is_a_share_sheet_reports_are_handed_to_it;
 
 /// The link the open share dialog made (`#share.links.make`), read from its field.
 fn share_link(host: &mut HostTest) -> String {

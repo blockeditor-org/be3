@@ -25,12 +25,7 @@ use be_host_root::{
     keeper::{self, Fault, Keeper, Kept, Moment, Shot, Told, Zip},
 };
 use be_lib_layers::Surface;
-use be_lib_ui_types::{
-    ClipItem,
-    clipboard::{ClipFile, ClipFormat as _, Files},
-    window::WindowId,
-};
-use be_lib_window_system::clip::Clip;
+use be_lib_ui_types::{ClipItem, window::WindowId};
 use be_sdk_api::{FileSave, SavedFile};
 use be_wasm_root_api::{
     AskedOfWindow, ImeShown, KeptReports, ReportPicture, Reporting, SafeArea, SavedReports,
@@ -444,9 +439,8 @@ impl Reports {
         self.keeper.finish();
     }
 
-    /// Hands the file of reports to the window's share sheet, or, where there is none, asks the
-    /// person where to put it; or says why there is no file.
-    fn zipped(&self, zipped: Result<Zip, String>, context: &beui::native::Context) {
+    /// Asks the person where to put the file of reports, or says why there is none.
+    fn zipped(&self, zipped: Result<Zip, String>) {
         let left = Arc::clone(&self.left);
         let Zip {
             bytes,
@@ -456,19 +450,6 @@ impl Reports {
             Ok(zip) => zip,
             Err(why) => return left.answer(Answer::Saved(Err(why))),
         };
-        if context.requests().has_share_sheet() {
-            let file = ClipFile {
-                name: keeper::ZIP.to_owned(),
-                data: bytes,
-            };
-            let files = Files { files: vec![file] };
-            context.requests().share(Clip::items([files.to_item()]));
-            return left.answer(Answer::Saved(Ok(Some(SavedReports {
-                kept: None,
-                without,
-                small,
-            }))));
-        }
         let keeper = Arc::clone(&self.keeper);
         let file = SavedFile {
             name: keeper::ZIP.to_owned(),
@@ -597,7 +578,7 @@ impl RootShell {
                 }
             };
             match answer {
-                Answer::Zipped(zipped) => reports.zipped(zipped, context),
+                Answer::Zipped(zipped) => reports.zipped(zipped),
                 Answer::Picture(report, picture) => {
                     tell(Box::new(move |root| root.answer_picture(report, &picture)));
                 }
@@ -731,10 +712,6 @@ impl RootShell {
         let Some(aside) = &reports.aside else {
             return Ok(());
         };
-        let shares = context.requests().has_share_sheet();
-        if std::mem::replace(&mut reports.reporting.shares, shares) != shares {
-            reports.tells = true;
-        }
         if take(&mut reports.tells) {
             let Kept { since, left_out } = reports.keeper.kept();
             let reporting = Reporting {

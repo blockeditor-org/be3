@@ -181,13 +181,9 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
     });
     let some = create_memo(move || ids.with(|ids| !ids.is_empty()));
     let saving = create_memo(move || shown.save.with(|save| *save == Save::Asked));
-    let shares = create_memo(move || reporting.with(|reporting| reporting.shares));
-    let save_label = create_memo(move || {
-        let does = if shares.get() { "Share" } else { "Save" };
-        match chosen.with(Vec::len) {
-            1 => format!("{does} 1 report"),
-            count => format!("{does} {count} reports"),
-        }
+    let save_label = create_memo(move || match chosen.with(Vec::len) {
+        1 => "Save 1 report".to_owned(),
+        count => format!("Save {count} reports"),
     });
     let holds = create_memo(move || {
         let since = reporting.with(|reporting| reporting.since);
@@ -235,7 +231,7 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
                 <Show value={some}>
                     <Button
                         label={save_label}
-                        glyph={move || Some(if shares.get() { ICON_SHARE_2 } else { ICON_DOWNLOAD })}
+                        glyph=ICON_DOWNLOAD
                         role=ButtonRole::Primary
                         busy={saving}
                         disabled={move || chosen.with(Vec::is_empty)}
@@ -277,7 +273,6 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
 #[component]
 fn Saved(shown: Shown) -> NodeId {
     let save = shown.save;
-    let shares = move || shown.reporting.with(|reporting| reporting.shares);
     let says = create_memo(move || {
         save.with(|save| match save {
             Save::None | Save::Asked => None,
@@ -287,7 +282,6 @@ fn Saved(shown: Shown) -> NodeId {
                         "The file could not be saved elsewhere ({}). It is at {}.",
                         kept.why, kept.path
                     ),
-                    None if shares() => String::new(),
                     None => "Saved.".to_owned(),
                 };
                 let of = |ids: &[u64]| {
@@ -312,16 +306,17 @@ fn Saved(shown: Shown) -> NodeId {
                         of(&saved.small)
                     );
                 }
-                says += match shares() {
-                    true => " Once they are sent, you can delete the reports from this device.",
-                    false => " Delete the saved reports from this device?",
-                };
-                Some(says.trim_start().to_owned())
+                if saved.kept.is_none() {
+                    says += " Delete the saved reports from this device?";
+                }
+                Some(says)
             }
             Save::Failed(why) => Some(format!("The reports could not be saved: {why}")),
         })
     });
-    let done = create_memo(move || save.with(|save| matches!(save, Save::Done { .. })));
+    let done = create_memo(move || {
+        save.with(|save| matches!(save, Save::Done { saved, .. } if saved.kept.is_none()))
+    });
     let delete = move || {
         if let Save::Done { reports, .. } = save.get_untracked() {
             shown.deleted.update(|deleted| deleted.extend(reports));

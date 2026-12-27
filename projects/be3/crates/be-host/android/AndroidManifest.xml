@@ -16,7 +16,6 @@
             </intent-filter>
         </activity>
         <activity-alias android:name="com.be3.host.OpenNotification" android:exported="false" android:targetActivity="com.be3.host.MainActivity" />
-        <provider android:name="com.be3.beui.SharedFile" android:authorities="${package}.shared" android:exported="false" android:grantUriPermissions="true" />
         <receiver android:name="com.be3.host.PushReceiver" android:enabled="true" android:exported="true">
             <intent-filter>
                 <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
