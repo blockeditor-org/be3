@@ -2,7 +2,7 @@
 //! to a whole state (a document edited as data) travels as ordinary changes: merged, rebased
 //! and undone like any other.
 
-use be_lib_diff::{Region, changed_regions, joined, text_regions};
+use be_lib_diff::{Region, changed_regions, text_regions};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
 use crate::grid::{Cells, Paint};
@@ -329,10 +329,29 @@ fn field_changes(
     }
 }
 
+/// Regions with fewer than this many items alike between them are near each other (`joined`).
+const NEAR: usize = 8;
+
+/// `regions` with those near each other as one, for a replacement of each: a word changed in a
+/// few places is one replacement, not one per letter.
+fn joined(regions: Vec<Region>) -> Vec<Region> {
+    let mut joined: Vec<Region> = Vec::new();
+    for (old, new) in regions {
+        match joined.last_mut() {
+            Some(last) if old.start < last.0.end + NEAR => {
+                last.0.end = old.end;
+                last.1.end = new.end;
+            }
+            _ => joined.push((old, new)),
+        }
+    }
+    joined
+}
+
 /// The splices that make `held` show `wanted`, one for each region where the two differ (those
-/// `regions` gives, `joined`). Made from the last region
-/// to the first, each against `held` as the splices before it left it, so applied in order
-/// they leave what lies between the regions untouched.
+/// `regions` gives, `joined`). Made from the last region to the first, each against `held` as the
+/// splices before it left it, so applied in order they leave what lies between the regions
+/// untouched.
 fn splices<T: Clone + Eq + std::hash::Hash>(
     held: &Sequence<T>,
     wanted: &[T],

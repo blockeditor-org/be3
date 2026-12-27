@@ -23,7 +23,7 @@ fn a_text_is_changed_between_characters() {
                 made(old.as_bytes(), new.as_bytes(), &regions),
                 new.as_bytes()
             );
-            for (a, b) in joined(regions) {
+            for (a, b) in regions {
                 assert!(old.get(a.clone()).is_some(), "{old:?} is cut at {a:?}");
                 assert!(new.get(b.clone()).is_some(), "{new:?} is cut at {b:?}");
             }

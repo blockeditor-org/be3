@@ -41,4 +41,7 @@ fn lists_however_different_are_made_each_other() {
         assert!(regions.len() <= most, "{name}: {}", regions.len());
         assert!(made(old, new, &regions) == *new, "{name}");
     }
+    for alike in [&[][..], &old] {
+        assert_eq!(changed_regions(alike, alike), [], "nothing changed");
+    }
 }

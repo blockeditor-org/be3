@@ -32,6 +32,9 @@ pub const COMPARED_WHOLE: usize = 4096;
 /// bounds it, as two devices must find the same.
 pub fn changed_regions<T: Eq + Hash>(old: &[T], new: &[T]) -> Vec<Region> {
     let (held, wanted) = between_ends(old, new);
+    if held.is_empty() && wanted.is_empty() {
+        return Vec::new();
+    }
     let from = (held.start, wanted.start);
     let (old, new) = (&old[held], &new[wanted]);
     // Each item as a number of its own, and how often each of the two lists holds it: counted in 64
@@ -141,25 +144,6 @@ fn moved((old, new): Region, from: (usize, usize)) -> Region {
         old.start + from.0..old.end + from.0,
         new.start + from.1..new.end + from.1,
     )
-}
-
-/// Regions with fewer than this many items alike between them are near each other (`joined`).
-const NEAR: usize = 8;
-
-/// `regions` with those near each other as one, for a replacement of each: a word changed in a
-/// few places is one replacement, not one per letter.
-pub fn joined(regions: Vec<Region>) -> Vec<Region> {
-    let mut joined: Vec<Region> = Vec::new();
-    for (old, new) in regions {
-        match joined.last_mut() {
-            Some(last) if old.start < last.0.end + NEAR => {
-                last.0.end = old.end;
-                last.1.end = new.end;
-            }
-            _ => joined.push((old, new)),
-        }
-    }
-    joined
 }
 
 /// The most bytes in each of two texts to be compared a character at a time (`text_regions`).

@@ -1,6 +1,6 @@
 use std::{cmp::Ordering, ops::Range, sync::Arc};
 
-use be_lib_diff::{joined, text_regions};
+use be_lib_diff::text_regions;
 use be_lib_graphemes::{WordClass, is_grapheme_boundary, word_around, word_classes};
 pub use be_lib_ui_types::clipboard::{MarkValue, TextChunk, TextFragment, TextMark, TextShape};
 
@@ -1982,7 +1982,7 @@ impl Core {
             return;
         };
         let document = DocumentView::new(&*read);
-        let replacements = joined(text_regions(document.bytes(), replacement))
+        let replacements = text_regions(document.bytes(), replacement)
             .into_iter()
             .map(|(old, new)| {
                 (
