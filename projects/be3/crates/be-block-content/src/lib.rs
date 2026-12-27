@@ -25,9 +25,6 @@ pub mod settling;
 
 pub use be_block_model;
 pub use be_block_model::{Edit, Item, Locked, Misread, ObjectId, Touched};
-
-/// What is shown in place of a value only a newer build reads (`Misread::Newer`).
-pub const NEWER: &str = "From a newer version";
 pub use blob::{Blob, BlobKind, BlobOp};
 pub use editor_view::{
     EditorView, EditorViewContent, VIEW_TYPE, ViewRef, ViewState, ViewStateKind,
@@ -86,6 +83,9 @@ impl fmt::Display for ContentError {
 }
 
 impl Error for ContentError {}
+
+/// What is shown in place of a value only a newer build reads (`Misread::Newer`).
+pub const NEWER: &str = "From a newer version";
 
 /// What the person is told when a change to `what` is not made because a newer build changed it
 /// into what this one does not read (`LiveEdit::refuses`).
