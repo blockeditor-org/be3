@@ -17,6 +17,7 @@ use be_sdk_type_api::{
 use uuid::Uuid;
 
 mod held;
+mod past;
 
 use crate::holds::{Holds, This, Took};
 use crate::lacking::{Carried, EditorAsk, Lacking};
@@ -810,11 +811,13 @@ struct Reported {
 
 /// What a replica opened again in place of another is to carry from: what that one had confirmed,
 /// which the edits given again were made on, and what its positions are counted from.
-struct MadeOn<C> {
+struct MadeOn<C: LiveEdit, H> {
     positions: Positions,
     content: C,
     /// The reloads its editors were shown (`Replica::reloads`).
     reloads: u64,
+    /// The undo steps; none when the host kept the edits across a stop, which drops them.
+    past: Option<past::Past<C, H>>,
 }
 
 /// What editors showed before a reload (`Replica::shown_before`).
@@ -986,6 +989,14 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// closes it and opens another once the head moves or the connection comes back.
     not_yet: bool,
     history: H,
+    /// What undos, redos, moves and cancelled undo groups edited, by the number of the local edit
+    /// each was, while the host may give that again: made once more then, not worked out from
+    /// steps that hold it already.
+    stepped: BTreeMap<u64, Stepped<C::Op>>,
+    /// The last local edit that `history` holds from the replica before this one, which made it.
+    history_through: u64,
+    /// The last of this device's edits the order held as `history` began: it holds none of those.
+    history_from: u64,
     editors: BTreeMap<EditorId, bool>,
     acknowledged: BTreeMap<EditorId, u64>,
     /// Editors attached that wait for `resent` before they are sent their snapshot, and
@@ -1089,7 +1100,7 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// What the edits this replica is given again were made on (`opening.kept-on`).
     kept_on: Option<Positions>,
     /// The content of that, until this replica loaded.
-    made_on: Option<MadeOn<C>>,
+    made_on: Option<MadeOn<C, H>>,
     /// The reload in `shown_before` that stands for what the edits given again were made on and
     /// the editors showed as this replica opened, when its positions are others (`carry_given`).
     given_on: Option<u64>,
@@ -1382,19 +1393,32 @@ where
             )
             .filter(|(_, range)| range.editor().is_some())
             .collect();
+        let made_on = match self.loaded {
+            true => {
+                let mut history = std::mem::take(&mut self.history);
+                history.drop_layer();
+                Some(MadeOn {
+                    positions: self.positions,
+                    content: std::mem::take(&mut self.confirmed),
+                    reloads: self.reloads,
+                    past: Some(past::Past {
+                        history,
+                        stepped: std::mem::take(&mut self.stepped),
+                        from: self.history_from,
+                        through: self.edit_number().max(self.history_through),
+                        order: self.run.order,
+                        applied: self.applied,
+                        own: self.own_through,
+                    }),
+                })
+            }
+            false => self.made_on.take(),
+        };
         Carried {
             snapshots_shown: std::mem::take(&mut self.snapshots_shown),
             editor_calls: crate::lacking::EditorCalls { asks, ranges },
             lost_edits: self.order_dropped,
-            made_on: self
-                .loaded
-                .then(|| MadeOn {
-                    positions: self.positions,
-                    content: std::mem::take(&mut self.confirmed),
-                    reloads: self.reloads,
-                })
-                .or_else(|| self.made_on.take())
-                .map(|made_on| Box::new(made_on) as Box<dyn Any>),
+            made_on: made_on.map(|made_on| Box::new(made_on) as Box<dyn Any>),
             ..self.lacking.carry()
         }
     }
@@ -1552,6 +1576,9 @@ where
             unreadable: None,
             not_yet: false,
             history: H::default(),
+            stepped: BTreeMap::new(),
+            history_through: 0,
+            history_from: 0,
             editors: BTreeMap::new(),
             acknowledged: BTreeMap::new(),
             holding: BTreeSet::new(),
@@ -2279,6 +2306,13 @@ where
             }
             return;
         }
+        let layer = base + took.counted.len() as u64;
+        if took.settled && self.numbering.number(layer) <= self.history_through {
+            // The history holds the layer's step from when it settled before.
+            for held in &self.tentative {
+                self.history.void(held.gesture);
+            }
+        }
         let mut dropped = false;
         for (gesture, committed) in &took.ended {
             self.voided.remove(gesture);
@@ -2449,6 +2483,7 @@ where
     /// to end as their editors end them, but the layer is gone with what it moved.
     fn clear_history(&mut self) {
         self.history.clear();
+        self.history_through = 0;
         let open = self.holds.open().to_vec();
         for gesture in &open {
             self.history.begin(*gesture, GestureKind::Tentative);
@@ -4248,6 +4283,7 @@ where
             positions,
             content,
             reloads: self.reloads,
+            past: None,
         });
         if let Some(loaded) = self.opened_content.take() {
             self.load(loaded);
@@ -4260,6 +4296,7 @@ where
                 positions,
                 content: content.clone(),
                 reloads: self.reloads,
+                past: None,
             });
         }
         self.confirmed = content;
@@ -4375,6 +4412,67 @@ where
         self.check_build();
         self.start_over();
         self.carry_given();
+    }
+
+    /// Takes over the steps of the replica before this one, whose content counted from
+    /// `positions`, unless they name positions this content counts otherwise, or the order started
+    /// over or replaced the content since. The steps are made anew then as the edits are given
+    /// again, if all are; else only what its undos edited is kept, for those given again.
+    fn take_past(&mut self, past: past::Past<C, H>, positions: Positions) {
+        let goes_on = self.starts_over.is_none()
+            && past.order == self.run.order
+            && past.applied >= self.replaced_at
+            && (positions == self.positions || !names_positions::<C>());
+        if goes_on {
+            self.history = past.history;
+            self.history_from = past.from;
+            self.history_through = past.through;
+            self.stepped = past.stepped;
+        } else if self.own_through.max(past.own) > past.from {
+            self.history_through = past.stepped.keys().next_back().copied().unwrap_or(0);
+            self.stepped = past.stepped;
+        }
+    }
+
+    /// Whether the local edit just taken is one the replica before this one took: `history` holds
+    /// what it did.
+    fn in_history(&self) -> bool {
+        self.edit_number() <= self.history_through
+    }
+
+    /// What `step` does to the history edits, or what it edited when the replica before this one
+    /// did it.
+    fn step(
+        &mut self,
+        step: impl FnOnce(&mut Self) -> Option<Stepped<C::Op>>,
+    ) -> Option<Stepped<C::Op>> {
+        let number = self.edit_number();
+        if self.in_history() {
+            let mut stepped = self.stepped.get(&number).cloned()?;
+            let operations = std::mem::take(&mut stepped.operations).into_iter();
+            stepped.operations = operations
+                .filter_map(|operation| self.carried_from(self.given_on, operation))
+                .collect();
+            return Some(stepped);
+        }
+        self.unheld();
+        let stepped = step(self)?;
+        // Its editors are told once that their groups ended.
+        let again = Stepped {
+            committed: Vec::new(),
+            ..stepped.clone()
+        };
+        self.stepped.insert(number, again);
+        Some(stepped)
+    }
+
+    /// `step`, by the history on what it records edits of.
+    fn step_back(&mut self, step: impl FnOnce(&mut H, &C) -> Stepped<C::Op>) -> Stepped<C::Op> {
+        self.step(|replica| {
+            let content = beneath_layers(&replica.beneath, replica.layered(), &replica.visible);
+            Some(step(&mut replica.history, content))
+        })
+        .unwrap_or_default()
     }
 
     /// Applies an entry of the journal opened on, as the order applies it: an operation, or a
@@ -5574,8 +5672,10 @@ where
     ) -> bool {
         self.unheld();
         let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
-        self.history
-            .record(content, &operation, origin, gesture, at);
+        if !self.in_history() {
+            self.history
+                .record(content, &operation, origin, gesture, at);
+        }
         self.edit(operation, origin)
     }
 
@@ -5589,16 +5689,12 @@ where
         into: bool,
         made: Option<Vec<Vec<u8>>>,
     ) -> Option<Vec<C::Op>> {
-        self.unheld();
         let undone = step == MoveStep::Undone;
-        if step != MoveStep::Made {
-            let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
-            if let Some(operations) = self.history.step_move(content, of.id, undone) {
-                for operation in &operations {
-                    self.edit(operation.clone(), None);
-                }
-                return Some(operations);
-            }
+        let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
+        if step != MoveStep::Made
+            && let Some(operations) = self.history.step_move(content, of.id, undone)
+        {
+            return Some(operations);
         }
         // It has no step of it here: another replica of the block made its part.
         let operations = match made {
@@ -5618,13 +5714,12 @@ where
                 operations
             }
         };
-        for operation in &operations {
-            if !undone {
-                self.unheld();
-                let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
-                self.history.record_move(content, operation, of.clone());
+        if !undone {
+            let mut content = content.clone();
+            for operation in &operations {
+                self.history.record_move(&content, operation, of.clone());
+                content.apply(operation);
             }
-            self.edit(operation.clone(), None);
         }
         Some(operations)
     }
@@ -5703,6 +5798,11 @@ where
                 let operations = match phase {
                     // `follow` opened it, and ends a tentative gesture a message ends.
                     Gesture::BeginTentative => Vec::new(),
+                    Gesture::Begin | Gesture::BeginMove(_) | Gesture::Commit
+                        if self.in_history() =>
+                    {
+                        Vec::new()
+                    }
                     Gesture::Begin | Gesture::BeginMove(_) => {
                         // One already open under this name commits first, as a commit would.
                         self.history.commit(gesture);
@@ -5718,19 +5818,22 @@ where
                         Vec::new()
                     }
                     Gesture::Cancel => {
-                        self.unheld();
-                        let content = match &self.beneath {
-                            Some(beneath) if self.layered() => beneath,
-                            _ => &self.visible,
-                        };
-                        self.history.cancel(content, gesture)
+                        let cancelled = self.step_back(|history, content| Stepped {
+                            operations: history.cancel(content, gesture),
+                            ..Stepped::default()
+                        });
+                        cancelled.operations
                     }
                 };
                 for operation in operations {
                     self.edit(operation, None);
                 }
             }
-            FromEditor::Break if editable => self.history.split(Some(editor)),
+            FromEditor::Break if editable => {
+                if !self.in_history() {
+                    self.history.split(Some(editor));
+                }
+            }
             FromEditor::Replace(bytes) if editable => {
                 if let Ok(content) = C::decode(&bytes) {
                     self.clear_history();
@@ -6084,9 +6187,20 @@ where
                 into,
                 made,
             } => {
-                let answer = match self.step_move(of, step, into, made) {
-                    Some(operations) => {
-                        Answer::Moved(operations.iter().map(C::encode_operation).collect())
+                let moved = self.step(|replica| {
+                    let operations = replica.step_move(of, step, into, made)?;
+                    Some(Stepped {
+                        operations,
+                        ..Stepped::default()
+                    })
+                });
+                let answer = match moved {
+                    Some(Stepped { operations, .. }) => {
+                        let encoded = operations.iter().map(C::encode_operation).collect();
+                        for operation in operations {
+                            self.edit(operation, None);
+                        }
+                        Answer::Moved(encoded)
                     }
                     None => Answer::Changed(false),
                 };
@@ -6107,13 +6221,11 @@ where
             // The undo cancelled the tentative layer as it was taken (`follow`).
             Change::Undo if self.undo_spent => self.reply(id, Answer::Changed(true)),
             Change::Undo => {
-                let own = (!self.peer_layers.is_empty()).then(|| self.own_visible());
-                let stepped = self.history.undo(own.as_ref().unwrap_or(&self.visible));
+                let stepped = self.step_back(|history, content| history.undo(content));
                 self.step_history(id, stepped);
             }
             Change::Redo => {
-                let own = (!self.peer_layers.is_empty()).then(|| self.own_visible());
-                let stepped = self.history.redo(own.as_ref().unwrap_or(&self.visible));
+                let stepped = self.step_back(|history, content| history.redo(content));
                 self.step_history(id, stepped);
             }
         }
@@ -6440,6 +6552,9 @@ where
             true => self.numbering.taken(self.own_through).min(ordered),
         };
         let journaled_taken = doubtful_cap.map_or(journaled_taken, |cap| journaled_taken.min(cap));
+        // The host gives none of those again.
+        let kept_from = self.numbering.number(journaled_taken) + 1;
+        self.stepped = self.stepped.split_off(&kept_from);
         let sealed_taken = match clean {
             true => ordered,
             false => self.numbering.taken(self.sealed_taken).min(journaled_taken),
@@ -6814,10 +6929,14 @@ where
     /// What the edits given again were made on, and the editors still show, is carried from as
     /// what a reload replaced is, when its positions are not those of the content opened on.
     fn carry_given(&mut self) {
+        self.history_from = self.own_through;
         let Some(made_on) = self.made_on.take() else {
             return;
         };
-        if made_on.positions == self.positions {
+        if let Some(past) = made_on.past {
+            self.take_past(past, made_on.positions);
+        }
+        if made_on.positions == self.positions || !names_positions::<C>() {
             return;
         }
         self.given_on = Some(self.reloads);
@@ -7306,6 +7425,11 @@ impl<C: LiveEdit + Clone> Replaying<'_, C> {
         }
         Ok(())
     }
+}
+
+/// Whether the type's operations may name positions, which its session state then keeps.
+fn names_positions<C: LiveEdit>() -> bool {
+    !C::session_schema().is_empty()
 }
 
 /// `fresh`, a seal's commit loaded afresh, with `numbered`, what the order numbered after the
