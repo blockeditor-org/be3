@@ -22,10 +22,19 @@ fn an_enum_says_whether_it_may_grow() {
         enum Shape { Dot, #[schema(unknown)] Other(UnknownVariant) }";
     let lock = lock_of(&[("a.rs", open)], &Lock::default()).unwrap();
     assert_eq!(ids(&lock, "Shape"), [(1, "Dot".into(), false)]);
-    let both = "#[derive(Schema)] #[schema(unfrozen, closed)]
-        enum Shape { Dot, #[schema(unknown)] Other(UnknownVariant) }";
-    one_error(
-        lock_of(&[("a.rs", both)], &Lock::default()),
-        "is not #[schema(closed)]",
-    );
+    let grows = "#[derive(Schema)] #[schema(unfrozen, grows)] enum Shape { Dot, Circle(f64) }";
+    assert!(lock_of(&[("a.rs", grows)], &Lock::default()).is_ok());
+    for both in [
+        "#[schema(unfrozen, closed)] enum Shape { Dot, #[schema(unknown)] Other(UnknownVariant) }",
+        "#[schema(unfrozen, grows)] enum Shape { Dot, #[schema(unknown)] Other(UnknownVariant) }",
+        "#[schema(unfrozen, closed, grows)] enum Shape { Dot }",
+    ] {
+        one_error(
+            lock_of(
+                &[("a.rs", &format!("#[derive(Schema)] {both}"))],
+                &Lock::default(),
+            ),
+            "an enum is one of",
+        );
+    }
 }

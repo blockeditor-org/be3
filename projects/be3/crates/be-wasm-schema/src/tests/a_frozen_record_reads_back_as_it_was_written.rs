@@ -18,6 +18,9 @@ enum a::Shape
   open
   1 Dot: () [default]
   2 Square: a::Shape::Square
+enum a::Tone
+  grows
+  1 Plain: ()
 newtype a::Id: u64
 struct a::Shape::Square
   1 side: f64
@@ -25,7 +28,7 @@ struct a::Shape::Square
     let record = Record::parse(text).unwrap();
     assert_eq!(record.golden, [vec![1, 2]]);
     assert_eq!(record.older, [vec![3]]);
-    assert_eq!(record.descriptor.definitions.len(), 4);
+    assert_eq!(record.descriptor.definitions.len(), 5);
     let reordered = record.to_text();
     assert_eq!(Record::parse(&reordered).unwrap(), record);
     let file = file_text(&[record.clone(), record.clone()]);

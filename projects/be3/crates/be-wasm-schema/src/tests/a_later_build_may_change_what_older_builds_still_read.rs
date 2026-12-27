@@ -32,6 +32,9 @@ fn a_later_build_may_change_what_older_builds_still_read() {
     // A variant added to an open enum, and a unit variant become a struct variant.
     allowed::<ModeV1, ModeGrown>();
     allowed::<Unit, Grown>();
+    // One added to an enum that grows, and a closed one that grows from then on.
+    allowed::<ToneV1, ToneV2>();
+    allowed::<ToneClosed, ToneV1>();
     // A newtype for its field, text read as bytes, an array as a list.
     allowed::<Id, u64>();
     allowed::<u64, Id>();
@@ -48,6 +51,25 @@ fn a_later_build_may_change_what_older_builds_still_read() {
     allowed::<PersonV2, PersonRetired>();
     allowed::<SettingV2, SettingRetired>();
     allowed::<ModeCritical, ModeRetired>();
+}
+
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum ToneClosed {
+    Plain,
+}
+
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen, grows)]
+enum ToneV1 {
+    Plain,
+}
+
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen, grows)]
+enum ToneV2 {
+    Plain,
+    Loud,
 }
 
 /// `PersonV2` with `email` retired in the lockfile.

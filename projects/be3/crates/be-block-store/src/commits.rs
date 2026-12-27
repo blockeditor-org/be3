@@ -58,6 +58,7 @@ fn held(commit: &Commit) -> usize {
     let named = match kind {
         CommitKind::Bookmark(name) | CommitKind::Snapshot(name) => name.len(),
         CommitKind::Autosave | CommitKind::Merge | CommitKind::Import => 0,
+        CommitKind::Other(kind) => kind.held(),
     };
     let signed = log_through.as_ref().map_or(0, |log| log.signature.len());
     let places = size_of::<(CommitId, Box<Commit>)>() + size_of::<CommitId>();
