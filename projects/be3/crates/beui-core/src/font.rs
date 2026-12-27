@@ -94,7 +94,10 @@ impl Request<'_> {
     }
 }
 
-pub const GALLEY_CACHE_LIMIT: usize = 4096;
+/// How much a cache of layouts holds of what was asked for lately, and as much of what was before
+/// that, in glyphs (`weight`) rather than in layouts: a line typed on is laid out anew for each
+/// letter, and thousands of copies of a long one would be held by their number.
+pub const GALLEY_CACHE_GLYPHS: usize = 1 << 16;
 const GALLEY_WIDTHS_PER_TEXT: usize = 4;
 
 pub trait FontBackend {
@@ -122,7 +125,13 @@ type Buckets = HashMap<u64, Vec<(GalleyKey, Galley)>>;
 struct GalleyCache {
     recent: Buckets,
     cooling: Buckets,
-    count: usize,
+    /// The `weight` of what `recent` holds.
+    held: usize,
+}
+
+/// What holding `galley` counts for: its glyphs, and a few for what any takes.
+fn weight(galley: &Galley) -> usize {
+    galley.glyphs().len() + 8
 }
 
 impl GalleyCache {
@@ -144,19 +153,19 @@ impl GalleyCache {
     }
 
     fn remember(&mut self, hash: u64, key: GalleyKey, galley: Galley) {
-        if self.count >= GALLEY_CACHE_LIMIT {
+        let adds = weight(&galley);
+        if self.held + adds > GALLEY_CACHE_GLYPHS {
             self.cooling = std::mem::take(&mut self.recent);
-            self.count = 0;
+            self.held = 0;
         }
         let bucket = self.recent.entry(hash).or_default();
         let widths = bucket.iter().filter(|(other, _)| *other == key).count();
         if widths >= GALLEY_WIDTHS_PER_TEXT
             && let Some(oldest) = bucket.iter().position(|(other, _)| *other == key)
         {
-            bucket.remove(oldest);
-        } else {
-            self.count += 1;
+            self.held -= weight(&bucket.remove(oldest).1);
         }
+        self.held += adds;
         bucket.push((key, galley));
     }
 
