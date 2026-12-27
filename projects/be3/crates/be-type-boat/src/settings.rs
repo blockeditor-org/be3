@@ -101,6 +101,8 @@ impl Layered for BoatSettings {
 
 impl Root for BoatSettings {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x626f_6174_2d73_6574_7469_6e67_7300_0001);
+
+    const HOLDS_SECRETS: bool = true;
 }
 
 pub type BoatSettingsContent = Document<BoatSettings>;

@@ -49,6 +49,8 @@ pub struct Kind {
     pub merges_parts: bool,
     /// Keeps a signed log beside its content (`type-info.log`): an export carries it.
     pub log: bool,
+    /// Its content may be a secret (`type-info.secrets`).
+    pub secrets: bool,
     pub blank: Vec<u8>,
     pub described: Description,
     /// The owner-only settings kind the type counts what is unread from (`type-info.reads`).
@@ -759,6 +761,7 @@ impl Modules {
                 first_part: info.first_part,
                 merges_parts: info.merges_parts,
                 log: info.log,
+                secrets: info.secrets,
                 blank: info.blank,
                 described: info.blank_description,
                 reads: info.reads,

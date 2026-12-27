@@ -80,11 +80,11 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
             CounterContent::CONTENT_TYPE.into_bytes(),
         ));
         let mut frames = replica.frames();
-        let resend = replica.send(FromEditor::Resend.encode());
+        let resend = replica.send(FromEditor::Resend.encode().into());
         spawn(async move {
             let _ = resend.await;
             while let Some(frame) = frames.recv().await {
-                into.borrow_mut().extend(ToEditor::decode(&frame));
+                into.borrow_mut().extend(ToEditor::decode(&frame.bytes));
             }
         });
         replica
@@ -102,10 +102,13 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
     app.under(|| {
         let add = CounterContent::encode_operation(&Counter::add(4));
         replica
-            .send(be_sdk_type_api::ops::encode(&FromEditor::Operate {
-                gesture: None,
-                operation: add,
-            }))
+            .send(
+                be_sdk_type_api::ops::encode(&FromEditor::Operate {
+                    gesture: None,
+                    operation: add,
+                })
+                .into(),
+            )
             .detach();
     });
     app.until(|| true);

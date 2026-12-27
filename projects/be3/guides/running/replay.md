@@ -47,8 +47,8 @@ that step), and neither does the root of a recording made while `drive` held the
   `.wasm` is.
 - **A hang**: the step the recording ends within is run for two seconds, and the tool says that it
   hangs if it does; the painting is that of the step before.
-- **A recording that is missing** says why: the guest held a secret, is granted files or the network
-  and never recorded, or the file grew too large (`without-recordings.txt`).
+- **A recording that is missing** says why: the guest held a secret, is the stack,
+  which is never recorded, or the file grew too large (`without-recordings.txt`).
 
 A replay holds no fault of the host, the renderer, the platform, the block stack or the server: of
 those a report has the picture and the performance report.

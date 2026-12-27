@@ -44,11 +44,11 @@ impl SettingsGraph for Graph {
         &self,
         block: Uuid,
         block_type: Uuid,
-        content: Vec<u8>,
+        content: be_lib_parts::WrittenContent,
         parent: BlockParent,
         owner_only: bool,
     ) -> Uuid {
-        self.contents.borrow_mut().push((block, content));
+        self.contents.borrow_mut().push((block, content.bytes));
         if parent == BlockParent::Root {
             *self.settings.borrow_mut() = Some(block);
         }

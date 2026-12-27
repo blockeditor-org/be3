@@ -19,6 +19,10 @@ grow, each its author's (chat's messages, comments), go in the block's signed
 log instead (`type-info.log`, `LogFold`; projects/be3/guides/type_modules.md, "Signed
 logs"; projects/be3/decisions/a_blocks_records_that_only_grow_are_a_signed_log.md).
 
+A type whose content may hold a key, token or password says `BlockContent::HOLDS_SECRETS`
+(`Root::HOLDS_SECRETS` for a `Document`), so no app given it is recorded from then on
+(projects/be3/guides/apps/runtime.md, Recording a guest).
+
 Undo emits inverse operations rather than rewinding state: `Undo::step` is
 taken from the state before an operation, and `revert`/`reapply` produce
 operations against the state as it is *now*, so an undo leaves alone what

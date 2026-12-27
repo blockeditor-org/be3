@@ -10,6 +10,7 @@ use crate::calls::{EditorAnswer, EditorCall, EditorHeard};
 use be_sdk_api::ChildStatus;
 use be_sdk_api::EditorContext;
 use be_sdk_api::Opening;
+use be_sdk_api::ReplicaFrame;
 use be_sdk_api::blocks::embed as blocks;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::editor_app as embed;
@@ -55,7 +56,7 @@ pub struct EditorWire {
     /// The watches, replicas, previews and fetches the app holds open.
     resources: HashSet<OpId>,
     watches: BTreeMap<OpId, Watch<Encoded>>,
-    producers: HashMap<OpId, Producer<Vec<u8>>>,
+    producers: HashMap<OpId, Producer<ReplicaFrame>>,
     sends: HashSet<OpId>,
     serving: HashSet<OpId>,
 }
@@ -282,7 +283,7 @@ impl EditorWire {
         }
     }
 
-    pub fn relay(&mut self, replica: OpId, frame: &Vec<u8>) -> bool {
+    pub fn relay(&mut self, replica: OpId, frame: &ReplicaFrame) -> bool {
         self.producers
             .get(&replica)
             .is_none_or(|producer| producer.send(&mut self.connection, frame).is_ok())

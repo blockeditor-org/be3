@@ -518,6 +518,8 @@ pub struct KnownKind {
     pub derived: Entries,
     /// The settings kind the type counts what is unread from (`crate::unread`).
     pub reads: Option<Uuid>,
+    /// Its content may be a secret (`BlockContent::HOLDS_SECRETS`).
+    pub secrets: bool,
 }
 
 impl KnownKind {
@@ -528,6 +530,7 @@ impl KnownKind {
             blank: Arc::new(kind.blank.clone()),
             derived: kind.described.derived.clone(),
             reads: kind.reads,
+            secrets: kind.secrets,
         }
     }
 }
