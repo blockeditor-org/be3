@@ -1,15 +1,16 @@
 use super::*;
+use crate::MainPointer;
 use crate::NodeId;
 use crate::primitives::List;
 use crate::reactive::*;
 use crate::styled::*;
 use crate::unstyled::CollectionItem;
 
-/// A row that acts, one with a control beside it and one of a list measure the same, by the
-/// density of the dialog they are in, which changes as the dialog does. The control and a search's
-/// row grow with it.
+/// A row that acts, one with a control beside it and one of a list measure the same: 52 points with
+/// a coarse main pointer and less with a fine one, in a wide dialog and a narrow one, opened by a
+/// press of either. The control and a search's row grow with them.
 #[test]
-fn rows_are_tall_enough_to_tap_in_a_dialog_that_narrows_and_in_one_a_finger_opened() {
+fn rows_are_tall_enough_to_tap_with_a_coarse_main_pointer_whatever_the_window_and_the_press() {
     const TOUCH_ROW: f32 = 52.0;
     let _root = crate::reactive::RootScope::new();
     let opener = NodeRef::new();
@@ -43,19 +44,28 @@ fn rows_are_tall_enough_to_tap_in_a_dialog_that_narrows_and_in_one_a_finger_open
     let [control, found] = grows(&harness);
     assert!(control < 32.0 && found < TOUCH_ROW);
 
-    harness.resize(Vec2::new(390.0, 800.0));
-    assert_eq!(heights(&mut harness), [TOUCH_ROW; 3], "narrowed");
+    let (wide, narrow) = (Vec2::new(1200.0, 800.0), Vec2::new(390.0, 800.0));
+    harness.resize(narrow);
+    assert_eq!(heights(&mut harness), [compact; 3], "narrowed");
+    harness.main_pointer(MainPointer::Coarse);
+    assert_eq!(heights(&mut harness), [TOUCH_ROW; 3], "narrow, by touch");
+    harness.resize(wide);
+    assert_eq!(heights(&mut harness), [TOUCH_ROW; 3], "wide, by touch");
     let [tall_control, tall_found] = grows(&harness);
     assert!(tall_control >= 32.0, "a control is {tall_control} tall");
     assert_eq!(tall_found, TOUCH_ROW);
-    harness.resize(Vec2::new(1200.0, 800.0));
-    assert_eq!(heights(&mut harness), [compact; 3], "and widened again");
+    harness.main_pointer(MainPointer::Fine);
+    assert_eq!(
+        heights(&mut harness),
+        [compact; 3],
+        "and with a mouse again"
+    );
     assert_eq!(grows(&harness), [control, found]);
 
     open.set(false);
     harness.settle();
     harness.tap(at);
-    assert_eq!(heights(&mut harness), [TOUCH_ROW; 3], "opened by a finger");
+    assert_eq!(heights(&mut harness), [compact; 3], "opened by a finger");
 }
 
 #[component]

@@ -12,8 +12,8 @@ use beui_types::Color;
 use beui_types::NodeId;
 use beui_types::ScrollPosition;
 use beui_types::WindowId;
+use beui_types::{MainPointer, PreferenceLayer, Preferences, TextScale};
 use beui_types::{Pos2, Rect};
-use beui_types::{PreferenceLayer, Preferences, TextScale};
 use beui_types::{PreferenceLayers, PreferenceSource};
 
 use beui_core::current::{try_with_document, with_document};
@@ -243,12 +243,13 @@ pub(crate) fn tree_local<T: Clone + 'static>(make: impl FnOnce() -> T) -> T {
 }
 
 pub(crate) fn use_preferences() -> Memo<Preferences> {
-    let (theme, motion, canvas_touch, text_scale) = with_document(|document| {
+    let (theme, motion, canvas_touch, text_scale, pointer) = with_document(|document| {
         (
             document.preferences().watch_theme(),
             document.preferences().watch_motion(),
             document.preferences().watch_canvas_touch(),
             document.preferences().watch_text_scale(),
+            document.preferences().watch_main_pointer(),
         )
     });
     create_memo(move || Preferences {
@@ -256,7 +257,12 @@ pub(crate) fn use_preferences() -> Memo<Preferences> {
         motion: motion.get(),
         canvas_touch: canvas_touch.get(),
         text_scale: text_scale.get(),
+        pointer: pointer.get(),
     })
+}
+
+pub(crate) fn use_main_pointer() -> ReadSignal<MainPointer> {
+    with_document(|document| document.preferences().watch_main_pointer())
 }
 
 pub(crate) fn use_text_scale() -> ReadSignal<TextScale> {

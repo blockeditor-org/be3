@@ -1,4 +1,4 @@
-pub use crate::types::{CanvasTouch, Motion, PreferenceLayer, Preferences, ThemeKind};
+pub use crate::types::{CanvasTouch, MainPointer, Motion, PreferenceLayer, Preferences, ThemeKind};
 
 impl ThemeKind {
     pub const ALL: [Self; 4] = [Self::Light, Self::Dark, Self::OledDark, Self::EPaper];
@@ -49,6 +49,7 @@ impl PreferenceLayer {
         motion: None,
         canvas_touch: None,
         text_scale: None,
+        pointer: None,
     };
 
     pub fn over(self, lower: Self) -> Self {
@@ -57,6 +58,7 @@ impl PreferenceLayer {
             motion: self.motion.or(lower.motion),
             canvas_touch: self.canvas_touch.or(lower.canvas_touch),
             text_scale: self.text_scale.or(lower.text_scale),
+            pointer: self.pointer.or(lower.pointer),
         }
     }
 
@@ -66,6 +68,7 @@ impl PreferenceLayer {
             motion: self.motion.unwrap_or_default(),
             canvas_touch: self.canvas_touch.unwrap_or_default(),
             text_scale: self.text_scale.unwrap_or_default(),
+            pointer: self.pointer.unwrap_or_default(),
         }
     }
 }
@@ -77,6 +80,7 @@ impl From<Preferences> for PreferenceLayer {
             motion: Some(preferences.motion),
             canvas_touch: Some(preferences.canvas_touch),
             text_scale: Some(preferences.text_scale),
+            pointer: Some(preferences.pointer),
         }
     }
 }

@@ -15,7 +15,7 @@ click 'Button "Pick"'
 pause 1000
 click 'Row 1'
 pause 16
-click '#sheet.beneath+20,500'
+click '#sheet.beneath+20,580'
 wait 'value="Beneath 0"'
 click '#sheet.beneath+20,20'
 wait 'value="Beneath 1"'
@@ -26,24 +26,24 @@ wait 'value="Beneath 2"'
 click 'Button "Pick"'
 pause 1000
 wait 'Row 1'
-touch down '#sheet.outside+20,580'
+touch down '#sheet.outside+20,640'
 pause 16
-touch move '#sheet.outside+20,600'
+touch move '#sheet.outside+20,650'
 pause 16
-touch move '#sheet.outside+20,620'
+touch move '#sheet.outside+20,660'
 pause 16
-touch move '#sheet.outside+20,640'
+touch move '#sheet.outside+20,670'
 pause 500
 touch up
 pause 1000
 wait 'Row 1'
-touch down '#sheet.outside+20,580'
-pause 16
-touch move '#sheet.outside+20,620'
+touch down '#sheet.outside+20,640'
 pause 16
 touch move '#sheet.outside+20,660'
 pause 16
-touch move '#sheet.outside+20,710'
+touch move '#sheet.outside+20,680'
+pause 16
+touch move '#sheet.outside+20,715'
 pause 500
 touch up
 pause 1000

@@ -126,6 +126,7 @@ impl DisplaySettings {
             motion: self.motion,
             canvas_touch: self.canvas_touch,
             text_scale: None,
+            pointer: None,
         }
     }
 

@@ -174,8 +174,8 @@ pub use text_area::{
 };
 pub use text_input::TextInput;
 pub use theme::{
-    Density, SyntaxColors, Theme, ThemeKind, ThemeProvider, ThemeStore, ThemeTokens,
-    ThemedDefinitions, define_themed_colors, provide_density, use_density, use_theme,
+    SyntaxColors, Theme, ThemeKind, ThemeProvider, ThemeStore, ThemeTokens, ThemedDefinitions,
+    define_themed_colors, use_theme,
 };
 pub use tile_button::TileButton;
 pub use toast::Toasts;

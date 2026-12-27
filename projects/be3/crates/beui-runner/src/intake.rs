@@ -259,6 +259,11 @@ impl Intake {
         self.modifiers
     }
 
+    /// Whether a mouse's button is held.
+    pub(crate) fn pressing(&self) -> bool {
+        self.held != 0
+    }
+
     pub(crate) fn drain(&mut self, drain: &mut Drain<'_>, events: &mut Vec<Event>) {
         if !drain.touch_emulation && std::mem::take(&mut self.emulated_touch) {
             events.push(self.touch(TouchPhase::Cancel));

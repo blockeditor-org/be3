@@ -9,7 +9,8 @@ use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_ui_types::input::TouchpadGesture;
 use be_lib_ui_types::window::{WindowPlacement, WindowReport};
 use be_lib_ui_types::{
-    Input, Keystroke, Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase, WindowId,
+    Input, Keystroke, MainPointer, Pen, PenPhase, PointerButton, PreferenceLayer, ScrollDelta,
+    TouchId, TouchPhase, WindowId,
 };
 use be_lib_window_system::app::{App, SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
@@ -1127,11 +1128,24 @@ impl Session {
                 && device.keyboard_has_key(KEY_A) == Ok(true)
         });
         self.app.windows()[0].reports.keyboard_attached(typing);
-        let touch = self
-            .devices
-            .iter()
-            .any(|device| device.has_capability(DeviceCapability::Touch));
-        self.app.windows()[0].reports.touchscreen_attached(touch);
+        let has = |capability| {
+            self.devices
+                .iter()
+                .any(|device| device.has_capability(capability))
+        };
+        let touch = has(DeviceCapability::Touch);
+        let reports = &self.app.windows()[0].reports;
+        reports.touchscreen_attached(touch);
+        reports.system_preferences(PreferenceLayer {
+            pointer: Some(match touch && !has(DeviceCapability::Pointer) {
+                true => MainPointer::Coarse,
+                false => MainPointer::Fine,
+            }),
+            ..self
+                .panel
+                .as_ref()
+                .map_or(PreferenceLayer::EMPTY, |_| Epaper::preferences())
+        });
     }
 
     fn input(&mut self, event: InputEvent<LibinputInputBackend>) {

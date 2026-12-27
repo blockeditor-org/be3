@@ -243,7 +243,7 @@ mod a_finger_dragged_across_a_color_area_picks_rather_than_scrolls;
 mod a_finger_dragged_across_a_list_lifts_its_row;
 mod a_finger_dragging_a_tab_out_of_its_bar_moves_it_where_it_is_dropped;
 mod a_finger_dragging_on_after_a_double_tap_selects_by_words;
-mod a_finger_has_48_points_to_tap_on_a_phone_and_a_pointer_less;
+mod a_finger_has_48_points_to_tap_and_a_mouse_less;
 mod a_finger_held_on_a_source_lifts_its_carry_and_drops_it_where_it_moves;
 mod a_finger_held_on_an_item_of_a_collection_selects_it_and_taps_put_in_others;
 mod a_finger_in_a_list_inside_a_swipe_row_goes_to_the_owner_of_its_axis;
@@ -1231,7 +1231,7 @@ mod right_click_opens_a_context_menu_at_the_cursor_position;
 mod right_clicking_a_dock_tab_pops_it_out_into_a_window;
 mod right_dragging_over_a_click_catcher_reports_a_secondary_drag;
 mod rows_and_buttons_activate_from_the_keyboard;
-mod rows_are_tall_enough_to_tap_in_a_dialog_that_narrows_and_in_one_a_finger_opened;
+mod rows_are_tall_enough_to_tap_with_a_coarse_main_pointer_whatever_the_window_and_the_press;
 mod rows_landing_above_a_scroll_held_by_its_thumb_do_not_move_it;
 mod rows_landing_above_as_a_person_scrolls_leave_the_scroll_where_it_would_have_been;
 mod rows_removed_under_a_scroll_at_its_end_leave_it_at_the_new_end;
@@ -1426,6 +1426,7 @@ mod what_is_paused_asks_for_no_frames_and_goes_on_after;
 mod what_moves_between_two_surfaces_is_always_told_as_if_told_whole;
 mod what_moves_what_it_holds_tells_only_who_follows_it;
 mod what_on_laid_out_changes_is_laid_out_before_the_frame_is_painted;
+mod what_the_system_prefers_waits_for_the_press_that_is_down_to_end;
 mod with_a_second_window_open_each_windows_scroll_is_copied_in_that_window_alone;
 mod with_motion_reduced_a_dragged_dock_bar_moves_and_docks_at_once;
 mod with_nothing_focused_keys_reach_only_the_view_that_has_the_keyboard;
@@ -1622,6 +1623,17 @@ impl Harness {
 
     pub(crate) fn hosting_windows(document: Document, viewport: Vec2) -> Self {
         Self::start(document, viewport, true)
+    }
+
+    /// Has the system say what its main pointer is.
+    pub(crate) fn main_pointer(&self, pointer: crate::MainPointer) {
+        self.context().preferences().set_layer(
+            crate::PreferenceSource::System,
+            crate::PreferenceLayer {
+                pointer: Some(pointer),
+                ..crate::PreferenceLayer::EMPTY
+            },
+        );
     }
 
     fn start(mut document: Document, viewport: Vec2, hosting: bool) -> Self {

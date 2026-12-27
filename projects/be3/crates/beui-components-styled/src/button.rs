@@ -10,11 +10,11 @@ use crate::list::List;
 use crate::place::{Place, Placed};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize};
-use crate::theme::{Density, use_density};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{ButtonHandle, MenuItem, Opens, PopupHandle};
+use beui_view::types::MainPointer;
 
 use crate::picture::Picture;
 use crate::popover::{PANEL_MAX_WIDTH, PopupFace};
@@ -48,9 +48,9 @@ impl Place {
         Padding::symmetric(horizontal, vertical)
     }
 
-    pub(crate) fn width(self, icon_only: bool, density: Density) -> Length {
+    pub(crate) fn width(self, icon_only: bool, pointer: MainPointer) -> Length {
         match (self, icon_only) {
-            (Place::Page | Place::Line, true) if density == Density::Comfortable => {
+            (Place::Page | Place::Line, true) if pointer == MainPointer::Coarse => {
                 Length::AtLeast(Size::Touch)
             }
             (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
@@ -60,9 +60,9 @@ impl Place {
         }
     }
 
-    pub(crate) fn height(self, icon_only: bool, density: Density) -> Length {
+    pub(crate) fn height(self, icon_only: bool, pointer: MainPointer) -> Length {
         match (self, icon_only) {
-            (Place::Page | Place::Line, _) if density == Density::Comfortable => {
+            (Place::Page | Place::Line, _) if pointer == MainPointer::Coarse => {
                 Length::AtLeast(Size::Touch)
             }
             (Place::Bar, _) => Length::AtLeast(Size::Toolbar),
@@ -411,9 +411,9 @@ pub fn ButtonFace(
         }
         (place, icon_only) => place.padding(icon_only),
     });
-    let density = use_density();
-    let width = create_memo(move || place.get().width(icon_only.get(), density.get()));
-    let height = create_memo(move || place.get().height(icon_only.get(), density.get()));
+    let pointer = use_main_pointer();
+    let width = create_memo(move || place.get().width(icon_only.get(), pointer.get()));
+    let height = create_memo(move || place.get().height(icon_only.get(), pointer.get()));
     view! {
         <Tooltip label={tooltip}>
             <FocusRing

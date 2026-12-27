@@ -23,6 +23,7 @@ use beui_types::Event;
 use beui_types::FilePick;
 use beui_types::FileSave;
 use beui_types::Input;
+use beui_types::PreferenceLayer;
 use beui_types::clipboard::formats;
 use beui_types::{Pos2, Rect, Sides, Vec2};
 use beui_types::{WindowId, WindowPlacement, WindowReport, WindowRequest};
@@ -115,6 +116,9 @@ pub struct Runner {
     timed: Option<FrameTiming>,
     last_physical: Option<Vec2>,
     platform_keyboard: Option<bool>,
+    /// What the system prefers, waiting for the press that is down to end, so nothing is laid out
+    /// anew under a finger.
+    preferences: Option<PreferenceLayer>,
     keyboard_attached: Option<bool>,
     output: Option<FrameOutput>,
     exited: bool,
@@ -133,6 +137,11 @@ fn type_pastes(
             incoming.extend(typed.into_iter().map(Incoming::from));
         }
     }
+}
+
+/// Whether a finger, a pen or a button is down.
+fn pressing(missed: &missed::Missed, intake: &Intake) -> bool {
+    missed.touched() || intake.pressing()
 }
 
 impl Runner {
@@ -184,6 +193,7 @@ impl Runner {
             timed: None,
             last_physical: None,
             platform_keyboard: None,
+            preferences: None,
             keyboard_attached: None,
             output: None,
             exited: false,
@@ -268,6 +278,7 @@ impl Runner {
         !self.events.is_empty()
             || !self.intake.incoming.is_empty()
             || self.windows.iter().any(|window| window.reports.pending())
+            || self.preferences.is_some() && !pressing(&self.missed, &self.intake)
     }
 
     /// An occluded window still runs every frame (layout, paint, accessibility, a
@@ -486,6 +497,11 @@ impl Runner {
             self.context.set_touchscreen_attached(attached);
         }
         if let Some(preferences) = self.windows[0].reports.take_system_preferences() {
+            self.preferences = Some(preferences);
+        }
+        if !pressing(&self.missed, &self.intake)
+            && let Some(preferences) = self.preferences.take()
+        {
             self.context.preferences().set_layer(
                 beui_types::preferences::PreferenceSource::System,
                 preferences,
@@ -782,7 +798,8 @@ impl Runner {
             pending,
             deferred: !self.events.is_empty()
                 || !self.intake.incoming.is_empty()
-                || self.windows.iter().any(|window| window.reports.pending()),
+                || self.windows.iter().any(|window| window.reports.pending())
+                || self.preferences.is_some() && !pressing(&self.missed, &self.intake),
             repaint: output.repaint,
             repaint_after: output.repaint_after,
             animating: output.animating,

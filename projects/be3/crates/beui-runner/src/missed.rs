@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use beui_types::{Input, TouchId, TouchPhase};
+use beui_types::{Input, PenPhase, TouchId, TouchPhase};
 
 use crate::intake::Incoming;
 
@@ -12,6 +12,7 @@ use crate::intake::Incoming;
 pub(crate) struct Missed {
     moving: Option<Moving>,
     fingers: BTreeSet<TouchId>,
+    pen: bool,
     /// The first move of a finger the next frame takes in.
     dragged: Option<Instant>,
 }
@@ -28,6 +29,11 @@ struct Moving {
 }
 
 impl Missed {
+    /// Whether a finger or a pen is down.
+    pub(crate) fn touched(&self) -> bool {
+        self.pen || !self.fingers.is_empty()
+    }
+
     /// The next frame takes in `incoming`.
     pub(crate) fn takes(&mut self, incoming: &[Incoming]) {
         for incoming in incoming {
@@ -35,6 +41,13 @@ impl Missed {
             else {
                 continue;
             };
+            if let Input::Pen { phase, .. } = input {
+                match phase {
+                    PenPhase::Down(_) => self.pen = true,
+                    PenPhase::Up(_) | PenPhase::Gone => self.pen = false,
+                    PenPhase::Move => {}
+                }
+            }
             let Input::Touch { id, phase, .. } = input else {
                 continue;
             };

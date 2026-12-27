@@ -1,15 +1,17 @@
 use beui_reactive::{Get, Memo, ReadSignal, Signal, Trigger, create_memo};
 use beui_types::Vec2;
 use beui_types::{
-    Motion, PreferenceLayer, PreferenceLayers, PreferenceSource, Preferences, TextScale, ThemeKind,
+    MainPointer, Motion, PreferenceLayer, PreferenceLayers, PreferenceSource, Preferences,
+    TextScale, ThemeKind,
 };
 
 #[derive(Clone, Copy)]
 struct PageSignals {
-    theme: Signal<Option<ThemeKind>>,
+    /// What the browser prefers.
+    browser: Signal<PreferenceLayer>,
     layers: Signal<PreferenceLayers>,
     text_scale: Signal<TextScale>,
-    motion: Signal<Option<Motion>>,
+    pointer: Signal<MainPointer>,
     viewport: Signal<Vec2>,
     pixels_per_point: Signal<f32>,
     share_sheet: Signal<bool>,
@@ -19,10 +21,10 @@ struct PageSignals {
 thread_local! {
     static HELD: std::cell::RefCell<be_lib_window_system::clip::HeldClip> = std::cell::RefCell::default();
     static SIGNALS: PageSignals = PageSignals {
-        theme: crate::global_signal(None),
+        browser: crate::global_signal(PreferenceLayer::EMPTY),
         layers: crate::global_signal(PreferenceLayers::default()),
         text_scale: crate::global_signal(TextScale::default()),
-        motion: crate::global_signal(None),
+        pointer: crate::global_signal(MainPointer::default()),
         viewport: crate::global_signal(Vec2::ZERO),
         pixels_per_point: crate::global_signal(1.0),
         share_sheet: crate::global_signal(false),
@@ -85,11 +87,24 @@ pub fn set_preference_layer(source: PreferenceSource, layer: PreferenceLayer) {
     let mut changed = layers.get_untracked();
     *changed.layer_mut(source) = layer;
     layers.set(changed);
-    signals().text_scale.set(changed.resolve().text_scale);
+    settled();
+}
+
+/// Hands on what the preferences now resolve to.
+fn settled() {
+    use beui_reactive::Set;
+
+    let preferences = beui_reactive::untrack(resolved);
+    signals().text_scale.set(preferences.text_scale);
+    signals().pointer.set(preferences.pointer);
 }
 
 pub fn watch_text_scale() -> ReadSignal<TextScale> {
     signals().text_scale.read_only()
+}
+
+pub fn watch_main_pointer() -> ReadSignal<MainPointer> {
+    signals().pointer.read_only()
 }
 
 pub fn chosen_theme() -> Memo<Option<ThemeKind>> {
@@ -103,35 +118,23 @@ pub fn chosen_theme() -> Memo<Option<ThemeKind>> {
     })
 }
 
-fn browser_layer(signals: PageSignals) -> PreferenceLayer {
-    PreferenceLayer {
-        theme: signals.theme.get(),
-        motion: signals.motion.get(),
-        canvas_touch: None,
-        text_scale: None,
-    }
-}
-
 pub fn use_preference_layers() -> Memo<PreferenceLayers> {
-    let signals = signals();
-    create_memo(move || {
-        let mut layers = signals.layers.get();
-        let system = layers
-            .layer(PreferenceSource::System)
-            .over(browser_layer(signals));
-        *layers.layer_mut(PreferenceSource::System) = system;
-        layers
-    })
+    create_memo(layers)
 }
 
-fn resolved() -> Preferences {
+/// The layers, what the browser prefers under what else the system does.
+fn layers() -> PreferenceLayers {
     let signals = signals();
     let mut layers = signals.layers.get();
     let system = layers
         .layer(PreferenceSource::System)
-        .over(browser_layer(signals));
+        .over(signals.browser.get());
     *layers.layer_mut(PreferenceSource::System) = system;
-    layers.resolve()
+    layers
+}
+
+fn resolved() -> Preferences {
+    layers().resolve()
 }
 
 pub fn color_scheme() -> beui_types::ColorScheme {
@@ -207,8 +210,12 @@ pub(crate) fn watch(window: &web_sys::Window) -> Vec<crate::dom::Listener> {
 
     let signals = signals();
     let mut listeners = Vec::new();
+    // How many pointers are down. What the browser prefers waits for them all to lift, so nothing
+    // is laid out anew under a finger.
+    let pressing = std::rc::Rc::new(std::cell::Cell::new(0_u32));
     let report = {
         let window = window.clone();
+        let pressing = pressing.clone();
         move || {
             let query = |media: &str| {
                 window
@@ -217,15 +224,23 @@ pub(crate) fn watch(window: &web_sys::Window) -> Vec<crate::dom::Listener> {
                     .flatten()
                     .is_some_and(|list| list.matches())
             };
-            let theme = match (
-                query("(prefers-color-scheme: dark)"),
-                query("(prefers-color-scheme: light)"),
-            ) {
-                (true, _) => Some(ThemeKind::Dark),
-                (false, true) => Some(ThemeKind::Light),
-                (false, false) => None,
-            };
-            let motion = query("(prefers-reduced-motion: reduce)").then_some(Motion::Instant);
+            if pressing.get() == 0 {
+                signals.browser.set(PreferenceLayer {
+                    theme: match (
+                        query("(prefers-color-scheme: dark)"),
+                        query("(prefers-color-scheme: light)"),
+                    ) {
+                        (true, _) => Some(ThemeKind::Dark),
+                        (false, true) => Some(ThemeKind::Light),
+                        (false, false) => None,
+                    },
+                    motion: query("(prefers-reduced-motion: reduce)").then_some(Motion::Instant),
+                    canvas_touch: None,
+                    text_scale: None,
+                    pointer: query("(pointer: coarse)").then_some(MainPointer::Coarse),
+                });
+                settled();
+            }
             let size = Vec2::new(
                 window
                     .inner_width()
@@ -239,14 +254,14 @@ pub(crate) fn watch(window: &web_sys::Window) -> Vec<crate::dom::Listener> {
                     .unwrap_or_default() as f32,
             );
             let scale = window.device_pixel_ratio() as f32;
-            signals.theme.set(theme);
-            signals.motion.set(motion);
             signals.viewport.set(size);
             signals.pixels_per_point.set(scale);
             crate::frame::request_frame();
         }
     };
     report();
+    // The browser's preferences changed while a pointer was down.
+    let waits = std::rc::Rc::new(std::cell::Cell::new(false));
     signals
         .share_sheet
         .set(beui_web_input::share::has_share_sheet());
@@ -254,16 +269,41 @@ pub(crate) fn watch(window: &web_sys::Window) -> Vec<crate::dom::Listener> {
         "(prefers-color-scheme: dark)",
         "(prefers-color-scheme: light)",
         "(prefers-reduced-motion: reduce)",
+        "(pointer: coarse)",
     ] {
         if let Some(list) = window.match_media(media).ok().flatten() {
-            let report = report.clone();
+            let (report, pressing, waits) = (report.clone(), pressing.clone(), waits.clone());
             listeners.push(crate::dom::listen(
                 list.as_ref(),
                 "change",
                 false,
-                move |_: web_sys::Event| report(),
+                move |_: web_sys::Event| {
+                    waits.set(pressing.get() > 0);
+                    report();
+                },
             ));
         }
+    }
+    let pressed = pressing.clone();
+    listeners.push(crate::dom::listen(
+        window.as_ref(),
+        "pointerdown",
+        true,
+        move |_: web_sys::PointerEvent| pressed.set(pressed.get() + 1),
+    ));
+    for ended in ["pointerup", "pointercancel"] {
+        let (report, pressing, waits) = (report.clone(), pressing.clone(), waits.clone());
+        listeners.push(crate::dom::listen(
+            window.as_ref(),
+            ended,
+            true,
+            move |_: web_sys::PointerEvent| {
+                pressing.set(pressing.get().saturating_sub(1));
+                if pressing.get() == 0 && waits.take() {
+                    report();
+                }
+            },
+        ));
     }
     let resized = report.clone();
     listeners.push(crate::dom::listen(

@@ -13,8 +13,8 @@ use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
 use crate::place::{Place, Placed};
-use crate::theme::{Density, use_density};
 use crate::tokens::{Length, Padding, Size, Space};
+use beui_view::types::MainPointer;
 use beui_view::types::{Align, Align2, Direction};
 
 const SPACING: Space = Space::Xs2;
@@ -51,10 +51,10 @@ pub fn Toolbar(
         (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
     Placed::Changing(place).provide();
-    let density = use_density();
+    let pointer = use_main_pointer();
     let across = move |along: Direction| {
         create_memo(move || {
-            let touched = place.get() == Place::Bar && density.get() == Density::Comfortable;
+            let touched = place.get() == Place::Bar && pointer.get() == MainPointer::Coarse;
             match touched && direction.get() != along {
                 true => Length::AtLeast(Size::Touch),
                 false => Length::INTRINSIC,

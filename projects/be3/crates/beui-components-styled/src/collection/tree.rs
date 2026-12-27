@@ -9,7 +9,6 @@ use crate::list::{List, Spacer};
 use crate::scroll::Scroll;
 use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, use_text_room};
-use crate::theme::{Density, use_density};
 use crate::tokens::{Padding, Size, Space};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -20,6 +19,7 @@ use beui_components_unstyled::{
 use beui_view::primitives::{KeepAlive, Kept};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::MainPointer;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{
     ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT,
@@ -41,18 +41,17 @@ struct Metrics {
     glyph: TextSize,
 }
 
-/// The tree's sizes at each density. Density sizes the tree alone: under
-/// `Density::Comfortable` its rows are tall enough to tap.
-fn metrics(density: Density) -> Metrics {
-    match density {
-        Density::Compact => Metrics {
+/// The tree's sizes: under `MainPointer::Coarse` its rows are tall enough to tap.
+fn metrics(pointer: MainPointer) -> Metrics {
+    match pointer {
+        MainPointer::Fine => Metrics {
             row: Size::Row,
             indent: INDENT.px(),
             spacing: SPACING.px(),
             chevron: Size::Xs.px(),
             glyph: TextSize::Xs,
         },
-        Density::Comfortable => Metrics {
+        MainPointer::Coarse => Metrics {
             row: Size::TouchRow,
             indent: Space::Xl.px(),
             spacing: Space::Md.px(),
@@ -91,8 +90,8 @@ where
 {
     let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
     let viewport = NodeRef::new();
-    let density = use_density();
-    let sized = create_memo(move || metrics(density.get()));
+    let pointer = use_main_pointer();
+    let sized = create_memo(move || metrics(pointer.get()));
     let spacing = create_memo(move || spacing.get());
     let height = row_height(sized);
     let row_size = create_memo(move || height.get().px() + spacing.get().px());
@@ -177,8 +176,8 @@ where
         has_menu,
         ..
     } = handle.clone();
-    let density = use_density();
-    let sized = create_memo(move || metrics(density.get()));
+    let pointer = use_main_pointer();
+    let sized = create_memo(move || metrics(pointer.get()));
     let height = row_height(sized);
     let (fill, border) = highlight(&handle);
     let renaming = store(part_id(&named, "rename"));
