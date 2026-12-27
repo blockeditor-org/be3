@@ -44,6 +44,7 @@ pub(crate) fn DeletedBar(
         <Show value={deleted}>|deleted: ReadSignal<Deleted>|
             <Frame
                 fill=ColorRole::Surface
+                fill_insets=true
                 padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}
                 @test_id={"workspace.deleted"}
             >

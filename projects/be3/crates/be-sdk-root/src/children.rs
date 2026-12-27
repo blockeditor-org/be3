@@ -78,8 +78,8 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
     DockChild, DockUpdate, EditorInstanceId, EditorShown, Fonts, FrameChrome, FrameSpec,
-    HostTransform, ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar,
-    Vec2 as ViewVec2, ViewFrame, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
+    HostTransform, Insets, ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec,
+    TopBar, Vec2 as ViewVec2, ViewFrame, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
     shell_types::SurfaceEvent,
     shell_types::{ActionOf, ActionRun, ShellMessage},
 };
@@ -797,16 +797,10 @@ impl Editor {
                     be_lib_geometry::Pos2::ZERO,
                     be_lib_geometry::vec2(size.x, size.y),
                 );
-                let area = match app.content(request.screen) {
-                    Some(insets) => be_lib_geometry::Rect::from_min_max(
-                        be_lib_geometry::pos2(whole.min.x + insets.left, whole.min.y + insets.top),
-                        be_lib_geometry::pos2(
-                            whole.max.x - insets.right,
-                            whole.max.y - insets.bottom,
-                        ),
-                    ),
-                    None => whole,
-                };
+                let area = app
+                    .content(request.screen)
+                    .map_or(whole, |insets| insets.inside(whole));
+                let reach = beneath_covers(area, whole, request.insets);
                 let block = match &self.shown {
                     Shown::Block(shown) => Some(shown.block),
                     Shown::Dialog(_) => None,
@@ -826,6 +820,7 @@ impl Editor {
                         placed,
                         layer: app.layer_id(request.screen),
                         area,
+                        reach,
                         floating,
                         pan,
                         raster: request.metrics.raster,
@@ -4318,6 +4313,30 @@ fn in_view(placement: &ChildPlacement, view: ViewId) -> ChildPlacement {
     placement
 }
 
+/// `area` of the screen `whole`, on out to its edges where only what its placer draws over them
+/// (`covers`) cuts it short of them.
+fn beneath_covers(
+    area: be_lib_geometry::Rect,
+    whole: be_lib_geometry::Rect,
+    covers: Insets,
+) -> be_lib_geometry::Rect {
+    let clear = covers.inside(whole);
+    let out = |area: f32, clear: f32, whole: f32| match (area - clear).abs() < 0.5 {
+        true => whole,
+        false => area,
+    };
+    be_lib_geometry::Rect::from_min_max(
+        be_lib_geometry::pos2(
+            out(area.min.x, clear.min.x, whole.min.x),
+            out(area.min.y, clear.min.y, whole.min.y),
+        ),
+        be_lib_geometry::pos2(
+            out(area.max.x, clear.max.x, whole.max.x),
+            out(area.max.y, clear.max.y, whole.max.y),
+        ),
+    )
+}
+
 /// Whether a child placed in `mode` takes the input where it is placed rather than leaving it to
 /// its placer.
 fn takes_input(mode: ChildMode) -> bool {
@@ -4332,6 +4351,7 @@ fn takes_input(mode: ChildMode) -> bool {
 /// asked with windows, which the root floats (`Children::window_layers`).
 /// Drawn at `zoom` (`Child::zoom`), it is laid out at its place's size over that zoom, painted at
 /// its placer's pixels all the same, as be-host lays out a child placed with an intrinsic size.
+/// What its placer draws over it (`insets`) is so far from its edges over that zoom too.
 /// Placed to fit its content (`fit`), it is asked for at most that room, and takes what it needs.
 pub fn child_screen(
     placement: &ChildPlacement,
@@ -4380,6 +4400,12 @@ pub fn child_screen(
         fit: fit.is_some(),
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Insets {
+            left: placement.insets.left / zoom,
+            top: placement.insets.top / zoom,
+            right: placement.insets.right / zoom,
+            bottom: placement.insets.bottom / zoom,
+        },
     }
 }
 
@@ -4481,9 +4507,11 @@ pub fn preview_screen(
     editor: EditorInstanceId,
     raster: f32,
 ) -> ScreenRequest {
-    // A preview is drawn the size of its place, never sized to its content.
+    // A preview is drawn the size of its place, never sized to its content, and is a picture that
+    // keeps clear of nothing.
     let placement = &ChildPlacement {
         fit: None,
+        insets: Insets::default(),
         ..placement.clone()
     };
     let size = placement.rect.size();
@@ -4532,6 +4560,7 @@ pub fn framing_screen(
         fit: false,
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     }
 }
 
@@ -4719,6 +4748,7 @@ fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
         fit: false,
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     })
 }
 

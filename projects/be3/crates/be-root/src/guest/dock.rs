@@ -17,7 +17,8 @@ use be_sdk_api::shell_types::ActionOf;
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildTree,
     DockDeclaration, DockHold, DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabPath,
-    DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Occluder, TopBar, Vec2 as ViewVec2,
+    DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Insets, Occluder, TopBar,
+    Vec2 as ViewVec2,
 };
 use be_sdk_beui_dock::{
     BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,
@@ -25,13 +26,13 @@ use be_sdk_beui_dock::{
 };
 use be_sdk_beui_root::{Canvas, CanvasPart};
 use be_sdk_root::{DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk};
-use beui::WindowId;
 use beui::dock::{
-    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, use_dock_pane,
-    use_dock_tab,
+    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, use_dock_bar,
+    use_dock_pane, use_dock_tab,
 };
 use beui::dock_host::styled::DockDisplay;
 use beui::native::{Embed, EmbedSlot};
+use beui::{Sides, WindowId};
 
 use super::*;
 use crate::{DOCK_SURFACE, dock_surface};
@@ -90,6 +91,8 @@ struct Body {
     slot: EmbedSlot,
     tab: Option<DockTabControl>,
     pane: Option<DockPaneControl>,
+    /// How far from each of its edges the dock draws over it, as a stacked dock its bar.
+    covered: ReadSignal<Sides>,
 }
 
 impl HostsChildren for Held {
@@ -355,6 +358,7 @@ impl RootDock {
                         fullscreen: false,
                         stands: 0,
                         keyboard_ask: 0,
+                        insets: Insets::between(rect, body.covered.get_untracked().inside(rect)),
                     },
                     opened: opened.with_untracked(|opened| opened.contains(&body.id)),
                     raster: display.map_or(1.0, |shown| shown.size.pixels_per_point),
@@ -724,7 +728,9 @@ fn SessionDock(held: Rc<Held>, heard: Trigger, opened: Signal<HashSet<ChildId>>)
 fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>) -> NodeId {
     let slot = EmbedSlot::new();
     let tab = use_dock_tab();
+    let covered = create_signal(Sides::ZERO);
     let body = Rc::new(Body {
+        covered: covered.read_only(),
         id: held.id(&path),
         path,
         slot,
@@ -749,7 +755,14 @@ fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>)
         let mut bodies = held.bodies.borrow_mut();
         bodies.retain(|built| !Rc::ptr_eq(built, &body));
     });
-    view! {
+    let embed = view! {
         <Embed slot />
+    };
+    // The room around a bar is its own to keep.
+    match use_dock_bar() {
+        Some(_) => embed,
+        None => view! {
+            <beui::canvas::Bleed on_insets={covered}>{embed}</beui::canvas::Bleed>
+        },
     }
 }

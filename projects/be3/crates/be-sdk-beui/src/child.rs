@@ -222,9 +222,17 @@ fn SubregionView(
     // In a tab of a dock hosted elsewhere the host joins the child's dock to that one, unless this
     // editor's is the outermost: then it hears what the child declares, and hosts it here.
     let docks = claims && docked.is_none_or(|docked| docked.claim_body());
+    let tab = beui::dock::use_dock_tab();
+    // What draws over the edges of a tab's body draws over what fills it. The room around a bar is
+    // its own to keep.
+    let fills = tab.is_some()
+        && beui::dock::use_dock_bar().is_none()
+        && (docks
+            || placed
+                .with_untracked(|placed| matches!(placed, Some(SubregionContent::DockTab(_)))));
+    let insets = create_signal(beui::Sides::ZERO);
     let link = join.filter(|_| docks).and_then(|join| join.claim());
     let docks = docks && (docked.is_some() || link.is_some());
-    let tab = beui::dock::use_dock_tab();
     let pane = beui::dock::use_dock_pane();
     let on_focus = Callback::new(move |()| {
         if let Some(pane) = pane {
@@ -265,6 +273,7 @@ fn SubregionView(
         dock_tab,
         docks,
         tab,
+        insets.read_only(),
     );
     if let Some(link) = link {
         crate::docked::bridge_child_dock(editor, link, state, docked_tab);
@@ -331,8 +340,14 @@ fn SubregionView(
         },
         None => picture,
     };
-    view! {
+    let embed = view! {
         <Embed slot={slot} punch={punch} rotation={turn} radius={radius} children={Some(inner)} />
+    };
+    match fills {
+        true => view! {
+            <beui::canvas::Bleed on_insets={insets}>{embed}</beui::canvas::Bleed>
+        },
+        false => embed,
     }
 }
 

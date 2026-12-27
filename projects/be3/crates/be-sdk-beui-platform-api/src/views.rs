@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use be_sdk::{Claim, FrameSpec, ViewId, ViewPlacement, ViewRef};
 use beui::window::{HostPlacement, WindowPlacement};
-use beui::{Rect, Vec2};
+use beui::{Rect, Sides, Vec2};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +18,8 @@ pub struct View {
     pub spec: FrameSpec,
     pub docked: bool,
     pub fit: bool,
+    /// How far from each edge its placer draws over it.
+    pub insets: Sides,
     /// Nothing shows its editor (`editor-shown.hidden`).
     pub hidden: bool,
 }

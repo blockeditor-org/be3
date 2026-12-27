@@ -30,5 +30,6 @@ fn region() -> ShownView {
         host_place: None,
         origin: None,
         anchor_space: None,
+        insets: Default::default(),
     }
 }

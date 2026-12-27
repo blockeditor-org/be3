@@ -705,6 +705,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 anchor_space: self.anchor_space,
                 fit: self.fit,
                 shown: self.shown,
+                insets: Default::default(),
             }]
         })
     }

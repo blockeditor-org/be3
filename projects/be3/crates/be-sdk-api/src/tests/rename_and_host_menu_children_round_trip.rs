@@ -24,6 +24,7 @@ fn rename_and_host_menu_children_round_trip() {
         fullscreen: false,
         stands: 0,
         keyboard_ask: 0,
+        insets: Default::default(),
     };
     let mut message = committed(ChildPlacements {
         instance: EditorInstanceId(3),

@@ -456,6 +456,7 @@ struct ChildPlacement
   18 fullscreen
   19 keyboard_ask
   20 stands
+  21 insets
 
 struct ChildPlacements
   1 instance
@@ -2178,6 +2179,7 @@ struct ScreenRequest
   12 fit
   13 retired view_frame
   14 shown
+  15 insets
 
 struct ScreenWindow
   1 screen

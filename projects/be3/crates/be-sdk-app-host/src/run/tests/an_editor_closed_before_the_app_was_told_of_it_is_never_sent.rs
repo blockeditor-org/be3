@@ -27,6 +27,7 @@ fn screen(editor: u64) -> ScreenRequest {
         origin: None,
         fit: false,
         shown: EditorShown::default(),
+        insets: Default::default(),
     }
 }
 
