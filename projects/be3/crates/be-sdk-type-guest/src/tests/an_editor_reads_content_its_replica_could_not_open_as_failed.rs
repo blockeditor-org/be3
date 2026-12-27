@@ -2,7 +2,7 @@ use super::*;
 use crate::editor::{EditorMirror, Snapshot};
 
 /// An editor hears that its replica could not open the content, or is sent a snapshot that does
-/// not decode in this build: either way it reads the content as failed, with why, until a
+/// not decode in this build: either way it reads the content as failed, and says so plainly, until a
 /// snapshot that opens arrives.
 #[test]
 fn an_editor_reads_content_its_replica_could_not_open_as_failed() {
@@ -26,17 +26,25 @@ fn an_editor_reads_content_its_replica_could_not_open_as_failed() {
         })
     };
     mirror.receive(snapshot(vec![0xff, 0x00, 0x13]));
-    let failure = mirror.failure().map(str::to_owned).unwrap_or_default();
-    assert!(
-        failure.starts_with("The content could not be read"),
-        "an undecodable snapshot is a failure too: {failure}"
+    assert_eq!(
+        mirror.failure(),
+        Some("A newer version of be-host changed this. Update this device to open it."),
+        "a snapshot in a form this build does not know is a failure too"
     );
     assert!(
         mirror.revision() > failed_at,
         "readers hear of the new failure"
     );
 
-    mirror.receive(snapshot(ChecklistContent::default().encode()));
+    let whole = ChecklistContent::default().encode();
+    mirror.receive(snapshot(whole[..whole.len() - 1].to_vec()));
+    assert_eq!(
+        mirror.failure(),
+        Some("This is damaged, so it can't be read."),
+        "and so is one cut short"
+    );
+
+    mirror.receive(snapshot(whole));
     assert!(mirror.is_loaded());
     assert_eq!(
         mirror.failure(),

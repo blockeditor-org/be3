@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use be_block_client::{ClientError, Peer};
 use be_block_commit::CommitId;
+use be_block_content::unopened;
 use be_sdk_api::Revision;
 use be_sdk_type_api::Change;
 use uuid::Uuid;
@@ -96,7 +97,13 @@ pub(super) async fn load_child(
         let bytes = peer
             .read_manifest(&commit.manifest)
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| match error.misread() {
+                Some(misread) => {
+                    eprintln!("be-host: a past version of block {source} does not read: {error}");
+                    unopened(Some(misread)).to_owned()
+                }
+                None => error.to_string(),
+            })?;
         be_block_type_host::is_known(content_type)
             .then(|| Content::new(content_type, bytes))
             .ok_or("This file cannot be previewed.".to_owned())
