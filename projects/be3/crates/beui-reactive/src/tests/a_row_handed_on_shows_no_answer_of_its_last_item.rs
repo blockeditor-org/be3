@@ -1,13 +1,12 @@
 use super::executor::{Answer, install, run_futures};
 use super::*;
-use crate::{Pending, create_async_memo, create_trigger, provide_handed_on};
+use crate::{HandedOn, Pending, create_async_memo};
 
 #[test]
 fn a_row_handed_on_shows_no_answer_of_its_last_item() {
     let _root = RootScope::new();
     install();
-    let handed = create_trigger();
-    provide_handed_on(handed);
+    let row = HandedOn::provide();
     let id = create_signal(1_u32);
     let asked = Rc::new(RefCell::new(Vec::<Answer<u32>>::new()));
     let made = asked.clone();
@@ -24,10 +23,7 @@ fn a_row_handed_on_shows_no_answer_of_its_last_item() {
         }
     });
     let hand = |to: u32| {
-        id.set(to);
-        flush();
-        handed.notify();
-        flush();
+        row.hand_on(|| id.set(to), flush);
     };
     asked.borrow()[0].give(1);
     run_futures();
