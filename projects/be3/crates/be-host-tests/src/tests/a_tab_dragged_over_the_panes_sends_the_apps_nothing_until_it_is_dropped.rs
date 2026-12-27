@@ -23,27 +23,20 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     for at in ["1085,400", "700,700", "275,400", "1085,400"] {
         host.run(&["move", at]);
         host.pause(1000);
+        tools_shown_or_hidden(stepping(&mut host), at);
+        host.run(&["frames"]);
     }
-    assert_eq!(
-        stepped(&mut host),
-        Vec::<String>::new(),
-        "nothing on the way"
-    );
 
     // Put down, it glides back over them.
     host.run(&["frames"]);
     host.key("Escape");
     host.pause(1000);
-    assert_eq!(
-        stepped(&mut host),
-        Vec::<String>::new(),
-        "nothing on the way back"
-    );
+    tools_shown_or_hidden(stepping(&mut host), "on the way back");
     host.run(&["up"]);
 
     // Put down along its own bar, what is beside it, the canvas shown, makes room for it again.
     host.run(&["down", "Tab \"Text\""]);
-    host.run(&["move", "900,30"]);
+    host.run(&["move", &format!("900,{}", tab.1 + tab.3 / 2.0)]);
     host.pause(1000);
     host.run(&["frames"]);
     host.key("Escape");
@@ -57,11 +50,6 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.run(&["down", "Tab \"Text\""]);
     host.run(&["move", "700,300"]);
 
-    // Wide enough that the text's tools fit half of it: squeezed, they are laid out anew for each
-    // width their pane springs through.
-    host.run(&["resize", "1120x720"]);
-    host.pause(1000);
-
     // Dropped with the panes still on their way from another place.
     host.run(&["move", "275,400"]);
     host.pause(50);
@@ -69,16 +57,35 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.run(&["settle"]);
     host.run(&["frames"]);
     host.pause(350);
-    // The text takes the keyboard its pane gives it, and the workspace draws that with it, for as
-    // long as the focus takes to show: far fewer frames than the panes spring for.
-    let (own, others): (Vec<_>, Vec<_>) = (stepping(&mut host).into_iter())
-        .partition(|(app, _)| ["be3.text", "be3.workspace-ui"].contains(&app.as_str()));
-    assert_eq!(others, [], "nothing as it springs there");
-    assert!(own.iter().all(|(_, steps)| *steps <= 10), "{own:?}");
+    // Each is laid out where it comes to rest, its tool bars with it, before this.
+    assert_eq!(stepping(&mut host), [], "nothing as they spring there");
     host.pause(1000);
     let rested = host.place("#infinite-canvas.canvas");
     assert_eq!(rested.3, 690.0, "beside the text: {rested:?}");
     assert!(rested.2 < 500.0, "beside the text: {rested:?}");
+
+    // Narrower, where the text's tools have less than all their room: they are laid out for where
+    // the pane comes to rest too.
+    host.run(&["resize", "1080x720"]);
+    host.pause(1000);
+    host.run(&["down", "Tab \"Canvas\""]);
+    host.run(&["move", "600,300"]);
+    host.run(&["move", "275,400"]);
+    host.pause(50);
+    host.run(&["up"]);
+    host.run(&["settle"]);
+    host.run(&["frames"]);
+    host.pause(350);
+    assert_eq!(stepping(&mut host), [], "nothing as they spring there");
+    host.pause(1000);
+    let text = host.place("Pane \"Text\"");
+    let canvas = host.place("Pane \"Canvas\"");
+    assert!(
+        text.2 < 420.0 && canvas.0 < text.0,
+        "after the canvas: {text:?}, {canvas:?}"
+    );
+    host.run(&["resize", "1100x720"]);
+    host.pause(1000);
 
     // Put down where the panes had not parted for it, it alone glides.
     host.run(&["down", "Tab \"Canvas\""]);
@@ -104,4 +111,13 @@ fn stepping(host: &mut HostTest) -> Vec<(String, u64)> {
         Some((app.to_owned(), ran.split(' ').next()?.parse().ok()?))
     };
     apps.filter_map(count).collect()
+}
+
+/// The canvas's tool bars are clipped with it, and it hears of it once as they go out of sight or
+/// come back: no app draws for anything else, nor again as the panes move.
+fn tools_shown_or_hidden(steps: Vec<(String, u64)>, at: &str) {
+    for (app, steps) in steps.into_iter().filter(|(app, _)| app != "be3.stack") {
+        let told = ["be3.infinite-canvas", "be3.workspace-ui"].contains(&app.as_str());
+        assert!(told && steps <= 2, "{app} stepped {steps} times at {at}");
+    }
 }
