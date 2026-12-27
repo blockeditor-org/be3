@@ -8,7 +8,7 @@
 
 use be_block_content::{BlockMove, ChildChange, DeletedFrom, MoveStep, MovedBlock};
 use be_block_graph::BlockParent;
-use be_host_stack::{ChildAnswer, ChildChanged};
+use be_host_stack::{ChildAnswer, ChildChanged, Refusal};
 use be_sdk_api::Stepped;
 use uuid::Uuid;
 
@@ -1050,7 +1050,7 @@ impl Transfers {
                 Some(into) => match step_move(host, into, &moved, taking_back(pending.undone)) {
                     Some(answer) => StepStage::Adding(answer),
                     None if stalled(&mut pending.stalled_since, now) => {
-                        refuse_transfer(into, &name, true);
+                        refuse_transfer(into, &name, true, Refusal::Type);
                         return;
                     }
                     None => {
@@ -1067,8 +1067,11 @@ impl Transfers {
                     self.steps.push(pending);
                     return;
                 }
-                Some(ChildAnswer::Refused) => {
-                    refuse_forgotten(into, &name);
+                Some(ChildAnswer::Refused(why)) => {
+                    match why {
+                        Refusal::Type => refuse_forgotten(into, &name),
+                        Refusal::Newer => refuse_newer(into),
+                    }
                     return;
                 }
                 Some(ChildAnswer::Lost) => return,
@@ -1087,7 +1090,7 @@ impl Transfers {
                     pending.stalled_since = None;
                 }
                 None if stalled(&mut pending.stalled_since, now) => {
-                    self.return_step(host, pending, &going, &name);
+                    self.return_step(host, pending, &going, &name, Refusal::Type);
                     return;
                 }
                 None => {
@@ -1099,7 +1102,9 @@ impl Transfers {
         match &pending.stage {
             StepStage::Taking(answer) => match answer.answer() {
                 None => self.steps.push(pending),
-                Some(ChildAnswer::Refused) => self.return_step(host, pending, &going, &name),
+                Some(ChildAnswer::Refused(why)) => {
+                    self.return_step(host, pending, &going, &name, why);
+                }
                 // It may have let go, so nothing is undone.
                 Some(ChildAnswer::Lost) => {}
                 Some(ChildAnswer::Made) => self.arrived(&pending, &moved, &going),
@@ -1117,12 +1122,13 @@ impl Transfers {
         mut pending: PendingStep,
         going: &Going,
         name: &str,
+        why: Refusal,
     ) {
         going.set_parents(false);
         let Some(out_of) = going.out_of else {
             return;
         };
-        refuse_transfer(out_of, name, false);
+        refuse_transfer(out_of, name, false, why);
         let (Some(into), Some(moved)) = (going.into, &pending.moved) else {
             return;
         };
@@ -1195,7 +1201,8 @@ impl Transfers {
             if let Some(answer) = &reorder.answer {
                 match answer.answer() {
                     None => self.reorders.push(reorder),
-                    Some(ChildAnswer::Refused) => refuse_reorder(parent, child),
+                    Some(ChildAnswer::Refused(Refusal::Type)) => refuse_reorder(parent, child),
+                    Some(ChildAnswer::Refused(Refusal::Newer)) => refuse_newer(parent),
                     Some(ChildAnswer::Made) => self.arrivals.extend(reorder.group),
                     Some(ChildAnswer::Lost) => {}
                 }
@@ -1279,7 +1286,12 @@ impl Transfers {
             true if may_edit(destination) => {
                 self.reappear(change, root, BlockParent::Block(destination));
             }
-            true => refuse_transfer(destination, &name_of(root, "that block"), true),
+            true => refuse_transfer(
+                destination,
+                &name_of(root, "that block"),
+                true,
+                Refusal::Type,
+            ),
             false => self.queue_move(
                 host,
                 change,
@@ -1396,11 +1408,11 @@ impl Transfers {
                 // The account's access may have changed since it was queued: checked again
                 // before the destination and the source are changed.
                 if let Some(refusing) = transfer.containers().find(|block| !may_edit(*block)) {
-                    self.refused_transfer(transfer, refusing);
+                    self.refused_transfer(transfer, refusing, Refusal::Type);
                     continue;
                 }
                 if let Some(within) = transfer.goes_within() {
-                    self.refused_transfer(transfer, within);
+                    self.refused_transfer(transfer, within, Refusal::Type);
                     continue;
                 }
                 let parent = be_host_stack::node(transfer.child).and_then(|node| node.parent);
@@ -1422,7 +1434,7 @@ impl Transfers {
                             // The destination's type is not known yet: it waits, but not for
                             // ever.
                             None if stalled(&mut transfer.stalled_since, now) => {
-                                self.refused_transfer(transfer, destination);
+                                self.refused_transfer(transfer, destination, Refusal::Type);
                                 continue;
                             }
                             None => {
@@ -1443,10 +1455,10 @@ impl Transfers {
                         self.transfers.push(transfer);
                         continue;
                     }
-                    Some(ChildAnswer::Refused) => {
+                    Some(ChildAnswer::Refused(why)) => {
                         // It added nothing.
                         transfer.before = None;
-                        self.refused_transfer(transfer, destination);
+                        self.refused_transfer(transfer, destination, why);
                         continue;
                     }
                     Some(ChildAnswer::Lost) => {
@@ -1459,7 +1471,7 @@ impl Transfers {
             if matches!(transfer.stage, TransferStage::Take) {
                 // Another block's move may have put its destination in it meanwhile.
                 if let Some(within) = transfer.goes_within() {
-                    self.refused_transfer(transfer, within);
+                    self.refused_transfer(transfer, within, Refusal::Type);
                     continue;
                 }
                 match (transfer.parent_after, transfer.source) {
@@ -1484,7 +1496,7 @@ impl Transfers {
                 let Some(answer) = transfer.step_in(host, source) else {
                     // The source's type is not known yet: it waits, but not for ever.
                     if stalled(&mut transfer.stalled_since, now) {
-                        self.refused_transfer(transfer, source);
+                        self.refused_transfer(transfer, source, Refusal::Type);
                     } else {
                         self.transfers.push(transfer);
                     }
@@ -1495,7 +1507,7 @@ impl Transfers {
             if let TransferStage::Taking(answer) = &transfer.stage {
                 match answer.answer() {
                     None => self.transfers.push(transfer),
-                    Some(ChildAnswer::Refused) => self.refused_transfer(transfer, source),
+                    Some(ChildAnswer::Refused(why)) => self.refused_transfer(transfer, source, why),
                     // It may have let go, so nothing is undone: the block stays in its destination.
                     Some(ChildAnswer::Lost) => {}
                     Some(ChildAnswer::Made) => transfer.done(&mut pending),
@@ -1514,11 +1526,11 @@ impl Transfers {
     /// `container` refused a transfer's change: its type did, or the account may not edit it. The
     /// block stays where it was, what the transfer did undone (`Before`), and the person is told
     /// why.
-    fn refused_transfer(&mut self, transfer: PendingTransfer, container: Uuid) {
+    fn refused_transfer(&mut self, transfer: PendingTransfer, container: Uuid, why: Refusal) {
         be_host_stack::placing(transfer.child, false);
         self.made.retain(|made| made.id != transfer.change.id);
         let into = transfer.source != Some(SidebarDragSource::Block(container));
-        refuse_transfer(container, &transfer.name, into);
+        refuse_transfer(container, &transfer.name, into, why);
         let Some(before) = &transfer.before else {
             return;
         };
@@ -1626,8 +1638,11 @@ impl Transfers {
                     continue;
                 }
                 // Refused before any copy was made: nothing is left behind.
-                Some(ChildAnswer::Refused) => {
-                    refuse_copy(copy.container);
+                Some(ChildAnswer::Refused(why)) => {
+                    match why {
+                        Refusal::Type => refuse_copy(copy.container),
+                        Refusal::Newer => refuse_newer(copy.container),
+                    }
                     continue;
                 }
                 Some(ChildAnswer::Lost) => continue,
@@ -1688,7 +1703,12 @@ fn refused_editing(container: Uuid, child: Uuid, into: bool) -> bool {
     if may_edit(container) {
         return false;
     }
-    refuse_transfer(container, &name_of(child, "that block"), into);
+    refuse_transfer(
+        container,
+        &name_of(child, "that block"),
+        into,
+        Refusal::Type,
+    );
     true
 }
 
@@ -1698,7 +1718,12 @@ fn refused_within(destination: Uuid, child: Uuid) -> bool {
     if !lies_within(destination, child) {
         return false;
     }
-    refuse_transfer(destination, &name_of(child, "that block"), true);
+    refuse_transfer(
+        destination,
+        &name_of(child, "that block"),
+        true,
+        Refusal::Type,
+    );
     true
 }
 
@@ -2326,12 +2351,21 @@ pub fn name_of(block: Uuid, otherwise: &str) -> String {
 
 /// A container's type refused to let the block called `child` out (`into` false) or to take it
 /// in.
-fn refuse_transfer(container: Uuid, child: &str, into: bool) {
+fn refuse_transfer(container: Uuid, child: &str, into: bool, why: Refusal) {
+    if why == Refusal::Newer {
+        return refuse_newer(container);
+    }
     let container = name_of(container, "That block");
     be_host_base::notices::refuse(match into {
         true => format!("{container} can't hold {child}, so it stays where it was."),
         false => format!("{container} can't let go of {child}, so it stays where it was."),
     });
+}
+
+/// A newer build changed what `container` would change.
+fn refuse_newer(container: Uuid) {
+    let container = name_of(container, "that block");
+    be_host_base::notices::refuse(be_block_content::changed_by_newer(&container));
 }
 
 /// A container cannot put the block called `child` back as it was: it no longer has the step

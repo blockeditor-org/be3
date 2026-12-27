@@ -84,6 +84,12 @@ impl fmt::Display for ContentError {
 
 impl Error for ContentError {}
 
+/// What the person is told when a change to `what` is not made because a newer build changed it
+/// into what this one does not read (`LiveEdit::refuses`).
+pub fn changed_by_newer(what: &str) -> String {
+    format!("A newer version of be-host changed {what}. Update this device to make changes there.")
+}
+
 /// How much of its stored form a replica of a type loads.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Loads {

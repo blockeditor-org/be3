@@ -1177,12 +1177,23 @@ pub fn hold(block: Uuid, content_type: Uuid) {
 }
 
 /// What a container's type did with a child change (`change_child`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum ChildAnswer {
     Made,
-    Refused,
+    Refused(Refusal),
     /// The stack stopped before the type answered: it may have made the change or not.
     Lost,
+}
+
+/// Why a container's type did not make a child change.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
+pub enum Refusal {
+    /// The type does not take it.
+    Type,
+    /// A newer build changed what it would change (`be_sdk_type_api::Changed::Locked`).
+    Newer,
 }
 
 /// What a child change (`change_child`) came to: none while the container's type has yet to
@@ -1194,7 +1205,7 @@ impl ChildChanged {
     /// A change refused before it was sent, such as one the container's manifest does not take.
     pub fn refused() -> Self {
         let refused = Self(Arc::default());
-        let _ = refused.0.set(ChildAnswer::Refused);
+        let _ = refused.0.set(ChildAnswer::Refused(Refusal::Type));
         refused
     }
 
@@ -1203,9 +1214,8 @@ impl ChildChanged {
     }
 }
 
-/// The worker's end of a `ChildChanged`: a reply answered with whether the type made the change,
-/// none if that was lost.
-pub(crate) type ChildReply = replies::Reply<Option<bool>>;
+/// The worker's end of a `ChildChanged`.
+pub(crate) type ChildReply = replies::Reply<ChildAnswer>;
 
 /// Sets an answer polled on the page once dropped: what it was told (`answer`), or, dropped
 /// without (the stack stopped before the type answered, or the command was never run), what it
@@ -1285,13 +1295,7 @@ fn send_child_change(
                 page: Arc::clone(&answer),
                 answer: ChildAnswer::Lost,
             };
-            replies::expect(move |made| {
-                answering.answer(match made {
-                    Some(true) => ChildAnswer::Made,
-                    Some(false) => ChildAnswer::Refused,
-                    None => ChildAnswer::Lost,
-                });
-            })
+            replies::expect(move |answer| answering.answer(answer))
         },
     });
     ChildChanged(answer)

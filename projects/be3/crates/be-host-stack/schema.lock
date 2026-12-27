@@ -40,6 +40,11 @@ enum ChannelNews
   2 Closed
   3 Said
 
+enum ChildAnswer
+  1 Made
+  2 Refused
+  3 Lost
+
 struct Choices
   1 workspaces
   2 otherwise
@@ -697,6 +702,10 @@ struct Read
   1 kept
   2 source
   3 head
+
+enum Refusal
+  1 Type
+  2 Newer
 
 struct SearchAsk
   1 text

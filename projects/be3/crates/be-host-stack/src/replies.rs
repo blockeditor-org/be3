@@ -39,9 +39,9 @@ impl<T> Refusal for Result<T, String> {
 }
 
 /// A child's change with no stack: nothing says what became of it.
-impl Refusal for Option<bool> {
+impl Refusal for crate::ChildAnswer {
     fn refused() -> Self {
-        None
+        Self::Lost
     }
 }
 

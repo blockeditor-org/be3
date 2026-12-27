@@ -115,6 +115,10 @@ struct Lacked
   2 operation
   3 failed
 
+struct NewerFolder
+  1 entries
+  2 sorted
+
 struct Note
   1 name
   2 body

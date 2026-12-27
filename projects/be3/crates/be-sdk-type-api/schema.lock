@@ -37,6 +37,7 @@ enum Changed
   2 Made
   3 Moved
   4 Moves
+  5 Locked
 
 struct Description
   1 derived
