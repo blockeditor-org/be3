@@ -688,6 +688,7 @@ impl Shared {
                     let header = Header::read(logs::unpack(first)).ok();
                     header.map_or_else(Recorded::default, |header| Recorded {
                         guest: header.name,
+                        path: header.path,
                         module: hex(&header.module),
                         began: nanos(header.at + header.from.unwrap_or_default()),
                         ..Recorded::default()

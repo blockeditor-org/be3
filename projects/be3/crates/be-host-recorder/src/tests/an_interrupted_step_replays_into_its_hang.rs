@@ -10,7 +10,7 @@ fn an_interrupted_step_replays_into_its_hang() {
     let run = Run::new("an_interrupted_step_replays_into_its_hang");
     let host = Host::on_demand(|| Err("no gpu".to_owned()))
         .unwrap()
-        .with_recorder(Some(run.recorder()));
+        .with_recorder(Some(run.recorder().into()));
     let interrupter = host.interrupter();
     let (woken, wakes) = mpsc::channel();
     let hanging = module.clone();

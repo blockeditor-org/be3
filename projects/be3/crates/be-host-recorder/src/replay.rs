@@ -22,6 +22,7 @@ pub struct Replay {
     interrupter: Interrupter,
     /// The step that began as the guest loaded, until it is run.
     started: Option<Duration>,
+    open: Vec<Vec<u8>>,
 }
 
 /// One step of a guest, as it was recorded and came out again.
@@ -61,6 +62,7 @@ impl Replay {
     ) -> Result<Self, String> {
         let (mut reader, header) = Reader::new(recording)?;
         let same = be_wasm_dylink::sha256(module) == header.module;
+        let mut open = Vec::new();
         let (started, resumes) = match reader.next()? {
             Some(Entry::Began {
                 call: Call::Start,
@@ -73,7 +75,12 @@ impl Replay {
                         .to_owned(),
                 );
             }
-            Some(Entry::Memory(memory)) => (None, Some(memory.into_owned())),
+            Some(Entry::Memory(memory)) => {
+                if let Some(Entry::Open(calls)) = reader.next()? {
+                    open = calls;
+                }
+                (None, Some(memory.into_owned()))
+            }
             _ => return Err("the recording does not begin with its guest".to_owned()),
         };
         let playing = Playing(Arc::new(Mutex::new(Reading {
@@ -90,8 +97,9 @@ impl Replay {
             last: HashMap::new(),
             delivered: Vec::new(),
         })));
-        let mut host = Host::on_demand(|| Err("a replay has no gpu".to_owned()))?
-            .with_recorder(Some(Arc::new(playing.clone())));
+        let mut host = Host::on_demand(|| Err("a replay has no gpu".to_owned()))?.with_recorder(
+            Some((Arc::new(playing.clone()) as Arc<dyn Recorder>).into()),
+        );
         if let Some(limit) = header.memory_limit {
             host = host.with_memory_limit(limit);
         }
@@ -109,7 +117,14 @@ impl Replay {
             playing,
             interrupter,
             started,
+            open,
         })
+    }
+
+    /// The standing calls the guest had open where the recording begins: the frame that started
+    /// each, without what it carried.
+    pub fn open(&self) -> &[Vec<u8>] {
+        &self.open
     }
 
     /// Stops the step under way: for one that hangs, as it did when it was recorded.
@@ -149,6 +164,9 @@ impl Replay {
                     {
                         return Err("the guest's memory differs from what it was".to_owned());
                     }
+                }
+                Some(Entry::Open(_)) => {
+                    reading.take()?;
                 }
                 Some(entry) => {
                     return Err(format!("the recording has {entry:?} between two steps"));

@@ -15,6 +15,8 @@ const MAGIC: &[u8] = b"be3 recording\n";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Header {
     pub name: String,
+    /// The ops of the `Instance`s it runs in, from the root's: none for the root.
+    pub path: Vec<u64>,
     /// The SHA-256 of its module.
     pub module: [u8; 32],
     pub memory_limit: Option<usize>,
@@ -30,6 +32,8 @@ pub(crate) enum Entry<'a> {
     /// The guest's memory between two steps. A recording can begin here, so its header comes
     /// before it again.
     Memory(Cow<'a, [u8]>),
+    /// The standing calls it has open then (`Replay::open`), after its memory.
+    Open(Vec<Vec<u8>>),
     Delivered(Vec<Cow<'a, [u8]>>),
     Began {
         call: Call,
@@ -60,6 +64,7 @@ const WRITTEN: u8 = 4;
 const TRAP: u8 = 5;
 const ENDED: u8 = 6;
 const MEMORY: u8 = 7;
+const OPEN: u8 = 8;
 
 /// The calls by their place here.
 const CALLS: [Call; 3] = [Call::Start, Call::Step, Call::Shutdown];
@@ -90,6 +95,10 @@ impl Header {
     pub(crate) fn write(&self, into: &mut Vec<u8>) {
         into.extend_from_slice(MAGIC);
         bytes(into, self.name.as_bytes());
+        number(into, self.path.len() as u64);
+        for instance in &self.path {
+            number(into, *instance);
+        }
         into.extend_from_slice(&self.module);
         number(into, self.memory_limit.map_or(0, |limit| limit as u64 + 1));
         time(into, self.at);
@@ -106,6 +115,13 @@ pub(crate) fn before_memory(into: &mut Vec<u8>, length: usize) {
     number(into, length as u64);
 }
 
+fn all(into: &mut Vec<u8>, frames: &[impl AsRef<[u8]>]) {
+    number(into, frames.len() as u64);
+    for frame in frames {
+        bytes(into, frame.as_ref());
+    }
+}
+
 impl Entry<'_> {
     pub(crate) fn write(&self, into: &mut Vec<u8>) {
         match self {
@@ -113,12 +129,13 @@ impl Entry<'_> {
                 before_memory(into, memory.len());
                 into.extend_from_slice(memory);
             }
+            Self::Open(calls) => {
+                into.push(OPEN);
+                all(into, calls);
+            }
             Self::Delivered(frames) => {
                 into.push(DELIVERED);
-                number(into, frames.len() as u64);
-                for frame in frames {
-                    bytes(into, frame);
-                }
+                all(into, frames);
             }
             Self::Began { call, at } => {
                 into.push(BEGAN);
@@ -205,6 +222,9 @@ impl Reader {
         self.at += MAGIC.len();
         Ok(Some(Header {
             name: text(self.bytes()?).into_owned(),
+            path: (0..self.number()?)
+                .map(|_| self.number())
+                .collect::<Result<_, _>>()?,
             module: self.array()?,
             memory_limit: (self.number()? as usize).checked_sub(1),
             at: self.time()?,
@@ -221,13 +241,8 @@ impl Reader {
         let [kind] = self.array()?;
         Ok(Some(match kind {
             MEMORY => Entry::Memory(self.bytes()?.to_vec().into()),
-            DELIVERED => {
-                let mut frames = Vec::new();
-                for _ in 0..self.number()? {
-                    frames.push(self.bytes()?.to_vec().into());
-                }
-                Entry::Delivered(frames)
-            }
+            OPEN => Entry::Open(self.all()?),
+            DELIVERED => Entry::Delivered(self.all()?.into_iter().map(Into::into).collect()),
             BEGAN => {
                 let [call] = self.array()?;
                 let call = CALLS.get(usize::from(call));
@@ -307,6 +322,11 @@ impl Reader {
     fn bytes(&mut self) -> Result<&[u8], String> {
         let length = self.number()?;
         self.take(usize::try_from(length).map_err(|_| CUT)?)
+    }
+
+    fn all(&mut self) -> Result<Vec<Vec<u8>>, String> {
+        let count = self.number()?;
+        (0..count).map(|_| Ok(self.bytes()?.to_vec())).collect()
     }
 
     fn time(&mut self) -> Result<Duration, String> {

@@ -8,6 +8,7 @@ use be_wasm_host::tape::{Answer, Call};
 fn an_entry_reads_back_as_it_was_written() {
     let header = Header {
         name: "text".to_owned(),
+        path: vec![1 << 63, 2],
         module: [7; 32],
         memory_limit: Some(1 << 30),
         at: Duration::from_micros(1_772_444_460_000_123),
@@ -20,6 +21,7 @@ fn an_entry_reads_back_as_it_was_written() {
     };
     let entries = [
         Entry::Memory(vec![1, 2, 3].into()),
+        Entry::Open(vec![vec![4; 9], Vec::new()]),
         Entry::Delivered(vec![vec![1; 300].into(), Vec::new().into()]),
         Entry::Began {
             call: Call::Shutdown,
