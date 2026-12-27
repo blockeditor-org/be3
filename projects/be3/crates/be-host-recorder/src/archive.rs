@@ -65,7 +65,10 @@ impl Archive {
         for file in &of.files {
             let file = self.read(&format!("{LOGS}/{file}"))?;
             files.push(file.ok_or_else(|| {
-                format!("the file holds no recordings of this report, or not all of {}'s", of.guest)
+                format!(
+                    "the file holds no recordings of this report, or not all of {}'s",
+                    of.guest
+                )
             })?);
         }
         if files.is_empty() {

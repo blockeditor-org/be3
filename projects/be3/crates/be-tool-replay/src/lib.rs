@@ -69,8 +69,8 @@ fn parsed(arguments: &[String]) -> Result<Options, String> {
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let options = parsed(arguments)?;
-    let zip = std::fs::read(&options.zip)
-        .map_err(|why| format!("{}: {why}", options.zip.display()))?;
+    let zip =
+        std::fs::read(&options.zip).map_err(|why| format!("{}: {why}", options.zip.display()))?;
     let mut archive = Archive::open(zip)?;
     let reports = archive.reports()?;
     let Some(number) = options.report else {
@@ -83,7 +83,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let guests = &report.about.recordings;
     let Some(number) = options.guest else {
         println!("{}", said(report));
-        println!("{}, of the tree {}", report.about.on.system, report.about.on.build);
+        println!(
+            "{}, of the tree {}",
+            report.about.on.system, report.about.on.build
+        );
         for (number, guest) in (1..).zip(guests) {
             println!("{number}  {}", held(guest, report.about.marked));
         }
@@ -92,11 +95,13 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let guest = numbered(guests, number, "guest")?;
     let modules = Modules::of(&report.about.on.build, options.build);
     let recording = archive.recording(guest)?;
-    let changed = options.module.map(|path| {
-        std::fs::read(&path).map_err(|why| format!("{}: {why}", path.display()))
-    });
+    let changed = options
+        .module
+        .map(|path| std::fs::read(&path).map_err(|why| format!("{}: {why}", path.display())));
     let changed = changed.transpose()?;
-    let replayed = replay(recording, changed, &modules, options.to, |line| println!("{line}"))?;
+    let replayed = replay(recording, changed, &modules, options.to, |line| {
+        println!("{line}")
+    })?;
     let painted = replayed.painted?;
     std::fs::create_dir_all(PAINTED).map_err(|why| format!("{PAINTED}: {why}"))?;
     for (screen, painting) in painted.screens {
@@ -167,7 +172,11 @@ pub fn replay(
     mut say: impl FnMut(&str),
 ) -> Result<Replayed, String> {
     let header = Header::read(recording.clone())?;
-    let recorded: String = header.module.iter().map(|byte| format!("{byte:02x}")).collect();
+    let recorded: String = header
+        .module
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     let module = match changed {
         Some(module) => module,
         None => modules.find(&recorded)?,
