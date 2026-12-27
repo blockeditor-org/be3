@@ -276,10 +276,11 @@ pub fn on_handle(caret: Rect, handle: CaretHandle, scale: f32, pos: Pos2) -> boo
     distance <= HANDLE_RADIUS * scale + HANDLE_TAP_SLACK
 }
 
-pub fn handle_shape(caret: Rect, handle: CaretHandle) -> (Rect, Corners, f32) {
-    let center = handle_center(caret, handle, 1.0);
-    let rect = Rect::from_center_size(pos2(center.x, center.y), Vec2::splat(HANDLE_RADIUS * 2.0));
-    let round = Corners::all(HANDLE_RADIUS);
+pub fn handle_shape(caret: Rect, handle: CaretHandle, scale: f32) -> (Rect, Corners, f32) {
+    let center = handle_center(caret, handle, scale);
+    let radius = HANDLE_RADIUS * scale;
+    let rect = Rect::from_center_size(pos2(center.x, center.y), Vec2::splat(radius * 2.0));
+    let round = Corners::all(radius);
     match handle {
         CaretHandle::Start => (
             rect,

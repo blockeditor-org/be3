@@ -393,6 +393,17 @@ fn visible_of(doc: &Document, painter: &Painter) -> Rect {
     }
 }
 
+impl ListNode {
+    /// What sticks to the edge of what scrolls it, over the rest.
+    pub(crate) fn sticking(&self) -> impl Iterator<Item = NodeId> + '_ {
+        let items = self
+            .items
+            .iter()
+            .filter(|item| item.size.sticky && !self.wrap);
+        items.map(|item| item.child)
+    }
+}
+
 impl Element for ListNode {
     fn paints_from_layout(&self) -> bool {
         false

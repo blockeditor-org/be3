@@ -22,8 +22,11 @@ use beui_types::geometry::Region;
 use beui_types::{FontId, TextLayout};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
+use crate::base::canvas::CanvasNode;
+use crate::base::list::ListNode;
 use crate::base::offset::OffsetNode;
-use crate::base::text::TextNode;
+use crate::base::overlay::OverlayNode;
+use crate::base::text::{HungHandle, TextNode, handles_in_sight};
 use crate::display::Display;
 use crate::interact;
 use crate::layout;
@@ -105,6 +108,9 @@ pub struct Document {
     handled_texts: HashSet<NodeId>,
     /// What those handles raise, and how far (`raise_handled`).
     handled: HashMap<NodeId, u8>,
+    /// The handles each scroller draws for the texts it scrolls (`hang_handles`), in the
+    /// coordinates it is laid out in.
+    hung: HashMap<NodeId, Vec<HungHandle>>,
     pub(crate) drawing_surfaces: HashSet<NodeId>,
     pub(crate) every_sample_surfaces: HashSet<NodeId>,
     pub(crate) outside_watchers: HashSet<NodeId>,
@@ -296,6 +302,7 @@ impl Document {
             raised: HashSet::default(),
             handled_texts: HashSet::default(),
             handled: HashMap::default(),
+            hung: HashMap::default(),
             drawing_surfaces: HashSet::default(),
             every_sample_surfaces: HashSet::default(),
             outside_watchers: HashSet::default(),
@@ -1127,9 +1134,107 @@ impl Document {
         };
     }
 
-    /// Raises each text that shows handles, and what holds it up to what scrolls it, since a handle
-    /// hangs below its line: the text that follows, its selection too, would be drawn over it. The
-    /// one with a selection's start goes over the one with its end, which may follow it.
+    /// The node that holds `node` in the same layer.
+    fn holder(&self, node: NodeId) -> Option<NodeId> {
+        self.arena
+            .parent(node)
+            .filter(|parent| !self.arena.get(*parent).as_any().is::<OverlayNode>())
+    }
+
+    /// What scrolls `node`: the nearest `Offset` around it, or with none the outermost canvas that
+    /// scrolls across, as a line of text does in its field. A canvas that pans is no scroller: its
+    /// items keep their order.
+    fn scrolled_by(&self, node: NodeId) -> Option<NodeId> {
+        let mut scroller = None;
+        let mut around = self.holder(node);
+        while let Some(id) = around {
+            let element = self.arena.get(id).as_any();
+            if element.is::<OffsetNode>() {
+                return Some(id);
+            }
+            if let Some(canvas) = element.downcast_ref::<CanvasNode>() {
+                if canvas.scrolls_across() {
+                    scroller = Some(id);
+                } else if canvas.pans() {
+                    return scroller;
+                }
+            }
+            around = self.holder(id);
+        }
+        scroller
+    }
+
+    /// Whether something that sticks in what scrolls `node` lies over it at `pos`.
+    pub(crate) fn stuck_over(&self, node: NodeId, pos: Pos2) -> bool {
+        let scroller = self.scrolled_by(node);
+        let mut child = node;
+        while let Some(parent) = self.holder(child) {
+            if Some(parent) == scroller {
+                return false;
+            }
+            if let Some(list) = self.arena.get(parent).as_any().downcast_ref::<ListNode>() {
+                let mut stuck = list.sticking().filter(|stuck| *stuck != child);
+                if stuck.any(|stuck| self.rects.get(&stuck).is_some_and(|at| at.contains(pos))) {
+                    return true;
+                }
+            }
+            child = parent;
+        }
+        false
+    }
+
+    /// Draws the handles `scroller` was handed, over what it scrolls and past its edges.
+    pub(crate) fn paint_hung_handles(&self, scroller: NodeId, painter: &Painter) {
+        for handle in self.hung.get(&scroller).into_iter().flatten() {
+            handle.paint(self, painter);
+        }
+    }
+
+    /// Hands the handles of each text that scrolls to what scrolls it to draw: a handle hangs below its line
+    /// and to its sides, so at the edge of what scrolls the text it would be cut off there.
+    pub(super) fn hang_handles(&mut self) {
+        if self.handled_texts.is_empty() && self.hung.is_empty() {
+            return;
+        }
+        let mut hung: HashMap<NodeId, Vec<HungHandle>> = HashMap::default();
+        let texts: Vec<NodeId> = self.handled_texts().collect();
+        for text in texts {
+            let scroller = self.scrolled_by(text);
+            let node = NodeOf::<TextNode>::assumed(text);
+            if self.arena.get_as::<TextNode>(node).hung != scroller.is_some() {
+                self.arena.paint_mut_as::<TextNode>(node).hung = scroller.is_some();
+            }
+            let Some(scroller) = scroller else {
+                continue;
+            };
+            let around = self.rects.placed(&scroller).and_then(|placed| placed.space);
+            let around = self.rects.transform(around);
+            let handles = handles_in_sight(self, &self.rects, text);
+            let handles = handles.into_iter().map(|handle| HungHandle {
+                caret: around.local_rect(handle.caret),
+                scale: handle.scale / around.scale,
+                ..handle
+            });
+            hung.entry(scroller).or_default().extend(handles);
+        }
+        for handles in hung.values_mut() {
+            handles.sort_by_key(|hung| beui_types::text::handles_rise([hung.handle]));
+        }
+        let before = std::mem::replace(&mut self.hung, hung);
+        let changed = (self.hung.iter())
+            .filter(|(id, handles)| before.get(id) != Some(handles))
+            .chain((before.iter()).filter(|(id, _)| !self.hung.contains_key(id)));
+        for (id, _) in changed {
+            if self.arena.contains(*id) {
+                self.arena.repaint_node(*id);
+            }
+        }
+    }
+
+    /// Raises each text that shows handles, and all that holds it in its layer, since a handle hangs below its
+    /// line: the text that follows, its selection too, would be drawn over it, as would what is
+    /// below a field with its handle under it. The one with a selection's start goes over the one
+    /// with its end, which may follow it.
     fn raise_handled(&mut self) {
         if self.handled_texts.is_empty() && self.handled.is_empty() {
             return;
@@ -1141,10 +1246,7 @@ impl Document {
             while let Some(id) = above {
                 let raised = handled.entry(id).or_default();
                 *raised = rise.max(*raised);
-                above = self.arena.parent(id).filter(|parent| {
-                    let parent = self.arena.get(*parent).as_any();
-                    !parent.is::<OffsetNode>()
-                });
+                above = self.holder(id);
             }
         }
         let before = std::mem::replace(&mut self.handled, handled);

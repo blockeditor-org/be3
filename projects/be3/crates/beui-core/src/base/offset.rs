@@ -497,6 +497,7 @@ impl Element for OffsetNode {
         };
         let entered = painter.shifted(SpaceId::inside(host, 1), self.translation, rect);
         crate::paint::paint(doc, &entered, rects, child);
+        doc.paint_hung_handles(host, painter);
     }
 
     fn children(&self) -> Vec<NodeId> {
