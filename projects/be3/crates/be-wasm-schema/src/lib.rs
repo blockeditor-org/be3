@@ -30,7 +30,8 @@
 //! newtype: be-wasm-ops says so in the frame that carries it.
 //!
 //! The encoding is tagged, as protobuf's is, and made to decode fast rather than to be small
-//! (compression, a layer of its own, wins size back: projects/be3/plans/deferred/compression.md). A
+//! (compression, a layer of its own, wins size back:
+//! projects/be3/decisions/chunks_are_packed_with_zstd_before_they_are_sealed.md). A
 //! message is fields, each a key and a value, and a value alone (`encode`) is field 1 of one, so
 //! what is outermost can change as a field does. What follows was measured
 //! (projects/be3/decisions/numbers_are_written_in_the_fewest_fixed_bytes.md):

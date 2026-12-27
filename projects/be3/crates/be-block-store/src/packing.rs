@@ -1,5 +1,10 @@
 //! How a chunk's bytes are packed before they are sealed, which a mark in the seal's header says
 //! (projects/be3/decisions/chunks_are_packed_with_zstd_before_they_are_sealed.md).
+//!
+//! What a mark allows never grows: a chunk longer than `LONGEST`, a dictionary, a longer window or
+//! more frames than one each need a mark of their own. This build refuses them under `PLAIN` and
+//! `ZSTD` as damage, for which an owned block is reset, and a mark it does not know as a newer
+//! build's, which is left as it is.
 
 use std::borrow::Cow;
 
@@ -17,8 +22,10 @@ pub(crate) const ZSTD: u8 = 1;
 /// packed, but seals content sealed before as new objects.
 const LEVEL: i32 = 1;
 
-/// The longest chunk there is: one naming more is refused before anything is allocated for it.
-pub(crate) const LONGEST: usize = ChunkerConfig::DEFAULT.maximum;
+/// The longest chunk the format has: one naming more is refused before anything is allocated for
+/// it. The chunker may make shorter ones only.
+pub(crate) const LONGEST: usize = 4 << 20;
+const _: () = assert!(ChunkerConfig::DEFAULT.maximum <= LONGEST);
 
 /// `plain` as it is to be sealed, with its mark: packed when that is smaller, else as it is.
 /// Fails only for want of memory: sealed as it is, the chunk would be another object for it.

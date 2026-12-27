@@ -236,3 +236,14 @@ Read in the code, not seen.
 - **A copy can lack a change its source waits for.** `Command::Duplicate` does not wait for a change
   held until its block closed (`Wanted::after_closing`, projects/be3/crates/be-host-stack/src/worker.rs),
   so it reads the source without it. Done when: it goes behind such a change.
+
+## 90. Memory a stored manifest can ask for
+
+Read in the code, not seen.
+
+- **A small manifest can make a device reserve any amount of memory.** `Vault::read_range`
+  (projects/be3/crates/be-block-store/src/vault.rs) reserves up to 4 MiB for each chunk its nodes
+  name, and nodes may name one well packed chunk thousands of times, so a few objects read as
+  gigabytes. It takes a member who holds the block's key, and a reservation that fails is an error,
+  but one that succeeds is filled. Done when: reading a block whole is held to a limit, or read a
+  piece at a time, and such a manifest is refused by a test.
