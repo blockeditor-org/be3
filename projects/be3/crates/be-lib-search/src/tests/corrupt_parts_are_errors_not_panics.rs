@@ -29,7 +29,7 @@ fn exercise(index: &Index, other: &Index, store: &Store) {
         let _ = run(index.search(store, &Query::parse(query), 5, i64::MAX));
     }
     let _ = run(index.entry(store, &doc(5)));
-    let _ = run(index.entries_of(store, &doc(5).block));
+    let _ = run(index.table().entries_of(store, &doc(5).block));
     let mut changed = index.clone();
     let _ = run(changed.apply(
         store,

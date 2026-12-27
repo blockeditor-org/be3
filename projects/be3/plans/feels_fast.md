@@ -241,19 +241,18 @@ Select all takes 150 ms in one step, moving them all 440, undoing it 350, and zo
 
 ### 5. An import and an upload do not hold the stack
 
-One step reads, signs, seals and commits the whole import (2.5 s with 10,000 messages, 7.7 s with
-5,000 blocks as well), an SQLite commit with its fsyncs for each block or message, and no app gets an
-answer until it ends.
+An import goes a few milliseconds a step, but commits to SQLite some five times for each block, each with its
+fsyncs: 3,000 notes take 35 s of the store's thread.
 
-- Write what a round of the import makes in one commit, and give the thread back between rounds of a
-  few milliseconds.
-- The store's one thread serves every app, so all its long work gives it back every few milliseconds:
-  the import, sealing and sending what waits (a commit for each block), reading a large block for the
-  search index and merging the index's segments. Find any other by its longest step.
+- Write what a round of the import makes in one commit.
+- The store's one thread serves every app, so all its long work gives it back every few milliseconds, as
+  looking blocks up in the search index does (`Pace`, projects/be3/crates/be-host-stack/src/pace.rs):
+  sealing and sending what waits (a commit for each block), reading a large block for the search index and
+  merging the index's segments. Find any other by its longest step.
 - Closing waits for the step the store is in, so how long it takes varies with what that is.
 - The server tells a device of its own creations (`Event::Roots`), so each block made at the top
   lists the whole top level again: leave out the connection that made the change.
-- Hold: commits per 1,000 imported blocks, and the most blocks one step takes.
+- Hold: commits per 1,000 imported blocks.
 
 ### 6. A long upload is not an error
 

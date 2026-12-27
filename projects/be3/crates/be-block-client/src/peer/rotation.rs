@@ -377,7 +377,7 @@ impl<S: ObjectStore> Peer<S> {
         // here too, its answer lost or its id taken by someone else, or a move of it does, and
         // one it does not have is given none.
         let top = self.asked_summary(root).await?;
-        self.note(&top);
+        self.note(std::slice::from_ref(&top));
         let mut walked = vec![top.clone()];
         let mut level = vec![top.id];
         while !level.is_empty() {

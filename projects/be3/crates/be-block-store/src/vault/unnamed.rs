@@ -214,8 +214,8 @@ impl<S: ObjectStore> ObjectStore for VaultStore<S> {
         self.inner.remove(hash)
     }
 
-    fn sync(&self) -> Result<(), StoreError> {
-        self.inner.sync()
+    fn sync_some(&self) -> Result<bool, StoreError> {
+        self.inner.sync_some()
     }
 
     fn len(&self, hash: Hash) -> Result<Option<usize>, StoreError> {

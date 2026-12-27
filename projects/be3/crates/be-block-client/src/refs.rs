@@ -2080,12 +2080,14 @@ impl Refs {
 
     /// Keeps a summary the server answered, with what the outbox has yet to send laid over it,
     /// unless this device has a newer one of the block.
-    pub fn note(&self, summary: &BlockSummary) -> Result<(), StoreError> {
+    pub fn note(&self, summaries: &[BlockSummary]) -> Result<(), StoreError> {
         let mut rows = Vec::new();
         {
             let mut state = self.state.lock().unwrap();
-            let summary = Self::with_outbox_locked(&state, summary.clone());
-            Self::put(&mut state, &summary, &mut rows);
+            for summary in summaries {
+                let summary = Self::with_outbox_locked(&state, summary.clone());
+                Self::put(&mut state, &summary, &mut rows);
+            }
         }
         self.write(rows)
     }

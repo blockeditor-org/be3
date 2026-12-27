@@ -21,7 +21,7 @@ fn what_waits_unsent_starts_its_time_again_as_access_is_lost_again() {
     let mut changed = 0;
     let mut note_as = |block, parent, access| {
         changed += 1;
-        refs.note(&BlockSummary {
+        refs.note(&[BlockSummary {
             id: block,
             content_type: Uuid::from_u128(0x11_11),
             access,
@@ -41,7 +41,7 @@ fn what_waits_unsent_starts_its_time_again_as_access_is_lost_again() {
             size: 0,
             tree_size: 0,
             owner_only: false,
-        })
+        }])
         .unwrap();
     };
     let define = |block| {

@@ -46,6 +46,7 @@ use uuid::Uuid;
 use crate::{
     Graph, Owner,
     graph::Query as GraphQuery,
+    pace::Pace,
     replicas::Replicas,
     worker::{Shared, Store, Tasks},
 };
@@ -218,6 +219,14 @@ impl Gathered {
     }
 }
 
+/// An index as the rounds that look blocks up in it read it.
+struct Reading {
+    index: Uuid,
+    head: CommitId,
+    content: SearchIndexContent,
+    table: be_lib_search::Table,
+}
+
 /// What the worker keeps for search, in `Shared::search`.
 #[derive(Default)]
 pub struct Searching {
@@ -228,6 +237,8 @@ pub struct Searching {
     /// The places of entries of each block's log the server redacted since the block was last
     /// indexed: their documents go (`log_puts`).
     redacted: HashMap<Uuid, BTreeSet<u64>>,
+    /// The index the last round read, for the next while its head stands and blocks are queued.
+    reading: Option<Reading>,
     /// By index: what a round adds to while more waits for that index, and the round after the
     /// last writes.
     gathered: BTreeMap<Uuid, Gathered>,
@@ -1668,13 +1679,25 @@ async fn index(
         tasks.next_pass();
     }
     if let Some((index, blocks)) = batches {
-        // What the index holds now, read once a round: each block's entries say which documents
-        // it answered before and which parts' text is held. An index that cannot be loaded
-        // gives no entries, so each block is read whole and removes nothing.
-        let content = match head_of(peer, index).await {
-            Some(head) => load(peer, index, head).await.ok(),
-            None => None,
+        // What the index holds now: each block's entries say which documents it answered before
+        // and which parts' text is held. An index that cannot be loaded gives no entries, so
+        // each block is read whole and removes nothing.
+        let head = head_of(peer, index).await;
+        let kept = {
+            let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            held.search.reading.take()
         };
+        let mut reading = match (kept, head) {
+            (Some(kept), Some(head)) if (kept.index, kept.head) == (index, head) => Some(kept),
+            (_, Some(head)) => load(peer, index, head).await.ok().map(|content| Reading {
+                index,
+                head,
+                table: content.index().table(),
+                content,
+            }),
+            (_, None) => None,
+        };
+        let (parts, pace) = (PeerParts::new(peer), Pace::new());
         let mut blocks = VecDeque::from(blocks);
         // The blocks the index has nothing to take of.
         let mut done = Vec::new();
@@ -1698,9 +1721,9 @@ async fn index(
                 .search
                 .whole
                 .remove(&block);
-            let held = match &content {
-                Some(content) => content
-                    .entries_of(&PeerParts(peer), block.as_bytes())
+            let held = match &mut reading {
+                Some(Reading { content, table, .. }) => content
+                    .entries_of(table, &parts, block.as_bytes())
                     .await
                     .unwrap_or_default(),
                 None => Vec::new(),
@@ -1729,6 +1752,9 @@ async fn index(
             forget_let_go(peer, block);
             let Read::Changes(put, removed) = read else {
                 done.push(block);
+                if pace.over() {
+                    break;
+                }
                 continue;
             };
             if put.is_empty() && removed.is_empty() {
@@ -1748,6 +1774,9 @@ async fn index(
             }
             let last = blocks.is_empty();
             held.search.dirty.extend(blocks);
+            if !held.search.dirty.is_empty() {
+                held.search.reading = reading;
+            }
             if gathered.blocks.is_empty() {
                 held.search.writing.remove(&index);
                 tasks.next_pass();
@@ -2797,9 +2826,12 @@ async fn held_blocks(peer: &Peer<Store>, index: Uuid, blocks: &[Uuid]) -> Vec<Uu
     let Ok(content) = load(peer, index, head).await else {
         return Vec::new();
     };
+    let (parts, mut table) = (PeerParts::new(peer), content.index().table());
     let mut held = Vec::new();
     for block in blocks {
-        let entries = content.entries_of(&PeerParts(peer), block.as_bytes()).await;
+        let entries = content
+            .entries_of(&mut table, &parts, block.as_bytes())
+            .await;
         if entries.is_ok_and(|entries| entries.iter().any(|entry| !entry.is_removed())) {
             held.push(*block);
         }
@@ -2834,8 +2866,23 @@ fn confirm_names(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &T
     }
 }
 
-/// Reads a range of a saved part through a peer.
-struct PeerParts<'a, S: ObjectStore>(&'a Peer<S>);
+/// Reads ranges of saved parts through a peer, a few milliseconds a step, noting when one is
+/// nowhere to be found.
+struct PeerParts<'a, S: ObjectStore> {
+    peer: &'a Peer<S>,
+    gone: std::cell::Cell<bool>,
+    pace: Pace,
+}
+
+impl<'a, S: ObjectStore> PeerParts<'a, S> {
+    fn new(peer: &'a Peer<S>) -> Self {
+        Self {
+            peer,
+            gone: std::cell::Cell::new(false),
+            pace: Pace::new(),
+        }
+    }
+}
 
 impl<S: ObjectStore> AsyncRead for PeerParts<'_, S> {
     fn read(
@@ -2844,10 +2891,16 @@ impl<S: ObjectStore> AsyncRead for PeerParts<'_, S> {
         range: Range<u64>,
     ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<u8>, String>> + '_>> {
         Box::pin(async move {
-            self.0
+            self.pace.pause().await;
+            self.peer
                 .read_part(part, range.start, range.end - range.start)
                 .await
-                .map_err(|error| error.to_string())
+                .map_err(|error| {
+                    if matches!(error, be_block_client::ClientError::MissingObject(_)) {
+                        self.gone.set(true);
+                    }
+                    error.to_string()
+                })
         })
     }
 }
@@ -2936,8 +2989,9 @@ pub(crate) async fn entries<S: ObjectStore>(
     let Ok(content) = load(peer, index, head).await else {
         return Vec::new();
     };
+    let mut table = content.index().table();
     content
-        .entries_of(&PeerParts(peer), block.as_bytes())
+        .entries_of(&mut table, &PeerParts::new(peer), block.as_bytes())
         .await
         .unwrap_or_default()
 }
@@ -2955,7 +3009,7 @@ pub(crate) async fn found_on_server<S: ObjectStore>(
         .await
         .expect("the index loads");
     let hits = content
-        .search(&PeerParts(peer), &Query::parse(text), 100, i64::MAX)
+        .search(&PeerParts::new(peer), &Query::parse(text), 100, i64::MAX)
         .await
         .expect("the search reads its parts");
     let found = hits
@@ -2980,7 +3034,7 @@ pub(crate) async fn compact_and_let_go<S: ObjectStore>(
     let out = Saving::new(peer.commits().vault(), key);
     content
         .compact(
-            &PeerParts(peer),
+            &PeerParts::new(peer),
             &out,
             Uuid::new_v4().into_bytes(),
             be_block_commit::now_milliseconds(),
@@ -3119,10 +3173,7 @@ pub async fn compact_past<S: ObjectStore>(
     if !content.merges_over(cap) {
         return Ok(false);
     }
-    let parts = TellingParts {
-        peer,
-        gone: std::cell::Cell::new(false),
-    };
+    let parts = PeerParts::new(peer);
     let before = content.index().parts();
     let key = peer.sealing_key(index).await?;
     let out = Saving::new(peer.commits().vault(), key);
@@ -3202,10 +3253,7 @@ async fn write_at<S: ObjectStore>(
     let stored = peer.load_first_part(&commit.manifest).await?;
     let mut content = SearchIndexContent::from_stored(&stored)
         .map_err(|error| Unwritten::Failed(error.to_string()))?;
-    let parts = TellingParts {
-        peer,
-        gone: std::cell::Cell::new(false),
-    };
+    let parts = PeerParts::new(peer);
     let unwritten = |error: String| match parts.gone.get() {
         true => Unwritten::Moved(error),
         false => Unwritten::Failed(error),
@@ -3309,38 +3357,12 @@ impl<S: ObjectStore> SavedParts for Saving<'_, S> {
     }
 }
 
-/// Reads parts as `PeerParts` does, noting when one is nowhere to be found.
-struct TellingParts<'a, S: ObjectStore> {
-    peer: &'a Peer<S>,
-    gone: std::cell::Cell<bool>,
-}
-
-impl<S: ObjectStore> AsyncRead for TellingParts<'_, S> {
-    fn read(
-        &self,
-        part: PartRef,
-        range: Range<u64>,
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<u8>, String>> + '_>> {
-        Box::pin(async move {
-            self.peer
-                .read_part(part, range.start, range.end - range.start)
-                .await
-                .map_err(|error| {
-                    if matches!(error, be_block_client::ClientError::MissingObject(_)) {
-                        self.gone.set(true);
-                    }
-                    error.to_string()
-                })
-        })
-    }
-}
-
 /// A put or removal wins over the entry the index holds for its document only when its commit
 /// is the later: by time, then by id. Commits made in the same millisecond tie on time and the
 /// id is arbitrary, so a change that descends from the held commit takes the time after it: a
 /// descendant is always the newer.
 async fn outdate_ancestors<S: ObjectStore>(
-    parts: &TellingParts<'_, S>,
+    parts: &PeerParts<'_, S>,
     content: &SearchIndexContent,
     batch: &mut Batch,
 ) -> Result<(), String> {
@@ -3357,10 +3379,11 @@ async fn outdate_ancestors<S: ObjectStore>(
                 .map(|(doc, commit)| (&*doc, commit)),
         );
     let latest = parts.peer.latest_believed();
+    let mut table = content.index().table();
     for (doc, commit) in changes {
         if !entries.contains_key(&doc.block) {
             let read = content
-                .entries_of(parts, &doc.block)
+                .entries_of(&mut table, parts, &doc.block)
                 .await
                 .map_err(|error| error.to_string())?;
             entries.insert(
@@ -3442,7 +3465,7 @@ pub async fn search_index<S: ObjectStore>(
     };
     load(peer, index, head)
         .await?
-        .search(&PeerParts(peer), query, limit, peer.latest_believed())
+        .search(&PeerParts::new(peer), query, limit, peer.latest_believed())
         .await
         .map_err(|error| error.to_string())
 }
@@ -3611,7 +3634,7 @@ async fn run(
         };
         let hits = match load(peer, *index, head).await {
             Ok(content) => content
-                .search(&PeerParts(peer), &query, HITS, peer.latest_believed())
+                .search(&PeerParts::new(peer), &query, HITS, peer.latest_believed())
                 .await
                 .map_err(|error| error.to_string()),
             Err(error) => Err(error),

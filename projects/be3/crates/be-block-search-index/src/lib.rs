@@ -171,15 +171,14 @@ impl SearchIndexContent {
             .await
     }
 
-    /// The table entries of a block's documents (`Index::entries_of`).
+    /// The entries `table`, its index's, has of a block's documents (`Table::entries_of`).
     pub async fn entries_of<F: AsyncRead>(
         &self,
+        table: &mut be_lib_search::Table,
         read: &F,
         block: &[u8],
     ) -> Result<Vec<be_lib_search::Entry>, Error> {
-        self.index
-            .entries_of(&self.reader([self], read), block)
-            .await
+        table.entries_of(&self.reader([self], read), block).await
     }
 
     fn reader<'a, const N: usize, F: AsyncRead>(
