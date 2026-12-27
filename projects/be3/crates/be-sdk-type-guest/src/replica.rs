@@ -153,7 +153,8 @@ const SHOWN_BEFORE_KEPT: usize = 4;
 const DIVERGED: &str = "the session runs a different version of this block's type";
 pub(crate) const UNCERTAIN_EDIT: &str = "an edit kept while this device was away may have \
      been sent already and was not sent again: the session no longer records whether it landed";
-pub(crate) const STALE_EDIT: &str = "an edit was not sent: the text it changed is no longer there";
+pub(crate) const STALE_EDIT: &str = "an edit was not sent whole: it changed what this device no longer \
+     has";
 
 pub(crate) struct Opened {
     pub(crate) replica: ReplicaId,

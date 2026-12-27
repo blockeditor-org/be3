@@ -827,7 +827,9 @@ operations the content the replica opened on holds, and the replica sends the
 editor nothing of the content until `resent`: the host calls it right after
 `attach`, or, for an editor still open across a reopen or restart, after it
 gave the replica again what it kept of the editor's edits, so the snapshot
-counts them all in the editor's own count. A replica opened again in place of one that
+counts them all in the editor's own count. `all_resent` follows once every edit kept was
+given, which for a replica that waits for its join is once that is answered: until then an edit
+counts as made on the content the host names (`opening.kept-on`). A replica opened again in place of one that
 already told an editor that same snapshot (its block's session joined once its creation was
 sent) does not tell it again: the replica keeps the hash of the snapshot each editor holds,
 until operations change what it shows, and carries it across the reopen, even when the
@@ -839,10 +841,10 @@ replica took (`Snapshot::reloads`), the mirror answers a new count with
 `FromEditor::Shown`, which must reach the replica, and an edit an editor sent
 before it said so, made on what it showed before a reload, goes as what it
 visibly did there (`LiveEdit::carry_over`): always after one that counts positions
-anew, where the ids it names may be other text's, and otherwise only when it would apply as
-nothing. `LiveEdit::follow` first brings what the editor showed up to what is visible, so that the
-edit lands beside the text it was made beside, wherever that moved. Otherwise the carry is positional: it lands at the same place, not where its
-meaning moved. The replica keeps what the editors showed before each reload
+anew, where the ids it names may be other text's, and otherwise only when it would do
+nothing, as after a merge that wrote its line anew. `LiveEdit::follow` first brings what the editor showed up to what is visible, so that the
+edit lands beside the text it was made beside, wherever that moved. An edit some of which names what
+that content never held (`LiveEdit::holds`) is told as not sent. The replica keeps what the editors showed before each reload
 one of them may still show. Detaching forgets the count. On the app protocol both directions travel
 through the editor's `replica` resource (projects/be3/guides/blocks/apps.md, Content on the app protocol); `editor::EditorMirror` is the editor's side,
 which `ContentProjection` is built on. Undo and redo are host `change`s, not

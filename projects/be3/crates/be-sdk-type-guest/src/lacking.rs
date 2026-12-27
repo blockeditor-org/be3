@@ -61,7 +61,7 @@ pub(crate) struct Carried {
     /// answered as the next opened: a release carries none of it (`EditorCalls`).
     pub(crate) editor_calls: EditorCalls,
     /// What a replica opened again under the same id goes on from: what the edits it is given again
-    /// were made on, and the undo steps (`replica::MadeOn`).
+    /// were made on, and the undo steps (`replica::Before`).
     pub(crate) before: Option<Box<dyn std::any::Any>>,
     /// The replica opened again as its holder started the order over without entries it had
     /// applied. The server's journal says so too, but only until its next commit
