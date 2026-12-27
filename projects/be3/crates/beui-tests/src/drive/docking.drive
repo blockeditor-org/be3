@@ -20,6 +20,9 @@ wait not '#dock.drop'
 # A pane carried by its grip is shown as the pane it would open, and Escape puts it down where it was.
 down '#dock.grip.left'
 move '#docking.beta+100,400'
+# It opens from the edge on the stopped clock; a browser's pause runs one frame, in which it begins to.
+pause 1000
+wait '#dock.drop'
 pause 1000
 wait '#dock.drop' over '#docking.beta+100,400'
 key Escape
@@ -35,12 +38,15 @@ down '#dock.tab.3'
 move '#docking.beta+100,400'
 pause 1000
 wait '#dock.drop'
+pause 1000
 wait not 'Tab "Gamma"'
 key Escape
 up
 wait not '#dock.drop'
 wait 'value="([Alpha*] |0.3 [{[Gamma Beta*]}*])"'
-# Its tab and the parted panes glide back on the stopped clock.
+# The parted panes spring back on the stopped clock, and then its tab glides home.
+pause 1000
+wait 'Tab "Gamma"'
 pause 1000
 drag '#dock.tab.3' '#docking.beta+100,400' 6
 wait 'value="([Alpha*] |0.3 [{([Beta*] /0.5 [Gamma*])}*])"'
