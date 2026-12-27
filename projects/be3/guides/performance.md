@@ -618,15 +618,20 @@ of changed nodes and a rule that is easily got wrong (a colour that becomes clea
 be-host's own share is 0.03 to 0.05 ms: most of what a profile showed there was `drive` writing the tree out
 before each input, which it no longer does under `--changes=0`. be-host's whole `Document::show` is 0.1 ms.
 
-**Optimising more of the guests' code.** Of a scroll step's 1.2 to 1.6 ms in an app, a third runs in code
-Liftoff compiled, with its frame setup, and a second start from the code cache changes nothing about it: these
-functions run a few times a frame and never use up V8's budget. Measured in December 2026, three second starts
-each way, and left as it is, as optimised code took the time over instead of saving it:
+**Optimising more of the guests' code.** Of a scroll step's 1.2 to 1.6 ms in an app, a quarter to a third runs
+in code Liftoff compiled, with its frame setup, and half of what builds a list's row. None of it is code the
+cache lost: 95 % of those samples are in functions no earlier start optimised, as they run a few times a
+frame or less and never use up V8's budget. They are some 400 functions, the ten costliest of them a tenth
+of it, so none stands out. Measured in December 2026, three alternating runs each, with `TIERING_BUDGET`
+(be-wasm-host's `cache.rs`) following the flag, as a cached module otherwise gets V8's default budget back;
+left as it is, as optimised code took the time over instead of saving it:
 
-- A tenth of the budget (`--wasm-tiering-budget=1300000`) brings that third down to an eighth. The steps cost 1 to
-  12 % less, where runs of one build differ by 15 to 20 %, in slow scrolls and in fast ones. A first start (one
-  each) takes 2.3 s of CPU more and shows after 2.5 s instead of 2, second starts are the same, memory is
-  some 40 MB more and the code cache 25 MB instead of 14.
+- A half, a quarter and an eighth of the budget (`--wasm-tiering-budget`, 13000000 by default) make a swiped
+  list's or note's step cost 1, 4 and 4 % less, taken against the host's own threads in the same run. A list
+  swiped to rows it has yet to build gains the same 4 % from an eighth, though Liftoff's code falls from 28 %
+  to 8 % of the samples there. The frames late in the first second of each start stay late. At an eighth the
+  first second after an install has twice as many of them, V8's threads work 0.5 to 0.7 s more in the first
+  minute, the code cache takes 20 to 24 MB instead of 13 to 16, and the process 15 to 50 MB more.
 - `--no-wasm-inlining` leaves out the frame setup (0.15 ms), but the code around it takes more in turn: 0 to 8 %.
 
 **Making pipelines on other threads.** Vello has nine for each target format and a first frame draws with
