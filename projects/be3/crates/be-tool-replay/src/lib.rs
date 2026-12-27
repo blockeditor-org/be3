@@ -16,6 +16,7 @@ use std::{
 };
 
 use be_host_recorder::{Archive, End, Header, Marked, Recorded, Replay, Step};
+use be_wasm_ops::MethodId;
 use beui_paint_format::ScreenPaintings;
 use beui_paint_snapshot::Snapshot;
 
@@ -189,7 +190,7 @@ pub struct Replayed {
 
 /// Plays `recording` with the module it is of, or with `changed` in its place, up to `to` since it
 /// began, says each step to `say`, and asks the guest what it painted. A step under way there,
-/// which the recording cuts off, is said and not run.
+/// which the recording cuts off, runs as far as it goes.
 pub fn replay(
     recording: Vec<u8>,
     changed: Option<Vec<u8>>,
@@ -221,9 +222,10 @@ pub fn replay(
     let (mut steps, mut instances) = (Vec::new(), painting::Instances::default());
     while !(replay.next_at()?).is_none_or(|at| to.is_some_and(|to| at > to)) {
         let number = steps.len() + 1;
-        let step = replay
-            .step()
-            .map_err(|why| format!("step {number} differs: {why}"))?;
+        let step = replay.step().map_err(|why| {
+            let called = calls(&replay.differing(), &names);
+            format!("step {number} differs: {why}; until then it did{called}")
+        })?;
         let Some(step) = step else { break };
         say(&told(number, &step, &mut names));
         steps.push(step);
@@ -261,8 +263,14 @@ fn told(number: usize, step: &Step, names: &mut Names) -> String {
             told.push_str(&format!("\n    {way:4} {}", names.frame(frame)));
         }
     }
-    let mut called: Vec<(u32, usize)> = Vec::new();
-    for import in &step.called {
+    told + &calls(&step.called, names)
+}
+
+/// The calls of a step, a line each.
+fn calls(imports: &[MethodId], names: &Names) -> String {
+    let mut told = String::new();
+    let mut called: Vec<(MethodId, usize)> = Vec::new();
+    for import in imports {
         match called.last_mut() {
             Some((last, times)) if last == import => *times += 1,
             _ => called.push((*import, 1)),

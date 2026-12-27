@@ -155,6 +155,11 @@ impl Replay {
         step
     }
 
+    /// The imports the guest called in the step that differs, up to the one it differs at.
+    pub fn differing(&self) -> Vec<MethodId> {
+        self.playing.reading().called.clone()
+    }
+
     fn run(&mut self) -> Result<Option<Step>, String> {
         let Some(at) = self.next_at()? else {
             return Ok(None);
