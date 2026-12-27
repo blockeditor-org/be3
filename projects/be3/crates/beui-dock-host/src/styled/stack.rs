@@ -2,12 +2,11 @@ use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::Action;
-use beui_view::types::Overflow;
+use beui_view::types::{AboveEmbeds, Overflow};
 
 use crate::styled::DockMenu;
 use crate::unstyled::{DockStackHandle, DockStackPage, DockSwitcherCardHandle, DockSwitcherHandle};
 use beui_components_styled::action_row::ActionRow;
-use beui_components_styled::border::Separator;
 use beui_components_styled::button::Button;
 use beui_components_styled::empty_state::EmptyState;
 use beui_components_styled::pressable::Pressable;
@@ -29,7 +28,13 @@ use beui_view::types::icons::{
 };
 use beui_view::types::{Align, Direction, TextAlign};
 
+/// What the bar leaves around it, over the page.
+const BAR_MARGIN: Space = Space::Md;
+/// How far below it a page begins at rest.
+const BAR_CLEAR: Space = Space::Xs;
 const BAR_PADDING: Space = Space::Xs;
+/// What its round ends keep of what it holds.
+const BAR_ENDS: Space = Space::Md;
 const BAR_SPACING: Space = Space::Xs2;
 const TITLE_PADDING: Space = Space::Md;
 const TITLE_SPACING: Space = Space::Md;
@@ -73,9 +78,17 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         true => 0.0,
         false => uncovered.get(),
     });
-    view! {
-        <List spacing=Space::None>
-            <Frame fill=ColorRole::Surface padding=BAR_PADDING @test_id={"dock.stack"}>
+    let slab = NodeRef::new();
+    let built = view! {
+        <Frame padding={Padding::all(BAR_MARGIN).bottom(BAR_CLEAR)}>
+            <Frame
+                @node_ref=&slab
+                fill=ColorRole::Surface
+                border={Border::new(ColorRole::Border)}
+                radius=Radius::Full
+                padding={Padding::symmetric(BAR_ENDS, BAR_PADDING)}
+                @test_id={"dock.stack"}
+            >
                 <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
                     <ListItem grow=1.0>
                         <Layers>
@@ -101,9 +114,12 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                     <DockTabCount page below={below.read_only()} cover on_click={open_switcher} />
                 </List>
             </Frame>
-            <Separator />
-        </List>
+        </Frame>
+    };
+    if let Some(slab) = slab.try_get() {
+        above_embeds(slab, Some(AboveEmbeds::Paints));
     }
+    built
 }
 
 /// What the bar holds of one page: back as far as `arrow` says, its name as far as `named`, and its

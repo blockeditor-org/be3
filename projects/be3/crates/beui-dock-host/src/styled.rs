@@ -133,7 +133,7 @@ pub fn DockHost(
             }}
             content={move || content.call()}
             frame={move |body: NodeId| view! {
-                <Frame fill={fill}>{body}</Frame>
+                <Frame fill={fill} fill_insets=true>{body}</Frame>
             }}
             fullscreen={move |body: NodeId| view! {
                 <Frame fill=ColorRole::Background>{body}</Frame>
@@ -142,7 +142,7 @@ pub fn DockHost(
                 <DockAwayFace handle />
             }}
             loading={move |late: Memo<bool>| view! {
-                <Frame fill=ColorRole::Background>
+                <Frame fill=ColorRole::Background fill_insets=true>
                     <List spacing=Space::None>
                         <Show value={late}>
                             <ListItem grow=1.0>
@@ -519,6 +519,7 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
     };
     view! {
         <Frame
+            fill_insets=true
             fill={fill}
             border=outline
             radius={if framed { Radius::Lg } else { Radius::None }}
@@ -1085,7 +1086,7 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     };
     let [first, second] = parts;
     view! {
-        <Frame fill=BAND_FILL @test_id={format!("dock.bar.band.{}", edge.name())}>
+        <Frame fill=BAND_FILL fill_insets=true @test_id={format!("dock.bar.band.{}", edge.name())}>
             <List direction=across spacing=Space::None>{first}{second}</List>
         </Frame>
     }

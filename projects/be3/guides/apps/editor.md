@@ -109,8 +109,13 @@ the root's.
 ## Phones
 
 Below `NARROW_WIDTH` (or short and narrow in landscape) the workspace's dock
-stacks (`DockMode::Stacked`): one screen at a time under the dock's stacked
-bar. An editor's own dock keeps its stage and gathers every other pane's tabs
+stacks (`DockMode::Stacked`): one screen at a time, filling the window, with the
+dock's stacked bar floating over its top. The app's view is as large as the
+window and is offered what the bar covers as insets
+(projects/be3/guides/beui/core.md, Insets): a `Scroll` and a `TextArea` that
+reach the top run on beneath the bar and rest clear of it, a canvas in a `Bleed`
+does too (projects/be3/guides/pan_and_zoom.md), and everything else is laid out
+below it, so an editor writes nothing for it. An editor's own dock keeps its stage and gathers every other pane's tabs
 into one foldable pane below it (beside it when wider than tall), so an editor
 writes nothing for phones. `DockingLayout::show` brings a folded pane
 forward, as the canvas's selection bar does with the Inspector.

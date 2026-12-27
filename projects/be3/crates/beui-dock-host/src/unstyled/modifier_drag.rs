@@ -76,7 +76,7 @@ impl State {
             .min_by(|first, second| {
                 (first.width() * first.height()).total_cmp(&(second.width() * second.height()))
             })?;
-        let margin = self.group_inset + self.thickness + EDGE_MARGIN;
+        let margin = self.thickness + EDGE_MARGIN;
         let reach = rect.expand(margin);
         layouts
             .iter()

@@ -18,7 +18,7 @@ use crate::{DockBarControl, use_dock_bar};
 #[component]
 pub(crate) fn DockPanel(content: BuildFn<NodeId>) -> NodeId {
     view! {
-        <PanelFrame fill=ColorRole::Surface>
+        <PanelFrame fill=ColorRole::Surface fill_insets=true>
             <Scroll>
                 <PanelFrame padding=Space::Lg>{content.call()}</PanelFrame>
             </Scroll>
