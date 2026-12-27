@@ -12,7 +12,7 @@ fn new_profile(class: DeviceClass) -> (RootSettings, Uuid) {
     be_host_stack::hold(block, SettingsContent::CONTENT_TYPE);
     arrived(block);
     let profile = settings
-        .ensure_profile(Uuid::new_v4(), class, class.name())
+        .ensure_profile(Uuid::new_v4(), class.clone(), class.name())
         .expect("a profile is made");
     be_host_stack::hold(profile, SettingsProfileContent::CONTENT_TYPE);
     arrived(profile);

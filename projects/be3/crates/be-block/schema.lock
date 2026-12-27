@@ -70,6 +70,17 @@ struct NestedSource
   1 block
   2 source
 
+enum NewerClass
+  1 Desktop
+  2 Phone
+  3 Tablet
+  4 EpaperTablet
+  5 Watch
+
+struct NewerProfile
+  1 kinds
+  2 class
+
 struct OfflineChoice
   1 keep
   2 fixed

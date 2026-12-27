@@ -32,7 +32,6 @@ fn devices_and_profiles_shows_only_what_a_profile_keeps() {
         info.set_name(name);
         store.add_block(info);
         let mut own = SettingsProfileContent::default();
-        own.apply(&SettingsProfile::set_class(Some(class)));
         own.apply(&SettingsProfile::set_kind(
             DisplaySettingsContent::CONTENT_TYPE,
             match class {
@@ -40,6 +39,7 @@ fn devices_and_profiles_shows_only_what_a_profile_keeps() {
                 _ => desktop_display,
             },
         ));
+        own.apply(&SettingsProfile::set_class(Some(class)));
         store.hold(Some(profile), own);
     }
     store.hold(

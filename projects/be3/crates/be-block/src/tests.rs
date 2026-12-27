@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 mod a_device_class_is_detected_and_brings_its_own_defaults;
 mod a_device_uses_the_settings_profile_and_session_it_picked;
+mod a_kind_of_device_only_a_newer_build_knows_leaves_the_profile_open;
 mod a_profile_layers_its_settings_over_the_defaults;
 mod a_screen_back_at_its_default_mode_is_forgotten;
 mod a_screen_turned_off_and_the_arrangement_are_kept_apart_from_its_mode;

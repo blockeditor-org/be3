@@ -15,6 +15,9 @@ pub fn holds_owner_only(parent_type: Uuid) -> bool {
         || parent_type == <SettingsProfile as Root>::CONTENT_TYPE
 }
 
+/// A person's settings on all their devices. No field of it may be `critical` or hold a `closed`
+/// enum: a device whose build doesn't know one could write nothing here (`Object::is_locked`), and
+/// would make itself a new profile and session at each start.
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct Settings {
@@ -202,6 +205,8 @@ impl Root for Settings {
 
 pub type SettingsContent = Document<Settings>;
 
+/// The settings of a device, or of several alike. Nothing in it is `critical` or `closed` either,
+/// so that an older build still sets the kinds it knows.
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct SettingsProfile {

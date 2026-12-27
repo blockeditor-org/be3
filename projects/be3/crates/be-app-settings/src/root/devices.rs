@@ -53,7 +53,7 @@ fn display<V: Clone + 'static>(
         name,
         describe: Rc::new(move |values| read.get(&values.display).map(|value| describe(&value))),
         since_setup: Rc::new(move |values| {
-            values.class.is_some_and(|class| {
+            values.class.as_ref().is_some_and(|class| {
                 class
                     .display_defaults()
                     .iter()
@@ -232,7 +232,7 @@ impl Model {
         let columns = std::iter::once(TableColumn::new("All devices"))
             .chain(profiles.iter().map(|profile| {
                 let column = TableColumn::new(profile.name.clone());
-                match profile.values.class {
+                match &profile.values.class {
                     Some(class) => column.caption(class.name()),
                     None => column,
                 }
@@ -297,7 +297,7 @@ fn DevicesTable(editor: Editor, settings: ContentProjection<SettingsContent>) ->
                     id,
                     name,
                     values: Values {
-                        class: profile.class,
+                        class: profile.class.clone(),
                         ..values(editor, |kind| profile.kind(kind))
                     },
                 }

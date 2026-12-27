@@ -276,7 +276,7 @@ impl InstanceCore {
             state.ensure_settings();
         } else {
             state.showing = state
-                .ensure_session(self.device, &state.device_name.clone())
+                .ensure_session(self.device.clone(), &state.device_name.clone())
                 .filter(|session| be_host_stack::node(*session).is_some());
         }
     }
