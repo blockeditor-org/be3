@@ -2,9 +2,8 @@
 //! to a whole state (a document edited as data) travels as ordinary changes: merged, rebased
 //! and undone like any other.
 
-use be_block_commit::merge::{changed_regions, split_lines};
+use be_block_commit::merge::{Region, between_ends, changed_regions, moved};
 use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::ops::Range;
 
 use crate::grid::{Cells, Paint};
 use crate::latest::Stamped;
@@ -339,43 +338,69 @@ fn field_changes(
 /// a word changed in a few places is one replacement, not one per letter.
 const NEAR: usize = 8;
 
-type Region = (Range<usize>, Range<usize>);
+/// The most bytes in each of two texts to be compared a character at a time (`text_regions`).
+const COMPARED_BY_CHARACTER: usize = 256;
 
-/// Where two texts differ: whole lines that one of them lacks, and character by character within
-/// those both have others of, so that no line's end is taken for that of another.
+/// Where two texts differ: whole lines that one of them lacks, within those both have others of
+/// whole words, and so character by character, so that no line's end is taken for that of another.
+/// Longer runs of other words are other text between how they start and end alike.
 fn text_regions(old: &[u8], new: &[u8]) -> Vec<Region> {
-    let (old_lines, new_lines) = (split_lines(old), split_lines(new));
-    let (old_starts, new_starts) = (starts(&old_lines), starts(&new_lines));
+    let ends_line = |a: &u8, _: &u8| *a != b'\n';
+    pieces_changed(old, new, ends_line, |held, wanted| {
+        let within = pieces_changed(held, wanted, in_one_word, |held, wanted| {
+            match held.len().max(wanted.len()) <= COMPARED_BY_CHARACTER {
+                true => changed_regions(held, wanted),
+                false => vec![between_ends(held, wanted)],
+            }
+        });
+        // Lines alike in no more than how the last ends are other lines.
+        match within.as_slice() {
+            [(a, b)] if (a.start, b.start) == (0, 0) && held[a.end..] == *b"\n" => {
+                vec![(0..held.len(), 0..wanted.len())]
+            }
+            _ => within,
+        }
+    })
+}
+
+/// Whether `b` goes on the word `a`, before it, is in: up to and with the space after it, and each
+/// character that is not ASCII, some of which are in no spaced words, a word of its own.
+fn in_one_word(a: &u8, b: &u8) -> bool {
+    let starts_character = b & 0xC0 != 0x80;
+    !(a.is_ascii_whitespace() || starts_character && !(a.is_ascii() && b.is_ascii()))
+}
+
+/// Where two texts differ, taken in pieces of the bytes `together` says go together: whole pieces
+/// that one of them lacks, and what `within` finds in those both have others of.
+fn pieces_changed(
+    old: &[u8],
+    new: &[u8],
+    together: fn(&u8, &u8) -> bool,
+    within: impl Fn(&[u8], &[u8]) -> Vec<Region>,
+) -> Vec<Region> {
+    let pieces = |text| <[u8]>::chunk_by(text, together).collect::<Vec<&[u8]>>();
+    let (old_pieces, new_pieces) = (pieces(old), pieces(new));
+    let (old_starts, new_starts) = (starts(&old_pieces), starts(&new_pieces));
     let mut regions = Vec::new();
-    for (lines, others) in changed_regions(&old_lines, &new_lines) {
-        let held = old_starts[lines.start]..old_starts[lines.end];
-        let wanted = new_starts[others.start]..new_starts[others.end];
+    for (held, wanted) in changed_regions(&old_pieces, &new_pieces) {
+        let held = old_starts[held.start]..old_starts[held.end];
+        let wanted = new_starts[wanted.start]..new_starts[wanted.end];
         if held.is_empty() || wanted.is_empty() {
             regions.push((held, wanted));
             continue;
         }
-        let within = changed_regions(&old[held.clone()], &new[wanted.clone()]);
-        // Lines alike in no more than how the last ends are other lines.
-        if let [(a, b)] = within.as_slice()
-            && (a.start, b.start) == (0, 0)
-            && old[held.start + a.end..held.end] == *b"\n"
-        {
-            regions.push((held, wanted));
-            continue;
-        }
-        regions.extend(within.into_iter().map(|(a, b)| {
-            let (from, to) = (held.start, wanted.start);
-            (from + a.start..from + a.end, to + b.start..to + b.end)
-        }));
+        let from = (held.start, wanted.start);
+        let within = within(&old[held], &new[wanted]).into_iter();
+        regions.extend(within.map(|region| moved(region, from)));
     }
     regions
 }
 
-/// Where each line starts, and the last ends.
-fn starts(lines: &[Vec<u8>]) -> Vec<usize> {
+/// Where each piece starts, and the last ends.
+fn starts(pieces: &[&[u8]]) -> Vec<usize> {
     let mut at = 0;
-    let ends = lines.iter().map(|line| {
-        at += line.len();
+    let ends = pieces.iter().map(|piece| {
+        at += piece.len();
         at
     });
     std::iter::once(0).chain(ends).collect()
@@ -386,7 +411,7 @@ fn starts(lines: &[Vec<u8>]) -> Vec<usize> {
 /// `boundary` says both may be cut (a text's, between characters). Made from the last region
 /// to the first, each against `held` as the splices before it left it, so applied in order
 /// they leave what lies between the regions untouched.
-fn splices<T: Clone + Eq + std::hash::Hash + Ord>(
+fn splices<T: Clone + Eq + std::hash::Hash>(
     held: &Sequence<T>,
     wanted: &[T],
     regions: fn(&[T], &[T]) -> Vec<Region>,
