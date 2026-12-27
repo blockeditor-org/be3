@@ -24,13 +24,16 @@ pub(crate) struct Watch {
     timeout: Duration,
 }
 
+/// What `Shared::steps` is once a step was interrupted, more than any count of them reaches.
+const INTERRUPTED: u64 = 1 << 63;
+
 #[derive(Default)]
 struct Shared {
-    /// Counts each step's start and its end, so it is odd while one is under way.
+    /// Counts each step's start and its end, so it is odd while one is under way: `INTERRUPTED`
+    /// once one hung, from when it is interrupted, if it ends by itself just then too.
     steps: AtomicU64,
     /// Whether the thread rests until the next step.
     rests: AtomicBool,
-    interrupted: AtomicBool,
     gone: AtomicBool,
 }
 
@@ -46,7 +49,6 @@ impl Watch {
             .name("root watch".to_owned())
             .spawn(move || {
                 if watched.hung(timeout / LOOKS) {
-                    watched.interrupted.store(true, Ordering::SeqCst);
                     interrupt();
                 }
             })
@@ -59,16 +61,17 @@ impl Watch {
     }
 
     pub(crate) fn step<T>(&self, step: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-        self.shared.steps.fetch_add(1, Ordering::SeqCst);
+        let before = self.shared.steps.fetch_add(1, Ordering::SeqCst);
         if self.shared.rests.load(Ordering::SeqCst) {
             self.thread.unpark();
         }
         let stepped = step();
-        self.shared.steps.fetch_add(1, Ordering::SeqCst);
-        stepped.map_err(|why| match self.shared.interrupted.load(Ordering::SeqCst) {
-            true => format!("a step of it did not end in {:?}", self.timeout),
-            false => why,
-        })
+        let ended = before.wrapping_add(2);
+        let steps = &self.shared.steps;
+        match steps.compare_exchange(ended - 1, ended, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => stepped,
+            Err(_) => Err(format!("a step of it did not end in {:?}", self.timeout)),
+        }
     }
 }
 
@@ -97,7 +100,15 @@ impl Shared {
             } else if under_way {
                 looks += 1;
                 if looks == LOOKS {
-                    return true;
+                    let claimed = self.steps.compare_exchange(
+                        step,
+                        INTERRUPTED,
+                        Ordering::SeqCst,
+                        Ordering::SeqCst,
+                    );
+                    if claimed.is_ok() {
+                        return true;
+                    }
                 }
             } else {
                 self.rest(step);

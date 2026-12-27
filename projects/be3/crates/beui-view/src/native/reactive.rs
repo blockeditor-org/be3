@@ -127,13 +127,13 @@ pub(crate) fn on_paste(
     on_cleanup(move || drop(listener));
 }
 
-pub(crate) fn shows_masked(masked: crate::reactive::Memo<bool>) {
+pub(crate) fn takes_secret(secret: crate::reactive::Memo<bool>) {
     let fields = with_document(|document| document.masked_fields());
     let counted = Rc::new(std::cell::Cell::new(false));
     let count = Rc::clone(&fields);
     let counts = Rc::clone(&counted);
     create_binding(move || {
-        if masked.get() && !counts.replace(true) {
+        if secret.get() && !counts.replace(true) {
             count.set(count.get() + 1);
         }
     });

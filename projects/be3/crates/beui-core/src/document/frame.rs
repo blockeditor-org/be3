@@ -163,7 +163,6 @@ impl Document {
 
         self.requests.send_clipboard(ctx);
         ctx.requests().accept_pastes(&self.paste_formats());
-        ctx.requests().show_masked(self.masked_fields.get() > 0);
         ctx.take_clipboard_keys(self.clipboard_keys());
         let window_resized = std::mem::take(&mut self.windows.focus_resized);
         if (resized || window_resized) && self.focus_takes_text() {
@@ -191,6 +190,8 @@ impl Document {
     /// What layout placed that the frame hands on: escapes, embeds, windows, the keyboard's
     /// window and the input method's area.
     fn place_after_layout(&mut self, ctx: &Context) {
+        // After layout, in which a field may have come to be.
+        ctx.requests().show_masked(self.masked_fields.get() > 0);
         self.sync_escapes();
         crate::current::run_in(self, Document::refresh_inert_embeds);
         self.ask_for_windows(ctx);

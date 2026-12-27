@@ -34,7 +34,8 @@ pub trait Runnable {
     fn on_host_steps(&mut self, _steps: HostSteps) {}
 
     /// Has it recorded no further, as what it hears from then on is not to be kept.
-    fn stop_recording(&mut self) {}
+    /// Every guest says what it does, as one that keeps on would keep secrets.
+    fn stop_recording(&mut self);
 
     /// What the guest's last step sent other instances over pipes of their own.
     fn take_crossing(&mut self) -> Crossing {

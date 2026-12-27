@@ -1,3 +1,4 @@
+use be_sdk_api::{BlockAgent, LinkAdmits, SecretText, ShareLink, WifiRequest, WifiSecurity};
 use be_wasm_ops::{Carried, Secrecy, secrecy};
 use be_wasm_root_api::host::__args::HostUnlockArgs;
 use be_wasm_stack_api::{
@@ -7,8 +8,8 @@ use be_wasm_stack_api::{
 
 use super::*;
 
-/// Each call and answer of `be3:root` and `be3:stack` that carries a `Password`, and those beside
-/// them that carry none.
+/// Each call and answer of `be3:root`, `be3:stack` and `be3:app` that carries a secret, and those
+/// beside them that carry none.
 #[test]
 fn every_secret_on_a_protocol_marks_the_frame_that_carries_it() {
     let password = || Password::from("hunter2".to_owned());
@@ -60,4 +61,38 @@ fn every_secret_on_a_protocol_marks_the_frame_that_carries_it() {
         proxy_header: password(),
     })));
     assert!(!marked(Carried::of(&SecretCommand::ContactLink)));
+
+    let text = || SecretText::from("hunter2".to_owned());
+    let link = |url| ShareLink {
+        id: String::new(),
+        access: be_sdk_api::AccessLevel::View,
+        admits: LinkAdmits::One,
+        url,
+        maker: [0; 16],
+        maker_name: String::new(),
+        opened_by: None,
+    };
+    // What `make-share-link`, `make-contact-link` and `rotate-agent-token` answer, and
+    // `list-share-links`.
+    assert!(marked(Carried::of(&Ok::<_, String>(text()))));
+    assert!(marked(Carried::of(&vec![
+        link(SecretText::default()),
+        link(text())
+    ])));
+    assert!(!marked(Carried::of(&vec![link(SecretText::default())])));
+    assert!(marked(Carried::of(&BlockAgent {
+        agent: [0; 16],
+        credentials: text(),
+    })));
+    let connect = |password| WifiRequest::Connect {
+        ssid: "Home".to_owned(),
+        password,
+    };
+    assert!(marked(Carried::of(&connect(Some(text())))));
+    assert!(!marked(Carried::of(&connect(None))));
+    assert!(marked(Carried::of(&WifiRequest::JoinHidden {
+        ssid: "Home".to_owned(),
+        security: WifiSecurity::Password,
+        password: Some(text()),
+    })));
 }

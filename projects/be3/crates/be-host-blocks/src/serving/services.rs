@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use be_lib_stable_hash::HashMap;
 
 use be_sdk_api::AccessListing;
-use be_sdk_api::BlockAgent;
+use be_sdk_api::{BlockAgent, SecretText};
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::Failure;
@@ -847,7 +847,7 @@ impl Serving {
                     be_host_stack::app_graph::access_of(access),
                 );
                 be_host_stack::make_contact_link(Some(offer), move |made| {
-                    answering.send_or_fail(made)
+                    answering.send_or_fail(made.map(SecretText::from))
                 });
             }
             Call::ListShareLinks { reply, block } => {
@@ -860,7 +860,7 @@ impl Serving {
                                 id: row.id.to_string(),
                                 access: be_host_stack::app_graph::level_of(row.access),
                                 admits: be_host_stack::app_graph::admits_of(row.admits),
-                                url,
+                                url: url.into(),
                                 maker: row.maker.into_bytes(),
                                 maker_name: row.maker_name,
                                 opened_by: row.opened_by.map(|_| row.opened_by_name),
@@ -880,7 +880,7 @@ impl Serving {
                     Uuid::from_bytes(block),
                     be_host_stack::app_graph::access_of(access),
                     be_host_stack::app_graph::link_admits(admits),
-                    move |made| answering.send_or_fail(made),
+                    move |made| answering.send_or_fail(made.map(SecretText::from)),
                 );
             }
             Call::RevokeShareLink { reply, block, link } => {
@@ -904,7 +904,8 @@ impl Serving {
                                 .bundle(false)
                                 .as_str()
                                 .unwrap_or_default()
-                                .to_owned(),
+                                .to_owned()
+                                .into(),
                         }
                     }))
                 });
@@ -912,7 +913,7 @@ impl Serving {
             Call::RotateAgentToken { reply, agent } => {
                 let answering = self.answering(instance, reply);
                 be_host_stack::rotate_agent_token(Uuid::from_bytes(agent), move |rotated| {
-                    answering.send_or_fail(rotated)
+                    answering.send_or_fail(rotated.map(SecretText::from))
                 });
             }
             Call::RemoveAgent { reply, agent } => {

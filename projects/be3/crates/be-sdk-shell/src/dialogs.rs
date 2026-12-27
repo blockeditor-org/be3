@@ -432,6 +432,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
             share
                 .as_ref()
                 .and_then(|share| share.invite_link.clone())
+                .map(|link| link.0)
                 .unwrap_or_default()
         })
     });
@@ -952,7 +953,7 @@ fn LinkRow(
             })
             .unwrap_or_default()
     });
-    let url = create_memo(move || link.get().map(|link| link.url).unwrap_or_default());
+    let url = create_memo(move || link.get().map(|link| link.url.0).unwrap_or_default());
     let kept = create_memo(move || url.with(|url| !url.is_empty()));
     view! {
         <Card>

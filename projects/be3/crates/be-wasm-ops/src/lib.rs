@@ -236,7 +236,7 @@ fn framed(head: &[u8], carried: &[u8], secrecy: Secrecy) -> Vec<u8> {
     let length = u8::try_from(head.len()).expect("a frame's head is short");
     assert!(length <= LENGTH, "a frame's head is short");
     let mut frame = Vec::with_capacity(1 + head.len() + carried.len());
-    frame.push(match secrecy {
+    frame.push(match secrecy.max(UNSAID.get()) {
         Secrecy::Open => length,
         Secrecy::Ahead => length | AHEAD,
         Secrecy::Held => length | HELD,
@@ -374,16 +374,26 @@ impl Drop for ZeroedFrames {
     }
 }
 
+thread_local! {
+    /// How secret what `encode` encoded on this thread is: what its frames say from then on, as any
+    /// of them may carry that.
+    static UNSAID: Cell<Secrecy> = const { Cell::new(Secrecy::Open) };
+}
+
 /// `value` as another value holds it encoded: not a secret, since the frame that carries the
-/// other would not say that it holds one.
+/// other does not know that it holds one. A build with debug assertions stops at one; any other
+/// has every frame this thread sends from then on say it.
 pub fn encode<T: Encode + ?Sized>(value: &T) -> Vec<u8> {
     let (bytes, secrecy) =
         be_wasm_schema::encode_telling(value).expect("operation values always encode");
-    assert_eq!(
+    debug_assert_eq!(
         secrecy,
         Secrecy::Open,
         "a secret is encoded within another value"
     );
+    if secrecy > Secrecy::Open {
+        UNSAID.set(UNSAID.get().max(secrecy));
+    }
     bytes
 }
 

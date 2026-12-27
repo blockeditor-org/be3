@@ -1272,7 +1272,12 @@ impl Server {
         let mut holds = Holds {
             // Its sleeps are counted as its own (`pending_sleeps_between_passes`).
             clock: self.holds.clock.owned_by(&config.name),
-            ..Holds::nothing(self.holds.host.clone())
+            ..Holds::nothing(Host {
+                // Those it spawns are workers, which its answers from the network may reach.
+                #[cfg(not(target_arch = "wasm32"))]
+                recorder: None,
+                ..self.holds.host.clone()
+            })
         };
         let granted = config
             .grants

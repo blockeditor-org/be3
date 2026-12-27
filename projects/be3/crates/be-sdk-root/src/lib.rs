@@ -2057,7 +2057,8 @@ impl Embedding {
     /// What `window` asks of its host for the apps it shows, as `be3:root`'s `frame-done`
     /// carries it: the cursor shape of the screen under the pointer, the pointer lock while the
     /// focused screen holds it (`drew` grants it), every sample of the pointer's moves while a
-    /// screen it shows asks for them, and whether one shows a masked field. `own` says what a surface of the root's own asks.
+    /// screen it shows asks for them, and whether one shows a field a secret is typed in. `own` says
+    /// what a surface of the root's own asks.
     pub fn requests(
         &self,
         window: Option<u64>,

@@ -1,12 +1,15 @@
 //! How a guest's recording is written: a header, then entries as they happened. Numbers are
 //! LEB128, but for hashes. A step is what lies between a `Began` and its `Ended`; a recording that
-//! ends within one holds as much of it as was written.
+//! ends within one holds as much of it as was written, and one cut off within an entry ends before
+//! it. The large frames it names come before its header (`large`).
 
-use std::{borrow::Cow, time::Duration};
+use std::{borrow::Cow, collections::HashMap, time::Duration};
 
 use be_wasm_canonical::List;
 use be_wasm_host::tape::{Answer, Call};
 use be_wasm_ops::MethodId;
+
+use crate::large::{self, Key};
 
 const MAGIC: &[u8] = b"be3 recording\n";
 
@@ -23,7 +26,7 @@ pub struct Header {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Entry<'a> {
-    Delivered(Vec<Cow<'a, [u8]>>),
+    Delivered(Vec<Given<'a>>),
     Began {
         call: Call,
         /// Since the recording began.
@@ -43,6 +46,16 @@ pub(crate) enum Entry<'a> {
         returned: bool,
         failure: Option<Cow<'a, str>>,
     },
+    /// A frame that recordings name.
+    Large(Cow<'a, [u8]>),
+}
+
+/// A frame a guest was given.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Given<'a> {
+    Frame(Cow<'a, [u8]>),
+    /// One that is kept apart. None is read: `Reader` answers the frame.
+    Large(Key),
 }
 
 const DELIVERED: u8 = 0;
@@ -52,6 +65,7 @@ const NUMBER: u8 = 3;
 const WRITTEN: u8 = 4;
 const TRAP: u8 = 5;
 const ENDED: u8 = 6;
+const LARGE: u8 = 7;
 
 /// The calls by their place here.
 const CALLS: [Call; 3] = [Call::Start, Call::Step, Call::Shutdown];
@@ -75,7 +89,7 @@ fn time(into: &mut Vec<u8>, time: Duration) {
 
 impl Header {
     /// What `recording` says of its guest.
-    pub fn read(recording: Vec<u8>) -> Result<Self, String> {
+    pub fn read(recording: &[u8]) -> Result<Self, String> {
         Reader::new(recording).map(|(_, header)| header)
     }
 
@@ -95,7 +109,17 @@ impl Entry<'_> {
                 into.push(DELIVERED);
                 number(into, frames.len() as u64);
                 for frame in frames {
-                    bytes(into, frame);
+                    // Whether it is kept apart, beside its length.
+                    match frame {
+                        Given::Frame(frame) => {
+                            number(into, (frame.len() as u64) << 1);
+                            into.extend_from_slice(frame);
+                        }
+                        Given::Large(key) => {
+                            number(into, 1);
+                            into.extend_from_slice(&key.to_le_bytes());
+                        }
+                    }
                 }
             }
             Self::Began { call, at } => {
@@ -155,31 +179,63 @@ impl Entry<'_> {
                     }
                 }
             }
+            Self::Large(frame) => {
+                into.push(LARGE);
+                bytes(into, frame);
+            }
         }
     }
 }
 
 /// Reads a recording from its start.
-pub(crate) struct Reader {
-    bytes: Vec<u8>,
+pub(crate) struct Reader<'a> {
+    bytes: Cow<'a, [u8]>,
     at: usize,
+    large: HashMap<Key, Vec<u8>>,
 }
 
-const CUT: &str = "the recording is cut off within an entry";
+/// Why an entry is not read.
+enum Unread {
+    /// The recording ends within it.
+    Cut,
+    Broken(String),
+}
 
-impl Reader {
-    pub(crate) fn new(bytes: Vec<u8>) -> Result<(Self, Header), String> {
-        let mut reader = Self { bytes, at: 0 };
-        if reader.take(MAGIC.len()) != Ok(MAGIC) {
-            return Err("this is no recording of a guest".to_owned());
-        }
-        let header = Header {
-            name: text(reader.bytes()?).into_owned(),
-            module: reader.array()?,
-            memory_limit: (reader.number()? as usize).checked_sub(1),
-            at: reader.time()?,
+impl From<&str> for Unread {
+    fn from(why: &str) -> Self {
+        Self::Broken(why.to_owned())
+    }
+}
+
+impl<'a> Reader<'a> {
+    pub(crate) fn new(bytes: impl Into<Cow<'a, [u8]>>) -> Result<(Self, Header), String> {
+        let mut reader = Self {
+            bytes: bytes.into(),
+            at: 0,
+            large: HashMap::new(),
         };
-        Ok((reader, header))
+        match reader.header() {
+            Ok(header) => Ok((reader, header)),
+            Err(Unread::Cut) => Err("the recording ends before it began".to_owned()),
+            Err(Unread::Broken(why)) => Err(why),
+        }
+    }
+
+    fn header(&mut self) -> Result<Header, Unread> {
+        while self.bytes.get(self.at) == Some(&LARGE) {
+            self.at += 1;
+            let frame = self.bytes()?.to_vec();
+            self.large.insert(large::key(&frame), frame);
+        }
+        if self.take(MAGIC.len())? != MAGIC {
+            return Err("this is no recording of a guest".into());
+        }
+        Ok(Header {
+            name: text(self.bytes()?).into_owned(),
+            module: self.array()?,
+            memory_limit: (self.number()? as usize).checked_sub(1),
+            at: self.time()?,
+        })
     }
 
     /// The next entry, or None where the recording ends.
@@ -187,12 +243,49 @@ impl Reader {
         if self.at == self.bytes.len() {
             return Ok(None);
         }
+        match self.entry() {
+            Ok(entry) => Ok(Some(entry)),
+            Err(Unread::Cut) => {
+                self.at = self.bytes.len();
+                Ok(None)
+            }
+            Err(Unread::Broken(why)) => Err(why),
+        }
+    }
+
+    /// Whether the step read now has an end.
+    pub(crate) fn step_ends(&self) -> bool {
+        let mut ahead = Reader {
+            bytes: Cow::Borrowed(&self.bytes),
+            at: self.at,
+            large: HashMap::new(),
+        };
+        while ahead.at < ahead.bytes.len() {
+            match ahead.entry() {
+                Ok(Entry::Ended { .. }) => return true,
+                Ok(Entry::Passed(_) | Entry::Answered { .. }) => {}
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    fn entry(&mut self) -> Result<Entry<'static>, Unread> {
         let [kind] = self.array()?;
-        Ok(Some(match kind {
+        Ok(match kind {
             DELIVERED => {
                 let mut frames = Vec::new();
                 for _ in 0..self.number()? {
-                    frames.push(self.bytes()?.to_vec().into());
+                    let length = self.number()?;
+                    let frame = match length & 1 {
+                        0 => self.taken(length >> 1)?.to_vec(),
+                        _ => {
+                            let key = Key::from_le_bytes(self.array()?);
+                            let large = self.large.get(&key).cloned();
+                            large.ok_or("the recording lacks a large frame its guest was given")?
+                        }
+                    };
+                    frames.push(Given::Frame(frame.into()));
                 }
                 Entry::Delivered(frames)
             }
@@ -219,11 +312,14 @@ impl Reader {
                     _ => Some(text(self.bytes()?)),
                 },
             },
-            _ => return Err(format!("the recording has an entry of no kind, {kind}")),
-        }))
+            _ => {
+                let why = format!("the recording has an entry of no kind, {kind}");
+                return Err(Unread::Broken(why));
+            }
+        })
     }
 
-    fn answer(&mut self, kind: u8) -> Result<Answer<'static>, String> {
+    fn answer(&mut self, kind: u8) -> Result<Answer<'static>, Unread> {
         Ok(match kind {
             NUMBER => Answer::Number(self.number()?),
             WRITTEN => {
@@ -247,20 +343,20 @@ impl Reader {
         })
     }
 
-    fn take(&mut self, length: usize) -> Result<&[u8], String> {
-        let end = self.at.checked_add(length).ok_or(CUT)?;
-        let taken = self.bytes.get(self.at..end).ok_or(CUT)?;
+    fn take(&mut self, length: usize) -> Result<&[u8], Unread> {
+        let end = self.at.checked_add(length).ok_or(Unread::Cut)?;
+        let taken = self.bytes.get(self.at..end).ok_or(Unread::Cut)?;
         self.at = end;
         Ok(taken)
     }
 
-    fn array<const SIZE: usize>(&mut self) -> Result<[u8; SIZE], String> {
+    fn array<const SIZE: usize>(&mut self) -> Result<[u8; SIZE], Unread> {
         let mut array = [0; SIZE];
         array.copy_from_slice(self.take(SIZE)?);
         Ok(array)
     }
 
-    fn number(&mut self) -> Result<u64, String> {
+    fn number(&mut self) -> Result<u64, Unread> {
         let mut number = 0;
         for shift in (0..64).step_by(7) {
             let [byte] = self.array()?;
@@ -269,15 +365,19 @@ impl Reader {
                 return Ok(number);
             }
         }
-        Err("the recording has a number of more than 64 bits".to_owned())
+        Err("the recording has a number of more than 64 bits".into())
     }
 
-    fn bytes(&mut self) -> Result<&[u8], String> {
+    fn bytes(&mut self) -> Result<&[u8], Unread> {
         let length = self.number()?;
-        self.take(usize::try_from(length).map_err(|_| CUT)?)
+        self.taken(length)
     }
 
-    fn time(&mut self) -> Result<Duration, String> {
+    fn taken(&mut self, length: u64) -> Result<&[u8], Unread> {
+        self.take(usize::try_from(length).map_err(|_| Unread::Cut)?)
+    }
+
+    fn time(&mut self) -> Result<Duration, Unread> {
         self.number().map(Duration::from_micros)
     }
 }

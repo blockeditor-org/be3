@@ -5,7 +5,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
+    sync::{Arc, Mutex, OnceLock, PoisonError, Weak},
     time::Duration,
 };
 
@@ -18,6 +18,12 @@ pub type Open = fn(&Path) -> Arc<dyn Keeper>;
 /// What opens this process's (`keep_with`).
 static OPENS: OnceLock<Open> = OnceLock::new();
 
+/// The one file reports are saved as.
+pub const ZIP: &str = "reports.zip";
+
+/// Those this process opened.
+static OPENED: Mutex<Vec<Weak<dyn Keeper>>> = Mutex::new(Vec::new());
+
 /// Has every host of this process keep reports, from before it starts.
 pub fn keep_with(open: Open) {
     OPENS.get_or_init(|| open);
@@ -25,7 +31,19 @@ pub fn keep_with(open: Open) {
 
 /// The keeper of the host whose data directory is `data_dir`, if the process has one.
 pub fn open(data_dir: &Path) -> Option<Arc<dyn Keeper>> {
-    OPENS.get().map(|open| open(data_dir))
+    let keeper = OPENS.get()?(data_dir);
+    let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
+    opened.retain(|opened| opened.strong_count() > 0);
+    opened.push(Arc::downgrade(&keeper));
+    Some(keeper)
+}
+
+/// The system ends this process, from any thread: no run of it ends by a fault any more.
+pub fn closes() {
+    let opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
+    for keeper in opened.iter().filter_map(Weak::upgrade) {
+        keeper.in_front(None);
+    }
 }
 
 /// A moment to keep.
@@ -69,6 +87,18 @@ pub struct Zip {
     pub bytes: Vec<u8>,
     /// The reports whose recordings it would be too large with, so it has none of them.
     pub without: Vec<u64>,
+    /// Those whose pictures it would be too large with, so it has them as the list shows them.
+    pub small: Vec<u64>,
+}
+
+/// What `Keeper::watch` is told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Told {
+    /// What there is to show changed (`Keeper::reports`, `kept`), or a guest stopped
+    /// (`take_faults`).
+    Changed,
+    /// It did all it was asked (`Keeper::busy`).
+    Done,
 }
 
 /// It reads and writes on a thread of its own: only `finish` waits for that. What it is asked for
@@ -85,12 +115,14 @@ pub trait Keeper: Send + Sync {
     fn kept(&self) -> Kept;
     /// What recording costs, as lines of the performance report: none while it does not.
     fn cost(&self) -> String;
-    /// Reads the reports there are, and calls `changed` as they change (`reports`, `kept`), as a guest
-    /// stops (`take_faults`) and once it did all it was asked (`busy`).
-    fn watch(&self, changed: Arc<dyn Fn() + Send + Sync>);
+    /// Has `tell` hear what becomes of it, on whichever thread that happens.
+    fn watch(&self, tell: Arc<dyn Fn(Told) + Send + Sync>);
+    /// Reads the reports there are, once: `reports` has none of before until then.
+    fn read(&self);
     /// The newest first.
     fn reports(&self) -> Vec<Report>;
-    /// The guests that stopped since the last call: of each module one a run.
+    /// The guests that stopped since the last call, of each module one a run: none while it does not
+    /// record.
     fn take_faults(&self) -> Vec<Fault>;
     /// Keeps `fault` for `take_faults`, as it does those its recorder hears.
     fn fault(&self, fault: Fault);
@@ -105,8 +137,9 @@ pub trait Keeper: Send + Sync {
     fn delete(&self, reports: Vec<u64>);
     /// Answers one file with all there is of `reports`.
     fn zip(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<Zip, String>) + Send>);
-    /// Keeps such a file, which could not be saved elsewhere, beside the reports.
-    fn keep(&self, zip: Vec<u8>) -> Result<PathBuf, String>;
+    /// Keeps such a file, which could not be saved elsewhere, beside the reports until the next one
+    /// is asked for or the host starts again, and answers where.
+    fn keep(&self, zip: Vec<u8>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>);
     /// Whether it still does what it was asked.
     fn busy(&self) -> bool;
     /// Waits until everything asked is on the disk, but not for long.

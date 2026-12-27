@@ -19,7 +19,7 @@ use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
     FailedChild, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
     LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
-    ShareLink, ShellDialog, WindowsWatch,
+    SecretText, ShareLink, ShellDialog, WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -774,7 +774,7 @@ impl Workspace {
         self.relist_links();
     }
 
-    fn contact_made(&self, ask: u64, made: Result<String, Failure>) {
+    fn contact_made(&self, ask: u64, made: Result<SecretText, Failure>) {
         let Some(mut share) = self.share.get_untracked() else {
             return;
         };

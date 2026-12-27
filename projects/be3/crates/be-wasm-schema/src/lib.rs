@@ -523,7 +523,8 @@ pub fn examples_within<T>(examples: impl FnOnce() -> Vec<T>) -> Vec<T> {
     found
 }
 
-/// `value` encoded alone, as `decode` reads it.
+/// `value` encoded alone, as `decode` reads it, for what keeps it: bytes that go on in a frame say
+/// there how secret they are, which `encode_telling` tells.
 pub fn encode<T: Encode + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
     encode_telling(value).map(|(bytes, _)| bytes)
 }

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use wasmparser::{ExternalKind, Operator, Parser, Payload, TypeRef};
+use wasmparser::{ElementItems, ExternalKind, Operator, Parser, Payload, TypeRef};
 
 use super::what_a_host_records_of_its_guests_replays_in_a_process_of_its_own::staged_modules;
 
@@ -42,6 +42,16 @@ fn broken_rules(bytes: &[u8]) -> wasmparser::Result<Vec<String>> {
                             true => linking.insert(export.index),
                             false => reached.insert(export.index),
                         };
+                    }
+                }
+            }
+            // What the table holds, anything may call through it.
+            Payload::ElementSection(elements) => {
+                for element in elements {
+                    if let ElementItems::Functions(held) = element?.items {
+                        for function in held {
+                            reached.insert(function?);
+                        }
                     }
                 }
             }
@@ -114,11 +124,13 @@ fn broken_rules(bytes: &[u8]) -> wasmparser::Result<Vec<String>> {
 #[test]
 fn a_shipped_module_changes_nothing_but_its_memory_and_does_no_relaxed_simd() {
     let module = wat::parse_str(
-        "(module (table 1 funcref) (memory 1) (data $list \"list\")
+        "(module (table 1 funcref) (elem (i32.const 0) $both) (memory 1) (data $list \"list\")
             (global (mut i32) (i32.const 0)) (global (mut i32) (i32.const 0))
             (func $sets (global.set 1 (i32.const 1)))
+            (func $both (global.set 1 (i32.const 2)))
             (func (export \"__wasm_call_ctors\")
                 (call $sets)
+                (call $both)
                 (memory.init $list (i32.const 0) (i32.const 0) (i32.const 4)))
             (func (param v128 v128 v128) (result v128)
                 (global.set 0 (i32.const 1))
@@ -130,8 +142,9 @@ fn a_shipped_module_changes_nothing_but_its_memory_and_does_no_relaxed_simd() {
     let broken = broken_rules(&module).expect("the module reads");
     assert_eq!(
         broken.len(),
-        3,
-        "the relaxed SIMD, the global and the table, and none of its constructors: {broken:?}"
+        4,
+        "the relaxed SIMD, the global and the table, and of its constructors the one the table \
+         holds: {broken:?}"
     );
 
     let modules = staged_modules();

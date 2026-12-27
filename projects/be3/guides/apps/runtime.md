@@ -1134,11 +1134,12 @@ again only once it starts again. The strip says which guests are not recorded an
 keeps frames can tell without decoding them. What it carries says so by its type, as it is encoded,
 however deep: be-wasm-password's `Password` that it holds one (`Secrecy::Held`), and its `Masked`,
 while it is true, that one may follow (`Secrecy::Ahead`). Every secret on a protocol is therefore a
-`Password`, never a `String`.
+`Password`, or a `SecretText` where it is kept and shown, never a `String`.
 
-- A view that shows a masked field says so in each of its window's asks from the frame the field
-  appears in (`window-requests.masked`), before anything is typed there: beui counts them
-  (`shows_masked`, which its text area calls), an app with another framework sets it itself. The root
+- A view that shows a field a secret is typed in says so in each of its window's asks from the frame
+  the field appears in (`window-requests.masked`), before anything is typed there: beui counts them
+  (`takes_secret`, which its text area calls where it masks what is typed, and a view whose field
+  shows a secret as typed calls itself), an app with another framework sets it itself. The root
   passes it on for its own surfaces and its apps' (`asked-of-window.masked`).
 - Frames handed on for others are `be_wasm_ops::Frames` (`Instance::send` and `next`, a `Served`'s),
   which is as secret as the most secret of them. What instances send each other that is no call, a worker's

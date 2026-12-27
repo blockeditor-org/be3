@@ -6,8 +6,8 @@ pub struct Watch<T> {
     held: Option<T>,
 }
 
-/// A value already encoded, zeroed when a newer one replaces it before it is read, as it may hold
-/// a secret.
+/// A value already encoded, which says how secret it is, zeroed when a newer one replaces it before
+/// it is read.
 pub struct Encoded(Carried);
 
 impl<T> Default for Watch<T> {

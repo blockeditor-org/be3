@@ -898,6 +898,8 @@ pub mod reports {
         pub text: String,
         /// Whether what the window showed is kept (`picture`), which comes a moment after the mark.
         pub pictured: bool,
+        /// Whether its recordings, or some of them, were deleted to make room for newer ones.
+        pub lost: bool,
     }
 
     /// What the window showed, small enough for the list: its pixels as sRGB red, green, blue and
@@ -918,6 +920,8 @@ pub mod reports {
         pub kept: Option<KeptReports>,
         /// The reports whose recordings it would have been too large with.
         pub without: Vec<u64>,
+        /// Those whose pictures it would have been too large with, so it has small ones.
+        pub small: Vec<u64>,
     }
 
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]

@@ -810,7 +810,7 @@ impl Document {
         &self.pastes
     }
 
-    /// How many masked fields it holds, which each counts itself in while it stands.
+    /// How many fields it holds that a secret is typed in, which each counts itself in while it stands.
     pub fn masked_fields(&self) -> Rc<Cell<usize>> {
         Rc::clone(&self.masked_fields)
     }

@@ -11,6 +11,9 @@ use be_wasm_dylink::identity;
 /// Where modules once found are kept, by their SHA-256.
 const KEPT: &str = "target/replays/modules";
 
+/// The most bytes of a module that are read, which is then not the one it is named for.
+const LARGEST: u64 = 256 << 20;
+
 /// The modules of one build of be-host, each found by its SHA-256.
 pub struct Modules {
     /// The build's id, git's hash of its tree.
@@ -51,35 +54,60 @@ impl Modules {
         {
             return Ok(module);
         }
-        let module = match download(&file_url(PUBLIC, sha256))? {
-            Some(module) if identity(&module) == sha256 => module,
-            _ => {
-                if self.published.get().is_none() {
-                    let _ = self.published.set(self.apk()?);
-                }
-                let held = self.published.get().and_then(|held| held.get(sha256));
-                held.cloned().ok_or_else(|| {
-                    format!(
-                        "no build has the module {sha256}: name the one the report is of, {}, with \
-                         --build",
-                        self.id
-                    )
-                })?
-            }
-        };
+        let module = self.published(sha256).and_then(|module| {
+            module.ok_or_else(|| "it is in no build that is published".to_owned())
+        });
+        let module = module.map_err(|why| {
+            format!("the module {sha256} is not here: {why}\n{}", self.advice())
+        })?;
         let done = std::fs::create_dir_all(KEPT).and_then(|()| std::fs::write(&kept, &module));
         done.map_err(|why| format!("{}: {why}", kept.display()))?;
         Ok(module)
     }
 
+    fn published(&self, sha256: &str) -> Result<Option<Vec<u8>>, String> {
+        let file = download(&file_url(PUBLIC, sha256))?;
+        if let Some(module) = file.filter(|module| identity(module) == sha256) {
+            return Ok(Some(module));
+        }
+        if self.published.get().is_none() {
+            let _ = self.published.set(self.apk()?);
+        }
+        let held = self.published.get().and_then(|held| held.get(sha256));
+        Ok(held.cloned())
+    }
+
+    /// The commits here whose tree the build is of.
+    fn commits(&self) -> Result<Vec<String>, String> {
+        let commits = be_lib_git::git(&["log", "--all", "--format=%H %T"])
+            .ok_or("git lists no commits here")?;
+        let commits = commits.lines().filter_map(|line| line.split_once(' '));
+        let of_tree = commits.filter(|(_, tree)| *tree == self.id);
+        Ok(of_tree.map(|(commit, _)| commit.to_owned()).collect())
+    }
+
+    /// How to come by the build.
+    fn advice(&self) -> String {
+        let commits = self.commits().unwrap_or_default();
+        let Some(commit) = commits.first() else {
+            return format!(
+                "No commit here has the tree of the build, {}: fetch the branch it was built of \
+                 and run this again, or name a folder or an APK of that build with --build.",
+                self.id
+            );
+        };
+        format!(
+            "The build is of the commit {commit}. If it is the APK of a pull request, download that \
+             (projects/be3/guides/running/replay.md, An APK of a pull request) and name it with \
+             --build; its name ends in {}.apk.",
+            commit.get(..10).unwrap_or(commit)
+        )
+    }
+
     /// The modules of the APK published of a commit whose tree the build is of; none where there is
     /// none.
     fn apk(&self) -> Result<HashMap<String, Vec<u8>>, String> {
-        let commits = be_lib_git::git(&["log", "--all", "--format=%H %T"]).unwrap_or_default();
-        let of_tree = commits
-            .lines()
-            .filter_map(|line| line.split_once(' ').filter(|(_, tree)| *tree == self.id));
-        for (commit, _) in of_tree {
+        for commit in &self.commits()? {
             let url = manifest_url(PUBLIC, &Product::Android.name(), commit);
             let Some(manifest) = download(&url)? else {
                 continue;
@@ -125,7 +153,7 @@ fn zipped(apk: Vec<u8>) -> Result<HashMap<String, Vec<u8>>, String> {
         let mut file = apk.by_index(index).map_err(|why| unreadable(&why))?;
         if file.name().ends_with(".wasm") {
             let mut module = Vec::new();
-            file.read_to_end(&mut module)
+            (file.by_ref().take(LARGEST).read_to_end(&mut module))
                 .map_err(|why| unreadable(&why))?;
             held.insert(identity(&module), module);
         }

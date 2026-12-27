@@ -139,7 +139,7 @@ impl<'a> Requests<'a> {
             .handles_back = true;
     }
 
-    /// Says whether the document shows a masked field.
+    /// Says whether the document shows a field a secret is typed in.
     pub fn show_masked(&self, masked: bool) {
         let mut window = self.context.inner.windows.window.borrow_mut();
         window.requests.masked = be_lib_ui_types::Masked(masked);

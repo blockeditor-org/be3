@@ -3,7 +3,7 @@ use std::io::{Cursor, ErrorKind, Read as _};
 use zip::{ZipArchive, result::ZipError};
 
 use crate::{
-    logs,
+    logs::{self, Unpacked},
     recorder::Recorded,
     reports::{ABOUT, About, LOGS, TEXT},
 };
@@ -16,8 +16,12 @@ pub struct Marked {
     pub id: u64,
     /// What the person wrote.
     pub text: String,
-    pub about: About,
+    /// What it is of, or why this build cannot read that.
+    pub about: Result<About, String>,
 }
+
+/// The most bytes of one file in it that are read, several times what any holds.
+const LARGEST: u64 = 256 << 20;
 
 impl Archive {
     pub fn open(zip: Vec<u8>) -> Result<Self, String> {
@@ -35,9 +39,12 @@ impl Archive {
             Err(why) => return Err(format!("{name}: {why}")),
         };
         let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)
-            .map_err(|why| format!("{name}: {why}"))?;
-        Ok(Some(bytes))
+        let read = file.by_ref().take(LARGEST).read_to_end(&mut bytes);
+        match read {
+            Ok(read) if (read as u64) < LARGEST => Ok(Some(bytes)),
+            Ok(_) => Err(format!("{name} is larger than any be-host writes")),
+            Err(why) => Err(format!("{name}: {why}")),
+        }
     }
 
     /// The reports in it, the oldest first.
@@ -50,8 +57,9 @@ impl Archive {
         let mut reports = Vec::new();
         for id in ids {
             let about = self.read(&format!("{id}/{ABOUT}"))?.unwrap_or_default();
-            let about = serde_json::from_slice(&about)
-                .map_err(|why| format!("report {id} is of another build than this: {why}"))?;
+            let about = serde_json::from_slice(&about).map_err(|why| {
+                format!("it was written by another build than this, which reads it otherwise: {why}")
+            });
             let text = self.read(&format!("{id}/{TEXT}"))?.unwrap_or_default();
             let text = String::from_utf8_lossy(&text).into_owned();
             reports.push(Marked { id, text, about });
@@ -60,16 +68,16 @@ impl Archive {
     }
 
     /// The recording of a guest of one of its reports, up to that report's mark.
-    pub fn recording(&mut self, of: &Recorded) -> Result<Vec<u8>, String> {
+    pub fn recording(&mut self, of: &Recorded) -> Result<Unpacked, String> {
         let mut files = Vec::new();
-        for file in &of.files {
-            let file = self.read(&format!("{LOGS}/{file}"))?;
-            files.push(file.ok_or_else(|| {
+        for name in &of.files {
+            let file = self.read(&format!("{LOGS}/{name}"))?.ok_or_else(|| {
                 format!(
                     "the file holds no recordings of this report, or not all of {}'s",
                     of.guest
                 )
-            })?);
+            })?;
+            files.push((name.clone(), file));
         }
         if files.is_empty() {
             let why = of.left_out.as_deref().unwrap_or("nothing of it was kept");

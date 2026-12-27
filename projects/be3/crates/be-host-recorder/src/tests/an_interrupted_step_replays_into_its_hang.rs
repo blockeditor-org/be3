@@ -35,20 +35,7 @@ fn an_interrupted_step_replays_into_its_hang() {
             ..
         }))
     ));
-    let interrupter = replay.interrupter();
-    let (woken, wakes) = mpsc::channel();
-    replay.app.on_wake(move || {
-        let _ = woken.send(());
-    });
-    std::thread::scope(|scope| {
-        scope.spawn(move || {
-            wakes
-                .recv()
-                .expect("the replay reached the wake before the hang");
-            interrupter.interrupt();
-        });
-        let step = replay.step().unwrap().expect("the step that hung");
-        assert_eq!(step.end, End::Unfinished);
-        assert_eq!(step.sent.len(), 1);
-    });
+    let step = replay.step().unwrap().expect("the step that hung");
+    assert_eq!(step.end, End::Hangs);
+    assert_eq!(step.sent.len(), 1);
 }

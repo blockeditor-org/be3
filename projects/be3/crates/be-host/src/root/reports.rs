@@ -11,7 +11,6 @@
 
 use std::{
     cell::RefCell,
-    collections::BTreeSet,
     mem::take,
     rc::Rc,
     sync::{
@@ -23,23 +22,25 @@ use std::{
 
 use be_host_root::{
     aside::{Aside, Ask, Handed, Pace, Serves, Start},
-    keeper::{Fault, Keeper, Kept, Moment, Shot, Zip},
+    keeper::{self, Fault, Keeper, Kept, Moment, Shot, Told, Zip},
 };
 use be_lib_layers::Surface;
-use be_lib_ui_types::{ClipItem, Key, window::WindowId};
+use be_lib_ui_types::{ClipItem, window::WindowId};
 use be_sdk_api::{FileSave, SavedFile};
 use be_wasm_root_api::{
     AskedOfWindow, ImeShown, KeptReports, ReportPicture, Reporting, SafeArea, SavedReports,
     ShownWindow, WindowSize,
 };
 use be_wasm_root_host::{AskedOfRecording, AskedOfReports, Root};
-use beui::{Input, PenPhase, PointerButton, TouchPhase};
+use beui::{Input, PenPhase, TouchPhase};
 
 use super::{Requests, RootShell, Run, Taken, platform::Clipped, window};
 
+mod routes;
+use routes::{Routes, To};
+
 /// How high the strip is, in points, under what the platform keeps clear.
 const STRIP: f32 = 20.0;
-const ZIP: &str = "reports.zip";
 
 pub(super) struct Reports {
     keeper: Arc<dyn Keeper>,
@@ -47,6 +48,8 @@ pub(super) struct Reports {
     display: be_wasm_host::Display,
     /// Whether be-reports failed: the host then goes on as one that cannot record.
     failed: bool,
+    /// Whether the host is behind other apps, or closing, where its system may end it.
+    behind: bool,
     /// What the keeper's thread and the file dialogs left for the frame thread.
     left: Arc<Left>,
     input: Vec<Taken>,
@@ -125,142 +128,6 @@ impl Serves for Served {
     }
 }
 
-/// Which of the two hears the window's input.
-#[derive(Default)]
-struct Routes {
-    open: bool,
-    /// Whether the window lost the keyboard, which it starts with.
-    away: bool,
-    modifiers: be_lib_ui_types::Modifiers,
-    /// Whether the key that marks is held, so its repeats and release are nobody's.
-    marking: bool,
-    /// Whether the pointer is the strip's: over it, or pressed there and held.
-    pointer: bool,
-    /// The pointer's buttons that are held.
-    buttons: BTreeSet<PointerButton>,
-    /// The touches that began in the strip.
-    touches: BTreeSet<be_lib_ui_types::TouchId>,
-}
-
-/// Who hears an input.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum To {
-    Root,
-    Reports,
-    Both,
-    Nobody,
-    /// The one named hears it, and the other that the pointer left.
-    Crossed {
-        reports: bool,
-    },
-}
-
-impl Routes {
-    /// Who hears `input` in `window`, whose top `strip` pixels are be-reports'. `locked` as the
-    /// root holds the pointer.
-    fn route(&mut self, window: WindowId, input: &Input, strip: f32, locked: bool) -> To {
-        match input {
-            Input::Focus(focused) => {
-                self.away = !focused;
-                return if self.open { To::Reports } else { To::Root };
-            }
-            Input::Modifiers(modifiers) => {
-                self.modifiers = *modifiers;
-                return To::Both;
-            }
-            Input::PointersCancelled => {
-                self.buttons.clear();
-                self.touches.clear();
-                return To::Both;
-            }
-            Input::PointerLeft => return To::Both,
-            _ => {}
-        }
-        if self.open {
-            return if window.is_main() {
-                To::Reports
-            } else {
-                To::Nobody
-            };
-        }
-        if !window.is_main() || locked {
-            return To::Root;
-        }
-        let to = |reports| if reports { To::Reports } else { To::Root };
-        match input {
-            Input::Touch { id, phase, pos, .. } => {
-                if let TouchPhase::Start = phase
-                    && pos.y < strip
-                {
-                    self.touches.insert(*id);
-                }
-                to(match phase {
-                    TouchPhase::End | TouchPhase::Cancel => self.touches.remove(id),
-                    _ => self.touches.contains(id),
-                })
-            }
-            Input::PointerButton {
-                pos,
-                button,
-                pressed,
-            } => {
-                let crossed = self.point(pos.y < strip);
-                match pressed {
-                    true => self.buttons.insert(*button),
-                    false => self.buttons.remove(button),
-                };
-                crossed
-            }
-            Input::Pen { pos, phase, .. } => {
-                let crossed = self.point(pos.y < strip);
-                match phase {
-                    PenPhase::Down(button) => self.buttons.insert(*button),
-                    PenPhase::Up(button) => self.buttons.remove(button),
-                    PenPhase::Move | PenPhase::Gone => false,
-                };
-                crossed
-            }
-            Input::PointerMoved(pos) | Input::PointerRested(pos) => self.point(pos.y < strip),
-            Input::Predicted(_) => to(self.pointer || !self.touches.is_empty()),
-            Input::ScrollStarted
-            | Input::Scroll { .. }
-            | Input::ScrollEnded
-            | Input::Zoom(_)
-            | Input::Touchpad { .. } => to(self.pointer),
-            _ => To::Root,
-        }
-    }
-
-    /// The pointer is over the strip, or not: nothing changes while a button is held.
-    fn point(&mut self, over: bool) -> To {
-        if self.buttons.is_empty() && over != self.pointer {
-            self.pointer = over;
-            return To::Crossed { reports: over };
-        }
-        match self.pointer {
-            true => To::Reports,
-            false => To::Root,
-        }
-    }
-
-    /// Whether `input` is of the key that marks, and whether it marks.
-    fn marks(&mut self, input: &Input) -> Option<bool> {
-        let Input::Key(key) = input else {
-            return None;
-        };
-        if key.key != Some(Key::F12) {
-            return None;
-        }
-        if key.pressed && !key.repeat {
-            self.marking = self.modifiers.ctrl && self.modifiers.shift;
-            return self.marking.then_some(true);
-        }
-        let marking = self.marking;
-        self.marking &= key.pressed;
-        marking.then_some(false)
-    }
-}
-
 impl Reports {
     pub(super) fn new(keeper: Arc<dyn Keeper>) -> Self {
         let recording = keeper.recording().now;
@@ -269,6 +136,7 @@ impl Reports {
             aside: None,
             display: be_wasm_host::Display::default(),
             failed: false,
+            behind: false,
             left: Arc::default(),
             input: Vec::new(),
             routes: Routes::default(),
@@ -304,6 +172,7 @@ impl Reports {
         if self.failed || !(self.strip() || self.covers()) {
             return;
         }
+        self.keeper.read();
         let started = Aside::start(Start {
             app: be_host_root::BE_REPORTS.to_owned(),
             device,
@@ -324,6 +193,8 @@ impl Reports {
     /// Lets go of be-reports, whose device is gone.
     pub(super) fn let_go(&mut self, simulated: bool) {
         self.aside = None;
+        self.asked = AskedOfWindow::nothing(None);
+        self.ime = None;
         self.display = window::display(simulated);
     }
 
@@ -338,8 +209,10 @@ impl Reports {
             window::connect_display(&self.display, setup, simulated);
         }
         let (waker, left) = (setup.waker.clone(), Arc::clone(&self.left));
-        self.keeper.watch(Arc::new(move || {
-            left.changed.store(true, Ordering::SeqCst);
+        self.keeper.watch(Arc::new(move |told| {
+            if let Told::Changed = told {
+                left.changed.store(true, Ordering::SeqCst);
+            }
             waker.wake();
         }));
         self.wakes(&setup.waker);
@@ -356,9 +229,8 @@ impl Reports {
         eprintln!("be-host: be-reports stopped, so nothing marks a moment any more: {why}");
         self.failed = true;
         self.aside = None;
-        self.routes.open = false;
-        self.reporting.open = false;
         self.painting = false;
+        self.marks.clear();
         self.shots.clear();
     }
 
@@ -388,6 +260,9 @@ impl Reports {
     }
 
     pub(super) fn stopped(&mut self, app: &str, why: &str) {
+        if !self.strip() {
+            return;
+        }
         self.keeper.fault(Fault {
             guest: app.to_owned(),
             why: why.to_owned(),
@@ -418,6 +293,11 @@ impl Reports {
             return None;
         }
         let to = self.routes.route(window, input, top * scale, locked);
+        if let Input::Key(key) = input
+            && key.pressed
+        {
+            self.pressed = None;
+        }
         let mut hears = |input| {
             let taken = Taken::Input(WindowId::MAIN, input, scale, time);
             self.input.push(taken);
@@ -503,8 +383,16 @@ impl Reports {
     }
 
     /// The host is in front on `device`, or, with none, closes or may be ended by its system.
-    pub(super) fn in_front(&self, device: Option<&be_wasm_root_api::Device>) {
+    pub(super) fn in_front(&mut self, device: Option<&be_wasm_root_api::Device>) {
+        self.behind = device.is_none();
         self.keeper.in_front(device);
+    }
+
+    /// The root starts, where the host is.
+    pub(super) fn root_starts(&self, device: &be_wasm_root_api::Device) {
+        if !self.behind {
+            self.keeper.in_front(Some(device));
+        }
     }
 
     /// What recording costs, for the performance report.
@@ -512,6 +400,14 @@ impl Reports {
         self.keeper.cost()
     }
 
+    /// The system may end the host from here on: what was recorded is on the disk, or `finish`
+    /// waited long enough.
+    pub(super) fn leave(&mut self) {
+        self.in_front(None);
+        self.keeper.finish();
+    }
+
+    /// The host ends as its frame panicked: by itself.
     pub(super) fn finish(&self) {
         self.keeper.finish();
     }
@@ -519,33 +415,39 @@ impl Reports {
     /// Asks the person where to put the file of reports, or says why there is none.
     fn zipped(&self, zipped: Result<Zip, String>) {
         let left = Arc::clone(&self.left);
-        let Zip { bytes, without } = match zipped {
+        let Zip {
+            bytes,
+            without,
+            small,
+        } = match zipped {
             Ok(zip) => zip,
             Err(why) => return left.answer(Answer::Saved(Err(why))),
         };
         let keeper = Arc::clone(&self.keeper);
         let file = SavedFile {
-            name: ZIP.to_owned(),
+            name: keeper::ZIP.to_owned(),
             mime_type: "application/zip".to_owned(),
             data: bytes.clone(),
         };
         be_host_base::host::save_file(file, move |saved| {
-            left.answer(Answer::Saved(match saved {
-                FileSave::Saved => Ok(Some(SavedReports {
-                    kept: None,
-                    without,
-                })),
-                FileSave::Cancelled => Ok(None),
-                FileSave::Failed(why) => keeper.keep(bytes).map(|path| {
-                    Some(SavedReports {
-                        kept: Some(KeptReports {
-                            path: path.display().to_string(),
-                            why,
-                        }),
-                        without,
-                    })
-                }),
-            }));
+            let with = |kept| SavedReports {
+                kept,
+                without,
+                small,
+            };
+            match saved {
+                FileSave::Saved => left.answer(Answer::Saved(Ok(Some(with(None))))),
+                FileSave::Cancelled => left.answer(Answer::Saved(Ok(None))),
+                FileSave::Failed(why) => {
+                    let kept = move |path: Result<std::path::PathBuf, String>| {
+                        left.answer(Answer::Saved(path.map(|path| {
+                            let path = path.display().to_string();
+                            Some(with(Some(KeptReports { path, why })))
+                        })));
+                    };
+                    keeper.keep(bytes, Box::new(kept));
+                }
+            }
         });
     }
 }
@@ -576,6 +478,10 @@ impl RootShell {
             return;
         };
         self.serve_reports(&mut reports, context);
+        if reports.failed {
+            // The app has its window back, and the host is one that cannot record.
+            self.open_reports(&mut reports, context, false);
+        }
         if !reports.strip() && !reports.covers() {
             reports.tells = false;
             reports.painting = false;
@@ -588,12 +494,16 @@ impl RootShell {
             if let Some(waker) = &self.waker {
                 reports.wakes(waker);
             }
+            if reports.failed {
+                self.open_reports(&mut reports, context, false);
+            }
         }
         if reports.aside.is_some()
             && let Err(why) = self.show_reports(&mut reports, context, time, rect)
         {
             reports.fail(&why);
             self.surfaces.show_reports(None, &mut self.document);
+            self.open_reports(&mut reports, context, false);
             context.request_repaint();
         }
         self.reports = Some(reports);
@@ -676,15 +586,16 @@ impl RootShell {
             return;
         }
         reports.tells = true;
+        reports.pressed = None;
         reports.routes = Routes {
             open,
-            away: reports.routes.away,
+            focused: reports.routes.focused,
             modifiers: reports.routes.modifiers,
             ..Routes::default()
         };
         self.surfaces.cover(open, &mut self.document);
         let scale = context.pixels_per_point();
-        let focused = !reports.routes.away;
+        let focused = reports.routes.focused.is_some();
         let gives = |window, input| Taken::Input(window, input, scale, None);
         reports.input.extend([
             gives(WindowId::MAIN, Input::PointersCancelled),
@@ -828,6 +739,9 @@ impl RootShell {
             reports.asked = drawn.asked;
         }
         let acts = super::publish_tree(&mut reports.tree, context, area, super::whole(area));
+        if !acts.is_empty() {
+            reports.pressed = None;
+        }
         super::take_acts(&mut reports.input, WindowId::MAIN, context, acts);
         if reports.reporting.open {
             let ime = reports.ime.as_deref().map(beui::ImeArea::decode);

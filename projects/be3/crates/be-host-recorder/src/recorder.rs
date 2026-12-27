@@ -1,7 +1,8 @@
 use std::{
+    collections::BTreeSet,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -11,14 +12,21 @@ use be_wasm_ops::{MethodId, Secrecy, secrecy};
 
 use crate::{
     hash::Hash,
-    log::{Entry, Header},
+    large::{self, Key, Larges},
+    log::{Entry, Given, Header},
     logs,
 };
 
-/// How many bytes wait for the thread before it is asked to write them at once.
-const PROMPT: usize = 256 * 1024;
-/// How many may, before the guests that add more are recorded no more.
-const BEHIND: usize = 32 << 20;
+/// How long what waits to be written may, by how many bytes that is: the few of a guest that steps
+/// by itself wait long, so the disk rests while nobody does anything.
+const WAITS: [(usize, Duration); 3] = [
+    (0, Duration::from_secs(20)),
+    (4 * 1024, Duration::from_secs(1)),
+    (256 * 1024, Duration::ZERO),
+];
+/// How many bytes may wait, before the guests that add more are recorded no more. One entry of any
+/// size passes while fewer do: a large paste.
+const BEHIND: usize = 4 << 20;
 /// The name of the root, through which every other guest hears the person.
 const ROOT: &str = "root";
 
@@ -52,31 +60,32 @@ impl LeftOut {
 
 /// What the recorder's guests ask of whoever writes what is recorded.
 pub(crate) trait Writes: Send + Sync {
-    /// Has everything recorded written within a second, or `now`.
-    fn write_soon(&self, now: bool);
+    /// Has everything recorded written `within` this time.
+    fn write_soon(&self, within: Duration);
     /// Which guests are left out changed.
     fn left_out(&self);
     /// `guests` were given a secret as plain input: everything kept of them goes.
-    fn forget(&self, guests: Vec<Arc<Guest>>);
+    /// `larges`, the frames given to none but them, with it.
+    fn forget(&self, guests: Vec<Arc<Guest>>, larges: BTreeSet<Key>);
     /// `guest` failed.
     fn failed(&self, guest: &str, why: &str);
 }
 
 /// The guests recorded in this run, those that ended among them.
-#[derive(Default)]
 pub(crate) struct Guests {
+    pub(crate) run: u64,
     all: Mutex<Vec<Arc<Guest>>>,
-    /// Whether recording was turned off, after which no guest joins them.
-    over: AtomicBool,
+    /// Whether it records: once it does not, no guest joins them.
+    on: AtomicBool,
+    pub(crate) larges: Larges,
     /// How many were ever loaded, which numbers them.
     loaded: AtomicUsize,
-    /// How many bytes wait to be written, and the most that did.
+    /// How many bytes are not on the disk yet, and the most that were not.
     waiting: AtomicUsize,
     most: AtomicUsize,
     steps: AtomicUsize,
-    /// Whether the thread was asked to write, and at once.
-    asked: AtomicBool,
-    prompted: AtomicBool,
+    /// How many of `WAITS` the thread was asked for since it last wrote.
+    asked: AtomicU8,
 }
 
 /// One guest, from its start.
@@ -98,6 +107,8 @@ struct Log {
     /// The number of the file being written, and whether anything is of it.
     part: usize,
     begun: bool,
+    /// The large frames it was given.
+    larges: BTreeSet<Key>,
     /// The imports called since the last entry, which answered nothing.
     passed: u64,
     steps: u64,
@@ -117,7 +128,8 @@ pub struct Recorded {
     pub module: String,
     /// When it began, in nanoseconds since the Unix epoch.
     pub began: u64,
-    /// The files that hold it, in order, each zstd frames; none where nothing is kept.
+    /// The files that hold it, each zstd frames: the large frames it was given, then its own in
+    /// order. None where nothing is kept.
     pub files: Vec<String>,
     /// How many steps it had begun; none where only its files tell.
     pub steps: Option<u64>,
@@ -194,6 +206,24 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 impl Guests {
+    pub(crate) fn new(run: u64, on: bool) -> Self {
+        Self {
+            run,
+            all: Mutex::default(),
+            on: AtomicBool::new(on),
+            larges: Larges::default(),
+            loaded: AtomicUsize::new(0),
+            waiting: AtomicUsize::new(0),
+            most: AtomicUsize::new(0),
+            steps: AtomicUsize::new(0),
+            asked: AtomicU8::new(0),
+        }
+    }
+
+    pub(crate) fn on(&self) -> bool {
+        self.on.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn all(&self) -> Vec<Arc<Guest>> {
         lock(&self.all).clone()
     }
@@ -201,7 +231,7 @@ impl Guests {
     /// Nothing more is recorded of them.
     pub(crate) fn end(&self) {
         let all = lock(&self.all);
-        self.over.store(true, Ordering::SeqCst);
+        self.on.store(false, Ordering::SeqCst);
         self.forget(&all);
     }
 
@@ -217,6 +247,19 @@ impl Guests {
         }
     }
 
+    /// The large frames that were given to none but `guests`, which are kept no more.
+    fn larges_alone(&self, guests: &[Arc<Guest>]) -> BTreeSet<Key> {
+        let (mut alone, mut others) = (BTreeSet::new(), BTreeSet::new());
+        for guest in self.all() {
+            let theirs = guests.iter().any(|other| Arc::ptr_eq(other, &guest));
+            let into = if theirs { &mut alone } else { &mut others };
+            into.extend(lock(&guest.log).larges.iter().copied());
+        }
+        alone.retain(|key| !others.contains(key));
+        self.larges.forget(&alone);
+        alone
+    }
+
     /// Each guest that runs and is recorded no more, and why.
     pub(crate) fn left_out(&self) -> Vec<String> {
         let mut said = Vec::new();
@@ -227,6 +270,13 @@ impl Guests {
             }
         }
         said
+    }
+
+    /// Whether one of these guests named `guest` was given a secret.
+    pub(crate) fn hid(&self, guest: &str) -> bool {
+        let all = lock(&self.all);
+        let mut named = all.iter().filter(|named| named.name == guest);
+        named.any(|named| lock(&named.log).left_out == Some(LeftOut::Secret))
     }
 
     /// Whether a guest that runs may show or hold a secret.
@@ -259,15 +309,16 @@ impl Guests {
                 log.part += 1;
                 log.begun = false;
             }
-            let files = match log.gone {
-                true => 0..0,
-                false => 0..log.part,
-            };
+            let mut files = Vec::new();
+            if !log.gone {
+                files.extend(log.larges.iter().map(|key| large::file(self.run, *key)));
+                files.extend((0..log.part).map(|part| logs::file(&guest.id, part)));
+            }
             Recorded {
                 guest: guest.name.clone(),
                 module: guest.module.clone(),
                 began: nanos(guest.at),
-                files: files.map(|part| logs::file(&guest.id, part)).collect(),
+                files,
                 steps: Some(log.steps),
                 left_out: log.left_out.map(|why| why.why().to_owned()),
             }
@@ -278,15 +329,13 @@ impl Guests {
     /// Hands `write` what waits to be written: each guest, the number of its file, and what is to
     /// be appended to that.
     pub(crate) fn take(&self, mut write: impl FnMut(&Guest, usize, &[u8])) {
-        self.asked.store(false, Ordering::SeqCst);
-        self.prompted.store(false, Ordering::SeqCst);
+        self.asked.store(0, Ordering::SeqCst);
         for guest in self.all() {
             let mut log = lock(&guest.log);
             let written = std::mem::take(&mut log.written);
             let ends = std::mem::take(&mut log.ends);
             let first = log.part - ends.len();
             drop(log);
-            self.waiting.fetch_sub(written.len(), Ordering::Relaxed);
             let mut from = 0;
             for (after, end) in ends.into_iter().chain([written.len()]).enumerate() {
                 if end > from {
@@ -294,6 +343,25 @@ impl Guests {
                 }
                 from = end;
             }
+            self.wrote(written.len());
+        }
+    }
+
+    /// `bytes` that waited are on the disk, or never will be.
+    pub(crate) fn wrote(&self, bytes: usize) {
+        self.waiting.fetch_sub(bytes, Ordering::Relaxed);
+    }
+
+    /// Counts `bytes` more that wait, and has them written in time.
+    fn wait(&self, bytes: usize, writes: &dyn Writes) {
+        let waiting = self.waiting.fetch_add(bytes, Ordering::Relaxed) + bytes;
+        self.most.fetch_max(waiting, Ordering::Relaxed);
+        let reached = WAITS.iter().take_while(|(least, _)| waiting >= *least);
+        let reached = reached.count();
+        if usize::from(self.asked.load(Ordering::Relaxed)) < reached
+            && usize::from(self.asked.fetch_max(reached as u8, Ordering::SeqCst)) < reached
+        {
+            writes.write_soon(WAITS[reached - 1].1);
         }
     }
 
@@ -308,7 +376,6 @@ impl Guests {
 
 /// Records the guests of the host it is given to (`be_wasm_host::Host::with_recorder`).
 pub(crate) struct Recorder {
-    pub(crate) run: u64,
     pub(crate) guests: Arc<Guests>,
     pub(crate) writes: Arc<dyn Writes>,
 }
@@ -316,9 +383,9 @@ pub(crate) struct Recorder {
 impl tape::Recorder for Recorder {
     fn tape(&self, loading: Loading<'_>) -> Option<Box<dyn Tape>> {
         let number = self.guests.loaded.fetch_add(1, Ordering::Relaxed);
-        let guest = Arc::new(Guest::new(self.run, number, &loading));
+        let guest = Arc::new(Guest::new(self.guests.run, number, &loading));
         let mut all = lock(&self.guests.all);
-        if self.guests.over.load(Ordering::SeqCst) {
+        if !self.guests.on() {
             return None;
         }
         let header = lock(&guest.log).written.len();
@@ -326,6 +393,7 @@ impl tape::Recorder for Recorder {
         all.push(Arc::clone(&guest));
         drop(all);
         let began = Instant::now();
+        self.guests.wait(0, &*self.writes);
         Some(Box::new(Recording {
             guest,
             guests: Arc::clone(&self.guests),
@@ -360,6 +428,7 @@ impl Recording {
             return;
         }
         let guests = &self.guests;
+        // Each large frame is counted as it is kept, so an entry of a few passes with them.
         if guests.waiting.load(Ordering::Relaxed) >= BEHIND {
             drop(log);
             return self.leave_out(LeftOut::Behind);
@@ -372,15 +441,7 @@ impl Recording {
         log.pass();
         log.write(entry);
         let added = log.written.len() - before;
-        let waiting = guests.waiting.fetch_add(added, Ordering::Relaxed) + added;
-        drop(log);
-        guests.most.fetch_max(waiting, Ordering::Relaxed);
-        if !guests.asked.swap(true, Ordering::SeqCst) {
-            self.writes.write_soon(false);
-        }
-        if waiting >= PROMPT && !guests.prompted.swap(true, Ordering::SeqCst) {
-            self.writes.write_soon(true);
-        }
+        guests.wait(added, &*self.writes);
     }
 
     fn leave_out(&self, why: LeftOut) {
@@ -404,8 +465,21 @@ impl Tape for Recording {
         if frames.iter().any(|frame| secrecy(frame) != Secrecy::Open) {
             return self.hide();
         }
-        let frames = frames.iter().map(|frame| frame.as_slice().into()).collect();
-        self.write(&Entry::Delivered(frames));
+        let given = |frame: &Vec<u8>| {
+            if frame.len() < large::LEAST {
+                return Given::Frame(frame.as_slice().into());
+            }
+            let mut log = lock(&self.guest.log);
+            if !log.records() {
+                return Given::Frame(Default::default());
+            }
+            let (key, added) = self.guests.larges.keep(frame);
+            log.larges.insert(key);
+            drop(log);
+            self.guests.wait(added, &*self.writes);
+            Given::Large(key)
+        };
+        self.write(&Entry::Delivered(frames.iter().map(given).collect()));
     }
 
     fn began(&mut self, call: Call) {
@@ -461,8 +535,9 @@ impl Tape for Recording {
                     guest.leave_out(LeftOut::Secret);
                 }
                 self.guests.forget(&holds);
+                let larges = self.guests.larges_alone(&holds);
                 self.writes.left_out();
-                self.writes.forget(holds);
+                self.writes.forget(holds, larges);
             }
         }
     }

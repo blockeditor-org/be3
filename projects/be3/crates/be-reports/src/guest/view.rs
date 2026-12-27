@@ -250,17 +250,26 @@ fn Saved(shown: Shown) -> NodeId {
                     ),
                     None => "Saved.".to_owned(),
                 };
-                if !saved.without.is_empty() {
+                let of = |ids: &[u64]| {
                     let offset = shown.utc_offset.get();
-                    let of = shown.reporting.with(|reporting| {
-                        let mut without = reporting.reports.clone();
-                        without.retain(|report| saved.without.contains(&report.id));
-                        let of = without.iter().map(|report| moment(report.marked, offset));
+                    shown.reporting.with(|reporting| {
+                        let mut reports = reporting.reports.clone();
+                        reports.retain(|report| ids.contains(&report.id));
+                        let of = reports.iter().map(|report| moment(report.marked, offset));
                         of.collect::<Vec<_>>().join("; ")
-                    });
+                    })
+                };
+                if !saved.without.is_empty() {
                     says += &format!(
                         " To keep the file small it has no recording of what you did in the \
-                         reports of {of}: save fewer at once to have it."
+                         reports of {}: save fewer at once to have it.",
+                        of(&saved.without)
+                    );
+                }
+                if !saved.small.is_empty() {
+                    says += &format!(
+                        " It has only small pictures in the reports of {}.",
+                        of(&saved.small)
                     );
                 }
                 Some(says + " Delete the saved reports from this device?")
@@ -335,6 +344,7 @@ fn Row(
         moment(marked, shown.utc_offset.get())
     });
     let fault = create_memo(move || report.with(|report| report.as_ref()?.fault.clone()));
+    let lost = create_memo(move || of(|report| report.lost));
     let text = create_signal(
         report
             .with_untracked(|report| report.as_ref().map(|report| report.text.clone()))
@@ -374,6 +384,12 @@ fn Row(
                 </List>
                 <Show value={fault}>|fault: ReadSignal<String>|
                     <Text style=TextStyle::CAPTION color=TextColor::Danger>{fault}</Text>
+                </Show>
+                <Show value={lost}>
+                    <Text style=TextStyle::CAPTION color=TextColor::Muted>
+                        "What was recorded of it is gone, or part of it, to make room for newer \
+                         recordings."
+                    </Text>
                 </Show>
                 <Show value={move || picture.with(Option::is_some)}>
                     <Frame height={Size::Custom(PICTURE)}>

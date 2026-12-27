@@ -64,6 +64,10 @@ fn parsed(arguments: &[String]) -> Result<Options, String> {
     options.zip = named.first().ok_or(USAGE)?.into();
     options.report = number(1)?;
     options.guest = number(2)?;
+    let plays = options.to.is_some() || options.module.is_some() || !options.build.is_empty();
+    if named.len() > 3 || plays && options.guest.is_none() {
+        return Err(USAGE.to_owned());
+    }
     Ok(options)
 }
 
@@ -80,28 +84,34 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         return Ok(());
     };
     let report = numbered(&reports, number, "report")?;
-    let guests = &report.about.recordings;
+    let about = report.about.as_ref().map_err(Clone::clone)?;
+    let guests = &about.recordings;
     let Some(number) = options.guest else {
         println!("{}", said(report));
-        println!(
-            "{}, of the tree {}",
-            report.about.on.system, report.about.on.build
-        );
+        println!("{}, of the tree {}", about.on.system, about.on.build);
         for (number, guest) in (1..).zip(guests) {
-            println!("{number}  {}", held(guest, report.about.marked));
+            println!("{number}  {}", held(guest, about.marked));
         }
         return Ok(());
     };
     let guest = numbered(guests, number, "guest")?;
-    let modules = Modules::of(&report.about.on.build, options.build);
-    let recording = archive.recording(guest)?;
+    if guest.guest.contains(['/', '\\']) {
+        return Err(format!("the guest's name is a path: {}", guest.guest));
+    }
+    let modules = Modules::of(&about.on.build, options.build);
+    let recorded = archive.recording(guest)?;
+    if let Some(file) = &recorded.cut {
+        println!("the recording is cut short: {file} is not whole");
+    }
+    let recording = recorded.recording;
     let changed = options
         .module
         .map(|path| std::fs::read(&path).map_err(|why| format!("{}: {why}", path.display())));
     let changed = changed.transpose()?;
     let replayed = replay(recording, changed, &modules, options.to, |line| {
         println!("{line}")
-    })?;
+    });
+    let replayed = replayed.map_err(|why| why + &other_build(&about.on.build))?;
     let painted = replayed.painted?;
     std::fs::create_dir_all(PAINTED).map_err(|why| format!("{PAINTED}: {why}"))?;
     for (screen, painting) in painted.screens {
@@ -120,13 +130,25 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// What to add to why a replay failed, where this is built of another tree than `build`, the
+/// report's: how a guest and its host talk changes from build to build.
+fn other_build(build: &str) -> String {
+    match be_lib_git::git(&["rev-parse", "HEAD^{tree}"]) {
+        Some(tree) if tree.trim() == build => String::new(),
+        _ => format!("\nthis tool is of another build than the report: run it from the tree {build}"),
+    }
+}
+
 fn numbered<'a, T>(all: &'a [T], number: usize, what: &str) -> Result<&'a T, String> {
     let at = number.checked_sub(1).and_then(|at| all.get(at));
     at.ok_or_else(|| format!("there is no {what} {number}: there are {}", all.len()))
 }
 
 fn said(report: &Marked) -> String {
-    let fault = report.about.fault.as_deref().unwrap_or_default();
+    let fault = match &report.about {
+        Ok(about) => about.fault.as_deref().unwrap_or_default(),
+        Err(why) => why,
+    };
     let words = [fault, report.text.trim()];
     let words: Vec<&str> = words.into_iter().filter(|said| !said.is_empty()).collect();
     match words.is_empty() {
@@ -171,7 +193,7 @@ pub fn replay(
     to: Option<Duration>,
     mut say: impl FnMut(&str),
 ) -> Result<Replayed, String> {
-    let header = Header::read(recording.clone())?;
+    let header = Header::read(&recording)?;
     let recorded: String = header
         .module
         .iter()
@@ -202,7 +224,7 @@ pub fn replay(
         say(&told(number, &step, &mut names));
         steps.push(step);
     }
-    let whole = |step: &&Step| step.end != End::Unfinished;
+    let whole = |step: &&Step| !matches!(step.end, End::Unfinished | End::Hangs);
     if !steps.last().is_none_or(|last| whole(&last)) {
         replay = load()?;
         for _ in 1..steps.len() {
@@ -228,6 +250,7 @@ fn told(number: usize, step: &Step, names: &mut Names) -> String {
         End::Returned => {}
         End::Failed(why) => told.push_str(&format!(", failed: {why}")),
         End::Unfinished => told.push_str(", under way as the recording ends"),
+        End::Hangs => told.push_str(", hangs, as it did when it was recorded"),
     }
     for (way, frames) in [("in", &step.delivered), ("out", &step.sent)] {
         for frame in frames {

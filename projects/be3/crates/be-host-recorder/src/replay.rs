@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
     time::Duration,
 };
 
@@ -12,17 +12,25 @@ use be_wasm_ops::MethodId;
 
 use crate::{
     hash::Hash,
-    log::{Entry, Reader},
+    log::{Entry, Given, Reader},
 };
 
 /// A guest stepped through its recording, alone.
 pub struct Replay {
-    pub(crate) app: App,
+    app: App,
     playing: Playing,
     interrupter: Interrupter,
     /// The step that began as the guest loaded, until it is run.
     started: Option<Duration>,
+    /// Where it left its recording, after which it runs nothing.
+    differs: Option<String>,
 }
+
+/// How long a step the recording ends within runs, which may hang as it did: what it called and
+/// sent until then is all there is to see.
+const UNFINISHED: Duration = Duration::from_secs(2);
+/// How long any other does, which only another module than the recorded one can hang in.
+const FINISHED: Duration = Duration::from_secs(60);
 
 /// One step of a guest, as it was recorded and came out again.
 #[derive(Debug, PartialEq, Eq)]
@@ -45,8 +53,10 @@ pub enum End {
     Returned,
     /// The guest or its host failed, and why.
     Failed(String),
-    /// It was under way as the recording ends: it was interrupted, or read meanwhile.
+    /// It was under way as the recording ends: the host ended, or the recording was read, meanwhile.
     Unfinished,
+    /// It was under way as the recording ends, and hangs.
+    Hangs,
 }
 
 impl Replay {
@@ -93,12 +103,8 @@ impl Replay {
             playing,
             interrupter,
             started: Some(at),
+            differs: None,
         })
-    }
-
-    /// Stops the step under way: for one that hangs, as it did when it was recorded.
-    pub fn interrupter(&self) -> Interrupter {
-        self.interrupter.clone()
     }
 
     /// Gives the guest `frames` nobody gave it as it was recorded, steps it once and answers what it
@@ -123,8 +129,11 @@ impl Replay {
                     let Some(Entry::Delivered(frames)) = reading.take()? else {
                         unreachable!("the entry peeked at");
                     };
-                    let frames = frames.into_iter().map(|frame| frame.into_owned());
-                    reading.delivered.extend(frames);
+                    for frame in frames {
+                        if let Given::Frame(frame) = frame {
+                            reading.delivered.push(frame.into_owned());
+                        }
+                    }
                 }
                 Some(Entry::Began { at, .. }) => return Ok(Some(*at)),
                 Some(entry) => {
@@ -138,6 +147,15 @@ impl Replay {
     /// Runs the next step, or None once the recording ends. An error is where the guest did
     /// something else than it did when it was recorded, and what, and nothing after it is run.
     pub fn step(&mut self) -> Result<Option<Step>, String> {
+        if let Some(differs) = &self.differs {
+            return Err(differs.clone());
+        }
+        let step = self.run();
+        self.differs = step.as_ref().err().cloned();
+        step
+    }
+
+    fn run(&mut self) -> Result<Option<Step>, String> {
         let Some(at) = self.next_at()? else {
             return Ok(None);
         };
@@ -150,14 +168,20 @@ impl Replay {
         };
         let delivered = std::mem::take(&mut self.playing.reading().delivered);
         self.app.deliver(delivered.clone());
-        let ran = match call {
-            Call::Start => self.app.start(),
-            Call::Step => self.app.step(),
+        let app = &mut self.app;
+        let run = || match call {
+            Call::Start => app.start(),
+            Call::Step => app.step(),
             Call::Shutdown => {
-                self.app.stop();
+                app.stop();
                 Ok(())
             }
         };
+        let limit = match self.playing.reading().reader.step_ends() {
+            true => FINISHED,
+            false => UNFINISHED,
+        };
+        let ran = within(limit, self.interrupter.clone(), run);
         let ended = self.playing.reading().ended.take();
         let (took, end) = match ended {
             Some(Ended::Differs(differs)) => return Err(differs),
@@ -165,7 +189,7 @@ impl Replay {
             Some(Ended::As { took, failure }) => (took, failure.map_or(End::Returned, End::Failed)),
             // It was interrupted: as it was when it was recorded, if that is where that ends.
             None => match self.playing.reading().peek()? {
-                None => (Duration::ZERO, End::Unfinished),
+                None => (Duration::ZERO, End::Hangs),
                 Some(_) => {
                     let why = ran.err().unwrap_or_default();
                     return Err(format!(
@@ -186,12 +210,27 @@ impl Replay {
     }
 }
 
+/// What `run` answers, interrupted after `limit`.
+fn within<T>(limit: Duration, interrupter: Interrupter, run: impl FnOnce() -> T) -> T {
+    let (done, waits) = mpsc::channel::<()>();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            if waits.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout) {
+                interrupter.interrupt();
+            }
+        });
+        let ran = run();
+        drop(done);
+        ran
+    })
+}
+
 /// The recording being played, which the guest's calls and `Replay` read in turn.
 #[derive(Clone)]
 struct Playing(Arc<Mutex<Reading>>);
 
 struct Reading {
-    reader: Reader,
+    reader: Reader<'static>,
     /// The entry read ahead.
     next: Option<Entry<'static>>,
     /// The imports the guest calls next that answered nothing.

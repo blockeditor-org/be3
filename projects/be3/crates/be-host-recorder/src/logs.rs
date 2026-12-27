@@ -1,7 +1,8 @@
 //! The files of the recordings, in `reports/logs`: each of a guest holds what it was given from one
 //! mark to the next, as zstd frames of whole entries (`log`) appended about once a second, so one
 //! whose host was killed is whole but for its last. `{run}.json` is there while that run is where
-//! only a fault ends it (`Keeper::in_front`).
+//! only a fault ends it (`Keeper::in_front`). The large frames of a run are files of their own
+//! (`large`).
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -9,6 +10,8 @@ use std::{
     path::Path,
     time::{Duration, SystemTime},
 };
+
+use crate::large;
 
 /// The most bytes the recordings of all guests hold, past which those of the guests that ended
 /// first go.
@@ -114,63 +117,135 @@ pub(crate) fn append(path: &Path, bytes: &[u8]) -> std::io::Result<u64> {
     Ok(packed.len() as u64)
 }
 
-/// What the files of a guest hold, given in order, up to the first frame that is not whole.
-pub fn unpack(files: impl IntoIterator<Item = Vec<u8>>) -> Vec<u8> {
+/// What the files of a guest hold (`unpack`).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Unpacked {
+    pub recording: Vec<u8>,
+    /// The file the rest is lost from, as the disk does not hold all of it.
+    pub cut: Option<String>,
+}
+
+/// The most bytes the files of one guest unpack to.
+const UNPACKED: u64 = 2 << 30;
+
+/// What the files of a guest hold, given in order with their names, up to the first frame that is
+/// not whole. A large frame that is not is left out alone.
+pub(crate) fn unpack(files: impl IntoIterator<Item = (String, Vec<u8>)>) -> Unpacked {
     let mut whole = Vec::new();
-    for file in files {
+    for (name, file) in files {
         let mut left = file.as_slice();
         while !left.is_empty() {
             let before = whole.len();
+            let room = UNPACKED - before as u64;
             let read = zstd::stream::read::Decoder::with_buffer(&mut left)
-                .and_then(|frame| frame.single_frame().read_to_end(&mut whole));
-            if read.is_err() {
-                whole.truncate(before);
-                return whole;
+                .and_then(|frame| frame.single_frame().take(room).read_to_end(&mut whole));
+            if read.is_ok_and(|read| (read as u64) < room) {
+                continue;
             }
+            whole.truncate(before);
+            if large::run(&name).is_none() {
+                return Unpacked {
+                    recording: whole,
+                    cut: Some(name),
+                };
+            }
+            break;
         }
     }
-    whole
+    Unpacked {
+        recording: whole,
+        cut: None,
+    }
+}
+
+/// The files of large frames in `directory`, each with its run and how many bytes it has.
+pub(crate) fn larges(directory: &Path) -> Vec<(u64, String, u64)> {
+    let entries = std::fs::read_dir(directory).into_iter().flatten().flatten();
+    entries
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            Some((large::run(&name)?, name, entry.metadata().ok()?.len()))
+        })
+        .collect()
+}
+
+/// What `tidy` did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Tidied {
+    /// How many bytes are left.
+    pub(crate) left: u64,
+    /// The files it deleted of those that were named.
+    pub(crate) lost: BTreeSet<String>,
 }
 
 /// Deletes what nobody has a use for: the files `named` does not hold of guests that are not
-/// `ours`, which says whether each still runs; then, past `LARGEST`, those of the guests that ended
-/// first. Answers how many bytes are left.
+/// `ours`, which says whether each still runs, and of large frames of another run than `run`; then,
+/// past `LARGEST`, those of the guests that ended first, but the ones none of whose are named
+/// before any.
 pub(crate) fn tidy(
     directory: &Path,
     named: &BTreeSet<String>,
+    run: u64,
     ours: &BTreeMap<String, bool>,
-) -> u64 {
-    let gone = |file: &Found| {
-        let deleted = std::fs::remove_file(directory.join(file.name.file()));
+) -> Tidied {
+    let gone = |file: &str| {
+        let deleted = std::fs::remove_file(directory.join(file));
         crate::reports::said("a recording was not deleted", deleted);
     };
-    let (mut left, mut ended) = (0, BTreeMap::<String, (Duration, Vec<Found>)>::new());
+    let (mut left, mut lost) = (0, BTreeSet::new());
+    let mut ended = BTreeMap::<String, (bool, Duration, Vec<Found>)>::new();
+    let mut of_runs = BTreeMap::<u64, usize>::new();
     for file in found(directory) {
         let guest = file.name.guest();
         let runs = ours.get(&guest);
         if runs.is_none() && !named.contains(&file.name.file()) {
-            gone(&file);
+            gone(&file.name.file());
             continue;
         }
         left += file.bytes;
+        *of_runs.entry(file.name.run).or_default() += 1;
         if runs != Some(&true) {
-            let (at, files) = ended.entry(guest).or_default();
+            let (is_named, at, files) = ended.entry(guest).or_default();
+            *is_named |= named.contains(&file.name.file());
             *at = file.at.max(*at);
             files.push(file);
         }
     }
+    let mut larges = larges(directory);
+    larges.retain(|(of, file, bytes)| {
+        let kept = *of == run || named.contains(file);
+        if kept {
+            left += bytes;
+        } else {
+            gone(file);
+        }
+        kept
+    });
     let mut ended: Vec<_> = ended.into_values().collect();
-    ended.sort_by_key(|(at, _)| *at);
-    for (_, files) in ended {
+    ended.sort_by_key(|(is_named, at, _)| (*is_named, *at));
+    for (_, _, files) in ended {
         if left <= LARGEST {
             break;
         }
         for file in files {
-            gone(&file);
+            let name = file.name.file();
+            gone(&name);
             left -= file.bytes;
+            if named.contains(&name) {
+                lost.insert(name);
+            }
+            let more = of_runs.entry(file.name.run).or_default();
+            *more -= 1;
+            // With the last of a run go the large frames it was given.
+            if *more == 0 && file.name.run != run {
+                for (_, large, bytes) in larges.iter().filter(|(of, ..)| *of == file.name.run) {
+                    gone(large);
+                    left -= bytes;
+                }
+            }
         }
     }
-    left
+    Tidied { left, lost }
 }
 
 /// Whether `bytes` are more than `tidy` leaves.

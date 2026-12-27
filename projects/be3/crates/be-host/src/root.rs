@@ -929,9 +929,6 @@ impl RootShell {
     /// its apps saved what they hold as this returns, or `LEAVING` passed.
     #[cfg(not(target_arch = "wasm32"))]
     fn leave(&mut self) {
-        if let Some(reports) = &self.reports {
-            reports.finish();
-        }
         // What came since the last frame.
         if let Some(origin) = self.time_origin {
             self.deliver_input(origin);
@@ -942,6 +939,9 @@ impl RootShell {
         // What it answered meanwhile: a push it opened then counts as shown.
         if let Some(root) = &mut self.root {
             self.push.serve(root);
+        }
+        if let Some(reports) = &mut self.reports {
+            reports.leave();
         }
     }
 
@@ -1000,7 +1000,7 @@ impl RootShell {
         }
         if let Some(reports) = &mut self.reports {
             if !self.background {
-                reports.in_front(Some(&device));
+                reports.root_starts(&device);
             }
             reports.start(device.clone(), self.sim.as_ref());
         }
@@ -1845,12 +1845,10 @@ impl RootShell {
             self.stopped(&why);
             return None;
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        let recorder = (self.reports.as_ref()).map_or_else(String::new, reports::Reports::cost);
-        #[cfg(target_arch = "wasm32")]
-        let recorder = "";
         root.answer_reports(|| {
-            let threads = self.threads.line() + &recorder;
+            let threads = self.threads.line();
+            #[cfg(not(target_arch = "wasm32"))]
+            let threads = threads + &self.reports.as_ref().map(reports::Reports::cost).unwrap_or_default();
             self.report.text(Instant::now(), &threads)
         });
         root.show_core(host_view(&self.core));
@@ -2217,6 +2215,10 @@ impl beui::native::Program for RootShell {
         // that is gone: the root is let go of, which stops its instances, and started again on the
         // new device.
         #[cfg(not(target_arch = "wasm32"))]
+        if let Some(reports) = &mut self.reports {
+            reports.let_go(self.sim.is_some());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if self.root.take().is_some() {
             eprintln!(
                 "be-host: the window's device was replaced: the root {} starts again on the new one",
@@ -2228,7 +2230,6 @@ impl beui::native::Program for RootShell {
         } else if self.reports.is_some() {
             let (device, simulated) = (self.device(), self.sim.is_some());
             if let Some(reports) = &mut self.reports {
-                reports.let_go(simulated);
                 reports.start(device, self.sim.as_ref());
                 reports.connect(setup, &Default::default(), simulated);
             }
@@ -2385,6 +2386,10 @@ impl beui::native::Program for RootShell {
         if output.raise {
             context.windows().raise();
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.in_frame = false;
+        }
         let ended = self.stopped.borrow().is_some();
         #[cfg(not(target_arch = "wasm32"))]
         let ended = ended
@@ -2420,10 +2425,6 @@ impl beui::native::Program for RootShell {
         // The frames the screen lock and the displays' question need of their own.
         if let Some(due) = self.platform.due() {
             context.request_repaint_after(due);
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.in_frame = false;
         }
     }
 
@@ -2625,10 +2626,6 @@ impl beui::native::Program for RootShell {
                 be_wasm_host::rest_cache(true);
                 self.threads.rest();
                 if may_end {
-                    if let Some(reports) = &self.reports {
-                        reports.in_front(None);
-                        reports.finish();
-                    }
                     return self.leave();
                 }
             }
@@ -2638,9 +2635,11 @@ impl beui::native::Program for RootShell {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let be_lib_window_system::app::Lifecycle::Foreground = change
-            && let Some(reports) = &self.reports
         {
-            reports.in_front(Some(&self.device()));
+            let device = self.device();
+            if let Some(reports) = &mut self.reports {
+                reports.in_front(Some(&device));
+            }
         }
         #[cfg(target_os = "android")]
         if let be_lib_window_system::app::Lifecycle::Foreground = change {
@@ -2738,12 +2737,9 @@ impl beui::native::Program for RootShell {
     }
 
     fn performance(&self) -> Option<String> {
-        #[allow(unused_mut)]
-        let mut threads = self.threads.line();
+        let threads = self.threads.line();
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(reports) = &self.reports {
-            threads += &reports.cost();
-        }
+        let threads = threads + &self.reports.as_ref().map(reports::Reports::cost).unwrap_or_default();
         Some(self.report.text(Instant::now(), &threads))
     }
 
@@ -2772,12 +2768,11 @@ impl beui::native::Program for RootShell {
             over.space = None;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(reports) = self.reports.take() {
-            // A run whose frame panicked ended by itself.
-            if !self.in_frame {
-                reports.in_front(None);
+        if let Some(mut reports) = self.reports.take() {
+            match self.in_frame {
+                true => reports.finish(),
+                false => reports.leave(),
             }
-            reports.finish();
         }
         if self.core.desktop {
             Host::exiting();
