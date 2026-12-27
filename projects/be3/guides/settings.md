@@ -85,8 +85,8 @@ most knows it exists (`BlockGraph::closed_to`, `Visibility::inherited` in
 `be-server/src/blocks.rs`); only the author moves it, and no one is granted it, by a grant
 (`Op::AppendLog`) or a contact link. `RootSetting` and `SettingsLayers` make a kind's block for an
 account with no `Settings` yet together with its `Settings`, whose first version already lists it,
-since a block just made can't be read back to edit; `write_all` answers false when what it writes to
-hasn't loaded, rather than dropping the write. Like every kind it syncs to every device unless a
+since a block just made can't be read back to edit; `write_all` answers why a write was not made
+(`Unwritten`): what it writes to hasn't loaded, or a newer build changed the layer. Like every kind it syncs to every device unless a
 profile keeps it, and belongs to one organization. Losing the recovery phrase loses it, which the
 Settings list says in a company organization (`ONLY_YOURS` in `root/ui.rs`); an app holding a key
 just asks to connect again.

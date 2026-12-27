@@ -16,6 +16,12 @@ pub trait Layered: Root + Clone + Default {
     fn over(&self, lower: &Self) -> Self;
 }
 
+/// What the person is told when a write to a layer of `R` is not made, as the layer's root is
+/// locked (`Document::is_locked`).
+pub fn settings_changed_by_newer<R: Layered>() -> String {
+    crate::changed_by_newer(&format!("the {} settings", R::NAME))
+}
+
 /// Whether the block layer applies. See
 /// projects/be3/decisions/settings_follow_the_block_or_the_viewer.md.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

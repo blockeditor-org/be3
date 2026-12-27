@@ -107,7 +107,7 @@ pub use host::{
     ShownPresence, StoredFile, StoredHead, Waker,
 };
 pub use layered_settings::{
-    KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget,
+    KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget, Unwritten,
 };
 pub use module::Module;
 pub use preferences::host_preferences;
