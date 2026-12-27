@@ -47,7 +47,7 @@ fn the_wifi_list_asks_the_host_to_connect() {
         fixture.test.take_host_calls(be_sdk_test::requested::wifi),
         vec![WifiRequest::Connect {
             ssid: "Old".to_owned(),
-            password: Some("abcde".to_owned()),
+            password: Some("abcde".to_owned().into()),
         }],
         "the key is typed into the field that opened, without clicking it first"
     );
@@ -82,7 +82,7 @@ fn the_wifi_list_asks_the_host_to_connect() {
         fixture.test.take_host_calls(be_sdk_test::requested::wifi),
         vec![WifiRequest::Connect {
             ssid: "Flat".to_owned(),
-            password: Some("hunter22".to_owned()),
+            password: Some("hunter22".to_owned().into()),
         }]
     );
     assert!(!fixture.test.shown("desktop.wifi.network.Flat.password"));
@@ -127,7 +127,7 @@ fn the_wifi_list_asks_the_host_to_connect() {
         vec![WifiRequest::JoinHidden {
             ssid: "Attic".to_owned(),
             security: WifiSecurity::Wep,
-            password: Some("abcde".to_owned()),
+            password: Some("abcde".to_owned().into()),
         }],
         "a hidden network is joined by its name, security and key"
     );

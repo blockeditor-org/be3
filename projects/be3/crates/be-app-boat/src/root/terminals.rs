@@ -724,7 +724,7 @@ impl State {
             let agent = Uuid::from_bytes(made.agent);
             let terminal = TerminalAgent {
                 agent: agent.to_string(),
-                credentials: made.credentials,
+                credentials: made.credentials.0,
                 sandbox,
                 organization,
             };

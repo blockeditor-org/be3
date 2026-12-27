@@ -63,7 +63,7 @@ fn answer_listings(fixture: &mut Fixture, block: Uuid) -> Vec<HostCall> {
                         access: AccessLevel::View,
                         admits: LinkAdmits::Members,
                         url: "https://be3.example/#share/ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEFGH"
-                            .to_owned(),
+                            .to_owned().into(),
                         maker: me.into_bytes(),
                         maker_name: "Me".to_owned(),
                         opened_by: None,
@@ -71,7 +71,7 @@ fn answer_listings(fixture: &mut Fixture, block: Uuid) -> Vec<HostCall> {
                         id: Uuid::from_u128(0x12).to_string(),
                         access: AccessLevel::Edit,
                         admits: LinkAdmits::One,
-                        url: String::new(),
+                        url: Default::default(),
                         maker: me.into_bytes(),
                         maker_name: "Me".to_owned(),
                         opened_by: Some("Bea".to_owned()),
@@ -184,9 +184,10 @@ fn the_share_dialog_makes_copies_and_revokes_share_links() {
         (AccessLevel::View, LinkAdmits::Members),
         "a link grants viewing to members unless the person chooses otherwise"
     );
-    fixture
-        .test
-        .answer(made.0, Ok("https://be3.example/#share/NEW".to_owned()));
+    fixture.test.answer(
+        made.0,
+        Ok("https://be3.example/#share/NEW".to_owned().into()),
+    );
     fixture.settle();
     answer_listings(&mut fixture, block);
 

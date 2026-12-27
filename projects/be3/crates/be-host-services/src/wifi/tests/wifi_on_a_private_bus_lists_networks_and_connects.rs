@@ -475,7 +475,7 @@ fn wifi_on_a_private_bus_lists_networks_and_connects() {
 
         let _ = requests.send(WifiRequest::Connect {
             ssid: "Home".to_owned(),
-            password: Some("correct horse".to_owned()),
+            password: Some("correct horse".to_owned().into()),
         });
         heard(
             &heard_by_manager,
@@ -514,7 +514,7 @@ fn wifi_on_a_private_bus_lists_networks_and_connects() {
         let _ = requests.send(WifiRequest::JoinHidden {
             ssid: "Attic".to_owned(),
             security: WifiSecurity::Wep,
-            password: Some("abcde".to_owned()),
+            password: Some("abcde".to_owned().into()),
         });
         heard(
             &heard_by_manager,

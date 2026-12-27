@@ -363,7 +363,7 @@ impl Boat {
             reply,
             Ok(BlockAgent {
                 agent: agent.into_bytes(),
-                credentials: credentials("first-token"),
+                credentials: credentials("first-token").into(),
             }),
         );
         self.test.run();

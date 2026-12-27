@@ -37,7 +37,8 @@ fn a_resumed_sandbox_gets_its_terminal_back_with_a_rotated_token() {
     );
     boat.test
         .snapshot("a_resumed_sandboxs_terminal_is_offline_until_it_reconnects");
-    boat.test.answer(reply, Ok("second-token".to_owned()));
+    boat.test
+        .answer(reply, Ok("second-token".to_owned().into()));
     boat.test.run();
 
     let credentials = boat.install_answered(block, false);
