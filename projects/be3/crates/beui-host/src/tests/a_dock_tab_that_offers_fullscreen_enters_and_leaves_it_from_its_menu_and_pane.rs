@@ -3,19 +3,6 @@ use crate::dock::{DockPane, DockTab, DockingLayout};
 use crate::dock_host::styled::{DockDisplay, DockHostLayout};
 use crate::reactive::*;
 
-fn right_click(harness: &mut Harness, dock: NodeId, title: &str) {
-    let pos = harness.center(dock_tab(harness.document(), dock, title));
-    harness.frame(vec![Input::PointerMoved(pos)]);
-    for pressed in [true, false] {
-        harness.frame(vec![Input::PointerButton {
-            pos,
-            button: PointerButton::Secondary,
-            pressed,
-        }]);
-    }
-    harness.frame(Vec::new());
-}
-
 fn pick(harness: &mut Harness, dock: NodeId, row: &str) {
     let row = find_text(harness.document(), dock, row, Match::Exact)
         .unwrap_or_else(|| panic!("the menu offers {row:?}"));

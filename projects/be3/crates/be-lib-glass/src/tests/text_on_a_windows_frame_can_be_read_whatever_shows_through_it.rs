@@ -1,0 +1,66 @@
+use super::*;
+use beui_components_styled::material::{Material, held};
+use beui_components_styled::theme::Theme;
+use beui_types::{Color32, ThemeKind};
+
+fn luminance([red, green, blue]: [u8; 3]) -> f32 {
+    let linear = |part: u8| match f32::from(part) / 255.0 {
+        part if part <= 0.04045 => part / 12.92,
+        part => ((part + 0.055) / 1.055).powf(2.4),
+    };
+    0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+}
+
+fn contrast(one: [u8; 3], other: [u8; 3]) -> f32 {
+    let (one, other) = (luminance(one), luminance(other));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+}
+
+fn rgb(color: Color32) -> [u8; 3] {
+    let [red, green, blue, _] = color.to_array();
+    [red, green, blue]
+}
+
+#[test]
+fn text_on_a_windows_frame_can_be_read_whatever_shows_through_it() {
+    let bench = bench();
+    let mut dim = Vec::new();
+    for kind in [ThemeKind::Dark, ThemeKind::OledDark, ThemeKind::Light] {
+        let theme = Theme::of(kind);
+        let colors = [
+            ("default", theme.text),
+            ("muted", theme.text_muted),
+            ("accent", theme.accent),
+            ("danger", theme.danger),
+        ];
+        // A plate is its own colour. The close button shows a glyph in the default colour alone.
+        let materials = [
+            (Material::Bar, &colors[..]),
+            (Material::Chrome, &colors[..]),
+            (Material::Active, &colors[..]),
+            (Material::Panel, &colors[..]),
+            (Material::Danger, &colors[..1]),
+        ];
+        for (material, colors) in materials {
+            for hovered in [false, true] {
+                for behind in [0, 128, 255] {
+                    let look = material.look(kind, hovered, rgb(theme.background));
+                    let glass = [slab(vec![pane(8.0, 40.0, 240.0, 100.0, look)])];
+                    let pixels = bench.drawn(|_, _| [behind, behind, behind, 255], &glass);
+                    let [red, green, blue, _] = at(&pixels, 128, 90);
+                    for (name, color) in colors {
+                        let ratio = contrast(rgb(held(*color, kind)), [red, green, blue]);
+                        if ratio < 4.5 {
+                            dim.push(format!(
+                                "{kind:?} {name} on {material:?}, hovered {hovered}, over \
+                                 {behind}: {ratio:.2} (glass {:.3})",
+                                luminance([red, green, blue]),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(dim.is_empty(), "{}", dim.join("\n"));
+}
