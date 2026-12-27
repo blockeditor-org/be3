@@ -42,7 +42,9 @@ fn a_watched_folder_gaining_thousands_of_children_writes_in_proportion_to_them()
             CHILDREN as u64 + 1 + child as u64,
         );
         let one = db.written();
-        refs.add_to_listing(listing, &made).unwrap();
+        let mut batch = refs.batch();
+        batch.add_to_listing(listing, &made);
+        batch.write().unwrap();
         refs.write_waiting().unwrap();
         assert!(db.written() - one < 1024, "adding one child wrote too much");
     }

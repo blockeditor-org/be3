@@ -239,20 +239,20 @@ Select all takes 150 ms in one step, moving them all 440, undoing it 350, and zo
 - `./scripts/buck run //projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- open` is the
   measure. Hold: shapes read in the step that opens it do not grow with the canvas.
 
-### 5. An import and an upload do not hold the stack
+### 5. An upload does not hold the stack
 
-An import goes a few milliseconds a step, but commits to SQLite some five times for each block, each with its
-fsyncs: 3,000 notes take 35 s of the store's thread.
+An import goes a few milliseconds a step and is kept in one commit.
 
-- Write what a round of the import makes in one commit.
 - The store's one thread serves every app, so all its long work gives it back every few milliseconds, as
   looking blocks up in the search index does (`Pace`, projects/be3/crates/be-host-stack/src/pace.rs):
   sealing and sending what waits (a commit for each block), reading a large block for the search index and
   merging the index's segments. Find any other by its longest step.
+- A device new to a workspace of 3,000 notes: the step as the workspace opens takes 120 ms, and the first
+  drawing of the files list is the window's longest frame, some 300 ms.
 - Closing waits for the step the store is in, so how long it takes varies with what that is.
 - The server tells a device of its own creations (`Event::Roots`), so each block made at the top
   lists the whole top level again: leave out the connection that made the change.
-- Hold: commits per 1,000 imported blocks.
+- Hold: the most blocks one step takes.
 
 ### 6. A long upload is not an error
 

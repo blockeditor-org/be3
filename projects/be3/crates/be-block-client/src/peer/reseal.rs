@@ -166,7 +166,11 @@ impl<S: ObjectStore> Peer<S> {
                 times.insert(again.commit, time);
                 rewritten.push((sequence, pending.commit, again));
             }
-            self.commits.vault().store().sync()?;
+            let objects: Vec<_> = rewritten
+                .iter()
+                .flat_map(|(_, _, again)| again.objects())
+                .collect();
+            self.commits.vault().store().sync(&objects)?;
             if self.refs.replace_publishes(block, rewritten, &moved)? {
                 return Ok(true);
             }

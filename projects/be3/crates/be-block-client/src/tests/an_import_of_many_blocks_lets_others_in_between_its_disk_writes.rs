@@ -8,15 +8,16 @@ use be_type_text::{TextBlock, TextContent};
 #[derive(Clone, Default)]
 struct Slow {
     inner: MemoryStore,
-    unsynced: Arc<AtomicUsize>,
+    unsynced: Arc<std::sync::Mutex<std::collections::HashSet<Hash>>>,
     /// The calls to the disk made since the importer last let others in.
     held: Arc<AtomicUsize>,
 }
 
 impl ObjectStore for Slow {
     fn put(&self, bytes: &[u8]) -> Result<Hash, StoreError> {
-        self.unsynced.fetch_add(1, Ordering::Relaxed);
-        self.inner.put(bytes)
+        let hash = self.inner.put(bytes)?;
+        self.unsynced.lock().unwrap().insert(hash);
+        Ok(hash)
     }
 
     fn get(&self, hash: Hash) -> Result<Option<Vec<u8>>, StoreError> {
@@ -31,13 +32,13 @@ impl ObjectStore for Slow {
         self.inner.remove(hash)
     }
 
-    fn sync_some(&self) -> Result<bool, StoreError> {
-        let left = self.unsynced.load(Ordering::Relaxed);
-        if left > 0 {
-            self.unsynced.store(left - 1, Ordering::Relaxed);
-            self.held.fetch_add(1, Ordering::Relaxed);
+    fn sync(&self, objects: &[Hash]) -> Result<(), StoreError> {
+        let mut unsynced = self.unsynced.lock().unwrap();
+        for hash in objects {
+            self.held
+                .fetch_add(usize::from(unsynced.remove(hash)), Ordering::Relaxed);
         }
-        Ok(left > 1)
+        Ok(())
     }
 
     fn identity(&self) -> Option<Vec<u8>> {
@@ -87,7 +88,7 @@ async fn an_import_of_many_blocks_lets_others_in_between_its_disk_writes() {
         )
         .await;
     assert_eq!(queued.blocks().count(), 20);
-    assert_eq!(store.unsynced.load(Ordering::Relaxed), 0, "all are durable");
+    assert!(store.unsynced.lock().unwrap().is_empty(), "all are durable");
     assert!(
         all.get() >= 40,
         "each block's content and commit is written"

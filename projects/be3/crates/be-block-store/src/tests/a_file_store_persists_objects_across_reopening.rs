@@ -8,8 +8,9 @@ fn a_file_store_persists_objects_across_reopening() {
         let vault =
             Vault::new(FileStore::open(&root).unwrap(), keys(8)).with_chunker(ChunkerConfig::SMALL);
         let manifest = vault.write(id(8), CONTENT, &data).unwrap();
-        vault.store().sync().unwrap();
-        vault.store().sync().unwrap();
+        let objects = vault.objects(&manifest).unwrap();
+        vault.store().sync(&objects).unwrap();
+        vault.store().sync(&objects).unwrap();
         manifest
     };
 

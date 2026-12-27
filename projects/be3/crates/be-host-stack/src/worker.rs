@@ -1817,7 +1817,7 @@ impl Session<'_> {
             {
                 return;
             }
-            if stopping && (self.uploads.is_empty() || !self.line.is_up()) {
+            if stopping && self.uploads.done(self.line.is_up()) {
                 self.replicas.keep_all((peer, shared)).await;
                 forget_what_is_not_kept(peer);
                 self.write_now();
@@ -2260,7 +2260,7 @@ impl Session<'_> {
                 self.replicas.lane_settled();
             }
             if self.line.quiet()
-                && (self.uploads.is_empty() || !self.line.is_up())
+                && self.uploads.done(self.line.is_up())
                 && !flushes.is_empty()
                 && !self.replicas.ordering()
                 && self.wanted.after_closing.is_empty()

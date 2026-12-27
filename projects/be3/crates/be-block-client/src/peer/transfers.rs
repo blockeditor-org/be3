@@ -89,7 +89,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Uploads the objects among `hashes` the server lacks.
     pub async fn push(&self, hashes: &[Hash]) -> Result<(), ClientError> {
-        self.commits.vault().store().sync()?;
+        self.commits.vault().store().sync(hashes)?;
         self.upload(hashes).await
     }
 
