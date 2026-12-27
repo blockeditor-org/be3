@@ -15,7 +15,7 @@ The look was settled with the user in a mockup, private to them: https://claude.
 - A tab holds one document or several, with a row and splits of its own (`Entry::Group`), at two levels and no more, also
   alone in its pane, named and drawn as below, and saved. Ctrl+Tab and Ctrl+PageDown go between tabs and documents.
   projects/be3/guides/beui/docking.md, Tabs that hold documents, describes it. A document a link opens goes in the tab of the one it was in.
-- The files' pane also holds Settings and History. Opening a block from them gives it a tab beside the one declared before it.
+  So does a document's history, beside it, and the page a row of the settings opens.
 - A phone's bar belongs to the page and slides with it. The title is Rename (`Pin::Title`), and a count opens the
   open tabs. Back closes what it leaves.
 - Quick open (Ctrl+P, be-root) finds names in the table of names. New and the editors' `pick_block` have a picker of their own (be-app-workspace).
@@ -107,15 +107,6 @@ picker: `find-blocks` answers names only once the search index has answered too,
 letter; answer also whether the table still lists a tree (`Names::filling`), and say so; and browsing asks for one folder's
 children (`BlockQuery`), as the files do.
 
-### Files, Settings, History
-
-- **Files** is alone in its pane, on the left on a desktop and under every page on a phone.
-- **Settings** is a row in the profile menu, on both, and opens as an ordinary tab: a page of its own with a back arrow
-  on a phone. The palette's Settings does the same.
-- **History** is in a document's More, and opens beside the document in the same tab. There is one, and it follows
-  the document it was asked for, moves to another's tab when asked there, and closes with its document. On a phone it is a
-  page over the document, and back returns. It is not kept in the saved layout, so no start shows it.
-
 ## What makes it hard
 
 - **Joined chrome.** The workspace's dock is itself joined into the root's, so groups made by the person lie between two
@@ -129,14 +120,8 @@ children (`BlockQuery`), as the files do.
 
 ## Steps
 
-Steps 4, 5 and 8 change the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does, and step 3
-be-sdk-api: run each in turn with that plan's, never in parallel.
+Steps 4, 5 and 8 change the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does: run each in turn with that plan's, never in parallel.
 
-3. **Settings and History out of the files' pane.** Done when: host tests open Settings from the profile menu at both
-   sizes, and at a phone's go back to what was shown; History opens beside its document, follows it, moves and closes
-   as above; a restart never shows it.
-   Depends on: b/back-opens landed.
-   Crates: be-root, be-sdk-api, be-sdk-app-host, be-sdk-shell, be-app-workspace.
 4. **The bar that stays.** Being built apart from this plan: b/page-opens slides the page under a still bar, for
    opening and back, b/back-opens says who opened a page, and b/bars-float lays the bar over the page with insets
    (glass.md's step 4). What is left here is what those did not make of "The phone" above: one value for a move that

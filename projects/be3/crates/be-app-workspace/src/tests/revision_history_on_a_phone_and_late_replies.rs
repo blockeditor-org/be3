@@ -39,6 +39,7 @@ fn revision_history_on_a_phone_and_late_replies() {
         .reply;
     let second = Uuid::new_v4();
     show(&mut fixture, second, None);
+    fixture.show_history();
     let preview = Uuid::new_v4();
     fixture.test.answer(request, Ok(preview.into_bytes()));
     fixture.settle();

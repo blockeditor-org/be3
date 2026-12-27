@@ -19,7 +19,7 @@ fn players_carry_on_with_the_next_host_once_the_first_closes_the_world() {
     laptop.type_text("Studio");
     laptop.click("Button \"Create\"");
     laptop.wait("#file-tree.host-menu");
-    laptop.click("Tab \"Settings\"");
+    open_settings(&mut laptop);
     laptop.click("#settings.organization");
     laptop.click("#settings.organization.share-links");
     laptop.click("ListBoxOption \"Anyone with an account\"");

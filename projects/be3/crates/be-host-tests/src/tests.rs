@@ -44,6 +44,7 @@ mod a_devices_first_profile_keeps_its_name_once_another_profile_and_session_are_
 mod a_dialog_whose_app_was_ended_opens_again_as_it_is_asked_for;
 mod a_dock_grip_menu_row_loses_its_highlight_when_the_pointer_leaves_the_menu;
 mod a_document_carried_through_every_place_of_the_dock_stays_open;
+mod a_document_of_a_session_shown_again_is_drawn_once;
 mod a_drag_across_an_empty_map_pans_it;
 mod a_drop_an_app_never_answers_is_let_go_of_by_the_next_press;
 mod a_field_tapped_in_a_program_opens_the_on_screen_keyboard;
@@ -130,14 +131,12 @@ mod a_second_finger_turns_a_pen_stroke_into_a_pinch;
 mod a_second_session_beside_one_with_a_text_open_settles;
 mod a_server_slow_to_answer_keeps_the_host_busy_until_it_does;
 mod a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions;
-mod a_setting_opens_from_the_settings_tab_beside_the_files;
-mod a_settings_page_and_the_settings_list_show_the_same_block_side_by_side;
+mod a_settings_page_of_the_same_block_is_a_document_beside_the_list;
 mod a_shape_dragged_onto_another_canvas_moves_there_and_with_ctrl_is_copied;
 mod a_sheet_another_app_draws_slides_out_however_it_is_closed;
 mod a_sheet_gets_where_it_goes_within_a_quarter_second_at_any_frame_rate;
 mod a_sheet_rises_and_leaves_drawn_with_no_more_pipelines_than_a_start;
 mod a_shipped_module_changes_nothing_but_its_memory_and_does_no_relaxed_simd;
-mod a_side_tab_of_a_session_shown_again_is_drawn_once;
 mod a_slides_canvas_bar_shares_the_top_band_with_the_presentation_toolbar;
 mod a_slides_preview_catches_up_with_quick_changes_after_a_pause;
 mod a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved;
@@ -234,6 +233,7 @@ mod hands_a_canvas_frame_to_the_editor_on_it;
 mod hands_a_childs_keys_to_it;
 mod hands_a_programs_window_its_input;
 mod hands_a_tab_clicked_the_keyboard;
+mod history_opens_beside_its_document_and_a_restart_does_not_show_it;
 mod holds_the_desktops_bars_and_opens_their_grips_menus;
 mod in_a_narrow_pane_a_deleted_block_puts_restore_below_its_notice;
 mod joins_an_organization_by_an_invite_link;
@@ -340,6 +340,7 @@ mod reopening_a_block_keeps_the_view_the_person_moved;
 mod resizing_the_window_draws_the_workspace_at_the_new_size_in_the_same_frame;
 mod revision_history_previews_and_restores_a_text_file;
 mod rises_the_host_menu_as_a_sheet_on_a_phone;
+mod settings_open_from_the_profile_menu_and_a_phone_goes_back;
 mod settles_while_an_app_is_held;
 mod shows_a_block_placed_twice_with_an_editor_in_each;
 mod shows_a_checklist_in_place_on_a_canvas;
@@ -673,6 +674,21 @@ fn open_beui_demo(host: &mut HostTest) {
 const MORE: &str = "#dock.editors.menu";
 const KEEP_HOSTING: &str = "#dock.editors.menu.child.editor.keep-hosting";
 const DETAILS: &str = "#dock.editors.menu.child.editor.details";
+const HISTORY: &str = "#dock.editors.menu.workspace.history";
+
+/// Opens the settings from the profile menu, which the files' button opens.
+fn open_settings(host: &mut HostTest) {
+    host.click("#file-tree.host-menu");
+    host.click("#host.menu.settings");
+    host.wait("#settings.display");
+}
+
+fn open_the_desktops_settings(host: &mut HostTest) {
+    host.click("#desktop.apps");
+    host.click("#desktop.apps.menu");
+    host.click("#host.menu.settings");
+    host.wait("#settings.display");
+}
 
 /// Waits until the open counter's More menu offers Keep hosting (`hosting`), which it does only
 /// while this device hosts the counter, or until it shows the menu without it.
@@ -866,10 +882,6 @@ fn work_in_a_text(host: &mut HostTest) {
     // The menu closed the keyboard, which moved the text: its scroll bar shows for a while.
     host.pause(1000);
     host.settles_at_once("the text's menu closing", |host| host.key("Escape"));
-    host.settles_at_once("another tab of the side pane", |host| {
-        tap(host, "Tab \"Settings\"");
-    });
-    host.settles_at_once("the files again", |host| tap(host, "Tab \"Files\""));
     host.settles_at_once("the text closing", |host| {
         tap(host, "Button \"Close tab\"");
     });

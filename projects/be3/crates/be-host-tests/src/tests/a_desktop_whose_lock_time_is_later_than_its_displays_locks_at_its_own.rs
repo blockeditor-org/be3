@@ -13,9 +13,7 @@ fn a_desktop_whose_lock_time_is_later_than_its_displays_locks_at_its_own() {
         ..Options::default()
     });
     const LOCKED: &str = "TextInput \"Password\"";
-    host.click("#desktop.apps");
-    host.click("#desktop.apps.sessions.new");
-    host.click("Tab \"Settings\"");
+    open_the_desktops_settings(&mut host);
     host.click("#settings.display");
     host.click("#display.lock-after");
     // Fifteen minutes, the displays going off after ten.

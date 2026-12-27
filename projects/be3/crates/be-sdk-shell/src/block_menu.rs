@@ -1,5 +1,8 @@
 use be_sdk_beui::beui::icons::Glyph;
-use be_sdk_beui::beui::icons::{ICON_ARROW_DOWN_LEFT, ICON_ARROW_UP_RIGHT, ICON_BELL, ICON_EYE};
+use be_sdk_beui::beui::icons::{
+    ICON_ARROW_DOWN_LEFT, ICON_ARROW_UP_RIGHT, ICON_BELL, ICON_EYE, ICON_ROTATE_CCW_CLOCK,
+};
+use be_sdk_beui::beui::reactive::Callback;
 use be_sdk_beui::{AccessLevel, BlockParent, NotifyMode, label_glyph};
 use beui::styled::{Action, MenuNode, tidy_menu};
 
@@ -12,6 +15,7 @@ const DETAILS: &str = "editor.details";
 pub(crate) fn with_block_menu(
     workspace: Workspace,
     info: &TabInfo,
+    on_history: Option<Callback<()>>,
     mut nodes: Vec<MenuNode>,
 ) -> Vec<MenuNode> {
     let mut added = vec![MenuNode::Separator];
@@ -34,6 +38,12 @@ pub(crate) fn with_block_menu(
         added.push(access(workspace, info));
     }
     added.extend(notifications(workspace, info));
+    if let Some(on_history) = on_history {
+        let history = Action::new("workspace.history", "History", move || on_history.call(()))
+            .glyph(ICON_ROTATE_CCW_CLOCK)
+            .detached();
+        added.push(MenuNode::action(&history));
+    }
     added.push(MenuNode::Separator);
     let at = nodes
         .iter()

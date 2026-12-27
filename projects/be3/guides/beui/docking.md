@@ -228,7 +228,7 @@ close the documents opened from it, and from them, that are still in its tab. Wh
 (`DockState::left_going_back`). **Opening** and **switching** are two things:
 
 - `DockingLayout::open` (`DockRequest::Open`) opens a tab from the one shown, or from the one that holds
-  the link followed (`open_from`), whether the dock had it or not: a link, a file, a menu's Settings. A tab newly declared that comes to the front is opened so by
+  the link followed (`open_from`), whether the dock had it or not: a link, a file, the profile menu's Settings. A tab newly declared that comes to the front is opened so by
   itself.
 - `DockingLayout::show` (`DockRequest::Show`), the switcher, a tab bar and the tab keys switch to a tab:
   it keeps the back it had, or none.
@@ -313,8 +313,9 @@ is shown again (`show_entry`), and its icons are its first three documents'. Clo
 them all. The menu of a tab says "tab" for the tab (Add next tab to this tab, Close tab) and that of
 one inside a tab "document" (Close document), and Separate documents makes each a tab. A tab the
 code starts to declare is a tab of its own after the one its neighbour is in, unless its
-`DockTab opens_in` names a document that is open: then it goes in that one's tab, after it, as the
-workspace has the documents that links open. It counts only as the tab is added.
+`DockTab opens_in` names a document that is open: then it goes in that one's tab, after it
+(`DockOpensIn::After`), as the workspace has the documents that links open, or in a side pane at its
+right (`Beside`), as it has a document's history. It counts only as the tab is added.
 
 ## Dragging, groups and locks
 

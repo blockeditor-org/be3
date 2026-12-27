@@ -896,6 +896,8 @@ pub mod types {
         pub generation: u64,
         /// The blocks whose changes could not be sent, oldest first.
         pub unsent: Vec<UnsentEdit>,
+        /// The account's settings, to open (`open-block`), while a session shows to open them.
+        pub settings: Option<OpenableBlock>,
         /// What the block stack waits for the person to do, which the root
         /// shows its area for; none once an organization's blocks are open.
         pub waits_for: Option<CoreWait>,

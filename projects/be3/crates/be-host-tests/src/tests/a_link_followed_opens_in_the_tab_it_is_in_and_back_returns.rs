@@ -8,8 +8,7 @@ fn open_tabs(host: &mut HostTest) -> Vec<String> {
         let shown = rest.starts_with(" selected");
         Some(format!("{name}{}", if shown { "*" } else { "" }))
     });
-    let own = ["Files*", "Settings", "History"];
-    lines.filter(|tab| !own.contains(&tab.as_str())).collect()
+    lines.filter(|tab| tab != "Files*").collect()
 }
 
 /// Presses the link to Source in Notes and opens it.
