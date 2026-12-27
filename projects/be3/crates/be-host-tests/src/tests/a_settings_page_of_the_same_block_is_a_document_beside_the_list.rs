@@ -9,6 +9,7 @@ fn a_settings_page_of_the_same_block_is_a_document_beside_the_list() {
     host.click("#settings.devices");
     host.wait("#devices.same");
     host.gone("#settings.display");
+    host.wait("Tab \"Compare devices +1\" selected");
     host.run(&["settle"]);
     host.snapshot("a_settings_page_of_the_same_block_is_a_document_beside_the_list");
     host.key("ctrl+PageUp");

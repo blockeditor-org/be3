@@ -254,7 +254,7 @@ fn tabs(state: &DockState, entries: Vec<Entry>) -> Vec<u64> {
 /// The dock of its own of a document, whose tabs are numbered from ten times the document's number.
 fn inner(document: u64) -> DockSpecNode {
     let tabs = [document * 10, document * 10 + 1];
-    kept(&format!("joined:{document}/inner"), &tabs)
+    pane(&format!("joined:{document}/inner"), &tabs)
 }
 
 /// Documents 1 and 2, each with a dock of its own joined in its place, and `others` after them.

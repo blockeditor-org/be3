@@ -302,6 +302,9 @@ impl Workspace {
                 return "Untitled".to_owned();
             };
             let types = workspace.types();
+            if let Some(page) = item.page_editor(&types) {
+                return page.name.clone();
+            }
             if let Some(info) = workspace.info(item.id) {
                 return info.label(types.as_ref()).name;
             }
@@ -333,9 +336,11 @@ impl Workspace {
                     false => ICON_APP_WINDOW,
                 });
             }
-            workspace.tab(tab).and_then(|item| {
-                be_sdk_beui::label_glyph(&workspace.label(item.id, item.block_type))
-            })
+            let item = workspace.tab(tab)?;
+            match item.page_editor(&workspace.types()) {
+                Some(page) => page.icon,
+                None => be_sdk_beui::label_glyph(&workspace.label(item.id, item.block_type)),
+            }
         })
     }
 
@@ -506,7 +511,11 @@ impl Workspace {
                 TabItem::new(request.block_id, request.block_type)
                     .edited_with(request.editor)
                     .page(own && request.editor.is_some())
-                    .after(request.from.and_then(|from| self.tab_showing(from))),
+                    .after(
+                        request
+                            .from
+                            .and_then(|from| untrack(|| self.tab_meant(from))),
+                    ),
                 request.via,
             );
         }
@@ -1044,21 +1053,28 @@ impl Workspace {
         }
     }
 
+    /// The tab with the focus, on a phone the one shown.
+    fn current_tab(&self) -> Option<TabId> {
+        let layout = &self.state.value().layout;
+        match self.phone.get() {
+            true => layout.shown(),
+            false => layout.focused(),
+        }
+    }
+
+    /// The tab meant by the block `id`, of its own and those of its pages: the current one, else
+    /// the block's own.
+    fn tab_meant(&self, id: Uuid) -> Option<TabId> {
+        let current = self.current_tab();
+        let current = current.filter(|tab| self.tab(*tab).is_some_and(|item| item.id == id));
+        current.or_else(|| self.tab_where(|item| item.id == id && !item.page))
+    }
+
     fn report_focus(&self) {
         let inner = self.state.value();
-        let shown = match self.phone.get() {
-            true => inner.layout.shown(),
-            false => inner.layout.focused(),
-        };
+        let shown = self.current_tab();
         let current = shown.and_then(|tab| self.tab(tab));
-        // The tab shown is the one meant, of a block and its pages.
-        let editor = |id| match current.filter(|item| item.id == id) {
-            Some(item) => item.editor,
-            None => self.tabs.with(|tabs| {
-                let mut items = tabs.values();
-                items.find(|item| item.id == id && !item.page)?.editor
-            }),
-        };
+        let editor = |id| self.tab(self.tab_meant(id)?)?.editor;
         let current = current.map(|item| item.id);
         self.routes.track();
         // A revealed container holds the focus until a block's tab other than the one shown
@@ -1192,9 +1208,9 @@ impl Workspace {
         self.record_via(item.id, via);
         self.record_type(item.id, item.block_type);
         let shown = match item.page {
-            true => {
+            true => untrack(|| {
                 self.tab_where(|held| held.page && (held.id, held.editor) == (item.id, item.editor))
-            }
+            }),
             false => self.tab_showing(item.id),
         };
         if let Some(tab) = shown {
@@ -1278,11 +1294,11 @@ impl Workspace {
 
     /// The tab of the block `id` itself, not of a page of it.
     pub fn tab_showing(&self, id: Uuid) -> Option<TabId> {
-        self.tab_where(|item| item.id == id && !item.page)
+        untrack(|| self.tab_where(|item| item.id == id && !item.page))
     }
 
     fn tab_where(&self, is: impl Fn(&TabItem) -> bool) -> Option<TabId> {
-        self.tabs.with_untracked(|tabs| {
+        self.tabs.with(|tabs| {
             let mut tabs = tabs.iter();
             tabs.find(|(_, item)| is(item)).map(|(tab, _)| *tab)
         })

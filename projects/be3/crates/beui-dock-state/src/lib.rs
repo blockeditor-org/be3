@@ -527,6 +527,8 @@ pub struct DockState {
     lookup: Lookup,
     shows: u64,
     see_through: Vec<TabId>,
+    /// The document each tab is a side pane of (`DockSpec::side_panes`).
+    side_panes: BTreeMap<TabId, TabId>,
     compact: Vec<DockCompact>,
     hidden: Vec<SurfaceId>,
     auto_hidden: Vec<DockBand>,
@@ -562,6 +564,7 @@ impl DockState {
             lookup: Lookup::default(),
             shows: 0,
             see_through: Vec::new(),
+            side_panes: BTreeMap::new(),
             compact: Vec::new(),
             hidden: Vec::new(),
             auto_hidden: Vec::new(),
@@ -1174,7 +1177,13 @@ impl DockState {
         let index = index.min(target.entries.len());
         target.entries.insert(index, entry);
         target.active = index;
-        // A group's stage is empty while what stands in it is still where it was before.
+        self.focus_entry(leaf, entry);
+    }
+
+    /// Focuses the pane of `entry`, which `leaf` shows, that had the focus last. The tab a joined
+    /// dock shows may still lie where it was before the dock came (`reconcile` moves it after), so
+    /// its stage may be empty: the dock's first tab then says which pane it is.
+    fn focus_entry(&mut self, leaf: LeafId, entry: Entry) {
         let shown = self.shown_tab(entry);
         let shown = shown.or_else(|| self.entry_tabs(entry).first().copied());
         let shown = shown.and_then(|tab| self.find(tab));
@@ -1685,14 +1694,14 @@ impl DockState {
                 self.groups.retain(|candidate| candidate.id != group);
                 return true;
             };
-            let documents = self.documents(Entry::Group(group)).len();
-            if documents == 0 {
+            let held = self.held(Entry::Group(group)).len();
+            if held == 0 {
                 self.take(Entry::Group(group));
                 self.invalidate();
                 self.groups.retain(|candidate| candidate.id != group);
                 return true;
             }
-            if documents == 1 || self.document_group_of(holder).is_some() {
+            if held == 1 || self.document_group_of(holder).is_some() {
                 self.dissolve(group);
                 return true;
             }
@@ -1720,8 +1729,35 @@ impl DockState {
     }
 
     /// The documents a tab holds, in its panes' order: itself, or, for a group the person made, each
-    /// tab or pinned group in it.
+    /// tab or pinned group in it but the documents' side panes.
     pub fn documents(&self, entry: Entry) -> Vec<Entry> {
+        let held = self.held(entry);
+        let is_document = |entry: &Entry| {
+            let of = self.side_pane_of(*entry);
+            of.is_none_or(|of| !held.contains(&of))
+        };
+        held.iter().copied().filter(is_document).collect()
+    }
+
+    /// The document `entry` is a side pane of, which goes by the group in its place while a dock of
+    /// its own is joined.
+    fn side_pane_of(&self, entry: Entry) -> Option<Entry> {
+        let of = *self.side_panes.get(&entry.tab()?)?;
+        Some(self.hosted_by(of).map_or(Entry::Tab(of), Entry::Group))
+    }
+
+    /// The tab showing the document that `tab` is a side pane of in its tab, or else `tab`.
+    pub fn document_of(&self, tab: TabId) -> TabId {
+        let of = self.side_panes.get(&tab);
+        let of = of.filter(|_| {
+            let top = self.top_entry(tab);
+            top.is_some_and(|top| !self.documents(top).contains(&Entry::Tab(tab)))
+        });
+        of.map_or(tab, |of| self.shown_of(*of))
+    }
+
+    /// `documents`, and their side panes.
+    fn held(&self, entry: Entry) -> Vec<Entry> {
         match entry {
             Entry::Group(group) if !self.is_pinned(group) => self
                 .tree_leaves(Tree::Group(group))
@@ -1750,8 +1786,16 @@ impl DockState {
     }
 
     /// The document a tab shows, or showed last: of a group the person made, the one its pane shown
-    /// last shows.
+    /// last shows or is a side pane of.
     pub fn shown_document(&self, entry: Entry) -> Entry {
+        let shown = self.shown_in(entry);
+        let of = self.side_pane_of(shown);
+        of.filter(|of| self.held(entry).contains(of))
+            .unwrap_or(shown)
+    }
+
+    /// `shown_document`, or its side pane where that was shown last.
+    fn shown_in(&self, entry: Entry) -> Entry {
         match entry {
             Entry::Group(group) if !self.is_pinned(group) => self
                 .last_leaf(group)
@@ -1766,7 +1810,7 @@ impl DockState {
     pub fn shown_tab(&self, entry: Entry) -> Option<TabId> {
         let mut entry = entry;
         loop {
-            entry = match self.shown_document(entry) {
+            entry = match self.shown_in(entry) {
                 Entry::Tab(tab) => return Some(tab),
                 Entry::Group(group) => {
                     let tree = Tree::Group(group);
@@ -1785,12 +1829,11 @@ impl DockState {
         let Some((leaf, index)) = self.locate(entry) else {
             return;
         };
-        let shown = self.shown_tab(entry).and_then(|tab| self.find(tab));
         // Not `set_active_index`, which counts what the focus is still on as shown.
         if let Some(leaf) = self.leaf_mut(leaf) {
             leaf.active = index;
         }
-        self.focus(shown.map_or(leaf, |shown| shown.leaf));
+        self.focus_entry(leaf, entry);
     }
 
     /// Lays the entries of `group` into the bar holding it, in its place, showing the one it did.
@@ -1799,8 +1842,8 @@ impl DockState {
             return;
         };
         let leaves = self.tree_leaves(Tree::Group(group));
-        let shown = Some(self.shown_document(Entry::Group(group)));
-        let entries = self.documents(Entry::Group(group));
+        let shown = Some(self.shown_in(Entry::Group(group)));
+        let entries = self.held(Entry::Group(group));
         let offset = entries.iter().position(|entry| Some(*entry) == shown);
         self.invalidate();
         self.groups.retain(|candidate| candidate.id != group);

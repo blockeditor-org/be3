@@ -208,6 +208,7 @@ fn dock_tab(tab: u64, title: &str) -> be_sdk_api::DockTab {
         closable: false,
         back_closes: true,
         unread: 0,
+        side_pane_of: None,
         group: None,
         notice: None,
         picture: None,

@@ -1,12 +1,13 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
 use beui_dock_state::{
-    DockBarPane, DockBarPlacement, DockMode, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
-    DockSpecPane, DockSpecWindow, DockState, SIDE_PANEL_WIDTH, SplitSize, TabId, joined_host,
-    joined_key, joined_prefix,
+    DockBarPane, DockBarPlacement, DockMode, DockOpensIn, DockSpec, DockSpecBar, DockSpecEntry,
+    DockSpecNode, DockSpecPane, DockSpecWindow, DockState, SIDE_PANEL_WIDTH, SplitSize, TabId,
+    joined_host, joined_key, joined_prefix,
 };
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -1050,6 +1051,13 @@ impl AnyDockingLayout {
         spec.opens_in = tabs
             .filter_map(|(tab, entry)| Some((*tab, opens_in(entry)?)))
             .collect();
+        let beside = spec.opens_in.iter();
+        let beside = beside.filter_map(|(tab, opens)| match opens {
+            DockOpensIn::Beside(of) => Some((*tab, *of)),
+            DockOpensIn::After(_) => None,
+        });
+        spec.side_panes = std::mem::take(&mut found.side_panes);
+        spec.side_panes.extend(beside);
         spec
     }
 
@@ -1240,6 +1248,11 @@ impl AnyDockingLayout {
             let tab = self.mint_foreign(host, *inner);
             found.see_through.push(tab);
         }
+        for (pane, of) in &spec.side_panes {
+            let pane = self.mint_foreign(host, *pane);
+            let of = self.mint_foreign(host, *of);
+            found.side_panes.insert(pane, of);
+        }
         let dialogs = joined
             .declaration
             .borrow()
@@ -1391,6 +1404,7 @@ struct Found {
     bars: HashMap<TabId, (String, String, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
     see_through: Vec<TabId>,
+    side_panes: BTreeMap<TabId, TabId>,
     /// Whether the dock has a stage, which locks every pane and makes its tabs panels.
     staged: bool,
     /// The stage's pane and its tab.
@@ -1418,6 +1432,7 @@ impl Default for Found {
             dialogs: Vec::new(),
             parts: HashMap::default(),
             see_through: Vec::new(),
+            side_panes: BTreeMap::new(),
             staged: false,
             stage: None,
             chrome_shown: true,
