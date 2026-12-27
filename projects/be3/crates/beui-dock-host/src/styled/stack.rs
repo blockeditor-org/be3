@@ -89,7 +89,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     let nudge = nudged(named_below, 1.0);
     let nudge_below = nudged(named, -1.0);
     let below = create_signal(None::<DockStackPage>);
-    // An arrow that both pages have stays as it is.
+    // An arrow that both pages have stays as it is, and one that only one has goes with its title.
     let kept = create_memo(move || {
         below
             .get()
@@ -97,12 +97,12 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     });
     let arrow = create_memo(move || match kept.get() {
         true => 1.0,
-        false => cover.get(),
+        false => named.get(),
     });
     let uncovered = create_memo(move || 1.0 - cover.get());
     let arrow_below = create_memo(move || match kept.get() {
         true => 0.0,
-        false => uncovered.get(),
+        false => named_below.get(),
     });
     let theme = use_theme().kind;
     let fade = create_memo(move || match theme.get() {
@@ -311,7 +311,10 @@ fn DockStackMarks(
     let other = create_memo(move || below.get().and_then(|below| below.marks.get()));
     let together = create_memo(move || {
         let same = |of: DockMarks| (of.tab, of.count);
-        marks.get().zip(other.get()).is_some_and(|(marks, other)| same(marks) == same(other))
+        marks
+            .get()
+            .zip(other.get())
+            .is_some_and(|(marks, other)| same(marks) == same(other))
     });
     let at = create_memo(move || {
         let at = marks.get().map_or(0.0, |marks| marks.at as f32);

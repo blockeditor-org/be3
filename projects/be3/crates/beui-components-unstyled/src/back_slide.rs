@@ -618,7 +618,11 @@ pub fn BackSlide(
             MovesTo::Back => behind.map(|behind| behind.call(cover.read_only())),
             MovesTo::Beside(side) => beside.map(|beside| beside.call(side)),
         };
-        built.unwrap_or_else(|| view! { <Frame /> })
+        built.unwrap_or_else(|| {
+            view! {
+                <Frame />
+            }
+        })
     };
     view! {
         <Layers>

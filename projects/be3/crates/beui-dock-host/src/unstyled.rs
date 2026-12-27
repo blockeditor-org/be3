@@ -2625,18 +2625,20 @@ fn DockStack(dock: State) -> NodeId {
             }}
             has_beside={Func::new(move |side| beside_of(side).is_some())}
             beside={move |side: Beside| {
-                let to = beside_of(side);
-                beside.set(to);
+                let Some(to) = beside_of(side) else {
+                    return view! {
+                        <Frame />
+                    };
+                };
+                beside.set(Some(to));
                 on_cleanup(move || beside.set(None));
-                let covered = create_memo(move || to.is_some_and(|tab| !dock.whole(tab)));
+                let covered = create_memo(move || !dock.whole(to));
                 let still = create_memo(|| false);
                 view! {
                     <Layers>
-                        {page_preview(dock, to)}
+                        <PagePreview dock tab=to />
                         <Show value={covered}>
-                            <Layers>
-                                {dock.loading.map(|loading| loading.call(still))}
-                            </Layers>
+                            <Layers>{dock.loading.map(|loading| loading.call(still))}</Layers>
                         </Show>
                     </Layers>
                 }
@@ -2690,18 +2692,20 @@ fn DockStack(dock: State) -> NodeId {
 #[component]
 fn BackPreview(dock: State) -> NodeId {
     let state = dock.state;
-    let back = state.with_untracked(DockState::back);
-    page_preview(dock, back.map(|visit| visit.from))
-}
-
-/// The page of `shown` as a move shows it before it is gone to.
-fn page_preview(dock: State, shown: Option<TabId>) -> NodeId {
-    let state = dock.state;
-    let Some(tab) = shown else {
+    let Some(visit) = state.with_untracked(DockState::back) else {
         return view! {
             <Frame />
         };
     };
+    view! {
+        <PagePreview dock tab={visit.from} />
+    }
+}
+
+/// The page of `shown` as a move shows it before it is gone to.
+#[component]
+fn PagePreview(dock: State, tab: TabId) -> NodeId {
+    let state = dock.state;
     let staged = create_memo(move || state.with(|state| state.compact_tree_of(tab)));
     let shown = create_memo(move || Some(tab));
     view! {
@@ -2836,7 +2840,9 @@ fn switcher_handle(
         state.with(|state| tab_entry(state, tab))
     });
     let documents = create_memo(move || {
-        let documents = here.get().map(|here| state.with(|state| state.documents(here)));
+        let documents = here
+            .get()
+            .map(|here| state.with(|state| state.documents(here)));
         let mut documents = documents.unwrap_or_default();
         documents.retain(|document| dock.entry_closable(*document));
         documents

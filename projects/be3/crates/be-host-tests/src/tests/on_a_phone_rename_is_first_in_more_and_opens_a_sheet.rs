@@ -9,8 +9,13 @@ fn on_a_phone_rename_is_first_in_more_and_opens_a_sheet() {
     host.wait("MenuItem \"Rename\"");
     host.wait_still("#sheet.handle");
     let tree = host.tree();
-    let first = tree.lines().find(|line| line.trim().starts_with("MenuItem"));
-    assert!(first.is_some_and(|line| line.contains("\"Rename\"")), "{tree}");
+    let first = tree
+        .lines()
+        .find(|line| line.trim().starts_with("MenuItem"));
+    assert!(
+        first.is_some_and(|line| line.contains("\"Rename\"")),
+        "{tree}"
+    );
     host.click("MenuItem \"Rename\"");
     host.wait("#rename.name");
     host.wait_still("#sheet.handle");

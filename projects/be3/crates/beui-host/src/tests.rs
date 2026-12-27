@@ -723,6 +723,8 @@ mod a_submenu_escapes_as_a_layer_nested_in_its_menu;
 mod a_submenu_holding_the_chosen_radio_reads_as_chosen;
 mod a_swipe_a_key_comes_before_in_a_late_frame_is_no_hold;
 mod a_swipe_a_late_frame_brings_whole_is_no_hold;
+mod a_swipe_carries_both_pages_and_turned_back_changes_nothing;
+mod a_swipe_with_motion_reduced_is_there_as_it_is_let_go;
 mod a_switcher_card_offers_its_tabs_menu_and_closes_when_an_item_runs;
 mod a_tab_asked_for_as_its_dock_is_restored_is_shown_at_once;
 mod a_tab_carried_along_its_bar_stays_in_it_past_the_end_of_the_one_beside_it;
@@ -1198,6 +1200,7 @@ mod on_laid_out_asked_again_runs_again_in_the_same_frame_without_a_layout;
 mod on_laid_out_runs_again_after_each_layout_its_answers_ask_for;
 mod one_child_can_align_itself_apart_from_its_row;
 mod only_a_menu_covers_its_anchor_when_neither_side_has_room;
+mod only_a_swipe_on_the_title_goes_to_another_document;
 mod open_inspector_opens_the_inspector_from_inside_the_document;
 mod opening_a_menu_button_damages_only_the_button_and_its_menu;
 mod opening_a_menu_damages_only_where_it_appears;
@@ -1335,8 +1338,6 @@ mod text_that_does_not_fit_ends_in_an_ellipsis;
 mod text_widgets_sit_in_the_text_and_blocks_below_their_line;
 mod text_with_spans_wraps_places_inline_items_and_answers_where_indices_are;
 mod the_arrow_keys_step_a_focused_sheet_handle_between_its_stops;
-mod a_swipe_on_a_stacked_docks_title_goes_through_its_tabs_documents;
-mod the_switcher_lists_the_documents_of_the_tab_shown_then_the_other_tabs;
 mod the_bar_of_a_stacked_dock_is_as_it_was_once_a_back_gesture_is_called_off;
 mod the_bar_of_a_stacked_dock_stays_still_as_its_back_button_slides_the_page_away;
 mod the_caret_of_a_focused_text_area_blinks_on_a_deadline;
@@ -1401,6 +1402,7 @@ mod the_simulated_cursor_takes_the_shape_the_document_asks_for;
 mod the_simulated_input_bars_take_their_room_out_of_the_document;
 mod the_simulated_mouse_opens_the_on_screen_keyboard_and_fingers_type_on_it;
 mod the_software_keyboard_covers_the_share_of_the_screen_it_is_set_to;
+mod the_switcher_lists_the_documents_of_the_tab_shown_then_the_other_tabs;
 mod the_theme_follows_the_preferences_after_the_first_component_that_asked_for_it_goes;
 mod the_top_layer_takes_a_click_over_the_layer_below;
 mod the_window_follows_the_title_and_clear_color_of_its_root;
@@ -1408,6 +1410,7 @@ mod the_window_is_asked_for_fullscreen_and_says_when_it_is;
 mod the_window_is_raised_once_when_the_program_asks;
 mod the_window_is_shown_the_ime_again_after_typing_into_it;
 mod the_window_is_told_where_the_caret_is_in_its_own_units;
+mod three_swipes_on_a_stacked_docks_title_go_through_three_documents;
 mod tiling_a_stacked_dock_with_its_switcher_open_closes_the_switcher;
 mod toasts_read_as_a_live_log_with_errors_as_alerts;
 mod tooltips_share_a_warm_up_that_cools_down_after_the_last_one_closes;
@@ -3268,6 +3271,7 @@ use crate::primitives::{Backdrop, Interactive};
 use crate::styled::Fullscreen;
 use crate::unstyled::ScrollOverscrollHandle;
 use crate::unstyled::WindowAnchor;
+use crate::{PreferenceLayer, PreferenceSource};
 use crate::{WindowId, WindowPlacement, WindowRequest};
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
@@ -4460,7 +4464,8 @@ impl Stack {
     fn title(&self) -> Pos2 {
         ::beui_reactive::flush();
         let titles = self.harness.document().find_test_ids("dock.switch");
-        self.harness.center(*titles.last().expect("the bar has a title"))
+        self.harness
+            .center(*titles.last().expect("the bar has a title"))
     }
 
     /// Swipes the title by `by` over a few frames and lets go while the finger moves.
@@ -4622,3 +4627,6 @@ fn lands(several: bool, at: impl FnOnce(&Docks) -> Pos2) -> Docks {
     docks
 }
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Above, Side::Below];
+
+const LEFT: Vec2 = vec2(-120.0, 0.0);
+const RIGHT: Vec2 = vec2(120.0, 0.0);
