@@ -273,6 +273,16 @@ impl ClientError {
         self.is_unreachable() || matches!(self, Self::Newer(_))
     }
 
+    /// Whether the bytes asked for were had and are at fault, so that reading them again fails
+    /// the same.
+    pub fn is_unreadable(&self) -> bool {
+        use StoreError::{ChunkTooLarge, Corrupt, Encoding};
+        matches!(
+            self,
+            Self::Content(_) | Self::Store(Corrupt | Encoding(_) | ChunkTooLarge)
+        )
+    }
+
     /// Whether asking the same again later may answer: the server is out of reach, or refused
     /// for its own state (its store failed, a rate limit) rather than for what was asked, or
     /// a log stops at what only a newer build knows, which an update of the app reads. Until

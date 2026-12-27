@@ -5,11 +5,13 @@ mod dialogs;
 mod host_panel;
 mod linked;
 mod menu;
+mod notice;
 mod panel;
 mod program;
 mod saved;
 mod share;
 mod tab;
+mod unreadable;
 mod window_picker;
 mod workspace;
 

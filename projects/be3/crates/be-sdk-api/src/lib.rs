@@ -3190,6 +3190,9 @@ pub mod blocks {
         /// The host is offline and holds no version of the block's content whole, so the block
         /// can be neither opened nor changed until it reconnects.
         pub out_of_reach: bool,
+        /// What the block holds was had and does not read (it is damaged or gone for good, or
+        /// another version saved it), so its editors show nothing until its head moves.
+        pub unreadable: bool,
         /// How many things in the block's content this account has not read, for a type
         /// that counts them (a chat's new messages); zero otherwise.
         pub unread: u32,

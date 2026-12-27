@@ -57,7 +57,7 @@ Guides:
 - projects/be3/guides/blocks/server.md: the storage crates, be-server (protocol, publishing, organizations, access, announcements, accounts), running a server, test harnesses and the fault relay
 - projects/be3/guides/blocks/client.md: `Peer` and `Connection`, live sessions and ownership, the refs database, saving and the outbox
 - projects/be3/guides/blocks/content_types.md: content traits, `be_block_model` documents, sequences, the stored form and how it changes, blobs, testing a type
-- projects/be3/guides/blocks/host.md: how the host holds content: type registry, stale blocks, worker and replicas, offline and stopping, the graph mirror, metadata, create/import/export, undo
+- projects/be3/guides/blocks/host.md: how the host holds content: type registry, unreadable blocks, worker and replicas, offline and stopping, the graph mirror, metadata, create/import/export, undo
 - projects/be3/guides/blocks/apps.md: blocks on the app protocol: content frames, state and change callbacks, the region driver, graph queries and commands, presence, peer messages, LiveText
 - projects/be3/guides/blocks/version_control.md: repositories, checkouts, snapshots, conflicts as data, local ids
 - projects/be3/guides/blocks/keys.md: keys, scopes, rotation, escrow, identity and pairing, contacts, what the server can and cannot do
