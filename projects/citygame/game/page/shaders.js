@@ -84,8 +84,8 @@ vec3 toThing(vec4 q,vec3 v){return vec3(q.x*v.x-q.y*v.z,v.y,q.x*v.z+q.y*v.x);}
 #define ROOM room
 #endif
 `;
-const VS = GLSL_COMMON + GLSL_RISE + GLSL_STAND + `
-in vec3 anrm; in vec4 acol;
+const VS = GLSL_COMMON + GLSL_AIR + GLSL_RISE + GLSL_STAND + `
+in vec4 anrm; in vec4 acol;
 #ifndef NPC
 in float room;
 #else
@@ -101,11 +101,11 @@ void limb(inout vec3 q,inout vec3 n,float l,float a,float b){float w=b*smoothste
 #ifdef BATCH
 // what the pixels can work out for themselves is not handed on: that is memory to go through for each of a million corners
 out vec4 vWH; out vec3 vN; out mediump vec3 vC; flat out int vM,vR9;
-void main(){vec3 w=position;vec2 u=UP;vWH=vec4(w,u.y);vN=toCity(FRAME,anrm.xyz);vC=acol.rgb;vM=int(acol.a*255.+.5);vR9=int(room+.5);gl_Position=projectionMatrix*viewMatrix*vec4(w.x,w.y+u.x*uUp,w.z,1.);}
+void main(){vec3 w=position;vec2 u=UP;vWH=vec4(w,u.y);vN=toCity(FRAME,anrm.xyz);vC=acol.rgb;vM=int(acol.a*255.+.5);vR9=int(room+.5);if((vR9&8191)==0)w=blown(w,anrm.w,vM&31);gl_Position=projectionMatrix*viewMatrix*vec4(w.x,w.y+u.x*uUp,w.z,1.);}
 #else
 out vec3 vW,vP,vN,vC,vL,vV; flat out int vM; flat out int vR; out float vH;
 void main(){
-  vec3 p=position,n=anrm,c=acol.rgb; float rm=0.; vM=int(acol.a*255.+.5);
+  vec3 p=position,n=anrm.xyz,c=acol.rgb; float rm=0.; vM=int(acol.a*255.+.5);
 #ifndef NPC
   rm=ROOM;
 #else
@@ -131,9 +131,9 @@ void main(){
 #ifdef USE_INSTANCING
   w=instanceMatrix*w; w=vec4(w.xyz+vec3(instanceMatrix[0].w,instanceMatrix[1].w,instanceMatrix[2].w)*uSince,1.); n=mat3(instanceMatrix)*n; n=normalize(n); // the row that a matrix has no use for says how fast the thing moves
   // patterns stick to the thing itself, in its own size, wherever it is carried
-  vP=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vL=anrm;
+  vP=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vL=anrm.xyz;
 #elif defined(NPC)
-  vP=position*lk(0).a; vL=anrm;
+  vP=position*lk(0).a; vL=anrm.xyz;
 #else
   vP=w.xyz; vL=n;
 #endif
@@ -145,12 +145,12 @@ void main(){
 #elif defined(RIGID)
   float up2=uCar; vH=0.;
 #else
-  vec2 hr=risen(vW,vM>=224?1.:0.); float up2=hr.y; vH=hr.x;
+  vec2 hr=risen(vW,vM>=224?1.:0.); float up2=hr.y; vH=hr.x; if(vR==0)w.xyz=blown(w.xyz,anrm.w,vM&31);
 #endif
   w.y+=up2*uUp; gl_Position=projectionMatrix*viewMatrix*w;
 }
 #endif`;
-const FS = GLSL_COMMON + GLSL_VOL + GLSL_SUN + GLSL_LAMPS + `
+const FS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + GLSL_SUN + GLSL_LAMPS + `
 uniform int uTest; // what to leave out, for page/bench.js to see what it costs
 uniform highp sampler2D uRooms,uOpen;
 out vec4 o;
@@ -237,6 +237,7 @@ vec3 r1=cross(wy,n),r2=cross(n,wx);float dt=dot(wx,r1);vec3 gr=(r1*dot(hq,qx)+r2
 vec3 gr=hq.x*qT+hq.y*qB;
 #endif
 vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
+  float pud=0.;if(uAny.x>.003&&vR==0&&ln.y>.6&&m!=7&&m!=12){float k=wetAt(vW,pud);if(k>0.){pud*=step(.985,ln.y);alb*=mix(1.,.52,k)*(1.-.3*pud);gl=mix(gl,max(gl,.42),k);if(pud>0.){vec2 r=rings(vW.xz)*clamp(1.6-distance(vW,uEye)*.12,0.,1.);n=normalize(mix(n,vec3(r.x*.2,1.,r.y*.2),pud));gl=mix(gl,.92,pud);}}}
   // round things are made of flat pieces, and those are what the shadow map has seen
   vec3 L=vec3(0),spc=vec3(0); vec3 gn=normalize(vN),fn=curved?normalize(cross(wx,wy)):gn; float sun=max(dot(n,uSunD),0.)*smoothstep(0.,.07,dot(gn,uSunD)); float s=sun*uDay>0.?uTest==1?1.:shadow(vW,fn):0.; if(s>0.&&uTest!=1)s*=shadowD(vW,fn*sign(dot(fn,gn)+1e-4));
   bool own=vR!=0&&texelFetch(uOpen,ivec2(0,vR),0).w>=0.; Vol v; vec3 I=vec3(0); float oc=0.; if((!own||m==12)&&uTest!=2){v=vol(vW+gn*1.25);I=irr(v,n);oc=clamp(dot(v.a*dayA()+v.b*lampK(),vec3(.33))*2.5,0.,1.);}
@@ -278,20 +279,21 @@ vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
   L+=SUNC*.66*uDay*sun*s; if(s>0.&&gl>.03){float q=mix(16.,260.,gl);spc+=SUNC*uDay*s*sun*pow(max(dot(n,normalize(uSunD+V)),0.),q)*(q+8.)*.02*gl;}
   if(m==7)L+=SUNC*uDay*.12*max(dot(-V,uSunD),0.)*shadow1(vW+uSunD*1.2); // sun through leaves
   vec3 col=alb*L+em+spc;
-  if(vR==0||m==12){float f=pow(1.-max(dot(V,n),0.),5.);vec3 r=reflect(-V,n);col+=skyRefl(r)*(gl*(.25+.75*f))*(m==12?1.4:.8)*max(oc,s);}
+  if(vR==0||m==12){float f=pow(1.-max(dot(V,n),0.),5.);vec3 r=reflect(-V,n);col+=skyRefl(r)*(gl*(.25+.75*f))*(m==12?1.4:.8)*max(oc,s);if(pud>0.)col+=irr(v,r)*(.03+.6*f)*pud*.4;}
+  col=misted(col,vW,L,vR!=0);
   o=vec4(min(col,vec3(30.)),1./gl_FragCoord.w);
 }`;
 // Windows: opaque lit panes far away, real transparent glass up close.
-const GVS = GLSL_COMMON + GLSL_RISE + GLSL_STAND + `in vec3 anrm; in vec4 acol;
+const GVS = GLSL_COMMON + GLSL_RISE + GLSL_STAND + `in vec4 anrm; in vec4 acol;
 #ifdef BATCH
 in float room;
 #endif
 out vec3 vW,vN,vP,vL; out vec4 vC;
 void main(){
 #ifdef BATCH
-  vec4 q=FRAME;vW=position;vP=toThing(q,position-vec3(q.z,0,q.w));vL=anrm;vN=toCity(q,anrm);vC=acol;
+  vec4 q=FRAME;vW=position;vP=toThing(q,position-vec3(q.z,0,q.w));vL=anrm.xyz;vN=toCity(q,anrm.xyz);vC=acol;
 #else
-  STAND vP=position;vL=anrm;vW=(stand*vec4(position,1.)).xyz;vN=mat3(stand)*anrm;vC=acol;
+  STAND vP=position;vL=anrm.xyz;vW=(stand*vec4(position,1.)).xyz;vN=mat3(stand)*anrm.xyz;vC=acol;
 #endif
 #ifdef BATCH
   float up2=UP.x;
@@ -301,7 +303,7 @@ void main(){
   float up2=risen(vW,0.).y;
 #endif
   gl_Position=projectionMatrix*viewMatrix*vec4(vW+vec3(0,up2*uUp,0),1.);}`;
-const GFS = GLSL_COMMON + GLSL_VOL + `in vec3 vW,vN,vP,vL; in vec4 vC; out vec4 o;
+const GFS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + `in vec3 vW,vN,vP,vL; in vec4 vC; out vec4 o;
 void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; vec3 n=normalize(vN),ln=normalize(vL); if(dot(v,n)>0.){n=-n;ln=-ln;}
 #ifdef FAR
   if(t<1.)discard;
@@ -319,7 +321,7 @@ void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; ve
   float cur=step(.72,fract(vC.a*13.7))*step(.45,y); lit*=1.-.5*cur;
   vec3 fc=lit*mix(1.7,.75,uDay)+r*(.35+f*1.2)+vec3(.015,.025,.035);
 #ifdef FAR
-  o=vec4(fc,1./gl_FragCoord.w);
+  o=vec4(misted(fc,vW,vec3(0),false),1./gl_FragCoord.w);
 #else
   float al=body+f*.6;o=vec4(mix((r*f*1.5+near*f*2.+bodyC*(.35+body*3.))/al,fc,t),mix(al,1.,t));
 #endif
@@ -333,8 +335,8 @@ w.y+=uCar*uUp;
 w.y+=risen(vW,0.).y*uUp;
 #endif
 gl_Position=projectionMatrix*viewMatrix*w;}`;
-const SFS = GLSL_COMMON + GLSL_VOL + `uniform sampler2D uT; uniform highp sampler2D uRooms,uOpen; in vec2 vU; in float vE; in vec3 vW; flat in int vR; out vec4 o;
-void main(){vec3 c=texture(uT,vU).rgb;Vol v=vol(vW+normalize(uEye-vW)*1.);vec3 l=v.a*dayA()+v.b+v.lm*lampC(vW.x)*.5;l=vE>1.01?vec3(vE*mix(1.5,1.3,uDay)):clamp(l,vec3(mix(.3,.42,uDay)),vec3(1.6));if(vR>0&&vE<1.01)l*=mix(.07+(texelFetch(uOpen,ivec2(1,vR),0).w>0.?.28*uDay:0.),1.,texelFetch(uRooms,ivec2(2,vR),0).a);o=vec4(pow(c,vec3(2.2))*l,1./gl_FragCoord.w);}`;
+const SFS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + `uniform sampler2D uT; uniform highp sampler2D uRooms,uOpen; in vec2 vU; in float vE; in vec3 vW; flat in int vR; out vec4 o;
+void main(){vec3 c=texture(uT,vU).rgb;Vol v=vol(vW+normalize(uEye-vW)*1.);vec3 l=v.a*dayA()+v.b+v.lm*lampC(vW.x)*.5;l=vE>1.01?vec3(vE*mix(1.5,1.3,uDay)):clamp(l,vec3(mix(.3,.42,uDay)),vec3(1.6));if(vR>0&&vE<1.01)l*=mix(.07+(texelFetch(uOpen,ivec2(1,vR),0).w>0.?.28*uDay:0.),1.,texelFetch(uRooms,ivec2(2,vR),0).a);o=vec4(misted(pow(c,vec3(2.2))*l,vW,vec3(0),vR>0),1./gl_FragCoord.w);}`;
 const PLANET_FS = GLSL_COMMON + `in vec2 vU; out vec4 o; uniform vec3 uL;
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float z=i.z*57.;return mix(mix(mix(h21(i.xy+z),h21(i.xy+vec2(1,0)+z),f.x),mix(h21(i.xy+vec2(0,1)+z),h21(i.xy+vec2(1,1)+z),f.x),f.y),mix(mix(h21(i.xy+z+57.),h21(i.xy+vec2(1,0)+z+57.),f.x),mix(h21(i.xy+vec2(0,1)+z+57.),h21(i.xy+vec2(1,1)+z+57.),f.x),f.y),f.z);}
 float fb(vec3 p){float s=0.,a=.5;for(int i=0;i<8;i++){s+=a*n3(p);p=p*2.03+7.1;a*=.52;}return s;}
