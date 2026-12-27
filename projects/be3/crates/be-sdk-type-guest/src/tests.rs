@@ -53,6 +53,7 @@ mod a_conflicting_merge_keeps_the_unsealed_side_as_a_commit;
 mod a_document_hands_back_what_its_save_wrote;
 mod a_documents_parts_cross_the_type_protocol_in_their_shape;
 mod a_drag_begun_before_the_last_ones_commit_lands_leaves_that_commit_showing;
+mod a_drag_given_again_to_a_replica_opened_again_is_one_undo_step;
 mod a_drain_of_an_earlier_seal_leaves_an_edit_kept_after_it_sending;
 mod a_failed_merge_whose_next_try_cannot_start_is_tried_again;
 mod a_file_maps_to_a_block_and_back;
@@ -141,6 +142,7 @@ mod a_replacement_made_while_the_holder_is_gone_reaches_the_holder_that_takes_th
 mod a_replacement_mid_drag_ends_it;
 mod a_replacement_on_its_way_is_not_counted_as_held_by_the_head;
 mod a_replacement_on_the_peer_drops_the_layer_it_previews;
+mod a_replica_opened_again_as_it_joins_keeps_its_undo_steps;
 mod a_replica_opened_beside_another_and_that_one_each_hear_the_other;
 mod a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_lost;
 mod a_replica_released_before_its_edit_is_numbered_says_the_order_lacks_it;
@@ -251,6 +253,8 @@ mod typing_behind_an_unconfirmed_edit_goes_out_as_one_edit;
 mod typing_while_a_seal_waits_for_the_server_shows_at_once;
 mod undo_mid_drag_cancels_it;
 mod undo_reverts_only_this_devices_edit;
+mod undo_steps_from_before_a_join_change_what_they_changed;
+mod undo_steps_name_no_text_of_a_replica_opened_without_its_session_state;
 mod what_is_typed_while_a_seal_waits_on_the_server_is_journaled_at_once;
 mod what_is_typed_while_a_seal_waits_survives_a_crash_before_the_seal_is_answered;
 
@@ -753,6 +757,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// What the next `reopen` gives each editor's replica again of what it sent before, as the
     /// host does between attaching the editor and `resent`.
     given_again: Vec<(EditorId, FromEditor)>,
+    /// The undos and redos it is given again after those.
+    steps_again: Vec<Change>,
     /// Submissions are numbered as a device offline numbers them: in its own order, which the
     /// server lacks, answered as kept and heard by the device alone.
     offline_submits: bool,
@@ -878,6 +884,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             kept_carried: BTreeMap::new(),
             keeps_edits: false,
             given_again: Vec::new(),
+            steps_again: Vec::new(),
             offline_submits: false,
             order: Sequencer::starting(0),
             offline_order: None,
@@ -1034,35 +1041,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         self.settle();
         let (journal, local, sealed_head) = self.journal_on(local);
         let settles_on = sealed_head.as_ref().map(|sealed| sealed.commit);
-        let starts_over = journal.is_some() && self.journal_tag != self.devices[device].tag;
-        // A journal by another build comes without its entries, lost if it held any, as a
-        // host hands it over.
-        let tag = Hash::from_bytes(self.devices[device].tag.0);
-        let journal = journal.map(|journal| match starts_over {
-            false => journal,
-            true => Journal {
-                tag,
-                run: journal.run,
-                base: JournalBase {
-                    commit: local,
-                    sequence: journal
-                        .entries
-                        .last()
-                        .map_or(journal.base.sequence, |entry| entry.sequence),
-                    state: crate::wire::BaseState::decode(&journal.base.state)
-                        .map(|state| crate::wire::BaseState {
-                            content: Vec::new(),
-                            part: None,
-                            ..state
-                        })
-                        .unwrap_or_default()
-                        .encode(),
-                    parts: Vec::new(),
-                },
-                lost: journal.lost || !journal.entries.is_empty(),
-                entries: Vec::new(),
-            },
-        });
+        let (journal, starts_over) = self.handed_over(device, journal, local);
         let opening = Opening {
             content_type: C::CONTENT_TYPE,
             tag: self.devices[device].tag,
@@ -1151,9 +1130,48 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         held.status.journaled_taken = 0;
     }
 
+    /// `journal` as a host hands it to the device's replica opening on `local`, and whether that
+    /// starts the order over: one by another build comes without its entries, lost if it held any.
+    fn handed_over(
+        &self,
+        device: usize,
+        journal: Option<Journal>,
+        local: Option<CommitId>,
+    ) -> (Option<Journal>, bool) {
+        let starts_over = journal.is_some() && self.journal_tag != self.devices[device].tag;
+        let tag = Hash::from_bytes(self.devices[device].tag.0);
+        let journal = journal.map(|journal| match starts_over {
+            false => journal,
+            true => Journal {
+                tag,
+                run: journal.run,
+                base: JournalBase {
+                    commit: local,
+                    sequence: journal
+                        .entries
+                        .last()
+                        .map_or(journal.base.sequence, |entry| entry.sequence),
+                    state: crate::wire::BaseState::decode(&journal.base.state)
+                        .map(|state| crate::wire::BaseState {
+                            content: Vec::new(),
+                            part: None,
+                            ..state
+                        })
+                        .unwrap_or_default()
+                        .encode(),
+                    parts: Vec::new(),
+                },
+                lost: journal.lost || !journal.entries.is_empty(),
+                entries: Vec::new(),
+            },
+        });
+        (journal, starts_over)
+    }
+
     fn start_over(&mut self, device: usize) {
         let client = self.devices[device].client;
         let (journal, head, sealed_head) = self.journal_on(self.head);
+        let (journal, starts_over) = self.handed_over(device, journal, head);
         let status = &self.devices[device].status;
         let loaded_on = status.undo.as_ref().map(|_| status.positions);
         let opening = Opening {
@@ -1165,6 +1183,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             carried: std::mem::take(&mut self.carried),
             kept_on: self.kept_opening.take().or(loaded_on),
             journal,
+            starts_over,
             sealed_head,
             epoch: self.devices[device].status.epoch + 1,
             ..opening(client, head, self.lease.clone())
@@ -1193,10 +1212,14 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             .extract_if(.., |(to, _)| *to == editor)
             .map(|(_, message)| message)
             .collect();
+        let steps = std::mem::take(&mut self.steps_again);
         self.with_replica(device, |replica, host| {
             replica.attach(host, editor, editable, acknowledged);
             for message in again {
                 replica.message(host, Endpoint::Editor(editor), message.encode(), now);
+            }
+            for step in steps {
+                let _ = replica.change(host, step);
             }
             replica.resent(host, editor)
         });
