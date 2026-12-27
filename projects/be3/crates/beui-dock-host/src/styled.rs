@@ -974,17 +974,23 @@ fn DockTools(
     let label = tools_label(tab);
     let room = create_memo(move || room.get());
     let height = rest_height(direction);
+    // A page's own tools join those its tab came with a frame later. On e-paper a seam beside them
+    // would then be drawn twice, as it moves.
+    let theme = use_theme().kind;
+    let gap = create_memo(move || (theme.get() == ThemeKind::EPaper).then_some(0.0));
     view! {
         <Show value={move || menu.with(|menu| !menu.is_empty())}>|| {
             let (label, test_prefix) = (label.clone(), test_prefix.clone());
             view! {
-                <Pane material=Material::Chrome height align=Align2::CENTER>
-                    <Interactive capture_presses=true>
-                        <AtPlace place={in_title_bar()}>||
-                            <Toolbar label actions=menu room direction test_prefix />
-                        </AtPlace>
-                    </Interactive>
-                </Pane>
+                <ListItem gap>
+                    <Pane material=Material::Chrome height align=Align2::CENTER>
+                        <Interactive capture_presses=true>
+                            <AtPlace place={in_title_bar()}>||
+                                <Toolbar label actions=menu room direction test_prefix />
+                            </AtPlace>
+                        </Interactive>
+                    </Pane>
+                </ListItem>
             }
         }</Show>
     }
