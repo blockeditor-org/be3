@@ -13,13 +13,11 @@ fn an_awaited_lowering_shown_past_a_paths_last_whole_entry_is_still_awaited() {
     let root = Entry::root(
         &creator,
         creator_id.into_bytes(),
-        LogKind::Block,
-        block.into_bytes(),
+        log_of(block),
     );
     let check = |steps: &[Step]| {
         be_block_keys::check_log(
-            LogKind::Block,
-            block.into_bytes(),
+            log_of(block),
             root.hash(),
             steps,
             &|_| None,
@@ -31,7 +29,7 @@ fn an_awaited_lowering_shown_past_a_paths_last_whole_entry_is_still_awaited() {
             .next(
                 &creator,
                 creator_id.into_bytes(),
-                block.into_bytes(),
+                log_of(block),
                 Record::Grant(Grant {
                     grantee: grantee.into_bytes(),
                     identity: reader.identity(),

@@ -767,6 +767,19 @@ fn marked(
         .collect()
 }
 
+/// The access log of `block`, in the organization a test's `KeyBook` is of.
+fn log_of(block: Uuid) -> be_block_keys::LogId {
+    be_block_keys::LogId::Block {
+        organization: [0; 16],
+        block: block.into_bytes(),
+    }
+}
+
+/// What the author of an entry of the log of `block`, in `organization`, that says `text` signs.
+fn wrote(organization: Uuid, block: Uuid, text: &[u8]) -> be_block_keys::Statement {
+    crate::peer::entry_statement(organization, block, Uuid::nil(), Hash::of(text))
+}
+
 async fn workspace(peer: &Peer<MemoryStore>, name: &str) -> Uuid {
     peer.create_block(
         Uuid::now_v7(),

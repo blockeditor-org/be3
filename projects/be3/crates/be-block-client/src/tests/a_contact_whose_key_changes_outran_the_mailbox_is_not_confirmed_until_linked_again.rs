@@ -29,8 +29,9 @@ async fn a_contact_whose_key_changes_outran_the_mailbox_is_not_confirmed_until_l
     guest.refresh_contacts().await.unwrap();
     let account = guest.account();
     let block = Uuid::new_v4();
-    let signed = owner.sign_authored(block, b"by the old key");
-    let verify = || guest.verify_authored(owner.account(), block, b"by the old key", &signed, None);
+    let said = wrote(guest.organization(), block, b"by the old key");
+    let signed = owner.keys().identity().sign(&said);
+    let verify = || guest.verify_authored(owner.account(), &said, &signed, None);
     assert_eq!(verify().await.unwrap(), Signer::Verified);
 
     let mut current = owner.keys().identity().clone();
@@ -114,15 +115,10 @@ async fn a_contact_whose_key_changes_outran_the_mailbox_is_not_confirmed_until_l
         guest.verified_identity(owner.account()),
         Some(current.identity())
     );
+    let said = wrote(guest.organization(), block, b"by the new key");
     assert_eq!(
         guest
-            .verify_authored(
-                owner.account(),
-                block,
-                b"by the new key",
-                &current.sign_authored(block.into_bytes(), b"by the new key"),
-                None,
-            )
+            .verify_authored(owner.account(), &said, &current.sign(&said), None)
             .await
             .unwrap(),
         Signer::Verified

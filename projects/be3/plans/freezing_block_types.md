@@ -1,6 +1,6 @@
 # Freezing the first block types
 
-Depends on: projects/be3/plans/unified_serialization.md, steps 11 to 14.
+Depends on: projects/be3/plans/unified_serialization.md, steps 12 to 14.
 
 Text, folders, canvases, databases, images and files become formats every later build reads, so an
 update never costs anyone a block of these types. A block of any other type says clearly that it may
@@ -64,7 +64,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    keeps what it cannot read (a register, a map's entry) may hold it, which the derive checks.
    `Other(UnknownVariant)` is not for these: it is not `Copy`, and every match would need a case for it.
    The same is decided for each closed enum beneath the documents (`Admits`, `Placement`, `Level`,
-   `CommitKind`), where a value not understood is refused (unified_serialization.md, step 11).
+   `CommitKind`), where a value not understood is refused.
    Depends on: step 1.
 3. **A field's blank is recorded.** A field equal to its blank is not saved, so changing the blank
    changes every old document that never set it, and nothing would notice (`TextIndentation`'s two

@@ -29,7 +29,7 @@ fn authority_from_a_path_that_hides_a_lowering_is_refused() {
         Entry::sign(
             by,
             signer,
-            log,
+            log_of(log),
             Some(previous.hash()),
             lowers,
             Record::Grant(Grant {
@@ -42,7 +42,7 @@ fn authority_from_a_path_that_hides_a_lowering_is_refused() {
     };
 
     // Alice's folder: Bob manages it, Dave was granted View and revoked, and Erin edits it.
-    let folder_root = Entry::root(&alice, alice_id, LogKind::Block, folder);
+    let folder_root = Entry::root(&alice, alice_id, log_of(folder));
     let bob_manages = grant(
         &alice,
         alice_id,
@@ -89,11 +89,11 @@ fn authority_from_a_path_that_hides_a_lowering_is_refused() {
     );
 
     // Alice's note in the folder, which Bob grants Carol as a manager of the folder.
-    let note_root = Entry::root(&alice, alice_id, LogKind::Block, note);
+    let note_root = Entry::root(&alice, alice_id, log_of(note));
     let note_placed = Entry::sign(
         &alice,
         alice_id,
-        note,
+        log_of(note),
         Some(note_root.hash()),
         false,
         Record::Parent(Parent {
@@ -121,11 +121,10 @@ fn authority_from_a_path_that_hides_a_lowering_is_refused() {
         );
         let log =
             move |_: LogKind, block: [u8; 16]| (block == folder).then(|| folder_steps.clone());
-        let logs = Logs::new([0; 16], None, &log);
+        let logs = Logs::new(ORGANIZATION, None, &log);
         let outside = |asked: &Asked| answer(&logs, note, asked);
         check_log(
-            LogKind::Block,
-            note,
+            log_of(note),
             note_root.hash(),
             &[note_root.clone(), note_placed.clone(), to_carol],
             &outside,
@@ -175,7 +174,7 @@ fn authority_from_a_path_that_hides_a_lowering_is_refused() {
     );
     let mut forged = proof_path(LogKind::Block, &folder_log, carol_id, [bob_id], true);
     forged.push(Step::Reduced(bob_revoked.reduced()));
-    let partial = check_log(LogKind::Block, folder, folder_root.hash(), &forged, &|_| {
+    let partial = check_log(log_of(folder), folder_root.hash(), &forged, &|_| {
         None
     })
     .unwrap();

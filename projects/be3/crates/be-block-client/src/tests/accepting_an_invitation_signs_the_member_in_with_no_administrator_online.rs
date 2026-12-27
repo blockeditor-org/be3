@@ -128,7 +128,7 @@ async fn accepting_an_invitation_signs_the_member_in_with_no_administrator_onlin
     let forged = be_block_keys::Entry::sign(
         second.keys().identity(),
         second.account().into_bytes(),
-        organization.into_bytes(),
+        be_block_keys::LogId::Organization(organization.into_bytes()),
         Some(head),
         false,
         endorsed.record,

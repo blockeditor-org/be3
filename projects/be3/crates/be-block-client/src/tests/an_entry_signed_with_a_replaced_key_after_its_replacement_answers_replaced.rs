@@ -55,10 +55,12 @@ async fn an_entry_signed_with_a_replaced_key_after_its_replacement_answers_repla
         bytes: b"from the phone".to_vec(),
     };
     let id = Uuid::new_v4();
-    let signature = old.sign_authored(
-        team.into_bytes(),
-        &be_block_protocol::log_signed(id, from_phone.hash("test.app")),
-    );
+    let signature = old.sign(&crate::peer::entry_statement(
+        owner.organization(),
+        team,
+        id,
+        from_phone.hash("test.app"),
+    ));
     let database = harness.database();
     be_server::log::append(
         &database,

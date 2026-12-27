@@ -8,7 +8,7 @@ use be_block_store::Keyring;
 
 /// An honest proof path of an organization's log keeps every administrator record whole, and
 /// every record about one who administered it (projects/be3/guides/blocks/keys.md, "Proof paths"): a path
-/// that reduces an administrator record is refused (`Reduced::administers`), and one that reduces
+/// that reduces an administrator record is refused (`Outline::administers`), and one that reduces
 /// an entry that lowered anyone may hide an administrator's removal. A reader served such a path
 /// names no administrator by it: a key the removed administrator seals it as one is not taken,
 /// though the same seal is taken by a path that shows them administering still, at the head
@@ -23,13 +23,11 @@ fn a_demotion_hidden_from_an_organization_path_names_no_administrator() {
     let root = Entry::root(
         &creator,
         creator_id.into_bytes(),
-        LogKind::Organization,
-        organization.into_bytes(),
+        be_block_keys::LogId::Organization(organization.into_bytes()),
     );
     let check = |steps: &[Step]| {
         be_block_keys::check_log(
-            LogKind::Organization,
-            organization.into_bytes(),
+            be_block_keys::LogId::Organization(organization.into_bytes()),
             root.hash(),
             steps,
             &|_| None,
@@ -41,7 +39,7 @@ fn a_demotion_hidden_from_an_organization_path_names_no_administrator() {
             .next(
                 &creator,
                 creator_id.into_bytes(),
-                organization.into_bytes(),
+                be_block_keys::LogId::Organization(organization.into_bytes()),
                 record,
             )
             .unwrap()

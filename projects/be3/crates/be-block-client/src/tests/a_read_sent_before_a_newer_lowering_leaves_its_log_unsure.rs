@@ -12,13 +12,11 @@ fn a_read_sent_before_a_newer_lowering_leaves_its_log_unsure() {
     let root = Entry::root(
         &creator,
         creator_id.into_bytes(),
-        LogKind::Block,
-        block.into_bytes(),
+        log_of(block),
     );
     let grant = |steps: &[Step], level: Level| -> Entry {
         be_block_keys::check_log(
-            LogKind::Block,
-            block.into_bytes(),
+            log_of(block),
             root.hash(),
             steps,
             &|_| None,
@@ -27,7 +25,7 @@ fn a_read_sent_before_a_newer_lowering_leaves_its_log_unsure() {
         .next(
             &creator,
             creator_id.into_bytes(),
-            block.into_bytes(),
+            log_of(block),
             Record::Grant(Grant {
                 grantee: reader_id.into_bytes(),
                 identity: reader.identity(),

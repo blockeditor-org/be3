@@ -14,13 +14,11 @@ fn a_tail_the_server_makes_up_after_a_proof_path_is_not_kept() {
     let root = Entry::root(
         &creator,
         creator_id.into_bytes(),
-        LogKind::Block,
-        block.into_bytes(),
+        log_of(block),
     );
     let check = |steps: &[Step]| {
         be_block_keys::check_log(
-            LogKind::Block,
-            block.into_bytes(),
+            log_of(block),
             root.hash(),
             steps,
             &|_| None,
@@ -32,7 +30,7 @@ fn a_tail_the_server_makes_up_after_a_proof_path_is_not_kept() {
             .next(
                 &creator,
                 creator_id.into_bytes(),
-                block.into_bytes(),
+                log_of(block),
                 Record::Grant(Grant {
                     grantee: grantee.into_bytes(),
                     identity,

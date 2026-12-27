@@ -59,6 +59,7 @@ pub fn encode(blocks: &[SavedBlock]) -> Vec<u8> {
         }
         out.extend((block.log.len() as u32).to_le_bytes());
         for entry in &block.log {
+            out.extend(entry.organization.as_bytes());
             out.extend(entry.block.as_bytes());
             out.extend(entry.seq.to_le_bytes());
             out.extend(entry.id.as_bytes());
@@ -119,6 +120,7 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<SavedBlock>, String> {
         let mut log = Vec::new();
         let mut own = false;
         for _ in 0..reader.u32()? {
+            let organization = reader.uuid()?;
             let original = reader.uuid()?;
             // A block's log is its history, written in other blocks, then what was written in
             // it: an entry of another block's after its own would be history it never had.
@@ -150,6 +152,7 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<SavedBlock>, String> {
             let length = reader.u32()? as usize;
             let signature = reader.take(length)?.to_vec();
             log.push(crate::ExportedEntry {
+                organization,
                 block: original,
                 seq,
                 id,

@@ -723,14 +723,21 @@ static SECRETS: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<Uuid, be_block_keys::RecoverySecret>>,
 > = std::sync::LazyLock::new(Default::default);
 
+/// The access log of `block`, one of `organization`'s.
+fn block_log(organization: Uuid, block: Uuid) -> be_block_keys::LogId {
+    be_block_keys::LogId::Block {
+        organization: organization.into_bytes(),
+        block: block.into_bytes(),
+    }
+}
+
 /// A new organization's id and the root of its log, made by `account` with its test keys.
 fn organization_root(account: Uuid) -> (Uuid, Vec<u8>) {
     let id = Uuid::new_v4();
     let root = be_block_keys::Entry::root(
         &test_secret(account),
         account.into_bytes(),
-        be_block_keys::LogKind::Organization,
-        id.into_bytes(),
+        be_block_keys::LogId::Organization(id.into_bytes()),
     );
     (id, root.encode())
 }
@@ -896,8 +903,7 @@ impl TestClient {
                     .map(|step| be_block_keys::Step::decode(step).unwrap())
                     .collect();
                 let checked = be_block_keys::check_log(
-                    be_block_keys::LogKind::Organization,
-                    log.log.into_bytes(),
+                    be_block_keys::LogId::Organization(log.log.into_bytes()),
                     steps[0].hash(),
                     &steps,
                     &|_| None,
@@ -915,7 +921,16 @@ impl TestClient {
                 old,
                 new,
                 account.into_bytes(),
-                log.log.into_bytes(),
+                be_block_keys::LogId::of(
+                    match log.kind {
+                        be_block_protocol::LogKind::Block => be_block_keys::LogKind::Block,
+                        be_block_protocol::LogKind::Organization => {
+                            be_block_keys::LogKind::Organization
+                        }
+                    },
+                    log.organization.into_bytes(),
+                    log.log.into_bytes(),
+                ),
                 head,
                 administrator,
             )
@@ -1404,14 +1419,19 @@ impl TestClient {
         new
     }
 
+    /// The access log of `block`, in the organization open.
+    fn block_log(&self, block: Uuid) -> be_block_keys::LogId {
+        let organization = self.peer.organization;
+        block_log(organization.expect("an organization is open"), block)
+    }
+
     /// The root of `block`'s access log, as this client's account signs it on making the block.
     fn root(&self, block: Uuid) -> Vec<u8> {
         let account = self.account.expect("a client makes blocks once signed in");
         be_block_keys::Entry::root(
             &test_secret(account),
             account.into_bytes(),
-            be_block_keys::LogKind::Block,
-            block.into_bytes(),
+            self.block_log(block),
         )
         .encode()
     }
@@ -2449,7 +2469,7 @@ impl TestClient {
         be_block_keys::Entry::sign(
             &test_secret(account),
             account.into_bytes(),
-            block.into_bytes(),
+            self.block_log(block),
             Some(root.hash()),
             false,
             be_block_keys::Record::Parent(be_block_keys::Parent {
@@ -2477,7 +2497,7 @@ impl TestClient {
         be_block_keys::Entry::sign(
             &test_secret(me),
             me.into_bytes(),
-            block.into_bytes(),
+            self.block_log(block),
             Some(head),
             false,
             be_block_keys::Record::Parent(be_block_keys::Parent {
@@ -2502,9 +2522,10 @@ impl TestClient {
         let Some(me) = self.account else {
             return Authority::Log;
         };
+        let organization = self.peer.organization.map_or([0; 16], Uuid::into_bytes);
         let check = |kind, of: [u8; 16], entries: &[Step]| {
             let pinned = entries.first()?.hash();
-            be_block_keys::check_log(kind, of, pinned, entries, &|_| None).ok()
+            be_block_keys::check_log(be_block_keys::LogId::of(kind, organization, of), pinned, entries, &|_| None).ok()
         };
         if check(LogKind::Block, block.into_bytes(), log).is_some_and(|checked| {
             checked
@@ -2640,11 +2661,10 @@ impl TestClient {
 
     /// The organization open's log as served to this client, checked from its root: its id and
     /// what it gives. None in an organization with no log.
-    async fn organization_log(&mut self) -> Option<([u8; 16], be_block_keys::Checked)> {
+    async fn organization_log(&mut self) -> Option<(be_block_keys::LogId, be_block_keys::Checked)> {
         let steps = decode_steps(self.access_log(None).await.ok()?);
         let root = steps.first()?.entry()?.clone();
         let checked = be_block_keys::check_log(
-            be_block_keys::LogKind::Organization,
             root.log,
             root.hash(),
             &steps,
@@ -2836,7 +2856,7 @@ impl TestClient {
         let entry = be_block_keys::Entry::sign(
             &test_secret(me),
             me.into_bytes(),
-            block.into_bytes(),
+            self.block_log(block),
             Some(log.last()?.hash()),
             lowers,
             match opening {
@@ -2864,7 +2884,7 @@ impl TestClient {
         let signed = be_block_keys::Entry::sign(
             &test_secret(me),
             me.into_bytes(),
-            block.into_bytes(),
+            self.block_log(block),
             log.last().map(be_block_keys::Step::hash),
             false,
             Record::Ban(Ban {

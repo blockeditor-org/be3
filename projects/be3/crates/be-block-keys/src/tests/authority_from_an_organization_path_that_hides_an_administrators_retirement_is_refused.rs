@@ -2,7 +2,7 @@ use super::*;
 
 /// A retirement in an organization's log says whether it may have retired an administrator
 /// (`Retirement::administrator`), which whole-log checkers hold an administrator's to, and its reduced form
-/// carries that (`Reduced::retires_administrator`). A server that reduces an administrator's
+/// carries that (`Outline::retires_administrator`). A server that reduces an administrator's
 /// retirement on the organization's path it serves a reader below would leave the stolen old key
 /// looking current, so `answer` takes no authority from a path that hides one. A path may still
 /// hide a member's retirement, whose old key grants nothing on the organization's authority.
@@ -19,11 +19,11 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
 
     // Alice's organization: Bob administers it and retires his keys; Dana, a member, retires
     // hers.
-    let root = Entry::root(&alice, alice_id, LogKind::Organization, organization);
+    let root = Entry::root(&alice, alice_id, LogId::Organization(organization));
     let bob_administers = Entry::sign(
         &alice,
         alice_id,
-        organization,
+        LogId::Organization(organization),
         Some(root.hash()),
         false,
         Record::Administrator(Administrator {
@@ -36,7 +36,7 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
     let invited = Entry::sign(
         &alice,
         alice_id,
-        organization,
+        LogId::Organization(organization),
         Some(bob_administers.hash()),
         false,
         Record::Invitation(Invitation {
@@ -50,7 +50,7 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
             &bob,
             &bob_new,
             bob_id,
-            organization,
+            LogId::Organization(organization),
             dana_joins.hash(),
             administrator,
         )
@@ -58,8 +58,7 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
     let before = vec![root.clone(), bob_administers, invited, dana_joins.clone()];
     let check = |entries: &[Entry]| {
         check_log(
-            LogKind::Organization,
-            organization,
+            LogId::Organization(organization),
             root.hash(),
             entries,
             &|_| None,
@@ -74,7 +73,7 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
         &dana,
         &dana_new,
         dana_id,
-        organization,
+        LogId::Organization(organization),
         bob_retired.hash(),
         false,
     );
@@ -86,7 +85,7 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
         &dana,
         &dana_new,
         dana_id,
-        organization,
+        LogId::Organization(organization),
         bob_retired.hash(),
         true,
     );
@@ -109,13 +108,12 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
         ),
         "an honest path keeps whole a retirement that says it may administer"
     );
-    let block_root = Entry::root(&alice, alice_id, LogKind::Block, note);
+    let block_root = Entry::root(&alice, alice_id, log_of(note));
     let alice_may_administer =
-        Entry::retirement(&alice, &bob_new, alice_id, note, block_root.hash(), true);
+        Entry::retirement(&alice, &bob_new, alice_id, log_of(note), block_root.hash(), true);
     assert!(
         check_log(
-            LogKind::Block,
-            note,
+            log_of(note),
             block_root.hash(),
             &[block_root.clone(), alice_may_administer],
             &|_| None,
@@ -136,8 +134,7 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
         .collect();
     assert!(
         check_log(
-            LogKind::Organization,
-            organization,
+            LogId::Organization(organization),
             root.hash(),
             &passed_off,
             &|_| None,
@@ -147,12 +144,12 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
     );
 
     // Alice's note, which Bob grants Carol as an administrator, signing with `key`.
-    let note_root = Entry::root(&alice, alice_id, LogKind::Block, note);
+    let note_root = Entry::root(&alice, alice_id, log_of(note));
     let check_note = |organization_steps: Vec<Step>, key: &RecoverySecret| {
         let to_carol = Entry::sign(
             key,
             bob_id,
-            note,
+            log_of(note),
             Some(note_root.hash()),
             false,
             Record::Grant(Grant {
@@ -169,8 +166,7 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
         let logs = Logs::new(organization, Some(root.hash()), &log);
         let outside = |asked: &Asked| answer(&logs, note, asked);
         check_log(
-            LogKind::Block,
-            note,
+            log_of(note),
             note_root.hash(),
             &[note_root.clone(), to_carol],
             &outside,
@@ -192,8 +188,7 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
         "the path reduces Dana's retirement"
     );
     let partial = check_log(
-        LogKind::Organization,
-        organization,
+        LogId::Organization(organization),
         root.hash(),
         &honest,
         &|_| None,
@@ -218,8 +213,7 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
         })
         .collect();
     let partial = check_log(
-        LogKind::Organization,
-        organization,
+        LogId::Organization(organization),
         root.hash(),
         &forged,
         &|_| None,

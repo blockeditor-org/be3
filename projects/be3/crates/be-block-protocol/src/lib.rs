@@ -426,8 +426,8 @@ impl BlockSummary {
 }
 
 /// An organization's escrow key at `epoch`, made by the administrator `maker` under the
-/// organization log's `head`, whose identity key signs both chained to the epoch before
-/// (`EscrowKey::chained`): a device takes it only from an administrator its checked organization
+/// organization log's `head`, whose signing key signs both chained to the epoch before
+/// (`be_block_keys::Statement::Escrow`): a device takes it only from an administrator its checked organization
 /// log names, once that log reaches `head`. Clients seal its bytes too (`encode`: a pinned escrow
 /// key, an invitation's or a link's).
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -440,7 +440,7 @@ pub struct EscrowKey {
     /// "Epochs name their heads"): a device takes it, and seals it, only once it holds the log that
     /// far.
     pub head: [u8; 32],
-    /// The administrator who made it, whose identity key signs `chained`.
+    /// The administrator who made it, whose key signs it.
     pub maker: Uuid,
     pub signature: Vec<u8>,
 }
@@ -452,22 +452,6 @@ impl EscrowKey {
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         be_wasm_schema::decode(bytes).ok()
-    }
-
-    /// What its maker signs (`RecoverySecret::sign_escrow`, which adds the domain): the key and
-    /// the log head it was made under, chained to the epoch before (`previous`, nil for the
-    /// first).
-    pub fn chained(&self, organization: Uuid, previous: Uuid) -> Vec<u8> {
-        [
-            organization.as_bytes().as_slice(),
-            self.maker.as_bytes(),
-            previous.as_bytes(),
-            self.id.as_bytes(),
-            &self.epoch.to_be_bytes(),
-            &self.public,
-            &self.head,
-        ]
-        .concat()
     }
 }
 
@@ -576,26 +560,6 @@ pub const MAX_LOG_ENTRY_BYTES: usize = 64 * 1024;
 
 /// The logs one `Query::LogRedactions` asks of at most, which the server refuses past.
 pub const MAX_LOG_REDACTIONS_ASKED: usize = 256;
-
-/// What an entry's author signs (`sign_authored`, which binds it to its block): the entry's id
-/// and `said`, the hash of a byte that says it wrote this rather than imported it, a random salt
-/// sealed with the payload, then the payload as the app wrote it framed by the app's id
-/// (`be_block_client::Said::hash`), not the sealed bytes: so it
-/// verifies wherever its plaintext and salt go (an export), only in the app that wrote it, and
-/// the server can neither move it to another id nor replay it under a new one (an id the log
-/// holds is answered, not appended again). The salt keeps a signature from confirming a guessed
-/// payload to anyone without the block's key, the server included, before or after the entry
-/// is redacted. The leaf commits to the sealed bytes, so who wrote a redacted entry is still the
-/// log's word.
-pub fn log_signed(id: Uuid, said: be_lib_parts::Hash) -> Vec<u8> {
-    let mut signed = Vec::with_capacity(LOG_SIGNED_DOMAIN.len() + 16 + 32);
-    signed.extend_from_slice(LOG_SIGNED_DOMAIN);
-    signed.extend_from_slice(id.as_bytes());
-    signed.extend_from_slice(said.as_bytes());
-    signed
-}
-
-const LOG_SIGNED_DOMAIN: &[u8] = b"be3.log.entry\0";
 
 impl LogEntry {
     /// The entry's leaf in its log's Merkle tree (`be_block_keys::merkle::leaf_hash` of): its

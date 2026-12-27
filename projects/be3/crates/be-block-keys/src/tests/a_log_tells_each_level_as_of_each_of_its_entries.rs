@@ -13,7 +13,7 @@ fn a_log_tells_each_level_as_of_each_of_its_entries() {
         Entry::sign(
             &creator,
             creator_id,
-            block,
+            log_of(block),
             Some(previous),
             level == Level::None,
             Record::Grant(Grant {
@@ -24,11 +24,11 @@ fn a_log_tells_each_level_as_of_each_of_its_entries() {
             }),
         )
     };
-    let root = Entry::root(&creator, creator_id, LogKind::Block, block);
+    let root = Entry::root(&creator, creator_id, log_of(block));
     let edit = grant(root.hash(), Level::Edit);
     let revoked = grant(edit.hash(), Level::None);
     let entries = [root.clone(), edit.clone(), revoked.clone()];
-    let checked = check_log(LogKind::Block, block, root.hash(), &entries, &|_| None).unwrap();
+    let checked = check_log(log_of(block), root.hash(), &entries, &|_| None).unwrap();
 
     assert!(checked.holds(&root.hash()) && checked.holds(&revoked.hash()));
     assert_eq!(
@@ -51,7 +51,7 @@ fn a_log_tells_each_level_as_of_each_of_its_entries() {
     );
     assert!(checked.current_at(&revoked.hash()));
 
-    let short = check_log(LogKind::Block, block, root.hash(), &entries[..2], &|_| None).unwrap();
+    let short = check_log(log_of(block), root.hash(), &entries[..2], &|_| None).unwrap();
     assert!(
         !short.holds(&revoked.hash()),
         "a log withheld before an entry reaches it"

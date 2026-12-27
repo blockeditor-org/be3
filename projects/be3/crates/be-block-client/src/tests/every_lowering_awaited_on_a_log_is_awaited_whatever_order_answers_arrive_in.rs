@@ -16,13 +16,11 @@ fn every_lowering_awaited_on_a_log_is_awaited_whatever_order_answers_arrive_in()
     let root = Entry::root(
         &creator,
         creator_id.into_bytes(),
-        LogKind::Block,
-        block.into_bytes(),
+        log_of(block),
     );
     let check = |steps: &[Step]| {
         be_block_keys::check_log(
-            LogKind::Block,
-            block.into_bytes(),
+            log_of(block),
             root.hash(),
             steps,
             &|_| None,
@@ -35,7 +33,7 @@ fn every_lowering_awaited_on_a_log_is_awaited_whatever_order_answers_arrive_in()
                 .next(
                     &creator,
                     creator_id.into_bytes(),
-                    block.into_bytes(),
+                    log_of(block),
                     Record::Grant(Grant {
                         grantee: id.into_bytes(),
                         identity: reader.identity(),

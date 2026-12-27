@@ -39,7 +39,7 @@ async fn a_restarted_device_refuses_a_log_rewritten_under_what_it_kept() {
         Entry::sign(
             stranger.keys().identity(),
             stranger.account().into_bytes(),
-            block.into_bytes(),
+            log_of(block),
             previous,
             false,
             be_block_keys::Record::Grant(be_block_keys::Grant {
@@ -71,8 +71,7 @@ async fn a_restarted_device_refuses_a_log_rewritten_under_what_it_kept() {
     let swapped = Entry::root(
         stranger.keys().identity(),
         stranger.account().into_bytes(),
-        be_block_keys::LogKind::Block,
-        block.into_bytes(),
+        log_of(block),
     );
     rewrite(0, &swapped);
     let restarted = harness.device(&owner, &refs, &store).await;

@@ -166,13 +166,12 @@ async fn a_join_member_refuses_a_host_the_server_makes_up() {
     let root = Entry::root(
         stranger.keys().identity(),
         stranger.account().into_bytes(),
-        LogKind::Block,
-        world.into_bytes(),
+        owner.block_log(world),
     );
     let grant = Entry::sign(
         stranger.keys().identity(),
         stranger.account().into_bytes(),
-        world.into_bytes(),
+        owner.block_log(world),
         Some(root.hash()),
         false,
         Record::Grant(Grant {

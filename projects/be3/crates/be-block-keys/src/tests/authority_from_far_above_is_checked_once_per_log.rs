@@ -12,11 +12,11 @@ fn authority_from_far_above_is_checked_once_per_log() {
     let block = |at: usize| [10 + at as u8; 16];
 
     // The top, where Alice grants the manager Manage.
-    let top_root = Entry::root(&alice, alice_id, LogKind::Block, block(0));
+    let top_root = Entry::root(&alice, alice_id, log_of(block(0)));
     let manages = Entry::sign(
         &alice,
         alice_id,
-        block(0),
+        log_of(block(0)),
         Some(top_root.hash()),
         false,
         Record::Grant(Grant {
@@ -30,12 +30,12 @@ fn authority_from_far_above_is_checked_once_per_log() {
     // Each block below, placed under the one above, with a grant the manager signs resting on
     // the top through every block between.
     for at in 1..=DEPTH {
-        let root = Entry::root(&alice, alice_id, LogKind::Block, block(at));
+        let root = Entry::root(&alice, alice_id, log_of(block(at)));
         let above = &logs[at - 1].1;
         let placed = Entry::sign(
             &alice,
             alice_id,
-            block(at),
+            log_of(block(at)),
             Some(root.hash()),
             false,
             Record::Parent(Parent {
@@ -57,7 +57,7 @@ fn authority_from_far_above_is_checked_once_per_log() {
         let granted = Entry::sign(
             &manager,
             manager_id,
-            block(at),
+            log_of(block(at)),
             Some(placed.hash()),
             false,
             Record::Grant(Grant {
@@ -75,12 +75,11 @@ fn authority_from_far_above_is_checked_once_per_log() {
             .find(|(id, _)| *id == of)
             .map(|(_, entries)| entries.iter().cloned().map(Step::from).collect())
     };
-    let held = Logs::new([0; 16], None, &log);
+    let held = Logs::new(ORGANIZATION, None, &log);
     let (bottom, entries) = logs.last().unwrap();
     let outside = |asked: &Asked| answer(&held, *bottom, asked);
     let checked = check_log(
-        LogKind::Block,
-        *bottom,
+        log_of(*bottom),
         entries[0].hash(),
         entries,
         &outside,

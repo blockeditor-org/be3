@@ -615,9 +615,7 @@ pub struct Appending {
 pub struct Unsealed {
     pub block: Uuid,
     pub id: Uuid,
-    /// What the entry says (`Said`): its salt and the payload as the app wrote it.
-    pub salt: Vec<u8>,
-    pub bytes: Vec<u8>,
+    pub said: crate::Said,
     pub signature: Vec<u8>,
     /// What the server pushes once it takes the entry, its text sealed with the entry.
     pub(crate) announcement: Option<be_block_content::Announcement>,
@@ -1023,7 +1021,6 @@ pub struct KeptLog {
     /// The whole log's entries as served to `head`, with `checked`, so a read after a restart
     /// names its last and is sent only those after it (`Peer::served_access`). Empty for a
     /// proof path.
-    #[schema(with = Signed<Vec<Vec<u8>>>)]
     pub steps: Vec<be_block_keys::Step>,
 }
 
@@ -4755,42 +4752,6 @@ fn local_thumbnail_gone(block: Uuid) -> [Row; 2] {
         key: block.as_bytes().to_vec(),
         value: None,
     })
-}
-
-/// Signed access log steps (`be_block_keys::Step`) as a kept log holds them in be-wasm-schema's
-/// format: each its own postcard bytes, the encoding its signature and hash are over
-/// (until step 11 of projects/be3/plans/unified_serialization.md).
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-pub struct Signed<T>(T);
-
-fn not_a_step(_: be_block_keys::KeyError) -> be_wasm_schema::Error {
-    be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange)
-}
-
-impl be_wasm_schema::Via<Vec<be_block_keys::Step>> for Signed<Vec<Vec<u8>>> {
-    fn to(steps: &Vec<be_block_keys::Step>) -> Result<Self, be_wasm_schema::Error> {
-        Ok(Signed(
-            steps.iter().map(be_block_keys::Step::encode).collect(),
-        ))
-    }
-    fn into_value(self) -> Result<Vec<be_block_keys::Step>, be_wasm_schema::Error> {
-        self.0
-            .iter()
-            .map(|bytes| be_block_keys::Step::decode(bytes).map_err(not_a_step))
-            .collect()
-    }
-}
-
-impl be_wasm_schema::Via<Option<be_block_keys::Step>> for Signed<Option<Vec<u8>>> {
-    fn to(step: &Option<be_block_keys::Step>) -> Result<Self, be_wasm_schema::Error> {
-        Ok(Signed(step.as_ref().map(be_block_keys::Step::encode)))
-    }
-    fn into_value(self) -> Result<Option<be_block_keys::Step>, be_wasm_schema::Error> {
-        self.0
-            .map(|bytes| be_block_keys::Step::decode(&bytes).map_err(not_a_step))
-            .transpose()
-    }
 }
 
 /// A row of a table: the version, then its value in be-wasm-schema's format.

@@ -13,13 +13,11 @@ fn a_lowering_this_device_appended_outdates_its_epochs_before_any_log_shows_it()
     let root = Entry::root(
         &creator,
         creator_id.into_bytes(),
-        LogKind::Block,
-        block.into_bytes(),
+        log_of(block),
     );
     let check = |steps: &[Step]| {
         be_block_keys::check_log(
-            LogKind::Block,
-            block.into_bytes(),
+            log_of(block),
             root.hash(),
             steps,
             &|_| None,
@@ -31,7 +29,7 @@ fn a_lowering_this_device_appended_outdates_its_epochs_before_any_log_shows_it()
             .next(
                 &creator,
                 creator_id.into_bytes(),
-                block.into_bytes(),
+                log_of(block),
                 Record::Grant(Grant {
                     grantee: reader_id.into_bytes(),
                     identity: reader.identity(),

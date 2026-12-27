@@ -9,7 +9,7 @@
 //! as unreachable for it, so nothing more is written on a log the server rewrote
 //! (`Peer::log_held`).
 
-use be_block_keys::{SigningPublic, merkle};
+use be_block_keys::{SigningPublic, Statement, merkle};
 use be_block_protocol::{ClientId, LogHead, LogPage};
 use be_block_store::ObjectStore;
 use be_lib_parts::Hash;
@@ -22,13 +22,30 @@ use crate::{
 };
 
 /// The head of a block's signed log a device of `account` kept, signed with the account's key
-/// (`RecoverySecret::sign_log_head`): what devices compare (`Peer::compare_log_head`). The
+/// (`Statement::LogHead`): what devices compare (`Peer::compare_log_head`). The
 /// account's devices share the key, so the signature names the account, not the device.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct SignedLogHead {
     pub account: Uuid,
     pub head: LogHead,
     pub signature: Vec<u8>,
+}
+
+/// What an account whose device kept the head of `size` entries hashing to `root` of the log of
+/// `block`, in `organization`, signs of it.
+pub(crate) fn head_statement(
+    organization: Uuid,
+    block: Uuid,
+    size: u64,
+    root: &Hash,
+) -> Statement {
+    Statement::LogHead {
+        organization: organization.into_bytes(),
+        block: block.into_bytes(),
+        size,
+        root: *root.as_bytes(),
+    }
 }
 
 /// How a signed head reached this device (`Peer::compare_log_head`).
@@ -54,51 +71,21 @@ pub enum LogAgreement {
     Forked(LogFork),
 }
 
-/// The first byte of a relay a block's type module sent (`Peer::relay`).
-pub(crate) const MODULE_RELAY: u8 = 0;
-/// The first byte of a relay naming the head of the block's signed log the sender kept,
-/// signed (`Peer::tell_log_head`): its account, the head's size and root, the signature.
-const LOG_HEAD_RELAY: u8 = 1;
-const SIGNATURE_BYTES: usize = 64;
-const LOG_HEAD_BYTES: usize = 1 + 16 + 8 + 32 + SIGNATURE_BYTES;
-
 /// What a participant of a block's live session relayed, unsealed (`Peer::unseal`).
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Relayed {
     /// A message of the block's type module, which the stack hands it.
     Module(Vec<u8>),
-    /// The head of the block's signed log a device kept, which this device compares with its
-    /// own (`Peer::compare_log_head`), checking its signature first.
+    /// The head of the block's signed log a device kept (`Peer::tell_log_head`), which this device
+    /// compares with its own (`Peer::compare_log_head`), checking its signature first.
     LogHead(SignedLogHead),
-    /// Bytes framed as neither: dropped.
-    Unreadable,
 }
 
 impl Relayed {
-    pub(crate) fn of(mut plain: Vec<u8>) -> Self {
-        match plain.first() {
-            Some(&MODULE_RELAY) => {
-                plain.remove(0);
-                Self::Module(plain)
-            }
-            Some(&LOG_HEAD_RELAY) if plain.len() == LOG_HEAD_BYTES => {
-                let account = Uuid::from_slice(&plain[1..17]);
-                let size = plain[17..25].try_into().map(u64::from_le_bytes);
-                let root: Result<[u8; 32], _> = plain[25..57].try_into();
-                match (account, size, root) {
-                    (Ok(account), Ok(size), Ok(root)) => Self::LogHead(SignedLogHead {
-                        account,
-                        head: LogHead {
-                            size,
-                            root: Hash::from_bytes(root),
-                        },
-                        signature: plain[57..].to_vec(),
-                    }),
-                    _ => Self::Unreadable,
-                }
-            }
-            _ => Self::Unreadable,
-        }
+    /// None for one this build does not know, which is dropped.
+    pub(crate) fn of(plain: &[u8]) -> Option<Self> {
+        be_wasm_schema::decode(plain).ok()
     }
 }
 
@@ -186,12 +173,12 @@ impl<S: ObjectStore> Peer<S> {
                 size: kept.size,
                 root: Hash::from_bytes(kept.root),
             },
-            signature: self.keys.identity().sign_log_head(
-                self.organization.into_bytes(),
-                block.into_bytes(),
+            signature: self.keys.identity().sign(&head_statement(
+                self.organization,
+                block,
                 kept.size,
-                &kept.root,
-            ),
+                &Hash::from_bytes(kept.root),
+            )),
         })
     }
 
@@ -334,13 +321,8 @@ impl<S: ObjectStore> Peer<S> {
         let Some(signed) = self.signed_log_head(block).filter(|_| !self.local) else {
             return Ok(None);
         };
-        let mut framed = Vec::with_capacity(LOG_HEAD_BYTES);
-        framed.push(LOG_HEAD_RELAY);
-        framed.extend_from_slice(signed.account.as_bytes());
-        framed.extend_from_slice(&signed.head.size.to_le_bytes());
-        framed.extend_from_slice(signed.head.root.as_bytes());
-        framed.extend_from_slice(&signed.signature);
-        Ok(Some(self.relay_framed(block, to, &framed).await?))
+        let told = Relayed::LogHead(signed);
+        Ok(Some(self.relay_own(block, to, &told).await?))
     }
 
     /// Compares the head of `block`'s signed log `commit` names (`Commit::log_through`), signed
@@ -594,15 +576,9 @@ impl<S: ObjectStore> Peer<S> {
     /// account's own, or a key a contact's card or key change vouched for. A key only the
     /// server names vouches for nothing, since the server could name its own.
     fn vouched(&self, block: Uuid, signed: &SignedLogHead) -> bool {
-        let verifies = |key: SigningPublic| {
-            key.verifies_log_head(
-                self.organization.into_bytes(),
-                block.into_bytes(),
-                signed.head.size,
-                signed.head.root.as_bytes(),
-                &signed.signature,
-            )
-        };
+        let LogHead { size, root } = &signed.head;
+        let head = head_statement(self.organization, block, *size, root);
+        let verifies = |key: SigningPublic| key.verifies(&head, &signed.signature);
         if signed.account == self.account() {
             return verifies(self.keys.identity().signing());
         }

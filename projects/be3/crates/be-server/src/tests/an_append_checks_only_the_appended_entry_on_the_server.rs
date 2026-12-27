@@ -1,12 +1,12 @@
 use be_block_keys::{
-    Authority, Entry, EntryHash, Grant, Level, LogKind, Record, RecoveryPhrase, RecoverySecret,
+    Authority, Entry, EntryHash, Grant, Level, LogId, Record, RecoveryPhrase, RecoverySecret,
 };
 use uuid::Uuid;
 
 /// Grants of View to accounts never named before, each after the one before, from `previous`.
 fn grants(
     creator: &RecoverySecret,
-    block: Uuid,
+    log: LogId,
     mut previous: EntryHash,
     from: u64,
     count: u64,
@@ -18,7 +18,7 @@ fn grants(
             let entry = Entry::sign(
                 creator,
                 [1; 16],
-                block.into_bytes(),
+                log,
                 Some(previous),
                 false,
                 Record::Grant(Grant {
@@ -42,10 +42,11 @@ fn an_append_checks_only_the_appended_entry_on_the_server() {
     const LENGTH: u64 = 2_000;
     let creator = RecoveryPhrase::generate().secret();
     let (organization, block) = (Uuid::new_v4(), Uuid::new_v4());
-    let root = Entry::root(&creator, [1; 16], LogKind::Block, block.into_bytes());
+    let log = block_log(organization, block);
+    let root = Entry::root(&creator, [1; 16], log);
     let pinned = root.hash();
     let mut entries = vec![root.clone()];
-    entries.extend(grants(&creator, block, pinned, 1, LENGTH - 1));
+    entries.extend(grants(&creator, log, pinned, 1, LENGTH - 1));
     let check = |entries: &[Entry]| {
         let before = be_block_keys::signatures_verified();
         let checked = crate::access::checked(
@@ -63,7 +64,7 @@ fn an_append_checks_only_the_appended_entry_on_the_server() {
     assert!(checked.is_ok());
     assert!(first >= LENGTH, "the first check verifies every entry");
 
-    let appended = grants(&creator, block, entries.last().unwrap().hash(), LENGTH, 1);
+    let appended = grants(&creator, log, entries.last().unwrap().hash(), LENGTH, 1);
     entries.extend(appended);
     let (checked, second) = check(&entries);
     assert_eq!(checked.unwrap().head, entries.last().unwrap().hash());
@@ -72,7 +73,7 @@ fn an_append_checks_only_the_appended_entry_on_the_server() {
     let mut refused = entries.clone();
     let mut bad = grants(
         &creator,
-        block,
+        log,
         entries.last().unwrap().hash(),
         LENGTH + 1,
         1,
@@ -86,7 +87,7 @@ fn an_append_checks_only_the_appended_entry_on_the_server() {
 
     // Another server's log under the same ids: its entries do not reach the kept head.
     let mut other = vec![root];
-    other.extend(grants(&creator, block, pinned, LENGTH * 2, 10));
+    other.extend(grants(&creator, log, pinned, LENGTH * 2, 10));
     let (checked, fourth) = check(&other);
     assert!(checked.is_ok());
     assert!(

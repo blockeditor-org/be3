@@ -18,11 +18,10 @@ fn a_kept_log_missing_a_place_reads_back_as_never_kept() {
     let creator = RecoveryPhrase::generate().secret();
     let kept = |block: Uuid| {
         let root =
-            be_block_keys::Entry::root(&creator, [1; 16], LogKind::Block, block.into_bytes());
+            be_block_keys::Entry::root(&creator, [1; 16], log_of(block));
         let steps = vec![Step::from(root.clone())];
         let checked = check_log(
-            LogKind::Block,
-            block.into_bytes(),
+            log_of(block),
             root.hash(),
             &steps,
             &|_| None,

@@ -14,13 +14,11 @@ fn two_awaited_lowerings_are_kept_across_a_restart_and_a_log_holding_one_is_with
     let root = Entry::root(
         &creator,
         creator_id.into_bytes(),
-        LogKind::Block,
-        block.into_bytes(),
+        log_of(block),
     );
     let check = |steps: &[Step]| {
         be_block_keys::check_log(
-            LogKind::Block,
-            block.into_bytes(),
+            log_of(block),
             root.hash(),
             steps,
             &|_| None,
@@ -33,7 +31,7 @@ fn two_awaited_lowerings_are_kept_across_a_restart_and_a_log_holding_one_is_with
                 .next(
                     &creator,
                     creator_id.into_bytes(),
-                    block.into_bytes(),
+                    log_of(block),
                     Record::Grant(Grant {
                         grantee: id.into_bytes(),
                         identity: reader.identity(),

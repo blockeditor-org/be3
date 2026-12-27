@@ -7,7 +7,6 @@
 //! (making the log itself, or a key that carries it, `CarriedKey`), so a server that serves a log
 //! rooted elsewhere is caught.
 
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use std::cell::{Cell, RefCell};
@@ -15,35 +14,23 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    InviteCode, KeyError, PublicIdentity, RecoverySecret, SigningPublic, sign_with,
-    verify_signature,
+    InviteCode, KeyError, PublicIdentity, RecoverySecret, SigningPublic,
+    signed::{AsWritten, SignedBytes, Statement, unreadable},
 };
 
-/// What an access record's signature covers comes after this, so it never verifies as anything
-/// else the account's signing key signs (authorship has a domain of its own).
-const ACCESS_INFO: &[u8] = b"be3.access.v1";
-/// What an entry's hash covers comes after this: the hash of the entry before it, whether it
-/// lowered anyone's access, whether it is a parent record, whether it is an owner record
-/// (`owns`), whether it is a retirement (`retires`), and its digest (`Entry::digest`), so an
-/// entry reduced to those (`Reduced`) hashes as the whole entry does.
+/// What an entry's hash covers comes after this: `Reduced`, so an entry reduced hashes as the whole
+/// entry does.
 const ACCESS_HASH_INFO: &[u8] = b"be3.access.hash.v1";
 /// What an entry's digest covers comes after this.
 const ACCESS_DIGEST_INFO: &[u8] = b"be3.access.digest.v1";
-/// What an old signing key signs to hand an account's records on to its new keys comes after
-/// this (`Retirement::endorsement`).
-const RETIREMENT_INFO: &[u8] = b"be3.access.retirement.v1";
-/// What an accepter's signing key signs to show it holds the keys an invitation signs it in with
-/// comes after this (`Invited::endorsement`).
-const INVITED_INFO: &[u8] = b"be3.access.invited.v1";
-/// What an opener's signing key signs to show it holds the keys a share link grants to comes
-/// after this (`Opened::endorsement`).
-const OPENED_INFO: &[u8] = b"be3.access.opened.v1";
-
 /// The hash of an access log entry, by which the next entry and a device's pin name it.
 pub type EntryHash = [u8; 32];
 
-/// A record in an access log.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// A record in an access log. One a build does not know stops it at that entry, as the record may
+/// be the one that removes somebody (`KeyError::Newer`): so must a field a record gains that
+/// limits what it gives (`#[schema(critical)]`).
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Record {
     /// The first entry of a log: who made the block or organization, with the keys they made it
     /// with.
@@ -86,7 +73,8 @@ pub enum Record {
 
 /// `account` barred from joining the block's host, by a signer whose Edit or above on it comes
 /// from `authority`.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Ban {
     pub account: [u8; 16],
     pub authority: Authority,
@@ -108,7 +96,8 @@ impl Record {
 
 /// Whoever views a block inside may read this kind of settings (`Level::View`), or no longer
 /// (`Level::None`), and where the signer's right to say so comes from.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Opening {
     pub level: Level,
     pub authority: Authority,
@@ -116,7 +105,8 @@ pub struct Opening {
 
 /// The block's new owner, with the keys the owner signing verified for them, which a device
 /// seals to as to a grantee's.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Owner {
     pub account: [u8; 16],
     pub identity: PublicIdentity,
@@ -125,7 +115,7 @@ pub struct Owner {
 /// Who may open a share link, as its maker chose within the organization's policy. The server
 /// alone checks it: no device can tell who is on the server or in an organization it is not in.
 #[derive(
-    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+    Clone, Copy, Debug, Default, Eq, Hash, PartialEq, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen, closed)]
 pub enum Admits {
@@ -143,7 +133,8 @@ pub enum Admits {
 /// (`InviteCode::share_key`), signs the grant of whoever opens it, at `level` at most, while it
 /// is `open`. Made and revoked by a member with Manage, as `authority` says; revoking it lowers
 /// everyone granted through it.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct ShareLink {
     pub key: SigningPublic,
     pub level: Level,
@@ -155,39 +146,14 @@ pub struct ShareLink {
 /// `grantee`'s access through the share link whose key is `key`, with the keys it holds, which
 /// endorse the record (`Entry::opened`): the server never holds the code, so it grants no one,
 /// nor can a holder of the code grant keys it does not hold.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Opened {
     pub grantee: [u8; 16],
     pub identity: PublicIdentity,
     pub level: Level,
     pub key: SigningPublic,
-    #[serde(with = "serde_bytes")]
     pub endorsement: Vec<u8>,
-}
-
-/// What an opener's keys endorse: the grant, and the entry it follows, so the opener's own
-/// signature fixes the log's chain back to its root (`Opened::endorsement`), which a Join
-/// member, holding no key that carries a root, checks a host by (`Peer::joined_log`).
-fn opened(
-    block: [u8; 16],
-    previous: Option<EntryHash>,
-    grantee: [u8; 16],
-    identity: &PublicIdentity,
-    key: &SigningPublic,
-    level: Level,
-) -> Vec<u8> {
-    let level = postcard::to_stdvec(&level).expect("a level encodes");
-    [
-        OPENED_INFO,
-        &block,
-        previous.as_ref().map_or(&[][..], |previous| &previous[..]),
-        &grantee,
-        &identity.public.0,
-        &identity.signing.0,
-        &key.0,
-        &level,
-    ]
-    .concat()
 }
 
 /// What the former owner keeps once an owner record moves ownership on: they may still edit, but
@@ -197,7 +163,7 @@ pub const FORMER_OWNER: Level = Level::Edit;
 /// Where a block lies, as a parent record (`Record::Parent`) places it.
 /// Closed, as `Level` is: only a cache holds it in be-wasm-schema's format.
 #[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+    Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen, closed)]
 pub enum Placement {
@@ -212,27 +178,26 @@ pub enum Placement {
 
 /// The block placed where `placement` says, by a signer whose Edit or above on it comes from
 /// `authority`, as of where it lay before.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Parent {
     pub placement: Placement,
     pub authority: Authority,
 }
 
 /// A member's access to a block, from least to most (`be_block_graph::Access`).
-/// Closed in be-wasm-schema's format, which only a device's cache of a checked log holds
-/// (`Checked`): a build that cannot read it reads the log again. Its signed form is postcard.
+/// Closed: a build that does not know the level an entry gives stops at the entry
+/// (`KeyError::Newer`).
 #[derive(
     Clone,
     Copy,
     Debug,
     Default,
-    Deserialize,
     Eq,
     Hash,
     Ord,
     PartialEq,
     PartialOrd,
-    Serialize,
     be_wasm_schema::Schema,
 )]
 #[schema(unfrozen, closed)]
@@ -250,7 +215,8 @@ pub enum Level {
 
 /// `grantee`'s access, with the keys the granter verified for them, which a device seals to,
 /// and where the granter's own right to grant it comes from.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Grant {
     pub grantee: [u8; 16],
     pub identity: PublicIdentity,
@@ -261,7 +227,8 @@ pub struct Grant {
 /// Where a signer's Manage comes from. Named in the record, as of an entry of another log, so a
 /// log checks the same however later entries of that log change: a grant an administrator
 /// signed still checks after they are demoted, and one signed after it does not.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Authority {
     /// This log's own grants (or a signer revoking their own grant).
     Log,
@@ -286,7 +253,8 @@ impl Authority {
 }
 
 /// A block on an `Authority::Inherited` chain, as of an entry of its log.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Link {
     pub block: [u8; 16],
     pub head: EntryHash,
@@ -302,13 +270,11 @@ pub struct Link {
     Clone,
     Copy,
     Debug,
-    Deserialize,
     Eq,
     Hash,
     Ord,
     PartialEq,
     PartialOrd,
-    Serialize,
     be_wasm_schema::Schema,
 )]
 #[schema(unfrozen)]
@@ -319,7 +285,8 @@ pub struct Below {
 
 /// Whether `account`, with the keys the administrator signing verified, administers the
 /// organization.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Administrator {
     pub account: [u8; 16],
     pub identity: PublicIdentity,
@@ -335,7 +302,8 @@ pub struct Administrator {
 /// invitation they accept (`Entry::accepted`), naming the keys they hold, which endorse the
 /// record: the server never holds the invitation's code, so it cannot sign anyone in, nor can a
 /// holder of the code sign in keys it does not hold; and no administrator need be online.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Member {
     pub account: [u8; 16],
     /// The keys signed in; none for a sign-out, which names no keys.
@@ -348,29 +316,12 @@ pub struct Member {
 
 /// The invitation a person signed in with: its key (`Invitation::key`), which signs the entry,
 /// and the person's own signing key's endorsement of the record, so the keys it names are ones
-/// the accepter holds.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// the accepter holds (`Statement::Accepts`).
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Invited {
     pub key: SigningPublic,
-    #[serde(with = "serde_bytes")]
     pub endorsement: Vec<u8>,
-}
-
-fn invited(
-    organization: [u8; 16],
-    account: [u8; 16],
-    identity: &PublicIdentity,
-    key: &SigningPublic,
-) -> Vec<u8> {
-    [
-        INVITED_INFO,
-        &organization,
-        &account,
-        &identity.public.0,
-        &identity.signing.0,
-        &key.0,
-    ]
-    .concat()
 }
 
 /// An invitation into the organization, as an administrator opened it (`open`) or ended it: its
@@ -378,7 +329,8 @@ fn invited(
 /// accepts it, as an editor. Its signer must still administer the organization then; one used,
 /// ended or never opened signs no one. Expiry is the server's alone: no device can check the time
 /// a server keeps.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Invitation {
     pub key: SigningPublic,
     pub open: bool,
@@ -415,88 +367,167 @@ pub struct Named {
 /// before it: `check_log` refuses false from an administrator and takes true from anyone, so a
 /// device that cannot prove from the organization's log that it does not administer signs true
 /// (`contacts::not_administered`), whatever the server labels the log. A reduced entry carries it
-/// (`Reduced::retires_administrator`), so a reader of a partial organization path knows whether
+/// (`Outline::retires_administrator`), so a reader of a partial organization path knows whether
 /// a retirement it cannot see may have retired a key that signs on the organization's
 /// authority.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Retirement {
     pub account: [u8; 16],
     pub old: SigningPublic,
     pub new: PublicIdentity,
-    #[serde(with = "serde_bytes")]
     pub endorsement: Vec<u8>,
     pub administrator: bool,
 }
 
-fn endorsed(account: [u8; 16], new: &PublicIdentity) -> Vec<u8> {
-    [RETIREMENT_INFO, &account, &new.public.0, &new.signing.0].concat()
-}
-
 /// What a log is the log of, so a block's records never verify as an organization's, nor the
 /// other way round.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum LogKind {
     Block,
     Organization,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// Which log: an organization's, or that of a block in one, as a block's id is unique only within
+/// its organization.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
+pub enum LogId {
+    Block {
+        organization: [u8; 16],
+        block: [u8; 16],
+    },
+    Organization([u8; 16]),
+}
+
+impl LogId {
+    /// The `kind` log of `id`, a block in `organization` or `organization` itself.
+    pub fn of(kind: LogKind, organization: [u8; 16], id: [u8; 16]) -> Self {
+        match kind {
+            LogKind::Block => Self::Block {
+                organization,
+                block: id,
+            },
+            LogKind::Organization => Self::Organization(id),
+        }
+    }
+
+    /// The block, or the organization, it is the log of.
+    pub fn id(self) -> [u8; 16] {
+        match self {
+            Self::Block { block: id, .. } | Self::Organization(id) => id,
+        }
+    }
+
+    pub fn kind(self) -> LogKind {
+        match self {
+            Self::Block { .. } => LogKind::Block,
+            Self::Organization(_) => LogKind::Organization,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Root {
-    pub kind: LogKind,
     pub creator: [u8; 16],
     pub identity: PublicIdentity,
 }
 
-/// One signed entry of the log of `log` (a block or organization id).
-///
-/// `lowers` says whether it lowered anyone's access (a revocation, a downgrade, a closing; a
-/// demotion, or an administrator signed out), as `check_log` finds it must: its signer sets it
-/// (`Checked::next`) and any other value makes the log refused. The entry's hash covers it
-/// outside the digest, so a reader served the entry reduced (`Reduced`, projects/be3/guides/blocks/keys.md,
-/// "Who is served what") still knows which epochs it outdates.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub struct Entry {
-    pub log: [u8; 16],
-    pub previous: Option<EntryHash>,
-    pub lowers: bool,
+/// What an entry of an access log says, signed.
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct AccessEntry {
+    pub log: LogId,
+    #[schema(with = Vec<u8>)]
+    pub outline: AsWritten<Outline>,
     pub record: Record,
     /// The blocks below whose records on this log's authority it commits to (`Below`): empty
     /// unless it lowers someone or retires a key that a record below rests on.
     pub below: Vec<Below>,
     pub signer: [u8; 16],
-    #[serde(with = "serde_bytes")]
-    pub signature: Vec<u8>,
 }
 
-#[derive(Serialize)]
-struct Signed<'a> {
-    log: [u8; 16],
-    previous: Option<EntryHash>,
-    lowers: bool,
-    record: &'a Record,
-    below: &'a [Below],
-    signer: [u8; 16],
+/// What an entry says of itself to a reader served it reduced (`Reduced`,
+/// projects/be3/guides/blocks/keys.md, "Who is served what"), which hides whom it is about: its signer
+/// writes it, and any that its record gives the lie to makes the log refused.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct Outline {
+    pub previous: Option<EntryHash>,
+    /// Whether it lowered anyone's access (a revocation, a downgrade, a closing; a demotion, or
+    /// an administrator signed out), as `check_log` finds it must (`Checked::next`): so a reader
+    /// knows which epochs it outdates.
+    pub lowers: bool,
+    /// Whether it is a parent record: a block's placement after one reduced so is unknown to
+    /// the reader (`Checked::placement`), so a server that hides a move hides nothing it is
+    /// trusted for.
+    pub places: bool,
+    /// Whether it is an owner record: one reduced so still lowers its signer, the owner then,
+    /// to what a former owner keeps, so a server that hides a transfer leaves no one the old
+    /// owner's Manage (`check_log`).
+    pub owns: bool,
+    /// Whether it is an administrator record, which makes or unmakes one. An honest path never
+    /// reduces one (`proof_path`), so `check_log` refuses a path that does: hidden, a promotion
+    /// would let the server pass an administrator off as a member, whose retirement a path may
+    /// hide (`retires_administrator`), and so keep their retired key granting on the
+    /// organization's authority.
+    pub administers: bool,
+    /// Whether it is a retirement: one reduced so may retire the key of an account the path
+    /// proves, which then signs nothing after it, so no authority is taken from a block's path
+    /// that hides one (`Checked::hides_retirement`, `answer`).
+    pub retires: bool,
+    /// Whether it is a retirement that says it may retire an organization's administrator
+    /// (`Retirement::administrator`): no authority is taken from an organization's path that
+    /// hides one, and an honest path keeps one whole. A path may hide a member's, whose old key
+    /// signs nothing on the organization's authority.
+    pub retires_administrator: bool,
 }
 
-fn signed(
-    log: [u8; 16],
-    previous: Option<EntryHash>,
-    lowers: bool,
-    record: &Record,
-    below: &[Below],
-    signer: [u8; 16],
-) -> Vec<u8> {
-    let signed = Signed {
-        log,
-        previous,
-        lowers,
-        record,
-        below,
-        signer,
-    };
-    let mut bytes = ACCESS_INFO.to_vec();
-    bytes.extend(postcard::to_stdvec(&signed).expect("an access record encodes"));
-    bytes
+impl Outline {
+    fn of(previous: Option<EntryHash>, lowers: bool, record: &Record) -> Self {
+        Self {
+            previous,
+            lowers,
+            places: matches!(record, Record::Parent(_)),
+            owns: matches!(record, Record::Owner(_)),
+            administers: matches!(record, Record::Administrator(_)),
+            retires: matches!(record, Record::Retirement(_)),
+            retires_administrator: matches!(
+                record,
+                Record::Retirement(retirement) if retirement.administrator
+            ),
+        }
+    }
+}
+
+/// One signed entry of an access log: what it says, and the bytes that were signed, over which it
+/// is checked and hashed.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Entry {
+    says: AccessEntry,
+    signed: SignedBytes,
+}
+
+impl std::ops::Deref for Entry {
+    type Target = AccessEntry;
+
+    fn deref(&self) -> &AccessEntry {
+        &self.says
+    }
+}
+
+impl be_wasm_schema::Via<Entry> for SignedBytes {
+    fn to(entry: &Entry) -> Result<Self, be_wasm_schema::Error> {
+        Ok(entry.signed.clone())
+    }
+
+    fn into_value(self) -> Result<Entry, be_wasm_schema::Error> {
+        match self.statement()? {
+            Statement::Access(says) => Ok(Entry { says, signed: self }),
+            _ => Err(be_wasm_schema::ErrorKind::OutOfRange.into()),
+        }
+    }
 }
 
 impl Entry {
@@ -506,7 +537,7 @@ impl Entry {
     pub fn sign(
         secret: &RecoverySecret,
         signer: [u8; 16],
-        log: [u8; 16],
+        log: LogId,
         previous: Option<EntryHash>,
         lowers: bool,
         record: Record,
@@ -519,36 +550,50 @@ impl Entry {
     pub(crate) fn signed_with(
         key: &ed25519_dalek::SigningKey,
         signer: [u8; 16],
-        log: [u8; 16],
+        log: LogId,
         previous: Option<EntryHash>,
         lowers: bool,
         record: Record,
     ) -> Self {
-        let signature = sign_with(key, &signed(log, previous, lowers, &record, &[], signer));
-        Self {
-            log,
-            previous,
-            lowers,
-            record,
-            below: Vec::new(),
-            signer,
-            signature,
-        }
+        let outline = Outline::of(previous, lowers, &record);
+        Self::saying(
+            key,
+            AccessEntry {
+                log,
+                outline: AsWritten::new(outline),
+                record,
+                below: Vec::new(),
+                signer,
+            },
+        )
+    }
+
+    fn saying(key: &ed25519_dalek::SigningKey, says: AccessEntry) -> Self {
+        let statement = Statement::Access(says);
+        let signed = statement.sign_with(key);
+        let Statement::Access(says) = statement else {
+            unreachable!("what was signed is an entry");
+        };
+        Self { says, signed }
     }
 
     /// This entry signed again with `secret`, committing to `below` (`Below`): the blocks whose
     /// records on this log's authority it must commit to, as the server answers them
     /// (`Query::Below`). Signed by the key that signed it, which for a retirement is the new one.
-    pub fn committing(mut self, secret: &RecoverySecret, mut below: Vec<Below>) -> Self {
+    pub fn committing(self, secret: &RecoverySecret, mut below: Vec<Below>) -> Self {
         below.sort();
         below.dedup();
-        self.below = below;
-        self.signature = secret.sign(&self.signed_bytes());
-        self
+        Self::saying(
+            &secret.signing_key(),
+            AccessEntry {
+                below,
+                ..self.says
+            },
+        )
     }
 
-    /// The root of the `kind` log of `log`, made by `creator` with `secret`.
-    pub fn root(secret: &RecoverySecret, creator: [u8; 16], kind: LogKind, log: [u8; 16]) -> Self {
+    /// The root of `log`, made by `creator` with `secret`.
+    pub fn root(secret: &RecoverySecret, creator: [u8; 16], log: LogId) -> Self {
         Self::sign(
             secret,
             creator,
@@ -556,7 +601,6 @@ impl Entry {
             None,
             false,
             Record::Root(Root {
-                kind,
                 creator,
                 identity: secret.identity(),
             }),
@@ -571,11 +615,15 @@ impl Entry {
         old: &RecoverySecret,
         new: &RecoverySecret,
         account: [u8; 16],
-        log: [u8; 16],
+        log: LogId,
         previous: EntryHash,
         administrator: bool,
     ) -> Self {
-        let endorsement = old.sign(&endorsed(account, &new.identity()));
+        let endorsement = old.sign(&Statement::Retires {
+            log,
+            account,
+            new: new.identity(),
+        });
         Self::sign(
             new,
             account,
@@ -606,7 +654,12 @@ impl Entry {
         let key = code.invitation_signing(organization);
         let public = SigningPublic(key.verifying_key().to_bytes());
         let identity = secret.identity();
-        let endorsement = secret.sign(&invited(organization, account, &identity, &public));
+        let endorsement = secret.sign(&Statement::Accepts {
+            organization,
+            account,
+            identity,
+            key: public,
+        });
         let record = Record::Member(Member {
             account,
             identity: Some(identity),
@@ -617,14 +670,22 @@ impl Entry {
                 endorsement,
             }),
         });
-        Self::signed_with(&key, account, organization, Some(previous), false, record)
+        Self::signed_with(
+            &key,
+            account,
+            LogId::Organization(organization),
+            Some(previous),
+            false,
+            record,
+        )
     }
 
-    /// The entry after `previous` in the log of `block` that grants `account`, with the keys of
-    /// `secret`, `level` through the share link `code` made (`ShareLink`): signed with the link's
-    /// key, so only whoever holds the code can make it, and endorsed by `secret`.
+    /// The entry after `previous` in the log of `block`, in `organization`, that grants `account`,
+    /// with the keys of `secret`, `level` through the share link `code` made (`ShareLink`): signed
+    /// with the link's key, so only whoever holds the code can make it, and endorsed by `secret`.
     pub fn opened(
         code: &InviteCode,
+        organization: [u8; 16],
         block: [u8; 16],
         previous: EntryHash,
         account: [u8; 16],
@@ -634,14 +695,18 @@ impl Entry {
         let key = code.share_signing(block);
         let public = SigningPublic(key.verifying_key().to_bytes());
         let identity = secret.identity();
-        let endorsement = secret.sign(&opened(
+        let log = LogId::Block {
+            organization,
             block,
-            Some(previous),
-            account,
-            &identity,
-            &public,
+        };
+        let endorsement = secret.sign(&Statement::Opens {
+            log,
+            previous: Some(previous),
+            grantee: account,
+            identity,
+            key: public,
             level,
-        ));
+        });
         let record = Record::Opened(Opened {
             grantee: account,
             identity,
@@ -649,31 +714,23 @@ impl Entry {
             key: public,
             endorsement,
         });
-        Self::signed_with(&key, account, block, Some(previous), false, record)
+        Self::signed_with(&key, account, log, Some(previous), false, record)
     }
 
     /// Whether the signature is `signing`'s over this entry.
     pub fn signed_by(&self, signing: &crate::SigningPublic) -> bool {
-        verify_signature(&signing.0, &self.signed_bytes(), &self.signature)
-    }
-
-    fn signed_bytes(&self) -> Vec<u8> {
-        signed(
-            self.log,
-            self.previous,
-            self.lowers,
-            &self.record,
-            &self.below,
-            self.signer,
-        )
+        self.signed.signed_by(signing)
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("an access entry encodes")
+        self.signed.encode()
     }
 
+    /// Refused as `KeyError::Newer` when a newer build's says what this one does not know.
     pub fn decode(bytes: &[u8]) -> Result<Self, KeyError> {
-        postcard::from_bytes(bytes).map_err(|_| KeyError::Record)
+        be_wasm_schema::decode::<SignedBytes>(bytes)
+            .and_then(be_wasm_schema::Via::into_value)
+            .map_err(unreadable)
     }
 
     /// The hash the next entry, and a device's pin, name this one by.
@@ -681,7 +738,7 @@ impl Entry {
         self.reduced().hash()
     }
 
-    /// What the entry's hash covers beside the hash before it and `lowers`: all of it.
+    /// What the entry's hash covers beside its outline: all of it, as it was signed.
     pub fn digest(&self) -> EntryHash {
         Sha256::new()
             .chain_update(ACCESS_DIGEST_INFO)
@@ -693,29 +750,18 @@ impl Entry {
     /// The entry as a proof path serves it to a reader who needs only the chain through it.
     pub fn reduced(&self) -> Reduced {
         Reduced {
-            previous: self.previous,
-            lowers: self.lowers,
-            places: matches!(self.record, Record::Parent(_)),
-            owns: matches!(self.record, Record::Owner(_)),
-            administers: matches!(self.record, Record::Administrator(_)),
-            retires: matches!(self.record, Record::Retirement(_)),
-            retires_administrator: matches!(
-                &self.record,
-                Record::Retirement(retirement) if retirement.administrator
-            ),
+            outline: self.says.outline.clone(),
             digest: self.digest(),
         }
     }
 
-    /// The root this entry is, when it is the well-formed, self-signed first entry of the `kind`
-    /// log of `log`.
-    pub fn checked_root(&self, kind: LogKind, log: [u8; 16]) -> Result<Root, KeyError> {
+    /// The root this entry is, when it is the well-formed, self-signed first entry of `log`.
+    pub fn checked_root(&self, log: LogId) -> Result<Root, KeyError> {
         let Record::Root(root) = &self.record else {
             return Err(KeyError::Record);
         };
-        let well_formed = root.kind == kind
-            && self.log == log
-            && self.previous.is_none()
+        let well_formed = self.log == log
+            && *self.outline == Outline::of(None, false, &self.record)
             && self.signer == root.creator;
         match well_formed && self.signed_by(&root.identity.signing) {
             true => Ok(*root),
@@ -724,77 +770,48 @@ impl Entry {
     }
 }
 
-/// An entry reduced to what chains it (projects/be3/guides/blocks/keys.md, "Who is served what"): the hash of
-/// the entry before it, whether it lowered anyone's access, and the digest of the rest, which
-/// hash as the whole entry does (`Entry::hash`). It says nothing of whom it is about.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// An entry reduced to what chains it (projects/be3/guides/blocks/keys.md, "Who is served what"): what it
+/// says of itself (`Outline`), and the digest of all of it, which hash as the whole entry does
+/// (`Entry::hash`). It says nothing of whom it is about.
+///
+/// It never gains a field: a build that skipped it would hash other bytes. What more is said of an
+/// entry is a field of `Outline`, which is kept as it was written.
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Reduced {
-    pub previous: Option<EntryHash>,
-    pub lowers: bool,
-    /// Whether it is a parent record: a block's placement after one reduced so is unknown to
-    /// the reader (`Checked::placement`), so a server that hides a move hides nothing it is
-    /// trusted for.
-    pub places: bool,
-    /// Whether it is an owner record: one reduced so still lowers its signer, the owner then,
-    /// to what a former owner keeps, so a server that hides a transfer leaves no one the old
-    /// owner's Manage (`check_log`).
-    pub owns: bool,
-    /// Whether it is an administrator record, which makes or unmakes one. An honest path never
-    /// reduces one (`proof_path`), so `check_log` refuses a path that does: hidden, a promotion
-    /// would let the server pass an administrator off as a member, whose retirement a path may
-    /// hide (`retires_administrator`), and so keep their retired key granting on the
-    /// organization's authority.
-    pub administers: bool,
-    /// Whether it is a retirement: one reduced so may retire the key of an account the path
-    /// proves, which then signs nothing after it, so no authority is taken from a block's path
-    /// that hides one (`Checked::hides_retirement`, `answer`).
-    pub retires: bool,
-    /// Whether it is a retirement that says it may retire an organization's administrator
-    /// (`Retirement::administrator`): no authority is taken from an organization's path that
-    /// hides one, and an honest path keeps one whole. A path may hide a member's, whose old key
-    /// signs nothing on the organization's authority.
-    pub retires_administrator: bool,
+    #[schema(with = Vec<u8>)]
+    pub outline: AsWritten<Outline>,
     pub digest: EntryHash,
 }
 
 impl Reduced {
     pub fn hash(&self) -> EntryHash {
         crate::count_hashed();
-        let mut hash = Sha256::new().chain_update(ACCESS_HASH_INFO);
-        match self.previous {
-            Some(previous) => hash = hash.chain_update([1]).chain_update(previous),
-            None => hash = hash.chain_update([0]),
-        }
-        hash.chain_update([
-            u8::from(self.lowers),
-            u8::from(self.places),
-            u8::from(self.owns),
-            u8::from(self.administers),
-            u8::from(self.retires),
-            u8::from(self.retires_administrator),
-        ])
-        .chain_update(self.digest)
-        .finalize()
-        .into()
+        Sha256::new()
+            .chain_update(ACCESS_HASH_INFO)
+            .chain_update(be_wasm_schema::encode(self).expect("a reduced entry encodes"))
+            .finalize()
+            .into()
     }
 }
 
 /// An entry of a log as the server serves it: whole, or reduced (`Reduced`) on a proof path.
 /// Members with Edit or above are served every entry whole; readers below Edit a proof path
 /// (`proof_path`), whole only where an entry proves their own right or a sealer's.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum Step {
-    Entry(Entry),
+    Entry(#[schema(with = SignedBytes)] Entry),
     Reduced(Reduced),
 }
 
 impl Step {
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_stdvec(self).expect("an access log step encodes")
+        be_wasm_schema::encode(self).expect("an access log step encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, KeyError> {
-        postcard::from_bytes(bytes).map_err(|_| KeyError::Record)
+        be_wasm_schema::decode(bytes).map_err(unreadable)
     }
 
     pub fn hash(&self) -> EntryHash {
@@ -856,8 +873,8 @@ impl StepRef<'_> {
 
     fn previous(&self) -> Option<EntryHash> {
         match self {
-            StepRef::Entry(entry) => entry.previous,
-            StepRef::Reduced(reduced) => reduced.previous,
+            StepRef::Entry(entry) => entry.outline.previous,
+            StepRef::Reduced(reduced) => reduced.outline.previous,
         }
     }
 }
@@ -940,7 +957,7 @@ pub fn proof_path(
         let mut grew = false;
         for (at, entry) in entries.iter().enumerate() {
             let proves = always(entry)
-                || lowerings && (entry.lowers || matches!(entry.record, Record::Retirement(_)))
+                || lowerings && (entry.outline.lowers || matches!(entry.record, Record::Retirement(_)))
                 || entry.signer == reader
                 || named(entry).is_some_and(|named| accounts.contains(&named))
                 || matches!(&entry.record, Record::Invitation(invitation) if used.contains(&invitation.key));
@@ -980,7 +997,8 @@ pub fn proof_path(
 /// elsewhere, or names an older head for an epoch, is caught by whoever opens it. A sender that
 /// holds no pinned root (it reached the block only through escrow, say) sends none, and the key
 /// pins nothing.
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct CarriedKey {
     pub key: [u8; 32],
     pub label: Label,
@@ -1003,7 +1021,8 @@ impl std::fmt::Debug for CarriedKey {
 }
 
 /// Which key row a carried key is: its id, kind and epoch, as its maker made it.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Label {
     pub id: [u8; 16],
     pub kind: KeyRole,
@@ -1011,30 +1030,12 @@ pub struct Label {
 }
 
 /// A key's kind, as a key row names it.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
 pub enum KeyRole {
     Data,
     Scope,
     Escrow,
-}
-
-impl KeyRole {
-    fn byte(self) -> u8 {
-        match self {
-            Self::Data => 0,
-            Self::Scope => 1,
-            Self::Escrow => 2,
-        }
-    }
-
-    fn from_byte(byte: u8) -> Result<Self, KeyError> {
-        match byte {
-            0 => Ok(Self::Data),
-            1 => Ok(Self::Scope),
-            2 => Ok(Self::Escrow),
-            _ => Err(KeyError::Corrupt),
-        }
-    }
 }
 
 /// The heads of the access logs a key's epoch was made under, as its maker held them
@@ -1043,7 +1044,8 @@ impl KeyRole {
 /// withholds a revocation, a closing or a demotion from it gets the epoch sealed to no one
 /// meanwhile. Each is none where its maker held no such log, and an epoch naming none is sealed by
 /// that log to no one.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Heads {
     /// The log of the scope it is a key of: the block's own for a scope key, the scope's it is
     /// wrapped under for a data key; none for an escrow key.
@@ -1054,65 +1056,11 @@ pub struct Heads {
 
 impl CarriedKey {
     pub fn encode(&self) -> Vec<u8> {
-        let mut bytes = [
-            self.key.as_slice(),
-            &self.label.id,
-            &[self.label.kind.byte()],
-            &self.label.epoch.to_be_bytes(),
-            &self.block,
-        ]
-        .concat();
-        for hash in [self.root, self.heads.block, self.heads.organization] {
-            match hash {
-                Some(hash) => {
-                    bytes.push(1);
-                    bytes.extend_from_slice(&hash);
-                }
-                None => bytes.push(0),
-            }
-        }
-        bytes
+        be_wasm_schema::encode(self).expect("a carried key encodes")
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, KeyError> {
-        let (key, rest) = bytes.split_at_checked(32).ok_or(KeyError::Corrupt)?;
-        let (id, rest) = rest.split_at_checked(16).ok_or(KeyError::Corrupt)?;
-        let (kind, rest) = rest.split_first().ok_or(KeyError::Corrupt)?;
-        let (epoch, rest) = rest.split_at_checked(8).ok_or(KeyError::Corrupt)?;
-        let label = Label {
-            id: id.try_into().map_err(|_| KeyError::Corrupt)?,
-            kind: KeyRole::from_byte(*kind)?,
-            epoch: u64::from_be_bytes(epoch.try_into().map_err(|_| KeyError::Corrupt)?),
-        };
-        let (block, mut rest) = rest.split_at_checked(16).ok_or(KeyError::Corrupt)?;
-        let mut hash = || -> Result<Option<EntryHash>, KeyError> {
-            let (flag, after) = rest.split_first().ok_or(KeyError::Corrupt)?;
-            let (found, after) = match flag {
-                0 => (None, after),
-                1 => {
-                    let (hash, after) = after.split_at_checked(32).ok_or(KeyError::Corrupt)?;
-                    (Some(hash.try_into().map_err(|_| KeyError::Corrupt)?), after)
-                }
-                _ => return Err(KeyError::Corrupt),
-            };
-            rest = after;
-            Ok(found)
-        };
-        let root = hash()?;
-        let heads = Heads {
-            block: hash()?,
-            organization: hash()?,
-        };
-        if !rest.is_empty() {
-            return Err(KeyError::Corrupt);
-        }
-        Ok(Self {
-            key: key.try_into().map_err(|_| KeyError::Corrupt)?,
-            label,
-            block: block.try_into().map_err(|_| KeyError::Corrupt)?,
-            root,
-            heads,
-        })
+        be_wasm_schema::decode(bytes).map_err(|_| KeyError::Corrupt)
     }
 }
 
@@ -1192,8 +1140,8 @@ pub struct Checked {
     /// are left empty) and vouches for no escrow epoch.
     pub hides_lowering: bool,
     /// Whether a reduced entry may have retired the key of an account the path proves: for a
-    /// block's log any retirement (`Reduced::retires`), for an organization's an
-    /// administrator's (`Reduced::retires_administrator`). The key the path names for them may
+    /// block's log any retirement (`Outline::retires`), for an organization's an
+    /// administrator's (`Outline::retires_administrator`). The key the path names for them may
     /// sign nothing after it, so the log names no one's authority for a record elsewhere
     /// (`answer`).
     pub hides_retirement: bool,
@@ -1418,7 +1366,7 @@ impl Checked {
     }
 
     /// Whether `record`, signed by `signer` and appended at the head of this log, lowers anyone's
-    /// access, as `check_log` will find it: what its entry must say (`Entry::lowers`).
+    /// access, as `check_log` will find it: what its entry must say (`Outline::lowers`).
     pub fn lowers(&self, signer: [u8; 16], record: &Record) -> bool {
         let last = |account: &[u8; 16]| {
             self.levels
@@ -1460,7 +1408,7 @@ impl Checked {
         self.placements.last().and_then(|(_, placement)| *placement)
     }
 
-    /// `record`, signed by `signer` with `secret` as the next entry of the log of `log` after
+    /// `record`, signed by `signer` with `secret` as the next entry of `log` after
     /// this head, saying whether it lowers anyone (`lowers`). None on a partial log, which
     /// hides what most records must follow, but for those a reader below Edit makes about
     /// itself or what it made, whose `lowers` the path proves (`proof_path`): a grant to the
@@ -1470,7 +1418,7 @@ impl Checked {
         &self,
         secret: &RecoverySecret,
         signer: [u8; 16],
-        log: [u8; 16],
+        log: LogId,
         record: Record,
     ) -> Option<Entry> {
         let own = match &record {
@@ -1585,13 +1533,12 @@ impl Checked {
 /// is taken for what its hash commits to (the chain, and whether it lowered anyone), and the log
 /// is `partial`. The root is never reduced.
 pub fn check_log(
-    kind: LogKind,
-    log: [u8; 16],
+    log: LogId,
     pinned: EntryHash,
     entries: &[impl Logged],
     outside: &dyn Fn(&Asked) -> Option<SigningPublic>,
 ) -> Result<Checked, KeyError> {
-    Checked::unchecked(pinned).extend(kind, log, entries, outside)
+    Checked::unchecked(pinned).extend(log, entries, outside)
 }
 
 impl Checked {
@@ -1611,13 +1558,12 @@ impl Checked {
     /// path) is only ever checked whole, from the root.
     pub fn extend(
         self,
-        kind: LogKind,
-        log: [u8; 16],
+        log: LogId,
         entries: &[impl Logged],
         outside: &dyn Fn(&Asked) -> Option<SigningPublic>,
     ) -> Result<Checked, KeyError> {
         let hashes: Vec<EntryHash> = entries.iter().map(|step| step.step().hash()).collect();
-        self.extend_hashed(kind, log, entries, &hashes, outside)
+        self.extend_hashed(log, entries, &hashes, outside)
     }
 
     /// `extend`, with `hashes` the hash of each of `entries` in turn, and after them those of
@@ -1625,8 +1571,7 @@ impl Checked {
     /// `Asked::after` reaches the whole log as served, not only what is checked.
     fn extend_hashed(
         self,
-        kind: LogKind,
-        log: [u8; 16],
+        log: LogId,
         entries: &[impl Logged],
         hashes: &[EntryHash],
         outside: &dyn Fn(&Asked) -> Option<SigningPublic>,
@@ -1634,6 +1579,7 @@ impl Checked {
         if hashes.len() < entries.len() {
             return Err(KeyError::Record);
         }
+        let kind = log.kind();
         let mut state = self;
         let mut rest = entries;
         let mut hashes = hashes;
@@ -1642,8 +1588,8 @@ impl Checked {
             let StepRef::Entry(root) = root.step() else {
                 return Err(KeyError::Record);
             };
-            let checked = root.checked_root(kind, log)?;
-            if root.lowers || hashes[0] != state.root {
+            let checked = root.checked_root(log)?;
+            if hashes[0] != state.root {
                 return Err(KeyError::Record);
             }
             hashes = &hashes[1..];
@@ -1686,11 +1632,11 @@ impl Checked {
                 // the kind or lowered anyone the path names.
                 StepRef::Reduced(reduced) => {
                     state.partial = true;
-                    // No honest path reduces an administrator record (`Reduced::administers`).
-                    if reduced.administers {
+                    // No honest path reduces an administrator record (`Outline::administers`).
+                    if reduced.outline.administers {
                         return Err(KeyError::Record);
                     }
-                    if reduced.places {
+                    if reduced.outline.places {
                         state.placements.push((place, None));
                     }
                     // An owner record that lowers anyone is an offer accepted, which lowers the
@@ -1698,12 +1644,12 @@ impl Checked {
                     // the new owner unknown. One that lowers no one is an offer or its
                     // withdrawal: hidden, whom the block is offered to is unknown, and no
                     // acceptance checks after it.
-                    if reduced.owns {
+                    if reduced.outline.owns {
                         if kind != LogKind::Block {
                             return Err(KeyError::Record);
                         }
                         state.offered = None;
-                        if reduced.lowers
+                        if reduced.outline.lowers
                             && let Some(former) = state.owner.take()
                         {
                             state.demote_owner(former);
@@ -1712,11 +1658,11 @@ impl Checked {
                     // An honest organization path reduces only the retirements of members who
                     // never administered it, whose keys grant nothing outside it; the entry's
                     // hash commits to whether it retired an administrator.
-                    if reduced.retires && (kind == LogKind::Block || reduced.retires_administrator)
+                    if reduced.outline.retires && (kind == LogKind::Block || reduced.outline.retires_administrator)
                     {
                         state.hides_retirement = true;
                     }
-                    if reduced.lowers {
+                    if reduced.outline.lowers {
                         state.last_lowering = place;
                         state.hides_lowering = true;
                         state.hidden_lowering = place;
@@ -1725,7 +1671,8 @@ impl Checked {
                     continue;
                 }
             };
-            if entry.log != log {
+            let outline = Outline::of(entry.outline.previous, entry.outline.lowers, &entry.record);
+            if entry.log != log || *entry.outline != outline {
                 return Err(KeyError::Record);
             }
             if !entry.below.is_empty() {
@@ -1747,9 +1694,12 @@ impl Checked {
                     }
                     let endorsed_by_current = retirement.account == entry.signer
                         && retirement.old == current
-                        && verify_signature(
-                            &current.0,
-                            &endorsed(retirement.account, &retirement.new),
+                        && current.verifies(
+                            &Statement::Retires {
+                                log,
+                                account: retirement.account,
+                                new: retirement.new,
+                            },
                             &retirement.endorsement,
                         );
                     if !endorsed_by_current || !entry.signed_by(&retirement.new.signing) {
@@ -1862,7 +1812,8 @@ impl Checked {
                 Record::Parent(parent) => {
                     let under_itself = matches!(
                         parent.placement,
-                        Placement::Block { block, .. } if block == log
+                        Placement::Block { block: above, .. }
+                            if matches!(log, LogId::Block { block, .. } if block == above)
                     );
                     if kind != LogKind::Block || under_itself {
                         return Err(KeyError::Record);
@@ -1969,7 +1920,7 @@ impl Checked {
                     }
                     // On a proof path the grants a link made may be reduced: whether revoking it
                     // lowered anyone is the record's signed word, which only outdates epochs.
-                    if !link.open && state.partial && entry.lowers {
+                    if !link.open && state.partial && entry.outline.lowers {
                         state.last_lowering = place;
                     }
                 }
@@ -1992,16 +1943,15 @@ impl Checked {
                         && most.is_some_and(|most| opened.level <= most)
                         && opened.level > before
                         && entry.signed_by(&opened.key)
-                        && verify_signature(
-                            &opened.identity.signing.0,
-                            &self::opened(
+                        && opened.identity.signing.verifies(
+                            &Statement::Opens {
                                 log,
-                                entry.previous,
-                                opened.grantee,
-                                &opened.identity,
-                                &opened.key,
-                                opened.level,
-                            ),
+                                previous: entry.outline.previous,
+                                grantee: opened.grantee,
+                                identity: opened.identity,
+                                key: opened.key,
+                                level: opened.level,
+                            },
                             &opened.endorsement,
                         );
                     if !may {
@@ -2069,16 +2019,22 @@ impl Checked {
                     // inviter administers the organization still, once: no one already named; and
                     // their own keys endorse it.
                     let inviter = state.invitations.get(key).copied().flatten();
-                    let may = kind == LogKind::Organization
-                        && entry.signer == *account
+                    let LogId::Organization(organization) = log else {
+                        return Err(KeyError::Record);
+                    };
+                    let may = entry.signer == *account
                         && inviter
                             .is_some_and(|inviter| state.administrators.contains_key(&inviter))
                         && !state.members.contains_key(account)
                         && !state.administrators.contains_key(account)
                         && entry.signed_by(key)
-                        && verify_signature(
-                            &identity.signing.0,
-                            &invited(log, *account, identity, key),
+                        && identity.signing.verifies(
+                            &Statement::Accepts {
+                                organization,
+                                account: *account,
+                                identity: *identity,
+                                key: *key,
+                            },
                             endorsement,
                         );
                     if !may {
@@ -2149,7 +2105,7 @@ impl Checked {
             }
             // The entry says whether it lowered anyone, as it did: its hash commits a reader of a
             // proof path to that.
-            if entry.lowers != (state.last_lowering == place) {
+            if entry.outline.lowers != (state.last_lowering == place) {
                 return Err(KeyError::Record);
             }
             state.head = hash;
@@ -2177,19 +2133,18 @@ impl Checked {
     /// the path checked from its root would.
     pub fn resume(
         self,
-        kind: LogKind,
-        log: [u8; 16],
+        log: LogId,
         served: &[impl Logged],
         outside: &dyn Fn(&Asked) -> Option<SigningPublic>,
     ) -> Result<Checked, KeyError> {
         if self.partial || self.positions.is_empty() {
-            return check_log(kind, log, self.root, served, outside);
+            return check_log(log, self.root, served, outside);
         }
         if !self.reaches(served) {
             return Err(KeyError::Record);
         }
         let held = self.positions.len();
-        self.extend(kind, log, &served[held..], outside)
+        self.extend(log, &served[held..], outside)
     }
 
     /// `resume`, where the first `trusted` entries of `served` are a prefix this device kept as
@@ -2199,8 +2154,7 @@ impl Checked {
     /// in the same hash: what lies before the last is not looked at, and is taken as checked.
     pub fn resume_trusting(
         self,
-        kind: LogKind,
-        log: [u8; 16],
+        log: LogId,
         served: &[impl Logged],
         trusted: usize,
         outside: &dyn Fn(&Asked) -> Option<SigningPublic>,
@@ -2213,8 +2167,8 @@ impl Checked {
                 .get(held - 1)
                 .is_some_and(|last| last.step().hash() == self.head);
         match ties {
-            true => self.extend(kind, log, &served[held..], outside),
-            false => self.resume(kind, log, served, outside),
+            true => self.extend(log, &served[held..], outside),
+            false => self.resume(log, served, outside),
         }
     }
 
@@ -2243,8 +2197,7 @@ impl Checked {
 /// The log as `check_log` checks it up to `as_of`, one of its entries, which a grant names as
 /// where its signer's Manage comes from (`Authority`). Refused when the log has no such entry.
 pub fn check_log_as_of(
-    kind: LogKind,
-    log: [u8; 16],
+    log: LogId,
     pinned: EntryHash,
     entries: &[impl Logged],
     as_of: EntryHash,
@@ -2255,7 +2208,7 @@ pub fn check_log_as_of(
         .iter()
         .position(|hash| *hash == as_of)
         .ok_or(KeyError::Record)?;
-    Checked::unchecked(pinned).extend_hashed(kind, log, &entries[..=end], &hashes, outside)
+    Checked::unchecked(pinned).extend_hashed(log, &entries[..=end], &hashes, outside)
 }
 
 impl Checked {
@@ -2427,7 +2380,8 @@ impl<'a> Logs<'a> {
         let outside = |asked: &Asked| answer(self, log, asked);
         let found = entries
             .and_then(|entries| {
-                check_log_as_of(kind, log, root, entries.as_slice(), head, &outside).ok()
+                let log = LogId::of(kind, self.organization, log);
+                check_log_as_of(log, root, entries.as_slice(), head, &outside).ok()
             })
             .map(Arc::new);
         // A proof path proves less than the whole log at the same head (grants it reduces), and

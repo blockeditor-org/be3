@@ -91,8 +91,7 @@ fn run() -> Vec<u8> {
     let root = be_block_keys::Entry::root(
         &test_secret(account),
         account.into_bytes(),
-        be_block_keys::LogKind::Organization,
-        organization.into_bytes(),
+        be_block_keys::LogId::Organization(organization.into_bytes()),
     )
     .encode();
     let made = rounds

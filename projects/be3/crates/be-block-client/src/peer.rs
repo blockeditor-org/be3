@@ -87,7 +87,7 @@ pub use notifications::{
     MAX_NOTIFICATION_AGE_MILLISECONDS, MAX_NOTIFICATION_TEXT, Notification, OpenedNotification,
 };
 
-pub use authorship::by_app;
+pub use authorship::entry_statement;
 pub use import::Imported;
 pub use prefixes::Registry;
 pub use rotation::PendingRotation;
@@ -1543,8 +1543,7 @@ impl<S: ObjectStore> Peer<S> {
         let checked = kept
             .unwrap_or_else(|| be_block_keys::Checked::unchecked(pinned))
             .resume_trusting(
-                be_block_keys::LogKind::Organization,
-                organization.into_bytes(),
+                be_block_keys::LogId::Organization(organization.into_bytes()),
                 served,
                 trusted,
                 &|_| None,
@@ -3003,7 +3002,7 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         parent: BlockParent,
     ) -> Result<(Vec<u8>, Vec<u8>, MadeRoot<'_>), ClientError> {
-        use be_block_keys::{Entry, LogKind};
+        use be_block_keys::Entry;
         // A block whose log this device holds is there already, though its summary may be
         // gone (forgotten, or its edits discarded): a second root would write over what the
         // device kept of the real log and set its pin at odds with the root its keys carry,
@@ -3016,7 +3015,7 @@ impl<S: ObjectStore> Peer<S> {
         }
         let placement = self.placement(parent).await?;
         let me = self.keys.account().into_bytes();
-        let root = Entry::root(self.keys.identity(), me, LogKind::Block, block.into_bytes());
+        let root = Entry::root(self.keys.identity(), me, self.block_log(block));
         let placed = self.placed(block, root.hash(), placement);
         self.keys.pin_root(block, root.hash());
         self.keys.keep_made(block, root.hash());
@@ -3028,6 +3027,14 @@ impl<S: ObjectStore> Peer<S> {
             armed: true,
         };
         Ok((root.encode(), placed, made))
+    }
+
+    /// The access log of `block`, as its entries name it.
+    pub(crate) fn block_log(&self, block: Uuid) -> be_block_keys::LogId {
+        be_block_keys::LogId::Block {
+            organization: self.organization.into_bytes(),
+            block: block.into_bytes(),
+        }
     }
 
     /// The parent record placing a block made here at `placement`: the entry of its log after its
@@ -3042,7 +3049,7 @@ impl<S: ObjectStore> Peer<S> {
         Entry::sign(
             self.keys.identity(),
             self.keys.account().into_bytes(),
-            block.into_bytes(),
+            self.block_log(block),
             Some(root),
             false,
             Record::Parent(Parent {
@@ -3260,8 +3267,7 @@ impl<S: ObjectStore> Peer<S> {
         if let Some(pinned) = self.keys.organization_root() {
             let entries = self.organization_log().await?;
             if let Ok(organization) = be_block_keys::check_log(
-                LogKind::Organization,
-                self.organization.into_bytes(),
+                be_block_keys::LogId::Organization(self.organization.into_bytes()),
                 pinned,
                 &entries,
                 &|_| None,
@@ -3595,7 +3601,7 @@ impl<S: ObjectStore> Peer<S> {
             .iter()
             .map(|step| be_block_keys::Step::decode(step))
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| ClientError::Forged(id))?;
+            .map_err(|error| unread(id, error))?;
         let steps = extended(
             held.as_ref().map(|held| held.steps.as_slice()),
             page.from,
@@ -3755,7 +3761,7 @@ impl<S: ObjectStore> Peer<S> {
         // other record must follow.
         let sign = |record: Record| {
             checked
-                .next(self.keys.identity(), me, block.into_bytes(), record)
+                .next(self.keys.identity(), me, self.block_log(block), record)
                 .map(|entry| entry.encode())
                 .ok_or_else(|| {
                     ClientError::Refused(
@@ -5698,7 +5704,7 @@ impl<S: ObjectStore> Peer<S> {
             .next(
                 self.keys.identity(),
                 me,
-                block.into_bytes(),
+                self.block_log(block),
                 Record::Parent(Parent {
                     placement,
                     authority,
@@ -6079,19 +6085,21 @@ impl<S: ObjectStore> Peer<S> {
                 let Ok(entry) = be_block_keys::Entry::decode(record) else {
                     continue;
                 };
-                if !entry.lowers || entry.signer != me {
+                if !entry.outline.lowers || entry.signer != me {
                     continue;
                 }
-                let kind = match entry.log == self.organization.into_bytes() {
-                    true => be_block_protocol::LogKind::Organization,
-                    false => be_block_protocol::LogKind::Block,
+                let kind = match entry.log.kind() {
+                    be_block_keys::LogKind::Organization => {
+                        be_block_protocol::LogKind::Organization
+                    }
+                    be_block_keys::LogKind::Block => be_block_protocol::LogKind::Block,
                 };
                 let asked = be_block_protocol::read::<Vec<be_block_protocol::Below>, _>(
                     &self.connection(),
                     Some(self.organization),
                     be_block_protocol::Query::Below {
                         kind,
-                        log: Uuid::from_bytes(entry.log),
+                        log: Uuid::from_bytes(entry.log.id()),
                         entry: record.clone(),
                     },
                 )
@@ -6313,7 +6321,7 @@ impl<S: ObjectStore> Peer<S> {
             .next(
                 self.keys.identity(),
                 me,
-                block.into_bytes(),
+                self.block_log(block),
                 Record::Owner(Owner {
                     account: account.into_bytes(),
                     identity,
@@ -6366,7 +6374,7 @@ impl<S: ObjectStore> Peer<S> {
                 checked.next(
                     self.keys.identity(),
                     me,
-                    block.into_bytes(),
+                    self.block_log(block),
                     Record::Owner(Owner {
                         account: me,
                         identity,
@@ -6426,29 +6434,31 @@ impl<S: ObjectStore> Peer<S> {
         to: Option<ClientId>,
         payload: &[u8],
     ) -> Result<Answer<()>, ClientError> {
-        let mut framed = Vec::with_capacity(1 + payload.len());
-        framed.push(forks::MODULE_RELAY);
-        framed.extend_from_slice(payload);
-        self.relay_framed(block, to, &framed).await
+        self.relay_own(block, to, &forks::Relayed::Module(payload.to_vec()))
+            .await
     }
 
-    async fn relay_framed(
+    async fn relay_own(
         &self,
         block: Uuid,
         to: Option<ClientId>,
-        framed: &[u8],
+        relayed: &forks::Relayed,
     ) -> Result<Answer<()>, ClientError> {
         let key = self.sealing_key(block).await?;
-        let sealed = self.commits.vault().seal(key, framed)?;
+        let relayed = be_wasm_schema::encode(relayed).expect("a relay always encodes");
+        let sealed = self.commits.vault().seal(key, &relayed)?;
         Ok(self.connection().relay(block, to, sealed))
     }
 
     /// A relay of `block`'s session (`Peer::open_for`): a message of its type module, or one
-    /// the stack relays of its own.
-    pub fn unseal(&self, block: Uuid, payload: &[u8]) -> Result<forks::Relayed, ClientError> {
-        Ok(forks::Relayed::of(
-            self.open_for(block, payload).map_err(locked)?,
-        ))
+    /// the stack relays of its own; none for one this build does not know, which is dropped.
+    pub fn unseal(
+        &self,
+        block: Uuid,
+        payload: &[u8],
+    ) -> Result<Option<forks::Relayed>, ClientError> {
+        let plain = self.open_for(block, payload).map_err(locked)?;
+        Ok(forks::Relayed::of(&plain))
     }
 
     /// `sealed` bytes the server hands over as `block`'s (its metadata, a relay of its session,
@@ -6596,7 +6606,7 @@ pub(crate) fn extended(
     if sent.iter().any(|step| step.entry().is_none())
         || sent
             .first()
-            .is_some_and(|first| first.entry().and_then(|entry| entry.previous) != head)
+            .is_some_and(|first| first.entry().and_then(|entry| entry.outline.previous) != head)
     {
         return None;
     }
@@ -6635,8 +6645,17 @@ fn unsent_entries(ops: &[be_block_protocol::Op], log: Uuid) -> Vec<be_block_keys
     ops.iter()
         .flat_map(be_block_protocol::Op::log_records)
         .filter_map(|record| be_block_keys::Entry::decode(record).ok())
-        .filter(|entry| entry.log == log.into_bytes())
+        .filter(|entry| entry.log.id() == log.into_bytes())
         .collect()
+}
+
+/// Why a step of the log of `id` a server sent does not read: a newer build signed it, or nobody
+/// did.
+pub(crate) fn unread(id: Uuid, error: be_block_keys::KeyError) -> ClientError {
+    match error {
+        be_block_keys::KeyError::Newer => ClientError::Newer(id),
+        _ => ClientError::Forged(id),
+    }
 }
 
 /// The logs `op` carries a lowering to, each once: those its write marks unsure
@@ -6646,10 +6665,10 @@ fn lowered_logs(op: &be_block_protocol::Op) -> Vec<Uuid> {
     let mut logs = Vec::new();
     for record in op.log_records() {
         if let Ok(entry) = be_block_keys::Entry::decode(record)
-            && entry.lowers
-            && !logs.contains(&Uuid::from_bytes(entry.log))
+            && entry.outline.lowers
+            && !logs.contains(&Uuid::from_bytes(entry.log.id()))
         {
-            logs.push(Uuid::from_bytes(entry.log));
+            logs.push(Uuid::from_bytes(entry.log.id()));
         }
     }
     logs
@@ -6703,8 +6722,10 @@ impl Around {
         checked
             .clone()
             .extend(
-                be_block_keys::LogKind::Block,
-                block.into_bytes(),
+                be_block_keys::LogId::Block {
+                    organization: organization.into_bytes(),
+                    block: block.into_bytes(),
+                },
                 entries,
                 &outside,
             )
@@ -6746,8 +6767,10 @@ impl Around {
             |asked: &be_block_keys::Asked| be_block_keys::answer(&logs, block.into_bytes(), asked);
         kept.unwrap_or_else(|| be_block_keys::Checked::unchecked(pinned))
             .resume_trusting(
-                be_block_keys::LogKind::Block,
-                block.into_bytes(),
+                be_block_keys::LogId::Block {
+                    organization: organization.into_bytes(),
+                    block: block.into_bytes(),
+                },
                 entries,
                 trusted,
                 &outside,
@@ -6814,7 +6837,7 @@ struct KeysRead {
 
 /// Where the parent record `placed` places its block, or none for one that does not read.
 fn placement_in(placed: &[u8]) -> Option<be_block_keys::Placement> {
-    match be_block_keys::Entry::decode(placed).ok()?.record {
+    match &be_block_keys::Entry::decode(placed).ok()?.record {
         be_block_keys::Record::Parent(parent) => Some(parent.placement),
         _ => None,
     }

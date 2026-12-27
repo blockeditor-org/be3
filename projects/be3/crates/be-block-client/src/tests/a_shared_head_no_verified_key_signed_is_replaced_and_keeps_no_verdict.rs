@@ -34,7 +34,7 @@ async fn a_shared_head_no_verified_key_signed_is_replaced_and_keeps_no_verdict()
     let signed_with_old = |organization: Uuid| SharedHead {
         size: 1,
         root,
-        signature: old.sign_log_head(organization.into_bytes(), chat.into_bytes(), 1, &root),
+        signature: old.sign(&crate::peer::forks::head_statement(organization, chat, 1, &Hash::from_bytes(root))),
         updated: 0,
     };
     let elsewhere = Uuid::new_v4();

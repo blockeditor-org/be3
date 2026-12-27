@@ -17,14 +17,12 @@ fn the_same_organization_log_listed_as_a_block_and_as_an_organization_is_proven_
     let root = Entry::root(
         &creator,
         creator_id.into_bytes(),
-        LogKind::Organization,
-        organization.into_bytes(),
+        be_block_keys::LogId::Organization(organization.into_bytes()),
     );
     let mut steps: Vec<Step> = vec![root.clone().into()];
     let mut next = |administrator| {
         let entry = be_block_keys::check_log(
-            LogKind::Organization,
-            organization.into_bytes(),
+            be_block_keys::LogId::Organization(organization.into_bytes()),
             root.hash(),
             &steps,
             &|_| None,
@@ -33,7 +31,7 @@ fn the_same_organization_log_listed_as_a_block_and_as_an_organization_is_proven_
         .next(
             &creator,
             creator_id.into_bytes(),
-            organization.into_bytes(),
+            be_block_keys::LogId::Organization(organization.into_bytes()),
             Record::Administrator(Administrator {
                 account: deputy_id.into_bytes(),
                 identity: deputy.identity(),

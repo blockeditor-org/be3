@@ -40,7 +40,7 @@ async fn a_block_s_ownership_moves_and_its_old_owner_grants_no_more() {
         .next(
             alice.keys().identity(),
             alice.account().into_bytes(),
-            plans.into_bytes(),
+            alice.block_log(plans),
             grant_to_carol.clone(),
         )
         .unwrap();
@@ -116,7 +116,7 @@ async fn a_block_s_ownership_moves_and_its_old_owner_grants_no_more() {
     let forced = Entry::sign(
         alice.keys().identity(),
         alice.account().into_bytes(),
-        plans.into_bytes(),
+        alice.block_log(plans),
         Some(now.head),
         false,
         grant_to_carol,
@@ -144,7 +144,7 @@ async fn a_block_s_ownership_moves_and_its_old_owner_grants_no_more() {
     let given_back = Entry::sign(
         alice.keys().identity(),
         alice.account().into_bytes(),
-        plans.into_bytes(),
+        alice.block_log(plans),
         Some(now.head),
         false,
         Record::Owner(Owner {
@@ -186,7 +186,7 @@ async fn a_block_s_ownership_moves_and_its_old_owner_grants_no_more() {
     let appended = Entry::sign(
         alice.keys().identity(),
         alice.account().into_bytes(),
-        plans.into_bytes(),
+        alice.block_log(plans),
         Some(head.head),
         false,
         Record::Grant(Grant {

@@ -18,9 +18,9 @@ fn a_log_checked_on_from_any_entry_is_the_log_checked_whole() {
         ([1; 16], [2; 16], [3; 16], [4; 16], [5; 16]);
     let block = [7; 16];
     let none = |_: &Asked| None;
-    let root = Entry::root(&creator, creator_id, LogKind::Block, block);
+    let root = Entry::root(&creator, creator_id, log_of(block));
     let pinned = root.hash();
-    let check = |entries: &[Entry]| check_log(LogKind::Block, block, pinned, entries, &none);
+    let check = |entries: &[Entry]| check_log(log_of(block), pinned, entries, &none);
     let mut entries = vec![root];
     // Appends `record` signed by `by` as `signer`, saying whether it lowers anyone as the log so
     // far finds it, and checks the log still checks.
@@ -31,7 +31,7 @@ fn a_log_checked_on_from_any_entry_is_the_log_checked_whole() {
         entries.push(Entry::sign(
             by,
             signer,
-            block,
+            log_of(block),
             Some(previous),
             lowers,
             record,
@@ -74,7 +74,7 @@ fn a_log_checked_on_from_any_entry_is_the_log_checked_whole() {
     let head = entries.last().unwrap().hash();
     push(
         &mut entries,
-        Entry::retirement(&creator, &renewed, creator_id, block, head, false),
+        Entry::retirement(&creator, &renewed, creator_id, log_of(block), head, false),
     );
     let code = InviteCode::generate();
     append(
@@ -86,12 +86,12 @@ fn a_log_checked_on_from_any_entry_is_the_log_checked_whole() {
     let head = entries.last().unwrap().hash();
     push(
         &mut entries,
-        Entry::opened(&code, block, head, opener_id, &opener, Level::Edit),
+        Entry::opened(&code, ORGANIZATION, block, head, opener_id, &opener, Level::Edit),
     );
     let head = entries.last().unwrap().hash();
     push(
         &mut entries,
-        Entry::retirement(&opener, &opener_renewed, opener_id, block, head, false),
+        Entry::retirement(&opener, &opener_renewed, opener_id, log_of(block), head, false),
     );
     append(
         &mut entries,
@@ -109,7 +109,7 @@ fn a_log_checked_on_from_any_entry_is_the_log_checked_whole() {
     let head = entries.last().unwrap().hash();
     push(
         &mut entries,
-        Entry::opened(&join, block, head, joiner_id, &joiner, Level::Join),
+        Entry::opened(&join, ORGANIZATION, block, head, joiner_id, &joiner, Level::Join),
     );
     append(
         &mut entries,
@@ -190,7 +190,7 @@ fn a_log_checked_on_from_any_entry_is_the_log_checked_whole() {
     for split in 1..=entries.len() {
         let kept = check(&entries[..split]).unwrap();
         assert_eq!(
-            kept.resume(LogKind::Block, block, &entries, &none).unwrap(),
+            kept.resume(log_of(block), &entries, &none).unwrap(),
             whole,
             "checked on from entry {split}"
         );

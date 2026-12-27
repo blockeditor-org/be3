@@ -17,13 +17,11 @@ fn a_key_opened_through_a_chain_longer_than_any_tree_is_outdated() {
     let root = Entry::root(
         &identity,
         account.into_bytes(),
-        LogKind::Block,
-        block.into_bytes(),
+        log_of(block),
     );
     book.pin_root(block, root.hash());
     let checked = be_block_keys::check_log(
-        LogKind::Block,
-        block.into_bytes(),
+        log_of(block),
         root.hash(),
         &[root.clone()],
         &|_| None,

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use be_block_keys::{Level, Placement, Step};
 use uuid::Uuid;
 
-use super::{KeptLog, Row, Signed, Table, row};
+use super::{KeptLog, Row, Table, row};
 
 /// What a kept log holds at one of its places.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -18,7 +18,6 @@ pub(crate) struct KeptPlace {
     /// The hash of the entry there.
     hash: [u8; 32],
     /// The step served there (`KeptLog::steps`), for a whole log.
-    #[schema(with = Signed<Option<Vec<u8>>>)]
     step: Option<Step>,
     /// The levels the log set there, in the order it set them (`Checked::levels`).
     levels: Vec<([u8; 16], Level)>,

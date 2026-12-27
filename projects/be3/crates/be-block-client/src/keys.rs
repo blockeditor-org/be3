@@ -432,6 +432,24 @@ pub(crate) fn label(row: KeyRow) -> Label {
     }
 }
 
+/// What `escrow`'s maker signs: the key and the log head it was made under, chained to the epoch
+/// before (`previous`, nil for the first).
+pub(crate) fn escrow_statement(
+    organization: Uuid,
+    previous: Uuid,
+    escrow: &EscrowKey,
+) -> be_block_keys::Statement {
+    be_block_keys::Statement::Escrow {
+        organization: organization.into_bytes(),
+        previous: previous.into_bytes(),
+        maker: escrow.maker.into_bytes(),
+        id: escrow.id.into_bytes(),
+        epoch: escrow.epoch,
+        public: escrow.public,
+        head: escrow.head,
+    }
+}
+
 /// The latest escrow key this device trusts: the one it pinned, or a newer one it holds the
 /// secret of, or, epoch by epoch, a newer one signed by its maker chained to the one before,
 /// where the maker is one of `administrators` (the organization's log, checked to its head as
@@ -471,7 +489,7 @@ pub fn verify_escrow(
             && next.epoch == known.epoch + 1
             && holds(&next.head)
             && let Some(maker) = maker
-            && maker.verifies_escrow(&next.chained(organization, known.id), &next.signature)
+            && maker.verifies(&escrow_statement(organization, known.id, next), &next.signature)
         {
             verified = Some(next.clone());
         }
@@ -913,7 +931,7 @@ impl KeyBook {
         let previous = previous.map_or(Uuid::nil(), |previous| previous.id);
         escrow.signature = self
             .identity
-            .sign_escrow(&escrow.chained(self.organization, previous));
+            .sign(&escrow_statement(self.organization, previous, &escrow));
         self.escrow_secrets
             .lock()
             .unwrap()
@@ -1255,8 +1273,8 @@ impl KeyBook {
         // keys, which fails closed, and a real one dropped later still outdates what came before
         // it. A whole log, which keeps its head, tells exactly.
         let lowers = |step: &be_block_keys::Step| match step {
-            be_block_keys::Step::Entry(entry) => entry.lowers,
-            be_block_keys::Step::Reduced(reduced) => reduced.lowers,
+            be_block_keys::Step::Entry(entry) => entry.outline.lowers,
+            be_block_keys::Step::Reduced(reduced) => reduced.outline.lowers,
         };
         let shown = entries.iter().rposition(lowers).unwrap_or(0);
         let seen = match checked.partial {
@@ -1762,10 +1780,10 @@ impl KeyBook {
     /// the log, when it lowered.
     pub fn appended(&self, signed: &[u8]) -> Option<Uuid> {
         let entry = be_block_keys::Entry::decode(signed).ok()?;
-        if !entry.lowers {
+        if !entry.outline.lowers {
             return None;
         }
-        let log = Uuid::from_bytes(entry.log);
+        let log = Uuid::from_bytes(entry.log.id());
         let mut roots = self.roots.lock().unwrap();
         if !roots.holds_kept(log, &entry.hash()) {
             roots.awaited.entry(log).or_default().insert(entry.hash());
@@ -1783,10 +1801,10 @@ impl KeyBook {
     /// never landed would leave the log withheld here for good.
     pub fn sending(&self, signed: &[u8]) -> Option<Sending> {
         let entry = be_block_keys::Entry::decode(signed).ok()?;
-        if !entry.lowers {
+        if !entry.outline.lowers {
             return None;
         }
-        let log = Uuid::from_bytes(entry.log);
+        let log = Uuid::from_bytes(entry.log.id());
         let mut roots = self.roots.lock().unwrap();
         roots.logs.remove(&log);
         roots.entries.remove(&log);

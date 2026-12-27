@@ -41,12 +41,7 @@ async fn devices_shown_two_logs_find_the_fork_when_they_compare_heads() {
             size,
             root: be_lib_parts::Hash::from_bytes(root),
         },
-        signature: laptop.keys().identity().sign_log_head(
-            laptop.organization().into_bytes(),
-            chat.into_bytes(),
-            size,
-            &root,
-        ),
+        signature: laptop.keys().identity().sign(&crate::peer::forks::head_statement(laptop.organization(), chat, size, &Hash::from_bytes(root))),
     };
 
     // The phone reads the same log: the laptop's heads, now and before, lie on it.

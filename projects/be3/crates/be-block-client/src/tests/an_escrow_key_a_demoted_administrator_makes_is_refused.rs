@@ -26,7 +26,7 @@ fn made_by(
     escrow.signature = maker
         .keys()
         .identity()
-        .sign_escrow(&escrow.chained(organization, previous));
+        .sign(&crate::keys::escrow_statement(organization, previous, &escrow));
     put_escrow(harness, organization, &escrow);
     escrow
 }

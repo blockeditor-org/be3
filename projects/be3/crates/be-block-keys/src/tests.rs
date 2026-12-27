@@ -1,4 +1,5 @@
 use super::*;
+use crate::signed::SignedBytes;
 use crate::noise::{Initiator, Responder, hosted_prologue};
 
 mod a_ban_checks_only_from_an_editor_and_only_a_grant_lifts_it;
@@ -48,6 +49,31 @@ mod pairing_with_the_same_code_shares_a_key;
 mod the_empty_tree_is_a_prefix_only_under_its_own_root;
 mod the_hosted_handshake_makes_noises_published_ik_vector;
 mod what_an_account_seals_for_itself_opens_only_with_its_secret;
+mod a_log_stops_at_an_entry_only_a_newer_build_knows;
+mod a_signature_over_one_statement_is_none_over_another;
+mod an_entry_with_a_field_only_a_newer_build_knows_checks_as_it_was_signed;
+mod an_entry_whose_outline_its_record_belies_is_refused;
+mod a_seal_of_another_scheme_does_not_open;
+
+/// The organization the blocks of these tests are in.
+const ORGANIZATION: [u8; 16] = [77; 16];
+
+/// The log of `block`.
+fn log_of(block: [u8; 16]) -> LogId {
+    LogId::Block {
+        organization: ORGANIZATION,
+        block,
+    }
+}
+
+/// `entry` saying what `change` makes of it, under the signature it had.
+fn claimed(entry: &Entry, change: impl FnOnce(&mut AccessEntry)) -> Entry {
+    let mut says = AccessEntry::clone(entry);
+    change(&mut says);
+    let mut signed: SignedBytes = be_wasm_schema::decode(&entry.encode()).unwrap();
+    signed.bytes = be_wasm_schema::encode(&Statement::Access(says)).unwrap();
+    Entry::decode(&signed.encode()).unwrap()
+}
 
 /// The signatures `run` verifies.
 fn verified(run: impl FnOnce()) -> usize {

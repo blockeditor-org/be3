@@ -62,8 +62,7 @@ async fn a_wrap_the_server_seals_to_the_escrow_carries_no_root_anyone_trusts() {
     let forged = Entry::root(
         stranger.keys().identity(),
         stranger.account().into_bytes(),
-        be_block_keys::LogKind::Block,
-        team.into_bytes(),
+        admin.block_log(team),
     );
     // Each wrap below carries the label of the row it is planted as.
     let carried = CarriedKey {

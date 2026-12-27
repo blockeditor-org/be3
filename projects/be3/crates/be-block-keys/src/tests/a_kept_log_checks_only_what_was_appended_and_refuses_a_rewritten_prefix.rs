@@ -19,7 +19,7 @@ fn grants(
             let entry = Entry::sign(
                 creator,
                 creator_id,
-                block,
+                log_of(block),
                 Some(previous),
                 false,
                 Record::Grant(Grant {
@@ -44,7 +44,7 @@ fn a_kept_log_checks_only_what_was_appended_and_refuses_a_rewritten_prefix() {
     let creator = RecoveryPhrase::generate().secret();
     let reader = RecoveryPhrase::generate().secret().identity();
     let (creator_id, block) = ([1; 16], [7; 16]);
-    let root = Entry::root(&creator, creator_id, LogKind::Block, block);
+    let root = Entry::root(&creator, creator_id, log_of(block));
     let mut entries = vec![root.clone()];
     entries.extend(grants(
         &creator,
@@ -58,7 +58,7 @@ fn a_kept_log_checks_only_what_was_appended_and_refuses_a_rewritten_prefix() {
 
     let mut kept = None;
     let first = verified(|| {
-        kept = Some(check_log(LogKind::Block, block, root.hash(), &entries, &|_| None).unwrap());
+        kept = Some(check_log(log_of(block), root.hash(), &entries, &|_| None).unwrap());
     });
     let kept = kept.unwrap();
     assert!(
@@ -75,7 +75,7 @@ fn a_kept_log_checks_only_what_was_appended_and_refuses_a_rewritten_prefix() {
     let second = verified(|| {
         resumed = Some(
             kept.clone()
-                .resume(LogKind::Block, block, &grown, &|_| None)
+                .resume(log_of(block), &grown, &|_| None)
                 .unwrap(),
         );
     });
@@ -97,8 +97,7 @@ fn a_kept_log_checks_only_what_was_appended_and_refuses_a_rewritten_prefix() {
 
     // What is kept and extended is what a check from the root finds.
     let short = check_log(
-        LogKind::Block,
-        block,
+        log_of(block),
         root.hash(),
         &entries[..1000],
         &|_| None,
@@ -106,11 +105,10 @@ fn a_kept_log_checks_only_what_was_appended_and_refuses_a_rewritten_prefix() {
     .unwrap();
     assert_eq!(
         short
-            .resume(LogKind::Block, block, &entries[..1001], &|_| None)
+            .resume(log_of(block), &entries[..1001], &|_| None)
             .unwrap(),
         check_log(
-            LogKind::Block,
-            block,
+            log_of(block),
             root.hash(),
             &entries[..1001],
             &|_| None
@@ -144,7 +142,7 @@ fn a_kept_log_checks_only_what_was_appended_and_refuses_a_rewritten_prefix() {
     .remove(0);
     assert!(
         kept.clone()
-            .resume(LogKind::Block, block, &rewritten, &|_| None)
+            .resume(log_of(block), &rewritten, &|_| None)
             .is_err(),
         "a rewritten prefix is refused as forged"
     );
@@ -162,11 +160,11 @@ fn a_kept_log_checks_only_what_was_appended_and_refuses_a_rewritten_prefix() {
     .remove(0);
     assert!(
         kept.clone()
-            .resume(LogKind::Block, block, &rewritten, &|_| None)
+            .resume(log_of(block), &rewritten, &|_| None)
             .is_err()
     );
     assert!(
-        kept.resume(LogKind::Block, block, &entries[..10], &|_| None)
+        kept.resume(log_of(block), &entries[..10], &|_| None)
             .is_err(),
         "a log cut short of what was kept is refused"
     );

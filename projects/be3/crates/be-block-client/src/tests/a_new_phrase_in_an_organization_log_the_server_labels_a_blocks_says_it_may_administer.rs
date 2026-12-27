@@ -18,13 +18,11 @@ fn a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_ad
     let root = Entry::root(
         &creator,
         creator_id.into_bytes(),
-        LogKind::Organization,
-        organization.into_bytes(),
+        be_block_keys::LogId::Organization(organization.into_bytes()),
     );
     let check = |steps: &[Step]| {
         be_block_keys::check_log(
-            LogKind::Organization,
-            organization.into_bytes(),
+            be_block_keys::LogId::Organization(organization.into_bytes()),
             root.hash(),
             steps,
             &|_| None,
@@ -36,7 +34,7 @@ fn a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_ad
         .next(
             &creator,
             creator_id.into_bytes(),
-            organization.into_bytes(),
+            be_block_keys::LogId::Organization(organization.into_bytes()),
             Record::Administrator(Administrator {
                 account: deputy_id.into_bytes(),
                 identity: deputy.identity(),

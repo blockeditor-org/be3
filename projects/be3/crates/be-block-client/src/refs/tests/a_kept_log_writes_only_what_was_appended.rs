@@ -45,9 +45,9 @@ fn a_kept_log_writes_only_what_was_appended() {
     let block = Uuid::new_v4();
     let creator = RecoveryPhrase::generate().secret();
     let (creator_id, log) = ([1; 16], block.into_bytes());
-    let root = be_block_keys::Entry::root(&creator, creator_id, LogKind::Block, log);
+    let root = be_block_keys::Entry::root(&creator, creator_id, log_of(log));
     let mut steps = vec![Step::from(root.clone())];
-    let mut checked = check_log(LogKind::Block, log, root.hash(), &steps, &|_| None).unwrap();
+    let mut checked = check_log(log_of(log), root.hash(), &steps, &|_| None).unwrap();
     let secrets: Vec<_> = (0..4)
         .map(|_| RecoveryPhrase::generate().secret())
         .collect();
@@ -67,7 +67,7 @@ fn a_kept_log_writes_only_what_was_appended() {
             .next(
                 &creator,
                 creator_id,
-                log,
+                log_of(log),
                 Record::Grant(Grant {
                     grantee,
                     identity,
@@ -89,7 +89,7 @@ fn a_kept_log_writes_only_what_was_appended() {
         };
         let step = Step::from(entry);
         checked = checked
-            .extend(LogKind::Block, log, std::slice::from_ref(&step), &|_| None)
+            .extend(log_of(log), std::slice::from_ref(&step), &|_| None)
             .unwrap();
         steps.push(step);
         let before = refs.written();
@@ -101,13 +101,13 @@ fn a_kept_log_writes_only_what_was_appended() {
         &secrets[0],
         &RecoveryPhrase::generate().secret(),
         grantees[0].0,
-        log,
+        log_of(log),
         checked.head,
         true,
     );
     let step = Step::from(retired);
     checked = checked
-        .extend(LogKind::Block, log, std::slice::from_ref(&step), &|_| None)
+        .extend(log_of(log), std::slice::from_ref(&step), &|_| None)
         .unwrap();
     steps.push(step);
     refs.keep_log(block, kept(&checked, &steps)).unwrap();
@@ -152,7 +152,7 @@ fn a_kept_log_writes_only_what_was_appended() {
     );
 
     // A shorter whole log kept in its place (the server served another) drops the places past it.
-    let short = check_log(LogKind::Block, log, root.hash(), &steps[..3], &|_| None).unwrap();
+    let short = check_log(log_of(log), root.hash(), &steps[..3], &|_| None).unwrap();
     let short = kept(&short, &steps[..3]);
     refs.keep_log(block, short.clone()).unwrap();
     drop(refs);

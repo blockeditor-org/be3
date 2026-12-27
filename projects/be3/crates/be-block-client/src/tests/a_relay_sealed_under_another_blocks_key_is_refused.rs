@@ -7,17 +7,19 @@ async fn a_relay_sealed_under_another_blocks_key_is_refused() {
     let harness = Harness::start().await;
     let owner = harness.owner("owner@example.com").await;
     let (open, secret) = open_and_secret(&owner).await;
+    let relayed = crate::Relayed::Module(b"relayed".to_vec());
+    let plain = be_wasm_schema::encode(&relayed).unwrap();
     let seal = |block: Uuid| {
         owner
             .commits()
             .vault()
-            .seal(owner.current_key(block).expect("a key"), b"\0relayed")
+            .seal(owner.current_key(block).expect("a key"), &plain)
             .unwrap()
     };
 
     assert_eq!(
         owner.unseal(secret, &seal(secret)).unwrap(),
-        crate::Relayed::Module(b"relayed".to_vec())
+        Some(relayed)
     );
     let opened = owner.unseal(secret, &seal(open));
     assert!(

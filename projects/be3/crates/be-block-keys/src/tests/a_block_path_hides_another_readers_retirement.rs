@@ -15,7 +15,7 @@ fn a_block_path_hides_another_readers_retirement() {
         Entry::sign(
             &alice,
             alice_id,
-            note,
+            log_of(note),
             Some(previous.hash()),
             false,
             Record::Grant(Grant {
@@ -26,18 +26,18 @@ fn a_block_path_hides_another_readers_retirement() {
             }),
         )
     };
-    let root = Entry::root(&alice, alice_id, LogKind::Block, note);
+    let root = Entry::root(&alice, alice_id, log_of(note));
     let bob_views = grant(&root, bob_id, bob.identity());
     let carol_views = grant(&bob_views, carol_id, carol.identity());
-    let bob_retires = Entry::retirement(&bob, &bob_new, bob_id, note, carol_views.hash(), true);
+    let bob_retires = Entry::retirement(&bob, &bob_new, bob_id, log_of(note), carol_views.hash(), true);
     let log = vec![root.clone(), bob_views, carol_views, bob_retires];
     let none = |_: &Asked| None;
-    check_log(LogKind::Block, note, root.hash(), &log, &none).unwrap();
+    check_log(log_of(note), root.hash(), &log, &none).unwrap();
 
     let path = proof_path(LogKind::Block, &log, carol_id, [], false);
     let whole: Vec<bool> = path.iter().map(|step| step.entry().is_some()).collect();
     assert_eq!(whole, [true, false, true, false]);
-    let checked = check_log(LogKind::Block, note, root.hash(), &path, &none).unwrap();
+    let checked = check_log(log_of(note), root.hash(), &path, &none).unwrap();
     assert!(checked.hides_retirement);
     assert_eq!(
         checked.level_as_of(carol_id, &checked.head),

@@ -9,13 +9,13 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
     let block = [7; 16];
     let none = |_: &Asked| None;
 
-    let root = Entry::root(&creator, creator_id, LogKind::Block, block);
+    let root = Entry::root(&creator, creator_id, log_of(block));
     let pinned = root.hash();
     let granted = |by: &RecoverySecret, signer, previous, grantee, identity, level, authority| {
         Entry::sign(
             by,
             signer,
-            block,
+            log_of(block),
             Some(previous),
             level == Level::None,
             Record::Grant(Grant {
@@ -46,8 +46,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
         Level::Edit,
     );
     let checked = check_log(
-        LogKind::Block,
-        block,
+        log_of(block),
         pinned,
         &[root.clone(), edit.clone()],
         &none,
@@ -69,8 +68,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
     );
     assert!(
         check_log(
-            LogKind::Block,
-            block,
+            log_of(block),
             pinned,
             &[root.clone(), edit.clone(), onward],
             &none
@@ -88,8 +86,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
     );
     assert!(
         check_log(
-            LogKind::Block,
-            block,
+            log_of(block),
             pinned,
             &[root.clone(), edit.clone(), own],
             &none
@@ -115,8 +112,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
     );
     assert!(
         check_log(
-            LogKind::Block,
-            block,
+            log_of(block),
             pinned,
             &[root.clone(), manager, unmade],
             &none
@@ -134,8 +130,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
     );
     assert!(
         check_log(
-            LogKind::Block,
-            block,
+            log_of(block),
             pinned,
             &[root.clone(), stranger],
             &none
@@ -162,8 +157,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
     };
     assert!(
         check_log(
-            LogKind::Block,
-            block,
+            log_of(block),
             pinned,
             &[root.clone(), from_above.clone()],
             &managing
@@ -180,8 +174,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
         Level::View,
     );
     let checked = check_log(
-        LogKind::Block,
-        block,
+        log_of(block),
         pinned,
         &[root.clone(), from_above.clone(), onward],
         &managing,
@@ -194,8 +187,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
     );
     assert!(
         check_log(
-            LogKind::Block,
-            block,
+            log_of(block),
             pinned,
             &[root.clone(), from_above],
             &none
@@ -205,13 +197,13 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
     );
 
     let organization = [9; 16];
-    let root = Entry::root(&creator, creator_id, LogKind::Organization, organization);
+    let root = Entry::root(&creator, creator_id, LogId::Organization(organization));
     let pinned = root.hash();
     let make = |by: &RecoverySecret, signer, previous, account, identity, administrator: bool| {
         Entry::sign(
             by,
             signer,
-            organization,
+            LogId::Organization(organization),
             Some(previous),
             !administrator,
             Record::Administrator(Administrator {
@@ -238,8 +230,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
         false,
     );
     let checked = check_log(
-        LogKind::Organization,
-        organization,
+        LogId::Organization(organization),
         pinned,
         &[root.clone(), promoted.clone()],
         &none,
@@ -256,8 +247,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
     );
     assert!(
         check_log(
-            LogKind::Organization,
-            organization,
+            LogId::Organization(organization),
             pinned,
             &[root.clone(), promoted.clone(), demoted.clone(), after],
             &none,
@@ -268,8 +258,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
     let forged = make(&other, other_id, pinned, other_id, other.identity(), true);
     assert!(
         check_log(
-            LogKind::Organization,
-            organization,
+            LogId::Organization(organization),
             pinned,
             &[root, forged],
             &none

@@ -1,21 +1,23 @@
 use std::fmt;
 
 mod access;
+mod signed;
 pub mod aead;
 pub mod lru;
 pub mod merkle;
 pub mod noise;
 pub use access::{
-    Administrator, Admits, Asked, Authority, Ban, Below, CarriedKey, Checked, CheckedAsOf, Entry,
+    AccessEntry, Administrator, Admits, Asked, Authority, Ban, Below, CarriedKey, Checked, CheckedAsOf, Entry,
     EntryHash, FORMER_OWNER, Grant, Heads, Invitation, Invited, KeyRole, Label, Level, Link,
-    LogKind, Logged, Logs, MAX_ANCESTRY, Member, Named, Opened, Opening, Owner, Parent, Placement,
+    LogId, LogKind, Logged, Logs, MAX_ANCESTRY, Member, Named, Opened, Opening, Outline, Owner, Parent, Placement,
     Record, Reduced, Retirement, Root, ShareLink, Step, StepRef, agent_account, answer, check_log,
     check_log_as_of, proof_path,
 };
 
+pub use signed::{AsWritten, Statement};
+
 use hkdf::Hkdf;
 use rand::TryRngCore;
-use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 use x25519_dalek::{PublicKey, StaticSecret};
@@ -37,10 +39,7 @@ const CARD_ACCEPTER: &[u8] = b"be3.contact.accepter.v1";
 const FROM_INFO: &[u8] = b"be3.from.v1";
 const ESCROW_PIN_INFO: &[u8] = b"be3.escrow.pin.v1";
 const KEY_CHANGE_INFO: &[u8] = b"be3.key.change.v1";
-const ESCROW_CHAIN_INFO: &[u8] = b"be3.escrow.chain.v4";
 const IDENTITY_SIGNING_INFO: &[u8] = b"be3.identity.signing.v1";
-const AUTHORSHIP_INFO: &[u8] = b"be3.authorship.v1";
-const LOG_HEAD_INFO: &[u8] = b"be3.log.head.v1";
 const INVITE_ENTROPY: usize = 25;
 const INVITE_LEN: usize = INVITE_ENTROPY * 8 / 5;
 const CODE_ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -55,6 +54,9 @@ pub enum KeyError {
     Card,
     Sender,
     Record,
+    /// A signed record says something a build after this one gave it, so this one can take
+    /// neither it nor what follows it.
+    Newer,
     /// A public key whose Diffie-Hellman result is fixed whatever the secret (a low-order
     /// point): nothing is sealed to or opened from it.
     Public,
@@ -70,6 +72,9 @@ impl fmt::Display for KeyError {
             Self::Card => formatter.write_str("the contact card did not open with this link"),
             Self::Sender => formatter.write_str("the key was not sealed by the account it names"),
             Self::Record => formatter.write_str("the access record is not signed by whom it names"),
+            Self::Newer => {
+                formatter.write_str("the access record was made by a newer version of the app")
+            }
             Self::Public => formatter.write_str("that is not a public key anything is sealed to"),
         }
     }
@@ -86,9 +91,17 @@ pub fn random<const N: usize>() -> [u8; N] {
     bytes
 }
 
-/// `plain` sealed under `key` (`aead`), binding `context`: a random nonce, then the ciphertext.
+/// The scheme a seal is made by, its first byte, which it binds: so a seal by another, or of what
+/// was compressed, can be told apart. This one is the key's derivation, then `aead` over the plain
+/// bytes under a random nonce.
+const SCHEME: u8 = 1;
+
+/// `plain` sealed under `key`, binding `context`: `SCHEME`, a random nonce, then the ciphertext.
 fn seal_with(key: &[u8; 32], context: &[u8], plain: &[u8]) -> Vec<u8> {
-    aead::seal(key, &aead::random_nonce(), context, plain)
+    let context = [&[SCHEME], context].concat();
+    let mut sealed = vec![SCHEME];
+    sealed.extend(aead::seal(key, &aead::random_nonce(), &context, plain));
+    sealed
 }
 
 fn open_with(
@@ -97,7 +110,12 @@ fn open_with(
     sealed: &[u8],
     error: KeyError,
 ) -> Result<Vec<u8>, KeyError> {
-    aead::open(key, context, sealed).map_err(|_| error)
+    match sealed.split_first() {
+        Some((&SCHEME, sealed)) => {
+            aead::open(key, &[&[SCHEME], context].concat(), sealed).map_err(|_| error)
+        }
+        _ => Err(error),
+    }
 }
 
 fn expand(secret: &[u8], salt: &[u8], info: &[u8]) -> [u8; 32] {
@@ -258,11 +276,6 @@ impl RecoverySecret {
         ))
     }
 
-    /// `message`, which starts with a domain of its own, signed with the account's signing key.
-    pub(crate) fn sign(&self, message: &[u8]) -> Vec<u8> {
-        sign_with(&self.signing_key(), message)
-    }
-
     /// The public half of the Ed25519 key the account signs what it writes with, derived from
     /// the identity secret (projects/be3/decisions/an_ed25519_signing_key_beside_the_identity_key.md).
     pub fn signing(&self) -> SigningPublic {
@@ -275,33 +288,6 @@ impl RecoverySecret {
             public: self.public(),
             signing: self.signing(),
         }
-    }
-
-    /// Signs `bytes` the account wrote in `block`. The signature covers the block too, so one
-    /// made for a block never verifies in another, and a domain of its own, so it can never be
-    /// read as anything else this key might sign.
-    pub fn sign_authored(&self, block: [u8; 16], bytes: &[u8]) -> Vec<u8> {
-        self.sign(&authored(block, bytes))
-    }
-
-    /// Signs the head of the signed log of `block` in `organization` (its size and root) a
-    /// device of the account verified, in a domain of its own, so another device that compares
-    /// it with its own knows the account vouched for it, not the server (projects/be3/guides/blocks/keys.md,
-    /// "Forks"). The organization is bound too, since a block id is unique only within one.
-    pub fn sign_log_head(
-        &self,
-        organization: [u8; 16],
-        block: [u8; 16],
-        size: u64,
-        root: &[u8; 32],
-    ) -> Vec<u8> {
-        self.sign(&log_head(organization, block, size, root))
-    }
-
-    /// Signs an escrow key its organization's administrator makes (`EscrowKey::chained`), in a
-    /// domain of its own.
-    pub fn sign_escrow(&self, chained: &[u8]) -> Vec<u8> {
-        self.sign(&[ESCROW_CHAIN_INFO, chained].concat())
     }
 
     /// Seals `plain` to `to`, as the account `from` holding this secret: only `to`'s secret
@@ -359,12 +345,9 @@ impl RecoverySecret {
             to,
             context,
         );
-        let mut sealed = ephemeral_public.to_vec();
-        sealed.extend(seal_with(
-            &key,
-            &[FROM_INFO, &ephemeral_public].concat(),
-            plain,
-        ));
+        // The scheme first, as in every seal.
+        let mut sealed = seal_with(&key, &[FROM_INFO, &ephemeral_public].concat(), plain);
+        sealed.splice(1..1, ephemeral_public);
         Ok(sealed)
     }
 
@@ -375,8 +358,9 @@ impl RecoverySecret {
         context: &[u8],
         sealed: &[u8],
     ) -> Result<Vec<u8>, KeyError> {
-        let (ephemeral, rest) = sealed.split_at_checked(32).ok_or(KeyError::Sender)?;
-        let ephemeral: [u8; 32] = ephemeral.try_into().map_err(|_| KeyError::Sender)?;
+        let (scheme, sealed) = sealed.split_at_checked(1).ok_or(KeyError::Sender)?;
+        let (ephemeral, rest) = sealed.split_first_chunk().ok_or(KeyError::Sender)?;
+        let ephemeral: [u8; 32] = *ephemeral;
         let me = Party {
             account: to,
             public: self.public(),
@@ -392,7 +376,7 @@ impl RecoverySecret {
         open_with(
             &key,
             &[FROM_INFO, &ephemeral].concat(),
-            rest,
+            &[scheme, rest].concat(),
             KeyError::Sender,
         )
     }
@@ -423,7 +407,7 @@ fn from_key(
 }
 
 #[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+    Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen)]
 pub struct RecoveryPublic(pub [u8; 32]);
@@ -433,68 +417,19 @@ pub struct RecoveryPublic(pub [u8; 32]);
     Clone,
     Copy,
     Debug,
-    Deserialize,
     Eq,
     Hash,
     Ord,
     PartialEq,
     PartialOrd,
-    Serialize,
     be_wasm_schema::Schema,
 )]
 #[schema(unfrozen)]
 pub struct SigningPublic(pub [u8; 32]);
 
-impl SigningPublic {
-    /// Whether `signature` is this key's `RecoverySecret::sign_authored` over `bytes` in
-    /// `block`.
-    pub fn verifies_authored(&self, block: [u8; 16], bytes: &[u8], signature: &[u8]) -> bool {
-        verify_signature(&self.0, &authored(block, bytes), signature)
-    }
-
-    /// Whether `signature` is this key's `RecoverySecret::sign_log_head` over the head of the
-    /// signed log of `block` in `organization` of `size` and `root`.
-    pub fn verifies_log_head(
-        &self,
-        organization: [u8; 16],
-        block: [u8; 16],
-        size: u64,
-        root: &[u8; 32],
-        signature: &[u8],
-    ) -> bool {
-        verify_signature(
-            &self.0,
-            &log_head(organization, block, size, root),
-            signature,
-        )
-    }
-}
-
-impl SigningPublic {
-    /// Whether `signature` is this key's `RecoverySecret::sign_escrow` over `chained`.
-    pub fn verifies_escrow(&self, chained: &[u8], signature: &[u8]) -> bool {
-        verify_signature(&self.0, &[ESCROW_CHAIN_INFO, chained].concat(), signature)
-    }
-}
-
-fn log_head(organization: [u8; 16], block: [u8; 16], size: u64, root: &[u8; 32]) -> Vec<u8> {
-    [
-        LOG_HEAD_INFO,
-        &organization,
-        &block,
-        &size.to_be_bytes(),
-        root,
-    ]
-    .concat()
-}
-
-fn authored(block: [u8; 16], bytes: &[u8]) -> Vec<u8> {
-    [AUTHORSHIP_INFO, &block, bytes].concat()
-}
-
 /// An account's public keys: the identity key keys are sealed to, and the signing key.
 #[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
+    Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen)]
 pub struct PublicIdentity {
@@ -679,9 +614,7 @@ impl ContactCard {
 /// signs (`open`), so a rename reaches the account's contacts without a new link, and a server,
 /// which renames accounts in its portal but holds no signing key, cannot rename one itself.
 /// `dated` only grows, so the server keeps the newest.
-/// Signed as its postcard bytes (`message`); kept, once opened, in be-wasm-schema's format
-/// (be-block-client's refs).
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct NameCard {
     pub account: [u8; 16],
@@ -690,24 +623,21 @@ pub struct NameCard {
     pub dated: u64,
 }
 
-const NAME_CARD_DOMAIN: &[u8] = b"be3.name-card.v1\0";
-
 impl NameCard {
-    fn message(&self) -> Vec<u8> {
-        let card = postcard::to_stdvec(self).expect("a name card always encodes");
-        [NAME_CARD_DOMAIN, &card].concat()
-    }
-
     /// This card, signed by `secret`'s signing key, as it travels.
     pub fn sign(&self, secret: &RecoverySecret) -> Vec<u8> {
-        let signature = secret.sign(&self.message());
-        postcard::to_stdvec(&(self, signature)).expect("a signed name card always encodes")
+        Statement::Name(self.clone())
+            .sign_with(&secret.signing_key())
+            .encode()
     }
 
     /// The card `signed` carries, when `signing` signed it.
     pub fn open(signed: &[u8], signing: &SigningPublic) -> Option<Self> {
-        let (card, signature): (Self, Vec<u8>) = postcard::from_bytes(signed).ok()?;
-        verify_signature(&signing.0, &card.message(), &signature).then_some(card)
+        let signed: signed::SignedBytes = be_wasm_schema::decode(signed).ok()?;
+        match signed.statement() {
+            Ok(Statement::Name(card)) if signed.signed_by(signing) => Some(card),
+            _ => None,
+        }
     }
 }
 
@@ -850,7 +780,8 @@ impl RecoverySecret {
             from,
             to,
             KEY_CHANGE_INFO,
-            &[from.as_slice(), &new.public.0, &new.signing.0].concat(),
+            &be_wasm_schema::encode(&KeyChange { account: from, new })
+                .expect("a key change always encodes"),
         )
     }
 
@@ -861,16 +792,21 @@ impl RecoverySecret {
         sealed: &[u8],
     ) -> Result<PublicIdentity, KeyError> {
         let plain = self.open_from(from, to, KEY_CHANGE_INFO, sealed)?;
-        let (account, keys) = plain.split_at_checked(16).ok_or(KeyError::Sender)?;
-        if account != from.account || keys.len() != 64 {
-            return Err(KeyError::Sender);
+        let change: KeyChange =
+            be_wasm_schema::decode(&plain).map_err(|_| KeyError::Sender)?;
+        match change.account == from.account {
+            true => Ok(change.new),
+            false => Err(KeyError::Sender),
         }
-        let (public, signing) = keys.split_at(32);
-        Ok(PublicIdentity {
-            public: RecoveryPublic(public.try_into().map_err(|_| KeyError::Sender)?),
-            signing: SigningPublic(signing.try_into().map_err(|_| KeyError::Sender)?),
-        })
     }
+}
+
+/// What a contact is told of an account's new keys (`RecoverySecret::seal_key_change`).
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct KeyChange {
+    account: [u8; 16],
+    new: PublicIdentity,
 }
 
 /// What two devices pairing send each other through the server, which neither hashes nor signs:
