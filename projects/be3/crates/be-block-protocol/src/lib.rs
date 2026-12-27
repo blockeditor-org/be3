@@ -122,8 +122,8 @@ pub const MAX_SUMMARIES_ASKED: usize = 4096;
 pub const MAX_CHANGES_PER_PAGE: u32 = 500;
 
 /// How long the server remembers that a block left a tree (`ChangedPage::removed`), in
-/// milliseconds: a day, as the search index keeps its own history.
-pub const DEPARTURES_KEPT: i64 = 24 * 60 * 60 * 1000;
+/// milliseconds: a month, after which a device that was away lists each tree again.
+pub const DEPARTURES_KEPT: i64 = 30 * 24 * 60 * 60 * 1000;
 /// What a frame spends on more than its answer's items: the op's envelope and the lengths and
 /// fixed fields around them. An answer sized to fit leaves this much of a frame spare.
 pub const FRAME_ENVELOPE_BYTES: usize = 64 * 1024;

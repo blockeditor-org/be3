@@ -77,6 +77,7 @@ pub use journal::Submitted;
 pub mod log;
 mod notifications;
 mod offline;
+pub(crate) use offline::lost_access;
 mod prefixes;
 mod reseal;
 mod rotation;
@@ -4132,7 +4133,8 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The server says `block` is not there for this account: what this device keeps of it is
-    /// let go of, unless it is one the server has yet to be told of.
+    /// let go of, unless it is one the server has yet to be told of; its name and keys too, once
+    /// nothing of it waits unsent.
     fn not_there(&self, block: Uuid) {
         if self.refs.creating(block) || self.refs.refused_creation(block).is_some() {
             return;
@@ -4140,6 +4142,9 @@ impl<S: ObjectStore> Peer<S> {
         self.forget_held_histories([block]);
         let _ = self.refs.lose_access(block);
         let _ = self.move_to_unsent(block, None);
+        if matches!(self.refs.forget(&[block].into()), Ok(1)) {
+            let _ = self.refs.forget_keys(block);
+        }
     }
 
     /// Reads where each of `blocks`, which left a tree this device follows, went: keeps those
@@ -4147,8 +4152,10 @@ impl<S: ObjectStore> Peer<S> {
     pub async fn follow_out(&self, blocks: &[Uuid]) -> Result<Vec<BlockSummary>, ClientError> {
         let found = self.read_summaries(blocks).await?;
         self.learn(&found).await?;
+        let there: std::collections::HashSet<Uuid> =
+            found.iter().map(|summary| summary.id).collect();
         for block in blocks {
-            if !found.iter().any(|summary| summary.id == *block) {
+            if !there.contains(block) {
                 self.not_there(*block);
             }
         }
@@ -5612,7 +5619,6 @@ impl<S: ObjectStore> Peer<S> {
         since: u64,
         follow: bool,
     ) -> Result<(Vec<BlockSummary>, Vec<Uuid>, u64), ClientError> {
-        const PAGE: u32 = 200;
         let (mut summaries, mut removed) = (Vec::new(), Vec::new());
         let mut after = ChangeCursor {
             changed: since,
@@ -5620,7 +5626,14 @@ impl<S: ObjectStore> Peer<S> {
         };
         let mut follow = follow;
         loop {
-            let page = self.changed_page(entry, after, PAGE, follow).await?;
+            let page = self
+                .changed_page(
+                    entry,
+                    after,
+                    be_block_protocol::MAX_CHANGES_PER_PAGE,
+                    follow,
+                )
+                .await?;
             follow = false;
             self.learn(&page.summaries).await?;
             summaries.extend(page.summaries);

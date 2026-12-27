@@ -22,8 +22,8 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp,
-    EditorAsks, FoundBlocks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock,
-    OpenedEditor, PlacedAfter, PreviewedHead, PreviewedHeads, SavingState, SecretCommand, Shown,
+    EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock, OpenedEditor,
+    PlacedAfter, PreviewedHead, PreviewedHeads, SavingState, SecretCommand, Shown,
     ShownChild, StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead,
     stack::exports as stack,
 };
@@ -151,8 +151,11 @@ pub trait Editors {
     fn changed_block_types(&mut self) -> Option<BlockCatalog>;
     /// The blocks quick open offers for `text` (`find-blocks`), or none until the search index
     /// answered it, which is wanted until then and is asked again for each step.
-    fn find_blocks(&mut self, text: &str, named: Option<&crate::FoundNames>)
-    -> Option<FoundBlocks>;
+    fn find_blocks(
+        &mut self,
+        text: &str,
+        named: Option<&[crate::NamedBlock]>,
+    ) -> Option<Vec<OpenableBlock>>;
     /// Opens `block` as the editor `from` (the root's instance and the editor) asked to, or as
     /// the session's editor would for none: the nearest editor placing it that shows blocks
     /// shows it, the session's editor being the one showing `showing`.
@@ -1168,7 +1171,7 @@ impl stack::Guest for Stack {
         })
     }
 
-    fn find_blocks(&self, text: String) -> LocalFuture<FoundBlocks> {
+    fn find_blocks(&self, text: String) -> LocalFuture<Vec<OpenableBlock>> {
         let stack = self.clone();
         let answered = Arc::new(Mutex::new(None));
         let named = Arc::clone(&answered);
@@ -1178,7 +1181,7 @@ impl stack::Guest for Stack {
         let found = self.0.asks.ask(move || {
             let named = named.lock().unwrap_or_else(PoisonError::into_inner);
             let mut editors = stack.0.editors.borrow_mut();
-            editors.find_blocks(&text, named.as_ref())
+            editors.find_blocks(&text, named.as_deref())
         });
         Box::pin(async move { found.await.unwrap_or_default() })
     }

@@ -1023,8 +1023,8 @@ impl be_host_stack::instance::Editors for StackEditors {
     fn find_blocks(
         &mut self,
         text: &str,
-        named: Option<&be_host_stack::FoundNames>,
-    ) -> Option<be_wasm_stack_api::FoundBlocks> {
+        named: Option<&[be_host_stack::NamedBlock]>,
+    ) -> Option<Vec<be_wasm_stack_api::OpenableBlock>> {
         let hits = match crate::quick_open::search_ask(text) {
             Some(ask) => {
                 let hits = be_host_stack::searched(&ask);
@@ -1053,13 +1053,12 @@ impl be_host_stack::instance::Editors for StackEditors {
                 crate::quick_open::graph_blocks(&open, type_name)
             }
             false => named
-                .blocks
                 .iter()
                 .cloned()
                 .map(crate::quick_open::named)
                 .collect(),
         };
-        let blocks = crate::quick_open::with_hits(blocks, hits, type_name)
+        let found = crate::quick_open::with_hits(blocks, hits, type_name)
             .into_iter()
             .map(|block| be_wasm_stack_api::OpenableBlock {
                 block: block.id.into_bytes(),
@@ -1073,10 +1072,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                     .unwrap_or_default(),
             })
             .collect();
-        Some(be_wasm_stack_api::FoundBlocks {
-            blocks,
-            filling: named.filling,
-        })
+        Some(found)
     }
 
     fn step(

@@ -20,8 +20,12 @@ const WORDS: usize = 32;
 /// The most summaries one pass of the worker reads into the table.
 const READ_AT_ONCE: usize = 500;
 /// How long, in milliseconds, this device may have been away and still be told of everything
-/// that left a tree since: an hour less than the server remembers it.
-const AWAY: i64 = DEPARTURES_KEPT - 60 * 60 * 1000;
+/// that left a tree since: two days less than the server remembers it, one of them for how
+/// seldom it writes when it last was there (`NOTED`).
+const AWAY: i64 = DEPARTURES_KEPT - 2 * NOTED;
+/// How long, in milliseconds, a tree in which nothing changed goes before it is noted again
+/// that this device knows it whole.
+const NOTED: i64 = 24 * 60 * 60 * 1000;
 /// The deepest a block lies that is found: past it, its folders are taken for a loop.
 const DEEPEST: usize = 1_000;
 
@@ -37,19 +41,9 @@ pub struct NamedBlock {
     pub folders: Vec<String>,
 }
 
-/// What `crate::find_names` answers.
-#[derive(Clone, Debug, Default, PartialEq, Eq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-pub struct FoundNames {
-    /// The best first.
-    pub blocks: Vec<NamedBlock>,
-    /// The table does not hold every block yet: finding again later may answer more.
-    pub filling: bool,
-}
-
-impl crate::replies::Refusal for FoundNames {
+impl crate::replies::Refusal for Vec<NamedBlock> {
     fn refused() -> Self {
-        Self::default()
+        Vec::new()
     }
 }
 
@@ -121,11 +115,12 @@ pub(crate) struct Names {
     shown: HashMap<Uuid, u64>,
     openings: u64,
     open: HashSet<Uuid>,
-    /// The entry points whose trees are filled, and kept up by `followed`, since connecting.
-    current: HashSet<Uuid>,
+    /// The entry point whose tree is listed now.
     filling: Option<Uuid>,
     /// Those the server refused to list, until the next connection.
     refused: HashSet<Uuid>,
+    /// The graph's revision at which no tree was left to list.
+    settled: Option<u64>,
     /// The rows and words finds looked at.
     #[cfg(test)]
     looked: std::cell::Cell<usize>,
@@ -185,7 +180,13 @@ impl Names {
     }
 
     /// Notes the blocks open now, which a find lists before others that match as well.
-    fn opened(&mut self, open: HashSet<Uuid>) {
+    fn opened(&mut self, open: impl Iterator<Item = Uuid> + Clone) {
+        if open.clone().count() == self.open.len()
+            && open.clone().all(|block| self.open.contains(&block))
+        {
+            return;
+        }
+        let open: HashSet<Uuid> = open.collect();
         for block in open.difference(&self.open) {
             self.openings += 1;
             self.shown.insert(*block, self.openings);
@@ -290,7 +291,9 @@ impl Names {
             held,
             reached: HashMap::new(),
         };
+        let shows = |row: &Row| self.types.contains_key(&row.content_type);
         let mut found: Vec<(Rank, Uuid, &Row)> = Vec::new();
+        let mut matching = Vec::new();
         for block in self.candidates(&asked) {
             let Some(row) = self.rows.get(&block) else {
                 continue;
@@ -300,6 +303,10 @@ impl Names {
             };
             let own = row.matches(&asked);
             if own | above != all {
+                continue;
+            }
+            matching.push(block);
+            if !shows(row) {
                 continue;
             }
             let rank = match own {
@@ -312,13 +319,11 @@ impl Names {
         }
         // What lies in a match matches by its folders.
         if found.len() < FOUND {
-            let matching: Vec<Uuid> = found.iter().map(|(_, block, _)| *block).collect();
             let missing = FOUND - found.len();
             let inside: Vec<_> = self
                 .beneath(matching)
                 .filter_map(|block| {
-                    let row = self.rows.get(&block)?;
-                    self.types.get(&row.content_type)?;
+                    let row = self.rows.get(&block).filter(|row| shows(row))?;
                     paths.above(block, row)?;
                     Some((Rank::Folders, block, row))
                 })
@@ -326,7 +331,6 @@ impl Names {
                 .collect();
             found.extend(inside);
         }
-        found.retain(|(_, _, row)| self.types.contains_key(&row.content_type));
         let order = |(rank, block, row): &(Rank, Uuid, &Row)| {
             let shown = self.shown.get(block).copied().unwrap_or_default();
             (*rank, std::cmp::Reverse(shown), row.words.len(), *block)
@@ -449,28 +453,28 @@ fn read(peer: &Peer<Store>, shared: &Mutex<Shared>) {
     }
 }
 
-/// The next entry point whose tree the table lacks, or may: one the graph follows that is not in
-/// the trash.
-fn due(held: &Shared) -> Option<Uuid> {
+/// The next entry point whose tree this device never listed whole: one the graph follows that is
+/// not in the trash.
+fn due(peer: &Peer<Store>, held: &Shared) -> Option<Uuid> {
     let mut deletions = held.graph.deletions();
     held.graph
         .followed_entries()
         .into_iter()
         .filter(|entry| {
-            !held.names.current.contains(entry)
-                && !held.names.refused.contains(entry)
+            !held.names.refused.contains(entry)
+                && peer.listed_through(*entry).is_none()
                 && deletions.held(*entry) == Some(true)
         })
         .min()
 }
 
-/// Keeps the table up: reads what changed, and fills it from the server, one tree at a time and
-/// only once the device has what it shows.
+/// Keeps the table up: reads what changed, and lists the trees this device lacks, one at a time
+/// and only once the device has what it shows.
 pub(crate) fn step(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     tasks: &Tasks,
-    open: HashSet<Uuid>,
+    open: impl Iterator<Item = Uuid> + Clone,
 ) {
     {
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -488,15 +492,19 @@ pub(crate) fn step(
     }
     if held.local || !peer.is_attached() || !held.connected {
         held.names.refused.clear();
+        held.names.settled = None;
         return;
     }
-    if held.names.filling.is_some() {
+    let revision = held.graph.revision;
+    if held.names.filling.is_some() || held.names.settled == Some(revision) {
         return;
     }
     let followed: HashSet<Uuid> = held.graph.followed_entries().into_iter().collect();
     let mut listed = peer.listed_entries().into_iter();
-    let left = listed.find(|entry| !followed.contains(entry));
-    let Some(entry) = left.or_else(|| due(&held)) else {
+    let left =
+        listed.find(|entry| !followed.contains(entry) && !held.names.refused.contains(entry));
+    let Some(entry) = left.or_else(|| due(peer, &held)) else {
+        held.names.settled = Some(revision);
         return;
     };
     held.names.filling = Some(entry);
@@ -505,82 +513,55 @@ pub(crate) fn step(
         // In the background: nothing shown waits for it.
         let done = be_block_client::out_of_step(async {
             match left {
-                // Nothing of it lies here any more: moved, deleted or out of reach.
-                Some(entry) => {
-                    peer.follow_out(&[entry]).await?;
-                    peer.set_listed_through(entry, None)
-                }
+                Some(entry) => let_go(&peer, entry).await,
                 None => fill(&peer, entry).await,
             }
         })
         .await;
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         held.names.filling = None;
-        match done {
-            Ok(()) if left.is_some() => {
-                held.names.current.remove(&entry);
-            }
-            Ok(()) => {
-                held.names.current.insert(entry);
-            }
-            Err(error) if error.is_unreachable() => {}
-            Err(_) => {
-                held.names.refused.insert(entry);
-                let _ = peer.set_listed_through(entry, None);
-            }
+        if done.is_err_and(|error| !error.is_unreachable()) {
+            held.names.refused.insert(entry);
         }
     });
 }
 
-/// Learns every change to the tree of `entry` since this device last knew all of it, a page at a
-/// time, keeping how far it came: the whole tree if it never did, or so long ago that the server
-/// may have forgotten what left it since.
+/// Learns the whole tree of `entry`, a page at a time, and keeps how far it came. One
+/// interrupted starts over: what left the tree is known only once all of it was listed.
 async fn fill(peer: &Peer<Store>, entry: Uuid) -> Result<(), ClientError> {
-    let now = be_block_commit::now_milliseconds();
-    let known = peer
-        .listed_through(entry)
-        .filter(|known| (0..AWAY).contains(&(now - known.at)));
-    let mut listed = known.is_none().then(HashSet::new);
+    let at = be_block_commit::now_milliseconds();
+    let mut listed = HashSet::new();
     let mut after = ChangeCursor {
-        changed: known.map_or(0, |known| known.sequence),
+        changed: 0,
         block: Uuid::max(),
     };
     loop {
-        let page = peer
-            .changed_page(entry, after, be_block_protocol::MAX_CHANGES_PER_PAGE, false)
-            .await?;
-        peer.learn(&page.summaries).await?;
-        left(peer, &page.removed).await?;
-        if let Some(listed) = &mut listed {
-            listed.extend(page.summaries.iter().map(|summary| summary.id));
-        }
-        let sequence = match &page.next {
-            // The next page may go on in the sequence this one ends in.
-            Some(next) => next.changed.saturating_sub(1),
-            None => page.sequence,
-        };
-        if page.next.is_none()
-            && let Some(listed) = &listed
+        let most = be_block_protocol::MAX_CHANGES_PER_PAGE;
+        let page = peer.changed_page(entry, after, most, false).await;
+        if let Err(error) = &page
+            && error.is_lost_access()
         {
-            let here = peer.below(entry).into_iter();
-            let gone: Vec<Uuid> = here.filter(|block| !listed.contains(block)).collect();
-            left(peer, &gone).await?;
+            let_go(peer, entry).await?;
         }
-        // While the whole tree is listed, an interrupted fill starts over: what left the tree
-        // is known only once all of it was.
-        if listed.is_none() || page.next.is_none() {
-            peer.set_listed_through(entry, Some(ListedThrough { sequence, at: now }))?;
-        }
+        let page = page?;
+        peer.learn(&page.summaries).await?;
+        follow_out(peer, &page.removed).await?;
+        listed.extend(page.summaries.iter().map(|summary| summary.id));
         crate::changes::wake();
-        match page.next {
-            Some(next) => after = next,
-            None => return Ok(()),
+        if let Some(next) = page.next {
+            after = next;
+            continue;
         }
+        let mut gone = Vec::from_iter(peer.below(entry));
+        gone.retain(|block| !listed.contains(block));
+        follow_out(peer, &gone).await?;
+        let sequence = page.sequence;
+        return peer.set_listed_through(entry, Some(ListedThrough { sequence, at }));
     }
 }
 
 /// Reads where those of `blocks` this device takes this account to view went.
-async fn left(peer: &Peer<Store>, blocks: &[Uuid]) -> Result<(), ClientError> {
+async fn follow_out(peer: &Peer<Store>, blocks: &[Uuid]) -> Result<(), ClientError> {
     let viewed = peer.viewed(blocks);
     if !viewed.is_empty() {
         peer.follow_out(&viewed).await?;
@@ -588,54 +569,70 @@ async fn left(peer: &Peer<Store>, blocks: &[Uuid]) -> Result<(), ClientError> {
     Ok(())
 }
 
-/// The graph learned every change to the tree of `entry` after the sequence `since` through
-/// `sequence`.
-pub(crate) fn followed(
-    peer: &Peer<Store>,
-    held: &mut Shared,
-    entry: Uuid,
-    since: u64,
-    sequence: u64,
-) {
-    if !held.names.current.contains(&entry) {
-        return;
+/// Reads where the blocks of the tree of `entry` went, which is no longer an entry point of this
+/// account's: moved, deleted or out of its reach.
+async fn let_go(peer: &Peer<Store>, entry: Uuid) -> Result<(), ClientError> {
+    let mut tree = Vec::from_iter(peer.below(entry));
+    tree.push(entry);
+    follow_out(peer, &tree).await?;
+    peer.set_listed_through(entry, None)
+}
+
+/// Lets go of what this device knows of the tree of `entry` if `error`, the server's answer about
+/// it, says that this account lost it.
+pub(crate) async fn lost(peer: &Peer<Store>, entry: Uuid, error: &ClientError) {
+    if error.is_lost_access() && peer.listed_through(entry).is_some() {
+        let _ = let_go(peer, entry).await;
     }
-    match peer.listed_through(entry) {
-        Some(known) if known.sequence >= since => {
-            let through = ListedThrough {
-                sequence: sequence.max(known.sequence),
-                at: be_block_commit::now_milliseconds(),
-            };
-            let _ = peer.set_listed_through(entry, Some(through));
-        }
-        // Changes between the two were not read: they are now (`step`).
-        _ => {
-            held.names.current.remove(&entry);
-        }
+}
+
+/// The sequence to read the tree of `entry` on from, of which the graph read what changed up to
+/// `cursor`: earlier where this device last knew the whole tree. A tree it knew so long ago
+/// that the server may have forgotten what left it since is listed whole again (`step`).
+pub(crate) fn since(
+    peer: &Peer<Store>,
+    shared: &Mutex<Shared>,
+    entry: Uuid,
+    cursor: u64,
+) -> u64 {
+    let Some(known) = peer.listed_through(entry) else {
+        return cursor;
+    };
+    if (0..AWAY).contains(&(be_block_commit::now_milliseconds() - known.at)) {
+        return cursor.min(known.sequence);
+    }
+    let _ = peer.set_listed_through(entry, None);
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    held.names.settled = None;
+    cursor
+}
+
+/// This device learned every change to the tree of `entry` since it was last noted, through `sequence`, and
+/// where what left it went.
+pub(crate) fn followed(peer: &Peer<Store>, entry: Uuid, sequence: u64) {
+    let Some(known) = peer.listed_through(entry) else {
+        return;
+    };
+    let at = be_block_commit::now_milliseconds();
+    let sequence = sequence.max(known.sequence);
+    if sequence != known.sequence || !(0..NOTED).contains(&(at - known.at)) {
+        let _ = peer.set_listed_through(entry, Some(ListedThrough { sequence, at }));
     }
 }
 
 /// Answers `crate::find_names`, from what this device knows by now.
-pub(crate) fn find(peer: &Peer<Store>, shared: &Mutex<Shared>, text: &str) -> FoundNames {
+pub(crate) fn find(peer: &Peer<Store>, shared: &Mutex<Shared>, text: &str) -> Vec<NamedBlock> {
     read(peer, shared);
-    let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    found(peer, &held, text)
+    found(
+        &shared.lock().unwrap_or_else(PoisonError::into_inner),
+        text,
+    )
 }
 
 /// What the table holds of `text`.
-pub(crate) fn found(peer: &Peer<Store>, held: &Shared, text: &str) -> FoundNames {
+pub(crate) fn found(held: &Shared, text: &str) -> Vec<NamedBlock> {
     let mut deletions = held.graph.deletions();
-    let unread = peer.has_touched() || !held.names.again.is_empty();
-    let unlisted = || {
-        held.names.filling.is_some()
-            || held.arriving
-            || held.graph.fetching()
-            || due(held).is_some()
-    };
-    FoundNames {
-        blocks: held.names.find(text, |block| deletions.held(block)),
-        filling: unread || !held.local && held.connected && unlisted(),
-    }
+    held.names.find(text, |block| deletions.held(block))
 }
 
 #[cfg(test)]

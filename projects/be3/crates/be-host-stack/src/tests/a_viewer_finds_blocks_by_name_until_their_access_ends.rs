@@ -51,4 +51,14 @@ fn a_viewer_finds_blocks_by_name_until_their_access_ends() {
         .block_on(peer.grant(team, harness.account, Access::None))
         .expect("the sharer takes the access back");
     finds("city", &[]);
+    wait_until("let go of every name in the folder", |shared| {
+        let peer = shared.peer.as_ref().expect("the stack is connected");
+        [team, coast, city, budget]
+            .iter()
+            .all(|block| peer.known_summary(*block).is_none())
+    });
+    runtime
+        .block_on(peer.share(team, harness.account, Access::View, &public))
+        .expect("the sharer shares the folder again");
+    finds("city", &["Team/City"]);
 }

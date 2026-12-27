@@ -57,5 +57,6 @@ fn looked(names: &Names, text: &str) -> usize {
 
 mod a_find_looks_at_what_matches_and_not_the_table;
 mod a_folder_renamed_or_moved_changes_the_path_of_what_is_in_it;
+mod blocks_no_app_shows_take_no_place_of_those_one_does;
 mod the_best_matches_come_first;
 mod words_match_a_blocks_name_or_a_folder_above_it;

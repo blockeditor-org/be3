@@ -170,7 +170,7 @@ pub(super) enum Command {
     /// Finds blocks by name (`crate::find_names`).
     FindNames {
         text: String,
-        reply: Reply<crate::FoundNames>,
+        reply: Reply<Vec<crate::NamedBlock>>,
     },
     /// The page's changes to what it reads, numbered (`seen::Edit`): applied as the worker
     /// takes the command, before any later one.
@@ -994,10 +994,9 @@ pub struct Shared {
     #[cfg(test)]
     pub(crate) left_by_earlier_run: (usize, usize),
     /// The blocks whose replica is open and has joined its session (`Replicas::joined_blocks`),
-    /// as the last pass left them: what a test waits for before it takes the connection away, or
-    /// undoes, as the replica that joins starts with no steps to undo.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub joined: HashSet<Uuid>,
+    /// as the last pass left them: what a test waits for before it takes the connection away.
+    #[cfg(test)]
+    pub(crate) joined: HashSet<Uuid>,
     /// How many of the order's entries the replicas dropped as heard already
     /// (`Replicas::entries_dropped`), as the last pass left it.
     #[cfg(test)]
@@ -2174,19 +2173,15 @@ impl Session<'_> {
                     done.send(());
                 }
             }
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(test)]
             {
+                let not_yet = self.replicas.not_yet_blocks();
                 let joined = self.replicas.joined_blocks();
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 if held.joined != joined {
                     held.joined = joined;
                     held.progressed += 1;
                 }
-            }
-            #[cfg(test)]
-            {
-                let not_yet = self.replicas.not_yet_blocks();
-                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 if held.not_yet != not_yet {
                     held.not_yet = not_yet;
                     held.progressed += 1;
@@ -2249,8 +2244,8 @@ impl Session<'_> {
             )
             .await;
             step(shared, Some("the table of names"));
-            let open = self.wanted.blocks().keys().copied().collect();
-            super::names::step(peer, shared, &self.tasks.0, open);
+            let open = self.wanted.blocks();
+            super::names::step(peer, shared, &self.tasks.0, open.keys().copied());
             step(shared, Some("unread counts"));
             moved |= crate::unread::step(peer, shared, self.replicas, &self.tasks.0).await;
             spawn_listings(peer, shared, &self.tasks.0);
@@ -6088,15 +6083,19 @@ async fn read_trees(
     // What changed since a cursor is read again by nature: out of step, not busy.
     be_block_client::out_of_step(async move {
         let asked_on = peer.connection();
+        let trees: Vec<(Uuid, u64)> = trees
+            .into_iter()
+            .map(|(entry, cursor)| (entry, crate::names::since(peer, shared, entry, cursor)))
+            .collect();
         let unfollows =
             futures_util::future::join_all(unfollowed.into_iter().map(|entry| peer.unfollow(entry)));
         let reads = futures_util::future::join_all(
             trees
                 .iter()
-                .map(|(entry, cursor)| peer.changed_since(*entry, *cursor, true)),
+                .map(|(entry, since)| peer.changed_since(*entry, *since, true)),
         );
         let (_, answers) = futures_util::future::join(unfollows, reads).await;
-        for ((entry, since), answer) in trees.into_iter().zip(answers) {
+        for ((entry, _), answer) in trees.into_iter().zip(answers) {
             let (summaries, removed, sequence) = match answer {
                 Ok(read) => read,
                 Err(error) => {
@@ -6115,6 +6114,7 @@ async fn read_trees(
                         (false, false) => held.graph.follow_failed(entry),
                     }
                     drop(held);
+                    crate::names::lost(peer, entry, &error).await;
                     // A refusal is the tree's news, as a listing's is: the block is not there for
                     // this account, or not yet (made here and still in the outbox). Only following
                     // more trees than the server keeps for a connection is an error to show.
@@ -6136,19 +6136,21 @@ async fn read_trees(
                 if opens_inside {
                     held.graph.relist_open_settings();
                 }
-                crate::names::followed(peer, &mut held, entry, since, sequence);
                 held.graph.followed(entry, nodes, &removed, sequence)
             };
             // Where they went, or that they are gone for this account: those the mirror held,
             // and any this device knew of.
-            let mut left = peer.viewed(&removed);
-            left.extend(departed.iter().filter(|block| !left.contains(block)).copied().collect::<Vec<_>>());
-            if left.is_empty() {
-                continue;
-            }
-            let Ok(found) = peer.follow_out(&left).await else {
-                continue;
+            let mut left: HashSet<Uuid> = peer.viewed(&removed).into_iter().collect();
+            left.extend(&departed);
+            let found = match left.is_empty() {
+                true => Vec::new(),
+                // Unread, it is asked for again from where the tree was last known whole.
+                false => match peer.follow_out(&Vec::from_iter(left)).await {
+                    Ok(found) => found,
+                    Err(_) => continue,
+                },
             };
+            crate::names::followed(peer, entry, sequence);
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             for block in departed {
                 match found.iter().find(|summary| summary.id == block) {

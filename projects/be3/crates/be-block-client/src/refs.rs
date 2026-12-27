@@ -2421,7 +2421,6 @@ impl Refs {
 
     /// How far this device keeps the summary of every block in the tree of `entry` it may view,
     /// None while it never listed the tree.
-
     pub fn listed_through(&self, entry: Uuid) -> Option<ListedThrough> {
         self.state
             .lock()
@@ -2522,8 +2521,7 @@ impl Refs {
                     continue;
                 }
                 let sequence = state.take();
-                let mut key = wrap.key.as_bytes().to_vec();
-                key.extend(encode_raw(&wrap.wrapped_by));
+                let key = wrap_key(wrap.key, &wrap.wrapped_by);
                 rows.push(row(Table::Wrap, key, &(sequence, wrap.clone())));
                 state.wraps.insert(slot, (sequence, wrap.clone()));
             }
@@ -4252,6 +4250,70 @@ impl Refs {
             .collect()
     }
 
+    /// Notes that this device no longer knows every block of the trees `blocks` lie in
+    /// (`listed_through`), as it is about to `forget` them.
+    pub fn unlist(&self, blocks: &HashSet<Uuid>) -> Result<(), StoreError> {
+        let entries: Vec<Uuid> = {
+            let state = self.state.lock().unwrap();
+            let mut above = HashSet::new();
+            for block in blocks {
+                let mut at = Some(*block);
+                while let Some(block) = at.filter(|block| above.insert(*block)) {
+                    let summary = state.summaries.get(&block);
+                    at = summary.and_then(|summary| summary.parent?.block());
+                }
+            }
+            let listed = state.listed_through.keys();
+            listed.filter(|entry| above.contains(entry)).copied().collect()
+        };
+        for entry in entries {
+            self.set_listed_through(entry, None)?;
+        }
+        Ok(())
+    }
+
+    /// Lets go of the keys of `block`, which this account lost, but those a block still known
+    /// here is sealed under.
+    pub fn forget_keys(&self, block: Uuid) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let mut gone: HashSet<Uuid> = state
+                .keys
+                .values()
+                .filter(|key| key.block == block)
+                .map(|key| key.id)
+                .collect();
+            if gone.is_empty() {
+                return Ok(());
+            }
+            for summary in state.summaries.values() {
+                if let Some(key) = summary.key {
+                    gone.remove(&key);
+                }
+            }
+            for key in &gone {
+                state.keys.remove(key);
+                rows.push(Row {
+                    table: Table::Key,
+                    key: key.as_bytes().to_vec(),
+                    value: None,
+                });
+            }
+            state.wraps.retain(|(key, wrapped_by), _| {
+                if gone.contains(key) {
+                    rows.push(Row {
+                        table: Table::Wrap,
+                        key: wrap_key(*key, wrapped_by),
+                        value: None,
+                    });
+                }
+                !gone.contains(key)
+            });
+        }
+        self.write(rows)
+    }
+
     pub fn forget(&self, blocks: &HashSet<Uuid>) -> Result<usize, StoreError> {
         let mut rows = Vec::new();
         let forgotten = {
@@ -4981,6 +5043,12 @@ fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
 
 fn decode_raw<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
     be_wasm_schema::decode(bytes).map_err(|_| StoreError::Corrupt)
+}
+
+fn wrap_key(key: Uuid, wrapped_by: &WrappedBy) -> Vec<u8> {
+    let mut bytes = key.as_bytes().to_vec();
+    bytes.extend(encode_raw(wrapped_by));
+    bytes
 }
 
 fn uuid_key(bytes: &[u8]) -> Result<Uuid, StoreError> {

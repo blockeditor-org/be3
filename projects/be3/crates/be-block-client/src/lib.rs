@@ -254,6 +254,11 @@ impl ClientError {
         matches!(self, Self::Disconnected(_) | Self::TimedOut(_))
     }
 
+    /// Whether the server says that what was asked about is not there for this account.
+    pub fn is_lost_access(&self) -> bool {
+        matches!(self, Self::Refused(code, _) if peer::lost_access(*code))
+    }
+
     /// Whether asking the same again later may answer: the server is out of reach, or refused
     /// for its own state (its store failed, a rate limit) rather than for what was asked.
     pub fn is_for_now(&self) -> bool {

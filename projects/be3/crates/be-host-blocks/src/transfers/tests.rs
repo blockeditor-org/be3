@@ -81,26 +81,23 @@ fn block_of(content_type: Uuid, name: &str, parent: BlockParent) -> Uuid {
 
 /// Makes a folder at the root whose content the stack keeps open.
 fn folder(name: &str) -> Uuid {
-    container(FolderContent::CONTENT_TYPE, name)
+    let folder = block_of(FolderContent::CONTENT_TYPE, name, BlockParent::Root);
+    be_host_stack::hold(folder, FolderContent::CONTENT_TYPE);
+    folder
 }
 
-/// Makes a presentation, which keeps steps to undo, as `folder` does, and joins its session: the
-/// replica that joins starts with none.
+/// Makes a presentation, which keeps steps to undo, as `folder` does, and waits until this device
+/// has its session's lease: the replica that joins a session starts with no steps. Opened once
+/// the server has it, as until then it opens in a session of its own, whose lease it has.
 fn presentation(name: &str) -> Uuid {
-    let presentation = container(
-        be_type_presentation::PresentationContent::CONTENT_TYPE,
-        name,
-    );
+    let content_type = be_type_presentation::PresentationContent::CONTENT_TYPE;
+    let presentation = block_of(content_type, name, BlockParent::Root);
+    be_host_stack::flush();
+    be_host_stack::hold(presentation, content_type);
     be_host_stack::wait_until("joined the presentation's session", |held| {
-        held.joined.contains(&presentation).then_some(())
+        held.holding.contains(&presentation).then_some(())
     });
     presentation
-}
-
-fn container(content_type: Uuid, name: &str) -> Uuid {
-    let container = block_of(content_type, name, BlockParent::Root);
-    be_host_stack::hold(container, content_type);
-    container
 }
 
 const NOTE: Uuid = be_type_text::TextContent::CONTENT_TYPE;

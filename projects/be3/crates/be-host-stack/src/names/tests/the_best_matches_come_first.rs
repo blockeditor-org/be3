@@ -17,8 +17,8 @@ fn the_best_matches_come_first() {
         ],
         "a whole name, the starts of words, then what its folder's name matches"
     );
-    names.opened(HashSet::from([Uuid::from_u128(4)]));
-    names.opened(HashSet::new());
+    names.opened([Uuid::from_u128(4)].into_iter());
+    names.opened([].into_iter());
     assert_eq!(
         found(&names, "trips"),
         [

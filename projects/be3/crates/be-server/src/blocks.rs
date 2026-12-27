@@ -37,6 +37,62 @@ const _: () = assert!(
         <= be_block_protocol::MAX_FRAME_BYTES
 );
 
+/// A row of what changed in the organization or left a tree: at which sequence, and the block.
+fn changed_row(row: rusqlite::Result<(i64, String)>) -> Result<(i64, Uuid), ServerError> {
+    let (changed, block) = row?;
+    Ok((changed, parse_uuid(&block)?))
+}
+
+/// The blocks of the organization that changed after `through`, oldest first: `rows`, until as
+/// many were read as the tree asked about holds. Then that is known whole, and only its blocks
+/// follow. So a read of a small tree looks at no more than it holds, and one of the newest changes
+/// at no more than those.
+struct Changes<R, W, C> {
+    /// The sequence a block changed at.
+    changed: C,
+    rows: R,
+    walk: W,
+    walked: Vec<Uuid>,
+    /// The last of `rows` read.
+    through: (i64, Uuid),
+    /// The tree's own blocks that come after `through`, once it was walked.
+    rest: Option<std::vec::IntoIter<(i64, Uuid)>>,
+}
+
+impl<R, W, C> Iterator for Changes<R, W, C>
+where
+    R: Iterator<Item = rusqlite::Result<(i64, String)>>,
+    W: Iterator<Item = Uuid>,
+    C: Fn(Uuid) -> i64,
+{
+    type Item = Result<(i64, Uuid), ServerError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.rest.is_none() {
+            match self.walk.next() {
+                Some(block) => self.walked.push(block),
+                None => {
+                    let walked = std::mem::take(&mut self.walked).into_iter();
+                    let mut rest: Vec<(i64, Uuid)> = walked
+                        .map(|block| ((self.changed)(block), block))
+                        .filter(|change| *change > self.through)
+                        .collect();
+                    rest.sort_unstable();
+                    self.rest = Some(rest.into_iter());
+                }
+            }
+        }
+        if let Some(rest) = &mut self.rest {
+            return rest.next().map(Ok);
+        }
+        let row = changed_row(self.rows.next()?);
+        if let Ok(change) = &row {
+            self.through = *change;
+        }
+        Some(row)
+    }
+}
+
 /// The most changes one page of `Query::Tree` looks at, those of other trees included.
 const MAX_SCANNED: usize = if cfg!(test) { 6 } else { 20_000 };
 
@@ -1988,40 +2044,69 @@ impl ServerStore {
             )?;
             let mut summaries = Vec::new();
             let mut removed = Vec::new();
-            // What changed in the tree and what left it, in one order: blocks held, and the
-            // departures from this tree (moved out, trashed, or deleted for good while in it).
-            let mut rows = database.prepare_cached(
-                "SELECT id, changed, 0 AS departed FROM blocks
+            // What changed and what left this tree (moved out, trashed, or deleted for good while
+            // in it), each in one order.
+            let mut changes = database.prepare_cached(
+                "SELECT changed, id FROM blocks
                  WHERE organization_id = ?1 AND (changed > ?2 OR (changed = ?2 AND id > ?3))
-                 UNION ALL
-                 SELECT block_id, changed, 1 FROM block_departures
-                 WHERE organization_id = ?1 AND entry = ?4 AND (owner IS NULL OR owner = ?5)
-                   AND (changed > ?2 OR (changed = ?2 AND block_id > ?3))
-                 ORDER BY 2, 1",
+                 ORDER BY changed, id",
             )?;
-            let mut rows = rows.query(params![
-                organization,
-                after.changed as i64,
-                after.block.to_string(),
-                root.to_string(),
-                identity.account.to_string(),
-            ])?;
+            let changes = changes.query_map(
+                params![organization, after.changed as i64, after.block.to_string()],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+            )?;
+            let mut changes = Changes {
+                changed: |block| graph.get(block).map_or(0, |node| node.changed as i64),
+                rows: changes,
+                walk: graph.walk(root),
+                walked: Vec::new(),
+                through: (after.changed as i64, after.block),
+                rest: None,
+            }
+            .peekable();
+            let mut departures = database.prepare_cached(
+                "SELECT changed, block_id FROM block_departures
+                 WHERE organization_id = ?1 AND entry = ?2 AND (owner IS NULL OR owner = ?3)
+                   AND (changed > ?4 OR (changed = ?4 AND block_id > ?5))
+                 ORDER BY changed, block_id",
+            )?;
+            let mut departures = departures
+                .query_map(
+                    params![
+                        organization,
+                        root.to_string(),
+                        identity.account.to_string(),
+                        after.changed as i64,
+                        after.block.to_string(),
+                    ],
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+                )?
+                .map(changed_row)
+                .peekable();
             // A page that stops on a block of another tree must not name it in its cursor:
             // it reads on to the end of that sequence (one write's blocks) and ends on a
             // cursor that names no block.
             let (mut scanned, mut next, mut summary_bytes) = (0, None, 0);
             let mut finishing: Option<i64> = None;
-            while let Some(row) = rows.next()? {
-                let (id, changed, departed): (String, i64, bool) =
-                    (row.get(0)?, row.get(1)?, row.get(2)?);
+            loop {
+                let departed = match (changes.peek(), departures.peek()) {
+                    (None, None) => break,
+                    (Some(Ok(change)), Some(Ok(departure))) => departure < change,
+                    (Some(_), _) => false,
+                    (None, Some(_)) => true,
+                };
+                let row = match departed {
+                    true => departures.next(),
+                    false => changes.next(),
+                };
+                let Some((changed, id)) = row.transpose()? else {
+                    break;
+                };
                 if let Some(sequence) = finishing
                     && changed != sequence
                 {
                     break;
                 }
-                let Ok(id) = id.parse::<Uuid>() else {
-                    continue;
-                };
                 scanned += 1;
                 let inside = graph.contains(id)
                     && (id == root || graph.ancestors(id).any(|above| above == root));

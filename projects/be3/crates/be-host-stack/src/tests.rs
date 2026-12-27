@@ -16,6 +16,7 @@ mod a_batch_whose_index_head_keeps_moving_is_given_back_after_a_few_tries;
 mod a_block_a_killed_device_made_is_not_deleted_on_another;
 mod a_block_a_shared_one_links_to_shows_as_no_access_and_nowhere_else;
 mod a_block_another_build_saved_is_offered_for_reset_and_a_held_one_is_reset;
+mod a_block_deleted_as_the_connection_went_is_not_found_once_it_is_back;
 mod a_block_deleted_from_unfiled_remembers_it_and_apps_never_see_its_id;
 mod a_block_demoted_to_viewer_stays_listed_with_its_edits_set_aside;
 mod a_block_discarded_before_a_restart_is_not_editable_before_a_replica_opens;
@@ -295,7 +296,8 @@ mod flushing_seals_what_the_sessions_hold_and_leaves_them_live;
 mod going_to_the_background_is_done_once_the_device_holds_what_was_edited_whatever_the_server_does;
 mod going_to_the_background_is_done_only_once_what_can_be_sealed_is;
 mod many_blocks_are_indexed_in_few_writes;
-mod names_that_left_a_tree_while_this_device_was_away_for_days_are_not_found;
+mod names_of_a_workspace_not_kept_offline_are_listed_again_after_a_restart;
+mod names_that_left_a_tree_while_this_device_was_away_for_months_are_not_found;
 mod news_is_taken_by_number_and_an_update_carries_only_what_changed;
 mod news_of_an_older_head_after_a_flush_keeps_the_head_the_replica_reported;
 mod offline_a_block_is_out_of_reach_while_this_device_lacks_every_head;
@@ -555,9 +557,14 @@ impl Harness {
 
     /// A harness whose stack reaches the server through a relay (`relay`).
     fn relayed() -> Self {
+        Self::start().through_a_relay()
+    }
+
+    /// The harness with its stack behind a relay, which the devices online already are not.
+    fn through_a_relay(self) -> Self {
         let Self {
             harness, server, ..
-        } = Self::start();
+        } = self;
         let relay = server.relay();
         Self {
             harness: harness.reached_at(format!("http://{}", relay.address())),
@@ -2211,19 +2218,24 @@ async fn make_named(
         .id
 }
 
-/// Waits until the table of names is filled and finds these for `text`, each block's name after
-/// those of its folders.
+/// Waits until this device listed the whole tree of `entry`.
+fn is_listed(entry: Uuid) {
+    wait_until("listed the whole tree", |shared| {
+        let peer = shared.peer.as_ref();
+        peer.is_some_and(|peer| peer.listed_through(entry).is_some())
+    });
+}
+
+/// Waits until the table of names finds these for `text`, each block's name after those of its
+/// folders.
 fn finds(text: &str, paths: &[&str]) {
     crate::wait_until(&format!("found {paths:?} for {text}"), |shared| {
-        let peer = shared.peer.as_ref()?;
-        let answer = crate::names::found(peer, shared, text);
-        let mut found: Vec<String> = answer
-            .blocks
+        let mut found: Vec<String> = crate::names::found(shared, text)
             .into_iter()
             .map(|block| [block.folders, vec![block.name]].concat().join("/"))
             .collect();
         found.sort();
-        (!answer.filling && found == paths).then_some(())
+        (found == paths).then_some(())
     });
 }
 
