@@ -74,7 +74,7 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
 - `stage` marks an editor's stage (`DockPane`): bare, its one tab untitled (a joined dock is named
   after the tab it joined), focused when the dock starts unless `Docking`'s `focus` names a tab, and
   what the gathered mode keeps. A dock with a stage is an editor's layout: every pane is locked,
-  and the body of each tab outside a bare pane is the standard panel (a `Surface` fill, a `Scroll`
+  and the body of each tab outside a bare pane is the standard panel (a `Scroll`
   filling it, padding inside, `DockPanel` in `styled.rs`) unless the tab is `bare`.
 - `chrome` marks a pane declared only while the frame shows its chrome (`provide_dock_chrome`,
   which be-sdk-beui provides from `Editor::chrome_shown`); a split left with one child is that child.
@@ -289,6 +289,19 @@ filling it; `hosting/opening.rs`),
 cycling a `DockTab`'s `group`, and `window_actions(disabled)`, which returns `dock.window.*` and
 `dock.switch.*` actions with no keys, acting on the focused window. The root binds them
 (projects/be3/guides/desktop/window_manager.md); the demo's Window manager page puts them in a menu.
+
+The styled host draws a window, tiled or floating, as one design. A pane's title bar is its row of tabs, as
+high as `Density::title_bar`, which is as wide as a sidebar of icons. The row holds the grip, the tabs, the
+empty rest with the shown tab's menu at its end, and the close button, each a `Pane` of its own `Material`, a
+hairline (`ColorRole::Seam`) apart; a button is its whole piece. A strip of more tabs than fit has no scroll bar:
+it fades where it is cut, and ends in a menu of them all. The shown tab is one `Plate` with the body
+it lies on (`DockPlateFace`), so a tab's content fills itself with no colour of its own. Panes are parted by a
+seam of `SPLITTER_LINE`, held from `SPLITTER_REACH` past either side. Only a floating window
+(`DockChromeHandle`'s and `DockBarHandle`'s `window`) has round corners, a close button red under the pointer,
+and an outline, in the accent while it is focused and `ColorRole::WindowEdge` else; `DockPlateHandle::shape` says which edges of it a pane's body
+lies along. The focused pane's shown tab has an accent line along its top, but in a floating window of no other
+pane, whose outline says so. Where the theme is `lined` (e-paper, where every material is white), a row ends in a
+line but under its shown tab, a seam is a hairline, and a cut strip has an ellipsis instead of a fade.
 
 `DockHost`'s `drag_modifier` makes the dock a window manager while those modifiers are held: a
 primary drag anywhere in a floating window moves it, a secondary drag resizes it (or moves the
