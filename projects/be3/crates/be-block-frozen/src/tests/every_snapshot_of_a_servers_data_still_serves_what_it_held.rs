@@ -312,7 +312,7 @@ async fn check(snapshot: &Snapshot) {
 
     let view: DatabaseViewContent = owner.open(id(snapshot.view)).await.unwrap().unwrap();
     assert_eq!(view.root().kind, DatabaseViewKind::List);
-    assert_eq!(view.root().database, Some(id(snapshot.database)));
+    assert_eq!(view.root().database, Some(id(snapshot.database).into()));
     assert_eq!(
         metadata(snapshot.database)
             .await
@@ -323,7 +323,7 @@ async fn check(snapshot: &Snapshot) {
     let database: DatabaseContent = owner.open(id(snapshot.database)).await.unwrap().unwrap();
     assert_eq!(database.root().prefix, scene::PREFIX);
     let schema: DatabaseSchemaContent = owner
-        .open(database.root().schema.unwrap())
+        .open(database.root().schema.unwrap().into())
         .await
         .unwrap()
         .unwrap();

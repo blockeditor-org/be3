@@ -12,7 +12,7 @@ fn slides_of(shared: &Shared, block: Uuid) -> Option<Vec<Option<Uuid>>> {
             .root()
             .slides
             .iter()
-            .map(|slide| slide.block)
+            .map(|slide| slide.block.map(Uuid::from))
             .collect(),
     )
 }

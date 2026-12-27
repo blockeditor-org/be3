@@ -102,7 +102,7 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
                         block={move || {
                             upstream
                                 .get()
-                                .map(|upstream| ChildTarget::new(upstream, Repository::CONTENT_TYPE))
+                                .map(|upstream| ChildTarget::new(upstream.into(), Repository::CONTENT_TYPE))
                         }}
                         @test_id={"repository.upstream"}
                     />

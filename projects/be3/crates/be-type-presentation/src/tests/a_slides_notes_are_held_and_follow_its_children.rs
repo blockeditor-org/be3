@@ -7,7 +7,7 @@ fn notes(presentation: &PresentationContent) -> Vec<Option<Uuid>> {
         .root()
         .slides
         .iter()
-        .map(|slide| slide.notes)
+        .map(|slide| slide.notes.map(|notes| notes.0))
         .collect()
 }
 

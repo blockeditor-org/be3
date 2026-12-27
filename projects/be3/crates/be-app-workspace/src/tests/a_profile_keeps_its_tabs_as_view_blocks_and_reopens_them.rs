@@ -31,7 +31,7 @@ fn a_profile_keeps_its_tabs_as_view_blocks_and_reopens_them() {
             Some(BlockParent::Block(fixture.test.block_id().unwrap()))
         );
         let held = store.content::<EditorViewContent>(Some(view)).root();
-        assert_eq!(held.content, content);
+        assert_eq!(held.content, content.map(Into::into));
     }
     let placement = fixture
         .test

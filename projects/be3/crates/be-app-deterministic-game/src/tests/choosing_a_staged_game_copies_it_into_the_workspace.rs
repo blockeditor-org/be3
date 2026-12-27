@@ -50,6 +50,7 @@ fn choosing_a_staged_game_copies_it_into_the_workspace() {
         .content::<DeterministicGameContent>(Some(game))
         .root()
         .module
+        .map(Uuid::from)
         .expect("the game plays a module");
     assert_ne!(module, game);
     assert_eq!(

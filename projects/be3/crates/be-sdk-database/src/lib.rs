@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use be_sdk_beui::be_block_content;
 use be_sdk_beui::be_block_content::ObjectId;
-use be_sdk_beui::be_block_content::be_block_model::Touched;
+use be_sdk_beui::be_block_content::be_block_model::{BlockRef, Touched};
 pub use be_sdk_ui_database::ValueLabels;
 use be_sdk_ui_database::{DatabaseValueChange, block_reference_text, field_type_label};
 use be_type_database::database::{
@@ -812,7 +812,7 @@ fn source_inverses(
         if !content_settled.get() {
             return;
         }
-        let Some(schema) = schema_id.get() else {
+        let Some(BlockRef(schema)) = schema_id.get() else {
             found.set(Some(Vec::new()));
             return;
         };
@@ -894,7 +894,7 @@ fn watch_row_titles(editor: be_sdk_beui::Editor, database: Uuid, labels: Signal<
         if !content_settled.get() {
             return;
         }
-        let title_field = schema_id.get().map(|schema| {
+        let title_field = schema_id.get().map(|BlockRef(schema)| {
             let schema_content = editor.content_of::<DatabaseSchemaContent>(schema);
             let settled = settled(schema_content);
             let title = schema_content.project(|schema| schema.root().title_field());

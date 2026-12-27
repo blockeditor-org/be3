@@ -43,7 +43,10 @@ fn this_device_can_pick_a_new_settings_profile() {
 
     chosen.click("settings-profile.use");
     let held: SettingsContent = chosen.content(Some(root));
-    assert_eq!(held.root().device_profiles.get(&client), Some(&profile));
+    assert_eq!(
+        held.root().device_profiles.get(&client),
+        Some(&profile.into())
+    );
     assert!(
         chosen
             .document()

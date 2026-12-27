@@ -8,7 +8,7 @@ fn shown(presentation: &PresentationContent) -> Vec<Option<Uuid>> {
         .root()
         .slides
         .iter()
-        .map(|slide| slide.block)
+        .map(|slide| slide.block.map(|block| block.0))
         .collect()
 }
 

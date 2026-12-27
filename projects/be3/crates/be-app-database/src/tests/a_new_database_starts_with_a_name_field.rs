@@ -25,7 +25,7 @@ fn a_new_database_starts_with_a_name_field() {
             .expect("the block was given content")
     };
     let database = DatabaseContent::decode(&seeded_as(id)).unwrap();
-    let schema_id = database.root().schema.unwrap();
+    let schema_id = database.root().schema.unwrap().into();
     let schema = DatabaseSchemaContent::decode(&seeded_as(schema_id)).unwrap();
     let fields = schema.root().fields();
     assert_eq!(fields.len(), 1);

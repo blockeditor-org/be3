@@ -1,4 +1,4 @@
-use be_block_model::{Document, Map, Model};
+use be_block_model::{BlockRef, Document, Map, Model};
 use be_wasm_schema::Schema;
 
 use super::*;
@@ -18,7 +18,7 @@ enum NewerClass {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct NewerProfile {
-    kinds: Map<Uuid, Uuid>,
+    kinds: Map<Uuid, BlockRef>,
     class: Option<NewerClass>,
 }
 
@@ -39,5 +39,5 @@ fn a_kind_of_device_only_a_newer_build_knows_leaves_the_profile_open() {
     profile.apply(&SettingsProfile::set_kind(kind, block));
     let newer = Document::<NewerProfile>::from_bytes(&profile.to_bytes()).expect("it decodes");
     assert_eq!(newer.root().class, Some(NewerClass::Watch));
-    assert_eq!(newer.root().kinds.get(&kind), Some(&block));
+    assert_eq!(newer.root().kinds.get(&kind), Some(&BlockRef(block)));
 }

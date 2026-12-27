@@ -6,7 +6,7 @@
 //! names blocks through `ViewRef`s, encoded as references, so the type can repoint or blank them
 //! (`EditorView::child_edit`) without knowing the value's type.
 
-use be_block_model::{Document, Edit, LatestMap, Model, ObjectId, Stamp};
+use be_block_model::{BlockRef, Document, Edit, LatestMap, Model, ObjectId, Stamp};
 use be_wasm_schema::{
     Decode, Describer, Encode, Error, Reference, Schema, Shape, Value, Wire, Writer,
 };
@@ -69,7 +69,7 @@ impl<'de> Decode<'de> for ViewRef {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct EditorView {
-    pub content: Option<Uuid>,
+    pub content: Option<BlockRef>,
     pub state: LatestMap<Uuid, ViewState>,
 }
 
@@ -120,7 +120,7 @@ impl ViewState {
 impl EditorView {
     pub fn new(content: Option<Uuid>) -> Self {
         Self {
-            content,
+            content: content.map(BlockRef),
             state: LatestMap::default(),
         }
     }
@@ -179,11 +179,8 @@ impl Root for EditorView {
 
     fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
         let held = document.root();
-        let mut references: Vec<Uuid> = held
-            .content
-            .into_iter()
-            .chain(held.state.values().flat_map(ViewState::references))
-            .collect();
+        let states = held.state.values();
+        let mut references: Vec<Uuid> = states.flat_map(ViewState::references).collect();
         references.sort_unstable();
         references.dedup();
         references

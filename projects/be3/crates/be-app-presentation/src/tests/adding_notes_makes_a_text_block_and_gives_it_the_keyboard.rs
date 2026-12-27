@@ -8,7 +8,7 @@ fn notes(test: &Harness) -> Vec<Option<Uuid>> {
         .root()
         .slides
         .iter()
-        .map(|slide| slide.notes)
+        .map(|slide| slide.notes.map(Uuid::from))
         .collect()
 }
 

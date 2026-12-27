@@ -1,4 +1,4 @@
-use be_block_model::{Change, Document, Edit, Map, Model, ObjectId};
+use be_block_model::{BlockRef, Change, Document, Edit, Map, Model, ObjectId};
 use uuid::Uuid;
 
 use crate::device_class::DeviceClass;
@@ -21,12 +21,12 @@ pub fn holds_owner_only(parent_type: Uuid) -> bool {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct Settings {
-    pub kinds: Map<Uuid, Uuid>,
-    pub profiles: Map<Uuid, ()>,
-    pub sessions: Map<Uuid, ()>,
-    pub device_profiles: Map<Uuid, Uuid>,
-    pub device_sessions: Map<(Uuid, Uuid), Uuid>,
-    pub policies: Map<Uuid, Uuid>,
+    pub kinds: Map<Uuid, BlockRef>,
+    pub profiles: Map<BlockRef, ()>,
+    pub sessions: Map<BlockRef, ()>,
+    pub device_profiles: Map<Uuid, BlockRef>,
+    pub device_sessions: Map<(Uuid, Uuid), BlockRef>,
+    pub policies: Map<Uuid, BlockRef>,
 }
 
 impl Settings {
@@ -44,20 +44,22 @@ impl Settings {
     }
 
     pub fn kind(&self, kind: Uuid) -> Option<Uuid> {
-        self.kinds.get(&kind).copied()
+        self.kinds.get(&kind).map(|block| block.0)
     }
 
     pub fn set_kind(kind: Uuid, block: Uuid) -> Edit {
-        Self::KINDS.put(ObjectId::ROOT, &kind, Some(&block)).into()
+        Self::KINDS
+            .put(ObjectId::ROOT, &kind, Some(&BlockRef(block)))
+            .into()
     }
 
     pub fn policy(&self, kind: Uuid) -> Option<Uuid> {
-        self.policies.get(&kind).copied()
+        self.policies.get(&kind).map(|block| block.0)
     }
 
     pub fn set_policy(kind: Uuid, block: Uuid) -> Edit {
         Self::POLICIES
-            .put(ObjectId::ROOT, &kind, Some(&block))
+            .put(ObjectId::ROOT, &kind, Some(&BlockRef(block)))
             .into()
     }
 
@@ -77,16 +79,17 @@ impl Settings {
             .get(&client)
             .copied()
             .filter(|profile| self.profiles.contains_key(profile))
+            .map(|profile| profile.0)
     }
 
     pub fn profiles(&self) -> Vec<Uuid> {
-        self.profiles.keys().copied().collect()
+        self.profiles.keys().map(|profile| profile.0).collect()
     }
 
     pub fn add_profile(client: Uuid, profile: Uuid) -> Edit {
         [
-            Self::PROFILES.put(ObjectId::ROOT, &profile, Some(&())),
-            Self::DEVICE_PROFILES.put(ObjectId::ROOT, &client, Some(&profile)),
+            Self::PROFILES.put(ObjectId::ROOT, &BlockRef(profile), Some(&())),
+            Self::DEVICE_PROFILES.put(ObjectId::ROOT, &client, Some(&BlockRef(profile))),
         ]
         .into_iter()
         .collect()
@@ -94,13 +97,13 @@ impl Settings {
 
     pub fn list_profile(profile: Uuid) -> Edit {
         Self::PROFILES
-            .put(ObjectId::ROOT, &profile, Some(&()))
+            .put(ObjectId::ROOT, &BlockRef(profile), Some(&()))
             .into()
     }
 
     pub fn use_profile(client: Uuid, profile: Uuid) -> Edit {
         Self::DEVICE_PROFILES
-            .put(ObjectId::ROOT, &client, Some(&profile))
+            .put(ObjectId::ROOT, &client, Some(&BlockRef(profile)))
             .into()
     }
 
@@ -109,16 +112,17 @@ impl Settings {
             .get(&(client, shell))
             .copied()
             .filter(|session| self.sessions.contains_key(session))
+            .map(|session| session.0)
     }
 
     pub fn sessions(&self) -> Vec<Uuid> {
-        self.sessions.keys().copied().collect()
+        self.sessions.keys().map(|session| session.0).collect()
     }
 
     pub fn add_session(shell: Uuid, client: Uuid, session: Uuid) -> Edit {
         [
-            Self::SESSIONS.put(ObjectId::ROOT, &session, Some(&())),
-            Self::DEVICE_SESSIONS.put(ObjectId::ROOT, &(client, shell), Some(&session)),
+            Self::SESSIONS.put(ObjectId::ROOT, &BlockRef(session), Some(&())),
+            Self::DEVICE_SESSIONS.put(ObjectId::ROOT, &(client, shell), Some(&BlockRef(session))),
         ]
         .into_iter()
         .collect()
@@ -126,17 +130,18 @@ impl Settings {
 
     pub fn list_session(session: Uuid) -> Edit {
         Self::SESSIONS
-            .put(ObjectId::ROOT, &session, Some(&()))
+            .put(ObjectId::ROOT, &BlockRef(session), Some(&()))
             .into()
     }
 
     pub fn use_session(shell: Uuid, client: Uuid, session: Uuid) -> Edit {
         Self::DEVICE_SESSIONS
-            .put(ObjectId::ROOT, &(client, shell), Some(&session))
+            .put(ObjectId::ROOT, &(client, shell), Some(&BlockRef(session)))
             .into()
     }
 
     fn repoint(&self, old: Uuid, new: Option<Uuid>) -> Edit {
+        let (old, new) = (BlockRef(old), new.map(BlockRef));
         let mut changes: Vec<Change> = Vec::new();
         changes.extend(
             self.kinds
@@ -178,21 +183,6 @@ impl Settings {
 impl Root for Settings {
     const CONTENT_TYPE: Uuid = be_block_graph::SETTINGS_TYPE;
 
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        let held = document.root();
-        let mut references: Vec<Uuid> = held
-            .kinds
-            .values()
-            .chain(held.policies.values())
-            .chain(held.profiles.keys())
-            .chain(held.sessions.keys())
-            .copied()
-            .collect();
-        references.sort_unstable();
-        references.dedup();
-        references
-    }
-
     fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
         let held = document.root();
         match change {
@@ -210,7 +200,7 @@ pub type SettingsContent = Document<Settings>;
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct SettingsProfile {
-    pub kinds: Map<Uuid, Uuid>,
+    pub kinds: Map<Uuid, BlockRef>,
     pub class: Option<DeviceClass>,
 }
 
@@ -220,31 +210,25 @@ impl SettingsProfile {
     }
 
     pub fn kind(&self, kind: Uuid) -> Option<Uuid> {
-        self.kinds.get(&kind).copied()
+        self.kinds.get(&kind).map(|block| block.0)
     }
 
     pub fn set_kind(kind: Uuid, block: Uuid) -> Edit {
-        Self::KINDS.put(ObjectId::ROOT, &kind, Some(&block)).into()
+        Self::KINDS
+            .put(ObjectId::ROOT, &kind, Some(&BlockRef(block)))
+            .into()
     }
 }
 
 impl Root for SettingsProfile {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x7365_7474_696e_6773_2d70_726f_6669_6c65);
 
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        let held = document.root();
-        let mut references: Vec<Uuid> = held.kinds.values().copied().collect();
-        references.sort_unstable();
-        references.dedup();
-        references
-    }
-
     fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
         let held = document.root();
         let (old, new) = match change {
             ChildChange::Add(_) | ChildChange::Reorder { .. } => return None,
-            ChildChange::Delete(old) => (old, None),
-            ChildChange::Replace { old, new } => (old, Some(new)),
+            ChildChange::Delete(old) => (BlockRef(old), None),
+            ChildChange::Replace { old, new } => (BlockRef(old), Some(BlockRef(new))),
         };
         Some(
             held.kinds
