@@ -111,6 +111,8 @@ impl BlockContent for Shelf {
 impl LiveEdit for Shelf {
     type Op = ShelfOp;
 
+    be_block_content::names_no_positions!();
+
     fn apply(&mut self, operation: &ShelfOp) {
         let ShelfOp::Add { part, hash, recipe } = operation;
         let rebuilt = encoded(recipe);

@@ -49,6 +49,8 @@ impl BlockContent for Cells {
 impl LiveEdit for Cells {
     type Op = Set;
 
+    crate::names_no_positions!();
+
     fn apply(&mut self, Set { cell, value }: &Set) {
         match value {
             Some(value) => self.0.insert(*cell, *value),

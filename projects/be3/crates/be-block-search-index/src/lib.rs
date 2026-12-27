@@ -444,6 +444,8 @@ impl BlockContent for SearchIndexContent {
 impl LiveEdit for SearchIndexContent {
     type Op = SetIndex;
 
+    be_block_content::names_no_positions!();
+
     /// An index whose header or parts do not agree is ignored.
     fn apply(&mut self, operation: &SetIndex) {
         let Ok((index, names, lengths)) = Self::decode_header(&operation.header) else {
