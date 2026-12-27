@@ -297,7 +297,7 @@ reads what another wrote:
   `#[schema(with = BlockRef)]`) have a wire type of their own, so
   `Document::block_refs` finds them even inside unknown properties.
 
-A block saved by another schema is offered for reset (projects/be3/guides/blocks/host.md,
+A block whose content no longer reads says so (projects/be3/guides/blocks/host.md,
 "Blocks saved by another build"). Freezing a type
 (`#[schema(frozen)]` on its root and all it holds) is projects/be3/guides/frozen_formats.md.
 
