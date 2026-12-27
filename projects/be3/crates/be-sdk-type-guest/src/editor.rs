@@ -799,11 +799,15 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
     }
 
     /// Applies `operation`, made in the editor's gesture `gesture` or outside any, and returns
-    /// the message that sends it: none before the content arrives, or in a gesture that is not
-    /// open (never begun here, ended by the editor, or ended by the replica), whose edits are
-    /// dropped rather than written as they happen.
+    /// the message that sends it: none before the content arrives, for what the content refuses
+    /// (`LiveEdit::refuses`), or in a gesture that is not open (never begun here, ended by the
+    /// editor, or ended by the replica), whose edits are dropped rather than written as they
+    /// happen.
     pub fn operate(&mut self, gesture: Option<u64>, operation: C::Op) -> Option<FromEditor> {
         self.confirmed.as_ref()?;
+        if self.visible.refuses(&operation) {
+            return None;
+        }
         let gesture = gesture.filter(|gesture| !self.committed.contains(gesture));
         if gesture.is_some_and(|gesture| !self.gesturing.contains(&gesture)) {
             return None;
@@ -827,6 +831,9 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
     /// message that sends the one held before it when the two do not fold.
     pub fn operate_held(&mut self, operation: C::Op) -> Option<FromEditor> {
         self.confirmed.as_ref()?;
+        if self.visible.refuses(&operation) {
+            return None;
+        }
         self.visible.apply_touching(&operation, &mut self.touched);
         self.revision += 1;
         let operation = match self.pending.back_mut().filter(|_| self.holding) {
