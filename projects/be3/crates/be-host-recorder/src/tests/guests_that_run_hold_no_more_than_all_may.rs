@@ -20,7 +20,7 @@ fn guests_that_run_hold_no_more_than_all_may() {
         ("1-1".to_owned(), ours(true, &["1-large-0b"])),
         ("1-2".to_owned(), ours(true, &["1-large-0b", "1-large-0c"])),
     ]);
-    let tidied = tidy(&directory.0, &BTreeSet::new(), ours);
+    let tidied = tidy(&directory.0, &BTreeSet::new(), 1, ours);
     assert_eq!(tidied.left, 220 << 20);
     assert_eq!(tidied.crowded, names(["1-0"]));
     let kept = ["1-1-0", "1-2-0", "1-large-0b", "1-large-0c"];
