@@ -9,5 +9,5 @@ Object.assign(MACHINES, {
   jet: (H, t, k, m, r) => { for (let i = 0; i < 20; i++) { const a = (i & 3) * HPI + .785, u = (t * .9 + i * .1618) % 1, d = u * .95; pball(H, Math.cos(a) * d, .1 + u * 1.1 - u * u * 2.15, Math.sin(a) * d, .02 + (i % 3) * .006, i & 1 ? 0xd4eef8 : 0xf8fdff, r); } },
 });
 /** Folding a sheet on a table: smooth it, one half over the other, and on to the pile. */
-CHORE.fold = (c, t, b) => { const u = beat(t, 6), y = b.y + .05, k = between01(u, .3, .5) * (1 - between01(u, .7, .8)), e = u < .3 ? swing9(t, 5, .1) : 0; pair9(c, e, b.d + .16 + k * .1, y + Math.sin(k * Math.PI) * .22 + .02, lerp(.24, .12, k), u < .85 ? 'rag' : null); watch(c, e, .5, y); };
+CHORE.fold = (c, t, b) => { const u = beat(t, 6), y = b.y + .05, k = between01(u, .3, .5) * (1 - between01(u, .7, .8)), e = u < .3 ? swing9(t, 5, .1) : 0; pair9(c, e, b.d + .16 + k * .1, y + Math.sin(k * Math.PI) * .22 + .02, lerp(.24, .12, k), 'rag'); watch(c, e, .5, y); };
 HUMS.tumble = [130, .6, .16, .4]; HUMS.jet = [2400, .5, .035, .4];
