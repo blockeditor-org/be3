@@ -9,6 +9,32 @@ use beui_view::reactive::*;
 use beui_view::types::Pos2;
 use beui_view::types::{Key, KeyPhase, Placement};
 
+/// Where a `ContextMenu` opens.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum OpenedFrom {
+    /// Beneath what it opens over.
+    Keys,
+    Press(Pos2),
+    /// At a button among what it opens over.
+    Button(NodeRef),
+}
+
+impl OpenedFrom {
+    fn at(self) -> Option<Pos2> {
+        match self {
+            OpenedFrom::Press(at) => Some(at),
+            OpenedFrom::Keys | OpenedFrom::Button(_) => None,
+        }
+    }
+
+    fn button(self) -> Option<NodeRef> {
+        match self {
+            OpenedFrom::Button(button) => Some(button),
+            OpenedFrom::Keys | OpenedFrom::Press(_) => None,
+        }
+    }
+}
+
 /// What the parts of one menu share, found through context: its root is a [`Menu`] or a
 /// `ContextMenu`.
 #[derive(Clone)]
@@ -18,6 +44,8 @@ pub(crate) struct MenuRoot {
     built: Signal<bool>,
     pub(crate) open: Binding<bool>,
     at: Prop<Option<Pos2>>,
+    /// Where a `ContextMenu` opens, which any button among what it opens over may say.
+    from: Option<Signal<OpenedFrom>>,
     /// What the popup hangs from: the trigger, or what a context menu opens over.
     pub(crate) anchor: NodeRef,
     /// Whether that is a trigger, whose presses toggle the menu themselves.
@@ -40,6 +68,7 @@ impl MenuRoot {
             built,
             open,
             at,
+            from: None,
             anchor: NodeRef::new(),
             triggered: Placed::new(),
             focusing: create_signal(true),
@@ -48,11 +77,42 @@ impl MenuRoot {
         }
     }
 
+    /// The root of a `ContextMenu` opening `from` where it says.
+    pub(crate) fn over(
+        items: Children<MenuItem>,
+        built: Signal<bool>,
+        open: Signal<bool>,
+        from: Signal<OpenedFrom>,
+    ) -> Self {
+        Self {
+            from: Some(from),
+            ..Self::new(
+                items,
+                built,
+                open.into(),
+                Prop::dynamic(move || from.get().at()),
+            )
+        }
+    }
+
     pub(crate) fn of(part: &str) -> Self {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a menu"))
     }
 
     pub(crate) fn trigger(&self) -> Trigger {
+        if let Some(from) = self.from {
+            let (open, node) = (self.open, NodeRef::new());
+            let here = OpenedFrom::Button(node);
+            let shown = create_memo(move || open.get() && from.get() == here);
+            let toggle = move |now: bool| {
+                from.set(here);
+                open.set(now);
+            };
+            return Trigger {
+                open: Binding::new(shown, toggle),
+                node,
+            };
+        }
         self.triggered.add();
         Trigger {
             open: self.open,
@@ -143,11 +203,16 @@ pub fn MenuPopup(
         triggered,
         focusing,
         built,
+        from,
         ..
     } = root.clone();
     let overlay = overlay.unwrap_or(root.overlay);
-    let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(root.anchor)));
-    let trigger = create_memo(move || triggered.any().then_some(root.anchor));
+    let button = move || from.and_then(|from| from.get().button());
+    let anchor = anchor.unwrap_or_else(|| match from {
+        Some(_) => Prop::dynamic(move || OverlayAnchor::Node(button().unwrap_or(root.anchor))),
+        None => Prop::Static(OverlayAnchor::Node(root.anchor)),
+    });
+    let trigger = move || button().or_else(|| triggered.any().then_some(root.anchor));
     let placement = placement.unwrap_or_else(|| {
         use_context::<PopupArea>().map_or(Prop::Static(Placement::Menu), |place| {
             place.placement.into_prop()

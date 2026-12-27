@@ -836,9 +836,12 @@ pub(crate) fn ItemsWhile(built: Signal<bool>, menu: ItemMenu) -> Children<MenuIt
 
 /// `face` with `menu` as its context menu, if it has one.
 #[component]
-pub(crate) fn WithMenu(face: NodeId, menu: Option<ItemContextMenu>) -> NodeId {
+pub(crate) fn WithMenu(
+    menu: Option<ItemContextMenu>,
+    #[prop(children)] face: Build<NodeId>,
+) -> NodeId {
     match menu {
-        None => face,
+        None => face.call(),
         Some(ItemContextMenu { items, popup }) => {
             let built = create_signal(false);
             view! {
@@ -849,7 +852,7 @@ pub(crate) fn WithMenu(face: NodeId, menu: Option<ItemContextMenu>) -> NodeId {
                     built
                 >||
                     <List spacing=0.0>
-                        {face}
+                        {face.call()}
                         <MenuPopup face=popup />
                     </List>
                 </ContextMenu>
