@@ -53,8 +53,9 @@ that step), and neither does the root of a recording made while `drive` held the
   --show-output //projects/be3/crates/be-app-text:module` builds the text app and prints where its
   `.wasm` is.
 - **A long run** is there from a copy of the guest's memory on, up to minutes before the mark rather
-  than from the guest's start; the tool says so of a `--to` before that. Only the recorded module can go on from one, so `--module` refuses
-  such a recording.
+  than from the guest's start; the tool says so of a `--to` before that. Only the recorded module can
+  go on from one, so `--module` refuses such a recording, and so does `--check-drawing`, as what the
+  guest had on its gpu by then is not in the copy.
 - **A hang**: the step the recording ends within is run for two seconds, and the tool says that it
   hangs if it does; the painting is that of the step before.
 - **A recording that is missing** says why: the guest held a secret, is the stack,
