@@ -1,0 +1,36 @@
+# Replaying a report
+
+A development be-host with recording on (Performance panel) keeps what each guest was given
+(projects/be3/guides/apps/runtime.md, Recording a guest and Reports). The person saves their reports as one
+`reports.zip`; projects/be3/crates/be-tool-replay plays any guest of it again on this machine, alone, as
+often as you like:
+
+    ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip
+    ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2
+    ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 3 --to 41.5
+
+The first lists the reports with what the person wrote or what stopped, the second the guests of
+report 2, the third each step of its guest 3 up to 41.5 seconds after that guest began: when, how
+long it took on the person's device, the frames in and out by method and size, and the calls of its
+host. Start with the report's `picture.png`, `text.txt` and `performance.txt` in the zip.
+
+At the end of the recording, or at `--to`, the tool asks the guest what it paints and writes each screen to
+`target/replays/REPORT-GUEST-SCREEN.png` and `.paint` (`rasterize` and the paint tools read it). There
+is no going back: run it again with an earlier `--to`. The root's are the surfaces it draws itself,
+without the apps between them. A guest that failed or hangs at the end paints nothing (stop before
+that step), and neither does the root of a recording made while `drive` held the clock stopped.
+
+- **The modules** are found by the SHA-256 the recording names: `--build APK|FOLDER`
+  (as many as you like), one found before (`target/replays/modules`), a published native build's file, then the APK published for the
+  commit whose tree the report names (fetch that branch first). A pull request's APK is an artifact
+  of its CI run for a few days; a build of your own is the folder it was built into.
+- **Changed code**: `--module FILE` plays the recording to another module in place of the guest's
+  own, whose libraries are looked for by `--build`. It holds for as long as the module calls its host
+  as the recorded one did, and stops at the first step that differs, saying how. Logging changes
+  nothing recorded (a guest's `eprintln!` shows as the tool runs), so build the app at the report's
+  commit with the lines you need and read what it says.
+- **A recording that is missing** says why: the guest held a secret, is granted files or the network
+  and never recorded, or the file grew too large (`without-recordings.txt`).
+
+A replay holds no fault of the host, the renderer, the platform, the block stack or the server: of
+those a report has the picture and the performance report.

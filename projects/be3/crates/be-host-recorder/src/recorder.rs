@@ -111,18 +111,18 @@ struct Log {
 
 /// What a report says of a guest.
 #[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
-pub(crate) struct Recorded {
-    pub(crate) guest: String,
+pub struct Recorded {
+    pub guest: String,
     /// The SHA-256 of its module.
-    pub(crate) module: String,
+    pub module: String,
     /// When it began, in nanoseconds since the Unix epoch.
-    pub(crate) began: u64,
+    pub began: u64,
     /// The files that hold it, in order, each zstd frames; none where nothing is kept.
-    pub(crate) files: Vec<String>,
+    pub files: Vec<String>,
     /// How many steps it had begun; none where only its files tell.
-    pub(crate) steps: Option<u64>,
+    pub steps: Option<u64>,
     /// Why it is recorded no further, if it is not.
-    pub(crate) left_out: Option<String>,
+    pub left_out: Option<String>,
 }
 
 impl Log {

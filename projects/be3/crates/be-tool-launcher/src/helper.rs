@@ -1,11 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use be_tool_build_helper_protocol::{self as protocol, Manifest, Refusal, Status, platform};
+use be_tool_build_helper_protocol::{self as protocol, Manifest, PUBLIC, Refusal, Status, platform};
 
 use crate::net::{Http, get};
 
 pub(crate) const HELPER: &str = "https://api.be3.pfg.pw/build";
-pub(crate) const PUBLIC: &str = "https://be3-ci.b-cdn.net";
 const GATEWAY_HEADER: &str = "Be3-Gateway-Authorization";
 const KEY_VARIABLE: &str = "BE3_AUTHORIZATION";
 const KEY_FILE: &str = "gateway-authorization";

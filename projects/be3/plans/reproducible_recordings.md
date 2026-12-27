@@ -49,32 +49,12 @@ copy does); restarting guests (it loses what the person is doing).
 
 ## Replaying
 
-    ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip [REPORT] [GUEST]
+Built for one guest (projects/be3/guides/running/replay.md; be-tool-replay). Left:
 
-lists the reports, then the guests of one, then replays one: each step with its time, its frames
-decoded to method names and sizes, its imports and how long it took. `--to TIME` stops there. Going
-back means replaying again.
-
-- **The same modules, by hash.** The build helper keeps every build it made, APKs and native, by
-  commit (`manifest_url`, be-tool-build-helper-protocol/src/lib.rs:155), so nothing new needs
-  keeping. The report's build id is git's hash of the tree, which finds the commit. For another
-  build, `--build PATH`, an APK or a folder: a pull request's APK is an artifact for 7 days
-  (.github/workflows/ci.yml:333). A module with another hash is refused.
-- **Seeing it without a GPU.** Paintings come from display lists, not pixels. At the stop the tool
-  sends the guest one more call, `paintings`, which every app and the root answer
-  (be-sdk-api/src/lib.rs:5256; be-wasm-root-api/src/lib.rs:1213), and writes it as a `.paint` and a
-  PNG. The tree is in the frames the guest sent (`frame-done.accessibility`). Going on replays from
-  the log again, so what that call changed does not matter.
-- **With changed code.** A log from a guest's start can be fed to a rebuilt module; one that begins
-  at a snapshot cannot, since addresses move. Logging to stderr changes no recorded import, so the
-  whole log stays true. Any other change is true up to the first step that differs, where the replay
-  stops and says how.
+- **From a snapshot** no changed module can be played, since addresses move: `--module` then refuses.
 - **As a test.** `--test DIR` writes the frames given to the guest, to that step, as a fixture for
   be-sim-host (projects/be3/guides/test_host.md). It starts a hand-written test: recordings are not
   checked in, as they hold private text and go stale with the protocols.
-
-A replay cannot reach faults in the host, the renderer, the platform, the stack or the server: of
-those a report has only the picture and the performance report.
 
 ## Cost
 
@@ -85,13 +65,6 @@ be-tool-bench's `app-recorder` say what it is.
 ## Steps
 
 In order, by one builder; each leans on those before.
-
-### 5. The replay tool
-be-tool-replay (new), be-tool-build-helper-protocol. "Replaying" for one guest, but for `--test`,
-and projects/be3/guides/running/replay.md. Open: whether an app answers `paintings` in the step that
-asks or only with its next frame, which the tool would then send too.
-Done when: a report made by a host test replays from its zip alone, its painting equals the one the
-live host made at the mark, and a module rebuilt with a logging line replays to the end.
 
 ### 6. Snapshots
 be-wasm-host, be-host-recorder. If a phone's copy of the root proves over 30 ms in all, first leave

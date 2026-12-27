@@ -29,12 +29,12 @@ use crate::{
 /// The directory of the reports in a host's data directory.
 const REPORTS: &str = "reports";
 const RECORDING: &str = "recording";
-const ABOUT: &str = "report.json";
-const TEXT: &str = "text.txt";
+pub(crate) const ABOUT: &str = "report.json";
+pub(crate) const TEXT: &str = "text.txt";
 const PERFORMANCE: &str = "performance.txt";
 const PICTURE: &str = "picture.png";
 const SMALL: &str = "small.png";
-const LOGS: &str = "logs";
+pub(crate) const LOGS: &str = "logs";
 /// Where the one file reports are saved as says which have no recordings in it.
 const WITHOUT: &str = "without-recordings.txt";
 /// The one file reports are saved as.
@@ -103,21 +103,22 @@ struct State {
 
 /// What `report.json` holds.
 #[derive(serde::Deserialize, serde::Serialize)]
-struct About {
+pub struct About {
     /// In nanoseconds since the Unix epoch.
-    marked: u64,
-    fault: Option<String>,
-    on: Ran,
-    recordings: Vec<Recorded>,
-    root_memory: Option<MemoryCost>,
+    pub marked: u64,
+    pub fault: Option<String>,
+    pub on: Ran,
+    pub recordings: Vec<Recorded>,
+    pub(crate) root_memory: Option<MemoryCost>,
 }
 
 /// What a run is of.
 #[derive(serde::Deserialize, serde::Serialize)]
-struct Ran {
-    build: String,
-    system: String,
-    device: String,
+pub struct Ran {
+    /// Git's hash of the tree it was built from.
+    pub build: String,
+    pub system: String,
+    pub device: String,
 }
 
 impl Ran {
@@ -133,7 +134,7 @@ impl Ran {
 
 /// What keeping a copy of the root's memory would cost on this device.
 #[derive(serde::Deserialize, serde::Serialize)]
-struct MemoryCost {
+pub(crate) struct MemoryCost {
     bytes: usize,
     copied_in_ms: f64,
     hashed_in_ms: f64,

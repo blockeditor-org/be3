@@ -1111,6 +1111,7 @@ writes what it hears, and its `Replay` steps the same module through that with n
   recorded up to then.
 
 A host test records its guests with `Options::reports` (`HostTest::recordings`).
+projects/be3/guides/running/replay.md replays a person's.
 
 **The recordings are files**, `reports/logs/{run}-{guest}-{part}`, each zstd frames of whole entries.
 A guest writes to a buffer; the recorder's one background thread appends the buffers about a second
