@@ -687,6 +687,10 @@ impl Document {
         if !self.arena.taken(host) {
             self.arena.invalidate_node(host);
         }
+        // A list lays out a row it had set aside, which it then finds is to be revealed.
+        if self.node_rect(target).is_none() {
+            self.arena.invalidate_node(target);
+        }
     }
 
     pub(crate) fn take_reveal(&mut self, offset: NodeId) -> Option<(NodeId, Option<Rect>)> {
