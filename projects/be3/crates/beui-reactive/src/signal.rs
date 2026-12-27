@@ -14,6 +14,9 @@ pub(crate) struct Node {
     pub(crate) subscribers: RefCell<Subscribers>,
     pub(crate) producer: RefCell<Weak<Computation>>,
     pub(crate) freed: Cell<bool>,
+    /// Set on the value of an item its store dropped, freed as the flush ends: what reads it
+    /// waits, as what reads a freed one does, for the rest to run, which mostly disposes it.
+    pub(crate) leaving: Cell<bool>,
     /// Whether the value is there: `None` when it is, or why not. A `Source` or async memo
     /// sets it; a memo takes it from what it read on its last run.
     pub(crate) readiness: RefCell<Option<Pending>>,
@@ -27,6 +30,7 @@ impl Default for Node {
             subscribers: RefCell::default(),
             producer: RefCell::new(no_computation()),
             freed: Cell::new(false),
+            leaving: Cell::new(false),
             readiness: RefCell::new(None),
         }
     }
@@ -265,9 +269,15 @@ impl<T: 'static> OwnedSignal<T> {
         self.handle
     }
 
-    /// Wakes the readers of a value about to be freed, which may find another in its place.
-    pub(crate) fn wake_readers(&self) {
-        stored::<T>(self.handle.key).source.changed();
+    /// Wakes the readers of a value that is `leaving`, to be freed as the flush ends.
+    pub(crate) fn leave(&self) {
+        let inner = stored::<T>(self.handle.key);
+        inner.source.leaving.set(true);
+        inner.source.changed();
+    }
+
+    pub(crate) fn stay(&self) {
+        stored::<T>(self.handle.key).source.leaving.set(false);
     }
 }
 

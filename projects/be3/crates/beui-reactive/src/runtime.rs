@@ -26,6 +26,7 @@ pub(crate) struct Runtime {
     pub(crate) sequence: Cell<u64>,
     pub(crate) flushes: Cell<u64>,
     pub(crate) removals: Cell<u64>,
+    pub(crate) endings: RefCell<Vec<Box<dyn FnOnce()>>>,
     pub(crate) runs: Cell<u64>,
     #[cfg(debug_assertions)]
     pub(crate) component_body: Cell<bool>,
@@ -51,6 +52,7 @@ impl Runtime {
             sequence: Cell::new(0),
             flushes: Cell::new(0),
             removals: Cell::new(0),
+            endings: RefCell::new(Vec::new()),
             runs: Cell::new(0),
             #[cfg(debug_assertions)]
             component_body: Cell::new(false),
@@ -379,9 +381,21 @@ pub fn flush() {
                     .map(|late| (late, false)),
             }
         });
-        let Some((next, may_defer)) = next else { break };
+        let Some((next, may_defer)) = next else {
+            let endings = RUNTIME.with(|runtime| runtime.endings.take());
+            if endings.is_empty() {
+                break;
+            }
+            endings.into_iter().for_each(|ending| ending());
+            continue;
+        };
         run_queued(next, flush, may_defer);
     }
+}
+
+/// Runs `ending` as the flush under way ends, or the next one, once nothing is left to run.
+pub(crate) fn as_flush_ends(ending: impl FnOnce() + 'static) {
+    RUNTIME.with(|runtime| runtime.endings.borrow_mut().push(Box::new(ending)));
 }
 
 pub(crate) fn flush_within(root: &Owner) {

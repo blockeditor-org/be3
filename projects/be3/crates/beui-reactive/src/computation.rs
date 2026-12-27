@@ -52,6 +52,8 @@ pub(crate) struct Computation<F: ?Sized = dyn FnMut() -> bool> {
     pub(crate) queued_at: Cell<u64>,
     runs: Cell<(u64, u32)>,
     binding: Cell<bool>,
+    /// The last search that went into it (`reads_freed_in`).
+    looked: Cell<u64>,
     pub(crate) zone: u64,
     gate: Option<Rc<Gate>>,
     callback: RefCell<Slot<F>>,
@@ -112,6 +114,7 @@ impl Computation {
             queued_at: Cell::new(0),
             runs: Cell::new((0, 0)),
             binding: Cell::new(false),
+            looked: Cell::new(0),
             zone: parts.zone,
             gate: parts.gate,
             callback: RefCell::new(Slot {
@@ -308,13 +311,24 @@ impl Computation {
         self.state.set(State::Clean);
     }
 
+    /// Whether running it could read what is freed, or about to be, itself or through the memos
+    /// it read that are to compute again.
     pub(crate) fn reads_freed(&self) -> bool {
-        self.state.get() != State::Clean
-            && self
-                .dependencies
-                .borrow()
-                .iter()
-                .any(|(source, _, _)| source.source().freed.get())
+        self.reads_freed_in(next_tracking())
+    }
+
+    /// `looked` names the search, which goes into each memo once.
+    fn reads_freed_in(&self, looked: u64) -> bool {
+        if self.state.get() == State::Clean || self.looked.replace(looked) == looked {
+            return false;
+        }
+        self.dependencies.borrow().iter().any(|(source, _, _)| {
+            let source = source.source();
+            source.freed.get()
+                || source.leaving.get()
+                || (source.producer.borrow().upgrade())
+                    .is_some_and(|producer| producer.reads_freed_in(looked))
+        })
     }
 
     pub(crate) fn owned_within(&self, root: &Owner) -> bool {

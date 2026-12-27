@@ -8,6 +8,8 @@ fn a_keyed_store_frees_the_signals_of_keys_that_are_gone() {
     assert_eq!(crate::arena::live_values(), before + 5);
     let gone = store.get(&2);
     store.reconcile_owned([(1, 10), (3, 30)]);
+    assert_eq!(gone.get_untracked(), 20, "a handle reads it until a flush");
+    flush();
     assert_eq!(crate::arena::live_values(), before + 4);
     assert!(!gone.is_alive());
     drop(store);

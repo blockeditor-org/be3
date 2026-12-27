@@ -1,4 +1,5 @@
 use super::*;
+use be_sdk_beui::be_block_content::Undo;
 use be_sdk_beui::beui::Modifiers;
 
 #[test]
@@ -46,9 +47,27 @@ fn clearing_the_last_row_selects_the_blank_line_in_its_place() {
     let data = fixture.data();
     let last = fixture.row(3);
     data.select(Line::Row(last), Some(name));
+    let store = fixture.harness.store();
+    let database = Some(fixture.database);
+    let held = store.content::<DatabaseContent>(database);
+    let clearing = Database::set_cell(&held, 3, name, None);
+    let step = held.step(&clearing).expect("it can be undone");
     data.set_cell(Line::Row(last), name, None);
     fixture.settle();
     assert_eq!(fixture.order().len(), 2);
     assert_eq!(fixture.harness.label(cell), "A4");
     assert_eq!(fixture.row(1), gamma);
+
+    // Undone, the row is there again and selected.
+    let held = store.content::<DatabaseContent>(database);
+    for edit in held.revert(&step) {
+        store.edit::<DatabaseContent>(database, &edit);
+    }
+    fixture.settle();
+    assert_eq!(fixture.order().len(), 4);
+    assert_eq!(
+        data.selected.get_untracked().map(|held| held.line),
+        Some(Line::Row(last))
+    );
+    assert_eq!(fixture.harness.label(cell), "A4");
 }

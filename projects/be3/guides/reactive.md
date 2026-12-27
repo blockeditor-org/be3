@@ -95,8 +95,11 @@ A memo that builds on what it computed before takes it as an annotated argument,
 last), `remove(&key)` and `update(&key, |item| ..)`, which edits in place and
 wakes the item's readers only if it changed; `arrange(keys)` puts the items in
 another order, forgetting those left out, and `reconcile` writes a whole list.
-Each key is there once. An item removed wakes its readers and frees its signal,
-so a reader that outlives the item asks for it each time (`try_get`).
+Each key is there once. An item removed wakes its readers; its signal is freed
+as the flush ends, so a row holding its handle reads the last value until it
+goes, and an item put back before then keeps its signal. A reader that outlives
+the item asks for it each time (`try_get`), and tracks `keys()` when it finds
+none if the item may come back.
 A memo that reads `get(&key)` for every key reruns over all of them when one
 changes, so the store keeps derived views itself, told of every insert, update,
 removal and reorder. Each is a memo that wakes only when its result changes:
@@ -106,8 +109,8 @@ removal and reorder. Each is a memo that wakes only when its result changes:
 - `max_by` and `min_by` are `None` for an empty store and cost O(log n) a
   write.
 - `sorted_by_key` keeps `SortedItem`s, each a key and the closure's value
-  (`sort`), by that value, ties in the store's order; `filter` keeps the keys that pass, in the store's order. Both
-  find where the changed key goes in O(log n), but moving it within the key
+  (`sort`), by that value, ties in the store's order; `filter` keeps the keys
+  that pass, in the store's order. Both find where the changed key goes in O(log n), but moving it within the key
   list is an O(n) memmove, and a write that leaves its result alone wakes
   nothing. A reorder re-sorts from the results they hold.
 
