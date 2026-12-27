@@ -1,6 +1,8 @@
 //! What a `Model` is made of (`Kind`), and its bytes as the derive gives them to
 //! be-wasm-schema: a model is a `Schema` type, whose `Encode` and `Decode` go through a tree.
 
+use std::collections::BTreeMap;
+
 use be_wasm_schema::{Decode, Describer, Encode, Error, ErrorKind, ListForm, Reader, Wire, Writer};
 
 use crate::{Field, Model, ObjectId, Tree, Value, stored};
@@ -15,6 +17,29 @@ pub struct Kind {
     pub properties: Vec<Property>,
     /// The ids of the fields it no longer has, skipped when read.
     pub retired: Vec<u32>,
+}
+
+impl Kind {
+    /// The ids of the fields of this kind of object and of each kind it holds, in the order a
+    /// `Place` or a `Change` counts them.
+    pub(crate) fn places(self) -> String {
+        let mut places = BTreeMap::new();
+        let mut pending = vec![self];
+        while let Some(kind) = pending.pop() {
+            if places.contains_key(kind.name) {
+                continue;
+            }
+            pending.extend(kind.properties.iter().filter_map(|held| match held.shape {
+                Shape::List(item) => Some(item()),
+                _ => None,
+            }));
+            let ids: Vec<u32> = kind.properties.iter().map(|held| held.id).collect();
+            places.insert(kind.name, ids);
+        }
+        (places.iter())
+            .map(|(name, ids)| format!("{name} {ids:?}\n"))
+            .collect()
+    }
 }
 
 pub struct Property {
