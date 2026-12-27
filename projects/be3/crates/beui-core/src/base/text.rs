@@ -1238,8 +1238,13 @@ impl Document {
         text: NodeOf<TextNode>,
         handles: Vec<(usize, CaretHandle, Color)>,
     ) {
-        if self.arena.get_as::<TextNode>(text).handles != handles {
-            self.arena.paint_mut_as::<TextNode>(text).handles = handles;
+        let node = self.arena.get_as::<TextNode>(text);
+        if node.handles != handles {
+            let node = match node.hung {
+                true => self.arena.touch_mut_as::<TextNode>(text),
+                false => self.arena.paint_mut_as::<TextNode>(text),
+            };
+            node.handles = handles;
             self.note_handles(text);
         }
     }
