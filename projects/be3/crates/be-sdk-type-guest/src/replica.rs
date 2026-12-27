@@ -153,8 +153,8 @@ const SHOWN_BEFORE_KEPT: usize = 4;
 const DIVERGED: &str = "the session runs a different version of this block's type";
 pub(crate) const UNCERTAIN_EDIT: &str = "an edit kept while this device was away may have \
      been sent already and was not sent again: the session no longer records whether it landed";
-pub(crate) const STALE_EDIT: &str = "an edit was not sent whole: it changed what this device no longer \
-     has";
+pub(crate) const STALE_EDIT: &str = "an edit was not sent, or only in part: it changed what this device \
+     no longer has";
 
 pub(crate) struct Opened {
     pub(crate) replica: ReplicaId,
@@ -1132,6 +1132,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     given: Option<Given<C>>,
     /// Until the host gave this replica every edit it kept (`all_resent`).
     resending: bool,
+    /// Its editors were told of a `STALE_EDIT`, which is said once.
+    told_stale: bool,
     /// What this replica had confirmed before it last restarted, and its positions, while an edit
     /// made on that, the last of them numbered this, is not in the order: the host may not have
     /// heard yet what became of them.
@@ -1676,6 +1678,7 @@ where
             before: None,
             given: None,
             resending: true,
+            told_stale: false,
             before_restart: None,
             untold: false,
             kept_submitted: opened.kept_submitted,
@@ -7120,7 +7123,9 @@ where
         on.content.apply(&operation);
         if !held {
             self.lacking.add_dropped(C::encode_operation(&operation));
-            self.error(STALE_EDIT);
+            if !std::mem::replace(&mut self.told_stale, true) {
+                self.error(STALE_EDIT);
+            }
         }
         carried
     }
