@@ -8,6 +8,10 @@ mod a_bare_pane_with_the_focus_lights_the_bar_around_it;
 mod a_closed_tab_hands_on_what_it_was_opened_from;
 mod a_dock_bar_belongs_to_the_dock_and_shows_with_every_tab;
 mod a_dock_joining_through_an_emptied_pane_of_a_group_lands_in_that_pane;
+mod a_document_a_link_opens_goes_beside_one_with_a_dock_of_its_own;
+mod a_document_a_link_opens_is_added_to_the_tab_of_the_one_it_was_in;
+mod a_document_added_to_a_tab_by_who_lays_the_dock_out_is_shown_by_who_shows_it;
+mod a_document_open_before_a_link_to_it_stays_open_going_back;
 mod a_document_opened_beside_a_tab_of_several_is_a_tab_of_its_own;
 mod a_document_whose_dock_is_joined_groups_as_any_other;
 mod a_drop_beside_a_tabs_only_document_splits_inside_the_tab;
@@ -220,4 +224,33 @@ fn walked() -> (DockState, LeafId) {
         state.show(TabId::new(tab));
     }
     (state, leaf)
+}
+
+fn tabs(state: &DockState, entries: Vec<Entry>) -> Vec<u64> {
+    let documents = entries
+        .into_iter()
+        .flat_map(|entry| state.entry_tabs(entry));
+    documents.map(TabId::value).collect()
+}
+
+/// The dock of its own of a document, whose tabs are numbered from ten times the document's number.
+fn inner(document: u64) -> DockSpecNode {
+    let tabs = [document * 10, document * 10 + 1];
+    pane(&format!("joined:{document}/inner"), &tabs)
+}
+
+/// Documents 1 and 2, each with a dock of its own joined in its place, and `others` after them.
+fn joined(others: &[u64]) -> DockSpec {
+    let joined = [1, 2].map(|document| DockSpecEntry::Group {
+        key: format!("joined:{document}"),
+        pinned: true,
+        root: Box::new(inner(document)),
+    });
+    let others = others
+        .iter()
+        .map(|tab| DockSpecEntry::Tab(TabId::new(*tab)));
+    spec(DockSpecNode::Pane(DockSpecPane {
+        entries: joined.into_iter().chain(others).collect(),
+        ..pane_spec("editors")
+    }))
 }

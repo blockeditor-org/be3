@@ -15,10 +15,11 @@ pub(super) struct Arriving {
 /// How the page `stacked` shows comes, one opened over the page back leads to by a slide.
 pub(super) fn arriving(dock: State, stacked: Memo<Option<TabId>>) -> Arriving {
     let state = dock.state;
-    // The documents of a tab, and the tabs of an editor's dock joined in one, are the same page.
+    // The tabs of an editor's dock joined in place of a tab are of that tab's page. The documents of
+    // one tab are each a page.
     let page = create_memo(move || {
         let tab = stacked.get()?;
-        state.with(|state| state.top_entry(tab))
+        Some(state.with(|state| state.standing_in(tab)))
     });
     let seen = create_signal(None);
     let covered = create_memo(move || {
@@ -62,7 +63,7 @@ pub(super) fn arriving(dock: State, stacked: Memo<Option<TabId>>) -> Arriving {
             let Some(&(left, before)) = before else {
                 return;
             };
-            let from = state.with_untracked(|state| state.top_entry(state.back()?.from));
+            let from = state.with_untracked(|state| Some(state.standing_in(state.back()?.from)));
             if opens > before && from.is_some() && from == left {
                 dock.slide.get().arrive();
             }

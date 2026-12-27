@@ -176,6 +176,8 @@ pub struct ShowRequest {
     pub block_type: Uuid,
     pub via: Option<Uuid>,
     pub editor: Option<Uuid>,
+    /// The block this shell shows in whose editor, or in what that places, it was asked for.
+    pub from: Option<Uuid>,
 }
 
 /// A block's version history to show, at a commit when named.

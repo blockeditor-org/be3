@@ -132,17 +132,14 @@ fn unlinking_a_reference_in_a_text_puts_a_copy_in_its_place() {
     host.type_text(&format!(" {source}"));
     host.synced();
     // Every tab is closed, Notes's among them.
-    while host.shown("Button \"Close tab\"") {
+    let close_of = |host: &mut HostTest| {
         let tree = host.tree();
-        let close = tree
-            .lines()
-            .find(|line| line.contains("Button \"Close tab\""))
-            .and_then(|line| {
-                line.split_whitespace()
-                    .find(|word| word.starts_with("#dock.tab."))
-            })
-            .expect("a tab's close button has a test id")
-            .to_owned();
+        let mut ids = tree
+            .split_whitespace()
+            .filter(|word| word.starts_with("#dock.tab."));
+        ids.find(|id| id.ends_with(".close")).map(str::to_owned)
+    };
+    while let Some(close) = close_of(&mut host) {
         host.click(&close);
         host.run(&["settle"]);
     }

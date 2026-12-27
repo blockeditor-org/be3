@@ -41,6 +41,11 @@ something unread (`BlockInfo::unread`, a chat's new messages) carries its count
 as a badge at its end, as a messaging app's conversation list does. Pressing a folder,
 workspace or section zooms into it rather than opening it.
 
+A document that is open anywhere is shown where it is. One opened in what a tab shows (a link, a card
+on a canvas) opens in that tab, after it: the request says which of the shell's blocks it was made in
+(be-sdk-api's `ShowBlock::from`), and the shell names that one's tab (`TabItem::opened_in`). One
+opened from the files, a picker or quick open is a tab of its own.
+
 A folder or a workspace block is only a container: it has no editor (its type's `press` is
 `Zoom`, be-sdk-manifest's `BlockTypeDocument`). Opened anywhere without an editor asked for
 (quick open, a card, a link's row, a picker's answer), the workspace shell (be-sdk-shell's

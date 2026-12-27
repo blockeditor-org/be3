@@ -5,9 +5,9 @@ use beui::Image;
 use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab,
-    DockDragStage, DockEdge, DockHosted, DockHostedArea, DockMode, DockRequest, DockSnap, DockSpec,
-    DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockState, DockWindowOpening,
-    DockWindowPlace, TabId, joined_host,
+    DockDragStage, DockEdge, DockHosted, DockHostedArea, DockMode, DockOpener, DockRequest,
+    DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockState,
+    DockWindowOpening, DockWindowPlace, TabId, joined_host,
 };
 use beui::icons::Glyph;
 
@@ -315,7 +315,8 @@ fn arranged_to_api(spec: &DockSpec, path: PathOf<'_>) -> api::DockArranged {
             .filter_map(|(page, opener)| {
                 Some(api::DockOpener {
                     tab: path(*page)?,
-                    from: path(*opener)?,
+                    from: path(opener.from)?,
+                    stays: opener.stays,
                 })
             })
             .collect(),
@@ -365,7 +366,12 @@ fn arrange_from_api(arranged: &api::DockArranged, tab: TabOf<'_>, spec: DockSpec
         openers: arranged
             .openers
             .iter()
-            .filter_map(|opener| Some((tab(&opener.tab)?, tab(&opener.from)?)))
+            .filter_map(|opener| {
+                let page = tab(&opener.tab)?;
+                let from = tab(&opener.from)?;
+                let stays = opener.stays;
+                Some((page, DockOpener { from, stays }))
+            })
             .collect(),
         ..spec
     }

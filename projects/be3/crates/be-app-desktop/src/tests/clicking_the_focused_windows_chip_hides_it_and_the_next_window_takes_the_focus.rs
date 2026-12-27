@@ -38,6 +38,7 @@ fn clicking_the_focused_windows_chip_hides_it_and_the_next_window_takes_the_focu
         block_type: SHOWN_TYPE,
         via: None,
         editor: None,
+        from: None,
     });
     fixture.settle();
     let chip = fixture.block_chip();

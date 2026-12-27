@@ -517,7 +517,9 @@ impl Workspace {
                 continue;
             }
             self.open(
-                TabItem::new(request.block_id, request.block_type).edited_with(request.editor),
+                TabItem::new(request.block_id, request.block_type)
+                    .edited_with(request.editor)
+                    .opened_in(request.from.and_then(|from| self.tab_showing(from))),
                 request.via,
             );
         }
@@ -1540,8 +1542,19 @@ pub fn BlockTab(
             .tab(tab)
             .map(|item| format!("block:{}", item.block_type))
     });
+    let opens_in = untrack(|| workspace.tab(tab)).and_then(|item| item.opened_in);
+    let opens_in = opens_in.map(|tab| beui::dock::DockId::of(&tab));
     view! {
-        <DockTab id=tab title icon unread group may_hide on_close={move || workspace.close(tab)}>
+        <DockTab
+            id=tab
+            title
+            icon
+            unread
+            group
+            may_hide
+            opens_in
+            on_close={move || workspace.close(tab)}
+        >
             <BlockPanel workspace={workspace} tab bar={move || bar.call(())} preview on_details />
         </DockTab>
     }
