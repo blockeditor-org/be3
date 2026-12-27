@@ -3843,6 +3843,7 @@ pub mod host_services {
     pub use be_wasm_ops::ids::BlockId;
     pub use be_wasm_ops::ids::BlockTypeId;
     pub use be_wasm_ops::ids::CommitId;
+    pub use be_wasm_password::SecretText;
     use be_wasm_schema::Schema;
 
     /// A saved revision of a block: its commit, when it was saved in
@@ -3915,7 +3916,7 @@ pub mod host_services {
         pub admits: LinkAdmits,
         /// The link to send, when the signed-in account made it and keeps
         /// its code; empty otherwise.
-        pub url: String,
+        pub url: SecretText,
         pub maker: AccountId,
         pub maker_name: String,
         /// For a link that admits one, the display name of the person it
@@ -4000,7 +4001,7 @@ pub mod host_services {
     #[schema(unfrozen)]
     pub struct BlockAgent {
         pub agent: AccountId,
-        pub credentials: String,
+        pub credentials: SecretText,
     }
 
     /// Where a `be` of the host's own build comes from (`terminal-host-binary`).
@@ -4128,12 +4129,15 @@ pub mod host_services {
             block: BlockId,
             access: AccessLevel,
             admits: LinkAdmits,
-        ) -> Result<String, Failure>;
+        ) -> Result<SecretText, Failure>;
         /// Revokes the share link `link` on the block: everyone it granted loses
         /// that access.
         async fn revoke_share_link(block: BlockId, link: String) -> Result<(), Failure>;
         /// A contact link whose taker is granted `access` to the block.
-        async fn make_contact_link(block: BlockId, access: AccessLevel) -> Result<String, Failure>;
+        async fn make_contact_link(
+            block: BlockId,
+            access: AccessLevel,
+        ) -> Result<SecretText, Failure>;
         /// Makes an agent named `name` that reaches `block` and the blocks under
         /// it with Edit, and nothing else, for a program that hosts the block
         /// from a machine trusted less than the person's devices. Needs Manage on
@@ -4143,7 +4147,7 @@ pub mod host_services {
         async fn create_block_agent(block: BlockId, name: String) -> Result<BlockAgent, Failure>;
         /// A new token for an agent `create-block-agent` made, answered alone;
         /// every older token stops signing it in.
-        async fn rotate_agent_token(agent: AccountId) -> Result<String, Failure>;
+        async fn rotate_agent_token(agent: AccountId) -> Result<SecretText, Failure>;
         /// Deletes an agent `create-block-agent` made.
         async fn remove_agent(agent: AccountId) -> Result<(), Failure>;
         /// Where to get `be` of the host's own build for a Linux machine of `arch`
@@ -4862,6 +4866,7 @@ pub mod desktop {
     /// Wi-Fi networks and the connection to one.
     #[be_wasm_ops::interface(package = "be3:desktop")]
     pub mod wifi {
+        pub use be_wasm_password::SecretText;
         use be_wasm_schema::Schema;
 
         #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -4913,12 +4918,12 @@ pub mod desktop {
             Scan,
             Connect {
                 ssid: String,
-                password: Option<String>,
+                password: Option<SecretText>,
             },
             JoinHidden {
                 ssid: String,
                 security: WifiSecurity,
-                password: Option<String>,
+                password: Option<SecretText>,
             },
             Disconnect,
         }
@@ -5410,6 +5415,7 @@ pub mod editor_app {
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
 pub use be_wasm_ops as ops;
 pub use be_wasm_ops::access::AccessLevel;
+pub use be_wasm_password::SecretText;
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
     BlockSize, ConflictSide, SearchHit, SearchLocation, SearchResults, StoredHead, VersionBranch,
