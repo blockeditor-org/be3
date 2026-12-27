@@ -1,7 +1,4 @@
 use super::*;
-use beui_types::{Effect, EffectPart, Sides};
-use beui_view::primitives::*;
-use beui_view::reactive::*;
 
 /// Tabs scroll in a row whose ends fade, over whatever the window drew beneath them.
 #[test]
