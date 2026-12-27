@@ -5,8 +5,8 @@ use be_sdk_beui::{BlockFilter, be_sdk_ui::BlockLabel};
 use beui::Key;
 use beui::NodeId;
 use beui::icons::{
-    ICON_BOLD, ICON_BRACKETS, ICON_CODE, ICON_HASH, ICON_HEADING, ICON_ITALIC, ICON_KEYBOARD_OFF,
-    ICON_LINK, ICON_LIST, ICON_LIST_CHECKS, ICON_LIST_ORDERED, ICON_PICTURE_IN_PICTURE,
+    ICON_BOLD, ICON_BRACKETS, ICON_CODE, ICON_FILE_PLUS_CORNER, ICON_HASH, ICON_HEADING,
+    ICON_ITALIC, ICON_KEYBOARD_OFF, ICON_LINK, ICON_LIST, ICON_LIST_CHECKS, ICON_LIST_ORDERED,
     ICON_SETTINGS, ICON_STRIKETHROUGH,
 };
 use beui::reactive::*;
@@ -48,7 +48,7 @@ pub(crate) fn insert_action(state: State) -> Action {
     Action::new("text.insert-block", "Insert a block", move || {
         pick_block(state)
     })
-    .glyph(ICON_PICTURE_IN_PICTURE)
+    .glyph(ICON_FILE_PLUS_CORNER)
     .enabled(state.text_edits())
     .register()
 }

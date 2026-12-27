@@ -1,6 +1,6 @@
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
-use be_sdk_beui::beui::icons::{ICON_PLUS, ICON_REFRESH_CW, ICON_SCAN};
+use be_sdk_beui::beui::icons::{ICON_FILE_PLUS_CORNER, ICON_REFRESH_CW, ICON_SCAN};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
@@ -19,7 +19,7 @@ pub(crate) fn MapToolbar(state: MapState) -> NodeId {
             <Button
                 icon_only=true
                 @node_ref={&add}
-                glyph=ICON_PLUS
+                glyph=ICON_FILE_PLUS_CORNER
                 label="Add a point of interest at the centre of the view"
                 @test_id={"map.add-point"}
                 on_click={move || state.open_picker(None, add)}
