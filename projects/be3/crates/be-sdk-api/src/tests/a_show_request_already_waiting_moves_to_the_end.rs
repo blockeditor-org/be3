@@ -1,12 +1,15 @@
-use crate::blocks::{OpenRequest, ShowRequest};
+use crate::blocks::{OpenRequest, ShowBlock, ShowRequest};
 
 fn shown(block: u8) -> ShowRequest {
-    ShowRequest::Block(OpenRequest {
-        block_id: [block; 16],
-        block_type: [0; 16],
-        via: None,
-        editor: None,
-        at: None,
+    ShowRequest::Block(ShowBlock {
+        open: OpenRequest {
+            block_id: [block; 16],
+            block_type: [0; 16],
+            via: None,
+            editor: None,
+            at: None,
+        },
+        from: None,
     })
 }
 

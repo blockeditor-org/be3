@@ -13,6 +13,7 @@ fn a_block_tab_shows_what_is_unread_in_its_block() {
         block_type: be_type_chat::ChatContent::CONTENT_TYPE,
         via: None,
         editor: None,
+        from: None,
     });
     fixture.settle();
 

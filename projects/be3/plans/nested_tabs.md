@@ -14,8 +14,8 @@ The look was settled with the user in a mockup, private to them: https://claude.
 
 - A tab holds one document or several, with a row and splits of its own (`Entry::Group`), at two levels and no more, also
   alone in its pane, named and drawn as below, and saved. Ctrl+Tab and Ctrl+PageDown go between tabs and documents.
-  projects/be3/guides/beui/docking.md, Tabs that hold documents, describes it. Only a person puts documents in one tab.
-- The files' pane also holds Settings and History. Opening a block gives it a tab beside the one declared before it.
+  projects/be3/guides/beui/docking.md, Tabs that hold documents, describes it. A document a link opens goes in the tab of the one it was in.
+- The files' pane also holds Settings and History. Opening a block from them gives it a tab beside the one declared before it.
 - A phone's bar belongs to the page and slides with it. The title is Rename (`Pin::Title`), and a count opens the
   open tabs. Back closes what it leaves.
 - Quick open (Ctrl+P, be-root) finds names in the table of names. New and the editors' `pick_block` have a picker of their own (be-app-workspace).
@@ -82,7 +82,6 @@ end where a bar begins: a page is as large as the window, is told its insets, an
 The arrow shows only for what something opened: the files, a link, the profile menu, More. Who opened a page comes
 from branch b/back-opens, and the page's slide from b/page-opens; this plan adds to them only that:
 
-- Back inside a tab closes nothing. The document left stays in the tab, a swipe away.
 - Back to the files puts the whole tab in Recent, as today closes a document.
 - A document reached by a swipe or the switcher keeps the back it had.
 
@@ -117,8 +116,6 @@ children (`BlockQuery`), as the files do.
 
 ## What makes it hard
 
-- **Where a new tab goes.** A tab the shell starts to declare is a tab of its own, after the one its neighbour is in. For
-  a link, a `DockTab` says that it opens in the tab of a named one. It counts only when the tab is new.
 - **Joined chrome.** The workspace's dock is itself joined into the root's, so groups made by the person lie between two
   pinned ones. The stacked bar, the marks and the switcher ask for the tab at the top row and for the document, not only for `standing_in`.
 - **Focus.** A tab goes back to the pane, and the document in it, that had the focus last. A move by swipe gives the keyboard to
@@ -153,10 +150,6 @@ be-sdk-api: run each in turn with that plan's, never in parallel.
    other open tabs newest first (closed ones come with step 7); the trial's times are written here.
    Depends on: step 4.
    Crates: beui-dock-state, beui-dock-host, be-sdk-shell, be-app-workspace.
-6. **Links open in the tab.** Done when: host tests follow a link to a document that is closed, on screen, and in
-   another tab, at both sizes, and go back; the document left is still in the tab.
-   Depends on: b/back-opens landed.
-   Crates: be-sdk-shell, be-app-workspace, beui-dock-state.
 7. **Recent holds tabs.** Done when: a tab with a split closed and opened from Recent has the same documents, split,
    and scroll positions, also after a restart; back to the files on a phone puts it there; the files show Recent at
    the top at both sizes, and the switcher lists closed tabs after the open ones.

@@ -246,6 +246,15 @@ impl OpenRequest {
     }
 }
 
+impl crate::blocks::ShowBlock {
+    pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
+        self.open.visit_block_ids(visit);
+        if let Some(from) = &mut self.from {
+            visit(BlockIdRole::Existing, from);
+        }
+    }
+}
+
 impl BlockCommand {
     pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
         match self {

@@ -11,18 +11,27 @@ pub struct DockStep {
     pub to: TabId,
 }
 
+/// How a page was opened.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DockOpener {
+    /// The page it was opened from.
+    pub from: TabId,
+    /// Whether it was open before, so going back leaves it open.
+    pub stays: bool,
+}
+
 impl DockState {
     /// What each page was opened from. A page is a tab or, for one an editor's dock joined in the
     /// place of, that tab still, however many tabs it holds now: the outermost that does not hold
     /// the other page too.
-    pub fn openers(&self) -> &BTreeMap<TabId, TabId> {
+    pub fn openers(&self) -> &BTreeMap<TabId, DockOpener> {
         &self.openers
     }
 
     /// Has the pages of `openers` opened from what it says, and leaves the others as they are.
-    pub fn set_openers(&mut self, openers: impl IntoIterator<Item = (TabId, TabId)>) {
+    pub fn set_openers(&mut self, openers: impl IntoIterator<Item = (TabId, DockOpener)>) {
         for (page, opener) in openers {
-            if page != opener && !self.leads_back(opener, page) {
+            if page != opener.from && !self.leads_back(opener.from, page) {
                 self.openers.insert(page, opener);
             }
         }
@@ -41,12 +50,13 @@ impl DockState {
             return;
         }
         if let Some(from) = self.stacked_tab() {
-            self.opened(tab, from);
+            self.opened(tab, from, true);
         }
         self.show(tab);
     }
 
-    pub(super) fn opened(&mut self, tab: TabId, from: TabId) {
+    /// `stays` says that `tab` was open before.
+    pub(super) fn opened(&mut self, tab: TabId, from: TabId, stays: bool) {
         if tab == from {
             return;
         }
@@ -54,8 +64,11 @@ impl DockState {
         if self.leads_back(from, page) {
             return;
         }
-        let opener = self.page_beside(from, tab);
-        self.openers.insert(page, opener);
+        let from = self.page_beside(from, tab);
+        // Opened from there again, it is still what was opened there first.
+        let held = self.openers.get(&page).filter(|held| held.from == from);
+        let stays = held.map_or(stays, |held| held.stays);
+        self.openers.insert(page, DockOpener { from, stays });
         self.opens += 1;
     }
 
@@ -101,8 +114,8 @@ impl DockState {
     /// The tabs the pages `tab` is in were opened from, innermost first.
     fn opened_from(&self, tab: TabId) -> impl Iterator<Item = TabId> + '_ {
         let pages = self.pages_of(tab).into_iter();
-        let openers = pages.filter_map(|page| self.openers.get(&page).copied());
-        let openers = openers.map(|opener| self.shown_of(opener));
+        let openers = pages.filter_map(|page| self.openers.get(&page));
+        let openers = openers.map(|opener| self.shown_of(opener.from));
         openers.filter(|opener| self.contains(*opener))
     }
 
@@ -159,12 +172,13 @@ impl DockState {
     /// which stay open, from nothing any more.
     pub fn shorten(&mut self, way: &[DockStep]) {
         if let [first, between @ .., last] = way {
+            let stays = self.stays_going_back(*first);
             for step in between.iter().chain([last]) {
                 self.forget_opener(*step);
             }
             let page = self.page_beside(first.to, last.from);
-            let opener = self.page_beside(last.from, first.to);
-            self.openers.insert(page, opener);
+            let from = self.page_beside(last.from, first.to);
+            self.openers.insert(page, DockOpener { from, stays });
         }
     }
 
@@ -172,11 +186,25 @@ impl DockState {
     /// what opened it.
     pub fn forget_opener(&mut self, step: DockStep) {
         for page in self.pages_of(step.to) {
-            let opener = self.openers.get(&page);
-            if opener.is_some_and(|opener| self.shown_of(*opener) == step.from) {
+            if self.opened_by(page, step) {
                 self.openers.remove(&page);
             }
         }
+    }
+
+    fn opened_by(&self, page: TabId, step: DockStep) -> bool {
+        let opener = self.openers.get(&page);
+        opener.is_some_and(|opener| self.shown_of(opener.from) == step.from)
+    }
+
+    /// Whether the page `step` goes back from stays open: it was open before it was opened from
+    /// there, or both are documents of one tab.
+    pub fn stays_going_back(&self, step: DockStep) -> bool {
+        let mut pages = self.pages_of(step.to).into_iter();
+        let page = pages.find(|page| self.opened_by(*page, step));
+        let opener = page.and_then(|page| self.openers.get(&page));
+        opener.is_some_and(|opener| opener.stays)
+            || self.top_entry(step.from) == self.top_entry(step.to)
     }
 
     /// Goes back from a page that `closes` as it is left, which its owner sees to, or stays open.
@@ -203,8 +231,14 @@ impl DockState {
     pub fn forget_page(&mut self, page: TabId) {
         let opener = self.openers.remove(&page);
         let held = std::mem::take(&mut self.openers).into_iter();
-        let handed = held.filter_map(|(opened, from)| match from == page {
-            true => Some((opened, opener?)),
+        let handed = held.filter_map(|(opened, from)| match from.from == page {
+            true => Some((
+                opened,
+                DockOpener {
+                    from: opener?.from,
+                    ..from
+                },
+            )),
             false => Some((opened, from)),
         });
         self.openers = handed.collect();
@@ -213,7 +247,7 @@ impl DockState {
     pub(super) fn forget_gone_pages(&mut self) {
         let known = self.known_pages();
         self.openers
-            .retain(|page, opener| known.contains(page) && known.contains(opener));
+            .retain(|page, opener| known.contains(page) && known.contains(&opener.from));
     }
 
     pub(super) fn known_pages(&self) -> HashSet<TabId> {

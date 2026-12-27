@@ -221,8 +221,9 @@ narrowing hides the shown tab.
 ## Back and the switcher
 
 Back goes from a page to what it was opened from (`DockState::openers`), closing the page it leaves
-unless its tab says `back_closes=false` (a program's window, whose close ends the program). Where a dock
-joined in a tab's place, the page is that whole document, seen from outside it
+unless its tab says `back_closes=false` (a program's window, whose close ends the program), both are
+documents of one tab, or it was open before it was opened from there (`DockOpener::stays`). Where a
+dock joined in a tab's place, the page is that whole document, seen from outside it
 (`DockState::left_going_back`). **Opening** and **switching** are two things:
 
 - `DockingLayout::open` (`DockRequest::Open`) opens a tab from the one shown, whether the dock had it
@@ -296,8 +297,8 @@ them (`unstyled/modifier_drag.rs`; the root sets Super).
 
 ## Tabs that hold documents
 
-A tab holds documents: one, which is then the tab, or several, in a group the person made
-(`Entry::Group`), whose panes each have a bar of their own under the bar the tab is in and split as
+A tab holds documents: one, which is then the tab, or several, in a group made by the person or by a
+link followed (`Entry::Group`), whose panes each have a bar of their own under the bar the tab is in and split as
 any do. There are two levels and no more: `DockState::normalize` lays a group inside such a group
 into its bar, and turns one left with a single document back into it; a group alone in its pane
 stays. A group is part of the one dock's tree, so a document moves in and out of it with its panel.
@@ -310,8 +311,9 @@ title is made from ("Trip plan +2"; the person cannot name it) and which has the
 is shown again (`show_entry`), and its icons are its first three documents'. Closing a tab closes
 them all. The menu of a tab says "tab" for the tab (Add next tab to this tab, Close tab) and that of
 one inside a tab "document" (Close document), and Separate documents makes each a tab. A tab the
-code starts to declare is never put in a group: it is a tab of its own after the one its neighbour
-is in.
+code starts to declare is a tab of its own after the one its neighbour is in, unless its
+`DockTab opens_in` names a document that is open: then it goes in that one's tab, after it, as the
+workspace has the documents that links open. It counts only as the tab is added.
 
 ## Dragging, groups and locks
 

@@ -1289,8 +1289,11 @@ impl State {
     }
 
     /// The tab that going back closes, however it was shown, and the tabs in it
-    /// (`DockState::left_going_back`).
+    /// (`DockState::left_going_back`), unless it stays (`DockState::stays_going_back`).
     fn closed_going_back(&self, visit: DockStep) -> Option<(TabId, Vec<TabId>)> {
+        if self.state.with(|state| state.stays_going_back(visit)) {
+            return None;
+        }
         let left = self.state.with(|state| state.left_going_back(visit));
         let closes = self.closable.call(left.0) && self.back_closes.call(left.0);
         closes.then_some(left)

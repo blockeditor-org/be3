@@ -2,6 +2,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 
 use be_lib_geometry::Rect;
 
+use super::DockOpener;
 use super::{
     Bar, DockBarPane, DockCompact, DockLock, DockSpecNode, DockState, Entry, Group, GroupId,
     LeafId, Node, Restored, Split, SplitId, TabId, Tree, names::is_made,
@@ -52,10 +53,12 @@ impl DockMapping<'_> {
         })
     }
 
-    fn openers(&self, from: &DockState) -> Vec<(TabId, TabId)> {
+    fn openers(&self, from: &DockState) -> Vec<(TabId, DockOpener)> {
         let openers = from.openers().iter();
-        let mapped =
-            openers.filter_map(|(page, opener)| Some(((self.tab)(*page)?, (self.tab)(*opener)?)));
+        let mapped = openers.filter_map(|(page, opener)| {
+            let from = (self.tab)(opener.from)?;
+            Some(((self.tab)(*page)?, DockOpener { from, ..*opener }))
+        });
         mapped.collect()
     }
 
