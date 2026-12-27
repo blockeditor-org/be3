@@ -66,7 +66,10 @@ pub enum Shape {
     Text,
     Rich,
     List(fn() -> Kind),
-    Map,
+    Map {
+        /// Why its values' type does not read an entry's value, if it does not.
+        accepts: fn(&[u8]) -> Result<(), Misread>,
+    },
     Grid,
     Latest,
     /// How a list of its items is written, and the wire type of one.
@@ -86,7 +89,7 @@ impl Shape {
                 | (Self::Text, Value::Text(_))
                 | (Self::Rich, Value::Rich(_))
                 | (Self::List(_), Value::List(_))
-                | (Self::Map, Value::Map(_))
+                | (Self::Map { .. }, Value::Map(_))
                 | (Self::Grid, Value::Grid(_))
                 | (Self::Latest, Value::Latest(_))
                 | (Self::Series { .. }, Value::Series(_))

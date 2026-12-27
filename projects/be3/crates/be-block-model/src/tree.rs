@@ -160,6 +160,11 @@ impl Tree {
         self.objects.get(&id)
     }
 
+    /// Whether `id` holds something this build does not read, so takes no change.
+    pub fn is_locked(&self, id: ObjectId) -> bool {
+        self.object(id).is_some_and(Object::is_locked)
+    }
+
     pub fn fields(&self, id: ObjectId) -> Option<&Fields> {
         self.objects.get(&id).map(|object| &object.fields)
     }
@@ -179,7 +184,7 @@ impl Tree {
         if !stored::sound_change(change, shape) {
             return false;
         }
-        if self.locks(change) {
+        if self.locks(root, change) {
             return false;
         }
         match change {
@@ -203,8 +208,9 @@ impl Tree {
         }
     }
 
-    /// Whether what `change` changes is locked.
-    pub(crate) fn locks(&self, change: &Change) -> bool {
+    /// Whether what `change` changes is locked: the object, or the entry of a map, which its type
+    /// does not read.
+    pub(crate) fn locks(&self, root: fn() -> Kind, change: &Change) -> bool {
         let locked = |id: &ObjectId| self.objects.get(id).is_some_and(Object::is_locked);
         let parent_locked = |id: &ObjectId| {
             self.objects
@@ -216,8 +222,6 @@ impl Tree {
             Change::Set { object, .. }
             | Change::SetIf { object, .. }
             | Change::Add { object, .. }
-            | Change::Put { object, .. }
-            | Change::PutIf { object, .. }
             | Change::Paint { object, .. }
             | Change::Stamp { object, .. }
             | Change::Text { object, .. }
@@ -225,10 +229,33 @@ impl Tree {
             | Change::Unmark { object, .. }
             | Change::Reshape { object, .. }
             | Change::Series { object, .. } => locked(object),
+            Change::Put {
+                object, field, key, ..
+            }
+            | Change::PutIf {
+                object, field, key, ..
+            } => locked(object) || self.locks_entry(root, *object, *field, key),
             Change::Insert { place, .. } | Change::MoveRange { place, .. } => locked(&place.object),
             Change::Remove { object } | Change::RemoveIf { object, .. } => parent_locked(object),
             Change::Move { object, place, .. } => parent_locked(object) || locked(&place.object),
         }
+    }
+
+    /// Whether a map holds an entry for `key` that its type does not read: writing over it would
+    /// lose what a newer build made.
+    fn locks_entry(&self, root: fn() -> Kind, object: ObjectId, field: u16, key: &[u8]) -> bool {
+        let Some(Value::Map(entries)) = self.value(object, field) else {
+            return false;
+        };
+        let Some(held) = entries.get(key) else {
+            return false;
+        };
+        let kind = self.kind_of(root, object);
+        let property = kind
+            .as_ref()
+            .and_then(|kind| kind.properties.get(usize::from(field)));
+        matches!(property.map(|property| &property.shape),
+            Some(Shape::Map { accepts }) if accepts(held).is_err())
     }
 
     fn same_kind(&self, root: fn() -> Kind, object: ObjectId, place: Place) -> bool {

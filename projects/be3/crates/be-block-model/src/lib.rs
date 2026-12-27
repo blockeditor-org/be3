@@ -331,7 +331,9 @@ impl FromIterator<Change> for Edit {
 
 /// A struct whose fields each merge on their own. Derived with `#[derive(Model)]`, which makes
 /// it a be-wasm-schema type too: `#[schema(unfrozen)]` (or `frozen`), its fields' ids in the
-/// crate's `schema.lock`.
+/// crate's `schema.lock`. A `bool` marked `#[schema(unknown)]` is not stored: it says whether the
+/// object is one that takes no change as this build does not read all of it
+/// (`Document::is_locked`).
 pub trait Model: Encode + for<'a> Decode<'a> {
     fn blank() -> Vec<Value>;
 
@@ -668,17 +670,19 @@ impl<R: Model> Document<R> {
         Ok(document)
     }
 
-    /// Whether `edit` changes nothing because all it changes is locked (`is_locked`).
+    /// Whether `edit` changes nothing because all it changes is locked (`is_locked`,
+    /// `Map::unread`).
     pub fn refuses(&self, edit: &Edit) -> bool {
-        !edit.0.is_empty() && edit.0.iter().all(|change| self.tree.locks(change))
+        !edit.0.is_empty() && edit.0.iter().all(|change| self.tree.locks(R::kind, change))
     }
 
     pub fn is_locked(&self, id: ObjectId) -> bool {
-        self.tree.object(id).is_some_and(Object::is_locked)
+        self.tree.is_locked(id)
     }
 
     /// Why this build does not read all of it, if some object is locked (`is_locked`): newer when
-    /// any of it is.
+    /// any of it is. A map's entries are not looked at, as there may be very many: what shows one
+    /// asks for it (`Map::unread`).
     pub fn misread(&self) -> Option<Misread> {
         let kept = self.tree.objects().values().map(|object| &object.kept);
         kept.flat_map(|kept| kept.fields.values())

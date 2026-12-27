@@ -166,7 +166,7 @@ pub(crate) fn sound_change(change: &Change, shape: impl Fn() -> Option<Shape>) -
 fn sound(value: &Value, shape: &Shape) -> bool {
     match (value, shape) {
         (Value::Register(bytes), Shape::Register { .. }) => sound_field(bytes),
-        (Value::Map(entries), Shape::Map) => entries
+        (Value::Map(entries), Shape::Map { .. }) => entries
             .iter()
             .all(|(key, value)| sound_field(key) && sound_field(value)),
         (Value::Latest(entries), Shape::Latest) => entries
@@ -634,7 +634,8 @@ fn plain(wire: Wire, contents: &[u8], shape: &Shape) -> Result<Value, Misread> {
         Shape::Series { form, wire: item } => Value::Series(Box::new(Sequence::from_items(
             load_series(wire, contents, *form, *item)?,
         ))),
-        Shape::Map => Value::Map(entries(wire, contents, |entry| {
+        // An entry its type does not read is held as it is (`Map::unread`).
+        Shape::Map { .. } => Value::Map(entries(wire, contents, |entry| {
             fields::<2>(entry).map(|[key, value]| (key, value))
         })?),
         Shape::Latest => Value::Latest(entries(wire, contents, load_stamped)?),
