@@ -13,7 +13,7 @@ function gather() {
   P.ups = UPS.filter(u => Math.abs(u.h - P.y) < 6 && P.x > u.x0 - 2 && P.x < u.x1 + 2 && P.z > u.z0 - 2 && P.z < u.z1 + 2);
   for (const b of CAGES) if (Math.hypot(P.x - b.x, P.z - b.z) < 7) for (const d of b.live.doors) if (d.open < .7) push([-.65, d.y, -.06, .65, d.y + d.h, .06, d.F ??= mkFrame(d.x, d.z, d.a)]);
   if (lift.b && !(lift.riding && lift.moving)) { push([1.4 + lift.b.dx, lift.y - .3, 1.2, 4.1 + lift.b.dx, lift.y + .05, 4, lift.b.F]); }
-  pushBelow();
+  pushBelow(); mendWalls(push);
   for (const t of trains) if (Math.abs(P.x - t.x) < 30 && Math.abs(P.z) < 8 && P.y > 8 && P.y < 19) { const s = t.w, tr = b => { const a = b[0] * s, c = b[3] * s, d = b[2] * s, e = b[5] * s; push([t.x + Math.min(a, c), 12 + b[1], t.z + Math.min(d, e), t.x + Math.max(a, c), 12 + b[4], t.z + Math.max(d, e)]); }; for (const b of game.TR.col) tr(b); for (const d of game.TR.doors) { if (t.open < .7) tr([d - .8, 0, 1.5, d + .8, 2.2, 1.6]); tr([d - .8, 0, -1.6, d + .8, 2.2, -1.5]); } }
   if (Math.abs(P.x - stopX(GIANT.p)) < 32 && P.y > 10 && P.y < 16) for (const g of [1, -1]) if (screenOpen(g) < .7) { const z = g * (SCREEN.z + SCREEN.w / 2); for (const d of game.TR.doors) push([stopX(GIANT.p) + d * g - .86, 12, z - .08, stopX(GIANT.p) + d * g + .86, 14.3, z + .08]); }
 }

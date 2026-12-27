@@ -45,7 +45,7 @@ function growing(c, q, t, x, y, z, yaw) {
 }
 /** At work, at table and at ease. Returns true when the hands are busy. */
 function busyWith(c, q, S, amp, t, m, does, x, y, z, yaw) {
-  const act = q.act || '', sits = amp < 0, o = sits ? { sits: 1 } : {}; if (USES.has(S.k)) { if (sits) return false; const b = tableAt(S); ERRAND[S.k]?.(c, c.T - q.t0, b || IDLE9, o, S); return true; } if (amp > -.98 && sits) return false; if (/coming|getting|ill|saying/.test(act)) return false;
+  const act = q.act || '', sits = amp < 0, o = sits ? { sits: 1 } : {}; if (S.k === 'mend') { if (q.with?.call !== undefined) mending(c, q, t, x, y, z, yaw); return true; } if (USES.has(S.k)) { if (sits) return false; const b = tableAt(S); ERRAND[S.k]?.(c, c.T - q.t0, b || IDLE9, o, S); return true; } if (amp > -.98 && sits) return false; if (/coming|getting|ill|saying/.test(act)) return false;
   if (sits) {
     const b = tableAt(S); if (b === null) return false; if (does & DOES.meal || q.ev?.k === 'meal') { if (/drink/.test(act)) { CHORE.drink(c, t, b, o); return true; } if (q.ev?.k !== 'meal' && b) lay(c, 'eating', 0, b.d + .24, b.y + .002); CHORE.eat(c, t, b, o); return true; }
     if (S.k === 'desk' && act === 'at work' || act === 'at school') { if (!b) return false; if (act === 'at school' && hash1(Math.floor(t / 9) * 3.7 + c.id) < .04) return false; const n = nth(c, t, 17, 5); CHORE[act === 'at school' ? n ? 'write' : 'read' : n < 3 ? 'type' : n < 4 ? 'write' : 'drink'](c, t, b, o); return true; }

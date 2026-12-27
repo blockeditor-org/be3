@@ -2,6 +2,7 @@
     {"name": "people", "file": "life/people.js"},
     {"name": "sites", "file": "life/sites.js"},
     {"name": "works", "file": "life/works.js"},
+    {"name": "mends", "file": "life/mends.js"},
     {"name": "passages", "file": "life/passages.js"},
     {"name": "looks", "file": "life/looks.js"},
     {"name": "homes", "file": "life/homes.js"},
