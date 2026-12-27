@@ -1,5 +1,10 @@
 use crate::{HostTest, Options, Player, server};
 
+mod where_there_is_a_share_sheet_reports_are_handed_to_it;
+mod a_reports_file_asked_for_as_the_list_closes_is_saved;
+mod a_window_closed_over_the_reports_asks_about_what_is_not_saved;
+mod a_locked_session_shows_no_reports_and_marks_a_moment;
+mod a_host_whose_frame_panics_ended_by_itself_at_the_next_start;
 mod a_beui_demos_dock_joins_the_workspace_dock_as_a_locked_group;
 mod a_block_added_from_the_files_is_named_in_its_row;
 mod a_block_added_to_my_files_from_a_slow_server_stays_in_it;
@@ -113,6 +118,7 @@ mod a_root_that_describes_a_tree_that_is_not_one_stops_be_host_with_it;
 mod a_root_that_locks_its_session_leaves_nothing_of_it_to_a_root_in_space;
 mod a_root_that_never_ends_a_step_marks_itself_and_the_reports_outlive_it;
 mod a_root_that_stops_marks_itself_and_its_report_can_be_written_in;
+mod a_run_that_ends_by_itself_in_front_is_a_report_at_the_next_start;
 mod a_second_click_on_a_zoomed_workspaces_add_button_closes_its_menu;
 mod a_second_finger_leaves_a_drag_on_a_canvass_card_alone;
 mod a_second_finger_pinches_a_canvas_only_before_the_first_drags;
@@ -249,6 +255,8 @@ mod my_files_offers_no_delete;
 mod names_an_app_that_stopped_though_it_opened_again;
 mod names_an_app_that_stopped_while_a_wait_ran;
 mod names_what_it_shows_to_drive;
+mod no_file_of_a_devices_recording_holds_its_secrets;
+mod no_file_of_a_recording_holds_a_secret;
 mod no_frame_of_an_ordinary_session_says_it_carries_a_secret;
 mod on_a_narrow_window_the_add_menu_from_the_files_rises_as_a_sheet;
 mod on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too;
@@ -397,6 +405,13 @@ fn share_link(host: &mut HostTest) -> String {
             value.contains("#share/").then(|| value.to_owned())
         })
         .expect("the share dialog shows the link it made")
+}
+
+fn opens_the_performance_panel(host: &mut HostTest) {
+    host.click("#file-tree.host-menu");
+    host.wait("#host.menu.status");
+    host.click("#host.menu.panel.Performance");
+    host.wait("#performance.record");
 }
 
 /// The question the root asks before it closes with changes not saved.

@@ -86,7 +86,6 @@ fn in_host_at(
         }
     });
     let seams_of = be_host::testing::Seams {
-        recorder: None,
         keeper: None,
         over: None,
         app: be_host_root::BE_ROOT.to_owned(),

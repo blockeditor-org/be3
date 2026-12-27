@@ -6,14 +6,14 @@ use be_wasm_host::tape::Answer;
 #[test]
 fn a_changed_answer_is_noticed_at_the_step_that_took_it() {
     let module = guest("(call $clock) (call $send)");
-    let recorder = Arc::new(Recorder::default());
-    let mut app = recorded(&module, &recorder);
+    let run = Run::new("a_changed_answer_is_noticed_at_the_step_that_took_it");
+    let mut app = recorded(&module, &run);
     app.start().unwrap();
     for _ in 0..4 {
         app.step().unwrap();
     }
 
-    let recording = recording(&recorder);
+    let recording = run.recording();
     let (mut reader, header) = Reader::new(recording).unwrap();
     let (mut changed, mut clocks) = (Vec::new(), 0);
     header.write(&mut changed);

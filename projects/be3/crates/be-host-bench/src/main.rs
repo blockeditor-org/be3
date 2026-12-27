@@ -20,6 +20,7 @@ mod letters;
 mod measured;
 mod phone;
 mod power;
+mod recorder;
 mod server;
 mod starts;
 
@@ -71,6 +72,7 @@ fn main() -> ExitCode {
         [starts] if starts == "starts" => run(LATENCY, starts::measure),
         [fresh] if fresh == "fresh" => run(LATENCY, fresh::measure),
         [letters] if letters == "letters" => run(LATENCY, letters::measure),
+        [recorder] if recorder == "recorder" => run(LATENCY, recorder::measure),
         [phone] if phone == "phone" => run(LATENCY, phone::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
     };

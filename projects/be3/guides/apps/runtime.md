@@ -1097,8 +1097,8 @@ Natively, a guest's step depends on its memory, the frames it was delivered and 
 answer, and nothing else, so be-wasm-host hands a guest's `Tape` (be-wasm-host's `tape.rs`), if the
 `Recorder` its host was given (`Host::with_recorder`) made it one, all of that: the frames, the export
 run, each answer of the gpu's imports, and of WASI's the clocks, `random_get` and the waits. A tape
-may answer a call itself, and then the host does not: be-host-recorder's `Recorder` writes what it
-hears, and its `Replay` steps the same module through that with no gpu.
+may answer a call itself, and then the host does not: be-host-recorder's `Reports` (Reports, below)
+writes what it hears, and its `Replay` steps the same module through that with no gpu.
 
 - An answer is kept as the canonical ABI has it: a number, or the bytes of a result with each list's
   apart, whose places the guest's `cabi_realloc` gives again in a replay. A new import `bind!` binds
@@ -1118,13 +1118,34 @@ hears, and its `Replay` steps the same module through that with no gpu.
   the network (`sandbox::spawn`), whose answers may be credentials; one given the network later is
   recorded up to then.
 
-A host test records its guests with `Options::recording` (be-host-tests).
+A host test records its guests with `Options::reports` (`HostTest::recordings`).
 
-**A frame says how secret it is** (`be_wasm_ops::secrecy`, two bits of its first byte), so whoever
+**The recordings are files**, `reports/logs/{run}-{guest}-{part}`, each zstd frames of whole entries.
+A guest writes to a buffer; the recorder's one background thread appends the buffers about a second
+after the first of them was written to, so it sleeps while nothing runs, a host that is killed loses a
+second, and `logs::unpack` reads a file cut short up to its last whole frame. A mark ends each guest's
+part, so a report names files that no longer change. A file goes once no guest of this run nor report
+needs it, and past 256 MB in all those of the guests that ended first go too.
+
+A guest writes to a buffer; the recorder's one background thread appends the buffers a second after
+4 KB wait and at once from 256 KB, and fewer after 20 s, so the disk rests while nobody does anything,
+a host that is killed loses little, and `logs::unpack` reads a file cut short up to its last whole
+frame. A frame of 64 KB or more, such as the fonts each guest is given, is a file of its own once a
+run (`{run}-large-{hash}`), which the reports name with the parts. A mark ends each guest's part, so a
+report names files that no longer change. A file goes once no guest of this run nor report needs it,
+and past 256 MB in all go those of the guests that ended first, of which no report names any before
+the others; the list says of a report that its recording is gone.
+- It sends a secret with no such word before: the person typed or pasted it as ordinary input. Then
+  nothing is kept of it and of the root, through which its input came, nor any picture of this run,
+  earlier marks included.
+- 32 MB are kept of it, 32 MB wait for the thread, or the disk refuses it.
+
+  may hold the secret from then on. What came before is kept, but for what it was given since it last
+  sent anything, as the person may have typed already, and no picture is while it runs.
 keeps frames can tell without decoding them. What it carries says so by its type, as it is encoded,
 however deep: be-wasm-password's `Password` that it holds one (`Secrecy::Held`), and its `Masked`,
 while it is true, that one may follow (`Secrecy::Ahead`). Every secret on a protocol is therefore a
-`Password`, never a `String`.
+- 32 MB are kept of it, 4 MB of all guests are not on the disk yet, or the disk refuses it.
 
 - A view that shows a masked field says so in each of its window's asks from the frame the field
   appears in (`window-requests.masked`), before anything is typed there: beui counts them
@@ -1148,7 +1169,7 @@ which a deploy ships, are be-host alone (`LAYER_USERS` in projects/be3/buck/laye
 refuses an archive that holds the recorder (be-tool-local's `without_recorder`). The web has none.
 
 "Record for bug reports" in the Performance panel turns it on from the next start, and off at once.
-Then:
+Then every guest is recorded (Recording a guest), and:
 
 - **The strip** is the top 20 points of the host's window under its safe area. A tap on it marks a
   moment, and so does Ctrl+Shift+F12 in any of be-host's windows; its end opens the list. The root's
@@ -1157,23 +1178,30 @@ Then:
   of its own (`be_host_root::aside`), so it answers whatever an app or be-root does, and what is
   typed in it is in no recording. While the list is open it has the window and all its input.
 - **A mark** keeps the time of the press, the performance report, the device, the build, each
-  module's SHA-256, what copying, hashing and compressing the root's memory cost, and what the window
+  guest's recording so far with its module's SHA-256 and its step, what copying, hashing and compressing the root's memory cost, and what the window
   showed (`Program::wants_capture`). A guest that stops by itself marks one too, once a module a run.
+- **A run that ended by itself in front of the person** is a report at the next start: `Keeper::in_front`
+  keeps `reports/logs/{run}.json` until the host closes or goes to the background, where a phone's
+  system ends what it likes.
 - **A root that stopped** leaves be-host running: the list then fills the window until the person
   closes it.
 - **Saving** makes one `reports.zip` through the save dialog, or in `reports/` where that fails. Past
-  25 MB it holds the pictures as the list shows them.
+  guest's recording so far with its module's SHA-256 and its step, what copying, hashing and
+  compressing the root's memory cost, and what the window showed (`Program::wants_capture`). A guest
+  that stops by itself marks one too, once a module a run, of which the last ten nobody wrote in are
+  kept.
 
-Reports are directories of `reports/` in the host's data directory, and stay until deleted; the file
-`reports/recording` is the switch. A host test records from its start with `Options::reports`.
+The performance report's `recorder:` line says what recording costs. Reports are directories of `reports/` in the host's data directory, and stay until deleted; the file
+`reports/recording` is the switch.
 
 ## When an app stops
 
 An app that panics stops alone. be-wasm-guest-abi's panic hook hands the
 message to the host through `be3:guest/host`'s `panic` (a guest's stderr does not
 reach the host), and the root logs that it stopped and why. A wasm trap, a failed session, a step not
-finished within `STEP_TIMEOUT`, and an accessibility tree that is not one
-(projects/be3/guides/apps/editor.md, Accessibility) stop that app the same way. A trap
+The performance report's `recorder:` line says what recording costs. Reports are directories of
+`reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the
+switch.
 does not say that the guest's memory ran out; the line Rust's standard library writes
 before it does, which the host listens for (`OutOfMemory` in be-wasm-host's wasi.rs,
 `outOfMemory` in be-wasm-guest-host's guest.js).

@@ -11,34 +11,18 @@ platform. The web has none of it.
 
 Paths are from projects/be3/crates unless they begin with `projects/`.
 
-## What reaches a guest
+## Recording
 
-A guest's recording replays alone, in another process with no GPU, each step checked against what it
-did (projects/be3/guides/apps/runtime.md, Recording a guest; be-host-recorder). So far it is kept in
-memory and only tests ask for one. The order between guests matters only for showing them side by
-side, which each step's time gives.
+Built (projects/be3/guides/apps/runtime.md, Recording a guest and Reports; be-host-recorder): each
+guest's log is on the disk from its start, and what is secret is in none. The order between guests
+matters only for showing them side by side, which each step's time gives.
 
-## The log, and compacting it
-
-Measured on a headless debug host on x86-64 at phone size (412x915 at 2.6), not on a phone:
-
-- The log is small: typing gave the root 580 frames of 50 KB in about 15 s and the text 55 KB;
-  swiping gave the root 790 frames of 175 KB and the text 8 KB. By their number, clock reads and GPU
-  answers add a few KB. At 120 Hz expect a few tens of KB a second while a finger moves, and nothing
-  idle. Large pastes and pictures are the exception.
-- Memories are large: root 32 MB, workspace and file tree 20 each, a text 20 to 42. zstd takes those
-  of all guests from 77-122 MB to 20-26 MB.
-
-So a guest's log runs **from its start** for as long as it is short, and a snapshot is taken only
-when it has grown: one every half minute would cost more than the log it replaces. An app let go of
-after 30 s idle (`IDLE_TIMEOUT`, be-sdk-root/src/children.rs:967) begins a new log when it is
-started again.
-
-**The log is on the disk, not in memory.** Each step's record goes to a buffer. A low-priority
-thread compresses the buffers and appends them to the guest's file once a second, so a recording
-holds under 1 MB of memory, and a killed process loses at most a second. A file is ended at each
-mark and never changed after. A report names the files it needs, and one goes once neither a live
-log nor a report names it. (No hard links: Android refuses them to apps.)
+The log is small and memories are large, measured on a headless debug host on x86-64 at phone size
+(412x915 at 2.6), not on a phone: typing gave the root 580 frames of 50 KB in about 15 s, swiping 790
+of 175 KB; the root's memory is 32 MB, workspace's and file tree's 20 each, a text's 20 to 42, and
+zstd takes those of all guests from 77-122 MB to 20-26 MB. So a guest's log runs from its start for as
+long as it is short, and a snapshot is taken only when it has grown: one every half minute would cost
+more than the log it replaces.
 
 **A snapshot is the linear memory.** Nothing else changes after linking, which a test holds every
 staged module to: the table is not touched, `memory.init` and the globals but the stack pointer are
@@ -56,61 +40,12 @@ after.
   is due.
 - A step that arrives while it is copied goes first, and the copy begins again at the next quiet
   moment. A guest never quiet has it done anyway at 16 MB, in one late frame, which the log notes.
-- The files from the snapshot before last and older then go, so a guest keeps one to two spans. All
-  guests together keep 256 MB: past it the longest-stopped guests' files go first.
+- The files from the snapshot before last and older then go, so a guest keeps one to two spans, and
+  the 32 MB past which a guest is recorded no more go.
 
 Rejected: fork (not with V8's threads); tracking written pages with the kernel (each platform its
 own way, and it clashes with V8's trap handler); saving only changed pages (comparing costs what the
 copy does); restarting guests (it loses what the person is doing).
-
-## What is recorded, and what never is
-
-Recorded: the root, the workspace and every other app that holds neither files nor the network. Not
-recorded: the stack, which holds the account's keys, tokens and files; an app granted the network
-(boat, be-app-boat/manifest.json:36, and map), whose answers may hold credentials the host cannot
-tell from data; workers and type modules, whose answers the recorded guests hold as frames. The
-recorder reads this from the grants an instance is given, so no list of names needs keeping.
-
-**Secrets are kept out by their type.** A frame says whether it holds a `Password`, or that a view
-shows a masked field (projects/be3/guides/apps/runtime.md, Recording a guest).
-
-- A guest that **receives** a frame with the bit, or sends one for a masked field, is not recorded
-  from that step on. What came before is kept and still replays.
-- A guest that **sends** a `Password` with no such warning before it (a link pasted in an ordinary
-  field) has its whole recording deleted, and that of the run's earlier marks: the secret came in as
-  plain input before.
-- Either way it is recorded again only once started afresh, as its memory may still hold the secret:
-  for the root, at the app's next start. This is rare: a recovery phrase, an invitation or contact
-  link, a Wi-Fi password.
-
-What stays in: the text, names and pictures of what is open, contacts' names and emails, what was
-pasted and whatever a terminal showed, a password typed there or in ordinary text included. The list
-says this in one sentence, with the time it reaches back to, above its Save button.
-
-**A deployed build has none of it.** The recorder is one new crate, be-host-recorder. be-wasm-host
-has only an `Option<Arc<dyn Recorder>>` that nothing else implements. be-host is built a second time
-with a feature that depends on the crate, for `:native`, `:dev`, `:android` and `:android-dist` (the
-be3-ci build the person installs). `:android-release`, `:native-dist`, the web's, and a new
-`:native-release` use the plain one; the deploy takes `:native-release` where it takes `:native`
-today (be-tool-local/BUCK:60). Two checks hold it: a graph check in `./scripts/verify` that nothing
-deployed depends on the crate, and the deploy refusing a binary that holds the crate's marker
-string.
-
-## Marks and reports
-
-The strip, the list, the marks and saving are built (projects/be3/guides/apps/runtime.md, Reports).
-What recordings add to them:
-
-- The strip says what is not recorded, if anything is not.
-- A mark keeps the step each guest is in. The recorder's thread ends the current files, which the
-  report names, so no recording is copied. A step under way is included as far as it got. The report
-  reaches back over all that is kept, at least a minute unless the guest started later.
-- A run that ended neither closed nor in the background, where a system may end it, is offered as a
-  report at the next start.
-- There is no picture while a guest is private.
-- Turning recording off removes the logs.
-- Past 25 MB recordings leave the zip, oldest report first, before pictures do, and the list and the
-  zip say which.
 
 ## Replaying
 
@@ -143,23 +78,13 @@ those a report has only the picture and the performance report.
 
 ## Cost
 
-Unknown on a phone until step 4. The budget: 0.1 ms of CPU a frame at 120 Hz over all threads, 1 MB
-of memory, 100 MB written in an hour of use, and nothing at all while idle. The performance report
-gains a line with each, and be-tool-bench runs `app-gestures` with the recorder on and off. The
-recorder drops to marks alone, and says so, when its thread falls 4 MB behind.
+The budget: 0.1 ms of CPU a frame at 120 Hz over all threads, 1 MB of memory, 100 MB written in an
+hour of use, and nothing at all while idle. The performance report's `recorder:` line and
+be-tool-bench's `app-recorder` say what it is.
 
 ## Steps
 
 In order, by one builder; each leans on those before.
-
-### 4. Recording
-be-host-recorder, be-host, be-tool-bench. Logs on disk from each guest's start; what is recorded and
-what is not; runs that ended badly; the list's sentence. Until step 6 a guest whose log passes 32 MB
-is recorded no more until it starts again.
-Done when: host tests type a sentinel in every masked field, paste one as a contact link and show
-one as a recovery phrase, and no file of the recorder holds it once decompressed; a killed host's
-run is offered at the next start, and one ended in the background is not; the bench shows the cost
-with it on and off.
 
 ### 5. The replay tool
 be-tool-replay (new), be-tool-build-helper-protocol. "Replaying" for one guest, but for `--test`,

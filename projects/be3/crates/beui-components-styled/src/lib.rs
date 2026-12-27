@@ -73,6 +73,7 @@ pub use banner::Banner;
 pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
 pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NumberDrag;
+pub use beui_components_unstyled::Status;
 pub use beui_components_unstyled::search_emoji;
 pub use beui_components_unstyled::settle::LOADING_GRACE;
 pub use beui_components_unstyled::{
