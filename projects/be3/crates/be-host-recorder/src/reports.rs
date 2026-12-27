@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_host_root::keeper::{Fault, Keeper, Kept, Moment, Shot, Told, ZIP, Zip};
+use be_host_root::keeper::{Fault, Keeper, Moment, Shot, Told, ZIP, Zip};
 use be_wasm_host::tape;
 use be_wasm_root_api::{Device, Recording, Report, ReportPicture};
 use image::{DynamicImage, ImageFormat, RgbaImage, imageops::FilterType};
@@ -336,17 +336,8 @@ impl Keeper for Reports {
         });
     }
 
-    fn kept(&self) -> Kept {
-        let state = lock(&self.shared.state);
-        let recordings = state.recordings.values().flatten();
-        let began = recordings.filter(|recorded| !recorded.files.is_empty());
-        let since = began.map(|recorded| recorded.began).min();
-        drop(state);
-        let guests = &self.shared.guests;
-        Kept {
-            since: since.into_iter().chain(guests.since().map(nanos)).min(),
-            left_out: guests.left_out(),
-        }
+    fn left_out(&self) -> Vec<String> {
+        self.shared.guests.left_out()
     }
 
     fn cost(&self) -> String {

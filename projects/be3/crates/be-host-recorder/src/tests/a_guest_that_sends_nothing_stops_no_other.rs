@@ -14,7 +14,7 @@ fn a_guest_that_sends_nothing_stops_no_other() {
         silent.step().unwrap();
     }
     other.step().unwrap();
-    let left_out = run.reports.kept().left_out;
+    let left_out = run.reports.left_out();
     assert_eq!(left_out.len(), 1, "{left_out:?}");
     assert!(left_out[0].contains("too much at once"), "{left_out:?}");
     let recordings = run.recordings();

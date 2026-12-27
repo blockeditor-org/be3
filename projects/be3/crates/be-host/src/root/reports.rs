@@ -22,7 +22,7 @@ use std::{
 
 use be_host_root::{
     aside::{Aside, Ask, Handed, Pace, Serves, Start},
-    keeper::{self, Fault, Keeper, Kept, Moment, Shot, Told, Zip},
+    keeper::{self, Fault, Keeper, Moment, Shot, Told, Zip},
 };
 use be_lib_layers::Surface;
 use be_lib_ui_types::{ClipItem, window::WindowId};
@@ -738,10 +738,8 @@ impl RootShell {
             return Ok(());
         };
         if take(&mut reports.tells) {
-            let Kept { since, left_out } = reports.keeper.kept();
             let reporting = Reporting {
-                since,
-                left_out,
+                left_out: reports.keeper.left_out(),
                 reports: reports.keeper.reports(),
                 ..reports.reporting.clone()
             };
