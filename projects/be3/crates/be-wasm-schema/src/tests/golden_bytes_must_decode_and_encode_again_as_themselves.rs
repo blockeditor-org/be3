@@ -18,13 +18,13 @@ fn golden_bytes_must_decode_and_encode_again_as_themselves() {
     );
     // Bytes it reads but writes otherwise: its encoding changed.
     parsed.older.clear();
-    let mut fields = Vec::new();
+    let mut fields = Writer::new();
     // age (2) before name (1), which this build writes the other way round.
-    fields.extend_from_slice(&[0x83, 0x01]);
-    fields.extend_from_slice(&36u32.to_le_bytes());
-    fields.extend_from_slice(&[0x47, 3, 0, 0, 0]);
-    fields.extend_from_slice(b"Ada");
-    parsed.golden.push(fields);
+    fields.field(Key::new(2), &36u32).unwrap();
+    fields.field(Key::new(1), "Ada").unwrap();
+    parsed
+        .golden
+        .push(outermost(Wire::Message, &fields.into_bytes()));
     let message = verdict::<PersonV1>(Some(&parsed.to_text())).unwrap_err();
     assert!(message.contains("its encoding changed"), "{message}");
 }

@@ -19,7 +19,10 @@ fn a_result_is_a_value_or_an_error() {
     let mut w = Writer::new();
     w.empty(Key::new(3));
     assert_eq!(
-        kind(decode::<Result<(), String>>(&w.into_bytes())),
+        kind(decode::<Result<(), String>>(&outermost(
+            Wire::Message,
+            &w.into_bytes()
+        ))),
         ErrorKind::UnknownVariant(3)
     );
 

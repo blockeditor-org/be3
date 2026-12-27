@@ -127,7 +127,7 @@ impl Member {
 /// Which encoding every value is written in. Raise it when the bytes of any value change without
 /// its type changing (how a key is packed, a length written, a map ordered): a descriptor's text
 /// begins with it, so whatever tells by that text whether another build's bytes are its own does.
-pub(crate) const FORMAT: u32 = 1;
+pub(crate) const FORMAT: u32 = 2;
 
 /// A type's shape and the definitions of every named type it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -538,13 +538,6 @@ pub fn compatible(old: &Descriptor, new: &Descriptor) -> Vec<String> {
         seen: BTreeSet::new(),
         errors: Vec::new(),
     };
-    // The outermost value is read with no key, by the wire type its type names.
-    let (old_wire, new_wire) = (old.wire(&old.root), new.wire(&new.root));
-    if old_wire != new_wire {
-        compare.errors.push(format!(
-            "the type was written as {old_wire:?} and would be read as {new_wire:?}: the outermost value has no key to say which, so its wire type stays the same"
-        ));
-    }
     compare.shape(&old.root, &new.root, "", Items::No);
     compare.errors
 }

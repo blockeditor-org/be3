@@ -1,8 +1,6 @@
 //! A value's bytes as JSON.
 
-use be_wasm_schema::{
-    Definition, Descriptor, Encode, ItemsReader, Key, Reader, Shape, Value, Wire,
-};
+use be_wasm_schema::{Definition, Descriptor, Encode, ItemsReader, Key, Reader, Shape, Value};
 
 use crate::json::Json;
 use crate::{Error, read};
@@ -10,19 +8,15 @@ use crate::{Error, read};
 pub(crate) fn json<T: Encode + ?Sized>(value: &T) -> Result<Json, Error> {
     let descriptor = Descriptor::of::<T>();
     let bytes = be_wasm_schema::encode(value)?;
-    written(
-        &descriptor,
-        Value::outermost(T::WIRE, &bytes)?,
-        &descriptor.root,
-    )
+    written(&descriptor, Value::outermost(&bytes)?, &descriptor.root)
 }
 
-/// A message's fields, each with its wire type and bytes.
-fn fields(message: Value<'_>) -> Result<Vec<(Key, Wire, &[u8])>, Error> {
+/// A message's fields.
+fn fields(message: Value<'_>) -> Result<Vec<(Key, Value<'_>)>, Error> {
     let mut reader = Reader::of(message)?;
     let mut fields = Vec::new();
     while !reader.is_empty() {
-        fields.push(reader.raw_field()?);
+        fields.push(reader.field()?);
     }
     Ok(fields)
 }
@@ -46,7 +40,7 @@ fn written(descriptor: &Descriptor, value: Value<'_>, shape: &Shape) -> Result<J
         }
         Shape::Option(inner) if !matches!(descriptor.resolve(inner), Shape::Option(_)) => {
             match fields(value)?[..] {
-                [(_, wire, bytes)] => written(descriptor, Value::outermost(wire, bytes)?, inner)?,
+                [(_, value)] => written(descriptor, value, inner)?,
                 _ => Json::Null,
             }
         }
@@ -58,15 +52,14 @@ fn written(descriptor: &Descriptor, value: Value<'_>, shape: &Shape) -> Result<J
                 let mut object = Vec::new();
                 for member in members {
                     let field = held.iter().find(|(key, ..)| key.id == member.id);
-                    if let (Some(shape), Some((_, wire, bytes))) = (&member.shape, field) {
+                    if let (Some(shape), Some((_, value))) = (&member.shape, field) {
                         // An `Option`'s field holds what it is of, unless it has a default to
                         // tell its `None` from.
                         let shape = match descriptor.resolve(shape) {
                             Shape::Option(inner) if member.default.is_none() => inner,
                             shape => shape,
                         };
-                        let value = Value::outermost(*wire, bytes)?;
-                        object.push((member.name.clone(), written(descriptor, value, shape)?));
+                        object.push((member.name.clone(), written(descriptor, *value, shape)?));
                     }
                 }
                 Json::Object(object)

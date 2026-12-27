@@ -610,7 +610,7 @@ impl<R: Model> Document<R> {
     /// save, so a save stores only the parts on the path to what changed.
     pub fn to_parts(&self) -> DocumentPart {
         let document = stored::document(&self.tree, R::kind())
-            .expect("a document is under 4 GiB, and nests no deeper than edits may");
+            .expect("a document nests no deeper than edits may");
         parts::split_document(&document, &self.chunked)
     }
 

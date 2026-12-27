@@ -1,7 +1,7 @@
 use std::ops::Deref;
 
 use crate::field::{Field, Register};
-use crate::stored::{decode_item, encode_item};
+use crate::stored::{decode_item, encode_series_item};
 use crate::{
     Change, Encoded, FieldRef, Object, ObjectId, Pos, SeqOp, Sequence, Shape, Tree, Value,
 };
@@ -121,7 +121,7 @@ impl<T: Register> Field for Series<T> {
 
     fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
         Value::Series(Box::new(Sequence::from_items(
-            self.items.iter().map(encode_item).collect(),
+            self.items.iter().map(encode_series_item).collect(),
         )))
     }
 }
@@ -139,7 +139,7 @@ impl<M, T: Register> FieldRef<M, Series<T>> {
         let op = held.insert(
             crate::local_client(),
             held.len(),
-            items.iter().map(encode_item).collect(),
+            items.iter().map(encode_series_item).collect(),
         )?;
         Some(self.edit(object, op))
     }
@@ -150,7 +150,7 @@ impl<M, T: Register> FieldRef<M, Series<T>> {
         held: &Sequence<Encoded>,
         wanted: &[T],
     ) -> Option<Change> {
-        let wanted: Vec<Encoded> = wanted.iter().map(encode_item).collect();
+        let wanted: Vec<Encoded> = wanted.iter().map(encode_series_item).collect();
         let kept = held
             .iter()
             .zip(&wanted)

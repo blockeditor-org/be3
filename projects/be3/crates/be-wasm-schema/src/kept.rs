@@ -5,10 +5,7 @@ use std::marker::PhantomData;
 
 use crate::describe::{Describer, Shape};
 use crate::wire::{Key, Reader, Value, Wire};
-use crate::{
-    BUDGET_BASE, BUDGET_PER_BYTE, Budget, Decode, Encode, Error, ErrorKind, MAX_DEPTH, Writer,
-    charge,
-};
+use crate::{Decode, Encode, Error, ErrorKind, Writer, charge};
 
 /// A value kept as it was read, to be written back unchanged: its wire type and contents (its
 /// fixed bytes, or what follows its length).
@@ -30,7 +27,12 @@ impl Raw {
             Value::Reference(reference) => reference.0.to_vec(),
             Value::Bytes(bytes) | Value::Parts(bytes) => bytes.to_vec(),
             Value::Message(nested) => nested.bytes.to_vec(),
-            Value::List(items) => items.payload.to_vec(),
+            Value::List(items) => {
+                let mut w = Writer::new();
+                w.list_header(items.wire, items.count);
+                w.bytes(items.bytes);
+                w.into_bytes()
+            }
             Value::Packed(packed) => {
                 let mut contents = vec![packed.number as u8];
                 contents.extend_from_slice(packed.bytes);
@@ -50,16 +52,12 @@ impl Raw {
 
     /// The value again, as it was read.
     pub fn value(&self) -> Result<Value<'_>, Error> {
-        if self.wire.has_length() {
-            Value::of_contents(self.wire, &self.contents, MAX_DEPTH)
-        } else {
-            let mut reader = Reader::new(&self.contents);
-            reader.value(self.wire)
-        }
+        Value::of_raw(self.wire, &self.contents)
     }
 
     fn write_field(&self, id: u32, w: &mut Writer) -> Result<(), Error> {
-        w.raw_field(Key::new(id), self.wire, &self.contents)
+        w.raw_field(Key::new(id), self.wire, &self.contents);
+        Ok(())
     }
 }
 
@@ -159,12 +157,14 @@ pub struct Kept<T> {
 
 impl<T: Encode> Kept<T> {
     pub fn new(value: &T) -> Result<Self, Error> {
-        let mut w = Writer::new().outermost(T::WIRE);
-        value.encode(&mut w)?;
+        // A number's width would be the value's, not its type's.
+        const { assert!(T::WIRE.has_length(), "only a value with a length is kept") };
+        let encoded = crate::encode(value)?;
+        let (_, _, contents) = Reader::new(&encoded).raw_field()?;
         Ok(Kept {
             raw: Raw {
                 wire: T::WIRE,
-                contents: w.into_bytes(),
+                contents: contents.to_vec(),
             },
             _type: PhantomData,
         })
@@ -174,10 +174,7 @@ impl<T: Encode> Kept<T> {
 impl<T: for<'a> Decode<'a>> Kept<T> {
     /// The value, decoded from the bytes kept, with a budget of its own.
     pub fn get(&self) -> Result<T, Error> {
-        let budget = BUDGET_BASE
-            .saturating_add(BUDGET_PER_BYTE.saturating_mul(self.raw.contents.len() as u64));
-        let _budget = Budget::start(budget);
-        T::decode(self.raw.value()?)
+        crate::decode_raw(self.raw.wire, &self.raw.contents)
     }
 }
 

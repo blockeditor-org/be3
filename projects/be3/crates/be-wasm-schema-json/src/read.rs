@@ -99,10 +99,10 @@ impl Parsing<'_> {
                 Json::List(items) => {
                     let wire = self.descriptor.wire(item);
                     let mut writer = Writer::new();
-                    writer.list_header(wire, items.len())?;
+                    writer.list_header(wire, items.len());
                     for (at, json) in items.into_iter().enumerate() {
                         let bytes = self.under(at, |parsing| parsing.value(json, item))?;
-                        writer.raw_value(wire, &bytes)?;
+                        writer.raw_value(wire, &bytes);
                     }
                     Ok(writer.into_bytes())
                 }
@@ -112,7 +112,7 @@ impl Parsing<'_> {
                 let mut writer = Writer::new();
                 if json != Json::Null {
                     let bytes = self.value(json, inner)?;
-                    writer.raw_field(Key::new(1), self.descriptor.wire(inner), &bytes)?;
+                    writer.raw_field(Key::new(1), self.descriptor.wire(inner), &bytes);
                 }
                 Ok(writer.into_bytes())
             }
@@ -125,7 +125,7 @@ impl Parsing<'_> {
                     let mut writer = Writer::new();
                     match named(variants, &name) {
                         Some((variant, Shape::Unit)) => {
-                            writer.raw_field(key(variant), Wire::Empty, &[])?;
+                            writer.raw_field(key(variant), Wire::Empty, &[]);
                             Ok(writer.into_bytes())
                         }
                         Some(_) => Err(no_form(shape)),
@@ -173,7 +173,8 @@ impl Parsing<'_> {
                     shape => shape,
                 };
                 let bytes = parsing.value(json, shape)?;
-                Ok(writer.raw_field(key(member), parsing.descriptor.wire(shape), &bytes)?)
+                writer.raw_field(key(member), parsing.descriptor.wire(shape), &bytes);
+                Ok(())
             })?;
         }
         Ok(writer.into_bytes())

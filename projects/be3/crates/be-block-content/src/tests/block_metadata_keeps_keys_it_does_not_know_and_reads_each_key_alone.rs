@@ -29,5 +29,4 @@ fn block_metadata_keeps_keys_it_does_not_know_and_reads_each_key_alone() {
     assert_eq!(unnamed.name().as_deref(), Some("milk"));
     assert!(!unnamed.named_by_hand());
     assert!(BlockMetadata::decode(&[0xff, 0x00]).is_err());
-    assert_eq!(BlockMetadata::decode(&[]), Ok(BlockMetadata::default()));
 }
