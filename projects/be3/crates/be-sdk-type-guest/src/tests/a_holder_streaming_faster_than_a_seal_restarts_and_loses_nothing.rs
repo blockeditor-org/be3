@@ -27,7 +27,10 @@ fn a_holder_streaming_faster_than_a_seal_restarts_and_loses_nothing() {
     sim.type_at(0, 1, 0, "more ");
     sim.unstall();
 
-    assert!(sim.devices[0].status.restarts >= 1, "the restart landed");
+    assert!(
+        sim.devices[0].status.positions.restarts >= 1,
+        "the restart landed"
+    );
     assert_eq!(prose(&sim.content(0)), "more end start\n");
     assert_eq!(sim.typed(0, 1), "more end start\n");
     sim.advance(crate::QUIET_INTERVAL);

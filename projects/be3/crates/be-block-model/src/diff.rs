@@ -9,10 +9,22 @@ use crate::grid::{Cells, Paint};
 use crate::latest::Stamped;
 use crate::marks::{Expand, Marks, Name, Rich, Scope, Value as MarkValue};
 use crate::{
-    Anchor, Change, Document, Items, Model, Object, ObjectId, Place, Sequence, Value, local_client,
+    Anchor, Change, Document, Edit, Items, Model, Object, ObjectId, Place, Sequence, Value,
+    local_client,
 };
 
+/// Who makes what a document follows another with (`Document::follow`): no device, so the
+/// positions it makes are none an edit made on the document before names or makes.
+const FOLLOWER: u64 = u64::MAX;
+
 impl<R: Model> Document<R> {
+    /// This document made to show what `new` does by changing it (`changes_to`), so an edit made
+    /// on it before still finds what it names.
+    pub fn follow(&mut self, new: &Self) {
+        let changes = crate::as_client(FOLLOWER, || self.changes_to(new));
+        self.apply(&Edit(changes));
+    }
+
     /// The changes that make this document into `new`: objects matched by id, each object `new`
     /// holds that this one lacks inserted, each one it lacks removed, list items moved into
     /// `new`'s order, and every other field set, added to, put, stamped, painted or spliced to
