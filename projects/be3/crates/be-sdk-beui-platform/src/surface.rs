@@ -44,6 +44,8 @@ fn watched(device: &wgpu::Device) -> Lost {
 #[derive(Default)]
 pub(crate) struct Painter {
     look: Option<(f32, Vec2, Color32)>,
+    /// Where the view was erased when last taken (`erased_under`), in its points.
+    erased: Vec<Rect>,
     output: Option<WindowOutput>,
     #[cfg(target_arch = "wasm32")]
     renderer: Option<beui_renderer_wgpu::Renderer>,
@@ -72,14 +74,28 @@ pub(crate) fn note(
     let painter = &mut surface.painter;
     let moved = painter.look.as_ref() != Some(&look);
     painter.look = Some(look);
+    let erased: Vec<Rect> = overlays.iter().map(|rect| rect.translate(-by)).collect();
+    let uncovered = !moved && painter.erased != erased;
     // The view is erased under its overlays (`erased_under`), which a copy would carry.
     let shift = output.moved().filter(|shift| {
         let area = shift.from.union(shift.to());
-        !overlays
-            .iter()
-            .any(|overlay| overlay.translate(-by).intersects(area))
+        !uncovered && !erased.iter().any(|erased| erased.intersects(area))
     });
-    let damage = match (shift, output.damaged()) {
+    // Where it is no longer erased it shows its clear color again, though nothing drawn changed
+    // there.
+    let damaged = match (uncovered, output.damaged()) {
+        (false, damaged) => damaged,
+        (true, None) if output.changed => None,
+        (true, damaged) => {
+            let mut damaged = damaged.unwrap_or(Region::NOTHING);
+            for rect in painter.erased.iter().chain(&erased) {
+                damaged.add(*rect);
+            }
+            Some(damaged)
+        }
+    };
+    painter.erased = erased;
+    let damage = match (shift, damaged) {
         _ if moved => Some(Damage::Everything),
         // A scroll is copied on the texture, and only the rest painted.
         (Some(shift), _) if !output.damage.is_empty() => Some(Damage::Moved {
