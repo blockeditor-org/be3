@@ -12,9 +12,11 @@ use crate::{
 /// Everything a be3 signing key signs, an account's or one an invitation's or a share link's code
 /// derives: signing takes only this, so what one variant says never reads as another's.
 ///
-/// Those that travel are kept as the bytes that were signed (`SignedBytes`), so they may gain
-/// fields. The others, their verifier makes again from what it holds: they keep their shape for
-/// good, and a new field is a new variant.
+/// Those that travel, or that hold a type that may gain a field, are kept as the bytes that were
+/// signed (`SignedBytes`), so they may gain fields: one that narrows what its statement gives is
+/// `#[schema(critical)]`, as in a `Record`. The others (`Escrow`, `LogEntry` and `LogHead`), their
+/// verifier makes again from what it holds: they keep their shape for good, and a new field is a
+/// new variant.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Statement {
@@ -98,6 +100,11 @@ impl RecoverySecret {
     pub fn sign(&self, statement: &Statement) -> Vec<u8> {
         statement.sign_with(&self.signing_key()).signature
     }
+
+    /// `statement` signed by the account, to be carried in a record.
+    pub(crate) fn endorse(&self, statement: Statement) -> SignedBytes {
+        statement.sign_with(&self.signing_key())
+    }
 }
 
 impl SigningPublic {
@@ -112,7 +119,7 @@ impl SigningPublic {
 /// It never gains a field, as `Reduced` never does: an entry's hash covers its encoding.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
-pub(crate) struct SignedBytes {
+pub struct SignedBytes {
     pub(crate) bytes: Vec<u8>,
     pub(crate) signature: Vec<u8>,
 }
@@ -128,6 +135,14 @@ impl SignedBytes {
 
     pub(crate) fn signed_by(&self, signing: &SigningPublic) -> bool {
         verify_signature(&signing.0, &self.bytes, &self.signature)
+    }
+
+    /// What `signing` said, once the signature is known to be its own.
+    pub(crate) fn said_by(&self, signing: &SigningPublic) -> Result<Statement, KeyError> {
+        match self.signed_by(signing) {
+            true => self.statement().map_err(unreadable),
+            false => Err(KeyError::Record),
+        }
     }
 }
 

@@ -39,18 +39,21 @@ not weigh that they cannot grow.
   id is never given again (`schema.lock`), and one is assigned on main only: a preview build's
   signature must not mean something else later.
 - **A statement that travels whole is checked over the bytes received** (access log entries, name
-  cards), which are kept beside its signature, never over a value decoded and encoded again: a build
+  cards, the endorsements a record carries), which are kept beside its signature, never over a value decoded and encoded again: a build
   that skips a field it does not know would encode other bytes and refuse a good signature. Hashes
   are of those bytes too. The verifier then compares the block, organization, signer and previous
   entry it names with those it expects.
 - **A statement its verifier makes again** from what it already holds (escrow epochs, authorship, log
-  heads and entries, the endorsements) keeps its shape for good: a new field is a new variant. Each
-  names the organization as well as the block, as block ids are unique only within one.
+  heads and entries) keeps its shape for good: a new field is a new variant. Each
+  names the organization as well as the block, as block ids are unique only within one. None holds
+  a type that may gain a field, such as an identity's keys: an older build would make other bytes.
 - **An access log's entry that a build cannot read stops it there** (an unknown kind, value or
   critical field). Skipping it is unsafe, as it may be the one that removes somebody. Keys already held
   still read; the device seals, grants, rotates and signs nothing on that log, and says that it needs an
   update, not that the log is forged. The server refuses to append what it cannot read. A field that
   limits a grant is `#[schema(critical)]`.
+- **A kept log is not read again.** A device goes on from the logs it checked before, so a build that
+  starts to act on a field older ones skipped must check its kept logs from their roots once.
 
 ## Rejected
 

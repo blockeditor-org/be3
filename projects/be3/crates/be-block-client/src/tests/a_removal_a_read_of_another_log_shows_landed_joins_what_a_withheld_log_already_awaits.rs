@@ -32,13 +32,7 @@ async fn a_removal_a_read_of_another_log_shows_landed_joins_what_a_withheld_log_
     let organization = owner.organization();
     let refs = refs::RefsDb::memory();
     let store = MemoryStore::new();
-    let relay = std::sync::Arc::new(be_block_fault_relay::Relay::start(
-        harness
-            .url
-            .trim_start_matches("ws://")
-            .parse()
-            .expect("the server listens on an address"),
-    ));
+    let relay = std::sync::Arc::new(harness.relay());
     // Restarted on the refs it kept, which are kept by the server's address: the relay's.
     let start = || async {
         Peer::connect(

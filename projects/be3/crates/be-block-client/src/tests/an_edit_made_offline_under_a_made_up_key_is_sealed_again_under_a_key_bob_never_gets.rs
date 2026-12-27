@@ -64,7 +64,7 @@ async fn an_edit_made_offline_under_a_made_up_key_is_sealed_again_under_a_key_bo
         .find(
             |outcome| matches!(outcome, Drained::Published { block, .. } if *block == revoked.note),
         )
-        .copied()
+        .cloned()
     else {
         panic!("the edit sealed again was not sent: {drained:?}");
     };

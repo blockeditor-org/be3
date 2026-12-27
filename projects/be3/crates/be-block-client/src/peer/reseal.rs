@@ -23,7 +23,8 @@ impl<S: ObjectStore> Peer<S> {
     /// new epoch first when the logs outdate the one at hand), each on the commits it went on
     /// as sealed again: the edit was this account's, only its key may be held by someone who
     /// lost access. False when it cannot be: this account may no longer write the block as the
-    /// logs show now, or no epoch it can vouch for can be made. Offline, the error; and while a
+    /// logs show now, or no epoch it can vouch for can be made. Offline, or while a log stops at
+    /// what only a newer build knows, the error; and while a
     /// log the block's keys are judged by is short of a lowering this device appended, or unsure
     /// of one (`KeyBook::awaiting`), `Withheld`: the server is reachable but lags or withholds
     /// the lowering, so the drain tries the block again next time, as it would with no server
@@ -50,13 +51,13 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The key `sealing_key` gives `block` to seal its waiting edits again under: none when no
-    /// epoch can be made; the error when the server cannot be reached, or when a log its keys
+    /// epoch can be made; the error when it cannot be told for now (`ClientError::is_for_now`), or when a log its keys
     /// are judged by is short of a lowering this device appended, or unsure of one
     /// (`ClientError::Withheld`, as `reseal` says).
     async fn key_to_seal_again(&self, block: Uuid) -> Result<Option<Uuid>, ClientError> {
         match self.sealing_key(block).await {
             Ok(key) => Ok(Some(key)),
-            Err(error) if error.is_unreachable() => Err(error),
+            Err(error) if error.is_for_now() => Err(error),
             Err(_) if self.withholding(block) => Err(ClientError::Withheld(block)),
             Err(_) => Ok(None),
         }

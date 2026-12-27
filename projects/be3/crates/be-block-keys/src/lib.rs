@@ -599,7 +599,8 @@ impl ContactCard {
 /// devices publish whenever its name changes: a contact shows the newest one the key it pinned
 /// signs (`open`), so a rename reaches the account's contacts without a new link, and a server,
 /// which renames accounts in its portal but holds no signing key, cannot rename one itself.
-/// `dated` only grows, so the server keeps the newest.
+/// `dated` only grows, so the server keeps the newest. A new field that narrows what the card says
+/// is `#[schema(critical)]` (`Record`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct NameCard {

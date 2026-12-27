@@ -16,6 +16,9 @@ use crate::ServerError;
 /// How many entries of the logs it checked the server keeps (`CHECKED`): about 100 bytes each.
 const CHECKED_ENTRIES: usize = 1 << 20;
 
+/// The most bytes one block an entry commits to (`be_block_keys::Below`) takes of it.
+const BELOW_BYTES: usize = 64;
+
 /// The logs the server checked, at their heads, by kind, organization and log, weighed by their
 /// entries: at most `CHECKED_ENTRIES` in all, the one used longest ago let go first. Kept for the
 /// process, so every server in it shares them; a log another's data holds (a restore, a test's
@@ -303,7 +306,15 @@ pub(crate) fn store_root(
         log_id(LogKind::Block, organization, block),
         root,
     )?;
-    insert_entry(connection, LogKind::Block, organization, block, 0, &entry)?;
+    insert_entry(
+        connection,
+        LogKind::Block,
+        organization,
+        block,
+        0,
+        &entry,
+        0,
+    )?;
     append_parent(connection, organization, block, account, parent, placement)
 }
 
@@ -580,6 +591,7 @@ pub(crate) fn store_organization_root(
         organization,
         0,
         &entry,
+        0,
     )?;
     Ok(())
 }
@@ -722,7 +734,10 @@ pub(crate) fn signed_logs(
 
 /// Stores `entry` at `position` of its log, and the accounts it names keys for: its signer, and
 /// the grantee, administrator or creator it names. Each is one a new recovery key must retire
-/// in this log (`signed_logs`), or their old key would keep signing there.
+/// in this log (`signed_logs`), or their old key would keep signing there. Refused when it is
+/// larger than `MAX_SEALED_BYTES` and what it must commit to of `committed` blocks below: every
+/// reader of the log fetches it, for good.
+#[allow(clippy::too_many_arguments)]
 fn insert_entry(
     connection: &Connection,
     kind: LogKind,
@@ -730,7 +745,14 @@ fn insert_entry(
     log: Uuid,
     position: usize,
     entry: &Entry,
+    committed: usize,
 ) -> Result<(), ServerError> {
+    let encoded = entry.encode();
+    crate::limits::at_most(
+        "an access log entry",
+        encoded.len(),
+        crate::limits::MAX_SEALED_BYTES + committed * BELOW_BYTES,
+    )?;
     let named = match &entry.record {
         Record::Root(root) => root.creator,
         Record::Grant(grant) => grant.grantee,
@@ -768,12 +790,7 @@ fn insert_entry(
             connection.execute(
                 "INSERT INTO access_log (organization_id, block_id, position, entry)
                  VALUES (?1, ?2, ?3, ?4)",
-                params![
-                    organization.to_string(),
-                    log.to_string(),
-                    position,
-                    entry.encode()
-                ],
+                params![organization.to_string(), log.to_string(), position, encoded],
             )?;
             for account in accounts {
                 connection.execute(
@@ -791,7 +808,7 @@ fn insert_entry(
             connection.execute(
                 "INSERT INTO organization_log (organization_id, position, entry)
                  VALUES (?1, ?2, ?3)",
-                params![organization.to_string(), position, entry.encode()],
+                params![organization.to_string(), position, encoded],
             )?;
             for account in accounts {
                 connection.execute(
@@ -963,8 +980,16 @@ fn append_stored(
         Err(NotChecked::Refused) => return Err(refused(refusal)),
     };
     let lowered = checked.lowered_at(stored.place + 1);
-    commits_below(connection, organization, log, &lowered, &entry.below)?;
-    insert_entry(connection, kind, organization, log, stored.place + 1, entry)?;
+    let committed = commits_below(connection, organization, log, &lowered, &entry.below)?;
+    insert_entry(
+        connection,
+        kind,
+        organization,
+        log,
+        stored.place + 1,
+        entry,
+        committed,
+    )?;
     // Landed: what its asking reserved is let go.
     let mut reserved = RESERVED.lock().unwrap();
     for account in &lowered {
@@ -1009,19 +1034,21 @@ fn signed_below(
 /// authority, at an entry of that log at or after their last such record
 /// (`be_block_keys::Below`): a record there naming a head before the entry then checks only
 /// at or before it. Refused as `BelowMoved` when a log moved past what was committed to, or
-/// was left out: the device asks `below` again and signs again.
+/// was left out: the device asks `below` again and signs again. Answers how many blocks it had
+/// to commit to.
 fn commits_below(
     connection: &Connection,
     organization: Uuid,
     log: Uuid,
     lowered: &[[u8; 16]],
     below: &[be_block_keys::Below],
-) -> Result<(), ServerError> {
+) -> Result<usize, ServerError> {
     if lowered.is_empty() {
-        return Ok(());
+        return Ok(0);
     }
-    for block in signed_below(connection, organization, log, lowered)? {
-        let entries = entries(connection, LogKind::Block, organization, block)?;
+    let blocks = signed_below(connection, organization, log, lowered)?;
+    for block in &blocks {
+        let entries = entries(connection, LogKind::Block, organization, *block)?;
         let rests = |entry: &Entry| {
             lowered.contains(&entry.signer)
                 && match entry.record.authority() {
@@ -1049,7 +1076,7 @@ fn commits_below(
             ));
         }
     }
-    Ok(())
+    Ok(blocks.len())
 }
 
 /// What `entry`, `signer`'s next entry of the `kind` log of `log`, must commit to (`Query::Below`):

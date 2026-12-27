@@ -51,9 +51,8 @@ async fn an_owner_s_offline_save_while_the_server_withholds_its_revocation_is_ke
         "an offline save while the revocation is awaited is kept"
     );
     harness.reconnect(&offline, admin.token()).await;
-    assert_eq!(
-        offline.drain(|_| false).await.unwrap(),
-        [Drained::Failed { block: note }],
+    assert!(
+        matches!(offline.drain(|_| false).await.unwrap().as_slice(), [Drained::Failed { block, .. }] if *block == note),
         "the edit was not tried again later"
     );
     assert!(offline.unsent().is_empty(), "the edit was set aside");

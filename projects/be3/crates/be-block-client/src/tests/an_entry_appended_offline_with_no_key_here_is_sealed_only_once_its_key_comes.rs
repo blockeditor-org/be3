@@ -7,12 +7,7 @@ use super::*;
 #[tokio::test]
 async fn an_entry_appended_offline_with_no_key_here_is_sealed_only_once_its_key_comes() {
     let harness = Harness::start().await;
-    let server = harness
-        .url
-        .trim_start_matches("ws://")
-        .parse()
-        .expect("the server listens on an address");
-    let relay = be_block_fault_relay::Relay::start(server);
+    let relay = harness.relay();
     let owner = harness.owner("owner@example.com").await;
     let chat = workspace(&owner, "Chat").await;
 

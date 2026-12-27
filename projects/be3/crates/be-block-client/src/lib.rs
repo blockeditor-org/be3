@@ -267,10 +267,18 @@ impl ClientError {
         matches!(self, Self::Refused(code, _) if peer::lost_access(*code))
     }
 
+    /// Whether what is in the outbox stays there on this error, though nothing refused it: the
+    /// server is out of reach, or a log to judge it by stops at what only a newer build knows.
+    pub fn keeps_waiting(&self) -> bool {
+        self.is_unreachable() || matches!(self, Self::Newer(_))
+    }
+
     /// Whether asking the same again later may answer: the server is out of reach, or refused
-    /// for its own state (its store failed, a rate limit) rather than for what was asked.
+    /// for its own state (its store failed, a rate limit) rather than for what was asked, or
+    /// a log stops at what only a newer build knows, which an update of the app reads. Until
+    /// then what hangs on it cannot be judged, so it waits: it is never judged by less.
     pub fn is_for_now(&self) -> bool {
-        self.is_unreachable()
+        self.keeps_waiting()
             || matches!(
                 self,
                 Self::Refused(
