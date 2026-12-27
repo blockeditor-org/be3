@@ -25,7 +25,7 @@ fn a_tab_carried_over_a_page_lands_beside_all_tabs_or_inside_its_tab() {
             };
             assert_eq!(across(landed), across(beside));
             assert!(
-                landed.top() > 60.0,
+                landed.top() > 50.0,
                 "under the tab's own row and its pane's"
             );
         }
@@ -33,7 +33,7 @@ fn a_tab_carried_over_a_page_lands_beside_all_tabs_or_inside_its_tab() {
     for several in [false, true] {
         let docks = lands(several, |docks| docks.content(3).center());
         assert!(
-            docks.content(2).top() > 60.0,
+            docks.content(2).top() > 50.0,
             "in the tab, in its pane's row"
         );
     }

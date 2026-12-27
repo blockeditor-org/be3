@@ -6,7 +6,7 @@ use beui_view::reactive::*;
 use beui_view::types::icons::ICON_CHEVRON_DOWN;
 use beui_view::types::{Align, Align2, Direction, Image, Justify, TextAlign};
 
-use super::{ButtonContent, ButtonRole};
+use super::{ButtonContent, ButtonRole, title_row};
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::place::{Place, Placed};
@@ -170,10 +170,13 @@ fn HalfFace(
     });
     let pointer = use_main_pointer();
     // Within the frame's inset the two are as tall as another button.
-    let height = create_memo(move || match place.get().height(false, pointer.get()) {
-        Length::AtLeast(size) => Length::AtLeast(Size::Custom(size.px() - 2.0 * INSET.px())),
-        height => height,
-    });
+    let row = title_row();
+    let height = create_memo(
+        move || match place.get().height(false, pointer.get(), row.get()) {
+            Length::AtLeast(size) => Length::AtLeast(Size::Custom(size.px() - 2.0 * INSET.px())),
+            height => height,
+        },
+    );
     view! {
         <Frame
             focus={focused}

@@ -52,7 +52,8 @@ use crate::geometry::MIN_SIZE;
 use beui::Direction;
 
 pub(crate) const INSPECTOR: &str = "inspector";
-const INSPECTOR_WIDTH: f32 = 284.0;
+/// Room for its longest row of buttons within its pane.
+const INSPECTOR_WIDTH: f32 = 280.0 + 2.0 * beui::dock::styled::PLATE_EDGE.px();
 const LAYERS_HEIGHT: f32 = 240.0;
 
 pub struct CanvasRoot;

@@ -204,11 +204,7 @@ fn DockStackFace(
             </ListItem>
             <Frame opacity={offered}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
-                    <DockMenu
-                        menu
-                        tab={title}
-                        test_prefix={"dock".to_owned()}
-                    />
+                    <DockMenu menu tab={title} test_prefix={"dock".to_owned()} />
                 </List>
             </Frame>
         </List>

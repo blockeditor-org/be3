@@ -26,6 +26,8 @@ pub(crate) fn DockPanel(content: BuildFn<NodeId>) -> NodeId {
 
 /// The fill of a bar beside its dock, and of the band beui-dock-host lays such bars in.
 pub const BAND_FILL: ColorRole = ColorRole::Surface;
+/// How far inside its pane's edges a tab's content lies, but along the dock's own.
+pub const PLATE_EDGE: Space = Space::Xs2;
 
 /// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded over
 /// its dock, flat in a band beside it. Offered less than it needs, it lets `.shrink(..)`
