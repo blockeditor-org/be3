@@ -14,7 +14,8 @@ fn a_terminal_whose_build_is_missing_gets_it_again() {
         HostCall::RotateAgentToken { reply, agent } => Ok((reply, agent)),
         call => Err(call),
     });
-    boat.test.answer(reply, Ok("second-token".to_owned()));
+    boat.test
+        .answer(reply, Ok("second-token".to_owned().into()));
     boat.test.run();
     boat.ran("uname -m", UNAME);
     boat.answer_be(TerminalHostSource::Download(TerminalHostDownload {

@@ -2600,6 +2600,7 @@ dependencies = [
  "be-lib-ui-types",
  "be-sdk-descriptors",
  "be-wasm-ops",
+ "be-wasm-password",
  "be-wasm-schema",
  "serde",
  "serde_json",

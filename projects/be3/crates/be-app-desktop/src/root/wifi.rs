@@ -313,7 +313,7 @@ fn PasswordEntry(
         asking.set(None);
         let request = WifiRequest::Connect {
             ssid: ssid.clone(),
-            password: Some(typed),
+            password: Some(typed.into()),
         };
         editor.act(move || desktop::wifi::guest::request(request).detach());
     };
@@ -404,7 +404,7 @@ fn HiddenEntry(editor: Editor, status: Memo<WifiStatus>, other: Signal<bool>) ->
         let request = WifiRequest::JoinHidden {
             ssid: ssid.clone(),
             security,
-            password: (security != WifiSecurity::Open).then(|| password.get_untracked()),
+            password: (security != WifiSecurity::Open).then(|| password.get_untracked().into()),
         };
         joining.set(Some(ssid));
         password.set(String::new());
