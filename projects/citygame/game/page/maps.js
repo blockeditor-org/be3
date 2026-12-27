@@ -3,7 +3,7 @@
 // deck, the one you stand on unless you leaf up or down. Warren has pages of its own kind, in levels.js.
 const MAPC = { page: '#e6ebe9', land: '#f8f4ea', ink: '#14181c', soft: '#5d6a6e', station: '#d2452b', sky: '#2c5f74' };
 /** The floors a platform has streets on, from below. */
-const floorsOf = p => FLOORS9[p] ??= [...new Set([0, ...UPS.filter(u => u.p === p).map(u => u.f), ...RIG.site.p === p ? rigFloors() : []])].sort((a, b) => a - b), FLOORS9 = [];
+const floorsOf = p => FLOORS9[p] ??= [...new Set([0, ...UPS.filter(u => u.p === p).map(u => u.f), ...hungOf(p) ? deckFloors(hungOf(p)) : []])].sort((a, b) => a - b), FLOORS9 = [];
 /** The one of them that somebody at height y is on, or came up from. */
 const floorAt = (p, y) => { const f = Math.max(y > -6 ? 0 : -99, Math.round(y / FH)); return floorsOf(p).reduce((o, s) => s <= f && (s <= 0 || s > o || !o) ? s : o, floorsOf(p)[0]); };
 const floorTag = f => f < 0 ? 'B' + -f : f ? String(f) : 'G';

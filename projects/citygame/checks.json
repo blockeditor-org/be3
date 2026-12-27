@@ -23,6 +23,8 @@
     {"name": "sites-walk-3", "file": "player/sites.js", "args": ["part=3"]},
     {"name": "rigging-0", "file": "player/rigging.js", "args": ["part=0"]},
     {"name": "rigging-1", "file": "player/rigging.js", "args": ["part=1"]},
+    {"name": "weirs-0", "file": "player/rigging.js", "args": ["place=weirs", "part=0"]},
+    {"name": "weirs-1", "file": "player/rigging.js", "args": ["place=weirs", "part=1"]},
     {"name": "backs", "file": "player/backs.js"},
     {"name": "lifts", "file": "player/lifts.js"},
     {"name": "leaves", "file": "player/leaves.js"},
