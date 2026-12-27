@@ -56,7 +56,8 @@ impl Raw {
     }
 
     fn write_field(&self, id: u32, w: &mut Writer) -> Result<(), Error> {
-        w.raw_field(Key::new(id), self.wire, &self.contents)
+        w.raw_field(Key::new(id), self.wire, &self.contents);
+        Ok(())
     }
 }
 

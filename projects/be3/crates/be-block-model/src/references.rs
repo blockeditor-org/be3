@@ -249,12 +249,12 @@ fn walk_value(value: &Value, found: &mut Vec<Uuid>) {
 }
 
 fn walk_bytes(bytes: &[u8], found: &mut Vec<Uuid>) {
-    let references = be_wasm_schema::references(Wire::Message, bytes).unwrap_or_default();
+    let references = be_wasm_schema::references(bytes).unwrap_or_default();
     found.extend(references.into_iter().map(Uuid::from));
 }
 
-/// The blocks a value referenced, each once: `contents` of wire type `wire`.
-pub(crate) fn within(wire: Wire, contents: &[u8]) -> Vec<Uuid> {
-    let references = be_wasm_schema::references(wire, contents).unwrap_or_default();
+/// The blocks a value references, each once: `bytes` as be-wasm-schema encodes it.
+pub(crate) fn within(bytes: &[u8]) -> Vec<Uuid> {
+    let references = be_wasm_schema::references(bytes).unwrap_or_default();
     distinct(references.into_iter().map(Uuid::from).collect())
 }

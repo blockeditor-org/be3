@@ -207,23 +207,22 @@ impl Writer {
     }
 
     /// A value of wire type `wire` from its bytes alone (`Reader::raw_value`).
-    pub fn raw_value(&mut self, wire: Wire, contents: &[u8]) -> Result<(), Error> {
+    pub fn raw_value(&mut self, wire: Wire, contents: &[u8]) {
         if wire.has_length() {
             self.prefix(contents.len());
         }
         self.bytes(contents);
-        Ok(())
     }
 
     /// The field `key` names from its value's bytes alone (`Reader::raw_field`). A message with
     /// no fields is written as nothing, as `field` writes it.
-    pub fn raw_field(&mut self, key: Key, wire: Wire, contents: &[u8]) -> Result<(), Error> {
+    pub fn raw_field(&mut self, key: Key, wire: Wire, contents: &[u8]) {
         let wire = match wire {
             Wire::Message if contents.is_empty() => Wire::Empty,
             wire => wire,
         };
         self.key(key, wire);
-        self.raw_value(wire, contents)
+        self.raw_value(wire, contents);
     }
 
     /// The field `key` names, holding a message `body` writes, or nothing when it writes no
