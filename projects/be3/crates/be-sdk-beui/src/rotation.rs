@@ -109,12 +109,13 @@ fn RotationTile(
     let screen = format!("{name}.screen");
     let now = create_memo(move || current.get() == rotation);
     let label = create_memo(move || rotation_name(rotation, landscape.get()).to_owned());
+    let width = use_text_room(ITEM_WIDTH);
     let description = move || match now.get() {
         true => "Now".to_owned(),
         false => String::new(),
     };
     view! {
-        <Frame width=ITEM_WIDTH>
+        <Frame width>
             <List spacing=ITEM_SPACING align=Align::Center>
                 <TileButton
                     @test_id={name}
@@ -137,7 +138,9 @@ fn RotationTile(
                         <LittleScreen size={size} />
                     </Frame>
                 </TileButton>
-                <Text style=TextStyle::CAPTION align=TextAlign::Center>{label}</Text>
+                <Text size=TextSize::Xs color=TextColor::Muted align=TextAlign::Center>
+                    {label}
+                </Text>
                 <Show value={now}>
                     <Text size=TextSize::Xs color=TextColor::Accent>"Now"</Text>
                 </Show>

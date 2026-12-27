@@ -9,7 +9,7 @@ use beui::Overflow;
 use super::{Steps, Table};
 use beui::{Align, Direction};
 
-const NUMBER_WIDTH: f32 = 30.0;
+const NUMBER_WIDTH: f32 = 36.0;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct Cell {

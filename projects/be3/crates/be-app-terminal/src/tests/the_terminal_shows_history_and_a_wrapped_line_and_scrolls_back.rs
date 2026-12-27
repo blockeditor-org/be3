@@ -27,7 +27,7 @@ fn the_terminal_shows_history_and_a_wrapped_line_and_scrolls_back() {
     assert!(harness.sent().is_empty(), "the screen follows the document");
     harness.editor.snapshot("a_running_terminal");
 
-    let screen = harness.editor.rect_of("terminal.screen");
+    let screen = harness.editor.rect();
     for _ in 0..4 {
         harness
             .editor

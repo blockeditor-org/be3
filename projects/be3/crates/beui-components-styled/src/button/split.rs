@@ -4,14 +4,15 @@ use beui_components_unstyled::ButtonHandle;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::ICON_CHEVRON_DOWN;
-use beui_view::types::{Align, Direction, Image, Justify, TextAlign};
+use beui_view::types::{Align, Align2, Direction, Image, Justify, TextAlign};
 
 use super::{ButtonContent, ButtonRole};
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::place::{Place, Placed};
 use crate::text::{Icon, Text};
-use crate::tokens::{CornerSet, Padding, Size, Space, Stroke};
+use crate::theme::use_density;
+use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 
 const INSET: Space = Space::Xs2;
@@ -34,13 +35,7 @@ pub(super) fn SplitFrame(
     let border = create_memo(move || role.get().border(place.get()));
     let grow = create_memo(move || if wide.get() { 1.0 } else { 0.0 });
     view! {
-        <Frame
-            fill={fill}
-            border={border}
-            radius=Radius::Md
-            padding=INSET
-            height={place.look(|place| place.height(false))}
-        >
+        <Frame fill={fill} border={border} radius=Radius::Md padding=INSET>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow={grow}>{main}</ListItem>
                 {arrow}
@@ -72,7 +67,7 @@ pub(super) fn MainFace(
     });
     view! {
         <Tooltip label={handle.tooltip}>
-            <HalfFace handle role held=pressed side=Side::Leading padding={padding}>
+            <HalfFace handle role held=pressed place side=Side::Leading padding={padding}>
                 <ButtonContent
                     handle
                     role
@@ -119,7 +114,7 @@ pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, place: Pla
                 />
             </Frame>
             <Tooltip label={tooltip}>
-                <HalfFace handle role held side=Side::Trailing padding={padding}>
+                <HalfFace handle role held place side=Side::Trailing padding={padding}>
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                         <Text
                             size={place.look(|place| place.text(false))}
@@ -155,6 +150,7 @@ fn HalfFace(
     handle: ButtonHandle,
     role: Memo<ButtonRole>,
     held: Prop<bool>,
+    place: Placed,
     side: Side,
     padding: Memo<Padding>,
     children: Child,
@@ -173,6 +169,12 @@ fn HalfFace(
             false => ColorRole::None,
         }
     });
+    let density = use_density();
+    // Within the frame's inset the two are as tall as another button.
+    let height = create_memo(move || match place.get().height(false, density.get()) {
+        Length::AtLeast(size) => Length::AtLeast(Size::Custom(size.px() - 2.0 * INSET.px())),
+        height => height,
+    });
     view! {
         <Frame
             focus={focused}
@@ -180,7 +182,16 @@ fn HalfFace(
             radius=Radius::Md
             corners={side.corners()}
         >
-            <Frame fill={fill} radius=Radius::Sm corners={side.corners()} padding>{children}</Frame>
+            <Frame
+                fill={fill}
+                radius=Radius::Sm
+                corners={side.corners()}
+                padding
+                height
+                align={Align2::new(Align::Stretch, Align::Center)}
+            >
+                {children}
+            </Frame>
         </Frame>
     }
 }

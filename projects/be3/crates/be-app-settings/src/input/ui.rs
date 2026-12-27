@@ -16,7 +16,7 @@ use super::remapper::RemapperSetting;
 use crate::custom::unlisted;
 use beui::Extent;
 
-const VALUE_WIDTH: f32 = 64.0;
+const VALUE_WIDTH: f32 = 72.0;
 
 pub(super) type Settings = LayeredSettings<InputSettings>;
 type DeviceKey = (String, u32, u32);
@@ -596,7 +596,7 @@ fn SliderSetting(
                     @test_id={format!("input.{id}")}
                 />
             </ListItem>
-            <ListItem length=VALUE_WIDTH>
+            <ListItem min=VALUE_WIDTH>
                 <Text color=TextColor::Muted align=TextAlign::End @test_id={readout_id}>
                     {readout}
                 </Text>
