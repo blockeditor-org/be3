@@ -290,7 +290,7 @@ fn merge_client<U: AsRef<[u8]>>(ours: &[U], merged: &[U]) -> u64 {
 /// entry) at a time: what they share keeps its identities in `ours`, which the session's edits
 /// name, so an edit made on it before the merge, applied after, still lands. Rebuilt from its
 /// items instead, every item would be new, and such an edit would apply as nothing.
-fn spliced<T: Clone, U: AsRef<[u8]> + Ord + std::hash::Hash>(
+fn spliced<T: Clone, U: AsRef<[u8]> + Eq + std::hash::Hash>(
     ours: &Sequence<T>,
     ours_units: &[U],
     merged_units: &[U],
@@ -414,9 +414,9 @@ fn both_changed_lines(
 }
 
 /// The most bytes a side of the lines both sides changed may hold for them to be merged a
-/// character at a time: the diff is quadratic in what differs, so larger lines refuse the
+/// character at a time: past it what the two share is not all found, so larger lines refuse the
 /// merge (`Conflicts::refused`) rather than lose what ours wrote there.
-const CHARACTER_MERGE_BYTES: usize = 4096;
+const CHARACTER_MERGE_BYTES: usize = be_block_commit::merge::COMPARED_WHOLE;
 
 /// Whether lines both sides changed are past `CHARACTER_MERGE_BYTES`.
 fn too_long(base: &[u8], ours: &[u8], theirs: &[u8]) -> bool {
@@ -435,7 +435,7 @@ fn merged_characters(base: &[u8], ours: &[u8], theirs: &[u8]) -> Vec<u8> {
 }
 
 /// A line of a text merged by line: its bytes, and whether they end it.
-trait Line: Clone + Eq + std::hash::Hash + Ord {
+trait Line: Clone + Eq + std::hash::Hash {
     /// Ends it with a newline unless it already ends with one.
     fn end(&mut self);
 }
