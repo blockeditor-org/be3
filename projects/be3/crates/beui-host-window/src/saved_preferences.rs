@@ -78,8 +78,8 @@ impl<A: Program> Program for SavedPreferences<A> {
         self.program.close_requested()
     }
 
-    fn exiting(&mut self) {
-        self.program.exiting();
+    fn exiting(&mut self, failed: bool) {
+        self.program.exiting(failed);
     }
 
     fn input(

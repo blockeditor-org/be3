@@ -351,8 +351,8 @@ impl Runner {
     pub fn exit(&mut self) {
         if !self.exited {
             self.exited = true;
-            let program = &mut self.program;
-            if let Err(payload) = catch_unwind(AssertUnwindSafe(|| program.exiting())) {
+            let (program, failed) = (&mut self.program, self.failure.is_some());
+            if let Err(payload) = catch_unwind(AssertUnwindSafe(|| program.exiting(failed))) {
                 self.failure.get_or_insert_with(|| {
                     format!("while exiting: {}", be_wasm_panic::message(&*payload))
                 });

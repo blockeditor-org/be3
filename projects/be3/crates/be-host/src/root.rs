@@ -166,7 +166,7 @@ pub(crate) fn run_background(
         heard = Some(be_wasm_guest_host::bell::rung());
         stepped.frame(Vec::new());
     }
-    stepped.program_mut().exiting();
+    stepped.program_mut().exiting(false);
     ended(stepped.program_mut());
 }
 
@@ -2550,7 +2550,7 @@ impl beui::native::Program for RootShell {
         steps
     }
 
-    fn exiting(&mut self) {
+    fn exiting(&mut self, _failed: bool) {
         // Its window went, or its frame panicked, with nobody asking the root. One that ran no
         // frame yet holds nothing to save: a push's root ends so for the activity, which waits.
         #[cfg(not(target_arch = "wasm32"))]

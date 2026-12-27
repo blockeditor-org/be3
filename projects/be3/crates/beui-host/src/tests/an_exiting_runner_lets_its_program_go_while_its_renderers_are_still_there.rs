@@ -53,7 +53,7 @@ impl Program for Holding {
         self.0.update(|log| log.push("updated"));
     }
 
-    fn exiting(&mut self) {
+    fn exiting(&mut self, _failed: bool) {
         self.0.update(|log| log.push("exiting"));
     }
 }
