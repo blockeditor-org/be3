@@ -17,6 +17,7 @@ be-wasm-thread-priority = { path = "../be-wasm-thread-priority" }
 image = { workspace = true, features = ["png"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+wgpu.workspace = true
 xxhash-rust = { workspace = true, features = ["xxh3"] }
 zip = { workspace = true, features = ["deflate"] }
 zstd.workspace = true

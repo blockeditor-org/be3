@@ -5,10 +5,10 @@ use std::{
 };
 
 use be_wasm_host::{
-    App, Host, Interrupter,
-    tape::{Answer, Call, Called, Loading, Recorder, Tape},
+    App, Host, Interrupter, PresentedTexture,
+    tape::{self, Answer, Call, Called, Loading, Recorder, Tape},
 };
-use be_wasm_ops::MethodId;
+use be_wasm_ops::{MethodId, method_id};
 
 use crate::{
     hash::Hash,
@@ -19,6 +19,8 @@ use crate::{
 pub struct Replay {
     app: App,
     playing: Playing,
+    /// What it draws on (`drawn`).
+    device: Option<wgpu::Device>,
     interrupter: Interrupter,
     /// The step that began as the guest loaded, until it is run.
     started: Option<Duration>,
@@ -31,6 +33,17 @@ pub struct Replay {
 const UNFINISHED: Duration = Duration::from_secs(2);
 /// How long any other does, which only another module than the recorded one can hang in.
 const FINISHED: Duration = Duration::from_secs(60);
+
+/// How many presents ago what a canvas's next frame is drawn on was shown.
+const AGE: MethodId = method_id("be3:gpu/host@0.1.0#age");
+
+/// A gpu for a guest that draws as it is played again (`Replay::drawn`).
+pub struct Drawn {
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    /// Whether each frame is drawn whole, as onto a new canvas, rather than only what it changes.
+    pub whole: bool,
+}
 
 /// One step of a guest, as it was recorded and came out again.
 #[derive(Debug, PartialEq, Eq)]
@@ -68,6 +81,26 @@ impl Replay {
         module: &[u8],
         library: impl Fn(&str) -> Result<Vec<u8>, String>,
     ) -> Result<Self, String> {
+        Self::played(recording, module, library, None)
+    }
+
+    /// As `load`, but the guest draws on `drawn`, which answers what it asks of its gpu. A step
+    /// then differs only where the clocks it reads are others: another gpu is waited for otherwise.
+    pub fn drawn(
+        recording: Vec<u8>,
+        module: &[u8],
+        library: impl Fn(&str) -> Result<Vec<u8>, String>,
+        drawn: Drawn,
+    ) -> Result<Self, String> {
+        Self::played(recording, module, library, Some(drawn))
+    }
+
+    fn played(
+        recording: Vec<u8>,
+        module: &[u8],
+        library: impl Fn(&str) -> Result<Vec<u8>, String>,
+        drawn: Option<Drawn>,
+    ) -> Result<Self, String> {
         let (mut reader, header) = Reader::new(recording)?;
         let Some(Entry::Began {
             call: Call::Start,
@@ -86,9 +119,14 @@ impl Replay {
             over: false,
             last: HashMap::new(),
             delivered: Vec::new(),
+            drawn_whole: drawn.as_ref().map(|drawn| drawn.whole),
         })));
-        let mut host = Host::on_demand(|| Err("a replay has no gpu".to_owned()))?
-            .with_recorder(Some(Arc::new(playing.clone())));
+        let device = drawn.as_ref().map(|drawn| drawn.device.clone());
+        let host = match drawn {
+            Some(Drawn { device, queue, .. }) => Host::new(device, queue)?,
+            None => Host::on_demand(|| Err("a replay has no gpu".to_owned()))?,
+        };
+        let mut host = host.with_recorder(Some(Arc::new(playing.clone())));
         if let Some(limit) = header.memory_limit {
             host = host.with_memory_limit(limit);
         }
@@ -101,6 +139,7 @@ impl Replay {
         Ok(Self {
             app,
             playing,
+            device,
             interrupter,
             started: Some(at),
             differs: None,
@@ -115,6 +154,15 @@ impl Replay {
         self.app.deliver(frames);
         self.app.step()?;
         Ok(self.app.take_outbound())
+    }
+
+    /// The surfaces the guest presented since this was last asked, as they show.
+    pub fn take_presented(&mut self) -> Vec<PresentedTexture> {
+        let presented = self.app.take_presented();
+        presented
+            .into_iter()
+            .filter_map(|surface| self.app.presented_surface(surface))
+            .collect()
     }
 
     /// When the next step begins, since the guest did, or None once the recording ends.
@@ -173,6 +221,10 @@ impl Replay {
         };
         let delivered = std::mem::take(&mut self.playing.reading().delivered);
         self.app.deliver(delivered.clone());
+        if let Some(device) = &self.device {
+            // What it waits on is done, so what the step hears of it is the same each time.
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        }
         let app = &mut self.app;
         let run = || match call {
             Call::Start => app.start(),
@@ -250,6 +302,8 @@ struct Reading {
     last: HashMap<MethodId, Answer<'static>>,
     /// The frames the next step is given, as far as they were read.
     delivered: Vec<Vec<u8>>,
+    /// Where the guest draws (`Replay::drawn`), whether it draws each frame whole.
+    drawn_whole: Option<bool>,
 }
 
 enum Ended {
@@ -326,8 +380,37 @@ impl Reading {
         Ok(Answer::Nothing)
     }
 
+    /// What `import` answers a guest that draws: none for what its gpu does, and what the step's
+    /// next answer to it was for the rest, or its last where that step asked no more.
+    fn drawing(&mut self, import: MethodId, whole: bool) -> Option<Answer<'static>> {
+        match import {
+            AGE if whole => return Some(Answer::Number(0)),
+            tape::WAIT => return Some(Answer::Nothing),
+            tape::CLOCK | tape::RANDOM => {}
+            _ => return None,
+        }
+        while let Ok(Some(Entry::Passed(_) | Entry::Answered { .. })) = self.peek() {
+            if let Some(Entry::Answered {
+                import: recorded,
+                answer,
+                ..
+            }) = self.next.take()
+                && recorded == import
+            {
+                self.last.insert(import, answer.clone());
+                return Some(answer);
+            }
+        }
+        Some(self.last.get(&import).cloned().unwrap_or(Answer::Nothing))
+    }
+
     /// How the step ended, which returned or not, by the recording.
     fn end(&mut self, returned: bool, failure: Option<&str>) -> Result<Ended, String> {
+        if self.drawn_whole.is_some() {
+            while let Some(Entry::Passed(_) | Entry::Answered { .. }) = self.peek()? {
+                self.next = None;
+            }
+        }
         if self.passing > 0 {
             return Err("the guest called less than it had".to_owned());
         }
@@ -349,7 +432,7 @@ impl Reading {
                         None => "the step ended otherwise than it had".to_owned(),
                     });
                 }
-                if hash != self.hash.whole() {
+                if self.drawn_whole.is_none() && hash != self.hash.whole() {
                     return Err("the guest called or sent something else than it had".to_owned());
                 }
                 Ok(Ended::As {
@@ -382,6 +465,10 @@ impl Tape for Playing {
         if reading.over {
             let last = reading.last.get(&called.import).cloned();
             return Some(last.unwrap_or(Answer::Nothing));
+        }
+        if let Some(whole) = reading.drawn_whole {
+            reading.called.push(called.import);
+            return reading.drawing(called.import, whole);
         }
         reading.hash.called(called);
         reading.called.push(called.import);

@@ -50,5 +50,15 @@ that step), and neither does the root of a recording made while `drive` held the
 - **A recording that is missing** says why: the guest held a secret, is the stack,
   which is never recorded, or the file grew too large (`without-recordings.txt`).
 
-A replay holds no fault of the host, the renderer, the platform, the block stack or the server: of
-those a report has the picture and the performance report.
+## Whether it drew right
+
+`--check-drawing` after the guest plays it twice on this machine's gpu (`VK_ICD_FILENAMES` picks
+one), up to `--to`: once as it draws, each frame onto what its canvases hold, and once with every
+frame drawn whole. It says each frame whose pixels differ, or that changed more than it said, with
+where, and keeps pictures of the first four beside the paintings (`-drawn`, `-whole`, `-differs`).
+None means that what is wrong lies past the app's drawing: in how the host shows it, in the order
+the two reached the gpu, or in the person's gpu. A thousand frames of a phone's screen take some
+minutes.
+
+A replay without it holds no fault of the renderer, and none holds one of the host, the platform,
+the block stack or the server: of those a report has the picture and the performance report.
