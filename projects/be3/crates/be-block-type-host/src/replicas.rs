@@ -3703,6 +3703,7 @@ impl<H: Host> Replicas<H> {
                 replies,
                 pending,
             );
+            handle.all_resent(connection);
             handle
         })?;
         self.blocks.insert(block, replica);
@@ -4228,6 +4229,7 @@ impl<H: Host> Replicas<H> {
             for &(editor, ..) in &editors {
                 handle.resent(connection, editor);
             }
+            handle.all_resent(connection);
         });
         answer_withheld(&mut self.replies, module, open);
         lost
@@ -4288,12 +4290,12 @@ impl<H: Host> Replicas<H> {
         open.departed.remove(&editor);
         let held = acknowledged(&self.forwarded, open.block, &open.replay, editor);
         let (module, handle) = (open.module, open.handle);
-        let editable = editable && !open.marked;
+        let (editable, withheld) = (editable && !open.marked, open.withheld);
         self.modules.call(module, |connection| {
             handle.attach(connection, editor, editable, held);
             // This replica was given already whatever the host kept of the editor's edits, so
-            // its snapshot can go out at once.
-            if new {
+            // its snapshot can go out at once; a `withheld` one is yet to be given others'.
+            if new && !withheld {
                 handle.resent(connection, editor);
             }
         });
@@ -4325,6 +4327,7 @@ impl<H: Host> Replicas<H> {
             &mut open.replay,
             &open.departed,
         );
+        let editors = &open.editors;
         self.modules.call(module, |connection| {
             resend(
                 handle,
@@ -4338,6 +4341,10 @@ impl<H: Host> Replicas<H> {
                 replies,
                 pending,
             );
+            for editor in editors.keys() {
+                handle.resent(connection, *editor);
+            }
+            handle.all_resent(connection);
         });
         answer_withheld(&mut self.replies, module, open);
     }
@@ -7576,8 +7583,11 @@ impl<H: Host> Replicas<H> {
                     replies,
                     pending,
                 );
-                for &(editor, ..) in &editors {
-                    handle.resent(connection, editor);
+                if !withheld {
+                    for &(editor, ..) in &editors {
+                        handle.resent(connection, editor);
+                    }
+                    handle.all_resent(connection);
                 }
                 if closing {
                     handle.resource_drop(connection);
@@ -7627,14 +7637,6 @@ impl<H: Host> Replicas<H> {
             open.reported_clean(status.sealed_taken);
         }
         open.journaled_taken = status.journaled_taken;
-        // What was carried onto other positions is not what comes of it on these, which the
-        // replica gives (`Call::KeepCarried`). One that has not loaded yet has none.
-        if status.undo.is_some() && status.positions != open.positions {
-            open.positions = status.positions;
-            open.carried.clear();
-            open.edits_changed = true;
-            open.run_kept = false;
-        }
         let became_unreadable = status.unreadable.is_some() && open.status.unreadable.is_none();
         open.status = status.clone();
         // It loaded, or never will: from here its module says what it holds.
@@ -8406,12 +8408,12 @@ impl<H: Host> Replicas<H> {
                 carried,
                 ..
             } => {
-                // With the positions they were carried onto, as a status reporting those would
-                // keep them (`report`), whichever comes first. The opening after this one
-                // carries what it holds itself.
+                // The positions with what the edits are on them, never one without the other.
+                // The opening after this one carries what it holds itself.
                 if let Some(open) = self.open.get_mut(&replica)
                     && open.epoch == epoch
                 {
+                    open.run_kept &= open.positions == positions;
                     open.positions = positions;
                     open.carried = carried
                         .into_iter()
