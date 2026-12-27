@@ -1523,6 +1523,7 @@ async fn index(
     let (batches, roots, more) = {
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         if held.search.off {
+            held.search.reading = None;
             return false;
         }
         let roots = unindexed_roots(&mut held);
