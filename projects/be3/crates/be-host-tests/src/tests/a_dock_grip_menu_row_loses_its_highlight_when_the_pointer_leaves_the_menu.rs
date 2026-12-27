@@ -14,7 +14,7 @@ fn a_dock_grip_menu_row_loses_its_highlight_when_the_pointer_leaves_the_menu() {
     let row = "MenuItemCheckBox \"Icons only\"";
     host.wait(row);
     host.run(&["move", row]);
-    host.run(&["move", "Tab \"Settings\""]);
+    host.run(&["move", "Tab \"Files\""]);
     host.wait(row);
     host.snapshot("a_dock_grip_menu_row_loses_its_highlight_when_the_pointer_leaves_the_menu");
     host.key("Escape");

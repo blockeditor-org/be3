@@ -1,0 +1,38 @@
+use super::*;
+
+const TITLE: &str = "Heading \"Revision history\"";
+
+/// From More: wide, beside the text in its tab; on a phone a page over it, which back returns from.
+#[test]
+fn history_opens_beside_its_document_and_a_restart_does_not_show_it() {
+    let mut host = HostTest::start(Options::default());
+    add_to_my_files(&mut host, "Text");
+    host.click("#text.surface");
+    host.type_text("Recipes");
+    host.synced();
+    host.click(MORE);
+    host.click(HISTORY);
+    host.wait(TITLE);
+    host.wait("UTC · Current");
+    assert!(host.shown("#text.surface"), "it opens beside the text");
+
+    host.restart();
+    host.wait("#text.surface");
+    host.run(&["settle"]);
+    assert!(!host.shown(TITLE) && !host.shown("Tab \"History\""));
+
+    host.become_a_phone("390x844");
+    host.pause(600);
+    host.wait("#text.surface");
+    host.click("#dock.menu");
+    host.click("MenuItem \"History\"");
+    host.wait(TITLE);
+    host.pause(600);
+    assert!(!host.shown("#text.surface"), "it is a page over the text");
+    host.snapshot("on_a_phone_a_documents_history_is_a_page_over_it");
+    host.click("#dock.back");
+    host.pause(600);
+    host.wait("#text.surface");
+    host.gone(TITLE);
+    host.close();
+}

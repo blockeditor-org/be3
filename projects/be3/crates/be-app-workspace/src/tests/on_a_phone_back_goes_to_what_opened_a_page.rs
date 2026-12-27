@@ -1,6 +1,7 @@
 use be_sdk_beui::HistoryRequest;
 
 use super::*;
+use be_sdk_beui::beui::dock::TabId;
 
 fn back(fixture: &mut Fixture) {
     fixture.test.click("dock.back");
@@ -52,16 +53,21 @@ fn on_a_phone_back_goes_to_what_opened_a_page() {
         "its history goes back to the document whose notice opened it"
     );
 
+    let history = crate::revisions::history_tab(TabId::new(2)).value();
+    pick(&mut fixture, history);
+    assert!(
+        !fixture.test.shown("dock.back"),
+        "the history stayed open, and picking it is not opening it"
+    );
+    pick(&mut fixture, 2);
     back(&mut fixture);
     assert!(fixture.shown().is_empty());
     assert!(
         !fixture.test.shown("dock.back"),
         "the document goes back to the files, and they are under everything"
     );
-
-    pick(&mut fixture, crate::root::REVISIONS.value());
-    assert!(
-        !fixture.test.shown("dock.back"),
-        "the history stayed open, and picking it is not opening it"
-    );
+    fixture.test.click("dock.switch");
+    fixture.test.settle();
+    let listed = format!("dock.switcher.tab.{history}");
+    assert!(!fixture.test.shown(&listed), "its history closed with it");
 }

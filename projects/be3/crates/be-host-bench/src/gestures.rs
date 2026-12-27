@@ -180,13 +180,15 @@ impl Host {
             Some(&[KINDS[0].1]),
             &[&["click", canvas], &["wait", KINDS[1].1]],
         )?;
-        let files: &[&str] = &["click", "Tab \"Files\""];
+        let menu: &[&str] = &["click", "#file-tree.host-menu"];
+        self.run(menu)?;
         self.twice(
             "open the settings",
-            &["click", "Tab \"Settings\""],
+            &["click", "#host.menu.settings"],
             None,
-            &[files],
+            &[&["click", canvas], menu],
         )?;
+        self.run(&["key", "Escape"])?;
         let escape: &[&str] = &["key", "Escape"];
         self.twice(
             "open the palette",

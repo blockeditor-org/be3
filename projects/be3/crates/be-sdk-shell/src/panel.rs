@@ -203,6 +203,7 @@ pub(crate) fn BlockPanel(
     bar: BuildFn<NodeId>,
     preview: Prop<Option<ChildTarget>>,
     on_details: Callback<()>,
+    on_history: Option<Callback<()>>,
 ) -> NodeId {
     let info = create_signal(None::<TabInfo>);
     let watched = RefCell::new(Watched::default());
@@ -227,7 +228,7 @@ pub(crate) fn BlockPanel(
         match session {
             true => nodes,
             false => info.with(|info| match info {
-                Some(info) => with_block_menu(workspace, info, nodes),
+                Some(info) => with_block_menu(workspace, info, on_history, nodes),
                 None => nodes,
             }),
         }
@@ -239,6 +240,7 @@ pub(crate) fn BlockPanel(
                 info={info.read_only()}
                 session
                 docked
+                on_history
                 bar={move || bar.call()}
             />
         }
@@ -365,10 +367,12 @@ fn DockedBlockTab(
     info: ReadSignal<Option<TabInfo>>,
     session: bool,
     docked: ChildDockTab,
+    on_history: Option<Callback<()>>,
     bar: BuildFn<NodeId>,
 ) -> NodeId {
     let ChildDockTab { menu, body, owner } = docked;
     let own = owner.is_none();
+    let on_history = on_history.filter(|_| own);
     let (info, session) = match owner {
         None => (info, session),
         Some(block) => {
@@ -386,7 +390,7 @@ fn DockedBlockTab(
         match session {
             true => nodes,
             false => info.with(|info| match info {
-                Some(info) => with_block_menu(workspace, info, nodes),
+                Some(info) => with_block_menu(workspace, info, on_history, nodes),
                 None => nodes,
             }),
         }

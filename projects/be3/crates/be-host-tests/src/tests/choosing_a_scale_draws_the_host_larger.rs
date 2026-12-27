@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn choosing_a_scale_draws_the_host_larger() {
     let mut host = HostTest::start(Options::default());
-    host.click("Tab \"Settings\"");
+    open_settings(&mut host);
     host.click("#settings.display");
     host.click("#display.scale");
     host.key("Home");

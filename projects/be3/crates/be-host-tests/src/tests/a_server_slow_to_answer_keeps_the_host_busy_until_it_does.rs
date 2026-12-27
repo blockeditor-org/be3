@@ -9,7 +9,7 @@ fn a_server_slow_to_answer_keeps_the_host_busy_until_it_does() {
     server.slow(std::time::Duration::from_millis(400));
     let dev = server.account("Dev");
     let mut host = HostTest::device(&dev);
-    host.click("Tab \"Settings\"");
+    open_settings(&mut host);
     host.wait("#settings.storage");
     host.click("#settings.storage");
     // The page opens its editor on a timer, which the stopped clock moves past; its watch then

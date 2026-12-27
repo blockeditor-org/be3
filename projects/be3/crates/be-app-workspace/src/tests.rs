@@ -4,7 +4,7 @@ use be_sdk_shell::{ClosedViews, SavedLayout};
 use crate::root::FilesView;
 use be_type_workspace::{FolderContent, WorkspaceContent};
 
-use be_sdk_beui::beui::{NodeId, Rect, ScrollDelta, Vec2};
+use be_sdk_beui::beui::{NodeId, Rect, Vec2};
 
 use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::{
@@ -41,6 +41,7 @@ mod a_folder_picked_is_made_empty_in_its_place_by_no_editor;
 mod a_host_panel_the_host_asks_for_is_placed_in_its_own_window;
 mod a_modal_window_sends_presses_on_its_parent_to_itself;
 mod a_new_file_beside_a_workspace_on_a_phone_goes_to_unfiled;
+mod a_page_a_block_opens_of_itself_is_a_document_of_its_own;
 mod a_page_of_changes_to_rows_not_held_is_asked_again_whole;
 mod a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches;
 mod a_pick_into_unfiled_says_it_makes_the_block_there;
@@ -94,6 +95,7 @@ mod crossing_the_phone_width_keeps_the_block_on_show;
 mod each_revision_picked_or_left_closes_the_preview_before_it;
 mod enter_pressed_while_share_members_load_adds_the_match_once_they_arrive;
 mod escape_closes_the_add_menu_and_only_its_cards_ask_to_be_framed;
+mod history_opens_beside_its_document_and_closes_with_it;
 mod importing_a_block_file_in_the_picker_answers_the_pick;
 mod linking_a_block_in_the_picker_answers_the_pick;
 mod on_a_desktop_a_touch_opens_the_add_menu_as_a_sheet_and_a_mouse_as_a_dropdown;
@@ -110,11 +112,10 @@ mod on_a_phone_the_share_sheet_keeps_its_people_as_it_slides_out;
 mod on_a_wide_phone_the_more_sheet_fills_the_screen_width;
 mod renaming_a_tabs_block_wakes_only_that_tabs_title;
 mod resetting_an_unreadable_layout_starts_afresh_and_saves_it;
-mod revision_history_follows_the_active_file_and_previews_it;
-mod revision_history_has_no_file_for_a_native_window;
 mod revision_history_keeps_its_list_in_place_while_a_save_reloads_it;
 mod revision_history_on_a_phone_and_late_replies;
 mod revision_history_previews_a_file_on_a_phone;
+mod revision_history_previews_and_restores_and_moves_to_another_file;
 mod searching_the_link_tree_keeps_matches_and_the_folders_above_them;
 mod sharing_a_block_grants_the_people_added_and_lists_them_again;
 mod showing_a_block_with_another_editor_switches_its_tab;
@@ -348,25 +349,13 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
         self.test.settle();
     }
 
+    /// Opens the history of the document shown from its More.
     fn show_history(&mut self) {
-        let document = self.test.document();
-        let settings = document
-            .root()
-            .and_then(|root| find_text(&document, root, "Settings", Match::Contains))
-            .expect("the sidebar has a Settings tab");
-        let at = document
-            .node_rect(settings)
-            .expect("the tab is laid out")
-            .center();
-        drop(document);
-        self.test.step(vec![
-            be_sdk_beui::beui::Input::PointerMoved(at),
-            be_sdk_beui::beui::Input::Scroll(ScrollDelta::Pixels(Vec2::new(-200.0, 0.0))),
-        ]);
-        self.test.step(vec![be_sdk_beui::beui::Input::ScrollEnded]);
+        self.test.click("dock.editors.menu");
         self.settle();
-        self.click_text("History");
+        self.test.click("dock.editors.menu.workspace.history");
         self.settle();
+        self.test.settle();
     }
 
     fn open_tabs(&self) -> usize {

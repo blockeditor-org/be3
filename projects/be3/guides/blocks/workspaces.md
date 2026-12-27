@@ -266,3 +266,8 @@ is kept, not replaced: `Workspace` builds and saves nothing from it
 (`unreadable_layout()`), and `WorkspaceDialogs` shows `workspace.layout` with
 Copy report, Exit (`Workspace::exit`, `close-editor` on the shell's own block)
 and Reset layout, so a build that can read the bytes still finds them.
+
+A document's version history (be-app-workspace's `RevisionHistory`) opens from its More, or from the
+frame's "Can't undo past here", in a pane beside it in its tab. There is one: it stays with the document it
+was asked for, moves when asked for of another, and closes with its document. Nothing declares it at a
+start, so a restart shows none.

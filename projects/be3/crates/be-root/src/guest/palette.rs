@@ -10,7 +10,6 @@
 use be_lib_ui_types::KeyChord;
 use be_sdk_api::{EditorInstanceId, PaletteMode, ScreenId, ViewRef};
 use be_sdk_root::Embedded;
-use be_wasm_stack_api::{OpenableBlock, OpenedIn};
 
 use super::*;
 use crate::PALETTE_SURFACE;
@@ -40,7 +39,7 @@ struct Row {
 enum Run {
     /// Runs the action `id` of the view of the app `app` that offers it.
     Action { app: u64, view: ViewRef, id: String },
-    /// Opens the block (quick open).
+    /// Opens the block (quick open, the settings).
     Open(OpenableBlock),
     /// Runs the action of this id of the root's dock.
     Dock(String),
@@ -355,6 +354,16 @@ impl Root {
                 Run::Theme,
             ),
         ]);
+        let settings = self.core.borrow().stack.settings.clone();
+        rows.extend(settings.map(|settings| {
+            row(
+                "host.settings",
+                "Settings",
+                beui::icons::ICON_SETTINGS,
+                true,
+                Run::Open(settings),
+            )
+        }));
         if self.lockable.get() {
             rows.push(row(
                 "host.lock",
@@ -498,11 +507,7 @@ impl Root {
         }
         // The block chosen opens as the editor that asked for quick open asked to.
         if let Some(Run::Open(block)) = run {
-            let opened = be_sdk_root::stack::reached(|stack| stack.open_block(from, block));
-            be_wasm_ops::guest::spawn(async move {
-                // A host that stopped answering stops the root too.
-                let _ = opened.await;
-            });
+            open_block(from, block);
         }
     }
 
