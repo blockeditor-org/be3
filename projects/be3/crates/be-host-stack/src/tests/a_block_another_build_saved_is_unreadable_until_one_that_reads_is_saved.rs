@@ -63,10 +63,23 @@ fn a_block_another_build_saved_is_unreadable_until_one_that_reads_is_saved() {
     wait_until("found the block unreadable", |shared| {
         shared.unreadable.contains_key(&shown)
     });
+    // An app's own content does not write over what another build may read.
+    let before = runtime
+        .block_on(outside.remote_head(shown))
+        .expect("its head is read");
+    crate::replace(
+        shown,
+        CounterContent::CONTENT_TYPE,
+        be_lib_parts::WrittenContent::whole(CounterContent::default().encode()),
+    );
+    wait_until("refused to replace the block", |shared| {
+        (shared.error.as_deref()).is_some_and(|error| error.contains("is not replaced"))
+    });
     let mut five = CounterContent::default();
     five.apply(&be_type_example_counter::Counter::add(5));
     runtime.block_on(async {
         let head = outside.remote_head(shown).await.expect("its head is read");
+        assert_eq!(head, before, "the replacement was saved over it");
         let saved = outside.save(shown, &five, head).await;
         let saved = saved.expect("content that reads is saved");
         saved.published().expect("it is published");
