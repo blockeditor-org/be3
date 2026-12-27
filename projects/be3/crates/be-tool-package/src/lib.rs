@@ -1,6 +1,7 @@
 pub mod apk;
 pub mod archive;
 pub mod hashes;
+pub mod names;
 pub mod plan;
 pub mod stage;
 

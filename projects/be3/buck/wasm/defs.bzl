@@ -121,7 +121,10 @@ def role_link_flags(role):
 # which for an app is the entry point its manifest names. A release build runs
 # wasm-opt over it: after rustc, -O2 takes a further tenth off an app's code
 # and a third off a game, where -Oz takes a little more at twice the time. -g
-# keeps the name section, which is what a guest's backtrace is read with.
+# keeps the name section, which is what a guest's backtrace is read with, and the
+# hosts would hold in memory whole: it is then compressed into a section of its own
+# (be-wasm-dylink's names), but for a module wasm-bindgen binds, which numbers its
+# functions anew.
 # A module wasm-bindgen binds after it (every role but a guest's) hands JavaScript
 # its closures' functions, which nothing in it calls and only wasm-bindgen exports:
 # wasm-opt would empty them, so it skips the pass that does, and wasm-bindgen drops
@@ -150,7 +153,8 @@ def _wasm_module_impl(ctx: AnalysisContext) -> list[Provider]:
     if not ctx.attrs.optimize:
         module = _planned(ctx, name, shared, linked) if planned else ctx.actions.copy_file(name, shared)
         return [DefaultInfo(default_output = module), libraries, staged]
-    module = ctx.actions.declare_output("optimized.wasm" if planned else name)
+    packed = not ctx.attrs.bound
+    module = ctx.actions.declare_output("optimized.wasm" if planned or packed else name)
     ctx.actions.run(
         cmd_args(
             ctx.attrs._wasm_opt[RunInfo],
@@ -164,6 +168,13 @@ def _wasm_module_impl(ctx: AnalysisContext) -> list[Provider]:
         ),
         category = "wasm_opt",
     )
+    if packed:
+        optimized = module
+        module = ctx.actions.declare_output("packed.wasm" if planned else name)
+        ctx.actions.run(
+            cmd_args(ctx.attrs._package_tools[RunInfo], "names", module.as_output(), optimized),
+            category = "wasm_names",
+        )
     if planned:
         module = _planned(ctx, name, module, linked)
     return [DefaultInfo(default_output = module), libraries, staged]

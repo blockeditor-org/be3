@@ -630,7 +630,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   limit from the thread's real stack end (`engine::limit_stack`, `STACK_MARGIN` short of it, or a quarter of a smaller stack),
   since V8 would otherwise allow a fixed size below where the thread first locked the isolate.
   The v8 crate does not bind `Isolate::SetStackLimit`, so it is called by its C++ name.
-- **Traps.** A trap's backtrace is V8's stack (`--stack-trace-limit=100`);
+- **Traps.** A trap's backtrace is V8's stack (`--stack-trace-limit=100`), in a release build with
+  the functions named from the module's compressed names (be-wasm-dylink's `names`,
+  projects/be3/decisions/shipped_bundle_size_settings.md);
   `BE3_PERF_MAP` turns on `--perf-basic-prof` (projects/be3/guides/performance.md).
 
 Under the root, be-sdk-root's `Embedded` shows each view of an instance and

@@ -511,6 +511,7 @@ third_party = {
             "wasi": {},
             "wasi-guest": {},
             "wasi-html": {},
+            "wasm32-bindgen": {},
             "windows-arm64": {},
             "windows-x86_64": {},
         },
@@ -9861,6 +9862,15 @@ third_party = {
                     "std",
                 ],
             },
+            "wasm32-bindgen": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                ],
+                "features": [
+                    "default",
+                    "std",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":cfg-if-1.0.4",
@@ -17476,6 +17486,18 @@ third_party = {
                 ],
             },
             "wasi-html": {
+                "deps": [
+                    ":crc32fast-1.5.0",
+                    ":miniz_oxide-0.8.9",
+                ],
+                "features": [
+                    "any_impl",
+                    "default",
+                    "miniz_oxide",
+                    "rust_backend",
+                ],
+            },
+            "wasm32-bindgen": {
                 "deps": [
                     ":crc32fast-1.5.0",
                     ":miniz_oxide-0.8.9",
@@ -31177,6 +31199,17 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "simd",
+                    "simd-adler32",
+                    "with-alloc",
+                ],
+            },
+            "wasm32-bindgen": {
+                "deps": [
+                    ":adler2-2.0.1",
+                    ":simd-adler32-0.3.9",
+                ],
+                "features": [
                     "simd",
                     "simd-adler32",
                     "with-alloc",
@@ -52056,6 +52089,7 @@ third_party = {
                     "std",
                 ],
             },
+            "wasm32-bindgen": {},
             "windows-arm64": {
                 "features": [
                     "const-generics",

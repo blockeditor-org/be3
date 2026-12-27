@@ -520,6 +520,8 @@ pub(crate) struct Running {
     /// Owned here, freed after the isolate; the isolate's host functions reach it
     /// (state::state_of), so it is never borrowed across a call into the guest.
     state: NonNull<State>,
+    /// The modules it is made of, for the names of a trap's functions (`engine::named`).
+    modules: Vec<Arc<v8::CompiledWasmModule>>,
 }
 
 // the State and the isolate's handles move with the guest, and only the thread that
@@ -557,6 +559,7 @@ impl Running {
             context,
             exhausted,
         } = engine::isolate();
+        let mut modules = Vec::new();
         let made = {
             let mut locker = isolate.lock();
             engine::limit_stack(&locker);
@@ -564,9 +567,21 @@ impl Running {
             let local = v8::Local::new(scope, &context);
             let scope = &mut v8::ContextScope::new(scope, local);
             v8::tc_scope!(let caught, scope);
-            let made = Self::make(caught, host, &isolate, code, beside, wake, setup);
+            let made = Self::make(
+                caught,
+                host,
+                &isolate,
+                code,
+                beside,
+                wake,
+                setup,
+                &mut modules,
+            );
             made.map_err(|error| match caught.has_caught() {
-                true => format!("{error}: {}", crate::engine::thrown!(caught)),
+                true => {
+                    let thrown = crate::engine::thrown!(caught);
+                    format!("{error}: {}", engine::named(&thrown, &modules))
+                }
                 false => error,
             })
         };
@@ -578,6 +593,7 @@ impl Running {
                 exports: ManuallyDrop::new(exports),
                 called: ManuallyDrop::default(),
                 state,
+                modules,
             }),
             Err(error) => {
                 drop(context);
@@ -595,6 +611,7 @@ impl Running {
         beside: &Beside<'_>,
         wake: &Arc<Wake>,
         setup: Setup,
+        modules: &mut Vec<Arc<v8::CompiledWasmModule>>,
     ) -> Result<(NonNull<State>, v8::Global<v8::Object>), String> {
         let app = match code {
             Code::Bytes(bytes) => {
@@ -609,6 +626,12 @@ impl Running {
             Code::Compiled(module) => module,
         };
         let program = host.program(scope, app, beside)?;
+        modules.extend(
+            program
+                .modules()
+                .iter()
+                .map(|module| Arc::clone(&module.module)),
+        );
         single_threaded(&program)?;
         let cap = host.memory_limit.map(engine::pages);
         let declared = match program.first().shape.memory_import() {
@@ -802,7 +825,7 @@ impl Running {
         let outcome = match ran {
             Some(value) if state.fatal.is_none() => Ok(value.int32_value(caught)),
             _ => Err(match caught.has_caught() && !terminated {
-                true => crate::engine::thrown!(caught),
+                true => engine::named(&crate::engine::thrown!(caught), &self.modules),
                 false => String::new(),
             }),
         };
