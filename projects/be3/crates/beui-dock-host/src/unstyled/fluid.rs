@@ -166,21 +166,7 @@ impl State {
                 let places = row_places(&spans, own.as_ref(), |onto| {
                     self.bar_takes_into(leaf, dragged, *onto)
                 });
-                let at = |entry: Entry| entries.iter().position(|held| *held == entry);
-                let places = places.into_iter().filter_map(|(place, span)| {
-                    let drop = match place {
-                        ReorderPlace::Into(onto) => DockDrop::Group { leaf, onto },
-                        ReorderPlace::After(after) => {
-                            let index = match after {
-                                Some(after) => at(after)? + 1,
-                                None => 0,
-                            };
-                            DockDrop::Tab { leaf, index }
-                        }
-                    };
-                    Some((span, drop))
-                });
-                Some((leaf, rect, along, places.collect::<Vec<_>>()))
+                Some((leaf, rect, along, places))
             })
             .collect();
         custom(node, move |local: Pos2, point| {
@@ -191,9 +177,21 @@ impl State {
             }
             let at = along.main(local.to_vec2());
             let mut over = places.iter();
-            let (_, drop) = over.find(|((from, to), _)| (*from..*to).contains(&at))?;
-            let drop = *drop;
-            dock.carried_out(&dock.state.get_untracked(), dragged, drop)
+            let (place, _) = over.find(|(_, (from, to))| (*from..*to).contains(&at))?;
+            let state = dock.state.get_untracked();
+            let leaf = *leaf;
+            let drop = match *place {
+                ReorderPlace::Into(onto) => DockDrop::Group { leaf, onto },
+                ReorderPlace::After(after) => {
+                    let entries = state.entries(leaf);
+                    let index = match after {
+                        Some(after) => entries.iter().position(|held| *held == after)? + 1,
+                        None => 0,
+                    };
+                    DockDrop::Tab { leaf, index }
+                }
+            };
+            dock.carried_out(&state, dragged, drop)
         })
     }
 
@@ -240,8 +238,13 @@ impl State {
                 let split = |side| DockDrop::Split { leaf, side };
                 self.edges(zones, split, page, Depth::Inner);
             }
-            // Into a tab of several documents it goes by the panes of the tab.
-            if shown.is_none_or(|shown| zones.state.documents(shown).len() == 1) {
+            // Into a tab of several documents, or its own dock, it goes by the panes there.
+            let carried = match zones.dragged {
+                DockDragged::Entry(entry) => vec![entry],
+                DockDragged::Pane(pane) => zones.state.entries(pane),
+                DockDragged::Bar(_) => Vec::new(),
+            };
+            if shown.is_none_or(|shown| zones.state.joined_by(shown, &carried).is_none()) {
                 let body = self.body_of(zones.state, leaf, rect);
                 self.zone(zones, middle_target(zones.state, leaf), body, None);
             }

@@ -44,6 +44,8 @@ wait 'value="([Alpha*] |0.3 [{[Gamma Beta*]}*])"'
 pause 1000
 drag '#dock.tab.3' '#docking.beta+100,400' 6
 wait 'value="([Alpha*] |0.3 [{([Beta*] /0.5 [Gamma*])}*])"'
+# The pane it opened grows out of the edge.
+pause 1000
 click '#dock.tab.1.close'
 wait not '#docking.alpha'
 wait 'value="[{([Beta*] /0.5 [Gamma*])}*]"'
