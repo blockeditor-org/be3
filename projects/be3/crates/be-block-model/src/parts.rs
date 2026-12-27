@@ -32,7 +32,7 @@ use be_lib_parts::{Hash, LoadedPart, PartRef};
 use be_wasm_schema::{Error, Items, Key, MAX_DEPTH, Reader, Wire, Writer};
 use uuid::Uuid;
 
-use crate::Malformed;
+use crate::Misread;
 
 /// The part size a list aims for: parts average between half of it and it.
 const TARGET: usize = 32 * 1024;
@@ -545,7 +545,7 @@ pub(crate) fn most_repeated(stored: usize) -> usize {
 /// parts nested deeper than `DEEPEST_PARTS`, or repeats past `most_repeated`
 /// are refused, as are values nested past `MAX_DEPTH` and lists that do not hold what they
 /// claim.
-pub fn read(bytes: &[u8]) -> Result<Vec<u8>, Malformed> {
+pub fn read(bytes: &[u8]) -> Result<Vec<u8>, Misread> {
     read_within(bytes, most_repeated(bytes.len()))
 }
 
@@ -555,7 +555,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, Malformed> {
 pub fn rewrite_stored(
     bytes: &[u8],
     rewrite: impl FnOnce(&[u8]) -> Vec<u8>,
-) -> Result<Vec<u8>, Malformed> {
+) -> Result<Vec<u8>, Misread> {
     let document = read(&rewrite(&read(bytes)?))?;
     let mut out = Vec::with_capacity(bytes.len());
     split_document(&document, &std::sync::Mutex::default()).write(&mut out);
@@ -563,7 +563,7 @@ pub fn rewrite_stored(
 }
 
 /// `read`, letting repeated parts add at most `most_repeated` bytes.
-pub(crate) fn read_within(bytes: &[u8], most_repeated: usize) -> Result<Vec<u8>, Malformed> {
+pub(crate) fn read_within(bytes: &[u8], most_repeated: usize) -> Result<Vec<u8>, Misread> {
     let mut joining = Joining {
         rest: bytes,
         repeated: 0,
@@ -572,12 +572,12 @@ pub(crate) fn read_within(bytes: &[u8], most_repeated: usize) -> Result<Vec<u8>,
     };
     let (wire, contents, _) = joining.next_part()?;
     if !matches!(wire, Wire::Message | Wire::Empty) {
-        return Err(Malformed);
+        return Err(Misread::Damaged);
     }
     let whole = joining.join(wire, contents, 0, &mut HashMap::new())?;
     match joining.rest.is_empty() {
         true => Ok(part_bytes(wire, &whole)),
-        false => Err(Malformed),
+        false => Err(Misread::Damaged),
     }
 }
 
@@ -596,11 +596,11 @@ type Named<'a> = HashMap<Hash, Rc<Cow<'a, [u8]>>>;
 
 impl<'a> Joining<'a> {
     /// The next part's wire type, contents and hash.
-    fn next_part(&mut self) -> Result<(Wire, &'a [u8], Hash), Malformed> {
+    fn next_part(&mut self) -> Result<(Wire, &'a [u8], Hash), Misread> {
         let mut reader = Reader::new(self.rest);
-        let (key, wire, contents) = reader.raw_field().map_err(|_| Malformed)?;
+        let (key, wire, contents) = reader.raw_field()?;
         if key != Key::new(1) {
-            return Err(Malformed);
+            return Err(Misread::Damaged);
         }
         let (part, rest) = self.rest.split_at(self.rest.len() - reader.remaining());
         self.rest = rest;
@@ -615,12 +615,12 @@ impl<'a> Joining<'a> {
         contents: &'a [u8],
         depth: usize,
         named: &mut Named<'a>,
-    ) -> Result<Cow<'a, [u8]>, Malformed> {
+    ) -> Result<Cow<'a, [u8]>, Misread> {
         if !wire.nests() {
             return Ok(Cow::Borrowed(contents));
         }
         if depth >= MAX_DEPTH as usize {
-            return Err(Malformed);
+            return Err(Misread::Damaged);
         }
         // None while all read so far is as it was, as it is wherever nothing moved.
         let mut out: Option<Writer> = None;
@@ -633,7 +633,7 @@ impl<'a> Joining<'a> {
             let mut fields = Reader::new(contents);
             while !fields.is_empty() {
                 let read = contents.len() - fields.remaining();
-                let (key, wire, held) = fields.raw_field().map_err(|_| Malformed)?;
+                let (key, wire, held) = fields.raw_field()?;
                 let (found, whole) = match wire {
                     Wire::Parts => self.named(held, depth + 1, named)?,
                     _ => (wire, self.join(wire, held, depth + 1, named)?),
@@ -650,19 +650,19 @@ impl<'a> Joining<'a> {
         } else {
             let Items {
                 wire, count, bytes, ..
-            } = Items::of(contents).map_err(|_| Malformed)?;
+            } = Items::of(contents)?;
             if let Some(size) = wire.fixed_size() {
                 return match count.checked_mul(size) == Some(bytes.len()) {
                     true => Ok(Cow::Borrowed(contents)),
-                    false => Err(Malformed),
+                    false => Err(Misread::Damaged),
                 };
             }
             let mut items = Reader::new(bytes);
             for _ in 0..count {
                 let read = contents.len() - items.remaining();
-                let item = items.raw_value(wire).map_err(|_| Malformed)?;
+                let item = items.raw_value(wire)?;
                 match wire {
-                    Wire::Parts => return Err(Malformed),
+                    Wire::Parts => return Err(Misread::Damaged),
                     _ if wire.nests() => {
                         let item = self.join(wire, item, depth + 1, named)?;
                         if matches!(item, Cow::Owned(_)) {
@@ -676,7 +676,7 @@ impl<'a> Joining<'a> {
                 }
             }
             if !items.is_empty() {
-                return Err(Malformed);
+                return Err(Misread::Damaged);
             }
         }
         Ok(match out {
@@ -692,20 +692,20 @@ impl<'a> Joining<'a> {
         names: &[u8],
         depth: usize,
         named: &mut Named<'a>,
-    ) -> Result<(Wire, Cow<'a, [u8]>), Malformed> {
-        let (&wire, hashes) = names.split_first().ok_or(Malformed)?;
-        let wire = Wire::of(wire).ok_or(Malformed)?;
+    ) -> Result<(Wire, Cow<'a, [u8]>), Misread> {
+        let (&wire, hashes) = names.split_first().ok_or(Misread::Damaged)?;
+        let wire = Wire::of(wire).ok_or(Misread::Newer)?;
         let hashes = hashes.chunks_exact(Hash::LEN);
         if !hashes.remainder().is_empty() {
-            return Err(Malformed);
+            return Err(Misread::Damaged);
         }
         let mut parts = Vec::with_capacity(hashes.len());
         for hash in hashes {
-            let hash = Hash::from_bytes(hash.try_into().map_err(|_| Malformed)?);
+            let hash = Hash::from_bytes(hash.try_into().map_err(|_| Misread::Damaged)?);
             parts.push(self.part(wire, hash, depth, named)?);
         }
         let whole = match (wire, parts.as_slice()) {
-            (_, []) => return Err(Malformed),
+            (_, []) => return Err(Misread::Damaged),
             (_, [one]) => Cow::clone(one),
             (Wire::Bytes | Wire::Packed, parts) => Cow::Owned(
                 parts
@@ -715,7 +715,7 @@ impl<'a> Joining<'a> {
                     .concat(),
             ),
             (Wire::List, parts) => Cow::Owned(joined_list(parts)?),
-            _ => return Err(Malformed),
+            _ => return Err(Misread::Damaged),
         };
         Ok((wire, whole))
     }
@@ -728,17 +728,17 @@ impl<'a> Joining<'a> {
         hash: Hash,
         depth: usize,
         named: &mut Named<'a>,
-    ) -> Result<Rc<Cow<'a, [u8]>>, Malformed> {
+    ) -> Result<Rc<Cow<'a, [u8]>>, Misread> {
         if let Some(held) = named.get(&hash) {
             self.repeated = self.repeated.saturating_add(held.len());
             if self.repeated > self.most_repeated {
-                return Err(Malformed);
+                return Err(Misread::Damaged);
             }
             return Ok(Rc::clone(held));
         }
         let (found, contents, own) = self.next_part()?;
         if own != hash || self.parts >= DEEPEST_PARTS {
-            return Err(Malformed);
+            return Err(Misread::Damaged);
         }
         self.parts += 1;
         let mut inside = HashMap::new();
@@ -748,7 +748,7 @@ impl<'a> Joining<'a> {
         };
         self.parts -= 1;
         if found != wire {
-            return Err(Malformed);
+            return Err(Misread::Damaged);
         }
         let contents = Rc::new(contents);
         named.insert(hash, Rc::clone(&contents));
@@ -757,20 +757,20 @@ impl<'a> Joining<'a> {
 }
 
 /// The one list whose items are those of `parts`, each a list's contents.
-fn joined_list(parts: &[Rc<Cow<'_, [u8]>>]) -> Result<Vec<u8>, Malformed> {
+fn joined_list(parts: &[Rc<Cow<'_, [u8]>>]) -> Result<Vec<u8>, Misread> {
     let lists: Vec<Items<'_>> = parts
         .iter()
-        .map(|part| Items::of(part).map_err(|_| Malformed))
+        .map(|part| Items::of(part))
         .collect::<Result<_, _>>()?;
-    let wire = lists.first().ok_or(Malformed)?.wire;
+    let wire = lists.first().ok_or(Misread::Damaged)?.wire;
     if lists.iter().any(|list| list.wire != wire) {
-        return Err(Malformed);
+        return Err(Misread::Damaged);
     }
     let count = lists
         .iter()
         .try_fold(0_usize, |count, list| count.checked_add(list.count));
     let mut joined = Writer::new();
-    joined.list_header(wire, count.ok_or(Malformed)?);
+    joined.list_header(wire, count.ok_or(Misread::Damaged)?);
     for list in lists {
         joined.bytes(list.bytes);
     }
