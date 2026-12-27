@@ -1130,12 +1130,17 @@ impl Document {
             background: content.background,
             ..span.content().clone()
         } == content;
+        let clear = |content: &SpanContent| content.color.is_some_and(Color::is_clear);
+        let cleared = clear(&span.content()) != clear(&content);
         *span.0.content.borrow_mut() = content;
         if self.arena.kind_of::<TextNode>(text.id()).is_none() {
             return;
         }
         if painted_only {
             self.arena.paint_mut_as::<TextNode>(text);
+            if cleared {
+                self.arena.describe_again(text.id());
+            }
             return;
         }
         span.0.generation.set(span.0.generation.get() + 1);
@@ -1223,8 +1228,12 @@ impl Document {
 
     pub(crate) fn set_text_color(&mut self, text: NodeOf<TextNode>, color: impl Into<Color>) {
         let color = color.into();
-        if self.arena.get_as::<TextNode>(text).color != color {
+        let held = self.arena.get_as::<TextNode>(text).color;
+        if held != color {
             self.arena.paint_mut_as::<TextNode>(text).color = color;
+            if held.is_clear() != color.is_clear() {
+                self.arena.describe_again(text.id());
+            }
         }
     }
 
