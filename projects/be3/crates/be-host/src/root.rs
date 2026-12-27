@@ -1848,7 +1848,12 @@ impl RootShell {
         root.answer_reports(|| {
             let threads = self.threads.line();
             #[cfg(not(target_arch = "wasm32"))]
-            let threads = threads + &self.reports.as_ref().map(reports::Reports::cost).unwrap_or_default();
+            let threads = threads
+                + &self
+                    .reports
+                    .as_ref()
+                    .map(reports::Reports::cost)
+                    .unwrap_or_default();
             self.report.text(Instant::now(), &threads)
         });
         root.show_core(host_view(&self.core));
@@ -2634,8 +2639,7 @@ impl beui::native::Program for RootShell {
             be_lib_window_system::app::Lifecycle::NetworkChanged => {}
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let be_lib_window_system::app::Lifecycle::Foreground = change
-        {
+        if let be_lib_window_system::app::Lifecycle::Foreground = change {
             let device = self.device();
             if let Some(reports) = &mut self.reports {
                 reports.in_front(Some(&device));
@@ -2739,7 +2743,12 @@ impl beui::native::Program for RootShell {
     fn performance(&self) -> Option<String> {
         let threads = self.threads.line();
         #[cfg(not(target_arch = "wasm32"))]
-        let threads = threads + &self.reports.as_ref().map(reports::Reports::cost).unwrap_or_default();
+        let threads = threads
+            + &self
+                .reports
+                .as_ref()
+                .map(reports::Reports::cost)
+                .unwrap_or_default();
         Some(self.report.text(Instant::now(), &threads))
     }
 

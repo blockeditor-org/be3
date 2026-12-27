@@ -39,7 +39,7 @@ pub(super) fn staged_modules() -> Vec<PathBuf> {
 
 /// Replays `recording` to its end, and how many steps it had and how the last of them ended.
 pub(super) fn replayed(recording: Vec<u8>) -> Result<(usize, Option<End>), String> {
-    let module = staged_module(Header::read(recording.clone())?.module);
+    let module = staged_module(Header::read(&recording)?.module);
     let library =
         |identity: &str| be_host_shipped::read(&be_wasm_host::library_file_name(identity));
     let mut replay = Replay::load(recording, &module, library)?;
@@ -60,7 +60,7 @@ fn replay_all(directory: &Path) {
         let path = entry.expect("the recordings are there").path();
         let recording = std::fs::read(&path).expect("a recording is readable");
         let bytes = recording.len();
-        let name = Header::read(recording.clone()).expect("a header").name;
+        let name = Header::read(&recording).expect("a header").name;
         let (steps, _) = replayed(recording).unwrap_or_else(|why| panic!("{name}: {why}"));
         println!("{name}: {steps} steps in {bytes} bytes");
         assert!(steps > 1, "{name} was recorded for {steps} steps");

@@ -1,5 +1,7 @@
 use be_sdk_beui::be_block::LinkSharing;
-use be_sdk_beui::{AccessGrant, AccessLevel, AccessListing, LinkAdmits, OfferedLevel, SecretText, ShareLink};
+use be_sdk_beui::{
+    AccessGrant, AccessLevel, AccessListing, LinkAdmits, OfferedLevel, SecretText, ShareLink,
+};
 use uuid::Uuid;
 
 /// What the share dialog offers. `KnowExists` is not among them: a reference

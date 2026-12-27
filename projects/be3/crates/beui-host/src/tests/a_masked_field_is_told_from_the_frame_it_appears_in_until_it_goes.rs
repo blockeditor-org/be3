@@ -40,4 +40,13 @@ fn a_masked_field_is_told_from_the_frame_it_appears_in_until_it_goes() {
     masked.set(true);
     shown.set(true);
     assert!(told(), "in the frame it appears in");
+    shown.set(false);
+    assert!(!told());
+    // After the frame took its input.
+    let timer = create_timer(move || {
+        shown.set(true);
+        None
+    });
+    timer.start(std::time::Duration::ZERO);
+    assert!(told(), "one a timer shows, too");
 }

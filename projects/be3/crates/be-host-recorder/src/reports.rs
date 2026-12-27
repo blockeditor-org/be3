@@ -5,7 +5,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{Cursor, Write as _},
+    io::Cursor,
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
     sync::{
@@ -22,6 +22,7 @@ use be_wasm_root_api::{Device, Recording, Report, ReportPicture};
 use image::{DynamicImage, ImageFormat, RgbaImage, imageops::FilterType};
 
 use crate::{
+    archive,
     large::{self, Key},
     log::Header,
     logs,
@@ -33,19 +34,13 @@ const REPORTS: &str = "reports";
 const RECORDING: &str = "recording";
 pub(crate) const ABOUT: &str = "report.json";
 pub(crate) const TEXT: &str = "text.txt";
-const PERFORMANCE: &str = "performance.txt";
-const PICTURE: &str = "picture.png";
-const SMALL: &str = "small.png";
+pub(crate) const PERFORMANCE: &str = "performance.txt";
+pub(crate) const PICTURE: &str = "picture.png";
+pub(crate) const SMALL: &str = "small.png";
 pub(crate) const LOGS: &str = "logs";
-/// Where the one file reports are saved as says which have no recordings in it, and which only
-/// small pictures.
-const WITHOUT: &str = "without-recordings.txt";
-const SMALL_ONES: &str = "small-pictures.txt";
 
 /// The most pixels a picture is high and wide in the list.
 const SMALL_SIZE: u32 = 480;
-/// The largest file of reports, which a chat still takes.
-const LARGEST: u64 = 25 * 1000 * 1000;
 /// The most bytes the disk holds of one guest from its start, past which it is recorded no more.
 const LONG: u64 = 32 << 20;
 /// How many reports that a fault marked are kept while nobody wrote in them.
@@ -93,6 +88,8 @@ struct State {
     jobs: usize,
     /// How many bytes of recordings the disk holds.
     logs: u64,
+    /// How many it did once `tidy` last ran.
+    left: u64,
     /// How many of them were written in this run, and how long that took.
     written: u64,
     worked: Duration,
@@ -217,15 +214,20 @@ impl Writes for Hand {
 
     fn forget(&self, guests: Vec<Arc<Guest>>, larges: BTreeSet<Key>) {
         self.ask(move |shared| {
-            for key in larges {
-                let large = shared.logs().join(large::file(shared.guests.run, key));
-                said("a recording was not deleted", std::fs::remove_file(large));
-            }
             let of = |guest: String| guests.iter().any(|forgotten| forgotten.id == guest);
-            for file in logs::found(&shared.logs()) {
-                if of(file.name.guest()) {
-                    let gone = std::fs::remove_file(shared.logs().join(file.name.file()));
-                    said("a recording was not deleted", gone);
+            let found = logs::found(&shared.logs()).into_iter();
+            let theirs = found.filter(|file| of(file.name.guest()));
+            let run = shared.guests.run;
+            let larges = larges.into_iter().map(|key| large::file(run, key));
+            for file in theirs.map(|file| file.name.file()).chain(larges) {
+                let path = shared.logs().join(file);
+                let bytes = std::fs::metadata(&path).map_or(0, |about| about.len());
+                match std::fs::remove_file(path) {
+                    Ok(()) => {
+                        let mut state = lock(&shared.state);
+                        state.logs = state.logs.saturating_sub(bytes);
+                    }
+                    gone => said("a recording was not deleted", gone),
                 }
             }
             // What the window showed since may show it too.
@@ -310,7 +312,7 @@ impl Keeper for Reports {
             let done = match ran {
                 Some(ran) => shared.write(&run, &serde_json::to_vec(&ran).unwrap_or_default()),
                 None => {
-                    shared.write_out();
+                    shared.write_out(true);
                     std::fs::remove_file(&run)
                 }
             };
@@ -398,7 +400,7 @@ impl Keeper for Reports {
         let (performance, memory) = (moment.performance, moment.memory);
         let on = Ran::on(&moment.device);
         self.ask(move |shared| {
-            shared.write_out();
+            shared.write_out(true);
             let about = About {
                 marked,
                 fault,
@@ -503,9 +505,10 @@ impl Keeper for Reports {
 
     fn zip(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<Zip, String>) + Send>) {
         self.ask(move |shared| {
-            shared.write_out();
+            shared.write_out(true);
             shared.drop_zip();
-            answer(shared.zip(&reports));
+            let named = lock(&shared.state).recordings.clone();
+            answer(archive::write(&shared.directory, &reports, &named));
         });
     }
 
@@ -527,7 +530,7 @@ impl Keeper for Reports {
         }
         let (done, waits) = mpsc::channel();
         self.ask(move |shared| {
-            shared.write_out();
+            shared.write_out(true);
             let _ = done.send(());
         });
         let _ = waits.recv_timeout(PATIENCE);
@@ -629,7 +632,9 @@ impl Shared {
 
     /// Has the disk hold what `report` says of its fault now.
     fn hide_fault(&self, report: u64) -> std::io::Result<()> {
-        let fault = lock(&self.state).report(report).map(|report| report.fault.clone());
+        let fault = lock(&self.state)
+            .report(report)
+            .map(|report| report.fault.clone());
         let path = self.of(report).join(ABOUT);
         let mut about: About = serde_json::from_slice(&std::fs::read(&path)?)?;
         about.fault = fault.flatten();
@@ -691,7 +696,7 @@ impl Shared {
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
                     writes = None;
-                    self.write_out();
+                    self.write_out(false);
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,
             }
@@ -702,8 +707,8 @@ impl Shared {
         self.directory.join(LOGS)
     }
 
-    /// Writes everything recorded so far.
-    fn write_out(&self) {
+    /// Writes what is recorded so far (`Guests::take`).
+    fn write_out(&self, all: bool) {
         let started = Instant::now();
         let (mut added, mut changed) = (0, false);
         for (key, entry) in self.guests.larges.take() {
@@ -714,24 +719,26 @@ impl Shared {
             }
             self.guests.wrote(entry.len());
         }
-        self.guests.take(|guest, part, bytes| {
+        self.guests.take(all, |guest, part, bytes| {
             let path = self.logs().join(logs::file(&guest.id, part));
-            changed |= match logs::append(&path, bytes) {
+            let appended = logs::append(&path, bytes);
+            changed |= match &appended {
                 Ok(kept) => {
                     added += kept;
-                    guest.kept(kept) > LONG && guest.leave_out(LeftOut::Long)
+                    guest.kept(*kept) > LONG && guest.leave_out(LeftOut::Long)
                 }
                 Err(why) => {
                     eprintln!("be-host: a recording was not written: {why}");
                     guest.leave_out(LeftOut::Unwritten)
                 }
             };
+            appended.is_ok()
         });
         let mut state = lock(&self.state);
         state.worked += started.elapsed();
         state.written += added;
         state.logs += added;
-        let too_many = logs::too_many(state.logs);
+        let too_many = logs::too_many(state.logs, state.left);
         drop(state);
         if too_many {
             self.tidy();
@@ -754,9 +761,10 @@ impl Shared {
         let named = recordings.into_values().flatten();
         let named = named.flat_map(|recorded| recorded.files).collect();
         let run = self.guests.run;
-        let logs::Tidied { left, lost } =
-            logs::tidy(&self.logs(), &named, run, &ours.collect());
-        lock(&self.state).logs = left;
+        let logs::Tidied { left, lost } = logs::tidy(&self.logs(), &named, run, &ours.collect());
+        let mut state = lock(&self.state);
+        (state.logs, state.left) = (left, left);
+        drop(state);
         if !lost.is_empty() {
             self.change(|state| state.lose(|file| lost.contains(file)));
         }
@@ -826,7 +834,11 @@ impl Shared {
             .iter()
             .map(|file| file.name.file())
             .collect();
-        there.extend(logs::larges(&self.logs()).into_iter().map(|(_, file, _)| file));
+        there.extend(
+            logs::larges(&self.logs())
+                .into_iter()
+                .map(|(_, file, _)| file),
+        );
         let entries = std::fs::read_dir(&self.directory).into_iter().flatten();
         let mut found = Vec::new();
         for entry in entries.flatten() {
@@ -878,92 +890,6 @@ impl Shared {
         self.delete(&dropped);
         self.tidy();
     }
-
-    /// One file with every file of `reports` and the recordings they name. Of one that would be
-    /// larger than a chat takes, the recordings of the oldest are left out, and if it would be
-    /// without any of them, the pictures of the oldest are those of the list.
-    fn zip(&self, reports: &[u64]) -> Result<Zip, String> {
-        let told = |why: zip::result::ZipError| why.to_string();
-        let size = |path: PathBuf| std::fs::metadata(path).map_or(0, |about| about.len());
-        let mut newest = reports.to_vec();
-        newest.sort_unstable_by(|one, other| other.cmp(one));
-        let files = reports.iter().flat_map(|report| {
-            [ABOUT, TEXT, PERFORMANCE, PICTURE].map(|name| size(self.of(*report).join(name)))
-        });
-        let (mut bytes, mut small) = (files.sum::<u64>(), Vec::new());
-        for report in newest.iter().rev() {
-            if bytes <= LARGEST {
-                break;
-            }
-            let [whole, reduced] = [PICTURE, SMALL].map(|name| size(self.of(*report).join(name)));
-            if whole > reduced {
-                bytes -= whole - reduced;
-                small.push(*report);
-            }
-        }
-        if bytes > LARGEST {
-            return Err("they are too many for one file, so save fewer at once".to_owned());
-        }
-        let (mut recordings, mut without) = (BTreeSet::new(), Vec::new());
-        let named = lock(&self.state).recordings.clone();
-        for report in newest {
-            let files = named.get(&report).into_iter().flatten();
-            let files: BTreeSet<&String> = files.flat_map(|recorded| &recorded.files).collect();
-            let more = files.difference(&recordings);
-            let more: u64 = more.map(|file| size(self.logs().join(file))).sum();
-            if !without.is_empty() || bytes + more > LARGEST {
-                without.push(report);
-            } else {
-                bytes += more;
-                recordings.extend(files);
-            }
-        }
-
-        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        let packed = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated);
-        // Pictures and recordings are packed already.
-        let stored = packed.compression_method(zip::CompressionMethod::Stored);
-        zip.set_comment(be_lib_build_id::RECORDER).map_err(told)?;
-        let mut add = |name: String, path: PathBuf, options| {
-            let Ok(bytes) = std::fs::read(path) else {
-                return Ok(());
-            };
-            zip.start_file(name, options).map_err(told)?;
-            zip.write_all(&bytes).map_err(|why| why.to_string())
-        };
-        for report in reports {
-            let picture = match small.contains(report) {
-                true => SMALL,
-                false => PICTURE,
-            };
-            for name in [ABOUT, TEXT, PERFORMANCE, picture] {
-                let options = if name == picture { stored } else { packed };
-                add(
-                    format!("{report}/{name}"),
-                    self.of(*report).join(name),
-                    options,
-                )?;
-            }
-        }
-        for file in recordings {
-            add(format!("{LOGS}/{file}"), self.logs().join(file), stored)?;
-        }
-        for (name, of) in [(WITHOUT, &without), (SMALL_ONES, &small)] {
-            if !of.is_empty() {
-                let said: Vec<String> = of.iter().map(u64::to_string).collect();
-                zip.start_file(name, packed).map_err(told)?;
-                zip.write_all(said.join("\n").as_bytes())
-                    .map_err(|why| why.to_string())?;
-            }
-        }
-        let bytes = zip.finish().map(Cursor::into_inner).map_err(told)?;
-        Ok(Zip {
-            bytes,
-            without,
-            small,
-        })
-    }
 }
 
 impl MemoryCost {
@@ -999,10 +925,14 @@ pub fn recordings(data: &Path) -> Vec<(String, Vec<u8>)> {
     let larges: Vec<_> = larges.map(|(_, large, _)| read(large)).collect();
     let mut guests = BTreeMap::<usize, Vec<(String, Vec<u8>)>>::new();
     for file in found.iter().filter(|file| Some(file.name.run) == run) {
-        let files = guests.entry(file.name.guest).or_insert_with(|| larges.clone());
+        let files = guests
+            .entry(file.name.guest)
+            .or_insert_with(|| larges.clone());
         files.push(read(file.name.file()));
     }
-    let whole = guests.into_values().map(|files| logs::unpack(files).recording);
+    let whole = guests
+        .into_values()
+        .map(|files| logs::unpack(files).recording);
     whole
         .filter_map(|whole| Some((Header::read(&whole).ok()?.name, whole)))
         .collect()

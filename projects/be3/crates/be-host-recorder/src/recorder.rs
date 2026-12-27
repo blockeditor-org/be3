@@ -102,6 +102,10 @@ pub(crate) struct Guest {
 #[derive(Default)]
 struct Log {
     written: Vec<u8>,
+    /// How much of `written` came before the last step it sent something in had ended. What came
+    /// since goes if the next it sends says that a secret may follow: the person may have typed
+    /// some of it already.
+    settled: usize,
     /// Where in `written` the files before the current one end.
     ends: Vec<usize>,
     /// The number of the file being written, and whether anything is of it.
@@ -148,6 +152,11 @@ impl Log {
     fn write(&mut self, entry: &Entry<'_>) {
         entry.write(&mut self.written);
         self.begun = true;
+    }
+
+    /// Keeps all of it whatever comes.
+    fn settle(&mut self) {
+        self.settled = self.written.len();
     }
 
     fn records(&self) -> bool {
@@ -242,6 +251,7 @@ impl Guests {
             log.gone = true;
             log.passed = 0;
             log.ends.clear();
+            log.settled = 0;
             let waited = std::mem::take(&mut log.written).len();
             self.waiting.fetch_sub(waited, Ordering::Relaxed);
         }
@@ -309,6 +319,7 @@ impl Guests {
                 log.part += 1;
                 log.begun = false;
             }
+            log.settle();
             let mut files = Vec::new();
             if !log.gone {
                 files.extend(log.larges.iter().map(|key| large::file(self.run, *key)));
@@ -327,19 +338,25 @@ impl Guests {
     }
 
     /// Hands `write` what waits to be written: each guest, the number of its file, and what is to
-    /// be appended to that.
-    pub(crate) fn take(&self, mut write: impl FnMut(&Guest, usize, &[u8])) {
+    /// be appended to that. Of a guest `write` answers false for, the rest is lost. What is not
+    /// settled waits on, unless this is to be `all`.
+    pub(crate) fn take(&self, all: bool, mut write: impl FnMut(&Guest, usize, &[u8]) -> bool) {
         self.asked.store(0, Ordering::SeqCst);
         for guest in self.all() {
             let mut log = lock(&guest.log);
-            let written = std::mem::take(&mut log.written);
+            if all {
+                log.settle();
+            }
+            let settled = std::mem::take(&mut log.settled);
+            let left = log.written.split_off(settled);
+            let written = std::mem::replace(&mut log.written, left);
             let ends = std::mem::take(&mut log.ends);
             let first = log.part - ends.len();
             drop(log);
             let mut from = 0;
             for (after, end) in ends.into_iter().chain([written.len()]).enumerate() {
-                if end > from {
-                    write(&guest, first + after, &written[from..end]);
+                if end > from && !write(&guest, first + after, &written[from..end]) {
+                    break;
                 }
                 from = end;
             }
@@ -399,6 +416,7 @@ impl tape::Recorder for Recorder {
             guests: Arc::clone(&self.guests),
             writes: Arc::clone(&self.writes),
             private: false,
+            sent: false,
             began,
             step: began,
             hash: Hash::default(),
@@ -413,6 +431,8 @@ struct Recording {
     writes: Arc<dyn Writes>,
     /// Whether it was left out for a secret, after which nothing of it is heard.
     private: bool,
+    /// Whether its step sent anything yet.
+    sent: bool,
     began: Instant,
     /// When its step began.
     step: Instant,
@@ -444,6 +464,22 @@ impl Recording {
         guests.wait(added, &*self.writes);
     }
 
+    /// `frame` as an entry holds it, kept apart if it is large.
+    fn given<'a>(&self, frame: &'a [u8]) -> Given<'a> {
+        if frame.len() < large::LEAST {
+            return Given::Frame(frame.into());
+        }
+        let mut log = lock(&self.guest.log);
+        if !log.records() {
+            return Given::Frame(Default::default());
+        }
+        let (key, added) = self.guests.larges.keep(frame);
+        log.larges.insert(key);
+        drop(log);
+        self.guests.wait(added, &*self.writes);
+        Given::Large(key)
+    }
+
     fn leave_out(&self, why: LeftOut) {
         if self.guest.leave_out(why) {
             self.writes.left_out();
@@ -453,6 +489,13 @@ impl Recording {
     /// It holds a secret from here on, or may soon.
     fn hide(&mut self) {
         self.private = true;
+        let mut log = lock(&self.guest.log);
+        let settled = log.settled;
+        let dropped = log.written.len() - settled;
+        log.written.truncate(settled);
+        log.passed = 0;
+        drop(log);
+        self.guests.wrote(dropped);
         self.leave_out(LeftOut::Secret);
     }
 }
@@ -465,21 +508,8 @@ impl Tape for Recording {
         if frames.iter().any(|frame| secrecy(frame) != Secrecy::Open) {
             return self.hide();
         }
-        let given = |frame: &Vec<u8>| {
-            if frame.len() < large::LEAST {
-                return Given::Frame(frame.as_slice().into());
-            }
-            let mut log = lock(&self.guest.log);
-            if !log.records() {
-                return Given::Frame(Default::default());
-            }
-            let (key, added) = self.guests.larges.keep(frame);
-            log.larges.insert(key);
-            drop(log);
-            self.guests.wait(added, &*self.writes);
-            Given::Large(key)
-        };
-        self.write(&Entry::Delivered(frames.iter().map(given).collect()));
+        let given = frames.iter().map(|frame| self.given(frame));
+        self.write(&Entry::Delivered(given.collect()));
     }
 
     fn began(&mut self, call: Call) {
@@ -488,6 +518,7 @@ impl Tape for Recording {
         }
         self.step = Instant::now();
         self.hash = Hash::default();
+        self.sent = false;
         let at = self.step - self.began;
         self.write(&Entry::Began { call, at });
     }
@@ -522,6 +553,7 @@ impl Tape for Recording {
         if self.private {
             return;
         }
+        self.sent = true;
         match secrecy(frame) {
             Secrecy::Open => self.hash.sent(frame),
             Secrecy::Ahead => self.hide(),
@@ -555,6 +587,9 @@ impl Tape for Recording {
             returned,
             failure: failure.map(Into::into),
         });
+        if self.sent {
+            lock(&self.guest.log).settle();
+        }
     }
 }
 

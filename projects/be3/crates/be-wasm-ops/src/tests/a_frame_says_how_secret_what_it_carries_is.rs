@@ -101,10 +101,7 @@ fn a_frame_says_how_secret_what_it_carries_is() {
         (Secrecy::Open, Secrecy::Open)
     );
     assert_eq!(how(&ahead), Secrecy::Ahead);
-    assert_eq!(
-        secrecy(&unparented_start(&held[0]).unwrap()),
-        Secrecy::Held
-    );
+    assert_eq!(secrecy(&unparented_start(&held[0]).unwrap()), Secrecy::Held);
 
     let relayed = |frames: &[&Vec<Vec<u8>>]| {
         let frames = frames.iter().map(|frames| frames[0].clone()).collect();

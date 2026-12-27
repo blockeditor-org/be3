@@ -532,7 +532,12 @@ impl Watcher {
                 }
             }
             WifiRequest::Connect { ssid, password } => {
-                let plan = model::plan(&ssid, password.map(|password| password.0), &self.points, &self.saved.ssids);
+                let plan = model::plan(
+                    &ssid,
+                    password.map(|password| password.0),
+                    &self.points,
+                    &self.saved.ssids,
+                );
                 self.connect(ssid, plan).await;
             }
             WifiRequest::JoinHidden {
@@ -540,7 +545,12 @@ impl Watcher {
                 security,
                 password,
             } => {
-                let plan = model::plan_hidden(&ssid, security, password.map(|password| password.0), &self.saved.ssids);
+                let plan = model::plan_hidden(
+                    &ssid,
+                    security,
+                    password.map(|password| password.0),
+                    &self.saved.ssids,
+                );
                 self.connect(ssid, plan).await;
             }
         }

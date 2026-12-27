@@ -184,9 +184,10 @@ fn the_share_dialog_makes_copies_and_revokes_share_links() {
         (AccessLevel::View, LinkAdmits::Members),
         "a link grants viewing to members unless the person chooses otherwise"
     );
-    fixture
-        .test
-        .answer(made.0, Ok("https://be3.example/#share/NEW".to_owned()));
+    fixture.test.answer(
+        made.0,
+        Ok("https://be3.example/#share/NEW".to_owned().into()),
+    );
     fixture.settle();
     answer_listings(&mut fixture, block);
 

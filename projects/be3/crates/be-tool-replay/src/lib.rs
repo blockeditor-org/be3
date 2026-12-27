@@ -135,7 +135,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 fn other_build(build: &str) -> String {
     match be_lib_git::git(&["rev-parse", "HEAD^{tree}"]) {
         Some(tree) if tree.trim() == build => String::new(),
-        _ => format!("\nthis tool is of another build than the report: run it from the tree {build}"),
+        _ => {
+            format!("\nthis tool is of another build than the report: run it from the tree {build}")
+        }
     }
 }
 

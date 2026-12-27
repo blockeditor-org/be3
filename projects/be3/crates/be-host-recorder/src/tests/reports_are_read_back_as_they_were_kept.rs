@@ -1,6 +1,6 @@
 use std::{io::Read as _, sync::mpsc, time::Duration};
 
-use be_host_root::keeper::{Fault, Moment, Shot};
+use be_host_root::keeper::{Fault, Moment, Shot, Told, ZIP};
 
 use super::Directory;
 use crate::Reports;
@@ -57,10 +57,11 @@ fn reports_are_read_back_as_they_were_kept() {
         "it was to record from the next start"
     );
     let (changed, changes) = mpsc::channel();
-    reports.watch(std::sync::Arc::new(move || {
-        let _ = changed.send(());
+    reports.watch(std::sync::Arc::new(move |told| {
+        let _ = changed.send(told);
     }));
-    changes.recv().expect("the reports are read");
+    reports.read();
+    while changes.recv().expect("the reports are read") != Told::Done {}
     let listed = reports.reports();
     assert_eq!(listed.len(), 3);
     assert_eq!(listed[0].id, faulted, "the newest is first");
@@ -92,7 +93,16 @@ fn reports_are_read_back_as_they_were_kept() {
         }),
     );
     let zip = zipped.recv().expect("it answers").expect("it zips");
-    assert!(zip.without.is_empty());
+    assert!(zip.without.is_empty() && zip.small.is_empty());
+    let (keeps, kept) = mpsc::channel();
+    let keep = |bytes: Vec<u8>| {
+        let keeps = keeps.clone();
+        reports.keep(bytes, Box::new(move |kept| drop(keeps.send(kept))));
+        kept.recv().expect("it answers").expect("it is kept")
+    };
+    let beside = keep(zip.bytes.clone());
+    assert_eq!(beside, data.0.join("reports").join(ZIP));
+    assert_eq!(std::fs::read(&beside).ok().as_ref(), Some(&zip.bytes));
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip.bytes)).expect("it is a zip");
     let mut names: Vec<_> = zip.file_names().map(str::to_owned).collect();
     names.sort();
@@ -116,6 +126,12 @@ fn reports_are_read_back_as_they_were_kept() {
     reports.delete(vec![first, again, faulted]);
     reports.finish();
     assert!(reports.reports().is_empty());
+    std::fs::create_dir(data.0.join("reports/12")).expect("one cut off as it was written");
+    drop(reports);
+
+    let reports = Reports::open(&data.0);
+    reports.read();
+    reports.finish();
     let left = std::fs::read_dir(data.0.join("reports")).expect("the directory");
     assert_eq!(left.count(), 1, "only the switch is left");
 }

@@ -43,6 +43,7 @@ pub fn closes() {
     let opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
     for keeper in opened.iter().filter_map(Weak::upgrade) {
         keeper.in_front(None);
+        keeper.finish();
     }
 }
 

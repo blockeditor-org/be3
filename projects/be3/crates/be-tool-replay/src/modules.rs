@@ -57,9 +57,8 @@ impl Modules {
         let module = self.published(sha256).and_then(|module| {
             module.ok_or_else(|| "it is in no build that is published".to_owned())
         });
-        let module = module.map_err(|why| {
-            format!("the module {sha256} is not here: {why}\n{}", self.advice())
-        })?;
+        let module = module
+            .map_err(|why| format!("the module {sha256} is not here: {why}\n{}", self.advice()))?;
         let done = std::fs::create_dir_all(KEPT).and_then(|()| std::fs::write(&kept, &module));
         done.map_err(|why| format!("{}: {why}", kept.display()))?;
         Ok(module)

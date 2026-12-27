@@ -4,6 +4,7 @@ use crate::tests::reports_are_read_back_as_they_were_kept::moment;
 #[test]
 fn turned_off_it_keeps_what_reports_name_and_records_no_more() {
     let run = Run::new("turned_off_it_keeps_what_reports_name_and_records_no_more");
+    run.reports.read();
     let recorder = run.recorder();
     let start = || {
         let host = Host::on_demand(|| Err("no gpu".to_owned())).unwrap();

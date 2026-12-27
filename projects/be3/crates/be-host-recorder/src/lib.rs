@@ -20,7 +20,7 @@ mod tests;
 
 pub use archive::{Archive, Marked};
 pub use log::Header;
-pub use logs::Unpacked;
+pub use logs::{Unpacked, unpack};
 pub use recorder::Recorded;
 pub use replay::{End, Replay, Step};
 pub use reports::{About, Ran, Reports, recordings};

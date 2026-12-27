@@ -2,8 +2,8 @@ use be_sdk_api::{BlockAgent, LinkAdmits, SecretText, ShareLink, WifiRequest, Wif
 use be_wasm_ops::{Carried, Secrecy, secrecy};
 use be_wasm_root_api::host::__args::HostUnlockArgs;
 use be_wasm_stack_api::{
-    AgentCredentials, CoreCommand, CoreSecret, NewAccount, PairingApproval, SecretCommand,
-    ServerAccount, stack::__args::StackAskCoreArgs,
+    AgentCredentials, CoreCommand, CoreSecret, HostTask, NewAccount, PairingApproval,
+    SecretCommand, ServerAccount, stack::__args::StackAskCoreArgs,
 };
 
 use super::*;
@@ -35,6 +35,16 @@ fn every_secret_on_a_protocol_marks_the_frame_that_carries_it() {
         account(Some(password())),
         CoreCommand::OpenInvitation(password()),
         CoreCommand::OpenLink(password()),
+        CoreCommand::HostBlock(HostTask {
+            server: "https://example.com".to_owned(),
+            gateway: None,
+            token: password(),
+            account: [0; 16],
+            organization: [0; 16],
+            identity: password(),
+            block: [0; 16],
+            block_type: [0; 16],
+        }),
         CoreCommand::OpenContactLink(password()),
         CoreCommand::OpenShareLink(password()),
         CoreCommand::ConfirmRecovery(password()),

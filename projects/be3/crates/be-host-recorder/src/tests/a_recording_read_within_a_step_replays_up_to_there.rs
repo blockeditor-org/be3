@@ -10,7 +10,8 @@ fn a_recording_read_within_a_step_replays_up_to_there() {
     app.start().unwrap();
     app.step().unwrap();
 
-    let (mut reader, header) = Reader::new(run.recording()).unwrap();
+    let recording = run.recording();
+    let (mut reader, header) = Reader::new(&recording).unwrap();
     let (mut cut, mut answered) = (Vec::new(), 0);
     header.write(&mut cut);
     while answered < 2 {

@@ -47,9 +47,25 @@ impl Default for Routes {
 }
 
 impl Routes {
+    /// The list opens over the window or closes, and nothing that was held is anyone's.
+    pub(super) fn open(&mut self, open: bool) {
+        *self = Self {
+            open,
+            focused: self.focused,
+            modifiers: self.modifiers,
+            ..Self::default()
+        };
+    }
+
     /// Who hears `input` in `window`, whose top `strip` pixels are be-reports'. `locked` as the
     /// root holds the pointer.
-    pub(super) fn route(&mut self, window: WindowId, input: &Input, strip: f32, locked: bool) -> To {
+    pub(super) fn route(
+        &mut self,
+        window: WindowId,
+        input: &Input,
+        strip: f32,
+        locked: bool,
+    ) -> To {
         match input {
             Input::Focus(focused) => {
                 // One window has it before the other says that it lost it, or after.

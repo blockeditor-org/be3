@@ -55,7 +55,8 @@ fn checked(request: WifiRequest) -> Option<WifiRequest> {
             security,
             password,
         } => {
-            let keyed = model::Key::hidden(security, password.clone().map(|password| password.0)).is_some();
+            let keyed =
+                model::Key::hidden(security, password.clone().map(|password| password.0)).is_some();
             (named(&ssid) && ssid.len() <= LONGEST_SSID && keyed).then_some(
                 WifiRequest::JoinHidden {
                     ssid,

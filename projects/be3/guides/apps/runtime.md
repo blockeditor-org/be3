@@ -1103,9 +1103,15 @@ writes what it hears, and its `Replay` steps the same module through that with n
   is on the tape by itself. One written by hand must answer through `answered` or `owed` (gpu.rs), or
   `Call::taped` (wasi.rs) where it is not the same every run.
 - Each step keeps a hash of the imports it called, their arguments but for pointers, and the frames it
-  sent, and each answer the hash so far: a replay stops at the first call or step that differs.
+  sent, and each answer the hash so far: a replay stops at the first call that differs in its import,
+  its numbers or the frames sent before it. What a pointer points at is not hashed, so a call that
+  differs only there (another buffer written to the gpu) goes unnoticed.
+- Two inputs are not recorded: whether a `memory.grow` within the guest's limit fails, as it does where
+  the device has no more memory, and how deep the stack goes before it overflows, which is V8's.
 - Loading runs the guest's constructors, so it is part of the first step. A step that was interrupted
-  has no end in the recording, and a replay of it hangs as it did.
+  has no end in the recording: a replay runs it for two seconds, and says that it hangs (`End::Hangs`).
+- Only what the root spawns is recorded. What an app spawns is its worker, which it hands what it
+  fetched.
 - Not recorded: pure guests, whose runs come out alike by themselves, and an instance granted files or
   the network (`sandbox::spawn`), whose answers may be credentials; one given the network later is
   recorded up to then.
@@ -1114,21 +1120,25 @@ A host test records its guests with `Options::reports` (`HostTest::recordings`).
 projects/be3/guides/running/replay.md replays a person's.
 
 **The recordings are files**, `reports/logs/{run}-{guest}-{part}`, each zstd frames of whole entries.
-A guest writes to a buffer; the recorder's one background thread appends the buffers about a second
-after the first of them was written to, so it sleeps while nothing runs, a host that is killed loses a
-second, and `logs::unpack` reads a file cut short up to its last whole frame. A mark ends each guest's
-part, so a report names files that no longer change. A file goes once no guest of this run nor report
-needs it, and past 256 MB in all those of the guests that ended first go too.
+A guest writes to a buffer; the recorder's one background thread appends the buffers a second after
+4 KB wait and at once from 256 KB, and fewer after 20 s, so the disk rests while nobody does anything,
+a host that is killed loses little, and `logs::unpack` reads a file cut short up to its last whole
+frame. A frame of 64 KB or more, such as the fonts each guest is given, is a file of its own once a
+run (`{run}-large-{hash}`), which the reports name with the parts. A mark ends each guest's part, so a
+report names files that no longer change. A file goes once no guest of this run nor report needs it,
+and past 256 MB in all go those of the guests that ended first, of which no report names any before
+the others; the list says of a report that its recording is gone.
 
 A guest is recorded from its start until it ends, or until one of these, after which it is recorded
 again only once it starts again. The strip says which guests are not recorded and why:
 
 - It is given a frame that says it is secret, or sends one that says a secret may follow: its memory
-  may hold the secret from then on. What came before is kept, and no picture is while it runs.
+  may hold the secret from then on. What came before is kept, but for what it was given since it last
+  sent anything, as the person may have typed already, and no picture is while it runs.
 - It sends a secret with no such word before: the person typed or pasted it as ordinary input. Then
   nothing is kept of it and of the root, through which its input came, nor any picture of this run,
   earlier marks included.
-- 32 MB are kept of it, 32 MB wait for the thread, or the disk refuses it.
+- 32 MB are kept of it, 4 MB of all guests are not on the disk yet, or the disk refuses it.
 
 **A frame says how secret it is** (`be_wasm_ops::secrecy`, two bits of its first byte), so whoever
 keeps frames can tell without decoding them. What it carries says so by its type, as it is encoded,
@@ -1142,8 +1152,10 @@ while it is true, that one may follow (`Secrecy::Ahead`). Every secret on a prot
   shows a secret as typed calls itself), an app with another framework sets it itself. The root
   passes it on for its own surfaces and its apps' (`asked-of-window.masked`).
 - Frames handed on for others are `be_wasm_ops::Frames` (`Instance::send` and `next`, a `Served`'s),
-  which is as secret as the most secret of them. What instances send each other that is no call, a worker's
-  jobs and answers, is a frame with no head (`Carried::alone`), which says so too.
+  which is as secret as the most secret of them. What instances send each other that is no call, a
+  worker's jobs and answers, is a frame with no head (`Carried::alone`), which says so too.
+- A value that is encoded within another (`be_wasm_ops::encode`) holds none: a build with debug
+  assertions stops at one, any other says of all that thread sends from then on that it is secret.
 - A host test hears which frames say so with `Options::secrets` (`HostTest::secrets`).
 
 ## Reports
@@ -1165,8 +1177,10 @@ Then every guest is recorded (Recording a guest), and:
   of its own (`be_host_root::aside`), so it answers whatever an app or be-root does, and what is
   typed in it is in no recording. While the list is open it has the window and all its input.
 - **A mark** keeps the time of the press, the performance report, the device, the build, each
-  guest's recording so far with its module's SHA-256 and its step, what copying, hashing and compressing the root's memory cost, and what the window
-  showed (`Program::wants_capture`). A guest that stops by itself marks one too, once a module a run.
+  guest's recording so far with its module's SHA-256 and its step, what copying, hashing and
+  compressing the root's memory cost, and what the window showed (`Program::wants_capture`). A guest
+  that stops by itself marks one too, once a module a run, of which the last ten nobody wrote in are
+  kept.
 - **A run that ended by itself in front of the person** is a report at the next start: `Keeper::in_front`
   keeps `reports/logs/{run}.json` until the host closes or goes to the background, where a phone's
   system ends what it likes.
@@ -1176,8 +1190,9 @@ Then every guest is recorded (Recording a guest), and:
   25 MB it leaves out the recordings of the oldest reports, which it and the list name, and then holds
   the pictures as the list shows them.
 
-The performance report's `recorder:` line says what recording costs. Reports are directories of `reports/` in the host's data directory, and stay until deleted; the file
-`reports/recording` is the switch.
+The performance report's `recorder:` line says what recording costs. Reports are directories of
+`reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the
+switch.
 
 ## When an app stops
 

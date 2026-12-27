@@ -71,13 +71,15 @@ fn a_report_replays_from_its_zip_alone_to_what_the_app_painted_at_the_mark() {
         panic!("both are saved");
     };
     let find = |report: &Marked, name: &str| {
-        let guests = report.about.recordings.iter();
+        let guests = report.about.as_ref().unwrap().recordings.iter();
         guests.clone().find(|guest| guest.guest == name).cloned()
     };
     let text = find(first, "be3.text").expect("the app is in it");
     let recording = archive.recording(&text).unwrap();
+    assert_eq!(recording.cut, None);
+    let recording = recording.recording;
     let mut said = String::new();
-    let replayed = be_tool_replay::replay(recording, None, &modules, None, |line| {
+    let replayed = be_tool_replay::replay(recording.clone(), None, &modules, None, |line| {
         said.push_str(line);
         said.push('\n');
     });
@@ -96,8 +98,18 @@ fn a_report_replays_from_its_zip_alone_to_what_the_app_painted_at_the_mark() {
         "{said}"
     );
 
+    // The same module named as a changed one, up to its middle.
+    let module = what_a_host_records_of_its_guests_replays_in_a_process_of_its_own::staged_module(
+        be_host_recorder::Header::read(&recording).unwrap().module,
+    );
+    let middle = replayed.steps[replayed.steps.len() / 2].at;
+    let changed = be_tool_replay::replay(recording, Some(module), &modules, Some(middle), |_| ());
+    let changed = changed.unwrap().steps;
+    let until = replayed.steps.iter().filter(|step| step.at <= middle);
+    assert_eq!(changed.len(), until.count());
+
     let root = find(second, "root").expect("the root is in it");
-    let root = archive.recording(&root).unwrap();
+    let root = archive.recording(&root).unwrap().recording;
     let root = be_tool_replay::replay(root, None, &modules, None, |_| ()).unwrap();
     assert!(!root.painted.unwrap().screens.is_empty(), "the root paints");
 }

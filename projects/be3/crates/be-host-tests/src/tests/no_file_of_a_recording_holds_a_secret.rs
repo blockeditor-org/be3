@@ -15,11 +15,12 @@ fn kept(directory: &Path) -> Vec<(String, Vec<u8>)> {
             }
             let bytes = std::fs::read(&path).expect("a file of the reports is readable");
             let logged = directory.ends_with("logs") && path.extension().is_none();
+            let name = path.display().to_string();
             let bytes = match logged {
-                true => be_host_recorder::unpack([bytes]),
+                true => be_host_recorder::unpack([(name.clone(), bytes)]).recording,
                 false => bytes,
             };
-            files.push((path.display().to_string(), bytes));
+            files.push((name, bytes));
         }
     }
     files
@@ -46,8 +47,8 @@ pub(super) fn paste(host: &mut HostTest, text: &str) {
 }
 
 /// A password typed where it shows as dots, in the root and in an app, leaves what was recorded
-/// before the field came; a link pasted where nothing said one would be leaves nothing of the
-/// root, of an earlier mark too.
+/// before the field came, and so does a link pasted where it shows as pasted, though it is never
+/// opened.
 #[test]
 fn no_file_of_a_recording_holds_a_secret() {
     let mut host = HostTest::start(Options {
@@ -72,16 +73,13 @@ fn no_file_of_a_recording_holds_a_secret() {
     host.wait("Tap here when something goes wrong");
     host.click("#file-tree.host-menu");
     host.click("#host.menu.switch-organization");
+    host.wait("Not recorded: root (a secret)");
     host.click("#host.join.link");
     paste(&mut host, "https://be3.example/#invite/pasted");
-    let link = "#invite/pasted";
-    assert!(!holding(&host, link).is_empty(), "nothing says it is one");
     host.run(&["tap", "#reports.mark"]);
     host.wait("Marked ");
-    host.click("#host.join.open");
-    host.run(&["settle"]);
-    assert_eq!(holding(&host, link), Vec::<String>::new());
-    assert_eq!(root(&host), None, "it held the link as it was pasted");
+    assert_eq!(holding(&host, "#invite/pasted"), Vec::<String>::new());
+    assert!(root(&host).is_some(), "what came before it is kept");
 
     host.restart();
     open_beui_demo(&mut host);

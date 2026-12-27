@@ -5,9 +5,10 @@ use std::{
 };
 
 use super::*;
-use crate::logs::{found, tidy};
+use crate::logs::{Tidied, found, tidy};
 
-/// One nobody names goes in any case, one of a guest that runs in none.
+/// One nobody names goes in any case, one of a guest that runs in none. A large frame goes with the
+/// last recording of its run.
 #[test]
 fn past_what_all_may_hold_the_recordings_that_ended_first_go() {
     let directory = Directory::new("past_what_all_may_hold_the_recordings_that_ended_first_go");
@@ -22,8 +23,18 @@ fn past_what_all_may_hold_the_recordings_that_ended_first_go() {
     }
     let ours = BTreeMap::from([("2-0".to_owned(), true), ("2-1".to_owned(), false)]);
     let kept: BTreeSet<String> = named[..3].iter().map(|name| (*name).to_owned()).collect();
-    assert_eq!(tidy(&directory.0, &kept, &ours), 160 << 20);
+    for large in ["1-large-0a", "2-large-0a", "3-large-0a"] {
+        std::fs::write(directory.0.join(large), b"0123456789").expect("a file");
+    }
+    let mut kept = kept;
+    kept.insert("1-large-0a".to_owned());
+    let tidied = tidy(&directory.0, &kept, 2, &ours);
+    let lost = ["1-1-0", "1-1-1"].map(str::to_owned).into();
+    let left = (160 << 20) + 20;
+    assert_eq!(tidied, Tidied { left, lost });
     let left = found(&directory.0).into_iter();
     let left: Vec<String> = left.map(|file| file.name.file()).collect();
     assert_eq!(left, ["1-0-0", "2-0-0"]);
+    assert!(directory.0.join("1-large-0a").exists());
+    assert!(!directory.0.join("3-large-0a").exists(), "nobody names it");
 }

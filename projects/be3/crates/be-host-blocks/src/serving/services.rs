@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use be_lib_stable_hash::HashMap;
 
 use be_sdk_api::AccessListing;
-use be_sdk_api::{BlockAgent, SecretText};
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::Failure;
@@ -19,6 +18,7 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
+use be_sdk_api::{BlockAgent, SecretText};
 use uuid::Uuid;
 
 use super::{InstanceRole, Serving, ServingHost, can_view, editable};

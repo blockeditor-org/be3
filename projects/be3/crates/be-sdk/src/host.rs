@@ -26,8 +26,8 @@ use be_sdk_api::{
     ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
     EditorInstanceId, EditorState, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId,
     ImportedBlock, LinkAdmits, NotifyMode, Occluder, ParentView, PerformanceMeasurement,
-    RevisionsPage, SecretText, ShareLink, ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement,
-    ViewState, ViewTarget, Watched,
+    RevisionsPage, SecretText, ShareLink, ShellDialog, TerminalHostBe, ViewChange, ViewId,
+    ViewPlacement, ViewState, ViewTarget, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};

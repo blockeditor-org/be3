@@ -506,6 +506,7 @@ struct Report
   3 fault
   4 text
   5 pictured
+  6 lost
 
 struct ReportPicture
   1 width
@@ -555,6 +556,7 @@ struct SafeArea
 struct SavedReports
   1 kept
   2 without
+  3 small
 
 struct ScreenInput
   1 generation

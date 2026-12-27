@@ -531,8 +531,6 @@ fn with_release(json: &[u8], release: &Release) -> Result<Vec<u8>, String> {
     Ok(written)
 }
 
-/// A download's zip with every `build-info.json` in it naming where this build's `be` and apps
-/// are; every other entry is copied as it is.
 /// Refuses an archive with a be-host that can record what its guests are given, or with the root
 /// that shows such a host's reports.
 fn without_recorder(archive: &[u8]) -> Result<(), String> {
@@ -557,6 +555,8 @@ fn without_recorder(archive: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// A download's zip with every `build-info.json` in it naming where this build's `be` and apps
+/// are; every other entry is copied as it is.
 fn archive_with_release(archive: &[u8], release: &Release) -> Result<Vec<u8>, String> {
     use std::io::{Cursor, Write};
     use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};

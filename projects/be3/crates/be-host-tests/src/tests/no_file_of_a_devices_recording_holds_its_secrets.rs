@@ -3,8 +3,8 @@ use super::{
     *,
 };
 
-/// A recovery phrase shown and a contact link pasted. The device is started with its token, so its
-/// root is recorded no more from then on, and its apps are.
+/// A recovery phrase shown, a contact link pasted, and a share link that an app shows. The device is
+/// started with its token, so its root is recorded no more from then on, and its apps are.
 #[test]
 fn no_file_of_a_devices_recording_holds_its_secrets() {
     let server = server();
@@ -37,7 +37,22 @@ fn no_file_of_a_devices_recording_holds_its_secrets() {
     paste(&mut host, &link);
     host.click("#host.contacts.open");
     host.wait("#host.contacts.offer");
-    for secret in [&link, &words.join(" ")] {
+    host.key("Escape");
+    host.gone("#host.contacts.offer");
+    host.key("Escape");
+    host.gone("Dialog \"Contacts\"");
+
+    host.click("#file-tree.new");
+    host.click("#file-tree.new-workspace");
+    host.wait("TextInput \"Name\" value=\"New workspace\" focused");
+    host.key("Enter");
+    host.run(&["click", "TreeItem \"New workspace\"", "right"]);
+    host.click("#file-tree.section.share");
+    host.click("#share.links.make");
+    host.wait("#share.links.url");
+    let shared = share_link(&mut host);
+    host.wait("Not recorded: ");
+    for secret in [&link, &words.join(" "), &shared] {
         assert_eq!(holding(&host, secret), Vec::<String>::new());
     }
     assert!(!host.recordings().is_empty(), "its apps are recorded");

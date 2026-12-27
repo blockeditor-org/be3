@@ -130,7 +130,7 @@ const UNPACKED: u64 = 2 << 30;
 
 /// What the files of a guest hold, given in order with their names, up to the first frame that is
 /// not whole. A large frame that is not is left out alone.
-pub(crate) fn unpack(files: impl IntoIterator<Item = (String, Vec<u8>)>) -> Unpacked {
+pub fn unpack(files: impl IntoIterator<Item = (String, Vec<u8>)>) -> Unpacked {
     let mut whole = Vec::new();
     for (name, file) in files {
         let mut left = file.as_slice();
@@ -248,7 +248,8 @@ pub(crate) fn tidy(
     Tidied { left, lost }
 }
 
-/// Whether `bytes` are more than `tidy` leaves.
-pub(crate) fn too_many(bytes: u64) -> bool {
-    bytes > LARGEST
+/// Whether `tidy` is to run with `bytes` of them, `left` once it last did: more than it leaves where
+/// guests that run hold them.
+pub(crate) fn too_many(bytes: u64, left: u64) -> bool {
+    bytes > LARGEST.max(left + (LARGEST >> 4))
 }

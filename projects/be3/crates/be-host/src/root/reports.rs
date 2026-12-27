@@ -587,12 +587,7 @@ impl RootShell {
         }
         reports.tells = true;
         reports.pressed = None;
-        reports.routes = Routes {
-            open,
-            focused: reports.routes.focused,
-            modifiers: reports.routes.modifiers,
-            ..Routes::default()
-        };
+        reports.routes.open(open);
         self.surfaces.cover(open, &mut self.document);
         let scale = context.pixels_per_point();
         let focused = reports.routes.focused.is_some();
