@@ -1397,6 +1397,16 @@ impl Embedded {
             .unwrap_or_default()
     }
 
+    /// Whether its screen `screen` has overlays, under which its surface is erased, so that they show
+    /// over the windows and children it opens too (`overlay_layers`).
+    pub fn has_overlays(&self, screen: ScreenId) -> bool {
+        let state = self.state.borrow();
+        state
+            .overlays
+            .get(&screen)
+            .is_some_and(|all| !all.is_empty())
+    }
+
     /// Its screen `screen`'s overlays (its dock's bars, its panels) drawn again over the windows
     /// it opens, as be-host draws a view's overlays over its windows and its marks under them
     /// (`frame-report.floating-painted`): `base`, the screen's layer, clipped to each. Each takes
@@ -1419,6 +1429,8 @@ impl Embedded {
                 clip.is_positive().then(|| Layer {
                     id: overlay_layer(base.id, at),
                     clip,
+                    // The view is backed under what lies between, not over it.
+                    fill: None,
                     // Its holes, where the children placed under it show, stay the children's.
                     input: LayerInput {
                         focuses: false,
