@@ -14,6 +14,7 @@ use be_lib_window_system::display::Displays;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId};
 use be_lib_window_system::platform::{PlatformHandle, Surface};
+use be_lib_window_system::window::Readiness;
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::{FrameTiming, Program, next_batch};
@@ -103,6 +104,8 @@ pub struct Runner {
     publishing_accessibility: bool,
     unpresented: bool,
     occluded: bool,
+    /// Whether the window was ever anything to see (`Readiness`): from then on it is presented.
+    revealed: bool,
     closing: bool,
     background: Color32,
     native: f32,
@@ -135,6 +138,14 @@ fn type_pastes(
     }
 }
 
+/// The main window as it opens, with nothing to show before the program's first frame says
+/// otherwise (`Readiness`).
+fn unseen_window(size: Vec2) -> AppWindow {
+    let mut window = AppWindow::new(WindowId::MAIN, WindowPlacement::AtPointer, size);
+    window.state.appearance.readiness = Readiness::Nothing;
+    window
+}
+
 impl Runner {
     /// The `App` a platform runs `program` as, its main window as `MainWindow::default()` asks.
     pub fn new(context: Context, program: Box<dyn Program>) -> Self {
@@ -153,11 +164,7 @@ impl Runner {
             attaching: None,
             surface: None,
             app_id: main_window.app_id,
-            windows: vec![AppWindow::new(
-                WindowId::MAIN,
-                WindowPlacement::AtPointer,
-                main_window.size,
-            )],
+            windows: vec![unseen_window(main_window.size)],
             beside: Vec::new(),
             waker: None,
             tasks: tasks::Tasks::install(),
@@ -175,6 +182,7 @@ impl Runner {
             publishing_accessibility: false,
             unpresented: false,
             occluded: false,
+            revealed: false,
             closing: false,
             background: Color32::BLACK,
             native: 1.0,
@@ -194,8 +202,7 @@ impl Runner {
     /// How the platform opens the program's main window.
     pub fn main_window(mut self, main_window: MainWindow) -> Self {
         self.app_id = main_window.app_id;
-        self.windows[0] =
-            AppWindow::new(WindowId::MAIN, WindowPlacement::AtPointer, main_window.size);
+        self.windows[0] = unseen_window(main_window.size);
         self
     }
 
@@ -757,7 +764,10 @@ impl Runner {
 
         let updated = started.elapsed();
         let background = self.background;
-        let mut pending = match seen {
+        // A window that shows nothing yet runs its frames, and none of them is presented: the first
+        // that is draws all of it.
+        self.revealed |= self.windows[0].state.appearance.readiness != Readiness::Nothing;
+        let mut pending = match seen && self.revealed {
             true => rendering.prepare(shown, scale, background),
             false => {
                 rendering.note(shown, scale, background);
@@ -872,7 +882,7 @@ impl Runner {
         }
         // Main presents whenever it is asked, as for a window uncovered, unless only another
         // window has something new.
-        if !self.unpresented && (self.occluded || others) {
+        if !self.revealed || !self.unpresented && (self.occluded || others) {
             return again;
         }
         let background = self.background;

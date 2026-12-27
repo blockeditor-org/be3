@@ -14,6 +14,7 @@ import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -42,6 +43,13 @@ public class BeuiActivity extends Activity {
     private static final int EDGE_TO_EDGE = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+
+    /**
+     * Set once a frame with something to see is on the window's surface (`BeuiView.reveal`).
+     * Static: a program runs once a process, so an activity made again (a configuration change)
+     * finds it set.
+     */
+    static volatile boolean revealed;
 
     private boolean backHandled;
     private Object backCallback;
@@ -75,9 +83,32 @@ public class BeuiActivity extends Activity {
         }
         BeuiView view = new BeuiView(this);
         setContentView(new BeuiView.Host(this, view));
+        keepUnseen();
         view.requestFocus();
         BeuiView.nativeCreate(this, view, getAssets(), getFilesDir().getAbsolutePath());
         watchNetwork();
+    }
+
+    /**
+     * Keeps the window from being drawn, so what the system shows as it starts (a splash screen
+     * from Android 12 on) stays over it, until the program has something to show in it
+     * (`revealed`), however long that takes. A draw refused is tried again on the next vsync, so
+     * whichever activity is current sees it set.
+     *
+     * Holding back `drawingFinished` (`BeuiView.surfaceRedrawNeededAsync`) isn't enough: from
+     * Android 14 on the system waits a second for it, then shows the surface with nothing on it.
+     */
+    private void keepUnseen() {
+        if (revealed) return;
+        View content = findViewById(android.R.id.content);
+        content.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (!revealed) return false;
+                content.getViewTreeObserver().removeOnPreDrawListener(this);
+                return true;
+            }
+        });
     }
 
     private void watchNetwork() {

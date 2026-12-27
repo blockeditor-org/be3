@@ -75,7 +75,7 @@ use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::platform::NativeWindow;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Running, WindowHandle};
-use be_lib_window_system::window::WindowState;
+use be_lib_window_system::window::{Readiness, WindowState};
 use clipboard::Clipboard;
 use preferences::SystemPreferences;
 use touchpad::{Gesture, Touchpad};
@@ -161,6 +161,10 @@ fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dy
 
 struct Surface {
     window: Arc<dyn Window>,
+    /// Whether it was shown, which it is once its program has something to show (`Readiness`).
+    /// Until then no redraw is asked for, as Windows and macOS have none for a window not shown:
+    /// its frames run as they are due.
+    shown: bool,
     touch_cursor: Option<CustomCursor>,
     image_cursor: Option<(be_lib_window_system::window::CursorPixels, CustomCursor)>,
     fullscreen: bool,
@@ -396,10 +400,30 @@ impl Runner {
             && self.surface.as_ref().is_some_and(|surface| surface.focused)
     }
 
-    fn request_redraw(&self) {
-        if let Some(surface) = &self.surface {
-            surface.window.request_redraw();
+    fn request_redraw(&mut self) {
+        match &self.surface {
+            Some(surface) if surface.shown => surface.window.request_redraw(),
+            Some(_) => self.next_update = Some(Instant::now()),
+            None => {}
         }
+    }
+
+    /// Shows the window once the frame last run has something to see.
+    fn reveal(&mut self) {
+        let readiness = self.app.windows()[0].state.appearance.readiness;
+        if let Some(surface) = &mut self.surface
+            && !surface.shown
+            && readiness != Readiness::Nothing
+        {
+            surface.shown = true;
+            surface.window.set_visible(true);
+        }
+    }
+
+    /// Presents the frame last run. Whether the window wants another present.
+    fn present(&mut self) -> bool {
+        self.reveal();
+        self.app.present()
     }
 
     fn update(&mut self, event_loop: &dyn ActiveEventLoop) -> bool {
@@ -443,7 +467,7 @@ impl Runner {
         ) {
             self.update(event_loop);
         }
-        if self.app.present() {
+        if self.present() {
             self.request_redraw();
         }
     }
@@ -461,9 +485,7 @@ impl Runner {
             proxy: &self.proxy,
         };
         self.app.resumed(&mut platform)?;
-        if let Some(surface) = &self.surface {
-            surface.window.request_redraw();
-        }
+        self.request_redraw();
         Ok(())
     }
 
@@ -663,10 +685,21 @@ impl ApplicationHandler for Runner {
         // A frame run ahead whose redraw has not come holds this one back: the redraw runs it,
         // with whatever arrives until then (`presents`).
         let held = due && !self.presents.may_run(now);
-        if due && !held && self.update(event_loop) {
-            self.prepared = true;
-            self.presents.ran_ahead(now);
-            self.request_redraw();
+        let ran = due && !held;
+        let pending = ran && self.update(event_loop);
+        if pending {
+            match self.surface.as_ref().is_some_and(|surface| surface.shown) {
+                true => {
+                    self.prepared = true;
+                    self.presents.ran_ahead(now);
+                    self.request_redraw();
+                }
+                false if self.present() => self.request_redraw(),
+                false => {}
+            }
+        } else if ran {
+            // Nothing to present, as in a window taken for one no one sees.
+            self.reveal();
         }
         let deadline = match held {
             true => self.presents.held_until(),
@@ -724,7 +757,6 @@ impl ApplicationHandler for Runner {
         )
         .ok()
         .and_then(|source| event_loop.create_custom_cursor(source).ok());
-        window.set_visible(true);
         self.app.windows()[0]
             .reports
             .scaled(window.scale_factor() as f32);
@@ -749,6 +781,7 @@ impl ApplicationHandler for Runner {
         }
         self.surface = Some(Surface {
             window,
+            shown: false,
             touch_cursor,
             image_cursor: None,
             fullscreen: false,
@@ -852,6 +885,8 @@ impl ApplicationHandler for Runner {
                     self.app.lifecycle(Lifecycle::Focused);
                 }
             }
+            // One not shown yet isn't taken for one its person left.
+            WindowEvent::Occluded(true) if self.surface.as_ref().is_some_and(|it| !it.shown) => {}
             WindowEvent::Occluded(occluded) => {
                 self.app.lifecycle(match occluded {
                     true => Lifecycle::Background { may_end: false },

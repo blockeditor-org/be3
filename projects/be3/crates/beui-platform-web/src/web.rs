@@ -29,7 +29,7 @@ use be_lib_window_system::event::FileDrag;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::platform::{Platform, PlatformHandle, Running, Surface};
-use be_lib_window_system::window::{Appearance, WindowReports, WindowState};
+use be_lib_window_system::window::{Appearance, Readiness, WindowReports, WindowState};
 
 use crate::lock::Lock;
 use beui_web_input::ime_mirror::{ImeInput, ImeMirror};
@@ -364,7 +364,14 @@ struct Runner {
     platform: WebPlatform,
     size: (u32, u32),
     ratio: f32,
+    /// Whether the page heard that the program is ready (`READY`).
+    ready: bool,
 }
+
+/// What the page hears of the canvas once the program has all it says it waits for to show
+/// (`Readiness::Ready`): a page may show that it loads over the canvas until then, for which it
+/// need not hear that the program shows that too.
+const READY: &str = "beui-ready";
 
 /// Writes the clip's ready representations the browser carries: plain text,
 /// HTML and PNG everywhere, be3 formats as `web ` types holding their
@@ -632,6 +639,11 @@ impl Runner {
             return;
         };
         let presenting = frame.pending && self.app.present();
+        let readiness = self.app.windows()[0].state.appearance.readiness;
+        if !self.ready && !presenting && readiness == Readiness::Ready {
+            self.ready = true;
+            announce_ready(&self.platform.surface);
+        }
         match frame.next(presenting) {
             // A timer counts in milliseconds.
             Some(wait) if wait.as_millis() == 0 => schedule(),
@@ -722,6 +734,14 @@ fn waker() -> Waker {
     })
 }
 
+fn announce_ready(surface: &web_sys::HtmlElement) {
+    let bubbles = web_sys::EventInit::new();
+    bubbles.set_bubbles(true);
+    if let Ok(event) = web_sys::Event::new_with_event_init_dict(READY, &bubbles) {
+        let _ = surface.dispatch_event(&event);
+    }
+}
+
 fn show_appearance(appearance: &Appearance) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
@@ -729,7 +749,10 @@ fn show_appearance(appearance: &Appearance) {
     if let Some(title) = &appearance.title {
         document.set_title(title);
     }
-    if let Some(body) = document.body() {
+    // Until then the page's own background shows.
+    if appearance.readiness != Readiness::Nothing
+        && let Some(body) = document.body()
+    {
         let be_lib_window_system::window::Rgba([red, green, blue, alpha]) = appearance.clear_color;
         let color = format!("rgba({red},{green},{blue},{})", f32::from(alpha) / 255.0);
         let _ = body.style().set_property("background", &color);
@@ -781,7 +804,6 @@ async fn run(element_id: &str, mut app: Box<dyn App>) -> Result<(), Box<dyn Erro
         .ok_or_else(|| format!("no element has the id {element_id}"))?
         .dyn_into::<web_sys::HtmlElement>()
         .map_err(|_| format!("the element {element_id} is not an html element"))?;
-    show_appearance(&Appearance::default());
     let _ = surface.style().set_property("touch-action", "none");
     let agent = beui_web_input::text_agent(&document).ok_or("could not create the text input")?;
     document
@@ -803,6 +825,7 @@ async fn run(element_id: &str, mut app: Box<dyn App>) -> Result<(), Box<dyn Erro
         platform,
         size: (0, 0),
         ratio: 0.0,
+        ready: false,
     };
     RUNNER.with(|slot| *slot.borrow_mut() = Some(Rc::new(RefCell::new(runner))));
     FRAME.with(|frame| *frame.borrow_mut() = Some(Closure::new(run_frame)));

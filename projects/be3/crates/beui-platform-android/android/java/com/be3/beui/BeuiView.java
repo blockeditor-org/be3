@@ -478,6 +478,10 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         });
     }
 
+    public void reveal() {
+        BeuiActivity.revealed = true;
+    }
+
     public void setBackHandled(boolean handled) {
         post(() -> ((BeuiActivity) getContext()).setBackHandled(handled));
     }

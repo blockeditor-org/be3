@@ -60,7 +60,14 @@ pub async fn start<E: Into<Box<dyn Error>>>(
             thrown.set_name(named.name);
         }
         JsValue::from(thrown)
-    })
+    })?;
+    // The HTML core's page is whole as it is made; the native one says when its window is
+    // (beui-platform-web's `READY`).
+    #[cfg(beui_html)]
+    if let Some(document) = web_sys::window().and_then(|window| window.document()) {
+        document.dispatch_event(&web_sys::Event::new("beui-ready")?)?;
+    }
+    Ok(())
 }
 
 #[cfg(not(beui_html))]

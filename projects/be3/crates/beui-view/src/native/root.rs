@@ -9,6 +9,7 @@ pub(crate) fn root(props: RootProps) -> Root {
         clear_color,
         title,
         system_bars,
+        ready,
         children,
     } = props;
     let handle = crate::window::use_opened_window();
@@ -42,6 +43,15 @@ pub(crate) fn root(props: RootProps) -> Root {
         };
         with_document(|document| {
             document.update_appearance(window, |appearance| appearance.system_bars = bars)
+        });
+    });
+    create_effect(move || {
+        let ready = ready.get();
+        let Some(window) = window() else {
+            return;
+        };
+        with_document(|document| {
+            document.update_appearance(window, |appearance| appearance.readiness = ready)
         });
     });
     Root::holding_child(children)

@@ -8,9 +8,11 @@ pub(crate) fn root(props: RootProps) -> Root {
         clear_color,
         title,
         system_bars,
+        ready,
         children,
     } = props;
-    let _ = system_bars;
+    // The page's own elements show as they are made.
+    let _ = (system_bars, ready);
     create_effect(move || beui_core_html::run::set_background(clear_color.get()));
     if let Some(title) = title {
         create_effect(move || beui_core_html::page::set_title(&title.get()));

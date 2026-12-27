@@ -93,8 +93,21 @@ pub struct WindowState {
     pub appearance: Appearance,
 }
 
+/// What a window has to show, as its program says. A platform keeps a window that has shown
+/// nothing yet from being seen where it can, however it does that; one that was seen stays.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Readiness {
+    /// Nothing yet.
+    Nothing,
+    /// That it loads, and no more. A platform that says so itself meanwhile goes on.
+    Loading,
+    #[default]
+    Ready,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Appearance {
+    pub readiness: Readiness,
     pub clear_color: Rgba,
     pub title: Option<String>,
     pub notice: Option<String>,
@@ -104,6 +117,7 @@ pub struct Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
+            readiness: Readiness::Ready,
             clear_color: Rgba::BLACK,
             title: None,
             notice: None,

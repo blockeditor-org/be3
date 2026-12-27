@@ -29,6 +29,7 @@ web-sys = { workspace = true, features = [
     "DragEvent",
     "Element",
     "Event",
+    "EventInit",
     "EventTarget",
     "File",
     "FileList",

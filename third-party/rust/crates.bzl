@@ -67744,6 +67744,7 @@ third_party = {
                     "DragEvent",
                     "Element",
                     "Event",
+                    "EventInit",
                     "EventTarget",
                     "ExtBlendMinmax",
                     "ExtColorBufferFloat",

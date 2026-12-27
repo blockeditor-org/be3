@@ -44,7 +44,7 @@ use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveReque
 use be_lib_window_system::platform::{
     Platform, PlatformHandle, Running, Surface, SurfaceLease, WindowHandle,
 };
-use be_lib_window_system::window::{Refreshed, SystemBars, WindowState};
+use be_lib_window_system::window::{Readiness, Refreshed, SystemBars, WindowState};
 use clipboard::Clipboard;
 
 const SURFACE_DETACH_WAIT: Duration = Duration::from_millis(100);
@@ -261,6 +261,7 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
             ime_serial: 0,
             sent_ime: None,
             keyboard_shown: std::cell::Cell::new(false),
+            revealed: false,
             light_bars: None,
             redraws: Vec::new(),
             surface: None,
@@ -318,6 +319,8 @@ struct AndroidPlatform {
     ime_serial: u64,
     sent_ime: Option<(Option<ImeText>, u64)>,
     keyboard_shown: std::cell::Cell<bool>,
+    /// Whether the activity was told that its window has something to show (`reveal`).
+    revealed: bool,
     light_bars: Option<bool>,
     /// What Android waits on before it shows the surface (`Message::RedrawNeeded`).
     redraws: Vec<Global<JObject<'static>>>,
@@ -443,6 +446,21 @@ impl AndroidPlatform {
             for finished in &redraws {
                 env.call_method(finished.as_obj(), jni_str!("run"), jni_sig!("()V"), &[])?;
             }
+            Ok(())
+        });
+    }
+
+    /// Lets the activity's window be drawn, over the system's splash screen, now that there is
+    /// something in it (`BeuiActivity.keepUnseen`).
+    fn reveal(&mut self) {
+        if self.revealed {
+            return;
+        }
+        let Some(view) = &self.view else {
+            return;
+        };
+        self.revealed = self.tell_java(|env| {
+            env.call_method(view.as_obj(), jni_str!("reveal"), jni_sig!("()V"), &[])?;
             Ok(())
         });
     }
@@ -941,11 +959,19 @@ impl Runner {
         if pending || redraw {
             match self.app.present() {
                 true => self.redraw = true,
-                false if self.window.is_some() => self.platform.drawn(),
+                // Android waits on while the window has nothing to show.
+                false if self.window.is_some() && self.has_something_to_show() => {
+                    self.platform.drawn();
+                    self.platform.reveal();
+                }
                 false => {}
             }
         }
         self.refreshes.awaited = self.window.is_some() && self.refreshes.asked;
+    }
+
+    fn has_something_to_show(&mut self) -> bool {
+        self.app.windows()[0].state.appearance.readiness != Readiness::Nothing
     }
 
     /// Runs the frame that is due before no more come: it hands the program what was typed as the
