@@ -20,6 +20,7 @@ mod a_block_deleted_from_unfiled_remembers_it_and_apps_never_see_its_id;
 mod a_block_demoted_to_viewer_stays_listed_with_its_edits_set_aside;
 mod a_block_discarded_before_a_restart_is_not_editable_before_a_replica_opens;
 mod a_block_file_brings_a_tree_back_as_a_copy;
+mod a_block_is_found_by_name_wherever_it_lies_and_offline;
 mod a_block_is_indexed_by_the_name_its_commit_carries;
 mod a_block_its_parent_stops_listing_is_deleted_until_it_is_listed_again;
 mod a_block_just_made_in_a_folder_lists_the_folder_among_its_backrefs;
@@ -221,6 +222,7 @@ mod a_transient_version_failure_is_retried_on_the_backoff_and_on_reconnecting;
 mod a_type_module_that_stops_is_started_again_with_the_edits_it_had_not_sealed;
 mod a_version_command_waiting_on_a_silent_server_holds_up_no_edit;
 mod a_version_status_that_failed_waits_for_its_inputs_or_its_kind_of_news;
+mod a_viewer_finds_blocks_by_name_until_their_access_ends;
 mod a_wait_returns_for_an_update_it_took_itself;
 mod a_workspace_made_here_gets_its_index_once_the_peer_kept_its_creation;
 mod an_acceptance_over_the_accounts_bound_says_so_in_the_hosts_words;
@@ -292,6 +294,7 @@ mod flushing_seals_what_the_sessions_hold_and_leaves_them_live;
 mod going_to_the_background_is_done_once_the_device_holds_what_was_edited_whatever_the_server_does;
 mod going_to_the_background_is_done_only_once_what_can_be_sealed_is;
 mod many_blocks_are_indexed_in_few_writes;
+mod names_that_left_a_tree_while_this_device_was_away_for_days_are_not_found;
 mod news_is_taken_by_number_and_an_update_carries_only_what_changed;
 mod news_of_an_older_head_after_a_flush_keeps_the_head_the_replica_reported;
 mod offline_a_block_is_out_of_reach_while_this_device_lacks_every_head;
@@ -2183,6 +2186,44 @@ fn shared_counter(
     });
     open(block, CounterContent::CONTENT_TYPE);
     (peer, runtime, block)
+}
+
+/// The apps' names of the blocks the tests of the table of names make, which it finds.
+const NAMED_TYPES: [(&str, &str); 1] = [(
+    "named.json",
+    r#"{"id": "test.named", "name": "Named", "version": "0.1.0", "entry_point": "named.wasm",
+        "block_types": {"note": {"id": "00000000-0000-0000-0000-000000000007",
+            "display_name": "Note", "icon": "\ue0cc", "color": [0, 0, 0],
+            "module": "note_types.wasm"}}}"#,
+)];
+
+/// Makes a block of `NAMED_TYPES` named `name` in `parent`, from another device than the stack's.
+async fn make_named(
+    peer: &be_block_client::Peer<be_block_store::MemoryStore>,
+    parent: be_block_graph::BlockParent,
+    name: &str,
+) -> Uuid {
+    let named = be_block_content::BlockMetadata::named(name);
+    peer.create_block(Uuid::now_v7(), Uuid::from_u128(7), parent, &named, false)
+        .await
+        .expect("the server takes the block")
+        .id
+}
+
+/// Waits until the table of names is filled and finds these for `text`, each block's name after
+/// those of its folders.
+fn finds(text: &str, paths: &[&str]) {
+    crate::wait_until(&format!("found {paths:?} for {text}"), |shared| {
+        let peer = shared.peer.as_ref()?;
+        let answer = crate::names::found(peer, shared, text);
+        let mut found: Vec<String> = answer
+            .blocks
+            .into_iter()
+            .map(|block| [block.folders, vec![block.name]].concat().join("/"))
+            .collect();
+        found.sort();
+        (!answer.filling && found == paths).then_some(())
+    });
 }
 
 /// The commits of `block` set aside among the unsent edits.

@@ -20,8 +20,7 @@ The look was settled with the user in a mockup, private to them: https://claude.
 - The files' pane also holds Settings and History. Opening a block gives it a tab beside the one declared before it.
 - A phone's bar belongs to the page and slides with it. The title is Rename (`Pin::Title`), and a count opens the
   open tabs. Back closes what it leaves.
-- Quick open (Ctrl+P, be-root) scores every block the graph mirror holds on each letter, so it is slower the more is
-  held and misses what is not. New and the editors' `pick_block` have a picker of their own (be-app-workspace).
+- Quick open (Ctrl+P, be-root) finds names in the table of names. New and the editors' `pick_block` have a picker of their own (be-app-workspace).
 
 ## Rules
 
@@ -114,18 +113,11 @@ It is the workspace's picker view, which be-root places for Ctrl+P and editors p
 they give. It replaces `PaletteMode::Blocks` and the picker's menu, More and Link pages. The files' search field shows the
 same results in the files. The command palette stays, for commands.
 
-**Finding a name among thousands.** Words of a query may match the block's name or a folder above it ("budget coast").
-The mirror holds only what is shown, and the search index knows each block's own name but not its folders'. So the
-stack keeps a table of names on the device: for each block the account may view, its name, type and parent, with the
-names' words sorted.
-
-- It is filled a page at a time from `Peer::changed_page` of each root and kept up from the same cursor, as the search
-  index's catch-up is, but for viewers too. It says so while it is filling, and the mirror's names show meanwhile.
-- A letter typed looks its word up by prefix, and narrows the last answer when the query only grew. The rarest word gives
-  the candidates; the others are checked against each one's name and its folders. Nothing walks the table.
-- The first 50 are answered, best first: whole names, then the starts of words, then folders; then what was shown
-  lately. Renaming or moving a folder changes one row, since a path is read upward when a row is shown.
-- Browsing asks for one folder's children (`BlockQuery`), as the files do.
+**Finding a name among thousands.** The stack's table of names (projects/be3/guides/blocks/host.md, The table of names)
+answers a name or a folder above it, "budget coast", among all the account may view, with its path and whether it is still
+filling. What is left for the picker: `find-blocks` answers names only once the search index has answered too, so ask for them
+apart, to show at each letter; say so while the table fills, which nothing does yet; and browsing asks for one folder's
+children (`BlockQuery`), as the files do.
 
 ### Files, Settings, History
 
@@ -213,18 +205,10 @@ be-sdk-api: run each in turn with that plan's, never in parallel.
    half being typed in visible.
    Depends on: step 5.
    Crates: beui-dock-state, beui-dock-host, be-sdk-beui.
-9. **The table of names.** *Trial first:* fill it for 10,000 blocks from a server 30 ms away, and write here the time,
-   the bytes sent and the size on disk. If filling takes over 30 s, or slows the first screen, keep the parent in each
-   root's search index instead, and answer from there. Done when: a letter among 10,000 names is answered in 8 ms of
-   CPU, and a test counts that the rows looked at grow with the matches, not the table; tests cover a word in a
-   folder's name, a renamed and a moved folder, a deleted block, access lost, a viewer, and a restart offline.
-   projects/be3/guides/blocks/host.md describes it.
-   Depends on: none.
-   Crates: be-host-stack, be-block-store, be-host-blocks, be-wasm-stack-api.
 10. **The one picker.** Done when: Ctrl+P, Add, New and every `pick_block` show it; host tests at both sizes find one
     of a hundred blocks named Budget by its folder, browse to a folder, and make a document there;
     `PaletteMode::Blocks` and the pages it replaces are gone; `app-gestures` times it against the palette it replaces.
-    Depends on: steps 7 and 9.
+    Depends on: step 7.
     Crates: be-app-workspace, be-app-file-tree, be-root, be-sdk-root, be-sdk-api, be-sdk-beui, be-sdk-shell.
 
 Later, not part of this plan: opening a page or a folder with what is in it as one tab.

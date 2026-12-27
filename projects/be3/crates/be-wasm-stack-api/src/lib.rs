@@ -700,13 +700,26 @@ pub mod types {
         pub block: BlockId,
         pub block_type: BlockTypeId,
         pub name: String,
-        /// What its row says under the name: where the block is (the name
-        /// of the block holding it), or a search hit's text.
+        /// What its row says under the name: where the block is (the names
+        /// of the blocks it lies in, the outermost first), or a search
+        /// hit's text.
         pub detail: String,
         /// Where in the block a search hit is (be-sdk-api's
         /// `SearchLocation`, in be-wasm-ops' encoding), which opening it
         /// shows; empty for none.
         pub at: Vec<u8>,
+    }
+
+    /// What quick open offers for a text (`find-blocks`).
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct FoundBlocks {
+        /// The best first.
+        pub blocks: Vec<OpenableBlock>,
+        /// This device does not know every block's name yet: it is
+        /// reading them from the server, and finding again later may
+        /// answer more.
+        pub filling: bool,
     }
 
     /// A block's kept thumbnail as the stack keeps it (projects/be3/guides/blocks/host.md,
@@ -1512,7 +1525,6 @@ pub mod stack {
     use super::types::EditorApp;
     use super::types::EditorAsks;
     use super::types::HeadlessEditors;
-    use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
     use super::types::PlacedAfter;
@@ -1523,6 +1535,7 @@ pub mod stack {
     use super::types::ShownChild;
     use super::types::StackStateShown;
     use super::types::ThumbnailRead;
+    use super::types::{FoundBlocks, OpenableBlock};
     use super::types::{SavingState, StackStopped};
     use be_lib_ui_types::ThemeKind;
     use be_wasm_host_types::DisplayChange;
@@ -1679,10 +1692,11 @@ pub mod stack {
         /// `seen`: at once for any other generation, such as 0.
         #[standing]
         async fn block_types(seen: u64) -> BlockCatalog;
-        /// The blocks quick open offers for `text`: those the graph holds whose names match it,
-        /// those open in an editor first, then the search index's hits in content, once the
-        /// index answered; every block it holds, by name, for no text.
-        async fn find_blocks(text: String) -> Vec<OpenableBlock>;
+        /// The blocks quick open offers for `text`: of all this account may view, those whose
+        /// names, or the names of the blocks they lie in, hold a word starting with each word
+        /// of it, then the search index's hits in content, once the index answered. For no
+        /// text, every block the graph holds, by name, those open in an editor first.
+        async fn find_blocks(text: String) -> FoundBlocks;
         /// The kept thumbnail of `block`, placed as a preview, if it has one
         /// (projects/be3/guides/blocks/host.md, "Thumbnails").
         async fn thumbnail(block: BlockId) -> ThumbnailRead;
@@ -1891,13 +1905,14 @@ pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn,
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
     CoreView, CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp,
-    HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands,
-    Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow,
-    MembersArea, NewAccount, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PlacedAfter,
-    PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
-    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
-    SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown,
-    ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StackStateShown,
-    StackStopped, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    FoundBlocks, HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock,
+    HostingStands, Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving,
+    MemberRole, MemberRow, MembersArea, NewAccount, OpenableBlock, OpenedEditor, OpenedIn,
+    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
+    PanMode, PlacedAfter, PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow,
+    Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState, SecretCommand, ServerAccount,
+    SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea,
+    SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn,
+    StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea,
+    UnsentEdit,
 };

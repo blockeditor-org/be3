@@ -1020,41 +1020,63 @@ impl be_host_stack::instance::Editors for StackEditors {
         Some(catalog)
     }
 
-    fn find_blocks(&mut self, text: &str) -> Option<Vec<be_wasm_stack_api::OpenableBlock>> {
-        if !crate::quick_open::ready(text) {
-            self.searching.push(text.to_owned());
-            return None;
-        }
+    fn find_blocks(
+        &mut self,
+        text: &str,
+        named: Option<&be_host_stack::FoundNames>,
+    ) -> Option<be_wasm_stack_api::FoundBlocks> {
+        let hits = match crate::quick_open::search_ask(text) {
+            Some(ask) => {
+                let hits = be_host_stack::searched(&ask);
+                if hits.is_none() {
+                    self.searching.push(text.to_owned());
+                }
+                hits?.hits
+            }
+            None => Vec::new(),
+        };
+        let named = named?;
         let types = be_host_stack::apps::block_types(be_host_stack::apps::apps().manifests());
         let type_name = |block_type: Uuid| {
             types
                 .get(&block_type)
                 .map(|descriptor| descriptor.display_name.clone())
         };
-        // The blocks the root shows in an editor, which it lists first.
-        let open: Vec<Uuid> = self
-            .opened
-            .values()
-            .filter_map(|opened| opened.block)
-            .collect();
-        let blocks = crate::quick_open::graph_blocks(&open, type_name);
-        let found = crate::quick_open::quick_open(&blocks, text, type_name);
-        Some(
-            found
-                .into_iter()
-                .map(|block| be_wasm_stack_api::OpenableBlock {
-                    block: block.id.into_bytes(),
-                    block_type: block.block_type.into_bytes(),
-                    name: block.name,
-                    detail: block.detail,
-                    at: block
-                        .at
-                        .as_ref()
-                        .map(be_sdk_api::ops::encode)
-                        .unwrap_or_default(),
-                })
+        let blocks = match text.trim().is_empty() {
+            true => {
+                // The blocks the root shows in an editor, which it lists first.
+                let open: Vec<Uuid> = self
+                    .opened
+                    .values()
+                    .filter_map(|opened| opened.block)
+                    .collect();
+                crate::quick_open::graph_blocks(&open, type_name)
+            }
+            false => named
+                .blocks
+                .iter()
+                .cloned()
+                .map(crate::quick_open::named)
                 .collect(),
-        )
+        };
+        let blocks = crate::quick_open::with_hits(blocks, hits, type_name)
+            .into_iter()
+            .map(|block| be_wasm_stack_api::OpenableBlock {
+                block: block.id.into_bytes(),
+                block_type: block.block_type.into_bytes(),
+                name: block.name,
+                detail: block.detail,
+                at: block
+                    .at
+                    .as_ref()
+                    .map(be_sdk_api::ops::encode)
+                    .unwrap_or_default(),
+            })
+            .collect();
+        Some(be_wasm_stack_api::FoundBlocks {
+            blocks,
+            filling: named.filling,
+        })
     }
 
     fn step(

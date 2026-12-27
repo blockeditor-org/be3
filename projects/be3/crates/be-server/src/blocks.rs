@@ -25,7 +25,7 @@ fn departing(graph: &BlockGraph, block: Uuid) -> crate::changes::Departing {
 }
 
 /// The most blocks of either kind a page of `Query::Tree` holds.
-const MAX_CHANGES_PER_PAGE: usize = 500;
+const MAX_CHANGES_PER_PAGE: usize = be_block_protocol::MAX_CHANGES_PER_PAGE as usize;
 /// The summaries of one `Query::Tree` page: once they come to this, the page ends, so with
 /// one summary more, however large, it stays inside a frame.
 const MAX_PAGE_SUMMARY_BYTES: usize = be_block_protocol::MAX_FRAME_BYTES / 4;

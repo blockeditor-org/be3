@@ -35,6 +35,7 @@ fn the_stacks_instance_finds_blocks_for_quick_open() {
         let asked = stack::find_blocks(&mut served.connection, text.to_owned());
         served
             .answer(asked)
+            .blocks
             .into_iter()
             .map(|found| uuid::Uuid::from_bytes(found.block))
             .collect()
