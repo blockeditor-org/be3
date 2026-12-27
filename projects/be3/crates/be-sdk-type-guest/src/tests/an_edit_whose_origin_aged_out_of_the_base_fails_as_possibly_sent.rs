@@ -34,15 +34,8 @@ fn an_edit_whose_origin_aged_out_of_the_base_fails_as_possibly_sent() {
 
     sim.deaf.clear();
     sim.kept_submitted = 1;
+    sim.keeps_edits = true;
     sim.reopen(1);
-    sim.send_from_editor(
-        1,
-        1,
-        FromEditor::Operate {
-            gesture: None,
-            operation: CounterContent::encode_operation(&Counter::add(1000)),
-        },
-    );
     sim.settle();
     sim.follow_lacking(1, 1);
     for _ in 0..3 {

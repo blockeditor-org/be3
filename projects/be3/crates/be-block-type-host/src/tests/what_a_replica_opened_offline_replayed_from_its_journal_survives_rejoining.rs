@@ -96,7 +96,7 @@ fn what_a_replica_opened_offline_replayed_from_its_journal_survives_rejoining() 
         // The module starts the seal reconnecting asked of it, and the server answers the rejoin
         // before the module reports where the seal left it: the answer waits for that.
         replicas.pump((&peer, &shared)).await;
-        replicas.rejoin_answered().await;
+        replicas.join_answered().await;
         while replicas.joining() {
             replicas.woken().await;
             replicas.pump((&peer, &shared)).await;

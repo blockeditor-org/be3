@@ -152,8 +152,8 @@ pub mod types {
     }
 
     /// What a replica's local edits through `through`, from the last one
-    /// carried before them, became as it carried them over a restart of the
-    /// order: an operation of the block's type, or nothing.
+    /// carried before them, became as it carried them onto the positions its
+    /// content has now: an operation of the block's type, or nothing.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct CarriedEdit {
@@ -167,11 +167,9 @@ pub mod types {
         pub head: Option<be_block_commit::CommitId>,
         /// Holds the lease, so seals.
         pub holder: bool,
-        /// How many times the session started over (a restart, or the last
-        /// one out leaving) before what this replica applied: local edits made
-        /// before a later one cannot be applied, since what they were made on
-        /// is gone.
-        pub restarts: u64,
+        /// What the content's positions are counted from: local edits made on
+        /// others are carried over before they are applied.
+        pub positions: be_block_session::Positions,
         pub clean: bool,
         /// Every local edit is in the order: none waits to be submitted or
         /// numbered.
@@ -586,15 +584,18 @@ pub mod host {
         /// it (`opening.epoch`): one made by a replica of the block before it opened
         /// again is let go unanswered, as that opening gives its edits again.
         async fn submit(epoch: u64, submission: Submission) -> Submitted;
-        /// The local edits this replica carried over `restarts` restarts of the
-        /// order (`status.restarts`), as it submits them in turn: the host keeps
-        /// them (`opening.carried`), and drops those kept under fewer
-        /// restarts. Opened again after a stop, a replica sends
-        /// each carried edit as it holds it, since the edits given again as
-        /// typed were made on content the restart replaced. `epoch` is the opening
+        /// The local edits this replica carried onto `positions` (`status.positions`), as it
+        /// submits them in turn: the host keeps them (`opening.carried`) in place of those kept
+        /// for other positions. Opened again, a replica sends each carried edit as it holds it,
+        /// since the edits given again as typed were made on content of other positions. `epoch`
+        /// is the opening
         /// that carried them (`opening.epoch`): one an earlier opening sent is let go,
         /// as the opening after it carries what it holds itself.
-        fn keep_carried(epoch: u64, restarts: u64, carried: Vec<CarriedEdit>);
+        fn keep_carried(
+            epoch: u64,
+            positions: be_block_session::Positions,
+            carried: Vec<CarriedEdit>,
+        );
         /// The journal starts from `journal` with no new commit: the last one out
         /// restarting it, or a new build starting it over. The server takes it only
         /// from the lease holder while its `commit` is the head; this device's
@@ -663,20 +664,17 @@ pub mod replicas {
         /// them, but neither numbers nor submits them, since the server may
         /// hold them already. Once joined, the server's order says which.
         pub doubtful_through: u64,
-        /// For local edits the host kept across a stop: the most times the
-        /// session had started over that the host saw of its replicas
-        /// (`status.restarts`), under which they and `carried` were
-        /// made, and the number of the last of them. Opened on an order
-        /// restarted since, those edits are dropped, each told to its editor
-        /// as not sent, and those carried with them.
-        pub kept_restart: u64,
-        pub kept_through: u64,
+        /// The positions (`status.positions`) the local edits it is given again, `carried` and
+        /// what its editors still show were made on, if it opens in place of another or after a
+        /// stop with edits kept. A replica whose content has others carries them over; one that
+        /// names what is not there is told to its editor as not sent.
+        pub kept_on: Option<be_block_session::Positions>,
         /// The last local edit the host submitted to the server for this
         /// block's origin, which the server may hold: when the order's base no
         /// longer names the origin (only the most recent are kept), those not
         /// seen in the order fail as possibly sent rather than be sent again.
         pub kept_submitted: u64,
-        /// What earlier openings carried over a restart of the local edits it
+        /// What earlier openings carried over of the local edits it
         /// is given again, oldest first (`host.keep-carried`): given as typed,
         /// those go as this.
         pub carried: Vec<CarriedEdit>,

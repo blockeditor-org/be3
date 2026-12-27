@@ -43,7 +43,7 @@ fn a_holder_whose_seal_a_peer_outpaces_restarts_and_loses_nothing() {
         sim.typed(1, 1)
     );
     assert!(
-        sim.devices[0].status.restarts >= 1,
+        sim.devices[0].status.positions.restarts >= 1,
         "the restart did not wait"
     );
     assert!(

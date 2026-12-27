@@ -26,7 +26,10 @@ fn a_session_whose_state_outgrows_a_base_still_seals_by_its_part() {
 
     assert_eq!(sim.failed_publishes, 0, "no seal failed");
     assert_ne!(sim.head, before, "the seal moved the head");
-    assert_eq!(sim.devices[0].status.restarts, 0, "no restart came due");
+    assert_eq!(
+        sim.devices[0].status.positions.restarts, 0,
+        "no restart came due"
+    );
     assert_eq!(prose(&sim.head_content()), "b start\n");
     assert_eq!(
         sim.base_parts.len(),

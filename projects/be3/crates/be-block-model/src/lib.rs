@@ -53,6 +53,14 @@ pub fn local_client() -> u64 {
     CLIENT.with(cell::Cell::get)
 }
 
+/// What `run` answers, with `client` as `local_client` meanwhile.
+pub(crate) fn as_client<T>(client: u64, run: impl FnOnce() -> T) -> T {
+    let local = CLIENT.with(|held| held.replace(client));
+    let made = run();
+    CLIENT.with(|held| held.set(local));
+    made
+}
+
 #[cfg(any(test, feature = "fuzzing"))]
 pub fn set_local_client(client: u64) {
     CLIENT.with(|held| held.set(client));
