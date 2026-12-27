@@ -26,7 +26,13 @@ fn a_tab_never_holds_another_tab() {
     state.show(TabId::new(1));
 
     // On the other tab, all its documents join the pane that was shown there.
-    state.drop_entry(second, DockDrop::Group { leaf, index: 0 });
+    state.drop_entry(
+        second,
+        DockDrop::Group {
+            leaf,
+            onto: state.entries(leaf)[0],
+        },
+    );
     assert_eq!(state.entries(leaf), vec![first]);
     let inner = leaf_of(&state, 1);
     assert_eq!(held(&state, inner), tabs(&[1, 2, 3, 4]));
@@ -44,7 +50,7 @@ fn a_tab_never_holds_another_tab() {
         TabId::new(3),
         DockDrop::Group {
             leaf: inner,
-            index: 0,
+            onto: state.entries(inner)[0],
         },
     );
     assert_eq!(held(&state, inner), tabs(&[1, 3, 2]));

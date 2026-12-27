@@ -119,7 +119,7 @@ pub(crate) fn DockingPage() -> NodeId {
                 <List spacing=SECTION_SPACING>
                     <Text color=TextColor::Muted>
                         "Drag a tab by its label. Drop it over a tab bar to land between the tabs \
-                         there, or over the edge of a pane to split it. With a finger, pull the tab down out of its bar first: sliding \
+                         there, or over a page to put it beside or in it. With a finger, pull the tab down out of its bar first: sliding \
                          along the bar scrolls it. The arrow keys walk a tab bar, and Ctrl+Tab \
                          walks the tabs from the one you were in last: hold Ctrl to go further back. Ctrl+PageDown \
                          and Ctrl+PageUp walk the tabs inside a group."
@@ -138,9 +138,10 @@ pub(crate) fn DockingPage() -> NodeId {
                          resizes from any edge."
                     </Text>
                     <Text color=TextColor::Muted>
-                        "Drop a tab over the middle of a pane to group it with the tab the pane \
-                         shows: the group becomes one tab, and choosing it shows a second tab bar holding the tabs \
-                         inside. A group ungroups from its own right-click menu."
+                        "Drop a tab over the middle of a pane, or on another tab, to put it in the same tab: \
+                         a second row then holds the pages inside. A little in from the edge of the page it \
+                         goes beside the page in that tab, and at the very edge beside all the tabs. \
+                         A tab ungroups from its own right-click menu."
                     </Text>
                     <Text color=TextColor::Muted>
                         "A page picked in Components takes the place of the page shown, in \

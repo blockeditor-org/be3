@@ -168,8 +168,8 @@ pub enum DockPreviewHandle {
         title: Memo<String>,
         icons: Memo<Vec<Glyph>>,
     },
-    /// The pane that a drop on the place it is over would show it in, under the row of tabs that
-    /// would have (`row`).
+    /// The pane that a drop on the place it is over would show it in: its row of tabs, laid out
+    /// where it would be in the pane (`row`), over the empty page.
     Opening { row: NodeId },
 }
 
@@ -1628,10 +1628,7 @@ impl State {
     /// Whether `dragged` can go into the tab `onto` of `leaf`'s row: only into one of the top row.
     fn bar_takes_into(&self, leaf: LeafId, dragged: DockDragged, onto: Entry) -> bool {
         self.state.with_untracked(|state| {
-            let Some(index) = state.entries(leaf).iter().position(|entry| *entry == onto) else {
-                return false;
-            };
-            let target = DockDrop::Group { leaf, index };
+            let target = DockDrop::Group { leaf, onto };
             let top = matches!(state.tree_of(leaf), Some(Tree::Surface(_)));
             top && match dragged {
                 DockDragged::Entry(entry) => state.admits(entry, target),
@@ -1733,10 +1730,7 @@ fn sidebar_length(vertical: bool, width: Memo<f32>) -> Prop<Option<f32>> {
 
 fn middle_target(state: &DockState, leaf: LeafId) -> DockDrop {
     match state.active_entry(leaf) {
-        Some(_) => DockDrop::Group {
-            leaf,
-            index: state.active_index(leaf),
-        },
+        Some(onto) => DockDrop::Group { leaf, onto },
         None => DockDrop::Tab { leaf, index: 0 },
     }
 }

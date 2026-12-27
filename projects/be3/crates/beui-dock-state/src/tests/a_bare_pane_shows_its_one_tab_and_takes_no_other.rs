@@ -36,7 +36,7 @@ fn a_bare_pane_shows_its_one_tab_and_takes_no_other() {
         two,
         DockDrop::Group {
             leaf: stage,
-            index: 0
+            onto: state.entries(stage)[0]
         }
     ));
     assert!(

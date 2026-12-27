@@ -25,11 +25,10 @@ use super::{
     split_key,
 };
 
-/// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the
-/// pane that would hold the carried item, and where that rests, in its window's points. Two places
-/// are the same place when their drops are: `after`
-/// is the state at the lift, which the preview keeps, while the commit replays `drop` on the
-/// state as it is at the release.
+/// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that
+/// would hold the carried item, and where that rests, in its window's points. Two places are the
+/// same place when their drops are: `after` is of the state at the lift, which the preview keeps,
+/// while the commit replays `drop` on the state as it is at the release.
 #[derive(Clone)]
 pub(super) struct DockPlace {
     pub(super) drop: DockDrop,
@@ -168,10 +167,7 @@ impl State {
                 let at = |entry: Entry| entries.iter().position(|held| *held == entry);
                 let places = places.into_iter().filter_map(|(place, span)| {
                     let drop = match place {
-                        ReorderPlace::Into(onto) => {
-                            let index = at(onto)?;
-                            DockDrop::Group { leaf, index }
-                        }
+                        ReorderPlace::Into(onto) => DockDrop::Group { leaf, onto },
                         ReorderPlace::After(after) => {
                             let index = match after {
                                 Some(after) => at(after)? + 1,
@@ -222,14 +218,16 @@ impl State {
                 zones.clip = page.expand2(-Vec2::new(across, down));
             }
             let inside = zones.out.len();
-            let hosted = zones.state.active_entry(leaf).and_then(Entry::group);
+            let shown = zones.state.active_entry(leaf);
+            let hosted = shown.and_then(Entry::group);
             if let Some(group) = hosted {
                 self.zones_in(zones, Tree::Group(group), true, None);
             }
-            let index = zones.state.active_index(leaf);
             let beside = zones.out.len();
-            let within = |side| DockDrop::Within { leaf, index, side };
-            self.edges(zones, within, page, Depth::Inner);
+            if let Some(onto) = shown {
+                let within = |side| DockDrop::Within { leaf, onto, side };
+                self.edges(zones, within, page, Depth::Inner);
+            }
             zones.clip = around;
             let lonely = zones.out.len() == inside;
             if lonely {
@@ -240,8 +238,11 @@ impl State {
                 let split = |side| DockDrop::Split { leaf, side };
                 self.edges(zones, split, page, Depth::Inner);
             }
-            let body = self.body_of(zones.state, leaf, rect);
-            self.zone(zones, middle_target(zones.state, leaf), body, None);
+            // Into a tab of several documents it goes by the panes of the tab.
+            if shown.is_none_or(|shown| zones.state.documents(shown).len() == 1) {
+                let body = self.body_of(zones.state, leaf, rect);
+                self.zone(zones, middle_target(zones.state, leaf), body, None);
+            }
         }
     }
 
@@ -556,6 +557,14 @@ impl State {
         self.place_over().map(|place| place.after)
     }
 
+    /// The state last drawn in a part made for a drop: dropped, there is no such state any more, and
+    /// the part goes with it.
+    fn previewed_last(self) -> Memo<Option<Rc<DockState>>> {
+        create_memo(move |last: Option<&Option<Rc<DockState>>>| {
+            self.previewed().or_else(|| last.cloned().flatten())
+        })
+    }
+
     /// What `entry`, a tab, would be after the drop a carry of the dock's own is over, where it
     /// would hold what is carried; tracked.
     pub(super) fn grown(&self, entry: Entry) -> Option<(Rc<DockState>, Entry)> {
@@ -569,7 +578,12 @@ impl State {
     fn joined(&self, leaf: LeafId) -> Option<LeafId> {
         self.carried()?;
         let place = self.over.get()?.get()?;
-        let at = matches!(place.drop, DockDrop::Group { leaf: at, .. } if at == leaf);
+        let vacant = || self.state.with(|state| state.entries(leaf).is_empty());
+        let at = match place.drop {
+            DockDrop::Group { leaf: at, .. } => at == leaf,
+            DockDrop::Tab { leaf: at, .. } => at == leaf && vacant(),
+            _ => false,
+        };
         place.landed.filter(|_| at)
     }
 
@@ -613,9 +627,7 @@ impl State {
         onto: Entry,
     ) -> Option<DockPlace> {
         let state = self.state.get_untracked();
-        let mut entries = state.entries(leaf).into_iter();
-        let index = entries.position(|entry| entry == onto)?;
-        self.place(&state, dragged, DockDrop::Group { leaf, index })
+        self.place(&state, dragged, DockDrop::Group { leaf, onto })
     }
 
     /// Parts the dock too while `leaf`'s tab bar parts for a carried tab or pane from
@@ -695,9 +707,7 @@ fn grown(
     let to = Entry::Group(group);
     let from = match (state.locate(to), drop) {
         (Some(_), _) => to,
-        (None, DockDrop::Group { leaf, index } | DockDrop::Within { leaf, index, .. }) => {
-            state.entries(leaf).get(index).copied()?
-        }
+        (None, DockDrop::Group { onto, .. } | DockDrop::Within { onto, .. }) => onto,
         _ => return None,
     };
     Some((from, to))
@@ -1237,23 +1247,56 @@ pub(super) fn DockJoined(dock: State, leaf: LeafId, whole: bool) -> NodeId {
     }
 }
 
-/// `leaf` of the state after a drop: its row of tabs, and room for what is carried, which only the
-/// drop puts there.
+/// `leaf` of the state after a drop: its row of tabs, down its side where it has them there, and
+/// room for what is carried, which only the drop puts there.
 #[component]
 fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
-    dock.preview.call(DockPreviewHandle::Opening {
-        row: view! {
-            <DockRowAfter dock leaf />
-        },
-    })
+    let after = dock.previewed_last();
+    // Of one carry, whatever makes this pane has its tabs on the same side.
+    let vertical = after.with_untracked(|after| {
+        let after = after.as_ref();
+        after.is_some_and(|after| after.is_vertical(leaf))
+    });
+    let width = create_memo(move || {
+        after.with(|after| {
+            let after = after.as_ref().filter(|_| vertical)?;
+            Some(match after.is_icons_only(leaf) {
+                true => dock.icon_sidebar_width,
+                false => after.sidebar_width(leaf),
+            })
+        })
+    });
+    let direction = match vertical {
+        true => Direction::Horizontal,
+        false => Direction::Vertical,
+    };
+    let row = view! {
+        <List direction spacing=0.0>
+            <ListItem length={width}>
+                <DockRowAfter dock leaf vertical />
+            </ListItem>
+        </List>
+    };
+    dock.preview.call(DockPreviewHandle::Opening { row })
 }
 
 /// The row of tabs of `leaf` of the state after a drop, to look at only.
 #[component]
-pub(super) fn DockRowAfter(dock: State, leaf: LeafId) -> NodeId {
-    // Dropped, there is no such state any more, and the row goes with it.
-    let after = create_memo(move |last: Option<&Option<Rc<DockState>>>| {
-        dock.previewed().or_else(|| last.cloned().flatten())
+pub(super) fn DockRowAfter(
+    dock: State,
+    leaf: LeafId,
+    #[prop(default = false)] vertical: bool,
+) -> NodeId {
+    let after = dock.previewed_last();
+    let direction = match vertical {
+        true => Direction::Vertical,
+        false => Direction::Horizontal,
+    };
+    let icons_only = create_memo(move || {
+        after.with(|after| {
+            let after = after.as_ref();
+            vertical && after.is_some_and(|after| after.is_icons_only(leaf))
+        })
     });
     let read = move |entry: Entry| after.with(|after| (after.clone(), entry));
     let entries = create_memo(move || {
@@ -1267,8 +1310,15 @@ pub(super) fn DockRowAfter(dock: State, leaf: LeafId) -> NodeId {
     let no = create_memo(|| false);
     let still = create_signal(false).read_only();
     let tabs = view! {
-        <List direction=Direction::Horizontal spacing={dock.tab_spacing}>
+        <List direction spacing={dock.tab_spacing}>
             <ForEach value={entries}>|entry: Entry| {
+                let tab = NodeRef::new();
+                let selected = create_memo(move || {
+                    after.with(|after| {
+                        let after = after.as_ref();
+                        after.and_then(|after| after.active_entry(leaf)) == Some(entry)
+                    })
+                });
                 let title = create_memo(move || {
                     let (after, entry) = read(entry);
                     dock.entry_title_in(after.as_deref(), entry)
@@ -1277,27 +1327,22 @@ pub(super) fn DockRowAfter(dock: State, leaf: LeafId) -> NodeId {
                     let (after, entry) = read(entry);
                     dock.entry_icons_in(after.as_deref(), entry)
                 });
-                view! {
-                    <ListItem>
+                let row = view! {
+                    <ListItem @node_ref={&tab}>
                         {dock.tab.call(DockTabHandle {
                             entry,
                             leaf,
                             floating: false,
                             pinned: false,
-                            vertical: false,
-                            icons_only: no,
+                            vertical,
+                            icons_only,
                             title,
                             icons,
                             picture: create_memo(move || dock.entry_picture(entry)),
                             unread: create_memo(move || dock.entry_unread(entry)),
                             tabs: create_memo(Vec::new),
                             has_next: no,
-                            selected: create_memo(move || {
-                                after.with(|after| {
-                                    let after = after.as_ref();
-                                    after.and_then(|after| after.active_entry(leaf)) == Some(entry)
-                                })
-                            }),
+                            selected,
                             hovered: still,
                             active: still,
                             focused: still,
@@ -1312,25 +1357,33 @@ pub(super) fn DockRowAfter(dock: State, leaf: LeafId) -> NodeId {
                             close_label: "Close document",
                         })}
                     </ListItem>
-                }
+                };
+                // The tab carried is in sight in a row longer than its pane.
+                create_effect(move || {
+                    entries.with(|_| ());
+                    if selected.get() {
+                        tab.get().reveal();
+                    }
+                });
+                row
             }</ForEach>
         </List>
     };
     let test_prefix = "dock.drop".to_owned();
     let tabs = dock.strip.call(DockStripHandle {
-        direction: Direction::Horizontal,
+        direction,
         tabs,
         menu: create_memo(Vec::new),
         test_prefix: test_prefix.clone(),
     });
     dock.bar.call(DockBarHandle {
         floating: false,
-        vertical: false,
-        icons_only: no,
+        vertical,
+        icons_only,
         focused: no,
         grip: dock.grip.call(DockGripHandle {
             floating: false,
-            vertical: false,
+            vertical,
             focused: no,
             locked: no,
         }),

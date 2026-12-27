@@ -14,7 +14,7 @@ fn dropping_a_pane_on_another_groups_all_its_tabs_with_the_tab_shown_there() {
         right,
         DockDrop::Group {
             leaf: left,
-            index: 0,
+            onto: state.entries(left)[0],
         },
     );
 

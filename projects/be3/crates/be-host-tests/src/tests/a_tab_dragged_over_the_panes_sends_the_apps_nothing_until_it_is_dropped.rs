@@ -63,12 +63,13 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.run(&["up"]);
     host.run(&["settle"]);
     host.run(&["frames"]);
-    host.pause(100);
-    // The text hears of the pointer, which it opens under, and of the keyboard, which its pane
-    // gives it, and the workspace draws what it shows then.
-    let mut stepped = stepped(&mut host);
-    stepped.retain(|app| app != "be3.text" && app != "be3.workspace-ui");
-    assert_eq!(stepped, Vec::<String>::new(), "nothing as it springs there");
+    host.pause(350);
+    // The text takes the keyboard its pane gives it, and the workspace draws that with it, for as
+    // long as the focus takes to show: far fewer frames than the panes spring for.
+    let (own, others): (Vec<_>, Vec<_>) = (stepping(&mut host).into_iter())
+        .partition(|(app, _)| ["be3.text", "be3.workspace-ui"].contains(&app.as_str()));
+    assert_eq!(others, [], "nothing as it springs there");
+    assert!(own.iter().all(|(_, steps)| *steps <= 10), "{own:?}");
     host.pause(1000);
     let rested = host.place("#infinite-canvas.canvas");
     assert_eq!(rested.3, 680.0, "beside the text: {rested:?}");
@@ -84,22 +85,18 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.key("Escape");
     host.pause(1000);
     // The canvas hears that its tab is back, and where it comes to rest.
-    let taken = steps(&mut host);
+    let taken: u64 = stepping(&mut host).iter().map(|(_, steps)| steps).sum();
     assert!(taken <= 15, "nothing as it glides back: {taken}");
     host.close();
 }
 
-/// How many steps the apps ran since the frames were last asked for.
-fn steps(host: &mut HostTest) -> u64 {
+/// How many steps each app ran since the frames were last asked for.
+fn stepping(host: &mut HostTest) -> Vec<(String, u64)> {
     let frames = host.run(&["frames"]);
-    let apps = frames.lines().filter_map(|line| line.strip_prefix("be3."));
-    let count = |app: &str| {
-        app.split_once(": ")?
-            .1
-            .split(' ')
-            .next()?
-            .parse::<u64>()
-            .ok()
+    let apps = frames.lines().filter(|line| line.starts_with("be3."));
+    let count = |line: &str| {
+        let (app, ran) = line.split_once(": ")?;
+        Some((app.to_owned(), ran.split(' ').next()?.parse().ok()?))
     };
-    apps.filter_map(count).sum()
+    apps.filter_map(count).collect()
 }
