@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::hash::Hash;
 use std::rc::Rc;
 
+use crate::runtime::as_flush_ends;
 use crate::scope::Scope;
 use crate::signal::{Get, OwnedSignal, ReadSignal, Set};
 use crate::stored::{OwnedStored, Stored, store};
@@ -16,6 +17,9 @@ use views::{Change, Notify};
 struct Inner<K: 'static, V: 'static> {
     keys: OwnedSignal<Vec<K>>,
     entries: RefCell<HashMap<K, OwnedSignal<V>>>,
+    /// The items dropped since the last flush, freed as the next one ends: a handle to one reads
+    /// what it was until then, as a row reads it that goes in the same flush.
+    dropped: RefCell<HashMap<K, OwnedSignal<V>>>,
     #[allow(clippy::type_complexity)] // each view watching the list, with the id that removes it
     views: RefCell<Vec<(u64, Rc<dyn Notify<K, V>>)>>,
     next_view: Cell<u64>,
@@ -59,8 +63,9 @@ impl<K: 'static, V: 'static> Inner<K, V> {
 /// item. `get(&key)` stays the same handle across reconciles, which is why `ForEach` takes
 /// keys: key rows by identity, since a key that changes with the content rebuilds the row
 /// and loses its focus and caret. Each key is there once. An item removed wakes what read it,
-/// and one that comes back under its key is another signal: a reader that outlives the item asks
-/// the store for it each time (`try_get`).
+/// and its handle reads what it was until the flush ends, when its signal is freed. One put back
+/// before then has the same signal, and one put back later another: a reader that outlives the
+/// item asks the store for it each time (`try_get`).
 pub struct KeyedStore<K: 'static, V: 'static> {
     inner: Stored<Inner<K, V>>,
 }
@@ -91,6 +96,7 @@ fn empty<K: 'static, V: 'static>() -> Inner<K, V> {
     Inner {
         keys: OwnedSignal::new(Vec::new()),
         entries: RefCell::new(HashMap::default()),
+        dropped: RefCell::new(HashMap::default()),
         views: RefCell::new(Vec::new()),
         next_view: Cell::new(0),
         told: Cell::new(None),
@@ -248,7 +254,22 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
         if inner.watched() {
             entry.with_untracked(|old| inner.notify(&Change::Removed(key, old)));
         }
-        entry.wake_readers();
+        self.drop_items([(key.clone(), entry)]);
+    }
+
+    fn drop_items(&self, items: impl IntoIterator<Item = (K, OwnedSignal<V>)>) {
+        let inner = self.inner.value();
+        let mut waits = !inner.dropped.borrow().is_empty();
+        for (key, entry) in items {
+            entry.leave();
+            inner.dropped.borrow_mut().insert(key, entry);
+            if !std::mem::replace(&mut waits, true) {
+                let held = self.inner;
+                as_flush_ends(move || {
+                    held.try_with(|inner| inner.dropped.take());
+                });
+            }
+        }
     }
 
     fn write(&self, key: &K, value: Cow<'_, V>) -> bool {
@@ -266,7 +287,15 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
                 false
             }
             None => {
-                let entry = OwnedSignal::new(value.into_owned());
+                let dropped = inner.dropped.borrow_mut().remove(key);
+                let entry = match dropped {
+                    Some(entry) => {
+                        entry.stay();
+                        entry.set(value.into_owned());
+                        entry
+                    }
+                    None => OwnedSignal::new(value.into_owned()),
+                };
                 let handle = entry.handle();
                 inner.entries.borrow_mut().insert(key.clone(), entry);
                 if inner.watched() {
@@ -320,9 +349,7 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
             }
         }
         inner.keys.set_unconditionally(keys);
-        for (_, entry) in removed {
-            entry.wake_readers();
-        }
+        self.drop_items(removed);
         if reordered {
             inner
                 .keys

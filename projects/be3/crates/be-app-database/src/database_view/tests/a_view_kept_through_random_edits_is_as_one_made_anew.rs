@@ -106,6 +106,10 @@ impl Edited {
     /// Cells set, and no row put in, moved or removed, which would sort them all again.
     fn edit_cells(&mut self) {
         let rows = self.fixture.order();
+        if rows.is_empty() {
+            // The first of them was undone.
+            return self.edit_rows(40);
+        }
         let mut edit = Edit::default();
         for _ in 0..1 + self.numbers.below(3) {
             edit.0.extend(self.set_cell(&rows).0);
@@ -242,6 +246,18 @@ impl Edited {
     }
 
     fn step(&mut self) {
+        // Not unsorted, filtered or searched for long, which leave little to compare.
+        if self.numbers.below(4) == 0 {
+            let view = self.fixture.view_state();
+            if view.sort.is_none() {
+                self.sort_by(1);
+            }
+            let store = self.fixture.harness.store();
+            for filter in view.filters.iter() {
+                store.edit::<DatabaseViewContent>(None, &DatabaseView::remove_filter(filter.id));
+            }
+            self.fixture.data().set_search(String::new());
+        }
         match self.numbers.below(12) {
             0..5 => self.edit_cells(),
             5 => {
@@ -268,8 +284,11 @@ fn a_view_kept_through_random_edits_is_as_one_made_anew() {
     for seed in 0..3 {
         let mut edited = Edited::new(seed);
         let mut arranged = 0;
-        for round in 0..40 {
-            edited.step();
+        for round in 0..30 {
+            // At times two before a flush, as a frame that hears of both.
+            for _ in 0..1 + edited.numbers.below(2) {
+                edited.step();
+            }
             edited.fixture.settle();
             let kept = edited.fixture.data();
             let scope = RootScope::new().into_scope();

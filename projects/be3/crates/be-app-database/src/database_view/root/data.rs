@@ -106,6 +106,8 @@ pub struct ViewData {
     pub selected: Signal<Option<Selection>>,
     /// Where the selected line is among `lines`, or was when it left them.
     selected_at: Signal<usize>,
+    /// The row whose clearing selected the blank line it left, selected again if it comes back.
+    cleared: Signal<Option<(ObjectId, Line)>>,
     pub read_only: Memo<bool>,
     pub reorderable: Memo<bool>,
     pub sharing_prefix: Memo<Vec<Uuid>>,
@@ -261,10 +263,22 @@ impl ViewData {
         });
 
         let selected_at = create_signal(0);
+        let cleared = create_signal(None);
         create_effect(move || {
-            let Some(Selection { line, .. }) = selected.get() else {
+            let Some(Selection { line, field }) = selected.get() else {
                 return;
             };
+            if let Some((row, left)) = cleared.get() {
+                rows.keys().track();
+                if left != line {
+                    cleared.set(None);
+                } else if rows.contains(&row) {
+                    // Undone.
+                    let line = Line::Row(row);
+                    selected.set(Some(Selection { line, field }));
+                    return;
+                }
+            }
             if let Line::Row(row) = line {
                 rows.keys().track();
                 if !rows.contains(&row) {
@@ -315,6 +329,7 @@ impl ViewData {
             calendar_end,
             selected,
             selected_at,
+            cleared,
             read_only,
             reorderable,
             sharing_prefix,
@@ -719,7 +734,11 @@ impl ViewData {
                 self.set_value(row, field, Some(value));
                 None
             }
-            (Line::Row(row), None) => self.clear_cell(row, field),
+            (Line::Row(row), None) => {
+                let left = self.clear_cell(row, field);
+                self.cleared.set(left.map(|left| (row, left)));
+                left
+            }
             (Line::New(_), Some(DatabaseValue::Links(_)) | None) => None,
             (Line::New(at), Some(value)) => self.fill_line(at, field, value),
         };
