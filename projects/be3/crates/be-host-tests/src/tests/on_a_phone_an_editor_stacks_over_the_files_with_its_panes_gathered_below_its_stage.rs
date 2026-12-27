@@ -22,8 +22,27 @@ fn on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_
         world.0 >= stage.0 - 1.0 && world.0 + world.2 <= stage.0 + stage.2 + 1.0,
         "the editor keeps its cards fitted into its stage, {world:?} in {stage:?}"
     );
+    let bar = host.place("#dock.stack");
+    let clear = bar.1 + bar.3;
+    let over = world.1 - clear;
+    let under = stage.1 + stage.3 - (world.1 + world.3);
+    assert!(
+        stage.1 == 0.0 && clear > 0.0 && (over - under).abs() < 12.0,
+        "in the middle of what the bar over it leaves clear, {world:?} in {stage:?} under {bar:?}"
+    );
     host.snapshot(
         "on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage",
     );
+    let mut before = world;
+    for at in ["4,30", "195,3"] {
+        host.run(&["scroll", at, "50"]);
+        host.run(&["settle"]);
+        let moved = pan_zoom_world(&mut host);
+        assert!(
+            (moved.1 - before.1).abs() > 10.0,
+            "beside the bar and above it is the camera's too, at {at}, {before:?} {moved:?}"
+        );
+        before = moved;
+    }
     host.close();
 }

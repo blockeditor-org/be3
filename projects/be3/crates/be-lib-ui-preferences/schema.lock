@@ -21,6 +21,10 @@ struct InputDevice
   2 vendor
   3 product
 
+enum MainPointer
+  1 Fine
+  2 Coarse
+
 enum Motion
   1 Animated
   2 Instant
@@ -36,17 +40,23 @@ struct PreferenceLayer
   1 theme
   2 motion
   3 canvas_touch
+  4 text_scale
+  5 pointer
 
 struct Preferences
   1 theme
   2 motion
   3 canvas_touch
+  4 text_scale
+  5 pointer
 
 enum Rotation
   1 Normal
   2 Clockwise90
   3 Clockwise180
   4 Clockwise270
+
+newtype TextScale
 
 enum ThemeKind
   1 Dark

@@ -2,24 +2,24 @@ use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::Action;
-use beui_view::types::Overflow;
+use beui_view::types::{AboveEmbeds, Overflow, Sides};
 
 use crate::styled::DockMenu;
 use crate::unstyled::{DockStackHandle, DockStackPage, DockSwitcherCardHandle, DockSwitcherHandle};
 use beui_components_styled::action_row::ActionRow;
-use beui_components_styled::border::Separator;
 use beui_components_styled::button::Button;
 use beui_components_styled::empty_state::EmptyState;
 use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize, TextStyle};
+use beui_components_styled::theme::{ThemeKind, use_theme};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
 use beui_components_styled::toolbar::ToolbarRoom;
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::title_action;
 use beui_dock::TabId;
-use beui_view::primitives::Layers;
+use beui_view::primitives::{Interactive, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
@@ -29,7 +29,17 @@ use beui_view::types::icons::{
 };
 use beui_view::types::{Align, Direction, TextAlign};
 
+/// What the bar leaves around it, over the page.
+const BAR_MARGIN: Space = Space::Md;
+/// How far below it a page begins at rest.
+const BAR_CLEAR: Space = Space::Xs;
 const BAR_PADDING: Space = Space::Xs;
+/// Where the page fades out: from so far above the bar's edge, over which it is gone, to so far
+/// behind it, where only the bar's round ends show it.
+const FADE_ABOVE: Space = Space::Xs2;
+const FADE_BEHIND: Space = Space::Md;
+/// What its round ends keep of what it holds.
+const BAR_ENDS: Space = Space::Md;
 const BAR_SPACING: Space = Space::Xs2;
 const TITLE_PADDING: Space = Space::Md;
 const TITLE_SPACING: Space = Space::Md;
@@ -73,37 +83,71 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         true => 0.0,
         false => uncovered.get(),
     });
-    view! {
-        <List spacing=Space::None>
-            <Frame fill=ColorRole::Surface padding=BAR_PADDING @test_id={"dock.stack"}>
-                <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
-                    <ListItem grow=1.0>
-                        <Layers>
-                            <Dynamic value={beneath} fallback=()>|tab: TabId| {
-                                let page = beneath_page.call(tab);
-                                below.set(Some(page));
-                                on_cleanup(move || below.set(None));
-                                view! {
-                                    <Frame inert=true>
-                                        <DockStackFace
-                                            page
-                                            back
-                                            arrow={arrow_below}
-                                            named={uncovered}
-                                            offered={uncovered}
-                                        />
-                                    </Frame>
-                                }
-                            }</Dynamic>
-                            <DockStackFace page back arrow named={cover} offered />
-                        </Layers>
-                    </ListItem>
-                    <DockTabCount page below={below.read_only()} cover on_click={open_switcher} />
-                </List>
+    let theme = use_theme().kind;
+    let fade = create_memo(move || match theme.get() {
+        ThemeKind::EPaper => Sides::ZERO,
+        _ => Sides::ZERO.bottom(FADE_ABOVE.px() + FADE_BEHIND.px()),
+    });
+    // Over the page lie what it fades into above the bar, where a phone's clock is too, and the bar,
+    // which takes what is pressed between its buttons.
+    let [over, slab] = std::array::from_fn(|_| NodeRef::new());
+    let built = view! {
+        <Layers>
+            <List spacing=Space::None>
+                <ListItem length={BAR_MARGIN.px() + FADE_BEHIND.px()}>
+                    <Frame
+                        @node_ref=&over
+                        fill=ColorRole::Background
+                        fill_insets=true
+                        fade_edges={fade}
+                        inert=true
+                        @test_id={"dock.stack.fade"}
+                    />
+                </ListItem>
+            </List>
+            <Frame padding={Padding::all(BAR_MARGIN).bottom(BAR_CLEAR)}>
+                <Interactive press_focus=false>
+                    <Frame
+                        @node_ref=&slab
+                        fill=ColorRole::Surface
+                        border={Border::new(ColorRole::Border)}
+                        radius=Radius::Full
+                        padding={Padding::symmetric(BAR_ENDS, BAR_PADDING)}
+                        @test_id={"dock.stack"}
+                    >
+                        <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
+                            <ListItem grow=1.0>
+                                <Layers>
+                                    <Dynamic value={beneath} fallback=()>|tab: TabId| {
+                                        let page = beneath_page.call(tab);
+                                        below.set(Some(page));
+                                        on_cleanup(move || below.set(None));
+                                        view! {
+                                            <Frame inert=true>
+                                                <DockStackFace
+                                                    page
+                                                    back
+                                                    arrow={arrow_below}
+                                                    named={uncovered}
+                                                    offered={uncovered}
+                                                />
+                                            </Frame>
+                                        }
+                                    }</Dynamic>
+                                    <DockStackFace page back arrow named={cover} offered />
+                                </Layers>
+                            </ListItem>
+                            <DockTabCount page below={below.read_only()} cover on_click={open_switcher} />
+                        </List>
+                    </Frame>
+                </Interactive>
             </Frame>
-            <Separator />
-        </List>
+        </Layers>
+    };
+    for over in [over, slab] {
+        above_embeds(over.get(), Some(AboveEmbeds::Paints));
     }
+    built
 }
 
 /// What the bar holds of one page: back as far as `arrow` says, its name as far as `named`, and its

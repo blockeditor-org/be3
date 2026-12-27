@@ -1,5 +1,5 @@
 use super::*;
-use beui_view::types::FingerClaim;
+use beui_view::types::{FingerClaim, InsetSides};
 
 const STAGE: u64 = 0;
 const SPLITTER: u64 = 1;
@@ -16,6 +16,16 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
     let stage = create_memo(move || state.with(|state| state.stage_of(tree)));
     let gathered = create_memo(move || state.with(|state| !state.gathered_tabs(tree).is_empty()));
     let folded = create_memo(move || gathered.get() && state.with(|state| state.is_folded(tree)));
+    // A canvas offers what it places no insets: the stage has them back, at the edges it is at.
+    let taken = create_signal(Sides::ZERO);
+    let of_stage = create_memo(move || match portrait.get() {
+        true => taken.get().bottom(0.0),
+        false => taken.get().right(0.0),
+    });
+    let of_gathered = create_memo(move || match portrait.get() {
+        true => taken.get().top(0.0),
+        false => taken.get().left(0.0),
+    });
     let built = view! {
         <List spacing=0.0>
             <Dynamic
@@ -69,21 +79,32 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
                         });
                         view! {
                             <ListItem grow=1.0>
-                                <Canvas arrangement>
-                                    <CanvasItem arranged={STAGE}>{stage}</CanvasItem>
-                                    <CanvasItem arranged={GATHERED}>
-                                        <DockGathered dock tree vertical=false folded=false />
-                                    </CanvasItem>
-                                    <CanvasItem arranged={SPLITTER}>
-                                        <DockCompactSplitter
-                                            dock
-                                            tree
-                                            direction
-                                            wanted
-                                            area={area.read_only()}
-                                        />
-                                    </CanvasItem>
-                                </Canvas>
+                                <Frame takes_insets={InsetSides::ALL} on_insets={taken}>
+                                    <Canvas arrangement>
+                                        <CanvasItem arranged={STAGE}>
+                                            <Frame padding={of_stage}>{stage}</Frame>
+                                        </CanvasItem>
+                                        <CanvasItem arranged={GATHERED}>
+                                            <Frame padding={of_gathered}>
+                                                <DockGathered
+                                                    dock
+                                                    tree
+                                                    vertical=false
+                                                    folded=false
+                                                />
+                                            </Frame>
+                                        </CanvasItem>
+                                        <CanvasItem arranged={SPLITTER}>
+                                            <DockCompactSplitter
+                                                dock
+                                                tree
+                                                direction
+                                                wanted
+                                                area={area.read_only()}
+                                            />
+                                        </CanvasItem>
+                                    </Canvas>
+                                </Frame>
                             </ListItem>
                         }
                     }
