@@ -1086,7 +1086,7 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     };
     let [first, second] = parts;
     view! {
-        <Frame fill=BAND_FILL @test_id={format!("dock.bar.band.{}", edge.name())}>
+        <Frame fill=BAND_FILL fill_insets=true @test_id={format!("dock.bar.band.{}", edge.name())}>
             <List direction=across spacing=Space::None>{first}{second}</List>
         </Frame>
     }

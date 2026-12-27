@@ -53,9 +53,9 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     let seen = create_memo(move || Rect::from_min_size(Pos2::ZERO, shown.get().size()));
     let view = state.editor().canvas();
     let world = state.editor().world();
+    let stage = create_memo(move || clear.get().translate(-shown.get().min.to_vec2()));
     let camera = create_memo(move || {
-        let stage = clear.get().translate(-shown.get().min.to_vec2());
-        super::state::camera_view(view.get(), world.get(), stage, state.framed())
+        super::state::camera_view(view.get(), world.get(), stage.get(), state.framed())
     });
     let viewed = create_memo(move || {
         let camera = camera.get().filter(|_| seen.get().is_positive())?;
@@ -176,7 +176,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                             <EntityEmbed state id scale />
                         </ForEach>
                         {(!previewing).then(|| view! {
-                            <CanvasHint state={state} camera={camera} stage={seen} />
+                            <CanvasHint state={state} camera={camera} stage />
                             <ArrivingCard state={state} />
                             <CanvasOverlay state={state} camera={camera} />
                             <LiveOverlay state={state} camera={camera} stage={seen} />
