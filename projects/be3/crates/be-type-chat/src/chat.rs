@@ -249,6 +249,14 @@ impl LiveEdit for ChatContent {
         )
     }
 
+    fn lands(&self, operation: &Edit) -> bool {
+        LiveEdit::lands(&self.header, operation)
+    }
+
+    fn holds(&self, operation: &Edit) -> bool {
+        LiveEdit::holds(&self.header, operation)
+    }
+
     fn session_state(&self) -> Vec<u8> {
         self.header.session_state()
     }

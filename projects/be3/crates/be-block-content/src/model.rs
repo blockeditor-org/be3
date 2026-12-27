@@ -241,6 +241,10 @@ impl<R: Root> LiveEdit for Document<R> {
         Document::carry_over(operation, before, after, client)
     }
 
+    fn lands(&self, operation: &Self::Op) -> bool {
+        Document::lands(self, operation)
+    }
+
     fn holds(&self, operation: &Self::Op) -> bool {
         Document::holds(self, operation)
     }

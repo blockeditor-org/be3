@@ -51,6 +51,10 @@ impl LiveEdit for Tally {
         vec![0; self.state]
     }
 
+    fn session_schema() -> String {
+        "a byte for each grown".to_owned()
+    }
+
     fn adopt_session_state(&mut self, state: &[u8]) -> Result<(), ContentError> {
         self.state = state.len();
         Ok(())

@@ -109,20 +109,50 @@ impl<R: Model> crate::Document<R> {
         (!carried.is_empty()).then_some(Edit(carried))
     }
 
+    /// Whether `edit` as it is does something here, as far as what it names goes: whether each
+    /// text and series it edits has something of what it names, each object it changes is there,
+    /// and each mark formats something.
+    pub fn lands(&self, edit: &Edit) -> bool {
+        self.each_change(edit, |on, change| match change {
+            Change::Text { object, field, op } => {
+                text_of(on.tree.value(*object, *field)).is_some_and(|text| text.applies(op))
+            }
+            Change::Series { object, field, op } => {
+                matches!(on.tree.value(*object, *field), Some(Value::Series(held)) if held.applies(op))
+            }
+            Change::Mark { object, field, .. } | Change::Unmark { object, field, .. } => {
+                let seeds = |on: &Self| match on.tree.value(*object, *field) {
+                    Some(Value::Rich(rich)) => rich.seeds(),
+                    _ => Vec::new(),
+                };
+                let mut marked = on.clone();
+                marked.change(change);
+                seeds(on) != seeds(&marked)
+            }
+            change => target(change).is_none_or(|object| on.tree.contains(object)),
+        })
+    }
+
     /// Whether this document holds the text and the objects `edit` names: each change of it finds
     /// what it was made on, though it may change nothing there.
     pub fn holds(&self, edit: &Edit) -> bool {
+        self.each_change(edit, |on, change| match change {
+            Change::Text { object, field, op } => {
+                text_of(on.tree.value(*object, *field)).is_some_and(|text| text.knows(op))
+            }
+            Change::Series { object, field, op } => {
+                matches!(on.tree.value(*object, *field), Some(Value::Series(held)) if held.knows(op))
+            }
+            change => target(change).is_none_or(|object| on.tree.contains(object)),
+        })
+    }
+
+    /// Whether `finds` says so of each change of `edit`, of this document with those before it
+    /// made.
+    fn each_change(&self, edit: &Edit, finds: impl Fn(&Self, &Change) -> bool) -> bool {
         let mut on = self.clone();
         edit.0.iter().enumerate().all(|(index, change)| {
-            let found = match change {
-                Change::Text { object, field, op } => {
-                    text_of(on.tree.value(*object, *field)).is_some_and(|text| text.knows(op))
-                }
-                Change::Series { object, field, op } => {
-                    matches!(on.tree.value(*object, *field), Some(Value::Series(held)) if held.knows(op))
-                }
-                change => target(change).is_none_or(|object| on.tree.contains(object)),
-            };
+            let found = finds(&on, change);
             if index + 1 < edit.0.len() {
                 on.change(change);
             }
@@ -172,7 +202,11 @@ struct Shown {
 fn spliced(shown: Vec<Shown>, splice: &Splice) -> Vec<Shown> {
     let cut = splice.at..splice.at + splice.removed;
     let mut left = Vec::new();
-    for Shown { splice: from, range } in shown {
+    for Shown {
+        splice: from,
+        range,
+    } in shown
+    {
         let before = range.start..range.end.min(cut.start);
         let after = range.start.max(cut.end)..range.end;
         let moved = |at: usize| at - splice.removed + splice.inserted;
