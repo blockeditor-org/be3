@@ -233,6 +233,22 @@ impl OffsetNode {
         moved
     }
 
+    /// How far from its place the frames around `node`, up to `host`, draw it, as one gliding there
+    /// is: a scroll that went after it there would leave its place, and lose it again.
+    fn drawn_off(&self, doc: &Document, host: NodeId, node: NodeId) -> f32 {
+        let mut off = 0.0;
+        let mut above = doc.arena.parent(node);
+        for _ in 0..crate::node::ANCESTOR_LIMIT {
+            let Some(node) = above.filter(|above| *above != host) else {
+                break;
+            };
+            let by = doc.arena.get(node).scroll_anchor_shift();
+            off += self.direction.main(by.unwrap_or(Vec2::ZERO));
+            above = doc.arena.parent(node);
+        }
+        off
+    }
+
     /// How far to go on from `offset` to show what is to be revealed. The rest of the frame's
     /// layouts keep that in view instead of keeping in place what was shown.
     fn revealed(
@@ -269,7 +285,10 @@ impl OffsetNode {
             }
         }
         let Some((node, start, rect)) = shown
-            .and_then(|node| Some((node, self.content_start(out, host, node)?, out.get(&node)?)))
+            .and_then(|node| {
+                let start = self.content_start(out, host, node)? - self.drawn_off(doc, host, node);
+                Some((node, start, out.get(&node)?))
+            })
         else {
             return 0.0;
         };
