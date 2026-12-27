@@ -73,8 +73,7 @@ pub struct EditorView {
     pub state: LatestMap<Uuid, ViewState>,
 }
 
-/// A view state as it is stored: the value encoded (as an `Option`, so it is a message whatever
-/// the value is), the blocks its `ViewRef`s name in place.
+/// A view state as it is stored: the value encoded, the blocks its `ViewRef`s name in place.
 /// Read with `decode` (or `EditorView::view_state`) and written only through
 /// `EditorView::set_view_state`; the field is
 /// public, and hidden, so a test can store a value that cannot be read.
@@ -87,21 +86,19 @@ pub struct ViewState {
 
 impl ViewState {
     fn encode<K: ViewStateKind>(value: &K) -> Result<Self, String> {
-        let bytes = be_wasm_schema::encode(&Some(value)).map_err(|error| error.to_string())?;
+        let bytes = be_wasm_schema::encode(value).map_err(|error| error.to_string())?;
         Ok(Self { bytes })
     }
 
     /// The `K` it holds, an error when it cannot be read.
     pub fn decode<K: ViewStateKind>(&self) -> Result<K, String> {
-        be_wasm_schema::decode::<Option<K>>(&self.bytes)
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| "it holds no value".to_owned())
+        be_wasm_schema::decode(&self.bytes).map_err(|error| error.to_string())
     }
 
     /// The blocks its `ViewRef`s name, as they come in it; none if it cannot be read far enough
     /// to find them.
     pub fn references(&self) -> Vec<Uuid> {
-        be_wasm_schema::references(Wire::Message, &self.bytes)
+        be_wasm_schema::references(&self.bytes)
             .unwrap_or_default()
             .into_iter()
             .map(Uuid::from)
@@ -112,7 +109,7 @@ impl ViewState {
     /// The state with each block it names replaced by what `rewrite` makes of it; none when
     /// that changes nothing.
     fn rewritten(&self, rewrite: impl Fn(Uuid) -> Uuid) -> Option<Self> {
-        let bytes = be_wasm_schema::map_references(Wire::Message, &self.bytes, |reference| {
+        let bytes = be_wasm_schema::map_references(&self.bytes, |reference| {
             rewrite(reference.into()).into()
         })
         .ok()?;

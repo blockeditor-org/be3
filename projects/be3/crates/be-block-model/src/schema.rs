@@ -76,8 +76,7 @@ pub(crate) fn accepts<T: for<'a> Decode<'a>>(bytes: &[u8]) -> bool {
 pub fn encode<M: Model>(model: &M, w: &mut Writer) -> Result<(), Error> {
     let mut objects = Vec::new();
     model.write(ObjectId::ROOT, None, &mut objects);
-    w.bytes(&stored::document(&Tree::from_objects(objects), M::kind())?);
-    Ok(())
+    stored::root(&Tree::from_objects(objects), M::kind(), w)
 }
 
 pub fn decode<M: Model>(value: be_wasm_schema::Value<'_>) -> Result<M, Error> {
@@ -88,7 +87,7 @@ pub fn decode<M: Model>(value: be_wasm_schema::Value<'_>) -> Result<M, Error> {
             &[]
         }
     };
-    let tree = stored::load(fields, M::kind()).map_err(|_| Error::new(ErrorKind::Truncated))?;
+    let tree = stored::load_root(fields, M::kind()).map_err(|_| Error::new(ErrorKind::Truncated))?;
     Ok(M::read(&tree, ObjectId::ROOT))
 }
 

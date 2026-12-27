@@ -117,7 +117,7 @@ pub(crate) fn content(head: &HeadRead, types: &dyn BlockTypes) -> Entry {
     // its own bytes.
     let fields = read_stored(&content.bytes)
         .ok()
-        .and_then(|message| fields(Value::outermost(Wire::Message, &message).ok()?).ok());
+        .and_then(|message| fields(Value::outermost(&message).ok()?).ok());
     match fields {
         Some(fields) => children.extend(fields),
         None => children.push(Entry::leaf("bytes", hex(&content.bytes))),

@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::describe::{Describer, Shape};
 use crate::wire::{ItemsReader, Key, Number, Packed, Reader, Reference, Value, Wire};
 use crate::{
-    Decode, Encode, Error, ErrorKind, ListForm, Writer, ZeroedBytes, charge, charge_items, example,
+    Decode, Encode, Error, ErrorKind, Integer, ListForm, Writer, ZeroedBytes, charge, charge_items, example,
     once, understood,
 };
 
@@ -96,6 +96,7 @@ macro_rules! integers {
             const WIRE: Wire = Wire::$wire;
             const FROZEN: bool = true;
             const LIST: ListForm = ListForm::Packed(Number::$number);
+            const INTEGER: Option<Integer> = Some(integers!(@integer $kind));
             fn encode(&self, w: &mut Writer) -> Result<(), Error> {
                 w.bytes(&self.to_le_bytes());
                 Ok(())
@@ -137,6 +138,12 @@ macro_rules! integers {
             }
         }
     )*};
+    (@integer unsigned) => {
+        Integer::Unsigned
+    };
+    (@integer signed) => {
+        Integer::Signed
+    };
     (@unsigned $value:ident, $ty:ty) => {
         <$ty>::try_from($value.unsigned()?).map_err(|_| Error::new(ErrorKind::OutOfRange))
     };
@@ -430,6 +437,7 @@ macro_rules! nonzero {
         impl Encode for $ty {
             const WIRE: Wire = <$inner as Encode>::WIRE;
             const FROZEN: bool = true;
+            const INTEGER: Option<Integer> = <$inner as Encode>::INTEGER;
             fn encode(&self, w: &mut Writer) -> Result<(), Error> {
                 self.get().encode(w)
             }
@@ -753,6 +761,7 @@ macro_rules! pointers {
             const WIRE: Wire = T::WIRE;
             const FROZEN: bool = T::FROZEN;
             const LIST: ListForm = T::LIST;
+            const INTEGER: Option<Integer> = T::INTEGER;
             fn encode(&self, w: &mut Writer) -> Result<(), Error> {
                 (**self).encode(w)
             }
@@ -803,6 +812,7 @@ impl<T: Encode> Encode for &T {
     const WIRE: Wire = T::WIRE;
     const FROZEN: bool = T::FROZEN;
     const LIST: ListForm = T::LIST;
+    const INTEGER: Option<Integer> = T::INTEGER;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         (**self).encode(w)
@@ -973,8 +983,8 @@ tuples! {
     (A 1, B 2, C 3, D 4);
 }
 
-/// Each entry encoded apart and sorted by its key's encoded bytes, then written as a list of
-/// messages of the key (1) and value (2): the same map is the same bytes whatever holds it.
+/// A list of messages of each entry's key (1) and value (2), sorted by the key's bytes as they are
+/// written there: the same map is the same bytes whatever holds it.
 fn write_map<'a, K: Encode + 'a, V: Encode + 'a>(
     entries: impl ExactSizeIterator<Item = (&'a K, &'a V)>,
     w: &mut Writer,
@@ -982,14 +992,14 @@ fn write_map<'a, K: Encode + 'a, V: Encode + 'a>(
     let mut sorted = Vec::with_capacity(entries.len());
     for (key, value) in entries {
         let mut apart = w.apart();
-        key.encode(&mut apart)?;
-        sorted.push((ZeroedBytes::from(apart.into_bytes()), key, value));
+        key.encode_field(Key::new(1), &mut apart)?;
+        sorted.push((ZeroedBytes::from(apart.into_bytes()), value));
     }
     sorted.sort_by(|a, b| a.0.cmp(&*b.0));
-    w.list_header(Wire::Message, sorted.len())?;
-    for (_, key, value) in sorted {
+    w.list_header(Wire::Message, sorted.len());
+    for (key, value) in sorted {
         w.length(Wire::Message, |w| {
-            key.encode_field(Key::new(1), w)?;
+            w.bytes(&key);
             value.encode_field(Key::new(2), w)
         })?;
     }
@@ -1035,7 +1045,7 @@ fn write_set<'a, T: Encode + 'a>(
         sorted.push(ZeroedBytes::from(apart.into_bytes()));
     }
     sorted.sort_by(|a, b| a.cmp(&**b));
-    w.list_header(T::WIRE, sorted.len())?;
+    w.list_header(T::WIRE, sorted.len());
     for element in sorted {
         if T::WIRE.has_length() {
             w.length(T::WIRE, |w| {

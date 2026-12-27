@@ -1,13 +1,18 @@
 //! Writing values: into bytes, or only counting them (`encoded_len`).
 
-use crate::wire::{Key, Wire};
-use crate::{Encode, Error, ErrorKind, MAX_DEPTH};
+use crate::wire::{Key, LENGTH_16, LENGTH_32, LENGTH_64, SHORT, Wire};
+use crate::{Encode, Error, ErrorKind, Integer, MAX_DEPTH};
 
-/// Where encoding writes: bytes, or, counting, only how many there would be. Every byte goes
-/// where it ends up; a length is written as a placeholder and set once its contents are.
+/// Where encoding writes: bytes, or, counting, only how many there would be. A length is a byte
+/// set once its contents are written; the contents of one that takes more move only at the end
+/// (`into_bytes`), all of them at once, so they move once however deep they nest.
 pub struct Writer {
     bytes: Option<Vec<u8>>,
     len: usize,
+    /// The lengths past `SHORT`, each with where its byte is.
+    long: Vec<(usize, u64)>,
+    /// Counting, the last few bytes written, which say how wide an integer is.
+    last: [u8; 16],
     /// How many messages and lists the value being written is inside.
     depth: u32,
 }
@@ -17,25 +22,17 @@ impl Writer {
         Writer {
             bytes: Some(Vec::new()),
             len: 0,
+            long: Vec::new(),
+            last: [0; 16],
             depth: 0,
         }
-    }
-
-    /// The writer for the outermost value, of wire type `wire`: a level deep already if it is
-    /// a message or a list, as decoding counts it.
-    pub(crate) fn outermost(mut self, wire: Wire) -> Self {
-        if wire.nests() {
-            self.depth = 1;
-        }
-        self
     }
 
     /// A writer that only counts.
     pub fn counting() -> Self {
         Writer {
             bytes: None,
-            len: 0,
-            depth: 0,
+            ..Self::new()
         }
     }
 
@@ -43,9 +40,8 @@ impl Writer {
     /// (map entries, set elements).
     pub fn apart(&self) -> Self {
         Writer {
-            bytes: Some(Vec::new()),
-            len: 0,
             depth: self.depth,
+            ..Self::new()
         }
     }
 
@@ -58,24 +54,83 @@ impl Writer {
     }
 
     pub fn into_bytes(self) -> Vec<u8> {
-        self.bytes.unwrap_or_default()
+        let Writer {
+            bytes, len, mut long, ..
+        } = self;
+        let mut out = bytes.unwrap_or_default();
+        if long.is_empty() {
+            return out;
+        }
+        long.sort_unstable();
+        // Back to front, each stretch between two long lengths goes to its place.
+        let mut from = out.len();
+        crate::reserve_zeroing(&mut out, len - from);
+        out.resize(len, 0);
+        let mut to = len;
+        for (at, length) in long.into_iter().rev() {
+            let stretch = at + 1..from;
+            to -= stretch.len();
+            out.copy_within(stretch, to);
+            let (prefix, size) = prefix(length);
+            to -= size;
+            out[to..to + size].copy_from_slice(&prefix[..size]);
+            from = at;
+        }
+        out
     }
 
     pub fn bytes(&mut self, bytes: &[u8]) {
-        if let Some(out) = &mut self.bytes {
-            crate::reserve_zeroing(out, bytes.len());
-            out.extend_from_slice(bytes);
+        match &mut self.bytes {
+            Some(out) => {
+                crate::reserve_zeroing(out, bytes.len());
+                out.extend_from_slice(bytes);
+            }
+            None if bytes.len() <= self.last.len() => {
+                self.last[..bytes.len()].copy_from_slice(bytes);
+            }
+            None => {}
         }
         self.len += bytes.len();
     }
 
+    /// Takes back the last `count` bytes.
+    fn take_back(&mut self, count: usize) {
+        self.len -= count;
+        if let Some(out) = &mut self.bytes {
+            out.truncate(out.len() - count);
+        }
+    }
+
+    /// Where the next byte goes.
+    fn at(&self) -> usize {
+        self.bytes.as_ref().map_or(0, Vec::len)
+    }
+
+    /// Makes `wire` the wire type of the key at `at`: its first byte's low four bits.
+    fn set_wire(&mut self, at: usize, wire: Wire) {
+        if let Some(out) = &mut self.bytes {
+            out[at] = (out[at] & 0xf0) | wire as u8;
+        }
+    }
+
     pub fn key(&mut self, key: Key, wire: Wire) {
-        let mut bits = key.bits(wire);
+        if key.is_short() {
+            return self.bytes(&[(key.id as u8) << 4 | wire as u8]);
+        }
+        self.bytes(&[wire as u8]);
+        let mut bits =
+            (u64::from(key.id) << 2) | (u64::from(key.no_copy) << 1) | u64::from(key.critical);
         while bits >= 0x80 {
             self.bytes(&[bits as u8 | 0x80]);
             bits >>= 7;
         }
         self.bytes(&[bits as u8]);
+    }
+
+    /// Writes how long what follows is.
+    fn prefix(&mut self, length: usize) {
+        let (prefix, size) = prefix(length as u64);
+        self.bytes(&prefix[..size]);
     }
 
     /// Writes a length, `body`, then sets the length to what `body` wrote; a level deeper when
@@ -91,17 +146,19 @@ impl Writer {
             }
             self.depth += 1;
         }
-        let at = self.len;
-        self.bytes(&[0; 4]);
+        let (at, start) = (self.at(), self.len + 1);
+        self.bytes(&[0]);
         body(self)?;
         if wire.nests() {
             self.depth -= 1;
         }
-        let length = self.len - at - 4;
-        let prefix = u32::try_from(length).map_err(|_| Error::new(ErrorKind::TooLarge))?;
-        if let Some(out) = &mut self.bytes {
-            out[at..at + 4].copy_from_slice(&prefix.to_le_bytes());
+        let length = self.len - start;
+        match &mut self.bytes {
+            Some(out) if length <= SHORT.into() => out[at] = length as u8,
+            Some(_) => self.long.push((at, length as u64)),
+            None => {}
         }
+        self.len += prefix(length as u64).1 - 1;
         Ok(length)
     }
 
@@ -115,35 +172,57 @@ impl Writer {
     }
 
     /// `value` as the field `key` names, even when it is absent (an enum's variant, or what
-    /// `Some` holds). A message with no fields is written as nothing (`Wire::Empty`).
+    /// `Some` holds). A message with no fields is written as nothing (`Wire::Empty`), and an
+    /// integer in the fewest bytes that hold it.
     pub fn field<T: Encode + ?Sized>(&mut self, key: Key, value: &T) -> Result<(), Error> {
         if T::WIRE == Wire::Message {
             return self.message(key, |w| value.encode(w));
+        }
+        if let Some(integer) = T::INTEGER {
+            return self.integer(key, integer, value);
         }
         self.key(key, T::WIRE);
         self.value(value)
     }
 
+    fn integer<T: Encode + ?Sized>(
+        &mut self,
+        key: Key,
+        integer: Integer,
+        value: &T,
+    ) -> Result<(), Error> {
+        let at = self.at();
+        self.key(key, T::WIRE);
+        let start = self.len;
+        value.encode(self)?;
+        let size = self.len - start;
+        let written = match &self.bytes {
+            Some(out) => &out[out.len() - size..],
+            None => &self.last[..size],
+        };
+        let wire = integer.narrowest(written);
+        self.take_back(size - wire.fixed_size().unwrap_or(size));
+        self.set_wire(at, wire);
+        Ok(())
+    }
+
     /// A value of wire type `wire` from its bytes alone (`Reader::raw_value`).
-    pub fn raw_value(&mut self, wire: Wire, contents: &[u8]) -> Result<(), Error> {
+    pub fn raw_value(&mut self, wire: Wire, contents: &[u8]) {
         if wire.has_length() {
-            let length =
-                u32::try_from(contents.len()).map_err(|_| Error::new(ErrorKind::TooLarge))?;
-            self.bytes(&length.to_le_bytes());
+            self.prefix(contents.len());
         }
         self.bytes(contents);
-        Ok(())
     }
 
     /// The field `key` names from its value's bytes alone (`Reader::raw_field`). A message with
     /// no fields is written as nothing, as `field` writes it.
-    pub fn raw_field(&mut self, key: Key, wire: Wire, contents: &[u8]) -> Result<(), Error> {
+    pub fn raw_field(&mut self, key: Key, wire: Wire, contents: &[u8]) {
         let wire = match wire {
             Wire::Message if contents.is_empty() => Wire::Empty,
             wire => wire,
         };
         self.key(key, wire);
-        self.raw_value(wire, contents)
+        self.raw_value(wire, contents);
     }
 
     /// The field `key` names, holding a message `body` writes, or nothing when it writes no
@@ -153,16 +232,11 @@ impl Writer {
         key: Key,
         body: impl FnOnce(&mut Self) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        let key_at = self.len;
+        let at = self.at();
         self.key(key, Wire::Message);
         if self.length(Wire::Message, body)? == 0 {
-            // The wire type is the key's low four bits, in its first byte.
-            let end = self.len - 4;
-            self.len = end;
-            if let Some(out) = &mut self.bytes {
-                out.truncate(end);
-                out[key_at] = (out[key_at] & 0xf0) | Wire::Empty as u8;
-            }
+            self.take_back(1);
+            self.set_wire(at, Wire::Empty);
         }
         Ok(())
     }
@@ -173,12 +247,24 @@ impl Writer {
     }
 
     /// A list's header: its items' wire type and how many there are.
-    pub fn list_header(&mut self, wire: Wire, count: usize) -> Result<(), Error> {
-        let count = u32::try_from(count).map_err(|_| Error::new(ErrorKind::TooLarge))?;
+    pub fn list_header(&mut self, wire: Wire, count: usize) {
         self.bytes(&[wire as u8]);
-        self.bytes(&count.to_le_bytes());
-        Ok(())
+        self.prefix(count);
     }
+}
+
+/// `length` as it is written, and in how many bytes: one up to `SHORT`, else a byte saying how
+/// many follow and the fewest that hold it.
+fn prefix(length: u64) -> ([u8; 9], usize) {
+    let (first, size) = match length {
+        _ if length <= SHORT.into() => (length as u8, 1),
+        _ if length < 1 << 16 => (LENGTH_16, 3),
+        _ if length < 1 << 32 => (LENGTH_32, 5),
+        _ => (LENGTH_64, 9),
+    };
+    let mut prefix = [first; 9];
+    prefix[1..].copy_from_slice(&length.to_le_bytes());
+    (prefix, size)
 }
 
 impl Default for Writer {

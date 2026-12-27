@@ -1,13 +1,13 @@
 //! The document as its stored whole, one message of its root's fields, and back.
 //!
-//! Every value of a tree is held as bytes: what a register, a key, or a map's value encodes to
-//! as field 1 of a message (`encode`), so the bytes say what they are and a field a newer build
-//! added is written back as it was read.
+//! Every value of a tree is held as bytes: a field of a message, numbered 1, as be-wasm-schema
+//! encodes any value alone. So the bytes say what they are, and a field a newer build added is
+//! written back as it was read.
 
 use std::collections::{BTreeMap, HashMap};
 
 use be_wasm_schema::{
-    Decode, Encode, Error, ErrorKind, Key, ListForm, MAX_DEPTH, Reader, Schema, Wire, Writer,
+    Decode, Encode, Error, ErrorKind, Items as RawItems, Key, ListForm, MAX_DEPTH, Reader, Wire, Writer,
 };
 use uuid::Uuid;
 
@@ -28,36 +28,39 @@ pub(crate) const DEEPEST_OBJECTS: usize = 30;
 const DEEPEST_VALUE: u32 = 32;
 const _: () = assert!(1 + 3 * DEEPEST_OBJECTS as u32 + 2 + DEEPEST_VALUE <= MAX_DEPTH);
 
-/// A value held on its own: a message of it as its one field, left out when it is what a
-/// missing field reads as.
-#[derive(Schema)]
-#[schema(unfrozen)]
-struct Held<T> {
-    value: T,
-}
-
-/// Encoding fails only for a value of 4 GiB, or one nested past `MAX_DEPTH`.
-pub(crate) const ENCODES: &str = "a value is under 4 GiB and nests as its type does";
+/// Encoding fails only for a value nested past `MAX_DEPTH`.
+pub(crate) const ENCODES: &str = "a value nests as its type does";
 
 /// `value` as the field it is stored as, whatever holds it: a register, a key, a map's value.
+/// Nothing when it is what a missing field reads as.
 pub(crate) fn encode<T: Encode>(value: &T) -> Vec<u8> {
-    be_wasm_schema::encode(&Held { value }).expect(ENCODES)
+    let mut w = Writer::new();
+    value.encode_field(Key::new(1), &mut w).expect(ENCODES);
+    w.into_bytes()
 }
 
 pub(crate) fn decode<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
-    be_wasm_schema::decode::<Held<T>>(bytes)
-        .ok()
-        .map(|held| held.value)
+    match bytes.is_empty() {
+        true => T::absent(),
+        false => decode_item(bytes),
+    }
 }
 
-/// `value` as an item that is there even when it holds nothing: a series' item, or what a
-/// `Latest` holds.
+/// `value` as an item that is there even when it holds nothing: what a `Latest` holds.
 pub(crate) fn encode_item<T: Encode>(value: &T) -> Vec<u8> {
-    be_wasm_schema::encode(&Some(value)).expect(ENCODES)
+    be_wasm_schema::encode(value).expect(ENCODES)
 }
 
 pub(crate) fn decode_item<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
-    be_wasm_schema::decode::<Option<T>>(bytes).ok().flatten()
+    be_wasm_schema::decode(bytes).ok()
+}
+
+/// `value` as a series' item: a number at its type's width, as a list packs it.
+pub(crate) fn encode_series_item<T: Encode>(value: &T) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.key(Key::new(1), T::WIRE);
+    w.value(value).expect(ENCODES);
+    w.into_bytes()
 }
 
 /// The one field `bytes` (as `encode` and `encode_item` give) holds, if any.
@@ -66,10 +69,10 @@ fn held(bytes: &[u8]) -> Option<(Key, Wire, &[u8])> {
 }
 
 /// A field as `encode` and `encode_item` give it.
-fn hold(key: Key, wire: Wire, contents: &[u8]) -> Result<Vec<u8>, Error> {
+fn hold(key: Key, wire: Wire, contents: &[u8]) -> Vec<u8> {
     let mut w = Writer::new();
-    w.raw_field(Key { id: 1, ..key }, wire, contents)?;
-    Ok(w.into_bytes())
+    w.raw_field(Key { id: 1, ..key }, wire, contents);
+    w.into_bytes()
 }
 
 /// Whether `bytes` are what `encode` gives of some value: nothing, or the one field, which walks
@@ -79,17 +82,17 @@ fn sound_field(bytes: &[u8]) -> bool {
     bytes.is_empty() || sound_item(bytes)
 }
 
-/// `sound_field` of what `encode_item` gives, which is never nothing.
+/// `sound_field` of an item, which is never nothing.
 fn sound_item(bytes: &[u8]) -> bool {
     let mut reader = Reader::new(bytes);
-    let Ok((key, wire, contents)) = reader.raw_field() else {
+    let Ok((key, wire, _)) = reader.raw_field() else {
         return false;
     };
     key == Key::new(1)
         && reader.is_empty()
         && match wire.nests() || wire.has_length() {
             true => {
-                be_wasm_schema::levels(wire, contents).is_ok_and(|levels| levels <= DEEPEST_VALUE)
+                be_wasm_schema::levels(bytes).is_ok_and(|levels| levels <= DEEPEST_VALUE)
             }
             false => true,
         }
@@ -186,8 +189,8 @@ pub(crate) fn sound_rich(rich: &marks::Rich) -> bool {
 /// back there.
 pub(crate) fn kept_fits(kept: &Kept, depth: usize) -> bool {
     kept.fields.values().all(|field| {
-        be_wasm_schema::levels(Wire::Message, &field.bytes)
-            .is_ok_and(|levels| 3 * depth as u32 + levels <= MAX_DEPTH)
+        be_wasm_schema::levels(&field.bytes)
+            .is_ok_and(|levels| 3 * depth as u32 + 1 + levels <= MAX_DEPTH)
     })
 }
 
@@ -273,9 +276,8 @@ pub(crate) fn keep_unread(object: &mut Object, index: usize, kind: &Kind) {
         return;
     }
     let key = Key::flagged(1, property.critical, false);
-    if let Some((_, wire, contents)) = held(bytes)
-        && let Ok(bytes) = hold(key, wire, contents)
-    {
+    if let Some((_, wire, contents)) = held(bytes) {
+        let bytes = hold(key, wire, contents);
         object
             .kept
             .fields
@@ -285,17 +287,15 @@ pub(crate) fn keep_unread(object: &mut Object, index: usize, kind: &Kind) {
 }
 
 /// The field `bytes` holds, as the field `key` names.
-fn rekeyed(bytes: &[u8], key: Key, w: &mut Writer) -> Result<(), Error> {
-    match held(bytes) {
-        Some((_, wire, contents)) => w.raw_field(key, wire, contents),
-        None => Ok(()),
+fn rekeyed(bytes: &[u8], key: Key, w: &mut Writer) {
+    if let Some((_, wire, contents)) = held(bytes) {
+        w.raw_field(key, wire, contents);
     }
 }
 
 /// `contents`, a value of wire type `wire`, as a `T` alone.
 fn alone<T: for<'a> Decode<'a>>(wire: Wire, contents: &[u8]) -> Option<T> {
-    let fits = wire == T::WIRE || (wire == Wire::Empty && T::WIRE == Wire::Message);
-    fits.then(|| be_wasm_schema::decode(contents).ok())?
+    be_wasm_schema::decode_raw(wire, contents).ok()
 }
 
 /// A kind's fields as they are written: by id.
@@ -330,11 +330,16 @@ impl Layout {
     }
 }
 
-/// The document as one message: its root's fields.
+/// The document as its root's type encodes: a message of its root's fields.
 pub(crate) fn document(tree: &Tree, kind: Kind) -> Result<Vec<u8>, Error> {
     let mut w = Writer::new();
-    object(tree, ObjectId::ROOT, &Layout::of(kind), 0, &mut w)?;
+    w.message(Key::new(1), |w| root(tree, kind, w))?;
     Ok(w.into_bytes())
+}
+
+/// The fields of the document's root.
+pub(crate) fn root(tree: &Tree, kind: Kind, w: &mut Writer) -> Result<(), Error> {
+    object(tree, ObjectId::ROOT, &Layout::of(kind), 0, w)
 }
 
 /// An object's fields by id, those still blank left out, among what was kept for a newer build.
@@ -354,7 +359,7 @@ fn object(
     let mut kept = held.kept.fields.iter().peekable();
     for (id, index) in &layout.by_id {
         while let Some((below, field)) = kept.next_if(|(kept, _)| *kept < id) {
-            keep(*below, field, w)?;
+            keep(*below, field, w);
         }
         let own = kept.next_if(|(kept, _)| *kept == id);
         let property = &layout.kind.properties[*index];
@@ -366,18 +371,18 @@ fn object(
             // What this build could not read stays as it was until it is written over.
             _ => {
                 if let Some((id, field)) = own {
-                    keep(*id, field, w)?;
+                    keep(*id, field, w);
                 }
             }
         }
     }
-    kept.try_for_each(|(id, field)| keep(*id, field, w))
+    kept.for_each(|(id, field)| keep(*id, field, w));
+    Ok(())
 }
 
-fn keep(id: u32, field: &KeptField, w: &mut Writer) -> Result<(), Error> {
-    match held(&field.bytes) {
-        Some((key, wire, contents)) => w.raw_field(Key { id, ..key }, wire, contents),
-        None => Ok(()),
+fn keep(id: u32, field: &KeptField, w: &mut Writer) {
+    if let Some((key, wire, contents)) = held(&field.bytes) {
+        w.raw_field(Key { id, ..key }, wire, contents);
     }
 }
 
@@ -390,12 +395,15 @@ fn field(
     w: &mut Writer,
 ) -> Result<(), Error> {
     match value {
-        Value::Register(bytes) => match held(bytes) {
-            Some((_, wire, contents)) => w.raw_field(key, wire, contents),
-            None => Ok(()),
-        },
+        Value::Register(bytes) => {
+            rekeyed(bytes, key, w);
+            Ok(())
+        }
         Value::Count(count) => w.field(key, count),
-        Value::Text(sequence) => w.raw_field(key, Wire::Bytes, &sequence.items()),
+        Value::Text(sequence) => {
+            w.raw_field(key, Wire::Bytes, &sequence.items());
+            Ok(())
+        }
         Value::Rich(rich) => w.field(key, rich),
         Value::Grid(cells) => w.field(key, cells),
         Value::Series(items) => series(items, shape, key, w),
@@ -407,40 +415,35 @@ fn field(
             // Written apart, so how deep objects nest is not held against the format's limit on
             // nested values.
             let mut out = Writer::new();
-            out.list_header(Wire::Message, items.len())?;
+            out.list_header(Wire::Message, items.len());
             for id in items.iter() {
                 let mut fields = Writer::new();
                 object(tree, *id, &layout, depth + 1, &mut fields)?;
                 let fields = fields.into_bytes();
                 out.length(Wire::Message, |w| {
                     w.field(Key::new(1), id)?;
-                    match fields.is_empty() {
-                        true => Ok(()),
-                        false => w.raw_field(Key::new(2), Wire::Message, &fields),
+                    if !fields.is_empty() {
+                        w.raw_field(Key::new(2), Wire::Message, &fields);
                     }
+                    Ok(())
                 })?;
             }
-            w.raw_field(key, Wire::List, &out.into_bytes())
+            w.raw_field(key, Wire::List, &out.into_bytes());
+            Ok(())
         }
-        Value::Map(entries) => {
-            let mut sorted: Vec<_> = entries
-                .iter()
-                .map(|(key, value)| (held(key).map_or(&[][..], |(.., bare)| bare), key, value))
-                .collect();
-            sorted.sort_unstable();
-            list(sorted.into_iter(), key, w, |(_, key, value), w| {
-                w.bytes(key);
-                rekeyed(value, Key::new(2), w)
-            })
-        }
+        Value::Map(entries) => list(entries.iter(), key, w, |(key, value), w| {
+            w.bytes(key);
+            rekeyed(value, Key::new(2), w);
+            Ok(())
+        }),
         Value::Latest(entries) => list(entries.iter(), key, w, |(key, stamped), w| {
             w.bytes(key);
             stamped.stamp.time.encode_field(Key::new(2), w)?;
             stamped.stamp.origin.encode_field(Key::new(3), w)?;
-            match &stamped.value {
-                Some(value) => rekeyed(value, Key::new(4), w),
-                None => Ok(()),
+            if let Some(value) = &stamped.value {
+                rekeyed(value, Key::new(4), w);
             }
+            Ok(())
         }),
     }
 }
@@ -454,7 +457,7 @@ fn list<T>(
 ) -> Result<(), Error> {
     w.key(key, Wire::List);
     w.length(Wire::List, |w| {
-        w.list_header(Wire::Message, entries.len())?;
+        w.list_header(Wire::Message, entries.len());
         for entry in entries {
             w.length(Wire::Message, |w| write(entry, w))?;
         }
@@ -471,14 +474,14 @@ fn series(items: &Sequence<Vec<u8>>, shape: &Shape, key: Key, w: &mut Writer) ->
     w.key(key, form.wire());
     w.length(form.wire(), |w| {
         match form {
-            ListForm::Items => w.list_header(*wire, items.len())?,
+            ListForm::Items => w.list_header(*wire, items.len()),
             ListForm::Packed(number) => w.bytes(&[*number as u8]),
             ListForm::Bytes => {}
         }
         for item in items.iter() {
             let contents = held(item).map_or(&[][..], |(.., contents)| contents);
             match form {
-                ListForm::Items => w.raw_value(*wire, contents)?,
+                ListForm::Items => w.raw_value(*wire, contents),
                 ListForm::Packed(_) | ListForm::Bytes => w.bytes(contents),
             }
         }
@@ -487,10 +490,19 @@ fn series(items: &Sequence<Vec<u8>>, shape: &Shape, key: Key, w: &mut Writer) ->
     .map(drop)
 }
 
-/// A document from its stored whole.
+/// A document from its stored whole (`document`).
 pub(crate) fn load(bytes: &[u8], kind: Kind) -> Result<Tree, Malformed> {
+    match be_wasm_schema::Value::outermost(bytes).map_err(|_| Malformed)? {
+        be_wasm_schema::Value::Message(fields) => load_root(fields.bytes, kind),
+        be_wasm_schema::Value::Empty => load_root(&[], kind),
+        _ => Err(Malformed),
+    }
+}
+
+/// A document from the fields of its root.
+pub(crate) fn load_root(fields: &[u8], kind: Kind) -> Result<Tree, Malformed> {
     let mut loading = Loading::default();
-    loading.object(bytes, &Layout::of(kind), ObjectId::ROOT, None, 0)?;
+    loading.object(fields, &Layout::of(kind), ObjectId::ROOT, None, 0)?;
     Ok(Tree::from_objects(loading.objects))
 }
 
@@ -527,15 +539,15 @@ fn entries<T>(
 struct Listing<'a> {
     reader: Reader<'a>,
     wire: Wire,
-    left: u32,
+    left: usize,
 }
 
 fn listing(contents: &[u8]) -> Option<Listing<'_>> {
-    let (header, items) = contents.split_at_checked(5)?;
+    let items = RawItems::of(contents).ok()?;
     Some(Listing {
-        reader: Reader::new(items),
-        wire: Wire::of(header[0])?,
-        left: u32::from_le_bytes(header[1..].try_into().ok()?),
+        reader: Reader::new(items.bytes),
+        wire: items.wire,
+        left: items.count,
     })
 }
 
@@ -567,7 +579,7 @@ fn fields<const N: usize>(message: &[u8]) -> Option<[Vec<u8>; N]> {
             .and_then(|slot| out.get_mut(slot))
         {
             Some(slot) if !slot.is_empty() => return None,
-            Some(slot) => *slot = hold(Key::new(1), wire, contents).ok()?,
+            Some(slot) => *slot = hold(Key::new(1), wire, contents),
             None if key.critical => return None,
             None => {}
         }
@@ -580,7 +592,7 @@ fn fields<const N: usize>(message: &[u8]) -> Option<[Vec<u8>; N]> {
 fn plain(wire: Wire, contents: &[u8], shape: &Shape) -> Option<Value> {
     Some(match shape {
         Shape::Register { accepts } => {
-            let bytes = hold(Key::new(1), wire, contents).ok()?;
+            let bytes = hold(Key::new(1), wire, contents);
             accepts(&bytes).then_some(Value::Register(bytes))?
         }
         Shape::Count => Value::Count(alone(wire, contents)?),
@@ -645,7 +657,7 @@ impl Loading {
                 }
             }
             let field = KeptField {
-                bytes: hold(key, wire, contents).map_err(|_| Malformed)?,
+                bytes: hold(key, wire, contents),
                 locks: key.critical || index.is_some(),
             };
             if kept.fields.insert(key.id, field).is_some() {
@@ -745,19 +757,19 @@ impl Loading {
     }
 }
 
-/// A series' items, each as `encode_item` gives it, from the list `series` wrote of items of
+/// A series' items, each as `encode_series_item` gives it, from the list `series` wrote of items of
 /// wire type `item`.
 fn load_series(wire: Wire, contents: &[u8], form: ListForm, item: Wire) -> Option<Vec<Vec<u8>>> {
     if wire != form.wire() {
         return None;
     }
-    let held = |contents: &[u8]| hold(Key::new(1), item, contents).ok();
+    let held = |contents: &[u8]| hold(Key::new(1), item, contents);
     match form {
         ListForm::Items => {
             let mut items = listing(contents).filter(|items| items.wire == item)?;
             let mut out = Vec::new();
             while let Some(contents) = items.next()? {
-                out.push(held(contents)?);
+                out.push(held(contents));
             }
             Some(out)
         }
@@ -765,9 +777,9 @@ fn load_series(wire: Wire, contents: &[u8], form: ListForm, item: Wire) -> Optio
             let (&found, numbers) = contents.split_first()?;
             let items = numbers.chunks_exact(number.size());
             (found == number as u8 && items.remainder().is_empty())
-                .then(|| items.map(held).collect())?
+                .then(|| items.map(held).collect())
         }
-        ListForm::Bytes => contents.chunks_exact(1).map(held).collect(),
+        ListForm::Bytes => Some(contents.chunks_exact(1).map(held).collect()),
     }
 }
 
