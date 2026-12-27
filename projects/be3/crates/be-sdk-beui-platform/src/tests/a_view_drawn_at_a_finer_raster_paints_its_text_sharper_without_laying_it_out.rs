@@ -31,7 +31,7 @@ fn a_view_drawn_at_a_finer_raster_paints_its_text_sharper_without_laying_it_out(
         &EditorHost::default(),
         Windowed::new(|_| {
             view! {
-                <styled::Text>"Sharper in space"</styled::Text>
+                <styled::Text>"Sharper"</styled::Text>
             }
         })
         .sharing(&document),

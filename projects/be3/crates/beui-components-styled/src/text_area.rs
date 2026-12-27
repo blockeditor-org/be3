@@ -28,7 +28,7 @@ use beui_view::reactive::NodeId;
 use beui_view::types::PickedFile;
 use beui_view::types::icons::ICON_COPY;
 use beui_view::types::{Align, Direction};
-use beui_view::types::{Rect, Vec2};
+use beui_view::types::{Rect, TextScale, Vec2};
 
 use crate::list::List;
 use crate::tokens::{CornerSet, Padding, Size, Space, Stroke};
@@ -57,11 +57,18 @@ pub fn text_area_geometry<S, P>(
     })
 }
 
-pub fn document_geometry() -> DocumentGeometry {
+/// How a `TextArea` of a document lays out what is beside its text, whose gutter grows with the
+/// text (`use_text_scale`).
+pub fn use_document_geometry() -> Memo<DocumentGeometry> {
+    let scale = use_text_scale();
+    create_memo(move || document_geometry(scale.get()))
+}
+
+pub fn document_geometry(scale: TextScale) -> DocumentGeometry {
     DocumentGeometry {
         line_padding: LINE_PADDING,
         end_room: END_ROOM,
-        gutter: GUTTER_PADDING.px() * 2.0 + GUTTER_ARROW.px(),
+        gutter: GUTTER_PADDING.px() * 2.0 + GUTTER_ARROW.at(scale),
         ellipsis_gap: ELLIPSIS_GAP,
         heading_space: HEADING_SPACE,
         quote_space: QUOTE_SPACE,
@@ -119,7 +126,7 @@ pub fn TextArea(
                     state={state}
                     widgets
                     geometry={text_area_geometry(size, padding)}
-                    document={document_geometry()}
+                    document={use_document_geometry()}
                     text={move |row: TextRowHandle| view! {
                         <DocumentText row />
                     }}

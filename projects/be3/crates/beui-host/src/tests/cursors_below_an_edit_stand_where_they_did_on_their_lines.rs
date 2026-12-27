@@ -50,7 +50,7 @@ fn cursors_below_an_edit_stand_where_they_did_on_their_lines() {
                     styled::TextSize::Base,
                     styled::Padding::symmetric(styled::Space::Lg, styled::Space::Md),
                 )}
-                document={styled::document_geometry()}
+                document={styled::use_document_geometry()}
                 text={move |row: TextRowHandle| {
                     seen.borrow_mut().push(row);
                     view! {
