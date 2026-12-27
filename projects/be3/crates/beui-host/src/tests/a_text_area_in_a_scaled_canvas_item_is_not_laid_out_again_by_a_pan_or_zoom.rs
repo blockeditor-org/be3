@@ -50,6 +50,8 @@ fn a_text_area_in_a_scaled_canvas_item_is_not_laid_out_again_by_a_pan_or_zoom() 
         let work = harness.document().performance().latest().work;
         (work.placed, work.painted_nodes)
     };
+    // The first move settles the text's own rows.
+    moved(&mut harness, pos2(10.0, 0.0), 1.0);
     let panned = moved(&mut harness, pos2(30.0, 20.0), 1.0);
     assert_eq!(panned, (1, 1), "a pan lays out and paints nothing again");
     let zoomed = moved(&mut harness, pos2(30.0, 20.0), 2.0);

@@ -1095,6 +1095,7 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
                                     }
                                 })}
                                 label="Access"
+                                width={Length::INTRINSIC}
                                 options={view! {
                                     <ForEach value={choices}>|level: AccessLevel|
                                         <ChoiceItem

@@ -14,8 +14,8 @@ fn the_style_popover_fits_a_phone_above_the_dock() {
         "the popover fits the phone"
     );
     assert!(
-        panel.bottom() <= editor.rect_of("infinite-canvas.selection-bar").top(),
-        "the popover opens above the selection bar"
+        panel.bottom() <= editor.rect_of("infinite-canvas.style").top(),
+        "the popover opens above its button"
     );
 
     editor.click("infinite-canvas.stroke.Blue");

@@ -10,8 +10,8 @@ use beui_view::types::Color;
 use beui_view::types::SpanStyle;
 use beui_view::types::Vec2;
 use beui_view::types::text::BLANK;
-use beui_view::types::{GapWidth, Piece};
 use beui_view::types::{FontId, TextAlign, TextLayout};
+use beui_view::types::{GapWidth, Piece};
 
 use super::geometry::DocumentGeometry;
 use super::state::Snapshot;

@@ -15,7 +15,9 @@ fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
         view! {
             <List spacing=Space::None>
                 <Text @node_ref=&named>"A line of text"</Text>
-                <Text @node_ref=&own size=TextSize::Custom(TextSize::Base.px())>"A line of text"</Text>
+                <Text @node_ref=&own size=TextSize::Custom(TextSize::Base.px())>
+                    "A line of text"
+                </Text>
                 <ListItem grow=1.0>
                     <Collection
                         item={|key: usize| CollectionItem {

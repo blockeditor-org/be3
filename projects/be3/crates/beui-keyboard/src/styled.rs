@@ -24,6 +24,10 @@ pub const BAR_HEIGHT: f32 = 32.0;
 pub const PADDING: Space = Space::Xs;
 const GAP: Space = Space::Xs2;
 const EMOJI_SIZE: f32 = 44.0;
+// What is drawn on a key is as large as the key has room for, whatever the text around it is.
+const LETTER: TextSize = TextSize::Custom(16.0);
+const WORD: TextSize = TextSize::Custom(12.0);
+const CORNER: TextSize = TextSize::Custom(10.0);
 
 pub fn keys_area(keyboard: Rect) -> Rect {
     let inner = keyboard.shrink(PADDING.px());
@@ -229,9 +233,9 @@ fn Label(handle: KeyCapHandle, slot: Slot, locked: Memo<bool>, align: Align2) ->
     });
     let size = create_memo(
         move || match (center, text.with(|text| text.chars().count() > 2)) {
-            (true, false) => TextSize::Lg,
-            (true, true) => TextSize::Sm,
-            (false, _) => TextSize::Xs,
+            (true, false) => LETTER,
+            (true, true) => WORD,
+            (false, _) => CORNER,
         },
     );
     let padding = match center {

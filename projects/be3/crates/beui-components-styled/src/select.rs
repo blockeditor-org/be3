@@ -7,7 +7,7 @@ use crate::scroll::Scroll;
 use crate::search_list::SearchField;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor};
-use crate::theme::field_border;
+use crate::theme::{field_border, use_field_height, use_tap_height};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{ChoiceItem, PopupHandle, SelectOptionHandle, SelectTriggerHandle};
@@ -15,13 +15,12 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::ICON_CHEVRON_DOWN;
-use beui_view::types::{Align, Direction, Extent};
+use beui_view::types::{Align, Align2, Direction, Extent};
 
 const TRIGGER_MAX_WIDTH: f32 = 220.0;
 const POPUP_WIDTH: Size = Size::Custom(220.0);
 const POPUP_PADDING: Space = Space::Sm;
 const OPTIONS_MAX_HEIGHT: Size = Size::Custom(240.0);
-const HEIGHT: Size = Size::Field;
 const PADDING_HORIZONTAL: Space = Space::Md;
 const OPTION_PADDING_VERTICAL: Space = Space::Sm;
 const ARROW_SPACING: Space = Space::Xs;
@@ -105,7 +104,7 @@ fn TriggerFace(
     view! {
         <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
             <Frame
-                height=HEIGHT
+                height={use_field_height()}
                 fill={fill}
                 border={border}
                 radius=Radius::Md
@@ -135,6 +134,8 @@ fn SelectOption(key: u64) -> NodeId {
                 <Frame
                     fill={move || option_background(highlighted.get(), hovered.get())}
                     radius=Radius::Md
+                    height={use_tap_height()}
+                    align={Align2::new(Align::Stretch, Align::Center)}
                     padding={Padding::symmetric(PADDING_HORIZONTAL, OPTION_PADDING_VERTICAL)}
                 >
                     <Text overflow=Overflow::Ellipsis align=TextAlign::Start>{label}</Text>
