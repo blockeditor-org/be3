@@ -1229,11 +1229,12 @@ Then every guest is recorded (Recording a guest), and:
 - **A root that stopped** leaves be-host running: the list then fills the window until the person
   closes it.
 - **Saving** makes one `reports.zip`, which goes through the save dialog, or in `reports/` where that
-  fails, where it stays until a report is deleted or the next is asked for. Past 25 MB it leaves out
-  recordings one by one, those of the older reports first and in each of the guests that had the
-  pointer or the keyboard the longest ago, but never the root's nor that of the app in front at the
-  newest, however large these make it; `without-recordings.txt` names them. If the
-  rest is too large, it holds the pictures of the oldest as the list shows them.
+  fails, where it stays until a report is deleted or the next is asked for. All recordings are one
+  zstd frame of it, `recordings.zst`, as the guests share most of what they hold. Past 25 MB it leaves
+  out recordings from the last on: those of the newest report come first, and in each the root's, then
+  those of the guests that had the pointer or the keyboard last. The first two are in it however large
+  they make it; `without-recordings.txt` names those that are not. If the rest is too large, it holds
+  the pictures of the oldest as the list shows them.
 
 The performance report's `recorder:` line says what recording costs. Reports are directories of
 `reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the

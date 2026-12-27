@@ -71,8 +71,9 @@ fn a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zi
             );
         }
     }
-    let recorded = saved.file_names().filter(|name| name.starts_with("logs/"));
-    assert!(recorded.count() > 2, "the guests' recordings are in it");
+    let recordings = saved.by_name("recordings.zst").expect("they are in it");
+    assert!(recordings.size() > 100_000, "each guest's is");
+    drop(recordings);
     std::fs::remove_file(&zip).expect("the zip goes");
     host.click("#reports.saved.delete");
     host.wait(&format!("#reports.{}.undo", ids[0]));
