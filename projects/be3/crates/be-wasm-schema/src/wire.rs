@@ -406,7 +406,11 @@ impl<'de> Reader<'de> {
             self.at += 1;
             key |= u64::from(byte & 0x7f) << shift;
             if byte & 0x80 == 0 {
-                return Ok(key);
+                // One key has one form, which holds nothing past its last bits.
+                return match byte != 0 || shift == 0 {
+                    true => Ok(key),
+                    false => Err(Error::new(ErrorKind::BadKey)),
+                };
             }
         }
         Err(Error::new(ErrorKind::BadKey))

@@ -37,6 +37,12 @@ fn malformed_input_is_refused() {
     assert_eq!(kind(decode::<PersonV1>(&[0x4c])), ErrorKind::BadKey);
     assert_eq!(kind(decode::<PersonV1>(&[0xff; 7])), ErrorKind::BadKey);
     assert_eq!(kind(decode::<PersonV1>(&[0x08])), ErrorKind::BadKey);
+    // Its name's key with a byte more than it takes.
+    let name = [0, 0, 0, 0];
+    let padded = |key: &[u8]| decode::<PersonV1>(&[key, &name].concat());
+    assert!(padded(&[0x47]).is_ok());
+    assert_eq!(kind(padded(&[0xc7, 0])), ErrorKind::BadKey);
+    assert_eq!(kind(padded(&[0xc7, 0x80, 0])), ErrorKind::BadKey);
     assert_eq!(
         kind(decode::<[u8; 2]>(&bytes(&[1u8, 2, 3]))),
         ErrorKind::OutOfRange
