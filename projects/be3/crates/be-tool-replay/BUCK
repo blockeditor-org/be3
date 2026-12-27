@@ -1,0 +1,4 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_crate")
+
+# Replays what a report's guests were given: projects/be3/guides/running/replay.md.
+cargo_crate()

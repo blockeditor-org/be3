@@ -68,7 +68,8 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
 - `be-tool-*`: build, test and developer tools: `be-tool-cli` (`be`), `be-tool-launcher` (runs
   any pull request on Android or the desktop), `be-tool-paint-review` (the page for reviewing a
   pull request's paintings), and those that know be3's code (`be-tool-fix-rust-source`,
-  `be-tool-local`, `be-tool-paint-compare`, `be-tool-drive`). The rest are the build's, in
+  `be-tool-local`, `be-tool-paint-compare`, `be-tool-drive`,
+  `be-tool-replay`). The rest are the build's, in
   projects/monorepo/crates/: the bootstrap (projects/monorepo/guides/bootstrap.md), verify,
   `be-tool-storage`, the client tools upload to the Bunny storage zones with (be-server's
   backup and CI's upload step keep their own), and `be-tool-re-storage`, the build server's cache

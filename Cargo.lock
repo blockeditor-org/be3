@@ -2084,6 +2084,7 @@ dependencies = [
  "be-sim-host",
  "be-space-testing",
  "be-tool-drive",
+ "be-tool-replay",
  "be-wasm-dylink",
  "be-wasm-guest-host",
  "be-wasm-host",
@@ -3442,6 +3443,27 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "zstd",
+]
+
+[[package]]
+name = "be-tool-replay"
+version = "0.1.0"
+dependencies = [
+ "be-host-base",
+ "be-host-recorder",
+ "be-lib-git",
+ "be-sdk-api",
+ "be-tool-build-helper-protocol",
+ "be-wasm-dylink",
+ "be-wasm-ops",
+ "be-wasm-root-api",
+ "be-wasm-sandbox-api",
+ "beui-paint-format",
+ "beui-paint-raster",
+ "beui-paint-snapshot",
+ "serde_json",
+ "wasmparser 0.257.1",
+ "zip",
 ]
 
 [[package]]
