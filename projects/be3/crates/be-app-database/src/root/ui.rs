@@ -1,4 +1,4 @@
-use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::be_block_content::{BlockContent, ObjectId};
 use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -6,7 +6,7 @@ use be_sdk_beui::beui::{NodeId, Vec2};
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery};
 use be_sdk_beui::{BlockLink, ChildBlock, ChildMode, ChildTarget, Editor};
 use be_type_database::DatabaseSchemaContent;
-use be_type_database::database::DatabaseContent;
+use be_type_database::database::{Database, DatabaseContent};
 use be_type_database::database_view::{self, DatabaseViewContent};
 use beui::Direction;
 use uuid::Uuid;
@@ -19,8 +19,7 @@ const CHROME_HEIGHT: f32 = 90.0;
 pub fn DatabaseEditor(editor: Editor) -> NodeId {
     let database = editor.block_content::<DatabaseContent>();
     let rows = watch_views(editor);
-    let reference = database.project(|database| database.root().schema);
-    let schema = create_memo(move || reference.get());
+    let schema = database.field(ObjectId::ROOT, Database::SCHEMA);
 
     create_effect(move || {
         let height = CHROME_HEIGHT + ROW_HEIGHT * rows.with(Vec::len) as f32;

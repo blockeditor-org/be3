@@ -682,7 +682,8 @@ impl CanvasState {
             if read_profile.get_untracked() {
                 return;
             }
-            if let Ok(stored) = content.read(|canvas| canvas.root().profile) {
+            if let Ok(stored) = content.read(|canvas| canvas.field(ObjectId::ROOT, Canvas::PROFILE))
+            {
                 read_profile.set(true);
                 profile.set(stored);
             }
