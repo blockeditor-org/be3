@@ -45,13 +45,12 @@ fn open_the_host_menu(host: &mut HostTest, painted: &str) {
 
     host.click(button);
     host.wait("#host.menu.status");
-    host.click("Tab \"Settings\"");
+    host.click("SearchInput \"Filter files\"");
     host.gone("#host.menu.status");
     assert!(
-        host.shown("Tab \"Settings\" selected"),
+        host.shown("SearchInput \"Filter files\" focused"),
         "a press outside the menu closes it and goes on to what it landed on"
     );
-    host.click("Tab \"Files\"");
 }
 
 #[test]

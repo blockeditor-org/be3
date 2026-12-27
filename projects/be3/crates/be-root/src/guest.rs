@@ -30,9 +30,9 @@ use be_wasm_root_api::{
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
     CoreView, CoreWait, HostTask, HostedBlock, HostingStands, InvitationRow, InvitationState,
-    MemberRole, MemberRow, NewAccount, OrganizationRow, OrganizationsListed, PairingApproval,
-    ProfileRow, Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SetAside,
-    ShareAccess, SharePreview, SyncState, UnsentEdit,
+    MemberRole, MemberRow, NewAccount, OpenableBlock, OpenedIn, OrganizationRow,
+    OrganizationsListed, PairingApproval, ProfileRow, Refusal, RoleChange, SavingState,
+    SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -2516,6 +2516,14 @@ fn ask_core(command: CoreCommand) {
     be_wasm_ops::guest::spawn(async move {
         // A host that cannot hear it has stopped, which the root hears from its frames.
         let _ = be_sdk_root::stack::reached(|stack| stack.ask_core(command)).await;
+    });
+}
+
+/// Opens `block` as the editor `from` asked to, or in the session for none.
+fn open_block(from: Option<OpenedIn>, block: OpenableBlock) {
+    be_wasm_ops::guest::spawn(async move {
+        // A host that cannot hear it has stopped, which the root hears from its frames.
+        let _ = be_sdk_root::stack::reached(|stack| stack.open_block(from, block)).await;
     });
 }
 

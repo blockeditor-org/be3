@@ -9,7 +9,7 @@ fn a_document_a_link_opens_is_added_to_the_tab_of_the_one_it_was_in() {
         let mut spec = spec(pane("editors", declared));
         let links = links.iter();
         spec.opens_in = links
-            .map(|(tab, from)| (TabId::new(*tab), TabId::new(*from)))
+            .map(|(tab, from)| (TabId::new(*tab), DockOpensIn::After(TabId::new(*from))))
             .collect();
         spec
     };

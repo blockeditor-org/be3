@@ -29,7 +29,7 @@ pub use joined::{
 pub use names::is_made;
 pub use openers::{DockOpener, DockStep};
 pub use spec::{
-    DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
+    DockOpensIn, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
     DockWindowOpening,
 };
 pub use switch::DockSwitch;

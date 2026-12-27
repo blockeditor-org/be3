@@ -22,4 +22,4 @@ pub use program::{
 pub use saved::{ClosedViews, SavedLayout, SavedProgram, saved_programs};
 pub use tab::TabItem;
 pub use window_picker::{PickableList, picks_windows};
-pub use workspace::{BlockTab, Focus, PanelStatus, PanelWindow, SHELL_BARS, Workspace};
+pub use workspace::{BlockTab, PanelStatus, PanelWindow, SHELL_BARS, Workspace};

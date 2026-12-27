@@ -9,7 +9,7 @@ fn a_document_added_to_a_tab_by_who_lays_the_dock_out_is_shown_by_who_shows_it()
     shown.show(TabId::new(10));
     let mut own = shown.clone();
     let mut linked = joined(&[3]);
-    linked.opens_in = [(TabId::new(3), TabId::new(1))].into();
+    linked.opens_in = [(TabId::new(3), DockOpensIn::After(TabId::new(1)))].into();
     own.reconcile(&linked);
     own.host_docks(&[1, 2, 3].map(|host| (TabId::new(host), inner(host), None)));
 

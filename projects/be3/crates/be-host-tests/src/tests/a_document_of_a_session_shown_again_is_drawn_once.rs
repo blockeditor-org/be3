@@ -1,10 +1,10 @@
 use super::*;
 
-/// Files and Settings are two docks deep in a session on the desktop and declare no dock of their
-/// own: hidden, each stays open, so shown again it is whole in the tab's first frame, which
-/// e-paper draws once.
+/// Settings and the page it opened are documents of one tab, two docks deep in a session on the
+/// desktop, and declare no dock of their own: hidden, each stays open, so shown again it is whole
+/// in the tab's first frame, which e-paper draws once.
 #[test]
-fn a_side_tab_of_a_session_shown_again_is_drawn_once() {
+fn a_document_of_a_session_shown_again_is_drawn_once() {
     let mut host = HostTest::start(Options {
         desktop: true,
         gpu: true,
@@ -13,12 +13,15 @@ fn a_side_tab_of_a_session_shown_again_is_drawn_once() {
     host.click("#desktop.apps");
     host.click("#desktop.apps.sessions.new");
     host.wait("Pane \"Files\"");
-    host.click("Tab \"Settings\"");
+    host.click("#file-tree.system.chevron");
+    host.click("TreeItem \"Settings\"");
     host.wait("Heading \"This device\"");
+    host.click("#settings.display");
+    host.wait("#display.theme");
 
     for (tab, held) in [
-        ("Files", "SearchInput \"Filter files\""),
         ("Settings", "Heading \"This device\""),
+        ("Display", "#display.theme"),
     ] {
         host.run(&["settle"]);
         host.run(&["step", "on"]);

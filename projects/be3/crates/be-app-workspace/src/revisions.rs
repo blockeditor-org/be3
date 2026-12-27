@@ -1,7 +1,9 @@
 use std::cell::{Cell, RefCell};
 
 use be_sdk_beui::beui::datetime::DateTime;
-use be_sdk_beui::beui::{NodeId, dock::TabId, reactive::*, styled::*};
+use be_sdk_beui::beui::dock::{DockEntry, DockId, DockOpensIn, DockTab, TabId};
+use be_sdk_beui::beui::icons::ICON_ROTATE_CCW_CLOCK;
+use be_sdk_beui::beui::{NodeId, reactive::*, styled::*};
 use be_sdk_beui::{ChildTarget, Editor, answer};
 use be_sdk_beui::{Revision, RevisionPreview, RevisionsPage};
 use uuid::Uuid;
@@ -9,7 +11,12 @@ use uuid::Uuid;
 use be_sdk_shell::{TabItem, Workspace};
 use beui::Direction;
 
-use crate::root::REVISIONS;
+/// Where the ids of the histories' tabs start: that of a document's is its tab's from there.
+const HISTORIES: u64 = 1 << 39;
+
+pub(crate) fn history_tab(of: TabId) -> TabId {
+    TabId::new(HISTORIES + of.value())
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Selected {
@@ -36,8 +43,11 @@ fn listed_order(
 
 #[derive(Clone, Copy)]
 pub(crate) struct RevisionHistory {
+    workspace: Workspace,
     editor: Editor,
-    target: Signal<Option<TabItem>>,
+    /// The tab of the document whose history is open, which it closes with.
+    of: Signal<Option<TabId>>,
+    target: Memo<Option<TabItem>>,
     /// The target's revisions as the host lists them, again whenever its head moves: `None`
     /// while there is no target. Asked after the last page taken of the same block, the host
     /// sends only what changed.
@@ -72,10 +82,11 @@ struct Requests {
 impl RevisionHistory {
     pub(crate) fn new(workspace: Workspace) -> Self {
         let editor = workspace.editor();
-        let target = create_signal(None::<TabItem>);
+        let of = create_signal(None::<TabId>);
+        let target = create_memo(move || workspace.tab(of.get()?));
         // Listed only while the panel shows: every edit saved in the file adds a revision.
         let listed = create_memo(move || {
-            let shown = workspace.layout().is_shown(&REVISIONS);
+            let shown = workspace.layout().is_shown(&history_tab(of.get()?));
             target.get().filter(|_| shown)
         });
         let history = create_memo(move || {
@@ -156,7 +167,9 @@ impl RevisionHistory {
             }
         });
         let history = Self {
+            workspace,
             editor,
+            of,
             target,
             listing,
             rows,
@@ -169,6 +182,18 @@ impl RevisionHistory {
             wanted: create_signal(None),
             state,
         };
+        // Of another document, or of none any more.
+        create_effect_on(
+            move || target.get(),
+            move |target, was| {
+                if was.is_some_and(|was| was != target) {
+                    history.current();
+                    if target.is_none() {
+                        clear(rows, shown, state);
+                    }
+                }
+            },
+        );
         // A revision asked for before its block was listed is shown once it is.
         create_effect(move || {
             let Some((block, commit)) = history.wanted.get() else {
@@ -194,19 +219,21 @@ impl RevisionHistory {
         history
     }
 
-    pub(crate) fn target(self) -> Option<TabItem> {
-        self.target.get_untracked()
+    /// The tabs whose history is open: one, while it is.
+    pub(crate) fn open_of(self) -> Option<TabId> {
+        self.of.get().filter(|_| self.target.get().is_some())
     }
 
-    pub(crate) fn follow(self, target: Option<TabItem>) {
-        if self.target.get_untracked() == target {
-            return;
+    /// Opens the history of the document in `tab` beside it, in place of another's.
+    pub(crate) fn open(self, tab: TabId) {
+        if self.of.get_untracked() == Some(tab) {
+            self.workspace.layout().open(&history_tab(tab));
         }
-        self.current();
-        if target.is_none() {
-            clear(self.rows, self.shown, self.state);
-        }
-        self.target.set(target);
+        self.of.set(Some(tab));
+    }
+
+    fn close(self) {
+        self.of.set(None);
     }
 
     /// Previews `commit` of `block` once the history lists it.
@@ -325,9 +352,24 @@ fn revision_key(commit: &[u8; 32]) -> String {
 }
 
 #[component]
-pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistory) -> NodeId {
+pub(crate) fn HistoryTab(history: RevisionHistory, of: TabId) -> DockEntry {
+    view! {
+        <DockTab
+            id={history_tab(of)}
+            title="History"
+            icon=ICON_ROTATE_CCW_CLOCK
+            opens_in={DockOpensIn::Beside(DockId::of(&of))}
+            on_close={move || history.close()}
+        >
+            <RevisionHistoryPanel history of />
+        </DockTab>
+    }
+}
+
+#[component]
+fn RevisionHistoryPanel(history: RevisionHistory, of: TabId) -> NodeId {
+    let workspace = history.workspace;
     let none_listed = create_memo(move || history.order.with(Vec::is_empty));
-    let no_file = create_memo(move || history.target.get().is_none());
     // Whether the revisions shown are of another block than the target, or none.
     let elsewhere =
         create_memo(move || history.shown.get() != history.target.get().map(|item| item.id));
@@ -344,7 +386,7 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
     });
     let about = create_memo(move || match history.target.get() {
         Some(item) => workspace.label(item.id, item.block_type).name,
-        None => "Open a file to see its revision history.".to_owned(),
+        None => String::new(),
     });
     let revision_row = use_tap_room(REVISION_ROW);
     // The listing has its own boundary, so the workspace never waits for it: before the first
@@ -369,8 +411,7 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
                     </Show>
                     <Show
                         value={move || {
-                            !no_file.get()
-                                && !history.listing.pending()
+                            !history.listing.pending()
                                 && error.with(Option::is_none)
                                 && none_listed.get()
                         }}
@@ -401,9 +442,8 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
                                     on_click={move || {
                                         if let Some(revision) = row.get_untracked() {
                                             history.choose(revision);
-                                            if workspace.phone().get_untracked() && let Some(item) = history.target.get_untracked()
-                                                && let Some(tab) = workspace.tab_showing(item.id) {
-                                                workspace.layout().open(&tab);
+                                            if workspace.phone().get_untracked() {
+                                                workspace.layout().open(&of);
                                             }
                                         }
                                     }}

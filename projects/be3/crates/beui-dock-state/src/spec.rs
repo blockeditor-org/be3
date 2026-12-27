@@ -7,12 +7,36 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 
 use super::{
     Bar, DockBand, DockBarPane, DockBarPlacement, DockCompact, DockLock, DockOutside, DockState,
-    Entry, FLOATING_SIZE, Group, GroupId, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Restored, Side,
-    Split, SplitId, SplitSize, Surface, SurfaceId, TabId, Tree,
+    Entry, FLOATING_SIZE, Group, GroupId, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Restored,
+    SIDE_PANEL_WIDTH, Side, Split, SplitId, SplitSize, Surface, SurfaceId, TabId, Tree,
     names::{is_made, made_key},
 };
 
 const FLOAT_ORIGIN: Pos2 = Pos2::new(64.0, 48.0);
+
+/// Where a tab goes as it is added, in the tab of a document that is open.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum DockOpensIn<T> {
+    /// After the document, in its pane, as what a link in it opens does.
+    After(T),
+    /// In a side pane at the document's right, as what is about it does.
+    Beside(T),
+}
+
+impl<T> DockOpensIn<T> {
+    pub fn map<U>(self, to: impl FnOnce(T) -> U) -> DockOpensIn<U> {
+        match self {
+            Self::After(document) => DockOpensIn::After(to(document)),
+            Self::Beside(document) => DockOpensIn::Beside(to(document)),
+        }
+    }
+
+    fn document(self) -> T {
+        match self {
+            Self::After(document) | Self::Beside(document) => document,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DockSpec {
@@ -21,8 +45,8 @@ pub struct DockSpec {
     pub focus: Option<TabId>,
     /// What each page was opened from (`DockState::openers`).
     pub openers: BTreeMap<TabId, super::DockOpener>,
-    /// The tab that each declared here goes in as it is added: that of the document named, after it.
-    pub opens_in: BTreeMap<TabId, TabId>,
+    /// Where each tab declared here goes as it is added.
+    pub opens_in: BTreeMap<TabId, DockOpensIn<TabId>>,
     pub see_through: Vec<TabId>,
     pub bars: Vec<DockSpecBar>,
     pub outside: Vec<DockOutside>,
@@ -395,19 +419,27 @@ impl DockState {
                 self.close(tab);
             }
         }
-        let before = self.stacked_tab();
+        let mut before = self.stacked_tab();
         let sites = spec.sites();
         self.forget_keys(&spec.keys());
         self.sync(spec, &sites);
         self.restore_kept(&sites);
         match restored {
             Restored::None => {
-                for (tab, from) in &spec.opens_in {
-                    if declared.contains(tab) && !self.contains(*tab) {
-                        self.place_in_tab_of(*tab, *from);
-                    }
+                self.place_in_tabs(spec, &declared);
+                // Those that go in the tab of a document declared together with them, after it.
+                let waiting = spec.opens_in.iter().filter(|(tab, opens)| {
+                    let of = opens.document();
+                    declared.contains(&of) && !self.contains(of) && !self.contains(**tab)
+                });
+                let waiting: HashSet<TabId> = waiting.map(|(tab, _)| *tab).collect();
+                self.place_missing(&sites, &waiting);
+                if !waiting.is_empty() {
+                    self.count_opened(&known, before);
+                    before = self.stacked_tab();
+                    self.place_in_tabs(spec, &declared);
+                    self.place_missing(&sites, &HashSet::default());
                 }
-                self.place_missing(&sites);
             }
             restored => self.place_behind(&sites, spec.focus, &restored),
         }
@@ -415,7 +447,11 @@ impl DockState {
         self.normalize();
         self.settle_focus();
         self.forget_gone_pages();
-        // A tab just declared that came to the front was opened from the one shown.
+        self.count_opened(&known, before);
+    }
+
+    /// A tab just declared that came to the front was opened from the one shown before.
+    fn count_opened(&mut self, known: &HashSet<TabId>, before: Option<TabId>) {
         if let (Some(tab), Some(from)) = (self.stacked_tab(), before)
             && !known.contains(&self.page_beside(tab, from))
         {
@@ -869,7 +905,7 @@ impl DockState {
         }
         let focused = self.focused_tab();
         let recent = self.recent.clone();
-        self.place_missing(sites);
+        self.place_missing(sites, &HashSet::default());
         let declared: BTreeMap<LeafId, Entry> = sites
             .iter()
             .filter_map(|site| {
@@ -925,12 +961,12 @@ impl DockState {
         self.remember_focus();
     }
 
-    fn place_missing(&mut self, sites: &[Site<'_>]) {
+    fn place_missing(&mut self, sites: &[Site<'_>], waiting: &HashSet<TabId>) {
         for (index, site) in sites.iter().enumerate() {
             for (position, entry) in site.pane.entries.iter().enumerate() {
                 match entry {
                     DockSpecEntry::Tab(tab) => {
-                        if self.contains(*tab) {
+                        if self.contains(*tab) || waiting.contains(tab) {
                             continue;
                         }
                         self.settle_entry(sites, index, position, Entry::Tab(*tab));
@@ -1026,16 +1062,42 @@ impl DockState {
         self.focus(id);
     }
 
-    /// Puts `tab` in the tab `from` is in, after it, unless `from` is gone.
-    fn place_in_tab_of(&mut self, tab: TabId, from: TabId) {
+    fn place_in_tabs(&mut self, spec: &DockSpec, declared: &HashSet<TabId>) {
+        for (tab, opens) in &spec.opens_in {
+            if declared.contains(tab) && !self.contains(*tab) {
+                self.place_in_tab_of(*tab, *opens);
+            }
+        }
+    }
+
+    /// Puts `tab` in the tab of the document `opens` names, unless that is gone.
+    fn place_in_tab_of(&mut self, tab: TabId, opens: DockOpensIn<TabId>) {
+        let from = opens.document();
         let from = self.hosted_by(from).map_or(Entry::Tab(from), Entry::Group);
         let Some((leaf, at)) = self.locate(from) else {
             return;
         };
-        match self.document_group_of(leaf) {
-            Some(_) => self.insert_entry(leaf, at + 1, Entry::Tab(tab)),
-            None => {
+        let nested = self.document_group_of(leaf).is_some();
+        match opens {
+            DockOpensIn::After(_) if nested => self.insert_entry(leaf, at + 1, Entry::Tab(tab)),
+            DockOpensIn::After(_) => {
                 self.join(from, vec![Entry::Tab(tab)], Some(Entry::Tab(tab)));
+            }
+            DockOpensIn::Beside(_) => {
+                let pane = match nested {
+                    true => Some(leaf),
+                    false => self.hold(from),
+                };
+                let added = self.new_leaf(vec![Entry::Tab(tab)]);
+                let id = added.id;
+                let share = SplitSize::First(SIDE_PANEL_WIDTH);
+                if let Some(pane) = pane
+                    && self
+                        .split_off(pane, Side::Right, share, added, None)
+                        .is_some()
+                {
+                    self.focus(id);
+                }
             }
         }
     }

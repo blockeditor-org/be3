@@ -1,14 +1,16 @@
 //! The block stack as a root is shown it (`be3:stack`'s `core-view`), all from the stack's
 //! state: a host shows its own parts beside it (`be3:root`'s `host-view`).
 
+use be_block::SettingsContent;
+use be_block_content::BlockContent;
 use be_block_protocol::{InvitationState, OrganizationKind};
 use be_host_stack::accounts::SavedAccount;
 pub use be_wasm_stack_api::CoreWait;
 use be_wasm_stack_api::Invitation;
 use be_wasm_stack_api::{
-    AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, OrganizationRow, OrganizationsArea,
-    OrganizationsListed, PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, Refusal,
-    SessionKind, SessionRow, SessionsArea, SetAside, UnlockArea, UnsentEdit,
+    AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, OpenableBlock, OrganizationRow,
+    OrganizationsArea, OrganizationsListed, PairingRequest, ProfileRow, Reauthenticating,
+    RecoveryArea, Refusal, SessionKind, SessionRow, SessionsArea, SetAside, UnlockArea, UnsentEdit,
 };
 use uuid::Uuid;
 
@@ -48,8 +50,16 @@ impl StackState {
         let organization = self.organization.as_ref();
         // Listed with their companies while the root shows the accounts or the organizations.
         let listed = matches!(waits_for, Some(CoreWait::Account | CoreWait::Organization));
+        let settings = self.showing.and_then(|_| self.root_settings.find());
         CoreView {
             generation: 0,
+            settings: settings.map(|block| OpenableBlock {
+                block: block.into_bytes(),
+                block_type: SettingsContent::CONTENT_TYPE.into_bytes(),
+                name: "Settings".to_owned(),
+                detail: String::new(),
+                at: Vec::new(),
+            }),
             unsent: be_host_stack::unsent()
                 .into_iter()
                 .map(|unsent| UnsentEdit {
