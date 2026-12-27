@@ -375,6 +375,13 @@ pub trait LiveEdit: BlockContent {
         Vec::new()
     }
 
+    /// Whether `operation` changes nothing because this build reads none of what it changes, so
+    /// that it is sent nowhere.
+    fn refuses(&self, operation: &Self::Op) -> bool {
+        let _ = operation;
+        false
+    }
+
     fn apply_touching(&mut self, operation: &Self::Op, touched: &mut Vec<Touched>) {
         self.apply(operation);
         touched.push(Touched::Everything);

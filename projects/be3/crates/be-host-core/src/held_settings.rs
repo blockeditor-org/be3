@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use be_block_content::be_block_model::{Document, Edit};
+use be_block_content::be_block_model::{Document, Edit, ObjectId};
 use be_block_content::{BlockContent, Layered, Layers, LiveEdit, Root, SettingsLayer, layered};
 use uuid::Uuid;
 
@@ -189,6 +189,7 @@ impl<R: Kind> HeldSettings<R> {
                         return None;
                     }
                 };
+                self.outboxes[slot(layer)].locked = document.is_locked(ObjectId::ROOT);
                 read.push((layer, block, content.revision, document.root()));
             }
             for (_, block, revision, _) in &read {
@@ -205,6 +206,9 @@ impl<R: Kind> HeldSettings<R> {
             self.outboxes[slot(SettingsLayer::ThisDevice)]
                 .unwritten
                 .extend(moved);
+        }
+        for outbox in &mut self.outboxes {
+            outbox.drop_refused();
         }
         // What was read is taken in before anything is sent, so the writes go over it.
         let mut decoded = Vec::with_capacity(read.len());
@@ -247,7 +251,7 @@ impl<R: Kind> HeldSettings<R> {
 
     /// Writes `edit`, made of what it lands on, to `layer`: one for every device lands on this
     /// device's while only that one has a block, and one for a layer whose block is not read yet
-    /// waits for it.
+    /// waits for it. Refused where that layer is `locked`.
     pub fn write(&mut self, layer: SettingsLayer, edit: impl FnOnce(&R) -> Edit) {
         self.changed = true;
         let read = self
@@ -255,6 +259,7 @@ impl<R: Kind> HeldSettings<R> {
             .as_mut()
             .and_then(|contents| Some((contents.target(layer)?, contents)));
         let layer = match read {
+            Some((target, _)) if self.outboxes[slot(target)].locked => return refuse::<R>(),
             Some((target, contents)) => {
                 let own = contents.own(target);
                 let write = LayerWrite::editing(&own, &edit(&own));
@@ -307,6 +312,14 @@ fn slot(layer: SettingsLayer) -> usize {
         SettingsLayer::EveryDevice => 0,
         SettingsLayer::ThisDevice => 1,
     }
+}
+
+/// Says that a write was not made, as its layer is `Outbox::locked`.
+fn refuse<R: Layered>() {
+    be_host_base::notices::refuse(format!(
+        "The {} settings were changed by a newer version of be-host. Update this device to change them here.",
+        <R as Layered>::NAME
+    ));
 }
 
 /// What is written to a layer: the content the write lands on (`base`), and the content it wants
@@ -439,6 +452,9 @@ struct Outbox<R> {
     /// What the block holds as last read, with what was sent since: what the next writes are
     /// sent over, so each sends what it changes of it. None until the block is read.
     held: Option<R>,
+    /// Whether the block, as last read, holds at its root what only a newer build reads, so that
+    /// no write to it is made.
+    locked: bool,
 }
 
 impl<R> Default for Outbox<R> {
@@ -448,11 +464,22 @@ impl<R> Default for Outbox<R> {
             sent: Vec::new(),
             sent_at: None,
             held: None,
+            locked: false,
         }
     }
 }
 
 impl<R: Kind> Outbox<R> {
+    /// Drops what waits for a `locked` block, which would never hold it, and says so.
+    fn drop_refused(&mut self) {
+        if self.locked && !(self.unwritten.is_empty() && self.sent.is_empty()) {
+            self.unwritten.clear();
+            self.sent.clear();
+            self.sent_at = None;
+            refuse::<R>();
+        }
+    }
+
     fn queue(&mut self, edit: LayerWrite<R>) {
         self.unwritten.push(edit);
     }
