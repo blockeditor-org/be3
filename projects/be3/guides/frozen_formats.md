@@ -36,7 +36,9 @@ only by adding to it:
 - **`Schema` types** (commits, manifests, metadata, the refs database's rows, documents and
   their registers). Mark them `#[schema(frozen)]`; what they may change then is
   be-wasm-schema's to say and check. A frozen type holds only frozen types, so freezing a
-  document's root freezes all it holds.
+  document's root freezes all it holds. An enum frozen `#[schema(closed)]` never gains a
+  variant; one that may is `#[schema(grows)]`
+  (projects/be3/guides/blocks/content_types.md, "The stored form").
 - **Keys and sealing.** Never change how an existing key is derived, a nonce
   is chosen or bytes are sealed. A new scheme needs a way to tell its data
   from the old, and the old stays readable.
