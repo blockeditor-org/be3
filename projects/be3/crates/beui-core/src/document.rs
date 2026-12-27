@@ -104,8 +104,7 @@ pub struct Document {
     pub(crate) masked_fields: Rc<Cell<usize>>,
     actions: crate::actions::DocumentActions,
     pub(crate) press_claimants: HashSet<NodeId>,
-    /// The nodes with `press_focus` off.
-    pub(crate) focus_keepers: HashSet<NodeId>,
+    pub(crate) press_focus: RefCell<crate::base::interactive::PressFocus>,
     raised: HashSet<NodeId>,
     /// The texts that show a selection's or a caret's handles.
     handled_texts: HashSet<NodeId>,
@@ -308,7 +307,7 @@ impl Document {
             masked_fields: Rc::default(),
             actions: crate::actions::DocumentActions::new(),
             press_claimants: HashSet::default(),
-            focus_keepers: HashSet::default(),
+            press_focus: RefCell::default(),
             raised: HashSet::default(),
             handled_texts: HashSet::default(),
             handled: HashMap::default(),
@@ -390,6 +389,7 @@ impl Document {
             }
             self.arena.invalidate();
             self.root = Some(id);
+            self.press_focus.get_mut().look_again();
         }
     }
 

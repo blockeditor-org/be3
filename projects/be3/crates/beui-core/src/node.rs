@@ -778,6 +778,7 @@ pub struct Arena {
     repaints: Vec<NodeId>,
     everything: bool,
     reparented: Cell<bool>,
+    moves: Cell<u64>,
     watched: Vec<NodeId>,
     watched_slots: Vec<bool>,
 }
@@ -1180,7 +1181,9 @@ impl Arena {
                     return;
                 };
                 if *held != Some(parent) {
-                    *held = Some(parent);
+                    if held.replace(parent).is_some() {
+                        self.moves.set(self.moves.get() + 1);
+                    }
                     moved = true;
                 }
             });
@@ -1219,6 +1222,13 @@ impl Arena {
     pub fn take_reparented(&mut self) -> bool {
         self.adopt();
         self.reparented.replace(false)
+    }
+
+    /// How often a node was found to have gone from one parent to another: what was read off the
+    /// nodes above one up to the root holds until the next.
+    pub(crate) fn moves(&self) -> u64 {
+        self.adopt();
+        self.moves.get()
     }
 
     pub fn parent(&self, id: NodeId) -> Option<NodeId> {

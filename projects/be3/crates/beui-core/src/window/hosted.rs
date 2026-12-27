@@ -221,7 +221,7 @@ impl Document {
                 return self.viewport_window();
             }
             if let Some(overlay) = self.arena.kind_of::<OverlayNode>(id)
-                && let Some(window) = self.real_window(overlay).or_else(|| self.shown_in(overlay))
+                && let Some(window) = self.window_by(overlay)
             {
                 return window;
             }
@@ -231,6 +231,17 @@ impl Document {
             current = self.arena.parent(id);
         }
         WindowId::MAIN
+    }
+
+    fn window_by(&self, overlay: NodeOf<OverlayNode>) -> Option<WindowId> {
+        self.real_window(overlay).or_else(|| self.shown_in(overlay))
+    }
+
+    /// `window_of` a node with `overlays` above it, nearest first.
+    pub(crate) fn window_within(&self, overlays: &[NodeOf<OverlayNode>]) -> WindowId {
+        let mut overlays = overlays.iter().filter(|_| self.opens_windows());
+        let window = overlays.find_map(|overlay| self.window_by(*overlay));
+        window.unwrap_or(WindowId::MAIN)
     }
 
     pub fn window_hosts(&self) -> Vec<(WindowId, WindowId)> {

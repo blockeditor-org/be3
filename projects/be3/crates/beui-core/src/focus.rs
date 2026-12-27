@@ -89,7 +89,7 @@ impl Document {
         }
     }
 
-    fn focus_mut(&mut self, id: NodeOf<InteractiveNode>) -> &mut Focus {
+    pub(crate) fn focus_mut(&mut self, id: NodeOf<InteractiveNode>) -> &mut Focus {
         self.arena
             .touch_mut_as::<InteractiveNode>(id)
             .focus
@@ -399,13 +399,6 @@ impl Document {
         let mut out = Vec::new();
         let blocked = self.blocked_roots(&self.layers());
         self.collect_focusables(root, &mut out, &blocked);
-        out
-    }
-
-    /// The focusables within `root`, whether or not the keyboard reaches them now.
-    pub(crate) fn focusables_beneath(&self, root: NodeId) -> Vec<NodeId> {
-        let mut out = Vec::new();
-        self.collect_focusables(root, &mut out, &[]);
         out
     }
 
