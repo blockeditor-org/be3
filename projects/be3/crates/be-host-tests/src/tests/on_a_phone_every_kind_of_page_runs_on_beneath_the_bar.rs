@@ -14,10 +14,14 @@ const KINDS: [(&str, &str); 5] = [
 #[test]
 fn on_a_phone_every_kind_of_page_runs_on_beneath_the_bar() {
     let mut host = HostTest::start(Options::default());
-    for (kind, name) in KINDS {
-        host.run(&["resize", "1200x800"]);
+    for (kind, _) in KINDS {
         add_to_my_files(&mut host, kind);
-        host.become_a_phone("390x600");
+    }
+    host.become_a_phone("390x600");
+    for (kind, name) in KINDS {
+        host.click("#dock.back");
+        host.pause(600);
+        host.click(&format!("TreeItem \"{kind}\""));
         host.wait(&format!("Pane \"{kind}\""));
         host.pause(900);
         host.run(&["settle"]);

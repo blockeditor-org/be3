@@ -51,5 +51,5 @@ fn on_a_phone_a_start_shows_nothing_and_then_the_whole_screen() {
     );
     host.run(&["--no-settle", "close"]);
     host.wait("Button \"Close anyway\"");
-    host.stops_after(&["--no-settle", "click", "Button \"Close anyway\""]);
+    host.stops_after(&["--no-settle", "tap", "Button \"Close anyway\""]);
 }
