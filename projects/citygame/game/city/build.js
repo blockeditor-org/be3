@@ -119,7 +119,7 @@ let roomsDirty = true; const roomRows = [];
 function newRoom(x0, y0, z0, x1, y1, z1, col = 0xfff0dc, inten = 1, closed = 1) {
   const a = wx(x0, z0), b = wz(x0, z0), c = wx(x1, z1), d = wz(x1, z1); if (RBS) RBS.push([Math.min(a, c), T.y + y0, Math.min(b, d), Math.max(a, c), T.y + y1, Math.max(b, d)]); if (G && G.dry) return 0; const id = freeRooms.pop() || 0, o = id * 12, f = v => Math.pow(v / 255, 2.2);
   roomData.set([Math.min(a, c), T.y + y0, Math.min(b, d), inten, Math.max(a, c), T.y + y1, Math.max(b, d), closed, f(col >> 16), f((col >> 8 & 255) * .8 + 51), f((col & 255) * .7 + 76), 1], o);
-  openData.fill(0, id * OPENN, id * OPENN + OPENN); openData[id * OPENN + 3] = -1; openRow(id); if (roomRows.length < 200) roomRows.push(id); else roomsDirty = true; if (CH) { CH.rooms.push(id); (CH.unit ??= {})[id] = UN; } return id;
+  openData.fill(0, id * OPENN, id * OPENN + OPENN); openData[id * OPENN + 3] = -1; noteLook(id); openRow(id); if (roomRows.length < 200) roomRows.push(id); else roomsDirty = true; if (CH) { CH.rooms.push(id); (CH.unit ??= {})[id] = UN; } return id;
 }
 /** The rooms of a storey that is drawn, as a ring, smallest first. A wall is painted as part of the storey, of the stairwell or
  * the corridor, or of the flat on one side of it, and each point of it finds the room it looks into along the ring; where it

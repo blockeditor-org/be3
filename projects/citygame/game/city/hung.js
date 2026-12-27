@@ -39,13 +39,12 @@ Object.assign(F, {
 /** A leaf that lies against a wall. */
 const leaf9 = (x, y, s, c) => hex([[x - s * .5, y, 0], [x, y - s * .8, 0], [x, y + s * .5, 0], [x + s * .5, y, 0], [x - s * .5, y, .02], [x, y - s * .8, .035], [x, y + s * .5, .05], [x + s * .5, y, .02]], c, 7);
 for (const [k, n] of Object.entries({ mural: 'mural', frames: 'pictures', pinWall: 'pin wall', showcase: 'showcase', hooks: 'things on hooks', wallBars: 'wall bars', neon: 'neon sign', trellis: 'trellis', gauges: 'gauges', bills: 'film posters', highShelf: 'high shelf' })) F[k] = named(n, F[k]);
-const panels9 = named('panelling', (len, c, m, h, cap) => { box(0, .1, 0, len, h, .014, c, m, 0, 16); box(0, 0, 0, len, .1, .02, cap, 3, 0, 20); box(0, h, 0, len, h + .05, .03, cap, 3, 0, 28); });
 /** Nothing may hang at x, z on a wall that faces r, for w to both sides: a sign is there. */
 const signAt9 = (o, x, z, r, w) => (o.hung9 ??= []).push(turned(x, z, r, -w, -.1, w, .3));
 /** The free stretches of the walls that something may hang on; `flat9` are those of a room at the end that face the corridor, where nothing can stand. `high`: only other things up there are in the way. */
 function bare9(o, least, high = 0) {
   const L = [], H = high ? [...o.walled || [], ...o.high9 || []] : [...o.body, ...o.hung9 || []]; for (const e of o.flat9 ? [...o.W, ...o.flat9] : o.W) {
-    if (e.win || e.b - e.a < least) continue; const lie = e.r & 1, up = e.r < 2 ? 1 : -1, lo = Math.min(e.at + up * .02, e.at + up * .24), hi = Math.max(e.at + up * .02, e.at + up * .24); let P = [[e.a + .06, e.b - .06]];
+    if (e.win || e.b - e.a < least) continue; const lie = e.r & 1, up = e.r < 2 ? 1 : -1, lo = Math.min(e.at + up * .02, e.at + up * .24), hi = Math.max(e.at + up * .02, e.at + up * .24); let P = [[e.a + .13, e.b - .13]]; /* there may be a switch beside a door */
     for (const b of H) { const [p, q, u, v] = lie ? [b[0], b[2], b[1], b[3]] : [b[1], b[3], b[0], b[2]]; if (p > hi - .01 || q < lo + .01) continue; P = P.flatMap(s => u >= s[1] || v <= s[0] ? [s] : [[s[0], u - .06], [v + .06, s[1]]]); }
     for (const [a, b] of P) if (b - a >= least && (!o.inside || [[a, lo], [a, hi], [b, lo], [b, hi]].every(([c, d]) => o.inside(...(lie ? [d, c] : [c, d])) > .02))) L.push({ r: e.r, at: e.at, a, b });
   } return L;
@@ -55,8 +54,6 @@ function hangUp(o, w0, w1, make, { near = [0, 1.2], high = 0, d = 0 } = {}) {
   let best = null, bv = 1e9; for (const e of bare9(o, w0, high)) { const c = (e.a + e.b) / 2, v = long9((e.r & 1 ? e.at : c) - near[0], (e.r & 1 ? c : e.at) - near[1]) - Math.min(e.b - e.a, w1) * .6; if (v < bv - 1e-6) { bv = v; best = e; } } if (!best) return null;
   const w = Math.min(w1, best.b - best.a), free = best.b - best.a - w, c = free > 1.3 ? best.a + w / 2 + .12 : (best.a + best.b) / 2, [x, z] = best.r & 1 ? [best.at, c] : [c, best.at]; (high ? o.high9 ??= [] : o.hung9 ??= []).push(turned(x, z, best.r, -w / 2, -.1, w / 2, .3)); make(...turnedAt(x, z, best.r, 0, d + .004), best.r, w); return [x, z, best.r];
 }
-/** Boards, tiles or paint along the foot of every inner wall, as high as a chair. */
-function skirt9(o, c, m, h, cap) { for (const e of o.flat9 ? [...o.W, ...o.flat9] : o.W) if (!e.win && e.b - e.a > .3 && !(o.inside && [e.a + .05, e.b - .05].some(p => o.inside(...(e.r & 1 ? [e.at, p] : [p, e.at])) < -.02))) { const p = e.a - .062, q = e.b + .062, [x, z] = e.r & 1 ? [e.at, e.r === 1 ? q : p] : [e.r ? q : p, e.at]; at(x, 0, z, e.r, () => panels9(q - p, c, m, h, cap)); } }
 /** What the walls carry that are still bare when the rest is done. A mural is painted twice at most, and never the same one again. */
 const paintOn = (...K) => (o, q) => { const k = K.find(k => !(q.murals ??= []).includes(k)); if (k === undefined || q.murals.length > 1) return null; const g = hangUp(o, 1.6, 3.6, (x, z, r, w) => F.mural(x, z, r, w, k), { near: q.lift }); if (g) q.murals.push(k); return g; }, hungBy = (w0, w1, make) => (o, q) => hangUp(o, w0, w1, make, { near: q.lift });
 const BARE9 = {

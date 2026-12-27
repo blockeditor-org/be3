@@ -5,7 +5,10 @@ const ROPE9 = { keys: null, up: 1.12, low: .54, v: .95 };
 /** Where the crate is over a day: times, heights above the ground, and what it carries (0 nothing, 1 the harvest, 2 peel). */
 function ropeKeys() {
   if (ROPE9.keys) return ROPE9.keys; const f = FARMS.find(f => f.pl.site === VINE9.site), K = [], L = [], low = ROPE9.low, g = ST9 => ST9.s.y + ROPE9.up; if (!f) return ROPE9.keys = [];
-  for (const c of f.crew) for (const [i, q] of (c.picks?.calls || []).entries()) if (q.s.y > 1) L.push({ t: q.t0 + 1.4, z: q.t1 - .5, y: g(q), n: i ? 1 : 0 }); L.sort((a, b) => a.t - b.t); let last = null; const stops = L.filter(e => { const t = last ? Math.max(e.t, last.t + 4.8 + Math.abs(e.y - last.y) / 1.7) : e.t; if (t > e.z) return false; e.t = t; last = e; return true; }); /* it may come while they stand there */ ROPE9.missed = L.length - stops.length; ROPE9.n = L.length;
+  for (const c of f.crew) for (const [i, q] of (c.picks?.calls || []).entries()) if (q.s.y > 1) L.push({ t: q.t0 + 1.4, z: q.t1 - .5, y: g(q), n: i ? 1 : 0 }); if (!L.length) return ROPE9.keys = [];
+  // a day is a circle: it begins after the longest pause, and its last trip is over before the first of the next
+  for (const e of L) { const d = mod(e.t) - e.t; e.t += d; e.z += d; } L.sort((a, b) => a.t - b.t); let at = 0, most = -1; L.forEach((e, i) => { const w = e.t - (i ? L[i - 1].t : L[L.length - 1].t - DAYS); if (w > most) { most = w; at = i; } }); for (const e of L.splice(0, at)) { e.t += DAYS; e.z += DAYS; L.push(e); }
+  const way = y => (y - low) / ROPE9.v, end = L[0].t + DAYS - way(L[0].y) - 2; let last = null; const stops = L.filter(e => { const t = last ? Math.max(e.t, last.t + 4.8 + Math.abs(e.y - last.y) / 1.7) : e.t; if (t > e.z || last && t + 9.1 + way(e.y) > end) return false; e.t = t; last = e; return true; }); /* it may come while they stand there */ ROPE9.missed = L.length - stops.length; ROPE9.n = L.length;
   stops.forEach((e, i) => { const n = stops[i + 1], a = stops[i - 1], up = (e.y - low) / ROPE9.v, room = a ? e.t - a.t - 5 - (a.y - low) / ROPE9.v : 1e9; if (room > up + 9) K.push([e.t - 1.6 - up, low, 2]); K.push([e.t - 1.6, e.y, 2], [e.t + 3, e.y, e.n ? 1 : 0]); const left = n ? n.t - e.t - 5 - (n.y - low) / ROPE9.v : 1e9; if (left > up + 9) K.push([e.t + 3 + up, low, e.n ? 1 : 0], [e.t + 3 + up + 6, low, 0]); });
   return ROPE9.keys = K;
 }

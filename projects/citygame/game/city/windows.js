@@ -3,7 +3,7 @@
 // leaves what faces away in shade. `openData` has twelve texels a room: three windows of two (middle and half width; outward
 // direction, half height, share of glass), then an open door and an emergency lamp of three, the third the light that comes from it.
 // A first number below 0 in the fourth place: nobody has looked for windows here, and the light volume has to do (trains, sites).
-const OPENN = 48, openData = new Float32Array(ROOMS * OPENN), openRows = [], PANES = new Map(); let opensDirty = true;
+const OPENN = 52, openData = new Float32Array(ROOMS * OPENN), openRows = [], PANES = new Map(); let opensDirty = true;
 const openRow = id => { if (openRows.length < 400) openRows.push(id); else opensDirty = true; };
 /** A pane of glass in an outer wall that faces local +z, in the coordinates of the building. */
 function notePane(x0, y0, x1, y1, z) { if (TRYING) return; const x = (x0 + x1) / 2; let L = PANES.get(FR); if (!L) PANES.set(FR, L = []); L.push([wx(x, z), T.y + (y0 + y1) / 2, wz(x, z), Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2, T.s, T.c]); }
@@ -47,7 +47,7 @@ function exitLamp() { for (const [a, b] of [[.99, 1.045], [1.155, 1.2]]) box(-3.
 const doorLit = new Map();
 /** Light through doors that stand open: the brightest one of every room. */
 function spillStep() {
-  const now = new Map(), D = roomData, day9k = DAYLIGHT(mod(clk) / HOUR), glow = id => { const o = id * 12, k = D[o + 3] * D[o + 11] * .5, sky = Math.min(.5, glassOf(id) * .01) * day9k; return [D[o + 8] * k + sky * .9, D[o + 9] * k + sky, D[o + 10] * k + sky * 1.1]; };
+  const now = new Map(), D = roomData, day9k = DAYLIGHT(mod(clk) / HOUR), glow = id => { const o = id * 12, k = D[o + 3] % 16 * D[o + 11] * .5, sky = Math.min(.5, glassOf(id) * .01) * day9k; return [D[o + 8] * k + sky * .9, D[o + 9] * k + sky, D[o + 10] * k + sky * 1.1]; };
   const put = (id, d, s, e, c) => { if (!id || openData[id * OPENN + 3] < 0) return; const k = (c ? c[0] + c[1] : .9) * d.w * e, old = now.get(id); if (!old || old[0] < k) now.set(id, [k, d, s, e, c]); };
   for (const h of nearRooms()) for (const d of h.doors) { if (!(d.open > .02) || d.roll || d.lift?.cage) continue; const e = d.open * d.open * (3 - 2 * d.open), rooms = h.b?.rooms, st = rooms?.[h.f], hall = h.rooms?.[1], both = id => id && (id === st || id === hall) ? [st, hall] : [id]; if (d.lift) { for (const id of both(st)) put(id, d, 1, e, [.5, .45, .36]); continue; } if (h.house) { put(d.room, d, 1, e, null); continue; } if (!d.room || !d.back) continue; /* a glass door to the open is a window */ for (const id of both(d.room)) put(id, d, 1, e, glow(d.back)); for (const id of both(d.back)) put(id, d, -1, e, glow(d.room)); }
   for (const [id] of doorLit) if (!now.has(id)) { noOpening(id, 0); doorLit.delete(id); }
