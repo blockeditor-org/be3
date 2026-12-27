@@ -376,7 +376,7 @@ where
         };
         entries
             .iter()
-            .filter_map(|(key, value)| Some((decode(key)?, decode(value)?)))
+            .filter_map(|(key, value)| Some((decode(key).ok()?, decode(value).ok()?)))
             .collect()
     }
 

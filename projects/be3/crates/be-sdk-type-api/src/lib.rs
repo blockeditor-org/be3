@@ -11,7 +11,7 @@ pub mod types {
     pub use crate::{Entries, SessionTag};
     pub use be_block_content::{
         Along, Announcement, ChildChange, KeptEntry, LogImport, LogItem, LogPage, LogSearch,
-        RefusedEntry, SearchDocument, Signer,
+        Misread, RefusedEntry, SearchDocument, Signer,
     };
     pub use be_block_protocol::{Journal, JournalBase, JournalEntry, Participant, SessionState};
     pub use be_block_session::Resume;
@@ -182,9 +182,10 @@ pub mod types {
         pub incompatible: bool,
         pub diverged: bool,
         pub unreadable: Option<String>,
-        /// The content it opened holds a value this build cannot read, kept as it was
-        /// (`BlockContent::reads_whole`), so some of it takes no change.
-        pub reads_in_part: bool,
+        /// Why this build does not read the content it opened: all of it, when
+        /// `unreadable`, or a value of it, kept as it was (`BlockContent::misread`), so some of
+        /// it takes no change. None when `unreadable` is no fault of the content.
+        pub misread: Option<Misread>,
         /// None until the replica has loaded, and once it was released.
         pub undo: Option<UndoState>,
         /// How many local edits (an editor's messages and the host's changes)
@@ -269,9 +270,12 @@ pub mod types {
         /// block's head moves or the connection comes back. Never a reason to call the
         /// block unreadable.
         NotYet(String),
+        /// It was not had, for no fault of the content: its key is missing, or it is gone
+        /// for good. The block opens again once that changes.
+        Unhad(String),
         /// It was had and does not read: a decode or schema failure, which loading it
         /// again would not change.
-        Unreadable(String),
+        Unreadable { why: String, misread: Misread },
     }
 
     /// Why a stateless request has no answer.

@@ -33,16 +33,26 @@ A block its replica could not read (`Status::unreadable`) is told to apps as `Bl
 while the replica is open, and be-sdk-shell shows a bar above it (`UnreadableBar`) offering Delete.
 The replica is opened again once the server tells another head (`Replicas::read_newer`), as another
 version may save one that reads. One saved with another schema that still reads, as before a field
-was added, opens as any other. A block the host holds itself (settings, input remaps) is reset, with
-a notice, when it does not read or reads in part (`Status::reads_in_part`: a value kept unread takes
-no change). It is never reset for a commit gone for good (below). Only content that was had and does
-not read (`ClientError::is_unreadable`), or is gone for good, is unreadable
-(`load-error.unreadable`). A load that fails otherwise, as a busy server or a store that cannot be
-read has it, answers `load-error.not-yet`, and the replica is opened again after a while
-(`Replicas::load_retries`). So does one whose objects are not to be had now: the commit is a head
+was added, opens as any other. Only content that was had and does not read
+(`ClientError::misread`, `load-error.unreadable`), is locked, or is gone for good (`load-error.unhad`)
+is unreadable.
+
+`Status::misread` says why content does not read, wholly or in part: `Damaged`, or `Newer` when it
+holds a variant or a critical field this build does not know. A part that does not read shows the
+field's default, is kept as it was through this build's saves, and takes no change here. A block the
+host holds itself (settings, input remaps) is reset when it is damaged, with a notice: a value that
+takes no change would go unexplained. One a newer build wrote is left as it is, as devices of other
+builds share it, and a notice says that this device needs an update. Nor is one reset that is locked,
+or gone for good (below).
+
+A load that fails otherwise answers `load-error.not-yet`, and the replica, if it had not loaded yet,
+is opened again (`Replicas::not_yet`): once the block's head moves on, the connection comes back or
+the account has the block back, and after a while where the failure passes by itself, as a busy
+server's or a store's that cannot be read (`Replicas::load_retries`). A replica that loaded goes on
+with what it holds, and its module tries again. So is one whose objects are not to be had now, loaded or not: the commit is a head
 another device replaced, which the server drops at once (it keeps no history the organization did
-not ask for, so a device that heard of a head can find it gone), or the connection is down. The
-replica is opened again (`Replicas::not_yet`): at once when what it loaded is no longer the head,
+not ask for, so a device that heard of a head can find it gone), or the connection is down. It is
+opened again at once when what it loaded is no longer the head,
 once the head moves on or its join answers when it loaded the head it knew while joining, and once
 the connection comes back for a lost one. The same commit missing again after it opened, once a join
 has answered (or after a few openings while it still joins), is unreadable (`Replicas::retried`), so
@@ -763,7 +773,7 @@ of, which wait until the stack read their listing).
 `be_block_content::BlockMetadata` is two maps from key UUID to a value's
 be-wasm-schema bytes (`metadata::encode_value`): `defined` (chosen by someone:
 `NAME`, `LOCAL_ID`, the artifact source) and `derived` (said by the content:
-`INTRINSIC_NAME`, `THUMBHASH`, `SCHEMA`). Keys are typed constants
+`INTRINSIC_NAME`, `THUMBHASH`). Keys are typed constants
 (`MetaKey::defined`/`derived`), so a new key, a third party's included, needs
 no format change.
 

@@ -186,7 +186,7 @@ impl BlockContent for ChatContent {
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
         Document::from_bytes(bytes)
             .map(|header| Self { header })
-            .map_err(|_| ContentError::Malformed("chat header"))
+            .map_err(|misread| ContentError::of("chat header", misread))
     }
 
     fn references(&self) -> Vec<Uuid> {

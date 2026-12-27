@@ -244,12 +244,13 @@ host owes a replica (be-sdk-type-api documents each call):
   first part's bytes for a type that loads only that (`be_block_content::Loads`).
   It fails with a `load-error` (`be_sdk_type_api::LoadError`): `unreadable`
   for content that was had and does not read, on which the replica opens no
-  content and tells its editors so; `not-yet` for objects not to be had now (a
-  replaced head the server dropped, a lost connection), on which an opening
+  content and tells its editors so, with whether a newer build reads it; `unhad`, told the same,
+  for content that is locked or gone for good; `not-yet` for a load that failed otherwise (a
+  replaced head the server dropped, a lost connection, a busy server), on which an opening
   stops waiting and stays unopened (`not_yet`): it answers jobs as an
   unreadable one does (Close releases, content and seals answer unknown,
   changes are not made), tells its editors nothing, and the host opens another
-  replica once the head moves or the connection comes back (projects/be3/guides/blocks/host.md,
+  replica as that may have passed (projects/be3/guides/blocks/host.md,
   "Blocks saved by another build"). `read-part` reads a range of a saved part, which a replica answering an
   editor's `Read` uses outside that one-answer rule (projects/be3/guides/blocks/apps.md,
   "Reading a range"). `written` carries the parts a save keeps as they were as

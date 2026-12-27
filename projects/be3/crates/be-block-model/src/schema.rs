@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use be_wasm_schema::{Decode, Describer, Encode, Error, ErrorKind, ListForm, Reader, Wire, Writer};
 
-use crate::{Field, Model, ObjectId, Tree, Value, stored};
+use crate::{Field, Misread, Model, ObjectId, Tree, Value, stored};
 
 #[doc(hidden)]
 pub use be_wasm_schema;
@@ -59,7 +59,8 @@ pub struct Property {
 
 pub enum Shape {
     Register {
-        accepts: fn(&[u8]) -> bool,
+        /// Why the field's type does not read a value, if it does not.
+        accepts: fn(&[u8]) -> Result<(), Misread>,
     },
     Count,
     Text,
@@ -93,8 +94,8 @@ impl Shape {
     }
 }
 
-pub(crate) fn accepts<T: for<'a> Decode<'a>>(bytes: &[u8]) -> bool {
-    stored::decode::<T>(bytes).is_some()
+pub(crate) fn accepts<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Result<(), Misread> {
+    stored::decode::<T>(bytes).map(drop)
 }
 
 /// The fields of `model`, as its document's root holds them.
@@ -112,8 +113,12 @@ pub fn decode<M: Model>(value: be_wasm_schema::Value<'_>) -> Result<M, Error> {
             &[]
         }
     };
-    let tree =
-        stored::load_root(fields, M::kind()).map_err(|_| Error::new(ErrorKind::Truncated))?;
+    let tree = stored::load_root(fields, M::kind()).map_err(|misread| {
+        Error::new(match misread {
+            Misread::Damaged => ErrorKind::Truncated,
+            Misread::Newer => ErrorKind::NotUnderstood(0),
+        })
+    })?;
     Ok(M::read(&tree, ObjectId::ROOT))
 }
 

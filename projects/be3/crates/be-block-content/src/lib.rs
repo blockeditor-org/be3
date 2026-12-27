@@ -24,7 +24,7 @@ pub mod setting;
 pub mod settling;
 
 pub use be_block_model;
-pub use be_block_model::{Edit, Item, ObjectId, Touched};
+pub use be_block_model::{Edit, Item, Misread, ObjectId, Touched};
 pub use blob::{Blob, BlobKind, BlobOp};
 pub use editor_view::{
     EditorView, EditorViewContent, VIEW_TYPE, ViewRef, ViewState, ViewStateKind,
@@ -47,13 +47,36 @@ pub use settling::{Landed, Settling};
 #[derive(Debug, Eq, PartialEq)]
 pub enum ContentError {
     Malformed(&'static str),
+    /// Of a newer build, which reads it (`Misread::Newer`).
+    Newer(&'static str),
     Truncated,
+}
+
+impl ContentError {
+    /// That `what` does not read, as `misread` says.
+    pub fn of(what: &'static str, misread: Misread) -> Self {
+        match misread {
+            Misread::Damaged => Self::Malformed(what),
+            Misread::Newer => Self::Newer(what),
+        }
+    }
+
+    pub fn misread(&self) -> Misread {
+        match self {
+            Self::Malformed(_) | Self::Truncated => Misread::Damaged,
+            Self::Newer(_) => Misread::Newer,
+        }
+    }
 }
 
 impl fmt::Display for ContentError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Malformed(what) => write!(formatter, "stored content is malformed: {what}"),
+            Self::Newer(what) => write!(
+                formatter,
+                "stored content is of a newer version of the app: {what}"
+            ),
             Self::Truncated => formatter.write_str("stored content ended early"),
         }
     }
@@ -127,10 +150,10 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
         Self::decode(&stored.bytes)
     }
 
-    /// Whether this build reads all of it, rather than keeping some value it could not read as it
-    /// was and refusing changes there.
-    fn reads_whole(&self) -> bool {
-        true
+    /// Why this build does not read all of it, if it keeps some value it could not read as it was
+    /// and refuses changes there.
+    fn misread(&self) -> Option<Misread> {
+        None
     }
 
     /// The bytes of a part this content hands back as `Part::Reused` and holds anyway, such as
