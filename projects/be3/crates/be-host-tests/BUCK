@@ -64,6 +64,7 @@ APPS = {
     "a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online": ["infinite-canvas"],
     "a_game_on_a_canvas_takes_its_first_drag_as_a_move_and_hands_its_bars_back": ["deterministic-game", "infinite-canvas"],
     "a_host_panel_over_a_canvas_draws_and_takes_its_presses": ["infinite-canvas"],
+    "a_host_whose_frame_panics_ended_by_itself_at_the_next_start": [],
     "a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves": ["text"],
     "a_joined_blocks_tabs_carry_its_menu": ["example-beui-gallery"],
     "a_joined_demos_tab_bodies_are_in_the_accessibility_tree": ["example-beui-gallery"],
@@ -74,6 +75,7 @@ APPS = {
     "a_local_accounts_block_menus_offer_no_share": ["text"],
     "a_lock_time_chosen_in_settings_is_the_one_a_desktop_locks_at": ["desktop", "settings"],
     "a_locked_session_leaves_nothing_to_a_root_in_space_that_goes_on_drawing_an_old_picture": ["//projects/be3/crates/be-space-testing"],
+    "a_locked_session_shows_no_reports_and_marks_a_moment": ["//projects/be3/crates/be-wasm-root-testing"],
     "a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed": ["text"],
     "a_lost_gpu_starts_the_root_again_on_the_new_device_and_the_session_goes_on": ["text"],
     "a_mark_keeps_the_time_the_tap_began": [],
@@ -104,6 +106,7 @@ APPS = {
     "a_programs_popup_shows_and_takes_presses_past_its_window": ["desktop"],
     "a_report_holds_a_picture_of_what_the_window_showed": [],
     "a_report_replays_from_its_zip_alone_to_what_the_app_painted_at_the_mark": ["text"],
+    "a_reports_file_asked_for_as_the_list_closes_is_saved": [],
     "a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost": ["settings"],
     "a_restarted_host_starts_the_apps_it_had_in_use_before_their_first_use": ["text"],
     "a_root_opens_a_window_of_its_own_draws_into_it_and_closes_it": ["//projects/be3/crates/be-wasm-root-testing"],
@@ -150,6 +153,7 @@ APPS = {
     "a_tool_bar_carried_over_an_open_editor_is_drawn_above_it": ["infinite-canvas", "text"],
     "a_tooltip_from_the_files_reaches_past_them": [],
     "a_triangle_that_keeps_stopping_leaves_the_one_beside_it_running": ["example-triangle"],
+    "a_window_closed_over_the_reports_asks_about_what_is_not_saved": ["text"],
     "a_window_dragged_on_the_desktop_sends_the_apps_nothing_until_it_is_let_go": ["desktop"],
     "a_window_never_shows_the_frame_in_which_its_root_locks_the_session": ["//projects/be3/crates/be-wasm-root-testing"],
     "a_window_over_a_tab_docked_on_the_desktop_draws_above_it": ["desktop"],
@@ -235,6 +239,7 @@ APPS = {
     "names_an_app_that_stopped_while_a_wait_ran": [],
     "names_what_it_shows_to_drive": [],
     "no_file_of_a_devices_recording_holds_its_secrets": [],
+    "no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block": ["boat"],
     "no_file_of_a_recording_holds_a_secret": ["example-beui-gallery"],
     "no_frame_of_an_ordinary_session_says_it_carries_a_secret": ["text"],
     "on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too": ["text"],
@@ -355,6 +360,7 @@ APPS = {
     "what_a_keystroke_sends_across_does_not_grow_with_the_texts_length": ["text"],
     "what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times": ["example-counter"],
     "what_arrives_together_reaches_an_app_together": ["text"],
+    "where_there_is_a_share_sheet_reports_are_handed_to_it": [],
 }
 
 # The host tests that stay costly however they are written, which run under

@@ -1,9 +1,14 @@
 //! Which frames of a host's guests say they are secret (`Options::secrets`).
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError},
+};
 
+use be_host_root::keeper::{Fault, Keeper, Kept, Moment, Shot, Told, Zip};
 use be_wasm_host::tape::{Answer, Call, Called, Loading, Recorder, Tape};
 use be_wasm_ops::{Secrecy, secrecy};
+use be_wasm_root_api::{Device, Recording, Report, ReportPicture};
 
 /// A frame that says it is secret.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -75,4 +80,69 @@ impl Tape for Heard {
     }
 
     fn ended(&mut self, _: bool, _: Option<&str>) {}
+}
+
+/// Shows nothing and keeps nothing: a host with it records nowhere.
+impl Keeper for Secrets {
+    fn recording(&self) -> Recording {
+        Recording::default()
+    }
+
+    fn record(&self, _: bool) {}
+
+    fn recorder(&self) -> Option<Arc<dyn Recorder>> {
+        Some(Arc::new(self.clone()))
+    }
+
+    fn in_front(&self, _: Option<&Device>) {}
+
+    fn kept(&self) -> Kept {
+        Kept::default()
+    }
+
+    fn cost(&self) -> String {
+        String::new()
+    }
+
+    fn watch(&self, _: Arc<dyn Fn(Told) + Send + Sync>) {}
+
+    fn read(&self) {}
+
+    fn reports(&self) -> Vec<Report> {
+        Vec::new()
+    }
+
+    fn take_faults(&self) -> Vec<Fault> {
+        Vec::new()
+    }
+
+    fn fault(&self, _: Fault) {}
+
+    fn mark(&self, _: Moment) -> u64 {
+        0
+    }
+
+    fn shot(&self, _: u64, _: Shot) {}
+
+    fn picture(&self, _: u64, answer: Box<dyn FnOnce(Option<ReportPicture>) + Send>) {
+        answer(None);
+    }
+
+    fn write(&self, _: u64, _: String) {}
+
+    fn delete(&self, _: Vec<u64>) {}
+
+    fn zip(&self, _: Vec<u64>, answer: Box<dyn FnOnce(Result<Zip, String>) + Send>) {
+        answer(Err("it keeps none".to_owned()));
+    }
+
+    fn keep(&self, _: Vec<u8>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>) {
+        answer(Err("it keeps none".to_owned()));
+    }
+
+    fn busy(&self) -> bool {
+        false
+    }
+
+    fn finish(&self) {}
 }

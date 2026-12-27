@@ -23,4 +23,4 @@ pub use log::Header;
 pub use logs::{Unpacked, unpack};
 pub use recorder::Recorded;
 pub use replay::{End, Replay, Step};
-pub use reports::{About, Ran, Reports, recordings};
+pub use reports::{About, Ran, Reports};

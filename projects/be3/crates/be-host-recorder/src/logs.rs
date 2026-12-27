@@ -14,8 +14,10 @@ use std::{
 use crate::large;
 
 /// The most bytes the recordings of all guests hold, past which those of the guests that ended
-/// first go.
-const LARGEST: u64 = 256 << 20;
+/// first go, and then those of the guests that run that were given nothing the longest.
+pub(crate) const LARGEST: u64 = 256 << 20;
+/// How many are left then at most, so the disk is not gone through again at once.
+const ROOM: u64 = LARGEST - (LARGEST >> 4);
 
 /// What the files of the guest loaded as `number` in `run` are named by.
 pub(crate) fn guest(run: u64, number: usize) -> String {
@@ -169,6 +171,13 @@ pub(crate) fn larges(directory: &Path) -> Vec<(u64, String, u64)> {
         .collect()
 }
 
+/// A guest of this run something is kept of.
+pub(crate) struct Ours {
+    pub(crate) runs: bool,
+    /// The files of the large frames it was given.
+    pub(crate) larges: BTreeSet<String>,
+}
+
 /// What `tidy` did.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Tidied {
@@ -176,80 +185,102 @@ pub(crate) struct Tidied {
     pub(crate) left: u64,
     /// The files it deleted of those that were named.
     pub(crate) lost: BTreeSet<String>,
+    /// The guests of this run whose files it deleted.
+    pub(crate) crowded: BTreeSet<String>,
 }
 
-/// Deletes what nobody has a use for: the files `named` does not hold of guests that are not
-/// `ours`, which says whether each still runs, and of large frames of another run than `run`; then,
-/// past `LARGEST`, those of the guests that ended first, but the ones none of whose are named
-/// before any.
+/// Which guests' files go first of those somebody has a use for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Rank {
+    #[default]
+    Unnamed,
+    Named,
+    Runs,
+}
+
+/// Deletes what nobody has a use for: the files `named` does not hold of guests that are not `ours`,
+/// nor of a run that is yet to be made a report of, and the large frames none of these was given.
+/// Then, past `LARGEST`, those of whole guests, by `Rank` and the last written last, each with the
+/// large frames no other is left that was given.
 pub(crate) fn tidy(
     directory: &Path,
     named: &BTreeSet<String>,
-    run: u64,
-    ours: &BTreeMap<String, bool>,
+    mut ours: BTreeMap<String, Ours>,
 ) -> Tidied {
     let gone = |file: &str| {
         let deleted = std::fs::remove_file(directory.join(file));
         crate::reports::said("a recording was not deleted", deleted);
     };
-    let (mut left, mut lost) = (0, BTreeSet::new());
-    let mut ended = BTreeMap::<String, (bool, Duration, Vec<Found>)>::new();
+    let unreported: BTreeSet<u64> = runs(directory).into_iter().map(|(run, _)| run).collect();
+    let mut tidied = Tidied::default();
+    let mut guests = BTreeMap::<String, (Rank, Duration, Vec<Found>)>::new();
     let mut of_runs = BTreeMap::<u64, usize>::new();
     for file in found(directory) {
-        let guest = file.name.guest();
-        let runs = ours.get(&guest);
-        if runs.is_none() && !named.contains(&file.name.file()) {
-            gone(&file.name.file());
+        let (guest, name) = (file.name.guest(), file.name.file());
+        let runs = ours.get(&guest).map(|ours| ours.runs);
+        let is_named = named.contains(&name);
+        if runs.is_none() && !is_named && !unreported.contains(&file.name.run) {
+            gone(&name);
             continue;
         }
-        left += file.bytes;
+        tidied.left += file.bytes;
         *of_runs.entry(file.name.run).or_default() += 1;
-        if runs != Some(&true) {
-            let (is_named, at, files) = ended.entry(guest).or_default();
-            *is_named |= named.contains(&file.name.file());
-            *at = file.at.max(*at);
-            files.push(file);
-        }
+        let (rank, at, files) = guests.entry(guest).or_default();
+        *rank = (*rank).max(match (runs, is_named) {
+            (Some(true), _) => Rank::Runs,
+            (_, true) => Rank::Named,
+            (_, false) => Rank::Unnamed,
+        });
+        *at = file.at.max(*at);
+        files.push(file);
     }
     let mut larges = larges(directory);
-    larges.retain(|(of, file, bytes)| {
-        let kept = *of == run || named.contains(file);
+    let given =
+        |ours: &BTreeMap<String, Ours>, file: &str| ours.values().any(|of| of.larges.contains(file));
+    larges.retain(|(run, file, bytes)| {
+        let kept = named.contains(file) || unreported.contains(run) || given(&ours, file);
         if kept {
-            left += bytes;
+            tidied.left += bytes;
         } else {
             gone(file);
         }
         kept
     });
-    let mut ended: Vec<_> = ended.into_values().collect();
-    ended.sort_by_key(|(is_named, at, _)| (*is_named, *at));
-    for (_, _, files) in ended {
-        if left <= LARGEST {
+    if tidied.left <= LARGEST {
+        return tidied;
+    }
+    let mut guests: Vec<_> = guests.into_iter().collect();
+    guests.sort_by_key(|(_, (rank, at, _))| (*rank, *at));
+    for (guest, (.., files)) in guests {
+        if tidied.left <= ROOM {
             break;
         }
-        for file in files {
-            let name = file.name.file();
+        let mut go = |name: String, bytes: u64| {
             gone(&name);
-            left -= file.bytes;
+            tidied.left -= bytes;
             if named.contains(&name) {
-                lost.insert(name);
+                tidied.lost.insert(name);
             }
+        };
+        let mut last_of = None;
+        for file in files {
+            go(file.name.file(), file.bytes);
             let more = of_runs.entry(file.name.run).or_default();
             *more -= 1;
-            // With the last of a run go the large frames it was given.
-            if *more == 0 && file.name.run != run {
-                for (_, large, bytes) in larges.iter().filter(|(of, ..)| *of == file.name.run) {
-                    gone(large);
-                    left -= bytes;
-                }
+            last_of = (*more == 0).then_some(file.name.run);
+        }
+        let mine = ours.remove(&guest);
+        larges.retain(|(run, file, bytes)| {
+            let its = mine.as_ref().is_some_and(|mine| mine.larges.contains(file));
+            let kept = !(its || last_of == Some(*run)) || given(&ours, file);
+            if !kept {
+                go(file.clone(), *bytes);
             }
+            kept
+        });
+        if mine.is_some() {
+            tidied.crowded.insert(guest);
         }
     }
-    Tidied { left, lost }
-}
-
-/// Whether `tidy` is to run with `bytes` of them, `left` once it last did: more than it leaves where
-/// guests that run hold them.
-pub(crate) fn too_many(bytes: u64, left: u64) -> bool {
-    bytes > LARGEST.max(left + (LARGEST >> 4))
+    tidied
 }

@@ -72,8 +72,7 @@ In order, by one builder; each leans on those before.
 
 ### 6. Snapshots
 be-wasm-host, be-host-recorder. If a phone's copy of the root proves over 30 ms in all, first leave
-out the pages still equal to the module's own data. The root's memory that is copied and measured at
-each mark to tell that (`MemoryCost`) goes once a report from the phone has answered.
+out the pages still equal to the module's own data.
 Done when: a test with a limit of a few KB takes snapshots under typing and scrolling, each replays
 with matching hashes, no frame waits on a copy, the disk stays in its bound, and the secrets' test
 passes with snapshots.

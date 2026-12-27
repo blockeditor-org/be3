@@ -8,7 +8,8 @@
 
 use std::{
     cell::RefCell,
-    path::PathBuf,
+    panic::{AssertUnwindSafe, catch_unwind},
+    path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, Mutex, PoisonError, Weak, mpsc},
     time::Duration,
@@ -219,7 +220,7 @@ impl InProcess {
         let secrets = options.secrets.then(Secrets::default);
         let keeper = options.reports.then(Kept::default);
         let opening = Opening {
-            hears: secrets.clone().map(|secrets| Arc::new(secrets) as _),
+            hears: secrets.clone(),
             keeper: keeper.clone(),
             data_dir: data_dir.clone(),
             net,
@@ -274,7 +275,7 @@ impl InProcess {
         {
             keeper.finish();
         }
-        be_host_recorder::recordings(&self.data_dir())
+        recordings(&self.data_dir().join("reports/logs"))
     }
 
     /// Where it keeps everything.
@@ -357,6 +358,11 @@ impl InProcess {
         self.done(Job::EndAndStart)
     }
 
+    /// Ends it by a panic in its frame, and starts it again on the data it kept.
+    pub(crate) fn panic_and_start(&mut self) -> Result<(), String> {
+        self.done(Job::PanicAndStart)
+    }
+
     pub(crate) fn start_again(&mut self) -> Result<(), String> {
         self.done(Job::StartAgain(self.frames))
     }
@@ -415,12 +421,49 @@ fn step_others(hosts: &Mutex<Vec<Weak<Worker>>>, not: Option<std::thread::Thread
     }
 }
 
+/// The name of each guest of the last run whose recordings are in `logs`, and its recording, in
+/// the order they were loaded. A file is of a run, a guest and its part, or a large frame of all the
+/// run's guests (`1-0-0`, `1-large-0a`).
+fn recordings(logs: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut of = std::collections::BTreeMap::<u64, std::collections::BTreeMap<u64, Vec<_>>>::new();
+    let mut larges = Vec::new();
+    for file in std::fs::read_dir(logs).into_iter().flatten().flatten() {
+        let name = file.file_name().to_string_lossy().into_owned();
+        let mut parts = name.split('-');
+        let mut part = || parts.next().map(str::parse::<u64>);
+        let (Some(Ok(run)), Some(guest), Some(at)) = (part(), part(), part()) else {
+            continue;
+        };
+        let held = std::fs::read(file.path()).unwrap_or_default();
+        match (guest, at) {
+            (Ok(guest), Ok(at)) => {
+                let guest = of.entry(run).or_default().entry(guest).or_default();
+                guest.push((at, (name, held)));
+            }
+            _ => larges.push((run, (name, held))),
+        }
+    }
+    let Some((run, guests)) = of.pop_last() else {
+        return Vec::new();
+    };
+    larges.retain(|(of, _)| *of == run);
+    let whole = guests.into_values().map(|mut files: Vec<_>| {
+        files.sort_by_key(|(at, _)| *at);
+        let files = files.into_iter().map(|(_, file)| file);
+        let larges = larges.iter().map(|(_, file)| file.clone());
+        be_host_recorder::unpack(larges.chain(files)).recording
+    });
+    whole
+        .filter_map(|whole| Some((be_host_recorder::Header::read(&whole).ok()?.name, whole)))
+        .collect()
+}
+
 /// What a host's thread opens it with, again as it restarts.
 struct Opening {
     data_dir: PathBuf,
     net: be_lib_net::Native,
     /// What hears its guests' secrets, in place of recording them.
-    hears: Option<Arc<dyn be_wasm_host::tape::Recorder>>,
+    hears: Option<Secrets>,
     /// Where what it keeps its reports with is left, if it can record (`Options::reports`).
     keeper: Option<Kept>,
     pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
@@ -450,12 +493,15 @@ impl Opening {
             over: self.over.clone(),
             data_dir: self.data_dir.clone(),
             net: self.net.clone(),
-            recorder: self.hears.clone(),
-            keeper: self.keeper.as_ref().map(|kept| {
-                let keeper = be_host_recorder::Reports::open(&self.data_dir);
-                let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
-                Arc::clone(kept.insert(keeper))
-            }),
+            keeper: match (&self.hears, &self.keeper) {
+                (Some(hears), _) => Some(Arc::new(hears.clone())),
+                (None, Some(kept)) => {
+                    let keeper = be_host_recorder::Reports::open(&self.data_dir);
+                    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+                    Some(Arc::clone(kept.insert(keeper)))
+                }
+                (None, None) => None,
+            },
             pacer: Arc::clone(&self.pacer),
             advance: Box::new(move |to| {
                 // Commit times in this process follow the host's pinned wall clock: the server
@@ -511,6 +557,8 @@ enum Job {
     TypeLeaveAndEnd(String),
     /// Ends it with no word, and starts it again.
     EndAndStart,
+    /// Has its next frame panic, which ends it, and starts it again.
+    PanicAndStart,
     /// Waits for it to exit on its own, and starts it again.
     StartAgain(usize),
     /// Opens with a share sheet from its next start on.
@@ -675,6 +723,27 @@ fn run(
                 Some(ended) => {
                     drop(ended);
                     opening.open().map(|opened| host = Some(opened))
+                }
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::PanicAndStart => Answer::Done(match host.take() {
+                Some(mut panics) => {
+                    // Its frame calls it, on this thread.
+                    let steps = |step| {
+                        let mut advance =
+                            (opening.advance.lock()).unwrap_or_else(PoisonError::into_inner);
+                        std::mem::replace(&mut *advance, step)
+                    };
+                    let steps_on = steps(Box::new(|_| panic!("a frame of the host's panics")));
+                    let ran = catch_unwind(AssertUnwindSafe(|| {
+                        panics.request(&["pause", "16"], 1)
+                    }));
+                    drop(panics);
+                    drop(steps(steps_on));
+                    match ran {
+                        Ok(_) => Err("its frame did not panic".to_owned()),
+                        Err(_) => opening.open().map(|opened| host = Some(opened)),
+                    }
                 }
                 None => Err("the host is not running".to_owned()),
             }),

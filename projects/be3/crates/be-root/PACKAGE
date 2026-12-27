@@ -24,6 +24,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
@@ -53,6 +54,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
@@ -82,6 +84,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
@@ -111,6 +114,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
@@ -140,6 +144,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
@@ -198,6 +203,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",
@@ -227,6 +233,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
+                "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-manifest:be-sdk-manifest",

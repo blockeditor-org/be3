@@ -208,6 +208,13 @@ impl Host {
         }
     }
 
+    fn panic_and_start(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a host in a process of its own ends with it".to_owned()),
+            Self::InProcess(host) => host.panic_and_start(),
+        }
+    }
+
     fn give_share_sheet(&mut self) -> Result<(), String> {
         match self {
             Self::Process(_) => {
@@ -485,6 +492,18 @@ impl HostTest {
         self.steps.push("# ended at once".to_owned());
         let host = self.host.as_mut().expect("the host is still open");
         if let Err(error) = host.end_and_start() {
+            self.fail(&error);
+        }
+        self.wait(FILES);
+        self.run(&["clock", "stop"]);
+    }
+
+    /// Has the host's next frame panic, which ends it, and starts it again on the data it kept: a
+    /// host run in process only.
+    pub fn panic_and_start(&mut self) {
+        self.steps.push("# ended by a panic".to_owned());
+        let host = self.host.as_mut().expect("the host is still open");
+        if let Err(error) = host.panic_and_start() {
             self.fail(&error);
         }
         self.wait(FILES);

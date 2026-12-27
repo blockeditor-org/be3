@@ -282,8 +282,8 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         Some(directory) => host.with_files(directory.clone()),
         None => host,
     };
-    // What an instance reads of files or the network may be a credential, which no one can tell
-    // from what else it reads: it is not recorded, nor is one given the network from then on.
+    // Only the stack has either: what it reads of files or the network may be a credential, which
+    // no one can tell from what else it reads. What an app is given is told by its frames.
     let recorder = (config.recorder).filter(|_| grants.files.is_none() && grants.net.is_none());
     let pure = config.pure.is_some();
     let clock = config.clock;

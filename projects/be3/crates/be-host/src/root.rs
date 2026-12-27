@@ -304,9 +304,6 @@ pub struct RootShell {
     /// Whether it runs the root without a UI (`host.background`): Android's push receiver.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) background: bool,
-    /// What records the root and its apps, if anything does.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) recorder: Option<std::sync::Arc<dyn be_wasm_host::tape::Recorder>>,
     /// What it shows of the reports a person marks, in a host that can record.
     #[cfg(not(target_arch = "wasm32"))]
     reports: Option<reports::Reports>,
@@ -734,8 +731,6 @@ impl RootShell {
             #[cfg(not(target_arch = "wasm32"))]
             background: false,
             #[cfg(not(target_arch = "wasm32"))]
-            recorder: None,
-            #[cfg(not(target_arch = "wasm32"))]
             reports: None,
             push: PushRelay::default(),
             core,
@@ -940,9 +935,6 @@ impl RootShell {
         if let Some(root) = &mut self.root {
             self.push.serve(root);
         }
-        if let Some(reports) = &mut self.reports {
-            reports.leave();
-        }
     }
 
     /// Starts the root before its window opens, as be-host started a restored workspace's apps
@@ -984,7 +976,7 @@ impl RootShell {
             self.core.host_state.kept(Kept::Root).unwrap_or_default(),
             self.sim.as_ref(),
             self.background,
-            self.recorder.clone().or(heard_by),
+            heard_by,
         ) {
             Ok((mut root, display)) => {
                 if let Some(reports) = &self.reports {
@@ -1671,12 +1663,16 @@ impl RootShell {
     /// While its frame is held back there are none: a tree says what the session shows.
     #[cfg(not(target_arch = "wasm32"))]
     fn publish_trees(&mut self, context: &beui::native::Context, area: beui::Rect) {
-        // Nor of what the list of reports covers.
-        if self.platform.holds_back(&self.core) || self.covered() {
+        if self.platform.holds_back(&self.core) {
             return;
         }
+        let covered = self.covered();
         let own = std::iter::once((&WindowId::MAIN, &mut self.tree));
         for (window, tree) in own.chain(&mut self.window_trees) {
+            // Nor of what the list of reports covers.
+            if covered && self.surfaces.showing(*window).is_main() {
+                continue;
+            }
             let shown = match &self.over {
                 Some(over) => over.shown(*window).map(|(shown, transform)| {
                     let by = beui::vec2(0.0, area.min.y);
@@ -1963,7 +1959,7 @@ impl RootShell {
     /// surface edits, and answers whether the root still runs.
     fn edits(&mut self, context: &beui::native::Context, window: &RootWindow) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
-        let covered = self.covered();
+        let covered = (self.reports.as_ref()).is_some_and(reports::Reports::has_keyboard);
         #[cfg(target_arch = "wasm32")]
         let covered = false;
         if self.platform.holds_back(&self.core) || covered {
@@ -2489,7 +2485,7 @@ impl beui::native::Program for RootShell {
     ) -> bool {
         use be_wasm_root_api::input::FileDrag;
         #[cfg(not(target_arch = "wasm32"))]
-        if self.covered() {
+        if window.is_main() && self.covered() {
             return true;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -2615,6 +2611,11 @@ impl beui::native::Program for RootShell {
     /// root only while changes are not saved yet (`unsaved_here`).
     fn close_requested(&mut self) -> bool {
         let asks = !self.core.leaving();
+        // What the root asks shows in the window.
+        #[cfg(not(target_arch = "wasm32"))]
+        if asks {
+            self.close_reports();
+        }
         #[cfg(target_arch = "wasm32")]
         let asks = asks && self.unsaved_here();
         match &mut self.root {
@@ -2638,7 +2639,11 @@ impl beui::native::Program for RootShell {
                 be_wasm_host::rest_cache(true);
                 self.threads.rest();
                 if may_end {
-                    return self.leave();
+                    self.leave();
+                    if let Some(reports) = &mut self.reports {
+                        reports.leave();
+                    }
+                    return;
                 }
             }
             be_lib_window_system::app::Lifecycle::Foreground

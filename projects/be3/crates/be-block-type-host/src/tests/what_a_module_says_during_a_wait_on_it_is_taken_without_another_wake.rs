@@ -40,6 +40,7 @@ impl Guest for Talker {
                     first_part: false,
                     merges_parts: false,
                     log: false,
+                    secrets: false,
                     blank: Vec::new(),
                     blank_description: Description::default(),
                     reads: None,

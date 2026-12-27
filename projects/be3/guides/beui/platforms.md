@@ -310,7 +310,9 @@ gesture, which the end of the press's frame still is. The web
 (`beui-web-input/src/share.rs`, used by both cores) has one where
 `navigator.share` is defined, and passes the clip's plain text as `url` when it
 is one link (`clip::shared_link`), else as `text`; Android always has one, an
-`ACTION_SEND` of the plain text through the system's chooser (`BeuiView.share`,
+`ACTION_SEND` through the system's chooser of the first file of a clip that holds
+`be3/files`, which the chosen app reads through a provider the program's manifest
+names (`SharedFile`, as be-host's does), or of its plain text (`BeuiView.share`;
 only compile-checked). Desktops and DRM have none, nor does beui inside an app
 yet: the app protocol does not carry a share. The headless `Simulation` has one
 when a test sets `share_sheet`, and keeps what was shared in `shared`.

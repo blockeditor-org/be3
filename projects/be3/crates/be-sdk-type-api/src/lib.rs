@@ -56,6 +56,8 @@ pub mod types {
         /// `replica.logged`, append with `host.append`, and fold it into what
         /// they describe (`be_block_content::LogFold`).
         pub log: bool,
+        /// Its content may be a secret (`BlockContent::HOLDS_SECRETS`).
+        pub secrets: bool,
         /// The type's default content (`Default`), encoded.
         pub blank: Vec<u8>,
         /// `blank` described, with no organization.

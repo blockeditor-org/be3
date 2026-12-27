@@ -1,4 +1,8 @@
-use std::sync::Arc;
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{Arc, mpsc},
+};
 
 use be_host_root::keeper::Keeper;
 use be_wasm_host::{App, Host};
@@ -8,8 +12,12 @@ use crate::log::{Entry, Given, Reader};
 
 mod a_changed_answer_is_noticed_at_the_step_that_took_it;
 mod a_file_cut_short_is_read_up_to_its_last_whole_frame;
+mod a_guest_that_sends_nothing_stops_no_other;
 mod a_guest_that_calls_every_shape_of_the_gpu_replays_without_one;
+mod a_guest_whose_files_made_room_is_in_no_later_report;
+mod a_large_frame_counts_toward_what_its_guest_may_hold;
 mod a_large_frame_is_written_once_for_all_it_is_given_to;
+mod a_large_frame_the_disk_refuses_is_named_by_no_report;
 mod a_module_built_again_replays_while_it_calls_its_host_alike;
 mod a_module_marks_its_faults_once_a_run;
 mod a_panic_replays_as_it_was_recorded;
@@ -82,6 +90,66 @@ impl Run {
         assert_eq!(recordings.len(), 1);
         recordings.remove(0).1
     }
+}
+
+/// The name of each guest of the last run of the host whose data directory is `data` and what is
+/// kept of it, in the order they were loaded.
+fn recordings(data: &Path) -> Vec<(String, Vec<u8>)> {
+    let directory = data.join("reports/logs");
+    let found = logs::found(&directory);
+    let run = found.last().map(|file| file.name.run);
+    let read = |name: String| {
+        let bytes = std::fs::read(directory.join(&name)).unwrap_or_default();
+        (name, bytes)
+    };
+    let larges = logs::larges(&directory).into_iter();
+    let larges = larges.filter(|(of, ..)| Some(*of) == run);
+    let larges: Vec<_> = larges.map(|(_, large, _)| read(large)).collect();
+    let mut guests = BTreeMap::<usize, Vec<(String, Vec<u8>)>>::new();
+    for file in found.iter().filter(|file| Some(file.name.run) == run) {
+        let files = guests
+            .entry(file.name.guest)
+            .or_insert_with(|| larges.clone());
+        files.push(read(file.name.file()));
+    }
+    let whole = guests
+        .into_values()
+        .map(|files| logs::unpack(files).recording);
+    whole
+        .filter_map(|whole| Some((Header::read(&whole).ok()?.name, whole)))
+        .collect()
+}
+
+/// What is saved of `reports`.
+fn zip(run: &Run, reports: Vec<u64>) -> be_host_root::keeper::Zip {
+    let (zips, zipped) = mpsc::channel();
+    let answer = Box::new(move |zip| {
+        let _ = zips.send(zip);
+    });
+    run.reports.zip(reports, answer);
+    zipped.recv().expect("it answers").expect("it zips")
+}
+
+/// What `report` names of each guest, in the order they were loaded.
+fn named(run: &Run, report: u64) -> Vec<Recorded> {
+    let mut archive = Archive::open(zip(run, vec![report]).bytes).expect("it is a zip");
+    let mut reports = archive.reports().expect("it holds reports");
+    let about = reports.remove(0).about.expect("this build wrote it");
+    about.recordings
+}
+
+/// A frame with no head that no compression makes smaller, of its own by `seed`.
+fn noise(seed: u64, bytes: usize) -> Vec<u8> {
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64 ^ seed;
+    let words = std::iter::repeat_with(|| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state.to_le_bytes()
+    });
+    [0].into_iter()
+        .chain(words.take(bytes / 8).flatten())
+        .collect()
 }
 
 /// `module` on a host with a gpu that draws nothing, heard by `run`.

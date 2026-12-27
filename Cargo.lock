@@ -1225,6 +1225,7 @@ dependencies = [
  "be-block-input",
  "be-block-model",
  "be-block-store",
+ "be-lib-parts",
  "be-lib-ui-preferences",
  "be-sdk-manifest",
  "be-wasm-schema",
@@ -1311,6 +1312,7 @@ dependencies = [
  "be-block-commit",
  "be-block-model",
  "be-lib-parts",
+ "be-wasm-password",
  "be-wasm-schema",
  "memchr",
  "uuid",
@@ -2290,6 +2292,7 @@ dependencies = [
 name = "be-lib-parts"
 version = "0.1.0"
 dependencies = [
+ "be-wasm-password",
  "be-wasm-schema",
  "sha2 0.11.1",
  "uuid",
@@ -2512,6 +2515,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-geometry",
  "be-lib-layers",
+ "be-lib-parts",
  "be-lib-qr",
  "be-lib-quoted-name",
  "be-lib-ui-types",

@@ -98,5 +98,14 @@ impl std::fmt::Debug for SecretText {
 })]
 pub struct Masked(pub bool);
 
+/// Whether block content beside it is of a kind that holds secrets (`BlockContent::HOLDS_SECRETS`): a
+/// frame that carries such content says it holds a secret, whatever the content holds at the time.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, secrecy = |holds| match holds.0 {
+    true => Secrecy::Held,
+    false => Secrecy::Open,
+})]
+pub struct HoldsSecrets(pub bool);
+
 #[cfg(test)]
 mod tests;

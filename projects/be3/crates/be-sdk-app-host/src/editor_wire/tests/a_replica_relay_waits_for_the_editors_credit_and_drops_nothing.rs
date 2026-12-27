@@ -1,12 +1,13 @@
 use std::collections::VecDeque;
 
+use be_sdk_api::ReplicaFrame;
 use be_sdk_api::blocks::guest::Replica;
 use be_sdk_api::ops::STREAM_WINDOW;
 use be_sdk_api::ops::guest::oneshot;
 
 use super::*;
 
-fn relay(wire: &mut EditorWire, replica: OpId, source: &mut VecDeque<Vec<u8>>) {
+fn relay(wire: &mut EditorWire, replica: OpId, source: &mut VecDeque<ReplicaFrame>) {
     while let Some(frame) = source.front() {
         if !wire.relay(replica, frame) {
             return;
@@ -28,7 +29,7 @@ fn a_replica_relay_waits_for_the_editors_credit_and_drops_nothing() {
         spawn(async move {
             reading.await;
             while let Some(frame) = frames.recv().await {
-                kept.borrow_mut().push(frame);
+                kept.borrow_mut().push(frame.bytes.to_vec());
             }
             drop(replica);
         });
@@ -44,7 +45,7 @@ fn a_replica_relay_waits_for_the_editors_credit_and_drops_nothing() {
         .expect("the host heard the replica open");
 
     let total = STREAM_WINDOW as u8 * 3 + 1;
-    let mut source: VecDeque<Vec<u8>> = (0..total).map(|frame| vec![frame]).collect();
+    let mut source: VecDeque<ReplicaFrame> = (0..total).map(|frame| vec![frame].into()).collect();
     relay(&mut holding.wire, replica, &mut source);
     assert_eq!(
         source.len(),

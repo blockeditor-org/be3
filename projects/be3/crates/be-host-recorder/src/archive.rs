@@ -9,7 +9,7 @@ use zip::{ZipArchive, result::ZipError};
 
 use crate::{
     logs::{self, Unpacked},
-    recorder::Recorded,
+    recorder::{ROOT, Recorded},
     reports::{ABOUT, About, LOGS, PERFORMANCE, PICTURE, SMALL, TEXT},
 };
 
@@ -28,7 +28,8 @@ pub struct Marked {
 /// The most bytes of one file in it that are read, several times what any holds.
 const LARGEST: u64 = 256 << 20;
 
-/// Where it says which reports have no recordings in it, and which only small pictures.
+/// Where it says which recordings of which reports are not in it, and which reports have only small
+/// pictures.
 const WITHOUT: &str = "without-recordings.txt";
 const SMALL_ONES: &str = "small-pictures.txt";
 /// The most bytes one holds as it is written, which a chat still takes.
@@ -100,10 +101,22 @@ impl Archive {
     }
 }
 
+/// The guests of a report, the one to have first: the root, through which the person did all they
+/// did, then those that stepped last, the one in front before any.
+fn by_use(recorded: &[Recorded]) -> Vec<&Recorded> {
+    let mut guests: Vec<_> = recorded.iter().collect();
+    guests.sort_by_key(|of| (of.guest != ROOT, std::cmp::Reverse(of.last)));
+    guests
+}
+
+/// How many guests of the newest report are in a file however large that makes it: the root and the
+/// one in front.
+const ALWAYS: usize = 2;
+
 /// One file with every file of `reports`, of those in `directory`, and the recordings they name
-/// (`named`). Of one that would be
-/// larger than a chat takes, the recordings of the oldest are left out, and if it would be
-/// without any of them, the pictures of the oldest are those of the list.
+/// (`named`). One that would be larger than a chat takes goes without some of those: a report's
+/// before any of a newer one, and in each those of the guests of the least use (`by_use`). If it
+/// would be too large without any of them, the pictures of the oldest are those of the list.
 pub(crate) fn write(
     directory: &Path,
     reports: &[u64],
@@ -133,16 +146,20 @@ pub(crate) fn write(
         return Err("they are too many for one file, so save fewer at once".to_owned());
     }
     let (mut recordings, mut without) = (BTreeSet::new(), Vec::new());
+    let first = newest.first().copied();
     for report in newest {
-        let files = named.get(&report).into_iter().flatten();
-        let files: BTreeSet<&String> = files.flat_map(|recorded| &recorded.files).collect();
-        let more = files.difference(&recordings);
-        let more: u64 = more.map(|file| size(logs.join(file))).sum();
-        if !without.is_empty() || bytes + more > FULL {
-            without.push(report);
-        } else {
-            bytes += more;
-            recordings.extend(files);
+        let guests = named.get(&report).map_or(Vec::new(), |guests| by_use(guests));
+        for (at, recorded) in guests.into_iter().enumerate() {
+            let files: BTreeSet<&String> = recorded.files.iter().collect();
+            let more = files.difference(&recordings);
+            let more: u64 = more.map(|file| size(logs.join(file))).sum();
+            let always = Some(report) == first && at < ALWAYS;
+            if more > 0 && bytes + more > FULL && !always {
+                without.push((report, &recorded.guest));
+            } else {
+                bytes += more;
+                recordings.extend(files);
+            }
         }
     }
 
@@ -172,15 +189,19 @@ pub(crate) fn write(
     for file in recordings {
         add(format!("{LOGS}/{file}"), logs.join(file), stored)?;
     }
-    for (name, of) in [(WITHOUT, &without), (SMALL_ONES, &small)] {
-        if !of.is_empty() {
-            let said: Vec<String> = of.iter().map(u64::to_string).collect();
+    let guests = without.iter().map(|(report, guest)| format!("{report} {guest}"));
+    let pictures = small.iter().map(u64::to_string);
+    for (name, said) in [(WITHOUT, guests.collect()), (SMALL_ONES, pictures.collect())] {
+        let said: Vec<String> = said;
+        if !said.is_empty() {
             zip.start_file(name, packed).map_err(told)?;
             zip.write_all(said.join("\n").as_bytes())
                 .map_err(|why| why.to_string())?;
         }
     }
     let bytes = zip.finish().map(Cursor::into_inner).map_err(told)?;
+    let mut without: Vec<u64> = without.into_iter().map(|(report, _)| report).collect();
+    without.dedup();
     Ok(Zip {
         bytes,
         without,

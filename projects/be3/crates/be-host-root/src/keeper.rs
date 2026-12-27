@@ -56,8 +56,6 @@ pub struct Moment {
     /// How the host's last frames went (`host.performance-report`).
     pub performance: String,
     pub device: Device,
-    /// The memory of the root, copied between its steps, and how long that took.
-    pub memory: Option<(Vec<u8>, Duration)>,
 }
 
 /// A guest that stopped by itself.
@@ -86,7 +84,7 @@ pub struct Kept {
 /// One file with all there is of some reports.
 pub struct Zip {
     pub bytes: Vec<u8>,
-    /// The reports whose recordings it would be too large with, so it has none of them.
+    /// The reports whose recordings it would be too large with, so it has not all of them.
     pub without: Vec<u64>,
     /// Those whose pictures it would be too large with, so it has them as the list shows them.
     pub small: Vec<u64>,

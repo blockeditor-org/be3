@@ -25,7 +25,7 @@ use crate::{
     archive,
     large::{self, Key},
     log::Header,
-    logs,
+    logs::{self, Ours},
     recorder::{Guest, Guests, LeftOut, Recorded, Recorder, Writes, hex, lock, nanos},
 };
 
@@ -38,6 +38,8 @@ pub(crate) const PERFORMANCE: &str = "performance.txt";
 pub(crate) const PICTURE: &str = "picture.png";
 pub(crate) const SMALL: &str = "small.png";
 pub(crate) const LOGS: &str = "logs";
+/// The extension of a file that is not whole yet.
+const PART: &str = "tmp";
 
 /// The most pixels a picture is high and wide in the list.
 const SMALL_SIZE: u32 = 480;
@@ -88,8 +90,6 @@ struct State {
     jobs: usize,
     /// How many bytes of recordings the disk holds.
     logs: u64,
-    /// How many it did once `tidy` last ran.
-    left: u64,
     /// How many of them were written in this run, and how long that took.
     written: u64,
     worked: Duration,
@@ -107,7 +107,6 @@ pub struct About {
     pub fault: Option<String>,
     pub on: Ran,
     pub recordings: Vec<Recorded>,
-    pub(crate) root_memory: Option<MemoryCost>,
 }
 
 /// What a run is of.
@@ -128,16 +127,6 @@ impl Ran {
             device: format!("{:?} {}", device.class, device.name),
         }
     }
-}
-
-/// What keeping a copy of the root's memory would cost on this device.
-#[derive(serde::Deserialize, serde::Serialize)]
-pub(crate) struct MemoryCost {
-    bytes: usize,
-    copied_in_ms: f64,
-    hashed_in_ms: f64,
-    compressed_in_ms: f64,
-    compressed_bytes: usize,
 }
 
 impl Reports {
@@ -219,7 +208,8 @@ impl Writes for Hand {
             let theirs = found.filter(|file| of(file.name.guest()));
             let run = shared.guests.run;
             let larges = larges.into_iter().map(|key| large::file(run, key));
-            for file in theirs.map(|file| file.name.file()).chain(larges) {
+            let gone: BTreeSet<String> = theirs.map(|file| file.name.file()).chain(larges).collect();
+            for file in &gone {
                 let path = shared.logs().join(file);
                 let bytes = std::fs::metadata(&path).map_or(0, |about| about.len());
                 match std::fs::remove_file(path) {
@@ -232,6 +222,7 @@ impl Writes for Hand {
             }
             // What the window showed since may show it too.
             let marked = shared.change(|state| {
+                state.lose(|file| gone.contains(file));
                 for fault in &mut state.faults {
                     shared.hide(fault);
                 }
@@ -295,10 +286,12 @@ impl Keeper for Reports {
     }
 
     fn recorder(&self) -> Option<Arc<dyn tape::Recorder>> {
-        let hand = self.hand().filter(|_| self.recording().now)?;
+        if !self.recording().now {
+            return None;
+        }
         Some(Arc::new(Recorder {
             guests: Arc::clone(&self.shared.guests),
-            writes: Arc::new(hand),
+            writes: Arc::new(self.hand()?),
         }))
     }
 
@@ -397,25 +390,25 @@ impl Keeper for Reports {
             state.recordings.insert(id, recordings.clone());
             (id, state.drop_faults())
         });
-        let (performance, memory) = (moment.performance, moment.memory);
+        let performance = moment.performance;
         let on = Ran::on(&moment.device);
         self.ask(move |shared| {
-            shared.write_out(true);
             let about = About {
                 marked,
                 fault,
                 on,
                 recordings,
-                root_memory: memory.map(|(memory, copied)| MemoryCost::of(&memory, copied)),
             };
             let directory = shared.of(id);
             let about = serde_json::to_vec_pretty(&about).unwrap_or_default();
+            // What makes it a report first: it is one whatever of the rest the disk gets.
             said(
                 "a report was not kept",
-                shared
-                    .write(&directory.join(PERFORMANCE), performance.as_bytes())
-                    .and_then(|()| shared.write(&directory.join(ABOUT), &about)),
+                shared.write(&directory.join(ABOUT), &about).and_then(|()| {
+                    shared.write(&directory.join(PERFORMANCE), performance.as_bytes())
+                }),
             );
+            shared.write_out(true);
             shared.delete(&dropped);
         });
         id
@@ -601,7 +594,7 @@ impl Shared {
             std::fs::create_dir_all(directory)?;
         }
         // Whole or not at all, wherever the process ends.
-        let whole = path.with_extension("tmp");
+        let whole = path.with_extension(PART);
         std::fs::write(&whole, bytes)?;
         std::fs::rename(whole, path)
     }
@@ -621,6 +614,18 @@ impl Shared {
     fn drop_zip(&self) {
         let gone = std::fs::remove_file(self.directory.join(ZIP));
         said("the last file of reports was not deleted", gone);
+    }
+
+    /// Deletes the files that were being written as the process ended (`write`).
+    fn drop_parts(&self) {
+        let directories = [self.directory.clone(), self.logs()].into_iter();
+        let entries = directories.flat_map(std::fs::read_dir).flatten().flatten();
+        for path in entries.map(|entry| entry.path()) {
+            if path.extension().is_some_and(|extension| extension == PART) {
+                let gone = std::fs::remove_file(path);
+                said("part of a file was not deleted", gone);
+            }
+        }
     }
 
     /// Leaves out what a guest that was given a secret said as it stopped.
@@ -711,21 +716,33 @@ impl Shared {
     fn write_out(&self, all: bool) {
         let started = Instant::now();
         let (mut added, mut changed) = (0, false);
-        for (key, entry) in self.guests.larges.take() {
+        if all {
+            self.guests.settle_all();
+        }
+        let larges = &self.guests.larges;
+        for (key, entry) in larges.take() {
             let path = self.logs().join(large::file(self.guests.run, key));
             match logs::append(&path, &entry) {
-                Ok(kept) => added += kept,
-                Err(why) => eprintln!("be-host: a large frame was not written: {why}"),
+                Ok(kept) => {
+                    added += kept;
+                    larges.wrote(key, kept);
+                }
+                Err(why) => {
+                    eprintln!("be-host: a large frame was not written: {why}");
+                    changed |= self.guests.refused(key);
+                    let part = std::fs::remove_file(&path);
+                    said("what there is of a large frame was not deleted", part);
+                }
             }
-            self.guests.wrote(entry.len());
+            self.guests.wrote_large(entry.len());
         }
-        self.guests.take(all, |guest, part, bytes| {
+        self.guests.take(|guest, part, bytes| {
             let path = self.logs().join(logs::file(&guest.id, part));
             let appended = logs::append(&path, bytes);
             changed |= match &appended {
                 Ok(kept) => {
                     added += kept;
-                    guest.kept(*kept) > LONG && guest.leave_out(LeftOut::Long)
+                    guest.kept(*kept, larges) > LONG && guest.leave_out(LeftOut::Long)
                 }
                 Err(why) => {
                     eprintln!("be-host: a recording was not written: {why}");
@@ -738,7 +755,7 @@ impl Shared {
         state.worked += started.elapsed();
         state.written += added;
         state.logs += added;
-        let too_many = logs::too_many(state.logs, state.left);
+        let too_many = state.logs > logs::LARGEST;
         drop(state);
         if too_many {
             self.tidy();
@@ -755,18 +772,23 @@ impl Shared {
             return;
         }
         let guests = self.guests.all();
-        let ours = guests.iter();
-        let ours = ours.filter_map(|guest| Some((guest.id.clone(), guest.runs()?)));
+        let run = self.guests.run;
+        let ours = guests.iter().filter_map(|guest| {
+            let larges = guest.larges().into_iter();
+            let ours = Ours {
+                runs: guest.runs()?,
+                larges: larges.map(|key| large::file(run, key)).collect(),
+            };
+            Some((guest.id.clone(), ours))
+        });
         let recordings = lock(&self.state).recordings.clone();
         let named = recordings.into_values().flatten();
         let named = named.flat_map(|recorded| recorded.files).collect();
-        let run = self.guests.run;
-        let logs::Tidied { left, lost } = logs::tidy(&self.logs(), &named, run, &ours.collect());
-        let mut state = lock(&self.state);
-        (state.logs, state.left) = (left, left);
-        drop(state);
-        if !lost.is_empty() {
-            self.change(|state| state.lose(|file| lost.contains(file)));
+        let tidied = logs::tidy(&self.logs(), &named, ours.collect());
+        self.guests.crowd(&tidied.crowded);
+        lock(&self.state).logs = tidied.left;
+        if !tidied.lost.is_empty() || !tidied.crowded.is_empty() {
+            self.change(|state| state.lose(|file| tidied.lost.contains(file)));
         }
     }
 
@@ -806,6 +828,7 @@ impl Shared {
                     }
                 });
                 recorded.files.push(file.name.file());
+                recorded.last = nanos(file.at);
             }
             let about = About {
                 marked: nanos(last),
@@ -816,7 +839,6 @@ impl Shared {
                     device: String::new(),
                 }),
                 recordings: recordings.into_values().collect(),
-                root_memory: None,
             };
             let about = serde_json::to_vec_pretty(&about).unwrap_or_default();
             let id = nanos(last) / 1_000_000;
@@ -829,6 +851,7 @@ impl Shared {
 
     fn load(&self) {
         self.drop_zip();
+        self.drop_parts();
         self.report_ends();
         let mut there: BTreeSet<String> = logs::found(&self.logs())
             .iter()
@@ -890,50 +913,4 @@ impl Shared {
         self.delete(&dropped);
         self.tidy();
     }
-}
-
-impl MemoryCost {
-    fn of(memory: &[u8], copied: Duration) -> Self {
-        let ms = |time: Duration| time.as_secs_f64() * 1000.0;
-        let started = Instant::now();
-        std::hint::black_box(xxhash_rust::xxh3::xxh3_64(memory));
-        let hashed = started.elapsed();
-        let started = Instant::now();
-        let compressed = zstd::bulk::compress(memory, 1).map_or(0, |compressed| compressed.len());
-        Self {
-            bytes: memory.len(),
-            copied_in_ms: ms(copied),
-            hashed_in_ms: ms(hashed),
-            compressed_in_ms: ms(started.elapsed()),
-            compressed_bytes: compressed,
-        }
-    }
-}
-
-/// The name of each guest of the last run of the host whose data directory is `data` and what is
-/// kept of it, in the order they were loaded.
-pub fn recordings(data: &Path) -> Vec<(String, Vec<u8>)> {
-    let directory = data.join(REPORTS).join(LOGS);
-    let found = logs::found(&directory);
-    let run = found.last().map(|file| file.name.run);
-    let read = |name: String| {
-        let bytes = std::fs::read(directory.join(&name)).unwrap_or_default();
-        (name, bytes)
-    };
-    let larges = logs::larges(&directory).into_iter();
-    let larges = larges.filter(|(of, ..)| Some(*of) == run);
-    let larges: Vec<_> = larges.map(|(_, large, _)| read(large)).collect();
-    let mut guests = BTreeMap::<usize, Vec<(String, Vec<u8>)>>::new();
-    for file in found.iter().filter(|file| Some(file.name.run) == run) {
-        let files = guests
-            .entry(file.name.guest)
-            .or_insert_with(|| larges.clone());
-        files.push(read(file.name.file()));
-    }
-    let whole = guests
-        .into_values()
-        .map(|files| logs::unpack(files).recording);
-    whole
-        .filter_map(|whole| Some((Header::read(&whole).ok()?.name, whole)))
-        .collect()
 }

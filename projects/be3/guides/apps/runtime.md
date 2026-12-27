@@ -1107,14 +1107,14 @@ writes what it hears, and its `Replay` steps the same module through that with n
   its numbers or the frames sent before it. What a pointer points at is not hashed, so a call that
   differs only there (another buffer written to the gpu) goes unnoticed.
 - Two inputs are not recorded: whether a `memory.grow` within the guest's limit fails, as it does where
-  the device has no more memory, and how deep the stack goes before it overflows, which is V8's.
+  the device has no more memory, and how deep the stack goes before it overflows, which is V8's. A
+  NaN an instruction makes may also have its sign otherwise on ARM than on x86-64.
 - Loading runs the guest's constructors, so it is part of the first step. A step that was interrupted
   has no end in the recording: a replay runs it for two seconds, and says that it hangs (`End::Hangs`).
 - Only what the root spawns is recorded. What an app spawns is its worker, which it hands what it
   fetched.
-- Not recorded: pure guests, whose runs come out alike by themselves, and an instance granted files or
-  the network (`sandbox::spawn`), whose answers may be credentials; one given the network later is
-  recorded up to then.
+- Not recorded: pure guests, whose runs come out alike by themselves, and the stack, the one instance
+  granted files and the network (`sandbox::spawn`), whose answers may be credentials.
 
 A host test records its guests with `Options::reports` (`HostTest::recordings`).
 projects/be3/guides/running/replay.md replays a person's.
@@ -1125,9 +1125,10 @@ A guest writes to a buffer; the recorder's one background thread appends the buf
 a host that is killed loses little, and `logs::unpack` reads a file cut short up to its last whole
 frame. A frame of 64 KB or more, such as the fonts each guest is given, is a file of its own once a
 run (`{run}-large-{hash}`), which the reports name with the parts. A mark ends each guest's part, so a
-report names files that no longer change. A file goes once no guest of this run nor report needs it,
-and past 256 MB in all go those of the guests that ended first, of which no report names any before
-the others; the list says of a report that its recording is gone.
+report names files that no longer change. A file goes once no guest of this run nor report needs it.
+Past 256 MB in all whole guests go until 240 are left: those that ended and no report names, the
+other ended ones, then those that run, in each the one written last the longest ago first. The list
+says of a report that recordings of it are gone (`logs::tidy`).
 
 A guest is recorded from its start until it ends, or until one of these, after which it is recorded
 again only once it starts again. The strip says which guests are not recorded and why:
@@ -1138,13 +1139,18 @@ again only once it starts again. The strip says which guests are not recorded an
 - It sends a secret with no such word before: the person typed or pasted it as ordinary input. Then
   nothing is kept of it and of the root, through which its input came, nor any picture of this run,
   earlier marks included.
-- 32 MB are kept of it, 4 MB of all guests are not on the disk yet, or the disk refuses it.
+- 32 MB are kept of it, the large frames it was given among them; 4 MB of all guests, or 32 MB of
+  large frames, are not on the disk yet; it was given 4 MB and sent nothing; the disk refuses it; or
+  its files went to make room.
 
 **A frame says how secret it is** (`be_wasm_ops::secrecy`, two bits of its first byte), so whoever
 keeps frames can tell without decoding them. What it carries says so by its type, as it is encoded,
 however deep: be-wasm-password's `Password` that it holds one (`Secrecy::Held`), and its `Masked`,
 while it is true, that one may follow (`Secrecy::Ahead`). Every secret on a protocol is therefore a
-`Password`, or a `SecretText` where it is kept and shown, never a `String`.
+`Password`, or a `SecretText` where it is kept and shown, never a `String`. A block's content is bytes
+to all who carry it, so a kind of content that may hold a secret says so where it is declared
+(`BlockContent::HOLDS_SECRETS`), and its content and operations go in frames that are held secret
+(`HoldsSecrets`), as do those of a kind the host does not know.
 
 - A view that shows a field a secret is typed in says so in each of its window's asks from the frame
   the field appears in (`window-requests.masked`), before anything is typed there: beui counts them
@@ -1175,10 +1181,12 @@ Then every guest is recorded (Recording a guest), and:
   window is the rest, and it hears nothing of the strip (be-host's `root/reports.rs`).
 - **be-reports** draws the strip and the list: a root of its own over `be3:root/reports`, on a thread
   of its own (`be_host_root::aside`), so it answers whatever an app or be-root does, and what is
-  typed in it is in no recording. While the list is open it has the window and all its input.
+  typed in it is in no recording. While the list is open it has the host's main window and all its
+  input. A report deleted in it goes once it closes, until when it can be brought back. While the
+  session is locked it does not open, and a moment can still be marked.
 - **A mark** keeps the time of the press, the performance report, the device, the build, each
-  guest's recording so far with its module's SHA-256 and its step, what copying, hashing and
-  compressing the root's memory cost, and what the window showed (`Program::wants_capture`). A guest
+  guest's recording so far with its module's SHA-256 and its step, and what the window showed
+  (`Program::wants_capture`). A guest
   that stops by itself marks one too, once a module a run, of which the last ten nobody wrote in are
   kept.
 - **A run that ended by itself in front of the person** is a report at the next start: `Keeper::in_front`
@@ -1186,9 +1194,11 @@ Then every guest is recorded (Recording a guest), and:
   system ends what it likes.
 - **A root that stopped** leaves be-host running: the list then fills the window until the person
   closes it.
-- **Saving** makes one `reports.zip` through the save dialog, or in `reports/` where that fails. Past
-  25 MB it leaves out the recordings of the oldest reports, which it and the list name, and then holds
-  the pictures as the list shows them.
+- **Saving** makes one `reports.zip`, which goes to the window's share sheet where it has one, else
+  through the save dialog, or in `reports/` where that fails. Past 25 MB it leaves out recordings one
+  by one, those of the older reports first and in each of the guests that stepped last the longest ago,
+  but never the root's nor that of the guest in front at the newest; `without-recordings.txt` names
+  them. If the rest is too large, it holds the pictures of the oldest as the list shows them.
 
 The performance report's `recorder:` line says what recording costs. Reports are directories of
 `reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the

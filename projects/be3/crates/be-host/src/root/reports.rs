@@ -25,7 +25,12 @@ use be_host_root::{
     keeper::{self, Fault, Keeper, Kept, Moment, Shot, Told, Zip},
 };
 use be_lib_layers::Surface;
-use be_lib_ui_types::{ClipItem, window::WindowId};
+use be_lib_ui_types::{
+    ClipItem,
+    clipboard::{ClipFile, ClipFormat as _, Files},
+    window::WindowId,
+};
+use be_lib_window_system::clip::Clip;
 use be_sdk_api::{FileSave, SavedFile};
 use be_wasm_root_api::{
     AskedOfWindow, ImeShown, KeptReports, ReportPicture, Reporting, SafeArea, SavedReports,
@@ -42,6 +47,11 @@ use routes::{Routes, To};
 /// How high the strip is, in points, under what the platform keeps clear.
 const STRIP: f32 = 20.0;
 
+/// Where it ends, in points, under the `clear` the platform keeps clear.
+fn strip(clear: f32, scale: f32) -> f32 {
+    ((clear + STRIP) * scale).round() / scale
+}
+
 pub(super) struct Reports {
     keeper: Arc<dyn Keeper>,
     aside: Option<Aside<Served>>,
@@ -50,6 +60,8 @@ pub(super) struct Reports {
     failed: bool,
     /// Whether the host is behind other apps, or closing, where its system may end it.
     behind: bool,
+    /// Whether the session is locked: a moment can be marked, and the list does not open.
+    locked: bool,
     /// What the keeper's thread and the file dialogs left for the frame thread.
     left: Arc<Left>,
     input: Vec<Taken>,
@@ -137,6 +149,7 @@ impl Reports {
             display: be_wasm_host::Display::default(),
             failed: false,
             behind: false,
+            locked: false,
             left: Arc::default(),
             input: Vec::new(),
             routes: Routes::default(),
@@ -244,16 +257,22 @@ impl Reports {
         self.reporting.open
     }
 
+    /// Whether it has the keyboard, over the host's `focused` window.
+    pub(super) fn has_keyboard(&self) -> bool {
+        self.reporting.open && self.routes.focused.is_none_or(WindowId::is_main)
+    }
+
     /// Whether be-reports shows that the root stopped, or is about to, and the person closes the
     /// host.
     pub(super) fn outlives(&self) -> bool {
-        self.strip()
+        self.strip() && !self.locked
     }
 
-    /// How far down the root's window starts in the host's, in points.
-    pub(super) fn top(&self, safe_area: beui::Sides) -> f32 {
+    /// How far down the root's window starts in the host's, in points: whole pixels, `scale` to the
+    /// point, as what shows there is as sharp only so.
+    pub(super) fn top(&self, safe_area: beui::Sides, scale: f32) -> f32 {
         if self.strip() {
-            safe_area.top + STRIP
+            strip(safe_area.top, scale)
         } else {
             0.0
         }
@@ -288,8 +307,10 @@ impl Reports {
         if self.strip()
             && let Some(marks) = self.routes.marks(input)
         {
-            self.marks.extend(marks.then_some(at));
-            be_host_base::host::wake();
+            if marks {
+                self.marks.push(at);
+                be_host_base::host::wake();
+            }
             return None;
         }
         let to = self.routes.route(window, input, top * scale, locked);
@@ -322,18 +343,25 @@ impl Reports {
         match to {
             To::Root | To::Both | To::Crossed { reports: false } => Some(input.clone()),
             To::Crossed { reports: true } => Some(Input::PointerLeft),
-            To::Reports | To::Nobody => None,
+            To::Reports => None,
         }
     }
 
     /// What the window is asked for be-reports in the root's place, while its input is.
     pub(super) fn requests(&self, root: Requests) -> Option<Requests> {
-        (self.reporting.open || self.routes.pointer).then(|| Requests {
+        let open = self.reporting.open;
+        if open && !self.routes.pointed.is_main() {
+            return Some(Requests {
+                handles_back: self.asked.handles_back,
+                ..root
+            });
+        }
+        (open || self.routes.pointer).then(|| Requests {
             cursor: beui::CursorIcon::from_name(&self.asked.cursor).unwrap_or_default(),
             cursor_window: None,
             pointer_locked: false,
             every_sample: self.asked.every_sample,
-            handles_back: match self.reporting.open {
+            handles_back: match open {
                 true => self.asked.handles_back,
                 false => root.handles_back,
             },
@@ -412,8 +440,9 @@ impl Reports {
         self.keeper.finish();
     }
 
-    /// Asks the person where to put the file of reports, or says why there is none.
-    fn zipped(&self, zipped: Result<Zip, String>) {
+    /// Hands the file of reports to the window's share sheet, or, where there is none, asks the
+    /// person where to put it; or says why there is no file.
+    fn zipped(&self, zipped: Result<Zip, String>, context: &beui::native::Context) {
         let left = Arc::clone(&self.left);
         let Zip {
             bytes,
@@ -423,6 +452,19 @@ impl Reports {
             Ok(zip) => zip,
             Err(why) => return left.answer(Answer::Saved(Err(why))),
         };
+        if context.requests().has_share_sheet() {
+            let file = ClipFile {
+                name: keeper::ZIP.to_owned(),
+                data: bytes,
+            };
+            let files = Files { files: vec![file] };
+            context.requests().share(Clip::items([files.to_item()]));
+            return left.answer(Answer::Saved(Ok(Some(SavedReports {
+                kept: None,
+                without,
+                small,
+            }))));
+        }
         let keeper = Arc::clone(&self.keeper);
         let file = SavedFile {
             name: keeper::ZIP.to_owned(),
@@ -459,8 +501,9 @@ impl RootShell {
         context: &beui::native::Context,
         mut rect: beui::Rect,
     ) -> beui::Rect {
-        let safe_area = context.windows().safe_area();
-        let top = self.reports.as_ref().map(|reports| reports.top(safe_area));
+        let (safe_area, scale) = (context.windows().safe_area(), context.pixels_per_point());
+        let reports = self.reports.as_ref();
+        let top = reports.map(|reports| reports.top(safe_area, scale));
         self.surfaces.top = top.unwrap_or_default();
         rect.min.y += self.surfaces.top;
         rect
@@ -477,10 +520,14 @@ impl RootShell {
         let Some(mut reports) = self.reports.take() else {
             return;
         };
+        let locked = super::platform::locked(&self.core);
+        if std::mem::replace(&mut reports.locked, locked) != locked && locked {
+            self.open_reports(&mut reports, false);
+        }
         self.serve_reports(&mut reports, context);
         if reports.failed {
             // The app has its window back, and the host is one that cannot record.
-            self.open_reports(&mut reports, context, false);
+            self.open_reports(&mut reports, false);
         }
         if !reports.strip() && !reports.covers() {
             reports.tells = false;
@@ -495,7 +542,7 @@ impl RootShell {
                 reports.wakes(waker);
             }
             if reports.failed {
-                self.open_reports(&mut reports, context, false);
+                self.open_reports(&mut reports, false);
             }
         }
         if reports.aside.is_some()
@@ -503,7 +550,7 @@ impl RootShell {
         {
             reports.fail(&why);
             self.surfaces.show_reports(None, &mut self.document);
-            self.open_reports(&mut reports, context, false);
+            self.open_reports(&mut reports, false);
             context.request_repaint();
         }
         self.reports = Some(reports);
@@ -524,10 +571,28 @@ impl RootShell {
                     reports.tells = true;
                     context.request_repaint();
                 }
-                AskedOfRecording::ShowReports => self.open_reports(reports, context, true),
+                AskedOfRecording::ShowReports => self.open_reports(reports, true),
             }
             if let Some(root) = &mut self.root {
                 reports.tell(root);
+            }
+        }
+        for answer in reports.left.take() {
+            // Whoever asked may be gone: the file the person asked for is saved all the same.
+            let tell = |answer: Box<dyn FnOnce(&mut Root) + Send>| {
+                if let Some(aside) = &reports.aside {
+                    aside.before(move |root| {
+                        answer(root);
+                        Ok(())
+                    });
+                }
+            };
+            match answer {
+                Answer::Zipped(zipped) => reports.zipped(zipped, context),
+                Answer::Picture(report, picture) => {
+                    tell(Box::new(move |root| root.answer_picture(report, &picture)));
+                }
+                Answer::Saved(saved) => tell(Box::new(move |root| root.answer_saved(&saved))),
             }
         }
         if reports.failed {
@@ -544,7 +609,7 @@ impl RootShell {
         }
         // Once what the window showed of it is kept.
         if reports.reporting.stopped.is_some() && !reports.reporting.open && !reports.wants_shot() {
-            self.open_reports(reports, context, true);
+            self.open_reports(reports, true);
         }
     }
 
@@ -558,11 +623,6 @@ impl RootShell {
     ) {
         let since = context.clock().now().saturating_duration_since(at);
         let at = beui::reactive::wall_clock().saturating_sub(since);
-        let memory = self.root.as_ref().map(|root| {
-            let started = Instant::now();
-            let memory = root.copy_memory();
-            (memory, started.elapsed())
-        });
         let report = reports.keeper.mark(Moment {
             at,
             fault,
@@ -571,7 +631,6 @@ impl RootShell {
                 &(self.threads.line() + &reports.keeper.cost()),
             ),
             device: self.device(),
-            memory,
         });
         reports.shots.push(report);
         reports.reporting.marked = Some(super::nanos(at));
@@ -579,9 +638,18 @@ impl RootShell {
         context.request_repaint();
     }
 
-    /// Opens the list over the window, or closes it: the root hears that its window lost the
-    /// pointers and the keyboard, or has the keyboard again.
-    fn open_reports(&mut self, reports: &mut Reports, context: &beui::native::Context, open: bool) {
+    /// Closes the list, if it is open.
+    pub(super) fn close_reports(&mut self) {
+        if let Some(mut reports) = self.reports.take() {
+            self.open_reports(&mut reports, false);
+            self.reports = Some(reports);
+        }
+    }
+
+    /// Opens the list over the window, unless the session is locked, or closes it: the root hears
+    /// that its window lost the pointers and the keyboard, or has the keyboard again.
+    fn open_reports(&mut self, reports: &mut Reports, open: bool) {
+        let open = open && !reports.locked;
         if std::mem::replace(&mut reports.reporting.open, open) == open {
             return;
         }
@@ -589,19 +657,20 @@ impl RootShell {
         reports.pressed = None;
         reports.routes.open(open);
         self.surfaces.cover(open, &mut self.document);
-        let scale = context.pixels_per_point();
-        let focused = reports.routes.focused.is_some();
-        let gives = |window, input| Taken::Input(window, input, scale, None);
+        // Neither has a place.
+        let gives = |window, input| Taken::Input(window, input, 1.0, None);
+        let focused = reports.routes.focused.is_some_and(WindowId::is_main);
         reports.input.extend([
             gives(WindowId::MAIN, Input::PointersCancelled),
             gives(WindowId::MAIN, Input::Focus(open && focused)),
         ]);
         let window = self.surfaces.focused();
-        self.window_input().extend([
-            gives(window, Input::PointersCancelled),
-            gives(window, Input::Focus(!open && focused)),
-        ]);
-        context.request_repaint();
+        let input = self.window_input();
+        input.push(gives(window, Input::PointersCancelled));
+        if focused {
+            input.push(gives(window, Input::Focus(!open)));
+        }
+        be_host_base::host::wake();
     }
 
     /// Tells be-reports what is new, asks it for its frame, and shows the last it drew.
@@ -633,7 +702,7 @@ impl RootShell {
                     bottom: 0.0,
                     ..keeps_clear
                 };
-                rect.top() + reports.top(safe_area)
+                rect.top() + reports.top(safe_area, context.pixels_per_point())
             }
         };
         let area = beui::Rect::from_min_max(rect.min, beui::pos2(rect.right(), bottom));
@@ -653,6 +722,10 @@ impl RootShell {
         let Some(aside) = &reports.aside else {
             return Ok(());
         };
+        let shares = context.requests().has_share_sheet();
+        if std::mem::replace(&mut reports.reporting.shares, shares) != shares {
+            reports.tells = true;
+        }
         if take(&mut reports.tells) {
             let Kept { since, left_out } = reports.keeper.kept();
             let reporting = Reporting {
@@ -672,23 +745,6 @@ impl RootShell {
                 root.answer_paste(id, item);
                 Ok(())
             });
-        }
-        for answer in reports.left.take() {
-            match answer {
-                Answer::Zipped(zipped) => reports.zipped(zipped),
-                Answer::Picture(report, picture) => {
-                    aside.before(move |root| {
-                        root.answer_picture(report, &picture);
-                        Ok(())
-                    });
-                }
-                Answer::Saved(saved) => {
-                    aside.before(move |root| {
-                        root.answer_saved(&saved);
-                        Ok(())
-                    });
-                }
-            }
         }
         let handed = super::runs(take(&mut reports.input), origin).map(|(_, run)| match run {
             Run::Input { scale, events } => Handed::Input { scale, events },
@@ -739,9 +795,12 @@ impl RootShell {
         }
         super::take_acts(&mut reports.input, WindowId::MAIN, context, acts);
         if reports.reporting.open {
-            let ime = reports.ime.as_deref().map(beui::ImeArea::decode);
-            context.text_input().set_ime_area(ime.transpose()?);
-            context.software_keyboard().follow();
+            // Another window that has the keyboard keeps it.
+            if reports.routes.focused.is_none_or(WindowId::is_main) {
+                let ime = reports.ime.as_deref().map(beui::ImeArea::decode);
+                context.text_input().set_ime_area(ime.transpose()?);
+                context.software_keyboard().follow();
+            }
         }
         for asked in taken.asked {
             self.serve_asked(reports, context, asked);
@@ -768,7 +827,7 @@ impl RootShell {
                 let at = reports.pressed.take().unwrap_or(now);
                 self.mark(reports, context, at, None);
             }
-            AskedOfReports::Open(open) => self.open_reports(reports, context, open),
+            AskedOfReports::Open(open) => self.open_reports(reports, open),
             AskedOfReports::Write { report, text } => reports.keeper.write(report, text),
             AskedOfReports::Delete(ids) => reports.keeper.delete(ids),
             AskedOfReports::Save(ids) => {

@@ -30,7 +30,7 @@ fn editors_that_go_with_their_app_let_go_of_their_blocks() {
     editor.instance = other;
     let (held, sent) = editor.replica_again(block, CounterContent::CONTENT_TYPE);
     editor.app.enter(|| {
-        let resend = held.send(FromEditor::Resend.encode());
+        let resend = held.send(FromEditor::Resend.encode().into());
         spawn(async move {
             let _ = resend.await;
         });

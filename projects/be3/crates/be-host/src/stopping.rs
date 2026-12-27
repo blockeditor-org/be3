@@ -27,11 +27,12 @@ pub(crate) fn listen(heard: impl Fn() + Send + 'static) {
 
 /// Calls `heard`, and ends the process with `code` if it still runs after `limit`.
 fn end(heard: impl Fn(), code: i32, limit: Duration) {
-    // Whatever becomes of its window, no fault ends it from here on.
-    be_host_root::keeper::closes();
+    let ends = std::time::Instant::now() + limit;
     heard();
     say(format_args!("the system stops it"));
-    std::thread::sleep(limit);
+    // Whatever becomes of its window, no fault ends it from here on.
+    be_host_root::keeper::closes();
+    std::thread::sleep(ends.saturating_duration_since(std::time::Instant::now()));
     say(format_args!(
         "ended before it closed, so the last changes may be lost"
     ));

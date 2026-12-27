@@ -1,5 +1,11 @@
 use crate::{HostTest, Options, Player, server};
 
+mod no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block;
+mod where_there_is_a_share_sheet_reports_are_handed_to_it;
+mod a_reports_file_asked_for_as_the_list_closes_is_saved;
+mod a_window_closed_over_the_reports_asks_about_what_is_not_saved;
+mod a_locked_session_shows_no_reports_and_marks_a_moment;
+mod a_host_whose_frame_panics_ended_by_itself_at_the_next_start;
 mod a_beui_demos_dock_joins_the_workspace_dock_as_a_locked_group;
 mod a_block_added_from_the_files_is_named_in_its_row;
 mod a_block_added_to_my_files_from_a_slow_server_stays_in_it;
@@ -399,6 +405,13 @@ fn share_link(host: &mut HostTest) -> String {
             value.contains("#share/").then(|| value.to_owned())
         })
         .expect("the share dialog shows the link it made")
+}
+
+fn opens_the_performance_panel(host: &mut HostTest) {
+    host.click("#file-tree.host-menu");
+    host.wait("#host.menu.status");
+    host.click("#host.menu.panel.Performance");
+    host.wait("#performance.record");
 }
 
 /// The question the root asks before it closes with changes not saved.

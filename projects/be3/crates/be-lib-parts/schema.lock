@@ -33,6 +33,7 @@ struct SavedPart#Node
 struct WrittenContent
   1 bytes
   2 parts
+  3 secrets
 
 struct WrittenNode
   1 parts

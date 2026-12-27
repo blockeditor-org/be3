@@ -154,6 +154,7 @@ impl Registration {
                 first_part: C::LOADS == Loads::FirstPart,
                 merges_parts: false,
                 log: false,
+                secrets: C::HOLDS_SECRETS,
                 blank: Vec::new(),
                 blank_description: Description::default(),
                 reads: None,

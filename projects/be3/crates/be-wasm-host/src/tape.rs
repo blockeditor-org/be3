@@ -1,7 +1,8 @@
 //! What a guest is given and what it does with it, for whoever records it or gives it the same
-//! again (projects/be3/guides/apps/runtime.md, Recording a guest). A step depends on the guest's memory, the frames
-//! delivered to it and what its imports answer, and nothing else, so a `Tape` hears exactly those:
-//! the frames, and each answer the host gives that the guest could not have had from its own state.
+//! again (projects/be3/guides/apps/runtime.md, Recording a guest). A step depends on the guest's
+//! memory, the frames delivered to it and what its imports answer, and nothing else, so a `Tape`
+//! hears exactly those: the frames, and each answer the host gives that the guest could not have
+//! had from its own state.
 //! Those are the gpu's, its clocks' and its randomness. The rest of what it calls (its transport,
 //! its standard error, its empty environment) comes out alike by itself, and is not heard.
 

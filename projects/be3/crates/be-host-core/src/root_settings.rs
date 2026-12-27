@@ -147,7 +147,7 @@ impl SettingsGraph for Stack<'_> {
         &self,
         block: Uuid,
         block_type: Uuid,
-        content: Vec<u8>,
+        content: be_lib_parts::WrittenContent,
         parent: BlockParent,
         owner_only: bool,
     ) -> Uuid {
@@ -158,7 +158,7 @@ impl SettingsGraph for Stack<'_> {
             block_type,
             parent,
             BlockMetadata::default(),
-            Some(be_lib_parts::WrittenContent::whole(content)),
+            Some(content),
             owner_only,
         );
         block

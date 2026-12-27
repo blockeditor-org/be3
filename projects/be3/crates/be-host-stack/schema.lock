@@ -541,6 +541,7 @@ struct KnownKind
   3 blank
   4 derived
   5 reads
+  6 secrets
 
 struct Listed
   1 members

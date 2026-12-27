@@ -878,6 +878,8 @@ pub mod reports {
         pub marked: Option<u64>,
         /// How far back the recordings reach, in nanoseconds since the Unix epoch.
         pub since: Option<u64>,
+        /// Whether the window has a share sheet, which `save` then hands the file to.
+        pub shares: bool,
         /// Each guest that runs and is recorded no more, and why.
         pub left_out: Vec<String>,
         /// The newest first.
@@ -912,13 +914,14 @@ pub mod reports {
         pub pixels: Vec<u8>,
     }
 
-    /// The file of reports that was saved (`save`).
+    /// The file of reports that was saved, or handed to the share sheet (`save`).
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SavedReports {
         /// Where the host keeps it, if it could not have the person choose.
         pub kept: Option<KeptReports>,
-        /// The reports whose recordings it would have been too large with.
+        /// The reports whose recordings it would have been too large with, so it has not all of
+        /// them.
         pub without: Vec<u64>,
         /// Those whose pictures it would have been too large with, so it has small ones.
         pub small: Vec<u64>,
@@ -947,7 +950,8 @@ pub mod reports {
         async fn write(report: u64, text: String);
         /// Deletes `reports`. It answers at once.
         async fn delete(reports: Vec<u64>);
-        /// Asks the person where to save one file holding `reports`: none once they choose nowhere.
+        /// Asks the person where to save one file holding `reports`, none once they choose nowhere,
+        /// or hands it to the window's share sheet, if it has one (`reporting.shares`).
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
         async fn save(reports: Vec<u64>) -> Result<Option<SavedReports>, String>;

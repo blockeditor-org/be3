@@ -7,6 +7,9 @@ use crate::{BlockContent, BlockMove, ChildChange, ContentError, LiveEdit, Merge,
 pub trait Root: Model + Send + Sync + 'static {
     const CONTENT_TYPE: Uuid;
 
+    /// `BlockContent::HOLDS_SECRETS` of its documents.
+    const HOLDS_SECRETS: bool = false;
+
     fn undoable(change: &Change) -> bool {
         let _ = change;
         true
@@ -99,6 +102,8 @@ impl<R: Root> BlockContent for Document<R> {
     const CONTENT_TYPE: Uuid = R::CONTENT_TYPE;
 
     const FROZEN: bool = <R as be_wasm_schema::Encode>::FROZEN;
+
+    const HOLDS_SECRETS: bool = R::HOLDS_SECRETS;
 
     fn schema() -> String {
         be_wasm_schema::Descriptor::of::<R>().to_string()

@@ -15,6 +15,8 @@ pub(super) struct Routes {
     pub(super) pointer: bool,
     /// The pointer's buttons that are held.
     buttons: BTreeSet<PointerButton>,
+    /// The window the pointer was last in.
+    pub(super) pointed: WindowId,
     /// The touches that began in the strip.
     touches: BTreeSet<be_lib_ui_types::TouchId>,
 }
@@ -25,7 +27,6 @@ pub(super) enum To {
     Root,
     Reports,
     Both,
-    Nobody,
     /// The one named hears it, and the other that the pointer left.
     Crossed {
         reports: bool,
@@ -41,24 +42,27 @@ impl Default for Routes {
             marking: false,
             pointer: false,
             buttons: BTreeSet::new(),
+            pointed: WindowId::MAIN,
             touches: BTreeSet::new(),
         }
     }
 }
 
 impl Routes {
-    /// The list opens over the window or closes, and nothing that was held is anyone's.
+    /// The list opens over the host's main window or closes, and nothing that was held in it is
+    /// anyone's.
     pub(super) fn open(&mut self, open: bool) {
         *self = Self {
             open,
             focused: self.focused,
             modifiers: self.modifiers,
+            pointed: self.pointed,
             ..Self::default()
         };
     }
 
-    /// Who hears `input` in `window`, whose top `strip` pixels are be-reports'. `locked` as the
-    /// root holds the pointer.
+    /// Who hears `input` in `window`: the main one's top `strip` pixels are be-reports', and all of
+    /// it while the list is open. `locked` as the root holds the pointer.
     pub(super) fn route(
         &mut self,
         window: WindowId,
@@ -66,6 +70,9 @@ impl Routes {
         strip: f32,
         locked: bool,
     ) -> To {
+        if let Input::PointerMoved(_) | Input::PointerButton { .. } | Input::Pen { .. } = input {
+            self.pointed = window;
+        }
         match input {
             Input::Focus(focused) => {
                 // One window has it before the other says that it lost it, or after.
@@ -74,12 +81,16 @@ impl Routes {
                 } else if self.focused == Some(window) {
                     self.focused = None;
                 }
-                return if self.open { To::Reports } else { To::Root };
+                return match self.open && window.is_main() {
+                    true => To::Reports,
+                    false => To::Root,
+                };
             }
             Input::Modifiers(modifiers) => {
                 self.modifiers = *modifiers;
                 return To::Both;
             }
+            _ if !window.is_main() => return To::Root,
             Input::PointersCancelled => {
                 self.buttons.clear();
                 self.touches.clear();
@@ -89,13 +100,9 @@ impl Routes {
             _ => {}
         }
         if self.open {
-            return if window.is_main() {
-                To::Reports
-            } else {
-                To::Nobody
-            };
+            return To::Reports;
         }
-        if !window.is_main() || locked {
+        if locked {
             return To::Root;
         }
         let to = |reports| if reports { To::Reports } else { To::Root };

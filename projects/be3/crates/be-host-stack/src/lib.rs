@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use std::path::PathBuf;
 
 use be_sdk_type_api::Change;
+use be_wasm_password::HoldsSecrets;
 use uuid::Uuid;
 
 pub mod accounts;
@@ -300,6 +301,18 @@ pub fn is_known(content_type: Uuid) -> bool {
 /// What the page reads of `content_type` once a module of the running stack described it.
 pub fn kind_of(content_type: Uuid) -> Option<KnownKind> {
     with_stack(|stack| stack.view.kinds.get(&content_type).cloned().flatten()).flatten()
+}
+
+/// Whether content of `content_type` may be a secret (`BlockContent::HOLDS_SECRETS`), as content of
+/// a type no module described yet may.
+pub fn holds_secrets(content_type: Uuid) -> HoldsSecrets {
+    HoldsSecrets(
+        with_stack(|stack| match stack.view.kinds.get(&content_type) {
+            Some(Some(kind)) => kind.secrets,
+            _ => true,
+        })
+        .unwrap_or(true),
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -29,6 +29,7 @@ use raw_window_handle as rwh;
 use be_lib_geometry::{Vec2, pos2, vec2};
 use be_lib_ui_types::FileSave;
 use be_lib_ui_types::WindowId;
+use be_lib_ui_types::clipboard::Files;
 use be_lib_ui_types::{
     BackEdge, BackGesture, ImeArea, ImeEvent, ImeText, Input, Key, Keystroke, Modifiers, Pen,
     PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
@@ -537,9 +538,27 @@ impl AndroidPlatform {
         });
     }
 
-    /// Sends the clip's plain text with an `ACTION_SEND` intent, through the system's chooser.
+    /// Sends the clip's file, or its plain text, with an `ACTION_SEND` intent, through the system's
+    /// chooser.
     fn share(&self, clip: &Clip) {
-        let (Some(view), Some(text)) = (&self.view, clip.plain_text()) else {
+        let Some(view) = &self.view else {
+            return;
+        };
+        let files = clip.ready_items().into_iter().find_map(|item| item.decode::<Files>());
+        if let Some(file) = files.and_then(|files| files.files.into_iter().next()) {
+            return self.tell_java(|env| {
+                let name = env.new_string(&file.name)?;
+                let data = env.byte_array_from_slice(&file.data)?;
+                env.call_method(
+                    view.as_obj(),
+                    jni_str!("shareFile"),
+                    jni_sig!("(Ljava/lang/String;[B)V"),
+                    &[JValue::Object(&name), JValue::Object(&data)],
+                )?;
+                Ok(())
+            });
+        }
+        let Some(text) = clip.plain_text() else {
             return;
         };
         self.tell_java(|env| {

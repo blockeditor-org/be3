@@ -16,8 +16,9 @@ fn a_run_that_ends_by_itself_in_front_is_a_report_at_the_next_start() {
     host.click("#reports.open");
     host.wait("The app ended by itself.");
     host.click("Button \"Delete this report\"");
-    host.wait("No reports yet");
+    host.wait("Deleted: ");
     host.click("#reports.back");
+    host.gone("Reports (1)");
 
     host.type_leave_and_end("");
     host.wait("Tap here when something goes wrong");

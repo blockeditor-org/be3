@@ -121,6 +121,7 @@ pub fn run(arguments: &[String]) -> Result<ExitCode, String> {
 
     let manifest = crate::read(options.get("manifest")?)?
         .replace("${be3Label}", options.get("label")?)
+        .replace("${package}", options.get("package")?)
         .replacen(
             "<manifest ",
             &format!("<manifest package=\"{}\" ", options.get("package")?),

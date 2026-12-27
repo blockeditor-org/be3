@@ -3,11 +3,11 @@
 //! the apps a root embeds. It reaches what stays with the host that runs
 //! it through `ServingHost`.
 
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 use be_host_base::host;
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::EditorInstanceId;
+use be_sdk_api::{EditorInstanceId, ReplicaFrame};
 use be_sdk_api::blocks::BlockValue;
 use be_sdk_app_host::blocks::Subject;
 use be_sdk_type_guest::editor::{FromEditor, Gesture, ToEditor};
@@ -700,7 +700,7 @@ impl InstanceBlocks {
     fn relay_frames(
         &mut self,
         instance: EditorInstanceId,
-        send: &mut impl FnMut(be_sdk_api::ops::OpId, &Vec<u8>) -> bool,
+        send: &mut impl FnMut(be_sdk_api::ops::OpId, &ReplicaFrame) -> bool,
     ) {
         let mut blocked = HashSet::default();
         let mut kept = Vec::new();
@@ -731,7 +731,7 @@ impl InstanceBlocks {
             let Some(frame) = be_host_stack::snapshot_frame(block) else {
                 continue;
             };
-            if self.relay_frame(block, &frame, send)
+            if self.relay_frame(block, &Arc::new(frame), send)
                 && let Some(link) = self.link_mut(block)
             {
                 link.awaiting_preview = false;
@@ -742,8 +742,8 @@ impl InstanceBlocks {
     fn relay_frame(
         &mut self,
         block: Uuid,
-        frame: &Vec<u8>,
-        send: &mut impl FnMut(be_sdk_api::ops::OpId, &Vec<u8>) -> bool,
+        frame: &Arc<Vec<u8>>,
+        send: &mut impl FnMut(be_sdk_api::ops::OpId, &ReplicaFrame) -> bool,
     ) -> bool {
         let Some(replica) = self.held.replica(block) else {
             return true;
@@ -756,7 +756,11 @@ impl InstanceBlocks {
         if link.resuming && !snapshot {
             return true;
         }
-        if !send(replica, frame) {
+        let carried = ReplicaFrame {
+            bytes: Arc::clone(frame),
+            secrets: be_host_stack::holds_secrets(link.content_type),
+        };
+        if !send(replica, &carried) {
             return false;
         }
         // Only a snapshot gives the editor its content: operations or presence the replica sent
@@ -846,11 +850,11 @@ fn can_view(block: Uuid) -> bool {
 }
 
 impl Serving {
-    fn replica_frame(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
+    fn replica_frame(&mut self, instance: EditorInstanceId, block: Uuid, frame: &[u8]) -> bool {
         // An editor of a revision preview only reads the blocks it names, by whatever ids.
         let editable = editable(block) && !self.previewing(instance);
         let viewable = be_host_stack::may_load(block);
-        let message = FromEditor::decode(&frame);
+        let message = FromEditor::decode(frame);
         let Some(entry) = self.blocks.get_mut(&instance) else {
             return false;
         };
@@ -901,7 +905,7 @@ impl Serving {
             link.awaiting_preview = true;
         }
         if !(resend && attaching) {
-            be_host_stack::from_editor(block, instance.0, &self.app_id, &frame);
+            be_host_stack::from_editor(block, instance.0, &self.app_id, frame);
         }
         true
     }

@@ -523,6 +523,7 @@ struct Reporting
   6 reports
   7 since
   8 left_out
+  9 shares
 
 struct ReportsCloseArgs
 

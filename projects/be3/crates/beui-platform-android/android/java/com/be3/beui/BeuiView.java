@@ -495,6 +495,10 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         });
     }
 
+    public void shareFile(String name, byte[] data) {
+        post(() -> SharedFile.share((Activity) getContext(), name, data));
+    }
+
     public void finishActivity() {
         post(() -> ((Activity) getContext()).finish());
     }
