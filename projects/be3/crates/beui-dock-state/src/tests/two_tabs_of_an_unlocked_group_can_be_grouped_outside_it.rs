@@ -13,7 +13,10 @@ fn two_tabs_of_an_unlocked_group_can_be_grouped_outside_it() {
         .iter()
         .position(|entry| *entry == Entry::Tab(TabId::new(11)))
         .expect("the unlocked tab sits outside the group");
-    let target = DockDrop::Group { leaf, index: onto };
+    let target = DockDrop::Group {
+        leaf,
+        onto: state.entries(leaf)[onto],
+    };
 
     assert!(state.admits(Entry::Tab(TabId::new(10)), target));
     state.drop_tab(TabId::new(10), target);

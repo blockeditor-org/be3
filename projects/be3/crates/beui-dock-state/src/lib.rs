@@ -118,18 +118,19 @@ pub enum DockDrop {
         leaf: LeafId,
         index: usize,
     },
+    /// Into the tab `onto` of `leaf`.
     Group {
         leaf: LeafId,
-        index: usize,
+        onto: Entry,
     },
     Split {
         leaf: LeafId,
         side: Side,
     },
-    /// Into the tab at `index`, which holds one document so far, in a pane beside it.
+    /// Into the tab `onto` of `leaf`, which holds one document so far, in a pane beside it.
     Within {
         leaf: LeafId,
-        index: usize,
+        onto: Entry,
         side: Side,
     },
     Window {
@@ -1325,20 +1326,11 @@ impl DockState {
                     state.insert_entry(leaf, index, entry);
                 });
             }
-            DockDrop::Group { leaf, index } => {
-                let Some(onto) = self.entries(leaf).get(index).copied() else {
-                    return;
-                };
-                if onto == entry {
-                    return;
-                }
+            DockDrop::Group { onto, .. } => {
                 self.take(entry);
                 self.join(onto, vec![entry], Some(entry));
             }
-            DockDrop::Within { leaf, index, side } => {
-                let Some(onto) = self.entries(leaf).get(index).copied() else {
-                    return;
-                };
+            DockDrop::Within { onto, side, .. } => {
                 self.take(entry);
                 self.hold_beside(onto, side, vec![entry]);
             }
@@ -1409,23 +1401,13 @@ impl DockState {
                 self.vacate(leaf, moved.keep);
                 self.insert_entries(onto, index, entries, shown)
             }
-            DockDrop::Group { leaf: onto, index } => {
-                let Some(target) = self.entries(onto).get(index).copied() else {
-                    return;
-                };
+            DockDrop::Group { onto, .. } => {
                 self.vacate(leaf, moved.keep);
-                self.join(target, entries, shown)
+                self.join(onto, entries, shown)
             }
-            DockDrop::Within {
-                leaf: onto,
-                index,
-                side,
-            } => {
-                let Some(target) = self.entries(onto).get(index).copied() else {
-                    return;
-                };
+            DockDrop::Within { onto, side, .. } => {
                 self.vacate(leaf, moved.keep);
-                self.hold_beside(target, side, entries)
+                self.hold_beside(onto, side, entries)
             }
             DockDrop::Split { leaf: onto, side } => {
                 let area = self.area_split_off(leaf, onto);
@@ -1523,17 +1505,17 @@ impl DockState {
     }
 
     pub fn group_with_next(&mut self, leaf: LeafId, index: usize) {
-        let Some(next) = self.entries(leaf).get(index + 1).copied() else {
+        let Some(&[onto, next]) = self.entries(leaf).get(index..index + 2) else {
             return;
         };
-        self.drop_entry(next, DockDrop::Group { leaf, index });
+        self.drop_entry(next, DockDrop::Group { leaf, onto });
     }
 
     pub fn split_with_next(&mut self, leaf: LeafId, index: usize) {
-        let Some(next) = self.entries(leaf).get(index + 1).copied() else {
+        let Some(&[onto, next]) = self.entries(leaf).get(index..index + 2) else {
             return;
         };
-        self.drop_entry(next, DockDrop::Group { leaf, index });
+        self.drop_entry(next, DockDrop::Group { leaf, onto });
         let Some((inner, _)) = self.locate(next) else {
             return;
         };
@@ -1950,21 +1932,20 @@ impl DockState {
         let landing = match target {
             DockDrop::Window { .. } => None,
             DockDrop::Tab { leaf, .. } | DockDrop::Split { leaf, .. } => Some(leaf),
-            DockDrop::Group { leaf, index } => match self.entries(leaf).get(index) {
-                None => return false,
-                Some(onto) if *onto == entry => return false,
-                Some(onto) => match self.joined_by(*onto, &[entry]) {
+            DockDrop::Group { leaf, onto } => {
+                if onto == entry || !self.entries(leaf).contains(&onto) {
+                    return false;
+                }
+                match self.joined_by(onto, &[entry]) {
                     Some(group) => self.last_leaf(group),
                     None => Some(leaf),
-                },
-            },
-            DockDrop::Within { leaf, index, .. } => {
-                let onto = self.entries(leaf).get(index).copied();
-                let alone = onto.is_some_and(|onto| {
-                    onto != entry
-                        && self.document_group_of(leaf).is_none()
-                        && self.joined_by(onto, &[entry]).is_none()
-                });
+                }
+            }
+            DockDrop::Within { leaf, onto, .. } => {
+                let alone = onto != entry
+                    && self.entries(leaf).contains(&onto)
+                    && self.document_group_of(leaf).is_none()
+                    && self.joined_by(onto, &[entry]).is_none();
                 if !alone {
                     return false;
                 }

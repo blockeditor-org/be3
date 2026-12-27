@@ -65,9 +65,12 @@ fn act(state: &mut DockState, random: &mut Random) {
             leaf: onto,
             side: [Side::Left, Side::Below][random.below(2)],
         },
-        2 => DockDrop::Group {
-            leaf: onto,
-            index: 0,
+        2 => match state.entries(onto).first() {
+            Some(first) => DockDrop::Group {
+                leaf: onto,
+                onto: *first,
+            },
+            None => return,
         },
         3 => {
             for group in entries.into_iter().filter_map(Entry::group) {
@@ -78,10 +81,13 @@ fn act(state: &mut DockState, random: &mut Random) {
             return;
         }
         4 => return state.set_active_index(leaf, random.below(entries.len())),
-        5 => DockDrop::Within {
-            leaf: onto,
-            index: 0,
-            side: [Side::Left, Side::Below][random.below(2)],
+        5 => match state.entries(onto).first() {
+            Some(first) => DockDrop::Within {
+                leaf: onto,
+                onto: *first,
+                side: [Side::Left, Side::Below][random.below(2)],
+            },
+            None => return,
         },
         _ => DockDrop::Tab {
             leaf: onto,
