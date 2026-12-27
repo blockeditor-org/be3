@@ -1,4 +1,5 @@
 use crate::card::Card;
+use crate::list::List;
 use crate::place::Place;
 use crate::sheet::AnchoredSheet;
 use beui_components_unstyled as unstyled;
@@ -25,6 +26,7 @@ pub fn PopoverPopup(
     let max_width = create_memo(move || Some(max_width.get()));
     view! {
         <unstyled::Popover label open>||
+            <List spacing=Space::None>
             <Anchored
                 anchor=over
                 placement=Placement::CenterOn
@@ -35,6 +37,7 @@ pub fn PopoverPopup(
                     <unstyled::PopoverContent>{content.call(popup)}</unstyled::PopoverContent>
                 </PopupFace>
             </Anchored>
+            </List>
         </unstyled::Popover>
     }
 }

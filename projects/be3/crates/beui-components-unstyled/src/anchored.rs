@@ -1,5 +1,6 @@
 use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::{Beak, Overlay};
+use crate::sheet::on_sheet_gone;
 use beui_view::measure::measure;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -80,10 +81,9 @@ pub(crate) fn popup_area() -> Prop<Option<Rect>> {
 /// pinned to the anchor's node) when a mouse or pen opened it, the sheet its face builds when a
 /// finger did (`touched_by_finger`), unless `sheet` says otherwise. A dismiss writes `open`
 /// false; an `Inert` one (a tooltip) takes no dismissal, so it never claims Back or a press
-/// outside. The dropdown's face is built each time it opens and removed once it has closed, and
-/// the sheet's stays from the first time one opens (what its `ModalSheet` holds comes and goes),
-/// so a caller keeps its state while closed by wrapping it in a `Kept`; bind focus to the
-/// handle's `open`, not to its own. `beak` points an arrow at the anchor from the frame the face
+/// outside. It is built each time it opens and dropped once its close has finished leaving, so
+/// a closed one costs nothing; a caller keeps its state while closed by wrapping it in a `Kept`.
+/// Bind focus to the handle's `open`, not to its own. `beak` points an arrow at the anchor from the frame the face
 /// binds to `PopupHandle::pointer`, as far as the face says.
 #[component]
 pub fn Anchored(
@@ -92,13 +92,58 @@ pub fn Anchored(
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
     #[prop(default = false)] beak: Prop<bool>,
     open: Binding<bool>,
+    /// Whether it is built: from its opening until its close has finished leaving.
+    #[prop(default = create_signal(false))]
+    built: Signal<bool>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
     #[prop(default = true)] contains_focus: Prop<bool>,
     #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
     #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
     #[prop(default = NodeRef::new())] overlay: NodeRef,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
+) -> DynamicSegment<ListItem> {
+    create_effect(move || {
+        if open.get() {
+            untrack(|| built.set(true));
+        }
+    });
+    view! {
+        <Show value={built}>||
+            <AnchoredLayer
+                anchor={anchor.clone()} at placement beak open built sheet contains_focus policy trigger overlay face
+            />
+        </Show>
+    }
+}
+
+/// An `Anchored` while it is built.
+#[component]
+fn AnchoredLayer(
+    anchor: Prop<OverlayAnchor>,
+    at: Prop<Option<Pos2>>,
+    placement: Prop<Placement>,
+    beak: Prop<bool>,
+    open: Binding<bool>,
+    built: Signal<bool>,
+    sheet: Prop<SheetWhen>,
+    contains_focus: Prop<bool>,
+    policy: Prop<LayerPolicy>,
+    trigger: Prop<Option<NodeRef>>,
+    overlay: NodeRef,
+    face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
+    let gone = Callback::new(move |()| {
+        if built.is_alive() && !open.get_untracked() {
+            built.set(false);
+        }
+    });
+    let face = RenderFn::new(move |popup: PopupHandle| {
+        match popup.sheet {
+            true => on_sheet_gone(move || gone.call(())),
+            false => on_cleanup(move || gone.call(())),
+        }
+        face.call(popup)
+    });
     let never_sheet = matches!(sheet, Prop::Static(SheetWhen::Never));
     let inert = policy;
     let dismissable = create_memo(move || inert.get() != LayerPolicy::Inert);

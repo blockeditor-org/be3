@@ -5,10 +5,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use beui_view::components::layers::Layer;
+use beui_view::components::overlay::Overlay;
+use beui_view::drag::CarryId;
+use beui_view::primitives::{Frame, Layers, Replica};
 use beui_view::reactive::*;
 use beui_view::types::{
-    FingerClaim, InertBelow, KeyPress, PointerButton, PointerInput, PointerPress, PointerStage,
-    Pos2, Presses, Vec2,
+    Extent, FingerClaim, InertBelow, KeyPress, LayerLevel, Placement, PointerButton, PointerInput,
+    PointerPress, PointerStage, Pos2, Presses, Vec2,
 };
 
 use crate::Drag;
@@ -262,17 +266,9 @@ impl Carried {
     /// node is, each time it is: the carry is put down when it goes.
     pub fn face(&self, children: impl Into<Option<Child>>) -> NodeId {
         let children = children.into();
-        let Face {
-            said,
-            anchor,
-            open,
-            floats,
-            preview,
-            replicated,
-            size,
-        } = self.0.with(|state| state.face.clone());
+        let face = self.0.with(|state| state.face.clone());
         let face = view! {
-            <CarriedFace said anchor open floats preview replicated size children />
+            <CarriedFace face children />
         };
         let finish = self.0.with(|state| Rc::clone(&state.finish));
         let keys = finish(face);
@@ -307,14 +303,17 @@ pub fn CarryFace(carried: Carried, children: Option<Child>) -> NodeId {
 #[derive(Clone)]
 struct Face {
     said: Option<Memo<Option<String>>>,
-    anchor: Memo<OverlayAnchor>,
-    open: Memo<bool>,
+    /// The node's last carry.
+    mine: ReadSignal<Option<CarryId>>,
+    /// What holds the children.
+    held: ReadSignal<Option<NodeId>>,
+    /// Whether the node floats the carry's own `preview`.
     floats: ReadSignal<bool>,
+    /// Whether the carry's face is not the source's.
+    previewed: ReadSignal<bool>,
     preview: Rc<RefCell<Option<Preview>>>,
-    /// Whether the source's own face is carried, drawn by a `Replica` in a top layer.
-    replicated: Memo<bool>,
-    /// The size the source shows at while it is carried, which its carried face takes.
-    size: Memo<Vec2>,
+    /// Whether the board measures the source (`lifts_by_keys`).
+    measured: bool,
 }
 
 /// A source's carrying, before its face is built: the press callbacks, what the face draws
@@ -504,48 +503,6 @@ fn carrying(
         }
         false => on_long_press_drag,
     };
-    // The frame this node's carry shows, while it holds one.
-    let frame = create_memo(move || {
-        let id = mine.get()?;
-        beui_view::drag::driver()?.frame(id)
-    });
-    let drawn = create_memo(move || frame.get().filter(|frame| !frame.drawn_elsewhere));
-    let floating = create_memo(move || drawn.get().is_some_and(|frame| frame.floating));
-    // The source's own face is drawn where the frame says while it is carried, floating under
-    // the pointer or on the place chosen (where a site that shows it there, a list in its new
-    // order, lays it out), in a top layer where nothing clips it.
-    let replicated = create_memo(move || drawn.get().is_some() && !previewed.get());
-    let size = create_memo(move || {
-        replicated
-            .get()
-            .then(|| held.get())
-            .flatten()
-            .and_then(beui_view::measure::follow_window_rect)
-            .map_or(Vec2::ZERO, |held| held.size())
-    });
-    // A source that is its carry's face and is laid out at another size while carried (a
-    // canvas refitting under it at the lift) is placed again at once: the board measures it
-    // at each point (`Carry::lifted_from`), and a keyboard carry has no next point (the core
-    // sends a pressing pointer's each frame). Only a source that lifts by keys is measured.
-    if lifts_by_keys {
-        beui_view::reactive::create_effect_on_change(
-            move || replicated.get().then(|| size.get()),
-            move |now, before| {
-                if let (Some(now), Some(before)) = (now, before)
-                    && now != before
-                    && let Some(driver) = beui_view::drag::driver()
-                {
-                    driver.retrack();
-                }
-            },
-        );
-    }
-    let anchor = create_memo(move || {
-        beui_view::reactive::OverlayAnchor::Point(
-            frame.get().map_or(Pos2::ZERO, |frame| frame.item.min),
-        )
-    });
-    let open = create_memo(move || floating.get() && floats_here.get());
     // What this node's carry last said, for a screen reader.
     let said = lifts_by_keys.then(|| {
         create_memo(move || {
@@ -566,12 +523,12 @@ fn carrying(
     };
     let face = Face {
         said,
-        anchor,
-        open,
+        mine: mine.read_only(),
+        held: held.read_only(),
         floats: floats_here.read_only(),
+        previewed: previewed.read_only(),
         preview: Rc::clone(&preview),
-        replicated,
-        size,
+        measured: lifts_by_keys,
     };
     let finish = Rc::new(move |wrapped: NodeId| -> Option<Keys> {
         use beui_view::reactive::{KeyAt, KeyReveal};
@@ -836,35 +793,88 @@ fn lift_by_keys(
 }
 
 /// What an `Interactive` given `drag` wraps its children in: a live region saying what the
-/// carry does (unless it says nothing: `lifts_by_keys` off), and, built only while a carry
-/// shows here, the overlay it floats in: its `preview`, or, while `replicated`, a `Replica`
-/// of the children at `size`.
+/// carry does (unless it says nothing: `lifts_by_keys` off), and, from the first time it is
+/// carried, what draws its carry.
 #[component]
-fn CarriedFace(
-    said: Option<beui_view::reactive::Memo<Option<String>>>,
-    anchor: beui_view::reactive::Memo<beui_view::reactive::OverlayAnchor>,
-    open: beui_view::reactive::Memo<bool>,
-    floats: beui_view::reactive::ReadSignal<bool>,
-    preview: std::rc::Rc<std::cell::RefCell<Option<Preview>>>,
-    replicated: beui_view::reactive::Memo<bool>,
-    size: beui_view::reactive::Memo<Vec2>,
-    children: Option<Child>,
-) -> NodeId {
-    use beui_view::components::overlay::Overlay;
-    use beui_view::primitives::{Frame, Layers, Replica};
-    use beui_view::types::{LayerLevel, Placement};
+fn CarriedFace(face: Face, children: Option<Child>) -> NodeId {
     // Stacked over one box, the face lays its child out as a plain `Interactive` does: a
     // child that fills what it is given (a canvas) fills it here too. The status and the
     // overlay's anchor take no room and catch no pointer.
-    use beui_view::reactive::Show;
-    let status = said.map(|said| {
+    let status = face.said.map(|said| {
         view! {
             <Status said={move || said.get().unwrap_or_default()} />
         }
     });
-    // Built only while a carry floats a preview here: most sources never do.
+    let shown = view! {
+        <Frame children={children} />
+    };
+    let mine = face.mine;
+    view! {
+        <Layers>
+            {status}
+            <Show value={move || mine.with(Option::is_some)}>||
+                <CarriedLayers face={face.clone()} shown />
+            </Show>
+            {shown}
+        </Layers>
+    }
+}
+
+/// The overlay a carry of `shown` floats in, while it shows here: its `preview`, or a `Replica`
+/// of `shown` while the source's own face is carried.
+#[component]
+fn CarriedLayers(face: Face, shown: NodeId) -> Children<Layer> {
+    let Face {
+        mine,
+        held,
+        floats,
+        previewed,
+        preview,
+        measured,
+        ..
+    } = face;
+    // The frame this node's carry shows, while it holds one.
+    let frame = create_memo(move || {
+        let id = mine.get()?;
+        beui_view::drag::driver()?.frame(id)
+    });
+    let drawn = create_memo(move || frame.get().filter(|frame| !frame.drawn_elsewhere));
+    let floating = create_memo(move || drawn.get().is_some_and(|frame| frame.floating));
+    // The source's own face is drawn where the frame says while it is carried, floating under
+    // the pointer or on the place chosen (where a site that shows it there, a list in its new
+    // order, lays it out), in a top layer where nothing clips it.
+    let replicated = create_memo(move || drawn.get().is_some() && !previewed.get());
+    let size = create_memo(move || {
+        replicated
+            .get()
+            .then(|| held.get())
+            .flatten()
+            .and_then(beui_view::measure::follow_window_rect)
+            .map_or(Vec2::ZERO, |held| held.size())
+    });
+    // A source that is its carry's face and is laid out at another size while carried (a
+    // canvas refitting under it at the lift) is placed again at once: the board measures it
+    // at each point (`Carry::lifted_from`), and a keyboard carry has no next point (the core
+    // sends a pressing pointer's each frame). Only a source that lifts by keys is measured.
+    if measured {
+        create_effect_on_change(
+            move || replicated.get().then(|| size.get()),
+            move |now, before| {
+                if let (Some(now), Some(before)) = (now, before)
+                    && now != before
+                    && let Some(driver) = beui_view::drag::driver()
+                {
+                    driver.retrack();
+                }
+            },
+        );
+    }
+    let anchor = create_memo(move || {
+        OverlayAnchor::Point(frame.get().map_or(Pos2::ZERO, |frame| frame.item.min))
+    });
+    let open = create_memo(move || floating.get() && floats.get());
     let overlay = move || {
-        let preview = std::rc::Rc::clone(&preview);
+        let preview = Rc::clone(&preview);
         view! {
             <Overlay
                 anchor={anchor}
@@ -885,12 +895,7 @@ fn CarriedFace(
             }</Overlay>
         }
     };
-    let shown = view! {
-        <Frame children={children} />
-    };
-    // Built only while the children's own face is carried.
     let replica = move || {
-        use beui_view::reactive::Get;
         view! {
             <Overlay
                 anchor={anchor}
@@ -902,8 +907,8 @@ fn CarriedFace(
                 open={replicated}
             >||
                 <Frame
-                    width={move || beui_view::types::Extent::px(size.get().x)}
-                    height={move || beui_view::types::Extent::px(size.get().y)}
+                    width={move || Extent::px(size.get().x)}
+                    height={move || Extent::px(size.get().y)}
                 >
                     <Replica of={Some(shown)} />
                 </Frame>
@@ -911,11 +916,7 @@ fn CarriedFace(
         }
     };
     view! {
-        <Layers>
-            {status}
-            <Show value={floats}>{overlay()}</Show>
-            <Show value={replicated}>{replica()}</Show>
-            {shown}
-        </Layers>
+        <Show value={floats}>{overlay()}</Show>
+        <Show value={replicated}>{replica()}</Show>
     }
 }

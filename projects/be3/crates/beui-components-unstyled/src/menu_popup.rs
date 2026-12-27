@@ -2,7 +2,6 @@ use crate::anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
 use crate::button::Trigger;
 use crate::menu::{Level, MenuItem, MenuLevel, MenuThen};
 use crate::registered::Placed;
-use crate::sheet::on_sheet_gone;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -126,8 +125,7 @@ pub fn Menu(
 
 /// What the menu it is placed in opens, as `Anchored` places it beside `anchor` (without one, the
 /// trigger, or what a context menu opens over). Its face frames a `MenuContent`, in a sheet where
-/// the handle says so. It is built when the menu opens and dropped once its close has finished
-/// leaving, so a closed menu costs nothing.
+/// the handle says so.
 #[component]
 pub fn MenuPopup(
     anchor: Option<Prop<OverlayAnchor>>,
@@ -146,7 +144,7 @@ pub fn MenuPopup(
         focusing,
         built,
         ..
-    } = root;
+    } = root.clone();
     let overlay = overlay.unwrap_or(root.overlay);
     let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(root.anchor)));
     let trigger = create_memo(move || triggered.any().then_some(root.anchor));
@@ -155,43 +153,24 @@ pub fn MenuPopup(
             place.placement.into_prop()
         })
     });
-    create_effect(move || {
-        if open.get() {
-            untrack(|| built.set(true));
-        }
-    });
-    let gone = Callback::new(move |()| {
-        if built.is_alive() && !open.get_untracked() {
-            built.set(false);
-        }
-    });
     view! {
-        <Show value={built}>|| {
-            let (root, anchor, at) = (root.clone(), anchor.clone(), at.clone());
-            let (placement, sheet) = (placement.clone(), sheet.clone());
+        <Anchored
+            anchor
+            at
+            placement
+            open
+            built
+            sheet
+            contains_focus={focusing}
+            trigger={trigger}
+            overlay
+        >|popup: PopupHandle| {
+            let mut level =
+                root.level(Prop::dynamic(move || popup.open.get() && focusing.get()));
+            level.list = root.list;
             view! {
-                <Anchored
-                    anchor={anchor}
-                    at
-                    placement
-                    open
-                    sheet
-                    contains_focus={focusing}
-                    trigger={trigger}
-                    overlay
-                >|popup: PopupHandle| {
-                    match popup.sheet {
-                        true => on_sheet_gone(move || gone.call(())),
-                        false => on_cleanup(move || gone.call(())),
-                    }
-                    let mut level =
-                        root.level(Prop::dynamic(move || popup.open.get() && focusing.get()));
-                    level.list = root.list;
-                    view! {
-                        <MenuLevel level content={move || face.call(popup)} />
-                    }
-                }</Anchored>
+                <MenuLevel level content={move || face.call(popup)} />
             }
-        }</Show>
+        }</Anchored>
     }
 }
