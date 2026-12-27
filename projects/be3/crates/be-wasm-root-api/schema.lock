@@ -441,6 +441,8 @@ struct PaintingsHitArgs
 
 struct PaintingsPaintingsArgs
 
+struct PaintingsWindowArgs
+
 struct Picture
   1 window
   2 image
@@ -595,6 +597,12 @@ struct ViewRect
   3 max_x
   4 max_y
 
+struct WholeWindow
+  1 size
+  2 background
+  3 layers
+  4 accessibility
+
 struct WindowSize
   1 width
   2 height
@@ -725,6 +733,7 @@ interface input
 interface paintings
   1 paintings
   2 hit
+  3 window
 
 interface reports
   1 reporting

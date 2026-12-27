@@ -409,6 +409,10 @@ impl paintings::exports::Guest for Frames {
     fn hit(&self, _window: Option<u64>, _x: f32, _y: f32) -> LocalFuture<Option<u64>> {
         Box::pin(async { None })
     }
+
+    fn window(&self) -> LocalFuture<Option<paintings::WholeWindow>> {
+        Box::pin(async { None })
+    }
 }
 
 impl Frames {

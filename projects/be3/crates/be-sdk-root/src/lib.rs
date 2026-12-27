@@ -1615,6 +1615,11 @@ impl Embedding {
         self.windows.keyed(window)
     }
 
+    /// The layers drawn last, as its host was handed them (`drew`).
+    pub fn sent(&self) -> &[u8] {
+        &self.sent
+    }
+
     /// The layer a mouse press at `at` in `window` would reach now, as the window's router
     /// would route it, changing nothing (`Windows::reaches`): what drive's `hit` asks.
     pub fn reaches(&self, window: Option<u64>, at: be_lib_geometry::Pos2) -> Option<LayerId> {

@@ -355,6 +355,10 @@ impl paintings::exports::Guest for Root {
     fn hit(&self, _window: Option<u64>, _x: f32, _y: f32) -> LocalFuture<Option<u64>> {
         Box::pin(async { Some(LAYER.0) })
     }
+
+    fn window(&self) -> LocalFuture<Option<paintings::WholeWindow>> {
+        Box::pin(async { None })
+    }
 }
 
 /// Asks the host something it answers at once: one that cannot hear it has stopped.
