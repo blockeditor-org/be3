@@ -144,6 +144,7 @@ fn embedding_beside(
         ..Holds::nothing(be_wasm_sandbox_host::Host {
             shipped: Arc::new(shipped),
             platform: Arc::new(|_, _, _| None),
+            recorder: None,
         })
     };
     Root::start(app, holds)

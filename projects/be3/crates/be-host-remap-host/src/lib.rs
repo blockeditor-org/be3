@@ -506,6 +506,7 @@ impl Running {
             // A remap draws on no randomness that should differ between runs.
             pure: Some([0; 32]),
             shipped: Arc::new(|path| Err(format!("a remap links nothing: {path}"))),
+            recorder: None,
             waited_for: Arc::new(true.into()),
         };
         let instance = sandbox::spawn(sandbox::Source::Compiled(module.clone()), config, wake)

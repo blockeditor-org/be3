@@ -34,6 +34,8 @@ impl Runnable for Dropping {
 
     fn on_wake(&self, _: Wake) {}
 
+    fn stop_recording(&mut self) {}
+
     fn stop(&mut self) {}
 }
 

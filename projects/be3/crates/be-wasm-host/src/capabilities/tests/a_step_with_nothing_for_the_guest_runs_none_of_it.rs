@@ -26,6 +26,8 @@ impl Runnable for Counting {
         *self.wake.lock().unwrap() = Some(wake);
     }
 
+    fn stop_recording(&mut self) {}
+
     fn stop(&mut self) {}
 }
 
