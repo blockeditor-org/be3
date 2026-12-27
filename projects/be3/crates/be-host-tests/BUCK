@@ -105,6 +105,7 @@ APPS = {
     "a_program_that_stopped_responding_is_ended_from_its_windows_menu": ["desktop"],
     "a_program_window_that_minimized_itself_comes_back_from_its_chip": ["desktop"],
     "a_programs_popup_shows_and_takes_presses_past_its_window": ["desktop"],
+    "a_recorded_window_replays_whole_as_it_showed": ["text"],
     "a_report_deleted_in_a_host_that_records_no_more_is_gone": [],
     "a_report_holds_a_picture_of_what_the_window_showed": [],
     "a_report_replays_from_its_zip_alone_to_what_the_app_painted_at_the_mark": ["text"],

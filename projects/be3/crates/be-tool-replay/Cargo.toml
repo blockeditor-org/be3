@@ -8,19 +8,25 @@ license.workspace = true
 [dependencies]
 be-host-base = { path = "../be-host-base" }
 be-host-recorder = { path = "../be-host-recorder" }
+be-lib-layers = { path = "../be-lib-layers" }
 be-lib-git = { path = "../../../monorepo/crates/be-lib-git" }
 be-lib-texture-readback = { path = "../be-lib-texture-readback" }
+be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-tool-build-helper-protocol = { path = "../be-tool-build-helper-protocol" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
+beui-core = { path = "../beui-core" }
 beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
 image = { workspace = true, features = ["png"] }
 pollster.workspace = true
+beui-root-painting = { path = "../beui-root-painting" }
+beui-types = { path = "../beui-types" }
 serde_json.workspace = true
 wasmparser.workspace = true
 wgpu = { workspace = true, features = ["default"] }
