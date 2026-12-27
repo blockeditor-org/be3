@@ -347,6 +347,15 @@ impl DockState {
         Some((group, self.joined_in_place_of(group)?))
     }
 
+    /// `entry` by what stays of it: the tab a joined group took the place of, whose group is made anew
+    /// as it is moved, and anything else as it is.
+    pub fn joined_entry(&self, entry: Entry) -> Entry {
+        let host = entry
+            .group()
+            .and_then(|group| self.joined_in_place_of(group));
+        host.map_or(entry, Entry::Tab)
+    }
+
     /// The tab the joined group `group` took the place of.
     pub(super) fn joined_in_place_of(&self, group: GroupId) -> Option<TabId> {
         joined_host(&self.group(group)?.key)

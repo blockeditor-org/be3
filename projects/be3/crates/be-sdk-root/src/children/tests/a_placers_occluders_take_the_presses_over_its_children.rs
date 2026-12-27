@@ -78,6 +78,7 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
     let stacked = Stacked {
         at: 0,
         occluders: vec![band],
+        inert: false,
     };
     Stack::new(placer.clone()).cover(&mut shown, &stacked);
     let below = |min: (f32, f32), max: (f32, f32)| Area::Region(vec![rect(min, max)]);

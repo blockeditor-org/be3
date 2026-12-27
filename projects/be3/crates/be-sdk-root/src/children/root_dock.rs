@@ -22,6 +22,8 @@ pub struct RootBody {
     pub space: AnchorSpace,
     /// It opened before (`Children::take_opened_docked`).
     pub opened: bool,
+    /// Whether it is there only to be looked at (`be_lib_layers::LayerInput::inert`).
+    pub inert: bool,
 }
 
 #[derive(Default)]
@@ -150,6 +152,7 @@ impl Children {
             let stacked = Stacked {
                 at,
                 occluders: occluders_of(&placements, at),
+                inert: body.inert,
             };
             root.stacking.insert(ask.body, stacked);
             if !body.opened {
