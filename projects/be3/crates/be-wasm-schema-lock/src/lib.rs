@@ -23,7 +23,8 @@
 //! What the format cannot carry is refused for every type, frozen or not (`describe`), and so is
 //! an enum that does not say whether it may grow: enums are open by default, since hosts, apps
 //! and servers ship separately, so each has a `#[schema(unknown)]` case that keeps variants it
-//! does not know, unless `#[schema(closed)]` marks it one that never grows.
+//! does not know, unless `#[schema(closed)]` marks it one that never grows, or
+//! `#[schema(grows)]` one refused with a variant this build does not know.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -608,8 +609,8 @@ pub fn shape_of(ty: &syn::Type) -> String {
 /// What `input` is, refused where the format cannot carry it: a type marked neither frozen nor
 /// unfrozen (or both), with const generics or more than one lifetime, a tuple struct or variant
 /// of more than one field, more than one unknown case or field, a default case that carries
-/// data, a pointer-sized integer, or an enum that says neither that it keeps unknown variants
-/// nor that it never grows. A struct variant adds an entry of its own, `Enum#Variant`, after
+/// data, a pointer-sized integer, or an enum that does not say whether it may grow, and what
+/// becomes of a variant it does not know. A struct variant adds an entry of its own, `Enum#Variant`, after
 /// its enum.
 pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
     let name = input.ident.to_string();
@@ -741,14 +742,15 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
                 ));
             }
             let closed = has_schema_word(&input.attrs, "closed");
-            if closed && unknown == 1 {
+            let grows = has_schema_word(&input.attrs, "grows");
+            if usize::from(closed) + usize::from(grows) + unknown > 1 {
                 return Err(format!(
-                    "{name}: an enum with a #[schema(unknown)] case is not #[schema(closed)]"
+                    "{name}: an enum is one of #[schema(closed)], #[schema(grows)] or with a #[schema(unknown)] case"
                 ));
             }
-            if !closed && unknown == 0 {
+            if !closed && !grows && unknown == 0 {
                 return Err(format!(
-                    "{name}: an enum says whether a later build may add variants, since hosts, apps and servers ship separately: give it a #[schema(unknown)] Other(UnknownVariant) case, which keeps those an older build does not know, or mark it #[schema(closed)] if it must never grow"
+                    "{name}: an enum says whether a later build may add variants, since hosts, apps and servers ship separately: give it a #[schema(unknown)] Other(UnknownVariant) case, which keeps those an older build does not know, or mark it #[schema(grows)] if whatever holds it keeps a value it cannot read (a model's register or map entry, signed bytes), makes it again or is of the same build, or #[schema(closed)] if it must never grow"
                 ));
             }
             let mut all = vec![plain(name, Kind::Enum, members)];

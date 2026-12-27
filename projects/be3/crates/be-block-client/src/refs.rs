@@ -1022,7 +1022,7 @@ struct State {
 /// epoch is current only if it names one of `current`, every entry from the last that lowered
 /// anyone's access (at `lowering_place`) through the head (/// `KeyBook::outdated`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, grows)]
 pub struct KeptLog {
     pub head: [u8; 32],
     pub place: u64,

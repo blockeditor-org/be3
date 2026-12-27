@@ -1,0 +1,8 @@
+[package]
+name = "be-block-model-compile-fail"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+be-block-model = { path = "../../crates/be-block-model" }
+be-wasm-schema = { path = "../../crates/be-wasm-schema" }

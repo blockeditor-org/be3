@@ -22,7 +22,9 @@
 //!
 //! Enums are open by default, since hosts, apps and servers ship separately: each has a
 //! `#[schema(unknown)] Other(UnknownVariant)` case, unless `#[schema(closed)]` marks it one that
-//! must never grow. A field of a type the format does not know is written as another that it
+//! must never grow, or `#[schema(grows)]` one that may, and is refused with a variant this build
+//! does not know. Whatever holds a type that grows is refused with it, up to something that keeps
+//! what it cannot read, so a type holding one is marked `#[schema(grows)]` too. A field of a type the format does not know is written as another that it
 //! does, `#[schema(with = Via)]` (`Via`).
 //!
 //! A newtype says how secret each of its values is, `#[schema(secrecy = ...)]` with a
@@ -101,7 +103,7 @@ use std::cell::Cell;
 use std::fmt;
 
 pub use be_wasm_schema_derive::Schema;
-pub use describe::{Definition, Describer, Descriptor, Member, Shape, compatible};
+pub use describe::{Definition, Describer, Descriptor, Growth, Member, Shape, compatible};
 pub use kept::{Kept, Raw, Unknown, UnknownVariant};
 pub use walk::{dump, dump_as, levels, map_references, references};
 pub use wire::{Items, ItemsReader, Key, Nested, Number, Packed, Reader, Reference, Value, Wire};
@@ -366,6 +368,12 @@ pub trait Encode {
     /// A frozen type may hold only frozen types (the derive checks it at compile time).
     const FROZEN: bool;
 
+    /// Whether a later build may write a value of it that this one refuses, as it holds an enum
+    /// that is `#[schema(grows)]`. So only what keeps a value it cannot read holds it (a model's
+    /// register or map entry, signed bytes), or what makes it again (a cache), or another type
+    /// marked so, which the derive checks at compile time.
+    const GROWS: bool = false;
+
     /// How its values sit in a list.
     const LIST: ListForm = ListForm::Items;
 
@@ -374,7 +382,7 @@ pub trait Encode {
     const INTEGER: Option<Integer> = None;
 
     /// What the derive checks at compile time, forced by `encode`: that a frozen type holds only
-    /// frozen types.
+    /// frozen types, and that only one marked `#[schema(grows)]` holds a type that is.
     #[doc(hidden)]
     const SCHEMA_CHECKS: () = ();
 

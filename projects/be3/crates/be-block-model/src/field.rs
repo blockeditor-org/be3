@@ -13,6 +13,10 @@ pub trait Field: Sized {
     /// The type its bytes in a document are those of.
     type Stored: Encode;
 
+    /// Whether it drops a value it cannot read, of a type that may gain such ones
+    /// (`#[schema(grows)]`): the derive refuses the field.
+    const DROPS: bool = false;
+
     fn from_stored(stored: Self::Stored) -> Self;
 
     fn blank() -> Value;
@@ -398,6 +402,9 @@ where
     fn blank() -> Value {
         Value::Map(BTreeMap::new())
     }
+
+    // An entry whose key does not read is left out of what an app is shown.
+    const DROPS: bool = K::GROWS;
 
     fn shape() -> Shape {
         Shape::Map {

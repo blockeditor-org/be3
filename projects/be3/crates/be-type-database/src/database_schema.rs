@@ -5,7 +5,7 @@ use uuid::Uuid;
 use be_block_content::Root;
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum DatabaseFieldType {
     #[default]
     #[schema(default)]
@@ -20,7 +20,7 @@ pub enum DatabaseFieldType {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum DatabaseNumberScale {
     #[default]
     #[schema(default)]
@@ -29,7 +29,7 @@ pub enum DatabaseNumberScale {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, grows)]
 pub struct DatabaseNumberOptions {
     pub minimum: Option<f64>,
     pub maximum: Option<f64>,
@@ -83,7 +83,7 @@ pub struct DatabaseRelationOptions {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum ChoiceColor {
     #[default]
     #[schema(default)]
@@ -133,7 +133,7 @@ impl ChoiceColor {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum ChoiceIcon {
     #[default]
     #[schema(default)]

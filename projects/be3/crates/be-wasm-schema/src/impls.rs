@@ -578,6 +578,7 @@ macro_rules! lists {
         impl<T: Encode> Encode for $ty {
             const WIRE: Wire = T::LIST.wire();
             const FROZEN: bool = T::FROZEN;
+            const GROWS: bool = T::GROWS;
             fn encode(&self, w: &mut Writer) -> Result<(), Error> {
                 T::encode_list(self, w)
             }
@@ -727,6 +728,7 @@ impl<'de> Decode<'de> for Cow<'de, [u8]> {
 impl<T: Encode, const N: usize> Encode for [T; N] {
     const WIRE: Wire = T::LIST.wire();
     const FROZEN: bool = T::FROZEN;
+    const GROWS: bool = T::GROWS;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         T::encode_list(self, w)
@@ -760,6 +762,7 @@ macro_rules! pointers {
         impl<T: Encode> Encode for $ty<T> {
             const WIRE: Wire = T::WIRE;
             const FROZEN: bool = T::FROZEN;
+            const GROWS: bool = T::GROWS;
             const LIST: ListForm = T::LIST;
             const INTEGER: Option<Integer> = T::INTEGER;
             fn encode(&self, w: &mut Writer) -> Result<(), Error> {
@@ -811,6 +814,7 @@ pointers!(Box, Arc, Rc);
 impl<T: Encode> Encode for &T {
     const WIRE: Wire = T::WIRE;
     const FROZEN: bool = T::FROZEN;
+    const GROWS: bool = T::GROWS;
     const LIST: ListForm = T::LIST;
     const INTEGER: Option<Integer> = T::INTEGER;
 
@@ -840,6 +844,7 @@ impl<T: Encode> Encode for &T {
 impl<T: Encode, E: Encode> Encode for Result<T, E> {
     const WIRE: Wire = Wire::Message;
     const FROZEN: bool = T::FROZEN && E::FROZEN;
+    const GROWS: bool = T::GROWS || E::GROWS;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         match self {
@@ -880,6 +885,7 @@ impl<'de, T: Decode<'de>, E: Decode<'de>> Decode<'de> for Result<T, E> {
 impl<T: Encode> Encode for Option<T> {
     const WIRE: Wire = Wire::Message;
     const FROZEN: bool = T::FROZEN;
+    const GROWS: bool = T::GROWS;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         match self {
@@ -940,6 +946,7 @@ macro_rules! tuples {
         impl<$($name: Encode),*> Encode for ($($name,)*) {
             const WIRE: Wire = Wire::Message;
             const FROZEN: bool = true $(&& $name::FROZEN)*;
+            const GROWS: bool = false $(|| $name::GROWS)*;
             #[allow(non_snake_case)]
             fn encode(&self, w: &mut Writer) -> Result<(), Error> {
                 let ($($name,)*) = self;
@@ -1084,6 +1091,7 @@ fn map_example<K: Encode, V: Encode, M: FromIterator<(K, V)>>(depth: u32) -> Vec
 impl<K: Encode + Ord, V: Encode> Encode for BTreeMap<K, V> {
     const WIRE: Wire = Wire::List;
     const FROZEN: bool = K::FROZEN && V::FROZEN;
+    const GROWS: bool = K::GROWS || V::GROWS;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         write_map(self.iter(), w)
@@ -1119,6 +1127,7 @@ impl<'de, K: Decode<'de> + Ord, V: Decode<'de>> Decode<'de> for BTreeMap<K, V> {
 impl<K: Encode + Eq + Hash, V: Encode, S: BuildHasher + Default> Encode for HashMap<K, V, S> {
     const WIRE: Wire = Wire::List;
     const FROZEN: bool = K::FROZEN && V::FROZEN;
+    const GROWS: bool = K::GROWS || V::GROWS;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         write_map(self.iter(), w)
@@ -1156,6 +1165,7 @@ impl<'de, K: Decode<'de> + Eq + Hash, V: Decode<'de>, S: BuildHasher + Default> 
 impl<T: Encode + Ord> Encode for BTreeSet<T> {
     const WIRE: Wire = Wire::List;
     const FROZEN: bool = T::FROZEN;
+    const GROWS: bool = T::GROWS;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         write_set(self.iter(), w)
@@ -1191,6 +1201,7 @@ impl<'de, T: Decode<'de> + Ord> Decode<'de> for BTreeSet<T> {
 impl<T: Encode + Eq + Hash, S: BuildHasher + Default> Encode for HashSet<T, S> {
     const WIRE: Wire = Wire::List;
     const FROZEN: bool = T::FROZEN;
+    const GROWS: bool = T::GROWS;
 
     fn encode(&self, w: &mut Writer) -> Result<(), Error> {
         write_set(self.iter(), w)

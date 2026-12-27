@@ -26,7 +26,7 @@ pub struct RowRef {
 }
 
 #[derive(Clone, Debug, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum DatabaseValue {
     String(String),
     Number(f64),

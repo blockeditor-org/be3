@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn an_entry_with_a_field_only_a_newer_build_knows_checks_as_it_was_signed() {
     #[derive(be_wasm_schema::Schema)]
-    #[schema(unfrozen)]
+    #[schema(unfrozen, grows)]
     struct NewerEntry {
         log: LogId,
         #[schema(with = Vec<u8>)]
@@ -16,7 +16,7 @@ fn an_entry_with_a_field_only_a_newer_build_knows_checks_as_it_was_signed() {
         note: String,
     }
     #[derive(be_wasm_schema::Schema)]
-    #[schema(unfrozen, closed)]
+    #[schema(unfrozen, grows)]
     enum NewerStatement {
         Access(NewerEntry),
     }
