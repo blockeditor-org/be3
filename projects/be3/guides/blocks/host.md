@@ -1018,7 +1018,7 @@ index and search it locally.
 
 `be-host-stack/src/names.rs` finds a block by name among all this account may
 view, shown here or not. `find_names(text, reply)` answers at most 50
-(`FoundNames`), each with the names of the blocks it lies in, the outermost
+(`NamedBlock`), each with the names of the blocks it lies in, the outermost
 first. Each word of the text must start a word of the block's name or of one
 above it ("bud coast" finds Coast/Budget); words are cut and folded as the
 search index's are. Whole names come first, then blocks with every word in
@@ -1032,16 +1032,21 @@ opened here.
   refs note each summary kept or dropped (`Refs::take_touched`), and the worker
   reads those into the table, 500 a pass and only once the listings it shows
   are in. A row whose key is not here is read again as keys arrive.
-- **What fills it.** The server is asked for the tree of each entry point the
-  graph follows (`Peer::changed_page`), one at a time in the background, and
-  `Peer::listed_through` keeps how far that came (`Table::ListedThrough`).
-  Being connected, the graph follows every root and everything shared with the
-  account, and what it reads of a tree that changed (`read_trees`) also moves
-  that sequence on (`names::followed`). A device that comes back asks only for
-  what changed. The server forgets what left a tree after a day
-  (`DEPARTURES_KEPT`), so a device away longer lists the whole tree again and
-  reads where each block it lacks went (`Peer::follow_out`).
-  `FoundNames::filling` says that the table may lack blocks yet.
+- **What fills it.** The server is asked once for the whole tree of each entry
+  point the graph follows (`Peer::changed_page`), one at a time in the
+  background, and `Peer::listed_through` keeps how far that came
+  (`Table::ListedThrough`). From then on the graph's own reads of what changed
+  in a tree (`read_trees`: on each connection, and as the server says so) keep
+  it up. They start at that sequence where it is earlier (`names::since`) and
+  move it on only once it is read where each block that left went
+  (`names::followed`, `Peer::follow_out`). The server forgets what left a tree
+  after a month (`DEPARTURES_KEPT`), so after an absence nearly that long the
+  whole tree is listed again.
+- **What empties it.** A workspace not kept offline is forgotten as the stack
+  starts and stops (`Peer::forget_offline`), its sequence with it, so it is
+  listed whole on the next start. A block the server says is not there for this
+  account, and every block in a folder taken back (`names::let_go`), leaves no
+  summary, name or key on the device, unless something of it waits unsent.
 - **What a find costs.** It never walks the table. The rarest word gives the
   candidates: the blocks with it in their names, and those beneath them or
   with another of the words, whichever are fewer. Each is checked by reading

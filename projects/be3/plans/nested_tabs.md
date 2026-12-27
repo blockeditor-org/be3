@@ -112,9 +112,9 @@ they give. It replaces `PaletteMode::Blocks` and the picker's menu, More and Lin
 same results in the files. The command palette stays, for commands.
 
 **Finding a name among thousands.** The stack's table of names (projects/be3/guides/blocks/host.md, The table of names)
-answers a name or a folder above it, "budget coast", among all the account may view, with its path and whether it is still
-filling. What is left for the picker: `find-blocks` answers names only once the search index has answered too, so ask for them
-apart, to show at each letter; say so while the table fills, which nothing does yet; and browsing asks for one folder's
+answers a name or a folder above it, "budget coast", among all the account may view, with its path. What is left for the
+picker: `find-blocks` answers names only once the search index has answered too, so ask for them apart, to show at each
+letter; answer also whether the table still lists a tree (`Names::filling`), and say so; and browsing asks for one folder's
 children (`BlockQuery`), as the files do.
 
 ### Files, Settings, History
