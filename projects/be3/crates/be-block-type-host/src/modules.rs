@@ -42,7 +42,6 @@ use uuid::Uuid;
 pub struct Kind {
     pub content_type: Uuid,
     pub frozen: bool,
-    pub schema: String,
     pub plain: Plain,
     /// Loads only its first part (`be_block_content::Loads::FirstPart`): `Kind::load`.
     pub first_part: bool,
@@ -756,7 +755,6 @@ impl Modules {
             register(Kind {
                 content_type: info.content_type,
                 frozen: info.frozen,
-                schema: info.schema,
                 plain: info.plain,
                 first_part: info.first_part,
                 merges_parts: info.merges_parts,
