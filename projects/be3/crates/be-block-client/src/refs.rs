@@ -4265,7 +4265,11 @@ impl Refs {
         let mut waiting = vec![root];
         while let Some(block) = waiting.pop() {
             let held = state.placed.get(&BlockParent::Block(block));
-            waiting.extend(held.into_iter().flatten().filter(|held| found.insert(**held)));
+            waiting.extend(
+                held.into_iter()
+                    .flatten()
+                    .filter(|held| found.insert(**held)),
+            );
         }
         found
     }
