@@ -54,7 +54,7 @@ vec3 roomLight(int id,highp vec3 w,highp vec3 p,vec3 ln,vec3 n,bool loose,out fl
   highp vec4 O=texelFetch(uOpen,ivec2(9,rid),0);if(O.w>0.&&C.a<1.){highp vec4 Q=texelFetch(uOpen,ivec2(10,rid),0);vec3 c=O.xyz-w;float g=4.*O.w*Q.z,r2=dot(c,c);L+=texelFetch(uOpen,ivec2(11,rid),0).rgb*(1.-C.a)*(g*max(dot(n,c),0.)*max(dot(c.xz,Q.xy),0.)/((r2+1e-4)*(3.14*r2+g))+g/S)*ao;}
   return L;}
 `;
-const PLAIN_FS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + GLSL_SUN + GLSL_LAMPS + PLAIN_TONE + PLAIN_OUT + PLAIN_LIGHT + `
+const PLAIN_FS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + GLSL_WET + GLSL_SUN + GLSL_LAMPS + PLAIN_TONE + PLAIN_OUT + PLAIN_LIGHT + `
 precision mediump float; uniform highp sampler2D uRooms,uOpen; uniform mediump sampler2DArray uPT; out vec4 o;` + PLAIN_ROOM + `
 #ifdef BATCH
 in highp vec3 vW; in vec3 vN,vC; in highp vec2 vQ; flat in int vM,vR; uniform highp sampler2D uFrames;
@@ -79,7 +79,7 @@ void main(){vec3 c=ALB;int m=vM&31,id=ROOM9;float lit=1.;
 #endif
   vec2 pt=texture(uPT,vec3(q,m)).rg;c=mix(c*pt.r*2.,vec3(.42,.38,.32),pt.g);
 #endif
-  vec3 n=normalize(vN),L=vec3(0),sh=L;vec4 l=vec4(0,0,0,1);float wet=0.,pud=0.;if(uAny.x>.003&&id==0&&vN.y>.6&&m!=7&&m!=12){wet=wetAt(vW,pud);pud*=step(.985,vN.y);c*=mix(1.,.52,wet)*(1.-.3*pud);if(pud>0.){vec2 r=rings(vW.xz)*clamp(1.6-distance(vW,uEye)*.12,0.,1.);n=normalize(n+vec3(r.x,0.,r.y)*.2*pud);}}
+  vec3 n=normalize(vN),L=vec3(0),sh=L;vec4 l=vec4(0,0,0,1);float wet=0.,pud=0.;if(uAny.x>.003&&id==0&&vN.y>.6&&m!=7&&m!=12){wet=wetAt(vW,pud);pud*=step(.985,vN.y);c*=mix(1.,.4,wet)*(1.-.65*pud);if(pud>0.){vec2 r=rings(vW.xz)*clamp(1.6-distance(vW,uEye)*.12,0.,1.);n=normalize(n+vec3(r.x,0.,r.y)*.2*pud);}}else if(uAny.x>.3&&id==0&&m!=12&&m!=14&&m!=6&&m!=9)c*=1.-.38*wetOn(vW,vN);
 #ifdef DIRECTIONS
   if(id>0){
 #ifdef BATCH
@@ -93,10 +93,11 @@ void main(){vec3 c=ALB;int m=vM&31,id=ROOM9;float lit=1.;
 #ifdef LAMPS
     vec3 sp;l.rgb+=lamps(vW,n,normalize(uEye-vW),wet>0.?mix(.42,.92,pud)*wet:0.,sp)*v.vis*lampK();sh=sp*v.vis*lampK();
 #endif
-    if(wet>0.){vec3 V=normalize(uEye-vW),r=reflect(-V,n);float f=.05+.75*pow(1.-max(dot(V,n),0.),4.);sh+=(irr(v,r)*.4+skyRefl(r)*.6)*f*mix(.3,1.,pud)*wet;}
+    if(wet>0.){vec3 V=normalize(uEye-vW),r=reflect(-V,n);float f=.05+.75*pow(1.-max(dot(V,n),0.),4.);sh+=(skyRefl(r)*.3*f*mix(.3,1.,pud)+mirrored(vW,n,V,pud))*wet;}
     L=l.rgb;}
 #else
   l=lightAt(vW+n*1.25);l.rgb*=.86+.14*n.y;L=l.rgb;if(id>0){vec4 A=texelFetch(uRooms,ivec2(0,id),0),C=texelFetch(uRooms,ivec2(2,id),0);lit=C.a;L=C.rgb*A.w*C.a*(.62+.3*n.y)+l.rgb*.3+.012;}
+  if(wet>0.)sh+=mirrored(vW,n,normalize(uEye-vW),pud)*wet;
 #endif
   float s=max(dot(n,uSunD),0.)*uDay;
 #ifdef SHADOW

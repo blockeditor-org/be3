@@ -150,7 +150,7 @@ void main(){
   w.y+=up2*uUp; gl_Position=projectionMatrix*viewMatrix*w;
 }
 #endif`;
-const FS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + GLSL_SUN + GLSL_LAMPS + `
+const FS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + GLSL_WET + GLSL_SUN + GLSL_LAMPS + `
 uniform int uTest; // what to leave out, for page/bench.js to see what it costs
 uniform highp sampler2D uRooms,uOpen;
 out vec4 o;
@@ -237,7 +237,8 @@ vec3 r1=cross(wy,n),r2=cross(n,wx);float dt=dot(wx,r1);vec3 gr=(r1*dot(hq,qx)+r2
 vec3 gr=hq.x*qT+hq.y*qB;
 #endif
 vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
-  float pud=0.;if(uAny.x>.003&&vR==0&&ln.y>.6&&m!=7&&m!=12){float k=wetAt(vW,pud);if(k>0.){pud*=step(.985,ln.y);alb*=mix(1.,.52,k)*(1.-.3*pud);gl=mix(gl,max(gl,.42),k);if(pud>0.){vec2 r=rings(vW.xz)*clamp(1.6-distance(vW,uEye)*.12,0.,1.);n=normalize(mix(n,vec3(r.x*.2,1.,r.y*.2),pud));gl=mix(gl,.92,pud);}}}
+  float pud=0.,wet=0.;if(uAny.x>.003&&vR==0&&ln.y>.6&&m!=7&&m!=12){float k=wet=wetAt(vW,pud);if(k>0.){pud*=step(.985,ln.y);alb*=mix(1.,.4,k)*(1.-.65*pud);gl=mix(gl,max(gl,.6),k);if(pud>0.){vec2 r=rings(vW.xz)*clamp(1.6-distance(vW,uEye)*.12,0.,1.);n=normalize(mix(n,vec3(r.x*.2,1.,r.y*.2),pud));gl=mix(gl,.92,pud);}}}
+  else if(uAny.x>.3&&vR==0&&m!=12&&m!=14&&m!=6&&m!=9){float k=wetOn(vW,ln);alb*=1.-.38*k;gl=mix(gl,max(gl,m==7?.55:.35),k);}
   // round things are made of flat pieces, and those are what the shadow map has seen
   vec3 L=vec3(0),spc=vec3(0); vec3 gn=normalize(vN),fn=curved?normalize(cross(wx,wy)):gn; float sun=max(dot(n,uSunD),0.)*smoothstep(0.,.07,dot(gn,uSunD)); float s=sun*uDay>0.?uTest==1?1.:shadow(vW,fn):0.; if(s>0.&&uTest!=1)s*=shadowD(vW,fn*sign(dot(fn,gn)+1e-4));
   bool own=vR!=0&&texelFetch(uOpen,ivec2(0,vR),0).w>=0.; Vol v; vec3 I=vec3(0); float oc=0.; if((!own||m==12)&&uTest!=2){v=vol(vW+gn*1.25);I=irr(v,n);oc=clamp(dot(v.a*dayA()+v.b*lampK(),vec3(.33))*2.5,0.,1.);}
@@ -279,7 +280,7 @@ vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
   L+=SUNC*.66*uDay*sun*s; if(s>0.&&gl>.03){float q=mix(16.,260.,gl);spc+=SUNC*uDay*s*sun*pow(max(dot(n,normalize(uSunD+V)),0.),q)*(q+8.)*.02*gl;}
   if(m==7)L+=SUNC*uDay*.12*max(dot(-V,uSunD),0.)*shadow1(vW+uSunD*1.2); // sun through leaves
   vec3 col=alb*L+em+spc;
-  if(vR==0||m==12){float f=pow(1.-max(dot(V,n),0.),5.);vec3 r=reflect(-V,n);col+=skyRefl(r)*(gl*(.25+.75*f))*(m==12?1.4:.8)*max(oc,s);if(pud>0.)col+=irr(v,r)*(.03+.6*f)*pud*.4;}
+  if(vR==0||m==12){float f=pow(1.-max(dot(V,n),0.),5.);vec3 r=reflect(-V,n);col+=skyRefl(r)*(gl*(.25+.75*f))*(m==12?1.4:.8)*max(oc,s);if(wet>0.)col+=mirrored(vW,n,V,pud)*wet;}
   col=misted(col,vW,L,vR!=0);
   o=vec4(min(col,vec3(30.)),1./gl_FragCoord.w);
 }`;

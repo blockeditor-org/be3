@@ -3,7 +3,8 @@
 // hour, except when somebody comes too close. What they eat is kitchen scraps, lent by the household that feeds them and given back.
 const CATS9 = [], FLOCKS = [], PENS = [], HIVES9 = [], CATNAMES = ['Biscuit', 'Bolt', 'Mrs Pepper', 'Soot', 'Dumpling', 'Admiral', 'Noodle', 'Tansy', 'Rivet', 'Marmalade', 'Socks', 'Professor', 'Pickle', 'Button'];
 /** Is the sky, or a roof high above, all there is over this point? What hangs lower keeps the rain off. */
-const openSky = (x, y, z) => { const p = platAt(x); if (OUT.hit([x, y + 32, z, .05, 29.8, .05, 1, 0], 0)) return false; for (const u of UPS) if (u.p === p && u.h > y + 1 && inUp(u, x, z)) return false; return true; };
+const openSky = (x, y, z) => { const p = platAt(x); if (OUT.hit([x, y + 32, z, .05, 29.8, .05, 1, 0], 0)) return false; for (const u of UPS) if (u.p === p && u.h > y + 1 && inUp(u, x, z)) return false;
+  for (const q of BRIDGES) if (q.p === p && sdSeg(q.a, q.b, x, z) < 1 && Math.min(q.A.f, q.Z.f) * FH > y + 2) return false; for (const b of B) if (b.p === p && Math.abs(b.x - x) < 24 && Math.abs(b.z - z) < 24) for (const t of b.tiers) if (t[0] * FH > y + 2 && sdPoly(footAt(b, t[0]), x, z) < 0) return false; return true; };
 /** Standing places for a cat: flat tops at a height it can jump to, wide enough to lie on, with nothing right above, and room to jump from. */
 function perches(p, x0, y0, z0, r, lo, hi) {
   const o = []; next9: for (const b of colsIn({ x: x0, z: z0 }, r, y0 - .5, y0 + hi)) {
