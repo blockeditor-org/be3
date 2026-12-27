@@ -1,6 +1,14 @@
 # A popover opens from its button and closes from inside; a tooltip shows
 # after the pointer dwells on what it describes.
 wait 'value="Starred false"'
+# The first opening by key takes the focus in and gives it back.
+key Tab Enter
+wait 'CheckBox "Only starred"'
+key Tab
+wait 'CheckBox "Only starred" toggled=False focused'
+key Escape
+wait not 'CheckBox "Only starred"'
+wait 'Button "Filters" focused'
 click 'Button "Filters"'
 wait 'CheckBox "Only starred"'
 click 'CheckBox "Only starred"'

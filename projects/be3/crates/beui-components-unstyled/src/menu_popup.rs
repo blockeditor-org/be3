@@ -1,5 +1,6 @@
-use crate::anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
+use crate::anchored::{AnchoredLayer, PopupArea, PopupHandle, SheetWhen, build_as_it_opens};
 use crate::button::Trigger;
+use crate::layer_policy::LayerPolicy;
 use crate::menu::{Level, MenuItem, MenuLevel, MenuThen};
 use crate::registered::Placed;
 use beui_view::primitives::*;
@@ -35,6 +36,15 @@ impl OpenedFrom {
     }
 }
 
+/// What says where a menu opens.
+#[derive(Clone)]
+pub(crate) enum Origin {
+    /// At a point, or else beside its trigger.
+    Trigger(Prop<Option<Pos2>>),
+    /// A `ContextMenu`'s, which any button among what it opens over may set.
+    Over(Signal<OpenedFrom>),
+}
+
 /// What the parts of one menu share, found through context: its root is a [`Menu`] or a
 /// `ContextMenu`.
 #[derive(Clone)]
@@ -43,9 +53,7 @@ pub(crate) struct MenuRoot {
     /// Whether what it opens is built.
     built: Signal<bool>,
     pub(crate) open: Binding<bool>,
-    at: Prop<Option<Pos2>>,
-    /// Where a `ContextMenu` opens, which any button among what it opens over may say.
-    from: Option<Signal<OpenedFrom>>,
+    origin: Origin,
     /// What the popup hangs from: the trigger, or what a context menu opens over.
     pub(crate) anchor: NodeRef,
     /// Whether that is a trigger, whose presses toggle the menu themselves.
@@ -61,14 +69,13 @@ impl MenuRoot {
         items: Children<MenuItem>,
         built: Signal<bool>,
         open: Binding<bool>,
-        at: Prop<Option<Pos2>>,
+        origin: Origin,
     ) -> Self {
         Self {
             items: items.into_run(),
             built,
             open,
-            at,
-            from: None,
+            origin,
             anchor: NodeRef::new(),
             triggered: Placed::new(),
             focusing: create_signal(true),
@@ -77,30 +84,12 @@ impl MenuRoot {
         }
     }
 
-    /// The root of a `ContextMenu` opening `from` where it says.
-    pub(crate) fn over(
-        items: Children<MenuItem>,
-        built: Signal<bool>,
-        open: Signal<bool>,
-        from: Signal<OpenedFrom>,
-    ) -> Self {
-        Self {
-            from: Some(from),
-            ..Self::new(
-                items,
-                built,
-                open.into(),
-                Prop::dynamic(move || from.get().at()),
-            )
-        }
-    }
-
     pub(crate) fn of(part: &str) -> Self {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a menu"))
     }
 
     pub(crate) fn trigger(&self) -> Trigger {
-        if let Some(from) = self.from {
+        if let Origin::Over(from) = self.origin {
             let (open, node) = (self.open, NodeRef::new());
             let here = OpenedFrom::Button(node);
             let shown = create_memo(move || open.get() && from.get() == here);
@@ -177,7 +166,7 @@ pub fn Menu(
     #[prop(default = None)] at: Prop<Option<Pos2>>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    let root = MenuRoot::new(items, built, open, at);
+    let root = MenuRoot::new(items, built, open, Origin::Trigger(at));
     provide_context(root.level(open.into_prop()));
     provide_context(root);
     content.call()
@@ -199,18 +188,20 @@ pub fn MenuPopup(
     let root = MenuRoot::of("MenuPopup");
     let MenuRoot {
         open,
-        at,
+        origin,
         triggered,
         focusing,
         built,
-        from,
         ..
     } = root.clone();
     let overlay = overlay.unwrap_or(root.overlay);
+    let (at, from) = match origin {
+        Origin::Trigger(at) => (at, None),
+        Origin::Over(from) => (Prop::dynamic(move || from.get().at()), Some(from)),
+    };
     let button = move || from.and_then(|from| from.get().button());
-    let anchor = anchor.unwrap_or_else(|| match from {
-        Some(_) => Prop::dynamic(move || OverlayAnchor::Node(button().unwrap_or(root.anchor))),
-        None => Prop::Static(OverlayAnchor::Node(root.anchor)),
+    let anchor = anchor.unwrap_or_else(|| {
+        Prop::dynamic(move || OverlayAnchor::Node(button().unwrap_or(root.anchor)))
     });
     let trigger = move || button().or_else(|| triggered.any().then_some(root.anchor));
     let placement = placement.unwrap_or_else(|| {
@@ -218,24 +209,31 @@ pub fn MenuPopup(
             place.placement.into_prop()
         })
     });
+    let trigger = Prop::dynamic(trigger);
+    let face = RenderFn::new(move |popup: PopupHandle| {
+        let mut level = root.level(Prop::dynamic(move || popup.open.get() && focusing.get()));
+        level.list = root.list;
+        view! {
+            <MenuLevel level content={move || face.call(popup)} />
+        }
+    });
+    build_as_it_opens(open, built);
     view! {
-        <Anchored
-            anchor
-            at
-            placement
-            open
-            built
-            sheet
-            contains_focus={focusing}
-            trigger={trigger}
-            overlay
-        >|popup: PopupHandle| {
-            let mut level =
-                root.level(Prop::dynamic(move || popup.open.get() && focusing.get()));
-            level.list = root.list;
-            view! {
-                <MenuLevel level content={move || face.call(popup)} />
-            }
-        }</Anchored>
+        <Show value={built}>||
+            <AnchoredLayer
+                anchor={anchor.clone()}
+                at={at.clone()}
+                placement={placement.clone()}
+                beak=false
+                open
+                built
+                sheet={sheet.clone()}
+                contains_focus={focusing}
+                policy=LayerPolicy::BlocksAll
+                trigger={trigger.clone()}
+                overlay
+                face
+            />
+        </Show>
     }
 }

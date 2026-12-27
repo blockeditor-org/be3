@@ -24,6 +24,11 @@ wait 'MenuItem "Copy" focused'
 key Enter
 wait 'value="Chose Copy fruit Apple"'
 wait not 'MenuItem "Copy"'
+key Tab Down
+wait 'ListBoxOption "Apple"'
+key Escape
+wait not 'ListBoxOption "Apple"'
+wait 'ComboBox "Fruit" value="Apple" focused'
 click '#menus.fruit'
 wait 'ListBoxOption "Cherry"'
 click 'ListBoxOption "Cherry"'
@@ -68,3 +73,13 @@ pause 300
 wait 'MenuItem "Loop"'
 wait not 'MenuItem "Copy"'
 wait 'value="Chose Play fruit Cherry"'
+# A right click while the finger's sheet still slides out opens the menu at the mouse at once,
+# and the sheet's end does not close it.
+key Escape
+pause 60
+click '#menus.card.play' right
+wait 'MenuItem "Loop"'
+pause 600
+wait 'MenuItem "Loop"'
+key Escape
+wait not 'MenuItem "Loop"'
