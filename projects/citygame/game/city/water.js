@@ -9,7 +9,7 @@ const WATERSTOPS = ['Ice', 'Waterworks', 'Roof tank', 'House pipes', 'Laundry', 
 const waterStop = (n, x, y, z) => { const t = WATERSTOPS[n - 1], next = n === 6 ? 2 : n + 1; sign('Water ' + n, x, y + .13, z, .13, FOLLOW); sign(t, x, y, z, .11, { bg: '#f7f3ea', fg: '#1f5f9a' }); sign('next: ' + WATERSTOPS[next - 1], x, y - .11, z, .07, FOLLOW); };
 /** Can the tower carry a tank, and where: [x, y, z, radius, height, on legs?]. */
 function tankSpot(b) {
-  if (b.p === GIANT.p || b.hat === 'hull') return null; if (b.poly) return attic(b) || ['needle', 'dish', 'wing'].includes(b.hat) ? null : [-CW + 1.55, 3.2, 2.5, 1.3, 1.9, 0]; const E = ext(b, b.hi - 1), W = E[2] - E[0], D = E[3] - E[1];
+  if (b.p === GIANT.p || b.hat === 'hull' || DIST[b.p].some(d => d.mark?.id === b.id)) return null; if (b.poly) return attic(b) || ['needle', 'dish', 'wing'].includes(b.hat) ? null : [-CW + 1.55, 3.2, 2.5, 1.3, 1.9, 0]; const E = ext(b, b.hi - 1), W = E[2] - E[0], D = E[3] - E[1];
   if (attic(b)) { if (['spire', 'dome', 'cone'].includes(b.hat) || D > 26) return null; const rx = b.hat === 'gable' ? W / 2 : W / 2 - D / 2; return rx < 1.7 ? null : [-Math.min(2.2, rx - 1.2), 1 + D / 2 * (D < 14 ? 1.02 : .78) + .75, 0, 1.05, 1.7, 1]; }
   return ['needle', 'dish', 'wing'].includes(b.hat) ? null : [-CW + 1.55, 3.2, 2.5, 1.3, 1.9, 0];
 }
