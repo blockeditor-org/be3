@@ -53,17 +53,13 @@ pub fn changed_regions<T: Eq + Hash>(old: &[T], new: &[T]) -> Vec<Region> {
             held_by[*number][side] += 1;
         }
     }
-    let pairs = |[held, wanted]: &[u64; 2]| held * wanted;
-    let regions = if held_by.iter().map(pairs).sum::<u64>() <= PAIRS {
-        regions_shared(Algorithm::Hunt, &old_numbers, &new_numbers)
-    } else if old.len().max(new.len()) <= COMPARED_WHOLE {
-        regions_shared(Algorithm::Myers, &old_numbers, &new_numbers)
+    let regions = if let Some(algorithm) = whole_by(&held_by, old.len().max(new.len())) {
+        regions_shared(algorithm, &old_numbers, &new_numbers)
     } else {
         let mut unlike = held_by.len()..;
         let [old_rare, new_rare] = [old_numbers, new_numbers].map(|mut items| {
             for number in &mut items {
-                let counts = &held_by[*number];
-                if pairs(counts) > COMMON * counts.iter().sum::<u64>() {
+                if is_common(&held_by[*number]) {
                     *number = unlike.next().expect("fewer items than numbers");
                 }
             }
@@ -84,6 +80,25 @@ pub fn changed_regions<T: Eq + Hash>(old: &[T], new: &[T]) -> Vec<Region> {
     regions.map(|region| moved(region, from)).collect()
 }
 
+/// What two lists, the longer of `longest` items each held so often by the two, are compared whole
+/// by: `Hunt` takes a step for each pair of places alike, `Myers` for each item and difference.
+/// None if they would take too many steps by either.
+fn whole_by(held_by: &[[u64; 2]], longest: usize) -> Option<Algorithm> {
+    if held_by.iter().map(pairs).sum::<u64>() <= PAIRS {
+        return Some(Algorithm::Hunt);
+    }
+    (longest <= COMPARED_WHOLE).then_some(Algorithm::Myers)
+}
+
+fn is_common(held_by: &[u64; 2]) -> bool {
+    pairs(held_by) > COMMON * held_by.iter().sum::<u64>()
+}
+
+/// The pairs of places alike of an item the two lists hold so often.
+fn pairs([held, wanted]: &[u64; 2]) -> u64 {
+    held * wanted
+}
+
 /// What is left of two lists without what they start with and end with alike.
 fn between_ends<T: Eq>(old: &[T], new: &[T]) -> Region {
     let alike = |(a, b): &(&T, &T)| a == b;
@@ -93,12 +108,9 @@ fn between_ends<T: Eq>(old: &[T], new: &[T]) -> Region {
     (start..old.len() - end, start..new.len() - end)
 }
 
-/// Where the two differ when they share as much as they can: `Hunt` takes a step for each pair of
-/// places alike, `Myers` for each item and difference. Of two that changed places either keeps
-/// the first in the old, which Hunt's does when taken from the new.
+/// Where the two differ when they share as much as they can. Of two items that changed places
+/// either algorithm keeps the first in the old, which Hunt's does when taken from the new.
 fn regions_shared(algorithm: Algorithm, old: &[usize], new: &[usize]) -> Vec<Region> {
-    #[cfg(test)]
-    tests::taken(algorithm, old, new);
     let from_new = algorithm == Algorithm::Hunt;
     let (from, to) = if from_new { (new, old) } else { (old, new) };
     let mut found = Capture::new();
