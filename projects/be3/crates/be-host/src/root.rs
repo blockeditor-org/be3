@@ -632,19 +632,23 @@ fn set_background(
     }
 }
 
-/// Tells the host's own window what the root's frame `shows`, as `ready`.
-fn set_shows(
-    ready: Signal<Readiness>,
-    shows: be_wasm_root_api::Shows,
-    document: &mut beui::native::Document,
-) {
-    let readiness = match shows {
+/// What a window has to see of a frame that `shows` so.
+fn readiness(shows: be_wasm_root_api::Shows) -> Readiness {
+    match shows {
         be_wasm_root_api::Shows::Nothing => Readiness::Nothing,
         be_wasm_root_api::Shows::Loading => Readiness::Loading,
         be_wasm_root_api::Shows::Opened => Readiness::Ready,
-    };
-    if ready.get_untracked() != readiness {
-        beui::native::enter(document, || ready.set(readiness));
+    }
+}
+
+/// Tells the host's own window what it has to see, as `ready`.
+fn set_shows<T: Copy + PartialEq + 'static>(
+    ready: Signal<T>,
+    shows: T,
+    document: &mut beui::native::Document,
+) {
+    if ready.get_untracked() != shows {
+        beui::native::enter(document, || ready.set(shows));
     }
 }
 

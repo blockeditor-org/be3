@@ -441,6 +441,12 @@ impl HostTest {
             .collect()
     }
 
+    /// How many of them it showed after its background alone.
+    pub fn start_seen(&self) -> usize {
+        let blank = |picture: &&Vec<u8>| picture.iter().all(|grey| *grey == picture[0]);
+        self.start_shown().iter().skip_while(blank).count()
+    }
+
     fn restart_to(&mut self, shown: &str) {
         self.run(&["settle"]);
         self.check_stopped();
