@@ -1113,6 +1113,15 @@ impl Document {
         children
     }
 
+    /// `children` in the order layers draw them: those raised by the component last. The handles of
+    /// a text in one raise it over none of what is laid over it.
+    pub(crate) fn raised_layers_last(&self, mut children: Vec<NodeId>) -> Vec<NodeId> {
+        if !self.raised.is_empty() {
+            children.sort_by_key(|child| self.raised.contains(child));
+        }
+        children
+    }
+
     /// How far `node` is raised over its siblings: 0 is not at all.
     fn rise(&self, node: NodeId) -> u8 {
         let raised = !self.raised.is_empty() && self.raised.contains(&node);

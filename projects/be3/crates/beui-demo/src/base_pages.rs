@@ -65,6 +65,7 @@ pub(crate) fn FramesPage() -> NodeId {
                     CardInACard::SOURCE,
                     ScrollInACard::SOURCE,
                     HighlightedRow::SOURCE,
+                    CanvasInACard::SOURCE,
                 ]}
             >
                 <Grid
@@ -79,6 +80,7 @@ pub(crate) fn FramesPage() -> NodeId {
                     <CardInACard />
                     <ScrollInACard />
                     <HighlightedRow />
+                    <CanvasInACard />
                 </Grid>
             </Sample>
         </ScrollPage>
@@ -296,6 +298,40 @@ fn HighlightedRow() -> NodeId {
                 <Text color={theme.text}>"Picked"</Text>
             </Frame>
             <Text color={theme.text}>"Not picked"</Text>
+        </InsetCard>
+    }
+}
+
+/// A canvas that draws out to its card's edges, around the part that stays clear of them.
+#[sample]
+#[component]
+fn CanvasInACard() -> NodeId {
+    let theme = use_theme();
+    let color = theme.accent;
+    view! {
+        <InsetCard>
+            <Text color={theme.text}>"In the padding"</Text>
+            <Frame height=CARD_HEIGHT>
+                <Layers>
+                    <unstyled::Bleed>
+                        <Drawing
+                            draw={move || {
+                                let color = color.get();
+                                Rc::new(move |painter: &Painter, rect: Rect| {
+                                    for row in 0..(rect.height() / 12.0) as u32 {
+                                        for column in 0..(rect.width() / 12.0) as u32 {
+                                            let at = rect.min + vec2(column as f32, row as f32) * 12.0;
+                                            let dot = Rect::from_min_size(at + Vec2::splat(4.0), Vec2::splat(4.0));
+                                            painter.rect_filled(dot, 2.0, color);
+                                        }
+                                    }
+                                }) as Draw
+                            }}
+                        />
+                    </unstyled::Bleed>
+                    <Frame outline={move || Some(Outline::new(theme.text.get(), 1.0))} />
+                </Layers>
+            </Frame>
         </InsetCard>
     }
 }

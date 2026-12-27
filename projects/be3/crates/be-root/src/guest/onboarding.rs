@@ -27,7 +27,7 @@ pub(super) fn Onboarding(
     let sessions = create_memo(move || waits.get() == Some(Wait::Session));
     view! {
         <Layers>
-            <Frame takes_insets={InsetSides::ALL} fill=ColorRole::Background />
+            <Frame fill_insets=true fill=ColorRole::Background />
             <List spacing=Space::None>
                 <Show value={accounts}>
                     <ListItem grow=1.0>

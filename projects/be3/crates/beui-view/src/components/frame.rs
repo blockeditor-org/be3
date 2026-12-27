@@ -25,6 +25,9 @@ use crate::types::Vec2;
 /// HTML's `inert` does, for what nobody is to use yet: a row a list draws again as the item being
 /// carried, a page beneath the one shown. A press on it goes to what lies beneath it.
 ///
+/// `raised` draws the frame over its siblings, and hands it what is pressed there, while it stays in
+/// its place among them for the keyboard and for reading.
+///
 /// `translate`, `rotate`, `opacity` and `fade_edges` leave the space the frame takes alone.
 /// `translate` snaps to the pixel grid and paints nothing while off screen. Opacity and
 /// faded edges are one mask over the whole frame, so overlapping shapes inside show

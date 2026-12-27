@@ -28,7 +28,8 @@ pub enum AboveEmbeds {
     /// Keeps its rect for its own input (a dock splitter's reach over a child editor).
     Reaches,
     /// Also has the host draw the document's pixels there (the splitter's line and focus
-    /// ring), so it counts in `overlay_painted_rects` too.
+    /// ring), so it counts in `overlay_painted_rects` too. An inert node only does that, and
+    /// leaves input to the embed under it.
     Paints,
 }
 

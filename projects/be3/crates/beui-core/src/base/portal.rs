@@ -5,7 +5,7 @@ use crate::node::{Element, NodeOf, Rects};
 use crate::painter::Painter;
 use beui_types::Direction;
 use beui_types::NodeId;
-use beui_types::{Rect, Vec2};
+use beui_types::{Rect, Sides, Vec2};
 
 pub struct PortalNode {
     pub child: Option<NodeId>,
@@ -67,6 +67,12 @@ impl Element for PortalNode {
 
     fn shows(&self, doc: &Document) -> bool {
         doc.any_shows(self.child)
+    }
+
+    fn pass_insets(&self, _doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
+        if let Some(child) = self.child {
+            offer(child, offered);
+        }
     }
 
     fn children(&self) -> Vec<NodeId> {
