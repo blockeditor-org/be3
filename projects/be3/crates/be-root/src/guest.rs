@@ -3400,6 +3400,24 @@ impl paintings::exports::Guest for Root {
             .map(|layer| layer.0);
         Box::pin(async move { reached })
     }
+
+    fn window(&self) -> LocalFuture<Option<paintings::WholeWindow>> {
+        let sent = self.sent.borrow();
+        let tree = sent.get(&None).and_then(|sent| sent.tree.whole());
+        let windows = self.windows.borrow();
+        let main = windows.iter().find(|shown| shown.window.is_none());
+        let whole = tree.zip(main).map(|(tree, main)| paintings::WholeWindow {
+            size: be_wasm_root_api::WindowSize {
+                width: main.size.width,
+                height: main.size.height,
+                pixels_per_point: main.size.pixels_per_point,
+            },
+            background: self.theme_background.get().to_array(),
+            layers: self.embedding.borrow().sent().to_vec(),
+            accessibility: be_wasm_ops::encode(&be_sdk_api::accessibility::Description::from(tree)),
+        });
+        Box::pin(async move { whole })
+    }
 }
 
 /// What a toast says when a setting changed on the device was not saved.
