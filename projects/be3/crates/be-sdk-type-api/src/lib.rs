@@ -664,12 +664,11 @@ pub mod replicas {
         /// them, but neither numbers nor submits them, since the server may
         /// hold them already. Once joined, the server's order says which.
         pub doubtful_through: u64,
-        /// For local edits the host kept across a stop: the positions
-        /// (`status.positions`) they and `carried` were made on, and the number of the last of
-        /// them. A replica whose content has others carries them over from that commit; one that
+        /// The positions (`status.positions`) the local edits it is given again, `carried` and
+        /// what its editors still show were made on, if it opens in place of another or after a
+        /// stop with edits kept. A replica whose content has others carries them over; one that
         /// names what is not there is told to its editor as not sent.
-        pub kept_on: be_block_session::Positions,
-        pub kept_through: u64,
+        pub kept_on: Option<be_block_session::Positions>,
         /// The last local edit the host submitted to the server for this
         /// block's origin, which the server may hold: when the order's base no
         /// longer names the origin (only the most recent are kept), those not

@@ -65,7 +65,7 @@ fn an_edit_carried_over_a_restart_given_again_as_typed_goes_as_it_was_carried() 
         "carrying it over rewrote the edit"
     );
 
-    sim.kept_opening = Some((made_on, 0));
+    sim.kept_opening = Some(made_on);
     sim.kept_submitted = held.through;
     sim.carried = sim.kept_carried[&1].clone();
     // The submissions taken on their way are never answered: the replica they went from is

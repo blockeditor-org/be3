@@ -1455,16 +1455,14 @@ struct Open {
     /// the positions they are kept with (`positions`): until it does none goes anywhere. After a
     /// crash the next opening would number others so, or carry them from another commit.
     run_kept: bool,
-    /// What its replica's local edits became as it carried them onto `positions`, oldest first, while `replay` holds them (`opening.carried`).
+    /// What its replica's local edits became as it carried them onto `positions`, oldest first,
+    /// while `replay` holds them (`opening.carried`).
     carried: Vec<be_block_client::KeptCarried>,
     /// The positions its local edits were made on (`OpenEdits::positions`): those they were kept
     /// with, or those of the replica open now once it loaded.
     positions: be_block_session::Positions,
     /// Why keeping its edits last failed, until they are kept (`Owing::keep_error`).
     keep_error: Option<String>,
-    /// The last of its local edits kept when the host last stopped (`opening.kept-through`),
-    /// told every opening with `positions` (`opening.kept-on`).
-    kept_through: u64,
     /// The last number of the order this device heard for the block, from the journal it
     /// opened on and each entry since: an entry past the next means one was lost, and the
     /// replica rejoins to read them again. None until it is known.
@@ -1593,6 +1591,13 @@ impl Open {
             *seq = self.next_seq;
         }
         replayed
+    }
+
+    /// What a replica opened now in place of its own is told of its positions
+    /// (`opening.kept-on`): nothing while that never loaded and no edit is given again.
+    fn kept_on(&self) -> Option<be_block_session::Positions> {
+        let given = |replayed: &Replayed| replayed.local_edit() || replayed.held();
+        (self.status.undo.is_some() || self.replay.iter().any(given)).then_some(self.positions)
     }
 
     /// What keeping its edits now writes: those the device does not keep yet, and those it
@@ -2121,7 +2126,7 @@ pub struct Replicas<H: Host> {
     pub(crate) sessions_left: usize,
     /// Each opening of a replica, as `(block, kept_on, through of each carried)`.
     #[cfg(test)]
-    pub(crate) openings: Vec<(Uuid, be_block_session::Positions, Vec<u64>)>,
+    pub(crate) openings: Vec<(Uuid, Option<be_block_session::Positions>, Vec<u64>)>,
     /// The session state past which tests have each block's replica restart its order
     /// (`opening.restart-limit`), so a test of a restart builds kilobytes, not megabytes.
     pub(crate) restart_limits: RestartLimits,
@@ -2683,8 +2688,8 @@ impl<H: Host> Replicas<H> {
         })
     }
 
-    /// Waits for an answer to a join or a rejoin and keeps it, with what came before it, for the next
-    /// `pump`, which handles them before what the modules said meanwhile.
+    /// Waits for an answer to a join or a rejoin and keeps it, with what came before it, for the
+    /// next `pump`, which handles them before what the modules said meanwhile.
     #[cfg(test)]
     pub(crate) async fn join_answered(&mut self) {
         while let Some(io) = self.answers.recv().await {
@@ -3577,7 +3582,7 @@ impl<H: Host> Replicas<H> {
         let submitted_through = recovered
             .as_ref()
             .map_or(0, |recovered| recovered.submitted_through);
-        let kept_on = recovered.as_ref().map_or_else(
+        let positions = recovered.as_ref().map_or_else(
             || be_block_session::Positions {
                 commit: head,
                 restarts: 0,
@@ -3643,7 +3648,7 @@ impl<H: Host> Replicas<H> {
         let numbering = recovered.map_or_else(Default::default, |recovered| {
             recovered.numbering.next_run(sent)
         });
-        let kept_through = numbering.number(sent);
+        let kept_last = numbering.number(sent);
         let opening = Opening {
             block,
             content_type,
@@ -3657,8 +3662,7 @@ impl<H: Host> Replicas<H> {
                 true => submitted_through,
                 false => 0,
             },
-            kept_on,
-            kept_through,
+            kept_on: (sent > 0).then_some(positions),
             kept_submitted: submitted_through,
             carried: carried
                 .iter()
@@ -3718,7 +3722,7 @@ impl<H: Host> Replicas<H> {
                 editors: BTreeMap::new(),
                 status: Status {
                     head,
-                    positions: kept_on,
+                    positions,
                     ..Status::default()
                 },
                 session,
@@ -3759,14 +3763,13 @@ impl<H: Host> Replicas<H> {
                 origin,
                 numbering,
                 submitted_through,
-                kept_last: kept_through,
+                kept_last,
                 kept_submitted_through: submitted_through,
                 // None before the first were in one.
                 run_kept: !recovered_any,
                 carried,
-                positions: kept_on,
+                positions,
                 keep_error: None,
-                kept_through,
                 heard_through: journal_through(opening_journal.as_ref()),
                 log_through: None,
                 log_retry: be_sdk_type_guest::Retry::default(),
@@ -4145,8 +4148,7 @@ impl<H: Host> Replicas<H> {
             origin: open.origin,
             numbering: open.numbering.clone(),
             doubtful_through: 0,
-            kept_on: open.positions,
-            kept_through: open.kept_through,
+            kept_on: open.kept_on(),
             kept_submitted: open.submitted_through,
             carried: open.carried(),
             head,
@@ -7503,8 +7505,7 @@ impl<H: Host> Replicas<H> {
                     true => 0,
                     false => open.submitted_through,
                 },
-                kept_on: open.positions,
-                kept_through: open.kept_through,
+                kept_on: open.kept_on(),
                 kept_submitted: open.submitted_through,
                 carried: open.carried(),
                 head,
@@ -10056,7 +10057,7 @@ fn emptied(
 /// Notes what `opening` tells a replica (`Replicas::openings`).
 #[cfg(test)]
 fn note_opening(
-    openings: &mut Vec<(Uuid, be_block_session::Positions, Vec<u64>)>,
+    openings: &mut Vec<(Uuid, Option<be_block_session::Positions>, Vec<u64>)>,
     opening: &Opening,
 ) {
     openings.push((

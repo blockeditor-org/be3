@@ -29,9 +29,12 @@ fn a_replica_opened_again_after_a_restart_is_told_it_and_its_edit_lands_once() {
             .last()
             .cloned()
             .expect("the replica was opened again");
-        assert_eq!(kept_on, made_on, "it is told what it is given was made on");
-        assert_eq!(kept_on.restarts, 1);
-        assert!(kept_on.commit.is_some());
+        assert_eq!(made_on.restarts, 1);
+        assert_eq!(
+            kept_on,
+            Some(made_on),
+            "it is told what it is given was made on"
+        );
         step_until_replicas(
             &peer,
             &shared,

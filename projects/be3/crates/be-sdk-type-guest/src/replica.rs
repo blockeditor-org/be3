@@ -164,8 +164,7 @@ pub(crate) struct Opened {
     pub(crate) origin: u64,
     pub(crate) numbering: be_block_session::Numbering,
     pub(crate) doubtful_through: u64,
-    pub(crate) kept_on: Positions,
-    pub(crate) kept_through: u64,
+    pub(crate) kept_on: Option<Positions>,
     pub(crate) kept_submitted: u64,
     pub(crate) carried: Vec<CarriedEdit>,
     pub(crate) head: Option<CommitId>,
@@ -1087,11 +1086,9 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     positions: Positions,
     /// A merge that waits in this device's outbox.
     merge_kept: Option<CommitId>,
-    /// What the host kept across a stop: what it was made on and the last of it
-    /// (`opening.kept-on`, `opening.kept-through`).
-    kept_on: Positions,
-    kept_through: u64,
-    /// What the edits this replica is given again were made on, until it loaded.
+    /// What the edits this replica is given again were made on (`opening.kept-on`).
+    kept_on: Option<Positions>,
+    /// The content of that, until this replica loaded.
     made_on: Option<MadeOn<C>>,
     /// The reload in `shown_before` that stands for what the edits given again were made on and
     /// the editors showed as this replica opened, when its positions are others (`carry_given`).
@@ -1605,7 +1602,6 @@ where
             kept_on: opened.kept_on,
             made_on: None,
             given_on: None,
-            kept_through: opened.kept_through,
             kept_submitted: opened.kept_submitted,
             uncertain_through: 0,
             aged_out: false,
@@ -4149,11 +4145,11 @@ where
         if unread.is_empty() {
             let commits = self.journal_reload_commits();
             if commits.is_empty() {
-                // What the edits kept across a stop were made on, which no replica here holds.
+                // What the edits given again were made on, which no replica here holds since a stop.
                 let kept_on = self
                     .kept_on
-                    .commit
-                    .filter(|_| self.kept_through > 0 && self.made_on.is_none());
+                    .filter(|_| self.made_on.is_none())
+                    .and_then(|kept_on| kept_on.commit);
                 if kept_on.is_some() && kept_on != self.base {
                     self.opened_content = Some(content);
                     return self.read(vec![kept_on], Then::KeptOn);
@@ -4248,8 +4244,8 @@ where
     /// The commit the edits kept across a stop were made on, loaded afresh: nothing for one that
     /// cannot be read, on which those that name positions name none.
     fn kept_read(&mut self, content: C) {
-        self.made_on = Some(MadeOn {
-            positions: self.kept_on,
+        self.made_on = self.kept_on.map(|positions| MadeOn {
+            positions,
             content,
             reloads: self.reloads,
         });
@@ -4259,9 +4255,9 @@ where
     }
 
     fn loaded(&mut self, content: C) {
-        if self.made_on.is_none() && self.kept_through > 0 {
+        if let (None, Some(positions)) = (&self.made_on, self.kept_on) {
             self.made_on = Some(MadeOn {
-                positions: self.kept_on,
+                positions,
                 content: content.clone(),
                 reloads: self.reloads,
             });
@@ -5681,7 +5677,7 @@ where
                             _ => self.record_and_edit(operation, Some(editor), gesture, at),
                         }
                     });
-                if !matches!(self.held_now, Some(_)) {
+                if self.held_now.is_none() {
                     self.keep_carried_from(self.shown_reloads.get(&editor).copied());
                 }
                 // A refused operation never lands as the editor's, so it is told what holds
@@ -7336,8 +7332,8 @@ fn carried_from_seal<'a, C: LiveEdit>(
 }
 
 /// `operation`, made on `before`, as it goes on `after`, content a reload left that counts its
-/// positions as `before` does: unchanged where it still applies, and otherwise as what it visibly did on `before` (`carry_over`), at
-/// the same place: the carry is positional, so where the content moved meanwhile it lands where
+/// positions as `before` does: unchanged where it still applies, and otherwise as what it visibly
+/// did on `before` (`carry_over`), at the same place: the carry is positional, so where the content moved meanwhile it lands where
 /// the edit's place is now, not where its meaning went. None when nothing of it is left. One
 /// that changes nothing on `before` either goes unchanged.
 fn carried_if_lost<C: LiveEdit + Clone>(

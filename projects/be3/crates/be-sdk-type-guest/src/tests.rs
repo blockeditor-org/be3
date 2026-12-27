@@ -636,8 +636,7 @@ fn opening(
         origin: client,
         numbering: Default::default(),
         doubtful_through: 0,
-        kept_on: Default::default(),
-        kept_through: 0,
+        kept_on: None,
         kept_submitted: 0,
         carried: Vec::new(),
         head,
@@ -738,10 +737,9 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// The parts the journal's base names (`JournalBase::parts`), as the last seal or rebase
     /// that started it said.
     base_parts: Vec<be_sdk_type_api::PartRef>,
-    /// What the next `open` or `reopen` is told the host kept across a stop: what the kept edits
-    /// were made on and the number of the last of them (`opening.kept-on`,
-    /// `opening.kept-through`).
-    kept_opening: Option<(be_block_session::Positions, u64)>,
+    /// What the next `open` or `reopen` is told the edits it is given again were made on
+    /// (`opening.kept-on`), in place of what the device's replica last reported.
+    kept_opening: Option<be_block_session::Positions>,
     /// What the next `reopen` is told the host submitted for the device's origin
     /// (`opening.kept-submitted`).
     kept_submitted: u64,
@@ -1073,8 +1071,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             journal,
             starts_over,
             sealed_head,
-            kept_on: self.kept_opening.unwrap_or_default().0,
-            kept_through: self.kept_opening.take().map_or(0, |(_, through)| through),
+            kept_on: self.kept_opening.take(),
             ..opening(client, local, self.lease.clone())
         };
         let replica = self.to(device, |host| Replica::new(host, opening));
@@ -1157,6 +1154,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     fn start_over(&mut self, device: usize) {
         let client = self.devices[device].client;
         let (journal, head, sealed_head) = self.journal_on(self.head);
+        let status = &self.devices[device].status;
+        let loaded_on = status.undo.as_ref().map(|_| status.positions);
         let opening = Opening {
             content_type: C::CONTENT_TYPE,
             tag: self.devices[device].tag,
@@ -1164,8 +1163,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             numbering: self.devices[device].numbering.clone(),
             kept_submitted: std::mem::take(&mut self.kept_submitted),
             carried: std::mem::take(&mut self.carried),
-            kept_on: self.kept_opening.unwrap_or_default().0,
-            kept_through: self.kept_opening.take().map_or(0, |(_, through)| through),
+            kept_on: self.kept_opening.take().or(loaded_on),
             journal,
             sealed_head,
             epoch: self.devices[device].status.epoch + 1,
