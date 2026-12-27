@@ -200,6 +200,74 @@ enum Rank {
     Runs,
 }
 
+/// How far back what is packed as one finds what it holds already, as a power of two: the most every
+/// reader of zstd takes.
+const REACH: u32 = 27;
+/// What follows the length of one the disk did not hold all of.
+const CUT: &str = " cut";
+
+/// One zstd frame with the files of `guests`, each once and unpacked, and how many of the guests are
+/// in it: all, or as many of the first as `room` bytes hold, but at least `always`. The guests share
+/// their libraries, fonts and frames, so together they are far smaller than their files.
+pub(crate) fn pack(
+    directory: &Path,
+    guests: &[&[String]],
+    always: usize,
+    room: u64,
+) -> std::io::Result<(Vec<u8>, usize)> {
+    let mut packed = zstd::stream::write::Encoder::new(Vec::new(), 3)?;
+    packed.long_distance_matching(true)?;
+    packed.window_log(REACH)?;
+    let mut held = BTreeSet::new();
+    for (fitted, files) in guests.iter().enumerate() {
+        for name in files.iter().filter(|name| held.insert(*name)) {
+            // One that went, or was never written, its guest's report says itself.
+            let Ok(file) = std::fs::read(directory.join(name)) else {
+                continue;
+            };
+            let file = unpack([(name.clone(), file)]);
+            let cut = if file.cut.is_some() { CUT } else { "" };
+            let about = format!("{name} {}{cut}\n", file.recording.len());
+            packed.write_all(about.as_bytes())?;
+            packed.write_all(&file.recording)?;
+        }
+        packed.flush()?;
+        // Room for the end of the frame.
+        if fitted >= always && packed.get_ref().len() as u64 + 16 > room {
+            return pack(directory, &guests[..fitted], always, u64::MAX);
+        }
+    }
+    Ok((packed.finish()?, guests.len()))
+}
+
+/// The files `pack` packed, unpacked.
+pub(crate) fn packed(packed: &[u8]) -> std::io::Result<BTreeMap<String, Unpacked>> {
+    let mut read = zstd::stream::read::Decoder::new(packed)?.take(UNPACKED);
+    let mut all = Vec::new();
+    read.read_to_end(&mut all)?;
+    let mut files = BTreeMap::new();
+    let mut left = all.as_slice();
+    while !left.is_empty() {
+        let end = left.iter().position(|byte| *byte == b'\n');
+        let line = end.and_then(|end| std::str::from_utf8(&left[..end]).ok());
+        let about = line.and_then(|line| line.split_once(' '));
+        let file = about.and_then(|(name, length)| {
+            let from = line?.len() + 1;
+            let whole = length.strip_suffix(CUT);
+            let to = from.checked_add(whole.unwrap_or(length).parse().ok()?)?;
+            let file = Unpacked {
+                recording: left.get(from..to)?.to_vec(),
+                cut: whole.map(|_| name.to_owned()),
+            };
+            Some((name, file, left.get(to..)?))
+        });
+        let (name, file, after) = file.ok_or(ErrorKind::InvalidData)?;
+        files.insert(name.to_owned(), file);
+        left = after;
+    }
+    Ok(files)
+}
+
 /// Deletes what nobody has a use for: the files `named` does not hold that are not `ours`, those of
 /// `run`, nor of another run that is yet to be made a report of, and the large frames none of these
 /// was given.
