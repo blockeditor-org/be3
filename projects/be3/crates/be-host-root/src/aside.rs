@@ -1,8 +1,8 @@
 //! A root on a thread of its own, apart from the host's frame thread, which steps be-root: the
 //! one that shows be-root's windows in space (be-host-space), and the one that shows the reports
-//! (be-host's `root::reports`). It can spawn nothing. Neither waits for the other: the host leaves what it has for the root's next frame
-//! (`Aside::before`, `hand`, `ask`) and takes what it last drew (`Aside::take`), under a lock
-//! held only to swap them.
+//! (be-host's `root::reports`). It can spawn nothing. Neither waits for the other: the host leaves
+//! what it has for the root's next frame (`Aside::before`, `hand`, `ask`) and takes what it last drew
+//! (`Aside::take`), under a lock held only to swap them.
 //!
 //! The root draws a frame once it has something new to draw it from, no sooner than a refresh of
 //! the window after the last. With the frame clock held (`Pace::Turns`) it draws one for each
