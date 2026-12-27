@@ -30,7 +30,7 @@ fn glass_is_redrawn_where_what_changed_near_it_shows_through() {
             (layer(1, 0.0, 1000.0), (8, 7, Some(vec![part]))),
             (glass, (1, 0, None)),
         ];
-        changed_area(&drawn, &shown, change, 1.0)
+        changed_area(&drawn, &shown, 1.0)
             .expect("the same layers")
             .bounds()
     };

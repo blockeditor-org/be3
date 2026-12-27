@@ -1,7 +1,7 @@
 //! The glass among the layers of a window: what is made once to draw it, and drawing it over what
 //! lies under it.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, OnceLock};
 
@@ -12,7 +12,7 @@ use be_lib_window_system::app::Waker;
 use beui::native::{DrawAt, Region};
 use beui::{Rect, pos2};
 
-use super::{Shown, slabs};
+use super::Shown;
 
 /// Draws glass: makes what does so for each device the first time it is needed there, apart from
 /// the frames, which show plain fills in its place until then.
@@ -31,9 +31,12 @@ pub(crate) struct Glazier {
 struct Pool(RefCell<Vec<Picture>>);
 
 impl Glazier {
-    /// Wakes the window with `waker` once what draws glass is made.
+    /// Wakes the window with `waker` once what draws glass is made. Of the device a window had
+    /// before, if one was lost, nothing is kept.
     pub(crate) fn wakes(&self, waker: Waker) {
         self.waker.replace(Some(waker));
+        self.made.take();
+        self.heard.take();
     }
 
     /// What draws glass on `device`, once it is made.
@@ -177,10 +180,12 @@ impl Glazed {
         if self
             .laid
             .as_ref()
-            .is_none_or(|(_, laid, at)| (*laid, *at) != (size, scale))
+            .is_none_or(|(laid, of, at)| (*of, *at) != (size, scale) || !glass.laid(laid))
         {
-            let slabs: Vec<GlassSlab> =
-                slabs(layers).filter_map(|(layer, _)| slab(layer)).collect();
+            let slabs: Vec<GlassSlab> = layers
+                .iter()
+                .filter_map(|(layer, shown)| Some(shown.glass()?.of(layer, scale).slab.clone()))
+                .collect();
             self.laid = Some((glass.lay(&slabs, size, scale), size, scale));
         }
         let (laid, ..) = self.laid.as_ref().expect("the slabs are laid");
@@ -250,27 +255,56 @@ impl Glazed {
     }
 }
 
-/// The glass that is `layer`, in the window's points, if it is glass and lies upright: turned, it
-/// shows what fills its panes instead.
-pub(super) fn slab(layer: &Layer) -> Option<GlassSlab> {
-    let effect = layer.effect.as_ref()?;
+/// Whether `layer` is glass and lies upright: turned, it shows what fills its panes instead.
+pub(super) fn is_glass(layer: &Layer) -> bool {
     let (across, down) = (layer.transform.across(), layer.transform.down());
     let upright = across.y == 0.0 && down.x == 0.0 && across.x > 0.0 && down.y > 0.0;
-    (effect.effect == be_lib_glass::NAME && upright).then(|| GlassSlab {
-        panes: be_lib_glass::panes(layer.panes(be_lib_glass::NAME)).collect(),
-        clip: layer.bounds(),
-        opacity: layer.opacity.clamp(0.0, 1.0),
-    })
+    let effect = layer.effect.as_ref();
+    upright && effect.is_some_and(|effect| effect.effect == be_lib_glass::NAME)
 }
 
-/// `damage` under `layer`, and where it shows through it if it is glass, in the window's points.
-pub(super) fn through_glass(damage: Region, layer: &Layer, pixels_per_point: f32) -> Region {
-    let Some(slab) = slab(layer).filter(|_| !damage.is_empty()) else {
+/// The glass of a layer that `is_glass`, read from its panes once, the first time it is asked for.
+#[derive(Clone, Default)]
+pub(crate) struct Cut(Rc<OnceCell<Slabbed>>);
+
+/// A layer's glass, in the window's points.
+struct Slabbed {
+    slab: GlassSlab,
+    /// Where what is under it shows through it, in a window drawn at this many pixels a point.
+    sees: Vec<Rect>,
+    scale: f32,
+}
+
+impl Cut {
+    fn of(&self, layer: &Layer, scale: f32) -> &Slabbed {
+        self.0.get_or_init(|| {
+            let slab = GlassSlab {
+                panes: be_lib_glass::panes(layer.panes(be_lib_glass::NAME)).collect(),
+                clip: layer.bounds(),
+                opacity: layer.opacity.clamp(0.0, 1.0),
+            };
+            let seen = slab.sees(scale).into_iter();
+            Slabbed {
+                sees: seen.map(|part| part.scaled(scale.recip())).collect(),
+                slab,
+                scale,
+            }
+        })
+    }
+
+    /// Whether it is of a window drawn at `scale`, as far as it is of any yet.
+    pub(super) fn fits(&self, scale: f32) -> bool {
+        self.0.get().is_none_or(|cut| cut.scale == scale)
+    }
+}
+
+/// `damage` under the glass `layer`, and where it shows through it, in the window's points.
+pub(super) fn through_glass(damage: Region, layer: &Layer, glass: &Cut, scale: f32) -> Region {
+    if damage.is_empty() {
         return damage;
-    };
+    }
     let mut shows = damage;
-    for part in slab.sees(pixels_per_point) {
-        let part = part.scaled(pixels_per_point.recip());
+    for part in &glass.of(layer, scale).sees {
         for changed in damage.rects() {
             shows.add(part.intersect(changed.expand(REACH)));
         }
@@ -279,9 +313,14 @@ pub(super) fn through_glass(damage: Region, layer: &Layer, pixels_per_point: f32
 }
 
 /// Where the glass `layer`, which was `was`, looks different, in the window's points: around the
-/// panes only one of them has. None if all of it may.
-pub(super) fn changed_glass(was: &Layer, layer: &Layer) -> Option<Vec<Rect>> {
-    let (old, new) = (slab(was)?, slab(layer)?);
+/// panes only one of them has, and where glass over it sees it in place of what is further away,
+/// which it does within all its panes' bounds. None if all of it may.
+pub(super) fn changed_glass(
+    (was, old): (&Layer, &Cut),
+    (layer, new): (&Layer, &Cut),
+    scale: f32,
+) -> Option<Vec<Rect>> {
+    let (old, new) = (&old.of(was, scale).slab, &new.of(layer, scale).slab);
     if (was.transform, old.opacity) != (layer.transform, new.opacity) {
         return None;
     }
@@ -295,5 +334,7 @@ pub(super) fn changed_glass(was: &Layer, layer: &Layer) -> Option<Vec<Rect>> {
     parts.extend(only(&new.panes, &old.panes, clip));
     parts.extend(old.clip.subtract(&[new.clip]));
     parts.extend(new.clip.subtract(&[old.clip]));
+    parts.extend(old.bounds().subtract(&[new.bounds()]));
+    parts.extend(new.bounds().subtract(&[old.bounds()]));
     Some(parts)
 }
