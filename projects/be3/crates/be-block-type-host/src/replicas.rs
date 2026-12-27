@@ -300,10 +300,12 @@ struct NotYet {
     commit: CommitId,
     /// The head this device knew as the load began.
     head: Option<CommitId>,
-    /// It met a missing object, which a newer head may be without. What else failed it, as a
-    /// lost connection does, is tried again with the connection or in a while
-    /// (`Replicas::load_retries`).
+    /// It met a missing object, which a newer head may be without. What else failed it is tried
+    /// again on a new head, with the connection, once the account has the block back, or, where
+    /// it passes by itself, in a while (`Replicas::load_retries`).
     missing: bool,
+    /// This device heard that the account may not view the block (`Replicas::created`).
+    lost: bool,
 }
 
 /// What moved for a block that waits on a load (`Replicas::read_not_yet`).
@@ -2125,10 +2127,11 @@ pub struct Replicas<H: Host> {
     /// Blocks whose replica's load found a commit's objects not to be had now (a head another
     /// device replaced, which the server dropped, or a lost connection): opened again once the
     /// head moves on or the connection comes back (`read_not_yet`), never called unreadable for
-    /// it. So is one whose load failed otherwise without its content being at fault (a store
-    /// that could not be read, a server that refused it), after a while too (`load_retries`).
-    /// A load that is no opening (a merge's sides, a reload, a restart's commits) recovers the
-    /// same way: opening again loads afresh from the head then.
+    /// it. A load that is no opening (a merge's sides, a reload, a restart's commits) recovers
+    /// the same way: opening again loads afresh from the head then. So is one whose opening's
+    /// load failed otherwise without its content being at fault, after a while too if that may
+    /// pass by itself (`load_retries`: a store that could not be read, a server that is busy),
+    /// and once the account has the block back (`created`).
     not_yet: HashMap<Uuid, NotYet>,
     /// The commit whose missing object last opened a block's replica again (`read_not_yet`),
     /// and how many times it did. Missing again once a join answered (a commit no head
@@ -6620,9 +6623,9 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    /// Has `block`, whose load failed for now with `error`, opened again after a while
-    /// (`loads_at`). Once it failed `TOLD_UNOPENED` times in a row its editors, loading till
-    /// then, are told why.
+    /// Has `block`, whose load failed with `error`, opened again after a while (`loads_at`) if the
+    /// error may pass by itself. Its editors, loading till then, are told why once it failed so
+    /// `TOLD_UNOPENED` times in a row, or at once for an error that will not pass.
     fn load_failed(
         &mut self,
         shared: &Arc<Mutex<H>>,
@@ -6630,11 +6633,16 @@ impl<H: Host> Replicas<H> {
         block: Uuid,
         error: &ClientError,
     ) {
-        let now = self.modules.clock().now().as_millis() as u64;
-        let retry = self.load_retries.entry(block).or_default();
-        retry.failed(now);
-        if retry.failures() < TOLD_UNOPENED {
-            return;
+        let store_io = matches!(error, ClientError::Store(be_block_store::StoreError::Io(_)));
+        if error.is_for_now() || store_io {
+            let now = self.modules.clock().now().as_millis() as u64;
+            let retry = self.load_retries.entry(block).or_default();
+            retry.failed(now);
+            if retry.failures() < TOLD_UNOPENED {
+                return;
+            }
+        } else {
+            self.load_retries.remove(&block);
         }
         let failed = be_sdk_type_guest::editor::ToEditor::Failed(error.to_string()).encode();
         for editor in self.open[&replica].editors.keys() {
@@ -6844,23 +6852,31 @@ impl<H: Host> Replicas<H> {
                 head,
                 failed,
             } => {
-                if let Some(block) = self.open.get(&replica).map(|open| open.block) {
+                if let Some(open) = self.open.get(&replica) {
+                    let (block, newer) = (open.block, open.newer);
+                    // Disconnected, it waits for the connection alone.
+                    let waits = (failed.as_ref())
+                        .is_some_and(|error| error.is_unreachable() && !peer.is_attached());
+                    // One that loaded goes on with what it holds: its module tries the merge or
+                    // the reload again.
+                    if failed.is_some() && !waits && open.status.undo.is_some() {
+                        return;
+                    }
                     self.not_yet.insert(
                         block,
                         NotYet {
                             commit,
                             head,
                             missing: failed.is_none(),
+                            lost: cannot_join(peer, block),
                         },
                     );
-                    // Disconnected, it waits for the connection alone.
-                    if let Some(error) = failed
-                        && (peer.is_attached() || !error.is_unreachable())
-                    {
+                    if let Some(error) = failed.filter(|_| !waits) {
                         self.load_failed(shared, replica, block, &error);
                     }
                     // The head may have moved on while it read.
-                    self.read_not_yet(peer, Some(block), Moved::Known);
+                    let moved = newer.map_or(Moved::Known, Moved::To);
+                    self.read_not_yet(peer, Some(block), moved);
                 }
             }
             Io::Gone { replica, commit } => {
@@ -7119,7 +7135,8 @@ impl<H: Host> Replicas<H> {
     /// the head it knew and its join has yet to answer, which may tell a newer one: it opens
     /// again once the head moved on (to `Moved::To`, or as the peer knows it) or the join
     /// answered (`Moved::Joined`), and at once otherwise, as what it loaded is no longer the
-    /// head or the server said it is. Every block waiting opens again on `Moved::Reconnected`,
+    /// head or the server said it is. One whose load failed otherwise opens again once the head
+    /// moved on. Every block waiting opens again on `Moved::Reconnected`,
     /// whichever way it met its load: that opening counts toward no `retried`, as a connection
     /// that came back is no sign the commit is gone. Each other opening counts toward the
     /// commit's `retried`, and a commit missing again is unreadable once a join answered or
@@ -7139,6 +7156,9 @@ impl<H: Host> Replicas<H> {
                 }
             };
             if !waiting.missing {
+                if head != waiting.head {
+                    ready.push((*of, None));
+                }
                 continue;
             }
             let joining = self
@@ -7267,6 +7287,15 @@ impl<H: Host> Replicas<H> {
     pub fn created(&mut self, (peer, _): Ctx<'_, H>) {
         if !peer.is_attached() {
             return;
+        }
+        let regained = |(block, waiting): (&Uuid, &mut NotYet)| {
+            let lost = cannot_join(peer, *block);
+            (std::mem::replace(&mut waiting.lost, lost) && !lost).then_some(*block)
+        };
+        let regained: Vec<Uuid> = self.not_yet.iter_mut().filter_map(regained).collect();
+        for block in regained {
+            self.not_yet.remove(&block);
+            self.reopen(block);
         }
         let sent: Vec<Uuid> = self
             .uncreated
