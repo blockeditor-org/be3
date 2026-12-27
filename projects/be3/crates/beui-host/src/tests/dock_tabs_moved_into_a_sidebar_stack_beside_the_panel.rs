@@ -62,7 +62,7 @@ fn dock_tabs_moved_into_a_sidebar_stack_beside_the_panel() {
     let dragged = harness.center(dock_tab(harness.document(), dock, "Tab 3"));
     let onto = harness.rect(dock_tab(harness.document(), dock, "Tab 1"));
     harness.drag(dragged, pos2(onto.center().x, onto.top() - 4.0));
-    harness.frame(Vec::new());
+    harness.frames_to_settle();
     assert_eq!(
         harness
             .document()

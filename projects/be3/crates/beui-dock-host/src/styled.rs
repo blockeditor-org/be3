@@ -83,8 +83,6 @@ const GROUP_GLYPH: Size = Size::Xs;
 pub const WINDOW_CHROME: beui_view::types::Vec2 =
     beui_view::types::Vec2::new(2.0 * CHROME_BORDER, BAR_HEIGHT + 2.0 * CHROME_BORDER + RULE);
 const DROP_OPACITY: f32 = 0.25;
-const DROP_LABEL_MARGIN: Space = Space::Md;
-const DROP_LABEL_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
 const AWAY_SPACING: Space = Space::Lg;
 const AWAY_PADDING: Space = Space::Xl3;
 const PREVIEW_OPACITY: f32 = 0.92;
@@ -191,16 +189,13 @@ pub fn DockHost(
             bar_band={move |handle: DockBarBandHandle| view! {
                 <DockBarBandFace handle />
             }}
-            preview={move |handle: DockPreviewHandle| {
-                let DockPreviewHandle { title, icons, opening, group_with, .. } = handle;
-                match opening {
-                    true => view! {
-                        <DockOpening title icons group_with />
-                    },
-                    false => view! {
-                        <DockDragPreview title icons />
-                    },
-                }
+            preview={move |handle: DockPreviewHandle| match handle {
+                DockPreviewHandle::Floating { title, icons } => view! {
+                    <DockDragPreview title icons />
+                },
+                DockPreviewHandle::Opening { row } => view! {
+                    <DockOpening row />
+                },
             }}
         />
     }
@@ -245,6 +240,7 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
         hovered,
         active,
         focused,
+        takes,
         dragged,
         closable,
         waiting,
@@ -273,6 +269,7 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                         hovered
                         active
                         focused
+                        takes
                         dragged
                         closable
                         waiting
@@ -292,6 +289,7 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                     hovered
                     active
                     focused
+                    takes
                     dragged
                     waiting
                     noticed
@@ -319,6 +317,11 @@ fn tab_fill(
     )
 }
 
+/// The border of a tab that what is carried would go into.
+fn taking(takes: Memo<bool>) -> Memo<Option<Border>> {
+    create_memo(move || takes.get().then_some(Border::FOCUS))
+}
+
 #[component]
 fn DockIconTab(
     title: Memo<String>,
@@ -328,6 +331,7 @@ fn DockIconTab(
     hovered: ReadSignal<bool>,
     active: ReadSignal<bool>,
     focused: ReadSignal<bool>,
+    takes: Memo<bool>,
     dragged: Memo<bool>,
     waiting: Memo<bool>,
     noticed: Memo<bool>,
@@ -361,6 +365,7 @@ fn DockIconTab(
                 height=TAB_HEIGHT
                 align=Align::Center
                 focus={focused}
+                border={taking(takes)}
             >
                 <List align=Align::Center spacing=Space::None>
                     <Show
@@ -416,6 +421,7 @@ fn DockTabChrome(
     hovered: ReadSignal<bool>,
     active: ReadSignal<bool>,
     focused: ReadSignal<bool>,
+    takes: Memo<bool>,
     dragged: Memo<bool>,
     closable: Memo<bool>,
     waiting: Memo<bool>,
@@ -443,6 +449,7 @@ fn DockTabChrome(
             height=TAB_HEIGHT
             padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}
             focus={focused}
+            border={taking(takes)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=TAB_SPACING>
                 <Show value={move || !shows_picture.get() && !icons.with(Vec::is_empty)}>
@@ -1092,39 +1099,15 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     }
 }
 
-/// A carried tab or pane over a place, drawn the size of the pane it would open there, its
-/// tab at the top and, for a group, what it would be grouped with.
+/// The pane a carried tab or pane would be shown in: its row of tabs, over the empty page.
 #[component]
-fn DockOpening(
-    title: Memo<String>,
-    icons: Memo<Vec<Glyph>>,
-    group_with: Memo<Option<String>>,
-) -> NodeId {
+fn DockOpening(row: NodeId) -> NodeId {
     view! {
         <Layers>
+            <Frame fill=ColorRole::Background radius=Radius::Md />
             <Frame fill=ColorRole::Accent radius=Radius::Md opacity=DROP_OPACITY />
-            <Frame @test_id={"dock.drop"} border={Border::FOCUS} radius=Radius::Md>
-                <Frame align=Align2::START padding=DROP_LABEL_MARGIN>
-                    <DockDragPreview title icons />
-                </Frame>
-            </Frame>
-            <Show value={group_with}>|title: ReadSignal<String>| {
-                let label = create_memo(move || format!("Group with {}", title.get()));
-                view! {
-                    <Frame align=Align2::CENTER padding=DROP_LABEL_MARGIN>
-                        <Frame
-                            fill=ColorRole::Accent
-                            radius=Radius::Md
-                            padding=DROP_LABEL_PADDING
-                            @test_id="dock.drop.label"
-                        >
-                            <Text color=TextColor::OnAccent overflow=Overflow::Ellipsis>
-                                {label}
-                            </Text>
-                        </Frame>
-                    </Frame>
-                }
-            }</Show>
+            <List spacing=Space::None>{row}</List>
+            <Frame @test_id={"dock.drop"} border={Border::FOCUS} radius=Radius::Md />
         </Layers>
     }
 }
