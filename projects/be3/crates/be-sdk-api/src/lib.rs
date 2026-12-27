@@ -3137,6 +3137,7 @@ pub mod blocks {
     pub use be_wasm_ops::ids::CommitId;
     pub use be_wasm_ops::ids::ContentTypeId;
     pub use be_wasm_ops::ids::Uuid;
+    pub use be_wasm_password::HoldsSecrets;
     use be_wasm_schema::Schema;
 
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -3231,6 +3232,7 @@ pub mod blocks {
         pub commit: CommitId,
         pub content_type: ContentTypeId,
         pub bytes: Vec<u8>,
+        pub secrets: HoldsSecrets,
     }
 
     /// What an editor asks the host to do with a block: undo or redo it, show
@@ -3539,6 +3541,26 @@ pub mod blocks {
         History(HistoryRequest),
     }
 
+    /// A frame between an editor and a replica, as the block's type encodes it. The host, which
+    /// knows the type, says whether its content may be a secret, and the editor of what it sends
+    /// a replica as the host said of what it heard from it.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ReplicaFrame {
+        pub bytes: std::sync::Arc<Vec<u8>>,
+        pub secrets: HoldsSecrets,
+    }
+
+    /// A frame of a type that holds no secrets.
+    impl From<Vec<u8>> for ReplicaFrame {
+        fn from(bytes: Vec<u8>) -> Self {
+            Self {
+                bytes: bytes.into(),
+                secrets: HoldsSecrets(false),
+            }
+        }
+    }
+
     /// The editor's link to the replica of a block's content: its own block's,
     /// or one it watches. Opening it holds the block; dropping it lets go.
     #[resource]
@@ -3548,12 +3570,12 @@ pub mod blocks {
         /// Every frame the replica sends the editor, in order, no further
         /// ahead than the editor's credit allows.
         #[standing]
-        fn frames(&self) -> Stream<Vec<u8>>;
+        fn frames(&self) -> Stream<ReplicaFrame>;
         /// A frame for the replica, in order with the editor's others. The
         /// host answers once it has taken the frame in; an editor sends no
         /// more than a stream window (items and bytes) of frames ahead of
         /// those answers, and keeps the rest until they come.
-        async fn send(&self, frame: Vec<u8>);
+        async fn send(&self, frame: ReplicaFrame);
     }
 
     /// An account that may view the editor's own block, or its author, and
@@ -5423,12 +5445,12 @@ pub mod editor_app {
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
 pub use be_wasm_ops as ops;
 pub use be_wasm_ops::access::AccessLevel;
-pub use be_wasm_password::SecretText;
+pub use be_wasm_password::{HoldsSecrets, SecretText};
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
-    BlockSize, ConflictSide, SearchHit, SearchLocation, SearchResults, StoredHead, VersionBranch,
-    VersionChange, VersionChangeKind, VersionCommand, VersionCommit, VersionOperation,
-    VersionStatus,
+    BlockSize, ConflictSide, ReplicaFrame, SearchHit, SearchLocation, SearchResults, StoredHead,
+    VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
+    VersionOperation, VersionStatus,
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
 pub use host_services::{
@@ -6184,7 +6206,7 @@ impl blocks::embed::Call {
                 ..
             } => descriptor(value),
             Call::WriteContent { content, .. } => written(content),
-            Call::ReplicaSend { frame, .. } => blob(frame),
+            Call::ReplicaSend { frame, .. } => blob(&frame.bytes),
             Call::Act {
                 command: BlockCommand::Version(command),
                 ..

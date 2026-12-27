@@ -37,7 +37,14 @@ impl SettingsGraph for Listing {
         None
     }
 
-    fn create(&self, block: Uuid, _: Uuid, _: Vec<u8>, _: BlockParent, _: bool) -> Uuid {
+    fn create(
+        &self,
+        block: Uuid,
+        _: Uuid,
+        _: be_lib_parts::WrittenContent,
+        _: BlockParent,
+        _: bool,
+    ) -> Uuid {
         self.created.borrow_mut().push(block);
         block
     }

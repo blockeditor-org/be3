@@ -232,6 +232,15 @@ APPS = {
     "names_an_app_that_stopped_though_it_opened_again": [],
     "names_an_app_that_stopped_while_a_wait_ran": [],
     "names_what_it_shows_to_drive": [],
+<<<<<<< HEAD
+||||||| parent of 52d2c83b3b (feat: a kind of content says that it holds secrets)
+    "no_file_of_a_devices_recording_holds_its_secrets": [],
+    "no_file_of_a_recording_holds_a_secret": ["example-beui-gallery"],
+=======
+    "no_file_of_a_devices_recording_holds_its_secrets": [],
+    "no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block": ["boat"],
+    "no_file_of_a_recording_holds_a_secret": ["example-beui-gallery"],
+>>>>>>> 52d2c83b3b (feat: a kind of content says that it holds secrets)
     "no_frame_of_an_ordinary_session_says_it_carries_a_secret": ["text"],
     "on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too": ["text"],
     "on_a_phone_a_button_on_a_texts_tool_bar_leaves_the_keyboard_open": ["text"],

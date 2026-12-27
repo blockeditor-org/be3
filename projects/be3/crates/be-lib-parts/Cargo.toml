@@ -6,6 +6,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 sha2.workspace = true
 uuid = { workspace = true, features = ["default"] }
