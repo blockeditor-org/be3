@@ -880,30 +880,26 @@ impl Embedded {
         self.state.borrow().shown.get(&editor)?.view_frame
     }
 
-    /// Sets how its editor `editor` is placed: `within` an editor that presents, and laid out at
-    /// `size` if placed with a size of its own, else as it last was, or `hidden`, where nothing
-    /// shows it. Its screens are asked for with it next time they are.
-    pub(crate) fn set_placed(
-        &self,
-        editor: EditorInstanceId,
-        within: bool,
-        size: Option<be_lib_geometry::Vec2>,
-        hidden: bool,
-    ) {
+    /// Sets how its editor `editor` is `placed`: presented where it is within an editor that is, and
+    /// laid out at its last size where it has none of its own now. Its screens are asked for with
+    /// it next time they are.
+    pub(crate) fn set_placed(&self, editor: EditorInstanceId, placed: EditorShown) {
         let mut state = self.state.quietly();
         let shown = state.shown.entry(editor).or_default();
         let before = *shown;
-        shown.presenting = within;
-        shown.size = size.or(shown.size);
-        shown.hidden = hidden;
+        *shown = EditorShown {
+            view_frame: before.view_frame,
+            size: placed.size.or(before.size),
+            ..placed
+        };
         if *shown != before {
             changed();
         }
     }
 
-    /// Whether its editor `editor` is presented, itself or within an editor that is.
-    pub(crate) fn in_presentation(&self, editor: EditorInstanceId) -> bool {
-        self.state.borrow().shown(editor).presenting
+    /// How its editor `editor` is shown, as what it places is shown within it.
+    pub(crate) fn shows(&self, editor: EditorInstanceId) -> EditorShown {
+        self.state.borrow().shown(editor)
     }
 
     /// Keeps the windows it opened where the root now has them (`Embedding::set_window_room`).

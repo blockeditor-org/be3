@@ -321,6 +321,9 @@ impl EditorSession {
         if held.presenting != shown.presenting {
             self.host.set_presenting(shown.presenting);
         }
+        if held.on_canvas != shown.on_canvas {
+            self.host.set_on_canvas(shown.on_canvas);
+        }
         if let Some(size) = shown.size.filter(|_| held.size != shown.size) {
             self.editor.resized(size);
         }

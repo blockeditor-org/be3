@@ -77,9 +77,9 @@ use be_lib_layers::{Affine, Area, Hole, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
-    DockChild, DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform,
-    ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2,
-    ViewFrame, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
+    DockChild, DockUpdate, EditorInstanceId, EditorShown, Fonts, FrameChrome, FrameSpec,
+    HostTransform, ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar,
+    Vec2 as ViewVec2, ViewFrame, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
     shell_types::SurfaceEvent,
     shell_types::{ActionOf, ActionRun, ShellMessage},
 };
@@ -675,7 +675,8 @@ impl Editor {
             return;
         };
         let within = (self.placer.borrow().as_ref())
-            .is_some_and(|(placer, placing)| placer.in_presentation(*placing));
+            .map(|(placer, placing)| placer.shows(*placing))
+            .unwrap_or_default();
         let size = main_place
             .filter(|ask| ask.framing.is_none())
             .and_then(|ask| placed_zoom(&ask.placement, self.pans()))
@@ -685,7 +686,15 @@ impl Editor {
             && docks.docked(editor)
             && self.tab_asks.borrow().iter().all(|ask| ask.stands)
             && !app.presents(editor);
-        app.set_placed(editor, within, size, hidden);
+        let placement = asks.as_ref().map(|ask| &ask.placement);
+        app.set_placed(
+            editor,
+            EditorShown {
+                size,
+                hidden,
+                ..shown_within(within, placement)
+            },
+        );
         // One that presents is asked for its main view over the whole window, its frame drawn
         // with no top bar, and for nothing else.
         if app.presents(editor)
@@ -4371,6 +4380,15 @@ pub fn child_screen(
         fit: fit.is_some(),
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
+    }
+}
+
+/// How an editor placed at `placement` is shown, its placer being shown as `within` says.
+fn shown_within(within: EditorShown, placement: Option<&ChildPlacement>) -> EditorShown {
+    EditorShown {
+        presenting: within.presenting,
+        on_canvas: within.on_canvas || placement.is_some_and(|placed| placed.follows_view),
+        ..EditorShown::default()
     }
 }
 

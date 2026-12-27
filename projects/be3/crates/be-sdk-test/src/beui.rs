@@ -1332,6 +1332,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.run();
     }
 
+    /// Has the host show the editor on a canvas, as the root shows a child in a world its placer
+    /// pans (`editor-shown.on-canvas`).
+    pub fn lay_on_canvas(&mut self) {
+        self.shown.on_canvas = true;
+        self.place();
+        self.run();
+    }
+
     pub fn set_histories(
         &mut self,
         states: impl IntoIterator<Item = (Uuid, be_sdk_beui::BlockHistory)>,

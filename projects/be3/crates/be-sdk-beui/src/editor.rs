@@ -9,6 +9,7 @@ use be_sdk_api::{
     BlockPick, ChildId, ChildLayer, ChildMode, DialogFrame, HostPanel, TopBar, Watched,
 };
 use be_sdk_ui::BlockCatalog;
+use beui::TextScale;
 use beui::native::Document;
 use beui::native::EmbedSlot;
 use beui::native::WindowFit;
@@ -277,6 +278,7 @@ struct ShownSignals {
     frame_anchor: Signal<Option<Rect>>,
     editable: Signal<bool>,
     presenting: Signal<bool>,
+    on_canvas: Signal<bool>,
     placed: Signal<Rect>,
     canvas: Signal<Option<CanvasView>>,
     canvas_rect: Signal<Rect>,
@@ -296,6 +298,7 @@ impl ShownSignals {
             frame_anchor: create_signal(shown.frame_anchor),
             editable: create_signal(shown.editable),
             presenting: create_signal(shown.presenting),
+            on_canvas: create_signal(shown.on_canvas),
             placed: create_signal(shown.placed),
             canvas: create_signal(shown.canvas),
             canvas_rect: create_signal(Rect::ZERO),
@@ -314,6 +317,7 @@ impl ShownSignals {
         self.frame_anchor.set(shown.frame_anchor);
         self.editable.set(shown.editable);
         self.presenting.set(shown.presenting);
+        self.on_canvas.set(shown.on_canvas);
         self.placed.set(shown.placed);
         self.canvas.set(shown.canvas);
         self.world.set(shown.world);
@@ -933,6 +937,18 @@ impl Editor {
 
     pub fn presenting(&self) -> ReadSignal<bool> {
         self.state().shown.presenting.read_only()
+    }
+
+    /// The text size it is shown at: the person's, or the usual one where it lies on a canvas,
+    /// which everyone sees the same amount of.
+    pub(crate) fn text_scale(&self) -> ReadSignal<TextScale> {
+        let on_canvas = self.state().shown.on_canvas.read_only();
+        let person = use_text_scale();
+        create_linked_signal(move || match on_canvas.get() {
+            true => TextScale::default(),
+            false => person.get(),
+        })
+        .read_only()
     }
 
     /// Asks for the whole window with no chrome. The host decides and may take it away

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use be_sdk_beui::be_block_content::be_block_model::ObjectId;
+use be_sdk_beui::beui::TextScale;
 use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -145,6 +146,7 @@ pub(crate) fn EntityText(
     outer: Memo<Rect>,
     editing: Memo<bool>,
 ) -> NodeId {
+    provide_text_scale(create_signal(TextScale::default()).read_only());
     let theme = use_theme();
     let shown = create_memo(move || {
         let entity = entity.get().filter(writes)?;

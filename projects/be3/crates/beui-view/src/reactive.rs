@@ -497,10 +497,23 @@ pub fn use_main_pointer() -> ReadSignal<MainPointer> {
     core::use_main_pointer()
 }
 
-/// How much larger than drawn the person has their system show text (`Preferences::text_scale`),
-/// the document's one signal of it: every text reads it.
+#[derive(Clone, Copy)]
+struct TextScaleWithin(ReadSignal<TextScale>);
+
+/// How much larger than drawn text is shown: the document's one signal of what the person has
+/// their system show (`Preferences::text_scale`), or what `provide_text_scale` says within it.
+/// Every text reads it.
 pub fn use_text_scale() -> ReadSignal<TextScale> {
-    core::use_text_scale()
+    match use_context::<TextScaleWithin>() {
+        Some(TextScaleWithin(scale)) => scale,
+        None => core::use_text_scale(),
+    }
+}
+
+/// Has the text on this scope shown `scale` times as large, whatever the person's own size: for
+/// what everyone must see the same amount of, such as what lies on a canvas.
+pub fn provide_text_scale(scale: ReadSignal<TextScale>) {
+    provide_context(TextScaleWithin(scale));
 }
 
 pub fn use_preference_layers() -> Memo<PreferenceLayers> {
