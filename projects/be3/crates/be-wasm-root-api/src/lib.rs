@@ -1217,6 +1217,9 @@ pub mod frames {
         /// frame or before, and brought none since the frame before: what it moves stands still. As
         /// a frame's last pass says.
         pub went_without: bool,
+        /// How often it asked its apps for frames for this one, which draws each of them at most
+        /// once a time, for a host to count (drive's `frames`).
+        pub rounds: u32,
     }
 
     /// What a frame has to see (`frame-done.shows`).

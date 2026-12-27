@@ -122,7 +122,9 @@ impl AppCall {
 pub enum Heard {
     Hello(Hello),
     Layout(ScreenLayout),
-    FrameNeeded,
+    FrameNeeded {
+        for_another_app: bool,
+    },
     MissingCharacters(Vec<char>),
     LaidOut(Box<LayoutCommit>),
     Presented(be_sdk_api::PresentCommit),

@@ -124,6 +124,7 @@ impl Runtime {
         if let Some(surfaces) = &mut self.surfaces {
             if draw || (replaced && self.told && wire.drawing()) {
                 self.asked = false;
+                self.screens.take_asked_by_another_app();
                 let laid = surfaces.lay_out(&mut self.screens);
                 if surfaces.take_relaid() {
                     be_sdk_api::host::guest::layout(surfaces.layout().clone());
@@ -157,12 +158,10 @@ impl Runtime {
                     }
                 }
                 if surfaces.take_owed() {
-                    self.asked = true;
-                    be_sdk_api::host::guest::frame_needed();
+                    self.ask();
                 }
-            } else if (changed || replaced) && !self.asked {
-                self.asked = true;
-                be_sdk_api::host::guest::frame_needed();
+            } else if changed || replaced {
+                self.ask();
             }
         }
         for painted in paintings {
@@ -171,14 +170,23 @@ impl Runtime {
         // What an editor heard, in this step too, asks for a frame, but for what a frame just laid
         // out marked: that waits for its painting (`Screens::dirty`, above).
         let marked = self.screens.take_woken() && self.laid.is_none();
-        if (self.screens.outbound() || marked) && !self.asked && self.surfaces.is_some() {
-            self.asked = true;
-            be_sdk_api::host::guest::frame_needed();
+        if (self.screens.outbound() || marked) && self.surfaces.is_some() {
+            self.ask();
         }
         for sent in put_away {
             sent.send(());
         }
         Ok(false)
+    }
+
+    /// Asks the host for a frame, unless one was asked for since the last: once more for what
+    /// another app asked of an editor since, which the host draws sooner.
+    fn ask(&mut self) {
+        let for_another_app = self.screens.take_asked_by_another_app();
+        if for_another_app || !self.asked {
+            self.asked = true;
+            be_sdk_api::host::guest::frame_needed(for_another_app);
+        }
     }
 
     fn place_surfaces(&mut self) -> Result<bool, String> {

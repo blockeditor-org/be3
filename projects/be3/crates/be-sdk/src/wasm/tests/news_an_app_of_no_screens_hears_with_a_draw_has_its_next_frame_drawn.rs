@@ -78,7 +78,7 @@ fn news_an_app_of_no_screens_hears_with_a_draw_has_its_next_frame_drawn() {
         for heard in heard {
             match heard {
                 Heard::LaidOut(_) => pacing.laid_out(),
-                Heard::FrameNeeded => pacing.app_needs(),
+                Heard::FrameNeeded { .. } => pacing.app_needs(),
                 Heard::Presented(_) => pacing.presented(Duration::ZERO, false, None, false),
                 _ => {}
             }

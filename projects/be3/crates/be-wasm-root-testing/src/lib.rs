@@ -631,6 +631,7 @@ impl Frames {
             shows: be_wasm_root_api::Shows::Opened,
             unsaved: false,
             went_without: false,
+            rounds: 0,
         }
     }
 

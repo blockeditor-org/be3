@@ -768,7 +768,7 @@ fn longest_app(frames: &str) -> Duration {
     frames
         .lines()
         .filter_map(|line| line.split_once(": "))
-        .filter(|(name, _)| !matches!(*name, "window" | "root passes" | "input"))
+        .filter(|(name, _)| !matches!(*name, "window" | "root passes" | "app rounds" | "input"))
         .filter_map(|(name, _)| longest(frames, name).ok())
         .max()
         .unwrap_or_default()

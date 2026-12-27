@@ -98,6 +98,7 @@ APPS = {
     "a_paste_that_lands_after_the_editor_lost_the_keyboard_reaches_no_view": ["text"],
     "a_pdf_brought_in_from_a_file_shows_its_page_as_its_apps_worker_renders_it": ["pdf"],
     "a_peer_on_another_device_sees_the_selection": ["text"],
+    "a_pen_drawing_on_a_canvas_has_its_app_draw_once_a_frame": ["infinite-canvas"],
     "a_pen_draws_a_line_on_a_canvas_with_the_pen_tool": ["infinite-canvas"],
     "a_popup_a_joined_demo_tab_places_over_its_own_window_opens_over_that_tab": ["example-beui-gallery"],
     "a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck": ["infinite-canvas", "presentation", "text"],

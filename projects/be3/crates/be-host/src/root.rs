@@ -393,6 +393,8 @@ pub struct RootShell {
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
+    /// How often those asked its apps for frames, which `frames` lists as "app rounds".
+    rounds: u64,
     /// The steps each app finished since drive last asked, which its `frames` lists by app.
     app_steps: std::collections::BTreeMap<String, beui::native::FrameTimes>,
     /// How its last frames went, for the report a person copies (`host.performance-report`).
@@ -774,6 +776,7 @@ impl RootShell {
             #[cfg(target_os = "android")]
             shows: false,
             passes: beui::native::FrameTimes::default(),
+            rounds: 0,
             app_steps: Default::default(),
             report: crate::report::Report::new(Instant::now()),
             threads: Default::default(),
@@ -1915,6 +1918,7 @@ impl RootShell {
         }
         self.next = done.next.map(Duration::from_nanos);
         self.owes = done.owes;
+        self.rounds += u64::from(done.rounds);
         #[cfg(not(target_arch = "wasm32"))]
         let shown_over = self.over.is_some();
         #[cfg(target_arch = "wasm32")]
@@ -2738,6 +2742,11 @@ impl beui::native::Program for RootShell {
     fn other_frames(&mut self) -> Vec<(String, beui::native::FrameTimes)> {
         let mut steps: Vec<_> = std::mem::take(&mut self.app_steps).into_iter().collect();
         steps.push(("root passes".to_owned(), std::mem::take(&mut self.passes)));
+        let rounds = beui::native::FrameTimes {
+            count: std::mem::take(&mut self.rounds),
+            ..Default::default()
+        };
+        steps.push(("app rounds".to_owned(), rounds));
         steps
     }
 

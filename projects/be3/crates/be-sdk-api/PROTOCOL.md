@@ -1178,7 +1178,8 @@ exactly one of each, the layout commit first, even if it is empty. A
 `frame-needed` the host hears after it sent the `draw` and before the layout
 commit is met by that frame: an app that needs another after it, such as one
 whose framework asks for a repaint as it lays out, says so after the layout
-commit. Each part of the layout commit
+commit. It says whether the frame is for something another app
+asked of it (`for-another-app`), which the host has it draw before it shows the frame it has. Each part of the layout commit
 is present only for a screen it changed; one a frame leaves out still holds
 at the frame's serial, since an app lays out again every instance whose
 host state changed. A frame may move children without painting anything, and

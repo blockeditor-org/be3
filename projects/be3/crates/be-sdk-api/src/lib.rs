@@ -3837,10 +3837,11 @@ pub mod host {
         /// its own, so the app need not ask for one for them. One the host hears
         /// after it sent a `draw` and before that draw's `laid-out` is met by that
         /// frame: an app that needs another after it, such as one whose framework
-        /// asks for a repaint as it lays out, sends it after `laid-out`. The host may
-        /// draw it before it shows the frame it has, so an animation asks in its
-        /// present instead (`PresentCommit::animating`).
-        fn frame_needed();
+        /// asks for a repaint as it lays out, sends it after `laid-out`. `for_another_app`
+        /// is whether it shows what another app asked of this one, such as a block
+        /// to open (`show-requests`): the host draws that before it shows the frame
+        /// it has, so what one press does in both apps shows at once.
+        fn frame_needed(for_another_app: bool);
         /// Characters no face the app has can draw; the host answers with fonts.
         fn missing_characters(characters: Vec<char>);
     }

@@ -297,6 +297,7 @@ impl Root {
             },
             unsaved: false,
             went_without: false,
+            rounds: 0,
         })
     }
 }

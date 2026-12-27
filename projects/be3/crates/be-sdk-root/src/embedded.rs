@@ -441,8 +441,7 @@ struct State {
     /// often it answered.
     put_away: (u64, u64),
     /// Whether it was told what it shows changed (its screens, a `SurfaceEvent`) since its last
-    /// frame was asked for, or said itself that it needs another (`Heard::FrameNeeded`), as for
-    /// what the stack or another app told it.
+    /// frame was asked for, or another app asked something of it (`Heard::FrameNeeded`).
     retold: bool,
     /// Stops the task hearing the app once the state goes.
     stop: Rc<Stop>,
@@ -3191,7 +3190,7 @@ impl State {
             heard,
             Heard::LaidOut(_)
                 | Heard::Presented(_)
-                | Heard::FrameNeeded
+                | Heard::FrameNeeded { .. }
                 | Heard::MissingCharacters(_)
                 | Heard::Paintings(_)
                 | Heard::PutAway
@@ -3475,9 +3474,9 @@ impl State {
                     commit.input_waiting,
                 );
             }
-            Heard::FrameNeeded => {
+            Heard::FrameNeeded { for_another_app } => {
                 self.run.pacing.app_needs();
-                self.retold |= self.run.pacing.needs();
+                self.retold |= for_another_app && self.run.pacing.needs();
             }
             Heard::MissingCharacters(characters) => self.ask_fallbacks(characters),
             Heard::Paintings(painted) => {
