@@ -180,7 +180,13 @@ pub fn level_of(access: be_block_graph::Access) -> AccessLevel {
     }
 }
 
-pub fn info_of(node: &Node, deleted: bool, unfiled: Option<Uuid>, out_of_reach: bool) -> BlockInfo {
+pub fn info_of(
+    node: &Node,
+    deleted: bool,
+    unfiled: Option<Uuid>,
+    out_of_reach: bool,
+    unreadable: bool,
+) -> BlockInfo {
     BlockInfo {
         block_id: node.id.into_bytes(),
         block_type: node.content_type.into_bytes(),
@@ -196,6 +202,7 @@ pub fn info_of(node: &Node, deleted: bool, unfiled: Option<Uuid>, out_of_reach: 
         deleted,
         sets_access: node.sets_access,
         out_of_reach,
+        unreadable,
         unread: node.unread,
     }
 }
@@ -233,7 +240,8 @@ pub fn answer(query: BlockQuery) -> Vec<BlockInfo> {
                     .get(&node.id)
                     .map_or(node.id, |preview| preview.source);
                 let out_of_reach = seen.out_of_reach.contains(&source);
-                info_of(node, deleted, unfiled, out_of_reach)
+                let unreadable = seen.unreadable.contains_key(&node.id);
+                info_of(node, deleted, unfiled, out_of_reach, unreadable)
             })
             .collect()
     })

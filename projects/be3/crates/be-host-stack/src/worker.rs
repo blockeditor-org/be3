@@ -1847,6 +1847,7 @@ impl Session<'_> {
                 self.replicas.modules.wake_at(),
                 self.replicas.opens_at(),
                 self.replicas.follows_at(),
+                self.replicas.loads_at(),
                 self.retry_at(),
                 self.versions_due,
                 // Another block is opened at once, after what there is to do already.
@@ -2150,6 +2151,7 @@ impl Session<'_> {
                 moved = true;
             }
             self.replicas.follow_due((peer, shared));
+            self.replicas.load_due();
             for block in self.replicas.take_openings_due() {
                 if let Some(content_type) = self.opens_as(block) {
                     open_wanted(
@@ -4586,7 +4588,13 @@ pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, error: Op
         None => held.unreadable.remove(&block).is_some(),
     };
     if changed {
-        crate::changes::stale();
+        // Apps are told of it (`BlockInfo::unreadable`), so they ask again.
+        held.graph.revision += 1;
+        crate::changes::post(crate::Changes {
+            graph: true,
+            stale: true,
+            ..crate::Changes::default()
+        });
         held.progressed += 1;
         held.touch(block);
         drop(held);

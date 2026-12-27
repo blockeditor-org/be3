@@ -259,6 +259,16 @@ impl ClientError {
         matches!(self, Self::Refused(code, _) if peer::lost_access(*code))
     }
 
+    /// Whether the bytes asked for were had and are at fault, so that reading them again fails
+    /// the same.
+    pub fn is_unreadable(&self) -> bool {
+        use StoreError::{ChunkTooLarge, Corrupt, Encoding};
+        matches!(
+            self,
+            Self::Content(_) | Self::Store(Corrupt | Encoding(_) | ChunkTooLarge)
+        )
+    }
+
     /// Whether asking the same again later may answer: the server is out of reach, or refused
     /// for its own state (its store failed, a rate limit) rather than for what was asked.
     pub fn is_for_now(&self) -> bool {

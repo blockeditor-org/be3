@@ -117,6 +117,7 @@ impl be_block_type_host::Host for Shared {
         held.peer_messages.remove(&block);
         held.touch(block);
         drop(held);
+        super::worker::set_unreadable(shared, block, None);
         crate::hosting::left(shared, block);
     }
 
