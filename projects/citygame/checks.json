@@ -5,6 +5,7 @@
     {"name": "water", "file": "life/water.js"},
     {"name": "mends", "file": "life/mends.js"},
     {"name": "vine", "file": "life/vine.js"},
+    {"name": "kettle", "file": "life/kettle.js"},
     {"name": "passages", "file": "life/passages.js"},
     {"name": "looks", "file": "life/looks.js"},
     {"name": "homes", "file": "life/homes.js"},
