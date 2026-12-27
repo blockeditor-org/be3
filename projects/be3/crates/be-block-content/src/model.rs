@@ -2,7 +2,7 @@ use be_block_commit::MergeResult;
 use be_block_model::{Change, Document, Edit, Model, ObjectId, Step, Touched};
 use uuid::Uuid;
 
-use crate::{BlockContent, BlockMove, ChildChange, ContentError, LiveEdit, Merge, Undo};
+use crate::{BlockContent, BlockMove, ChildChange, ContentError, LiveEdit, Locked, Merge, Undo};
 
 /// What a block type says of its document. Each takes the document rather than the typed value
 /// of all of it, which `Document::root` would build whatever the type reads of it.
@@ -139,8 +139,8 @@ impl<R: Root> LiveEdit for Document<R> {
         Document::apply(self, operation);
     }
 
-    fn refuses(&self, operation: &Self::Op) -> bool {
-        Document::refuses(self, operation)
+    fn locked(&self, operation: &Self::Op) -> Locked {
+        Document::locked(self, operation)
     }
 
     fn apply_touching(&mut self, operation: &Self::Op, touched: &mut Vec<Touched>) {

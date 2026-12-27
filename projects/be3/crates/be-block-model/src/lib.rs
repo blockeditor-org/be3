@@ -195,6 +195,16 @@ impl Object {
     }
 }
 
+/// How much of what an edit changes is locked (`Document::is_locked`), and so stays as it is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Locked {
+    Nothing,
+    /// Some of it, or it changes nothing in a document whose root is locked: what it was to
+    /// change may be in what this build does not read.
+    Part,
+    All,
+}
+
 /// A change to a document. A build that does not know one a newer build made refuses the
 /// whole edit (closed), which locks the document rather than guess
 /// (projects/be3/guides/type_modules.md).
@@ -668,9 +678,15 @@ impl<R: Model> Document<R> {
         Ok(document)
     }
 
-    /// Whether `edit` changes nothing because all it changes is locked (`is_locked`).
-    pub fn refuses(&self, edit: &Edit) -> bool {
-        !edit.0.is_empty() && edit.0.iter().all(|change| self.tree.locks(change))
+    /// How much of what `edit` changes is locked (`is_locked`).
+    pub fn locked(&self, edit: &Edit) -> Locked {
+        let locked = edit.0.iter().filter(|change| self.tree.locks(change));
+        match locked.count() {
+            0 if edit.0.is_empty() && self.is_locked(ObjectId::ROOT) => Locked::Part,
+            0 => Locked::Nothing,
+            count if count == edit.0.len() => Locked::All,
+            _ => Locked::Part,
+        }
     }
 
     pub fn is_locked(&self, id: ObjectId) -> bool {

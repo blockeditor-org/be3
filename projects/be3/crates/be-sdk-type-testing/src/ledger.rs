@@ -29,6 +29,10 @@ impl LiveEdit for Ledger {
 
     be_block_content::names_no_positions!();
 
+    fn locked(&self, _: &i64) -> be_block_content::Locked {
+        be_block_content::Locked::Nothing
+    }
+
     fn apply(&mut self, by: &i64) {
         self.count += by;
     }

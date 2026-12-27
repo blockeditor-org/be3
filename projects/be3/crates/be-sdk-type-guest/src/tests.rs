@@ -49,6 +49,7 @@ use std::rc::Rc;
 mod a_break_ends_a_burst_but_not_an_open_gesture;
 mod a_burst_of_view_state_writes_is_journaled_as_one_put_each;
 mod a_cancelled_drag_tells_peers_to_drop_it;
+mod a_child_change_some_of_which_is_locked_is_refused_whole;
 mod a_child_change_to_a_folder_this_build_cannot_read_is_answered_as_locked;
 mod a_commit_refused_as_the_outbox_drains_fails_its_edit_instead_of_settling_it;
 mod a_conflicting_merge_keeps_the_unsealed_side_as_a_commit;
@@ -491,6 +492,10 @@ impl LiveEdit for Logbook {
     type Op = Edit;
 
     be_block_content::names_no_positions!();
+
+    fn locked(&self, operation: &Edit) -> be_block_content::Locked {
+        LiveEdit::locked(&self.counter, operation)
+    }
 
     fn apply(&mut self, operation: &Edit) {
         self.counter.apply(operation);
