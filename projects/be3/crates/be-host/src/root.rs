@@ -415,6 +415,9 @@ pub struct RootShell {
     app_steps: std::collections::BTreeMap<String, beui::native::FrameTimes>,
     /// How its last frames went, for the report a person copies (`host.performance-report`).
     report: crate::report::Report,
+    /// Whether a frame is under way: still so as it exits, that frame panicked.
+    #[cfg(not(target_arch = "wasm32"))]
+    in_frame: bool,
     /// The threads its frames wait on, which the system is told of.
     threads: crate::frame_threads::FrameThreads,
     /// Wakes the window for a frame, which asks the root for what drive asked.
@@ -777,6 +780,8 @@ impl RootShell {
             passes: beui::native::FrameTimes::default(),
             app_steps: Default::default(),
             report: crate::report::Report::new(Instant::now()),
+            #[cfg(not(target_arch = "wasm32"))]
+            in_frame: false,
             threads: Default::default(),
             waker: None,
             notices: None,
@@ -994,6 +999,9 @@ impl RootShell {
             Err(why) => self.stopped(&format!("it did not start: {why}")),
         }
         if let Some(reports) = &mut self.reports {
+            if !self.background {
+                reports.in_front(Some(&device));
+            }
             reports.start(device.clone(), self.sim.as_ref());
         }
         if let Some(over) = &mut self.over
@@ -1837,7 +1845,14 @@ impl RootShell {
             self.stopped(&why);
             return None;
         }
-        root.answer_reports(|| self.report.text(Instant::now(), &self.threads.line()));
+        #[cfg(not(target_arch = "wasm32"))]
+        let recorder = (self.reports.as_ref()).map_or_else(String::new, reports::Reports::cost);
+        #[cfg(target_arch = "wasm32")]
+        let recorder = "";
+        root.answer_reports(|| {
+            let threads = self.threads.line() + &recorder;
+            self.report.text(Instant::now(), &threads)
+        });
         root.show_core(host_view(&self.core));
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time, done.locked);
@@ -2222,6 +2237,10 @@ impl beui::native::Program for RootShell {
 
     fn update(&mut self, context: &beui::native::Context, rect: beui::Rect) {
         // The frame clock's time, which stands still while drive's clock is stopped.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.in_frame = true;
+        }
         let now = context.clock().now();
         let origin = *self.time_origin.get_or_insert(now);
         let time = now.saturating_duration_since(origin);
@@ -2401,6 +2420,10 @@ impl beui::native::Program for RootShell {
         // The frames the screen lock and the displays' question need of their own.
         if let Some(due) = self.platform.due() {
             context.request_repaint_after(due);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.in_frame = false;
         }
     }
 
@@ -2602,12 +2625,22 @@ impl beui::native::Program for RootShell {
                 be_wasm_host::rest_cache(true);
                 self.threads.rest();
                 if may_end {
+                    if let Some(reports) = &self.reports {
+                        reports.in_front(None);
+                        reports.finish();
+                    }
                     return self.leave();
                 }
             }
             be_lib_window_system::app::Lifecycle::Foreground
             | be_lib_window_system::app::Lifecycle::Focused => be_wasm_host::rest_cache(false),
             be_lib_window_system::app::Lifecycle::NetworkChanged => {}
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let be_lib_window_system::app::Lifecycle::Foreground = change
+            && let Some(reports) = &self.reports
+        {
+            reports.in_front(Some(&self.device()));
         }
         #[cfg(target_os = "android")]
         if let be_lib_window_system::app::Lifecycle::Foreground = change {
@@ -2705,7 +2738,13 @@ impl beui::native::Program for RootShell {
     }
 
     fn performance(&self) -> Option<String> {
-        Some(self.report.text(Instant::now(), &self.threads.line()))
+        #[allow(unused_mut)]
+        let mut threads = self.threads.line();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(reports) = &self.reports {
+            threads += &reports.cost();
+        }
+        Some(self.report.text(Instant::now(), &threads))
     }
 
     /// The frames the root's apps ran since last asked, by app, which `drive frames` reports
@@ -2734,6 +2773,10 @@ impl beui::native::Program for RootShell {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(reports) = self.reports.take() {
+            // A run whose frame panicked ended by itself.
+            if !self.in_frame {
+                reports.in_front(None);
+            }
             reports.finish();
         }
         if self.core.desktop {

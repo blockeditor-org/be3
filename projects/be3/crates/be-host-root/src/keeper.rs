@@ -55,6 +55,22 @@ pub struct Shot {
     pub pixels: Vec<u8>,
 }
 
+/// What there is of the recordings.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Kept {
+    /// How far back they reach, in nanoseconds since the Unix epoch.
+    pub since: Option<u64>,
+    /// Each guest that runs and is recorded no more, and why.
+    pub left_out: Vec<String>,
+}
+
+/// One file with all there is of some reports.
+pub struct Zip {
+    pub bytes: Vec<u8>,
+    /// The reports whose recordings it would be too large with, so it has none of them.
+    pub without: Vec<u64>,
+}
+
 /// It reads and writes on a thread of its own: only `finish` waits for that. What it is asked for
 /// is answered there.
 pub trait Keeper: Send + Sync {
@@ -63,7 +79,13 @@ pub trait Keeper: Send + Sync {
     fn record(&self, on: bool);
     /// What hears the guests, while it records.
     fn recorder(&self) -> Option<Arc<dyn Recorder>>;
-    /// Reads the reports there are, and calls `changed` as they change (`reports`), as a guest
+    /// The host is in front on `device`, where only a fault ends it, or, with none, closes or is
+    /// where its system may end it. A run that ended in front is a report at the next start.
+    fn in_front(&self, device: Option<&Device>);
+    fn kept(&self) -> Kept;
+    /// What recording costs, as lines of the performance report: none while it does not.
+    fn cost(&self) -> String;
+    /// Reads the reports there are, and calls `changed` as they change (`reports`, `kept`), as a guest
     /// stops (`take_faults`) and once it did all it was asked (`busy`).
     fn watch(&self, changed: Arc<dyn Fn() + Send + Sync>);
     /// The newest first.
@@ -82,7 +104,7 @@ pub trait Keeper: Send + Sync {
     fn write(&self, report: u64, text: String);
     fn delete(&self, reports: Vec<u64>);
     /// Answers one file with all there is of `reports`.
-    fn zip(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>);
+    fn zip(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<Zip, String>) + Send>);
     /// Keeps such a file, which could not be saved elsewhere, beside the reports.
     fn keep(&self, zip: Vec<u8>) -> Result<PathBuf, String>;
     /// Whether it still does what it was asked.

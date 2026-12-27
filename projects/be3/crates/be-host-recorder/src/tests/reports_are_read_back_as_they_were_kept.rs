@@ -5,7 +5,7 @@ use be_host_root::keeper::{Fault, Moment, Shot};
 use super::Directory;
 use crate::Reports;
 
-fn moment(at: u64, fault: Option<Fault>) -> Moment {
+pub(super) fn moment(at: u64, fault: Option<Fault>) -> Moment {
     Moment {
         at: Duration::from_millis(at),
         fault,
@@ -92,7 +92,8 @@ fn reports_are_read_back_as_they_were_kept() {
         }),
     );
     let zip = zipped.recv().expect("it answers").expect("it zips");
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip)).expect("it is a zip");
+    assert!(zip.without.is_empty());
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(zip.bytes)).expect("it is a zip");
     let mut names: Vec<_> = zip.file_names().map(str::to_owned).collect();
     names.sort();
     assert_eq!(

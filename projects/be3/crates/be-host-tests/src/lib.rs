@@ -103,13 +103,11 @@ pub struct Options {
     /// The root that shows the root's windows in the host's, as be-space does under
     /// `BEUI_LAYERS=space`, by its module; not with [`Options::desktop`].
     pub space: Option<&'static str>,
-    /// Records its guests ([`HostTest::recordings`]). In process only.
-    pub recording: bool,
     /// Hears which frames its guests are given and send say they are secret
     /// ([`HostTest::secrets`]), in place of recording them. In process only.
     pub secrets: bool,
     /// Records for bug reports, as one whose person turned that on before it started: with the
-    /// strip over its root. In process only.
+    /// strip over its root ([`HostTest::recordings`]). In process only.
     pub reports: bool,
 }
 
@@ -191,6 +189,13 @@ impl Host {
         match self {
             Self::Process(_) => Err("a desktop is never ended in the background".to_owned()),
             Self::InProcess(host) => host.type_leave_and_end(text),
+        }
+    }
+
+    fn end_and_start(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a desktop is never ended with no word".to_owned()),
+            Self::InProcess(host) => host.end_and_start(),
         }
     }
 
@@ -292,19 +297,33 @@ impl HostTest {
     /// which sets its key. Start its other devices with [`HostTest::another_device`], which
     /// unlocks them with that key.
     pub fn device(account: &Account) -> Self {
-        Self::join(account, FILES, false)
+        Self::join(account, FILES, &Options::default())
+    }
+
+    /// Starts a device of `account` as [`HostTest::device`] does, which records as
+    /// [`Options::reports`] says.
+    pub fn recorded_device(account: &Account) -> Self {
+        let options = Options {
+            reports: true,
+            ..Options::default()
+        };
+        Self::join(account, FILES, &options)
     }
 
     /// Starts a device of `account` as [`HostTest::device`] does, drawn as [`Options::gpu`] says.
     pub fn drawn_device(account: &Account) -> Self {
-        Self::join(account, FILES, true)
+        let options = Options {
+            gpu: true,
+            ..Options::default()
+        };
+        Self::join(account, FILES, &options)
     }
 
     /// Starts a device of `account` as [`HostTest::device`] does, returning once it shows
     /// `ready` rather than its My files: for a test of what it shows on its way there, such as
     /// a fault of the server's ([`Server::refuse`]) stopping it.
     pub fn device_until(account: &Account, ready: &str) -> Self {
-        Self::join(account, ready, false)
+        Self::join(account, ready, &Options::default())
     }
 
     /// Starts another device of this one's account, as [`HostTest::device`] does, and pairs it
@@ -327,7 +346,7 @@ impl HostTest {
     /// this one is busy.
     pub fn unpaired_device(&mut self) -> (Self, String) {
         let account = self.joined("unpaired_device").account.clone();
-        let mut other = Self::join(&account, SHOW_A_CODE, false);
+        let mut other = Self::device_until(&account, SHOW_A_CODE);
         other.click(SHOW_A_CODE);
         other.wait("Type this code on the other device:");
         let tree = other.tree();
@@ -454,6 +473,18 @@ impl HostTest {
         self.run(&["clock", "stop"]);
     }
 
+    /// Ends the host in front of the person with no word, as a fault does, and starts it again on
+    /// the data it kept: a host run in process only.
+    pub fn end_and_start(&mut self) {
+        self.steps.push("# ended at once".to_owned());
+        let host = self.host.as_mut().expect("the host is still open");
+        if let Err(error) = host.end_and_start() {
+            self.fail(&error);
+        }
+        self.wait(FILES);
+        self.run(&["clock", "stop"]);
+    }
+
     /// Waits for the host to exit on its own, while its clock stands, and starts it again on the
     /// data it kept: a host run in process only.
     pub fn start_again(&mut self) {
@@ -540,9 +571,9 @@ impl HostTest {
 
     /// Starts a device of `account` in process, in its server's world, drawn when
     /// `gpu`, and waits for `ready`.
-    fn join(account: &Account, ready: &str, gpu: bool) -> Self {
+    fn join(account: &Account, ready: &str, options: &Options) -> Self {
         let started = Instant::now();
-        let host = in_process::InProcess::device(account, gpu)
+        let host = in_process::InProcess::device(account, options)
             .unwrap_or_else(|error| panic!("be-host did not start in process: {error}"));
         let device = Device {
             account: account.clone(),
@@ -786,12 +817,20 @@ impl HostTest {
         }
     }
 
-    /// Each guest of a host in process and its recording so far, in the order they were loaded
-    /// ([`Options::recording`]).
+    /// Each guest a host in process loaded since it started that is recorded, and its recording so
+    /// far, in the order they were loaded ([`Options::reports`]).
     pub fn recordings(&self) -> Vec<(String, Vec<u8>)> {
         match self.driven() {
             Host::InProcess(host) => host.recordings(),
             Host::Process(_) => self.fail("only a host in process keeps its recordings"),
+        }
+    }
+
+    /// Where a host in process keeps everything.
+    pub fn data_dir(&self) -> std::path::PathBuf {
+        match self.driven() {
+            Host::InProcess(host) => host.data_dir(),
+            Host::Process(_) => self.fail("only a host in process says where it keeps everything"),
         }
     }
 

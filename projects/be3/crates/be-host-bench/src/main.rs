@@ -19,6 +19,7 @@ mod letters;
 mod measured;
 mod phone;
 mod power;
+mod recorder;
 mod server;
 mod starts;
 
@@ -69,6 +70,7 @@ fn main() -> ExitCode {
         [board, latency] if board == "board" => board::measure(latency),
         [starts] if starts == "starts" => run(LATENCY, starts::measure),
         [letters] if letters == "letters" => run(LATENCY, letters::measure),
+        [recorder] if recorder == "recorder" => run(LATENCY, recorder::measure),
         [phone] if phone == "phone" => run(LATENCY, phone::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
     };

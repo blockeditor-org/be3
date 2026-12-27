@@ -18,7 +18,7 @@ use be_wasm_guest_abi::{Flow, Guest, Waker};
 use calls::Calls;
 pub use calls::{NAMES, REPEATS};
 
-pub const DONE: &[u8] = b"done";
+pub const DONE: &[u8] = b"\0done";
 
 /// How many polls a step on a host that can wait gives a run to end in.
 const SETTLES: usize = 64;
