@@ -56,7 +56,7 @@ use beui_view::types::window::{
 use beui_view::types::{Area, Claim, FingerClaim, HitRegion};
 use beui_view::types::{CanvasArrangement, Direction};
 use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
-use beui_view::types::{Pos2, Rect, Vec2, pos2, vec2};
+use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2, vec2};
 use beui_view::window::{WindowHandle, opens_windows, provide_window, use_window, window_origin};
 
 use arriving::{Arriving, arriving};
@@ -211,8 +211,9 @@ pub struct DockGripHandle {
     pub locked: Memo<bool>,
 }
 
-/// The bar of a stacked dock, which stays still over the pages that slide beneath it. What it holds
-/// of a page fades as far as that page has slid.
+/// The bar of a stacked dock, drawn over the top of its pages, which it stays still over as they slide.
+/// The room it takes, with what its face leaves around it, is offered to each page as insets. What it
+/// holds of a page fades as far as that page has slid.
 pub struct DockStackHandle {
     pub page: DockStackPage,
     /// The page beneath the one shown while they slide, and what the bar holds of it.
@@ -2480,6 +2481,14 @@ fn DockStack(dock: State) -> NodeId {
         .switcher
         .map(|switcher| switcher.call(switcher_handle(dock, shown, tabs, switching)));
     let barred = create_memo(move || bar.is_some() && occupied.get());
+    let bar_size = create_signal(Vec2::ZERO);
+    if let Some(bar) = bar {
+        report_size(bar, bar_size);
+    }
+    let covers = create_memo(move || match barred.get() {
+        true => Sides::ZERO.top(bar_size.get().y),
+        false => Sides::ZERO,
+    });
     give_keyboard_once_shown(dock, panel, given);
     // The page that back leads to is opened beneath the one shown, once that one opened, however
     // the dock came to show it: a page kept (`DockState::all_tabs`) then stays open, unseen, so going
@@ -2536,11 +2545,8 @@ fn DockStack(dock: State) -> NodeId {
         </BackSlide>
     };
     view! {
-        <List spacing=0.0>
-            <Show value={barred}>
-                <Portal node={bar} />
-            </Show>
-            <ListItem grow=1.0>
+        <Layers>
+            <Frame padding={covers}>
                 <Layers>
                     <Dynamic value={ahead} fallback=()>|_: TabId| {
                         let dock = dock;
@@ -2552,9 +2558,14 @@ fn DockStack(dock: State) -> NodeId {
                     }</Dynamic>
                     {slide}
                 </Layers>
-            </ListItem>
+            </Frame>
+            <List spacing=0.0>
+                <Show value={barred}>
+                    <Portal node={bar} />
+                </Show>
+            </List>
             {switcher}
-        </List>
+        </Layers>
     }
 }
 
