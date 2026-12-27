@@ -40,44 +40,42 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
         <KeepAlive>
             <Show value={shown}>
                 <Kept>
-                    <Frame fill=ColorRole::Surface fill_insets=true>
-                        <List spacing=Space::None>
-                            <Toolbar label="Files">||
-                                <ListItem grow=1.0>
-                                    <Frame padding=BAND_PADDING>
-                                        <List spacing=SPACING>
-                                            <List
-                                                direction=Direction::Horizontal
-                                                align=Align::Center
-                                                spacing=SPACING
-                                            >
-                                                <ListItem grow=1.0>
-                                                    <FilterField zoom query={adding.query} />
-                                                </ListItem>
-                                                <NewButton adding />
-                                                <Button
-                                                    icon_only=true
-                                                    @node_ref={&account}
-                                                    glyph=ICON_CIRCLE_USER_ROUND
-                                                    label="Account and settings"
-                                                    @test_id={"file-tree.host-menu"}
-                                                    on_click={move || editor.show_host_menu(account)}
-                                                />
-                                            </List>
-                                            <Show value={focus}>|focus: ReadSignal<Focus>|
-                                                <Location
-                                                    zoom
-                                                    focus
-                                                    arrangements={adding.arrangements}
-                                                />
-                                            </Show>
+                    <List spacing=Space::None>
+                        <Toolbar label="Files">||
+                            <ListItem grow=1.0>
+                                <Frame padding=BAND_PADDING>
+                                    <List spacing=SPACING>
+                                        <List
+                                            direction=Direction::Horizontal
+                                            align=Align::Center
+                                            spacing=SPACING
+                                        >
+                                            <ListItem grow=1.0>
+                                                <FilterField zoom query={adding.query} />
+                                            </ListItem>
+                                            <NewButton adding />
+                                            <Button
+                                                icon_only=true
+                                                @node_ref={&account}
+                                                glyph=ICON_CIRCLE_USER_ROUND
+                                                label="Account and settings"
+                                                @test_id={"file-tree.host-menu"}
+                                                on_click={move || editor.show_host_menu(account)}
+                                            />
                                         </List>
-                                    </Frame>
-                                </ListItem>
-                            </Toolbar>
-                            <Separator />
-                        </List>
-                    </Frame>
+                                        <Show value={focus}>|focus: ReadSignal<Focus>|
+                                            <Location
+                                                zoom
+                                                focus
+                                                arrangements={adding.arrangements}
+                                            />
+                                        </Show>
+                                    </List>
+                                </Frame>
+                            </ListItem>
+                        </Toolbar>
+                        <Separator />
+                    </List>
                 </Kept>
             </Show>
         </KeepAlive>
