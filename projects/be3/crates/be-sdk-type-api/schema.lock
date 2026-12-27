@@ -438,7 +438,7 @@ enum Submitted
 struct TypeInfo
   1 content_type
   2 frozen
-  3 schema
+  3 retired schema
   4 undo
   5 plain
   6 first_part

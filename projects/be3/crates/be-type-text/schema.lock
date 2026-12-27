@@ -2,12 +2,6 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
-struct GrownText
-  1 language
-  2 indentation
-  3 body
-  4 wrap
-
 struct TextBlock
   1 language
   2 indentation

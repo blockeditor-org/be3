@@ -510,8 +510,6 @@ pub enum ChannelNews {
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct KnownKind {
-    pub frozen: bool,
-    pub schema: String,
     /// The type's default content, encoded.
     pub blank: Arc<Vec<u8>>,
     /// What `blank` derives as metadata.
@@ -525,8 +523,6 @@ pub struct KnownKind {
 impl KnownKind {
     pub(crate) fn of(kind: &be_block_type_host::Kind) -> Self {
         Self {
-            frozen: kind.frozen,
-            schema: kind.schema.clone(),
             blank: Arc::new(kind.blank.clone()),
             derived: kind.described.derived.clone(),
             reads: kind.reads,
