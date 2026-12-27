@@ -1,4 +1,5 @@
 use be_lib_geometry::{Pos2, Rect};
+use be_lib_ui_types::MainPointer;
 
 use crate::layout::{absolute, bounds};
 use crate::rotation::Rotation;
@@ -33,6 +34,28 @@ pub struct Screen {
     pub size: Option<(u32, u32)>,
     pub rect: Rect,
     pub rotation: Rotation,
+}
+
+/// What an input device points with.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Points {
+    pub touch: bool,
+    /// A mouse or a touchpad.
+    pub pointer: bool,
+}
+
+/// How finely the session's main pointer points with `devices` attached: a finger where there is a
+/// touch screen and nothing else to point with.
+pub fn main_pointer(devices: impl IntoIterator<Item = Points>) -> MainPointer {
+    let (touch, pointer) = devices
+        .into_iter()
+        .fold((false, false), |(touch, pointer), device| {
+            (touch || device.touch, pointer || device.pointer)
+        });
+    match touch && !pointer {
+        true => MainPointer::Coarse,
+        false => MainPointer::Fine,
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

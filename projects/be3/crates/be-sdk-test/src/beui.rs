@@ -810,7 +810,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.with_bar(false, TopBar::Hidden, false)
     }
 
-    pub fn on_phone(self) -> Self {
+    /// In a phone's layout, pressed with a finger.
+    pub fn on_phone(mut self) -> Self {
+        self.main_pointer(be_sdk_api::MainPointer::Coarse);
         self.with_bar(false, TopBar::Hidden, true)
     }
 
@@ -1163,9 +1165,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     /// Gives the editor's window this size in points, as the host does when its frame or
-    /// window changes size.
+    /// window changes size. One the shape of a phone is pressed with a finger.
     pub fn set_size(&mut self, size: Vec2) {
-        self.size = size;
+        let phone = |size: Vec2| (340.0..480.0).contains(&size.x) && size.y > 1.5 * size.x;
+        let before = std::mem::replace(&mut self.size, size);
+        match (phone(before), phone(size)) {
+            (false, true) => self.main_pointer(be_sdk_api::MainPointer::Coarse),
+            (true, false) => self.main_pointer(be_sdk_api::MainPointer::Fine),
+            _ => {}
+        }
         self.place();
         self.run();
     }
@@ -1382,6 +1390,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .expect("this editor has no block of its own to hear peers on");
         self.store
             .receive_from_peer(None, from, M::ID, message.encoded());
+    }
+
+    /// Has the host say what the device's main pointer is.
+    pub fn main_pointer(&mut self, pointer: be_sdk_api::MainPointer) {
+        let preferences = self.document().preferences().current();
+        self.set_preferences(be_sdk_api::Preferences {
+            pointer,
+            ..preferences
+        });
     }
 
     pub fn set_preferences(&mut self, preferences: be_sdk_api::Preferences) {

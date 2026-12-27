@@ -6,8 +6,7 @@ fn the_hosts_initial_and_changed_preferences_reach_the_app() {
     let initial = Preferences {
         theme: ThemeKind::Light,
         motion: Motion::Instant,
-        canvas_touch: Default::default(),
-        text_scale: Default::default(),
+        ..Default::default()
     };
     let accept = HelloAccepted {
         host_name: "test host".to_owned(),
@@ -20,8 +19,7 @@ fn the_hosts_initial_and_changed_preferences_reach_the_app() {
     let changed = Preferences {
         theme: ThemeKind::EPaper,
         motion: Motion::Animated,
-        canvas_touch: Default::default(),
-        text_scale: Default::default(),
+        ..Default::default()
     };
     app.set_preferences(decode(&encode(&changed)).unwrap())
         .unwrap();

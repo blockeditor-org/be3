@@ -4252,14 +4252,9 @@ fn ProjectTree() -> NodeId {
     let collapsed = create_signal(Vec::<usize>::new());
     let open = create_signal(None::<usize>);
     let chosen = create_signal(None::<String>);
-    let comfortable = create_signal(false);
     let names = create_signal(TREE_NODES.map(|(name, _)| name.to_owned()).to_vec());
     let editing = create_signal(None::<usize>);
     let name = move |row: usize| names.with(|names| names[row].clone());
-    provide_density(create_memo(move || match comfortable.get() {
-        true => Density::Comfortable,
-        false => Density::Compact,
-    }));
     let keys = create_memo(move || nodes.with(|nodes| visible_tree_rows(nodes, &collapsed.get())));
     let selected = create_signal(Vec::<usize>::new());
     let status_text = create_memo(move || {
@@ -4296,11 +4291,6 @@ fn ProjectTree() -> NodeId {
             <Text style=TextStyle::CAPTION>
                 "Click a row to select it, with Ctrl or Shift to select several, or hold a finger on one and tap others. Drag rows to move them, or press F2 to rename one."
             </Text>
-            <LabelledSwitch
-                @test_id="demo.tree.comfortable"
-                label="Comfortable rows"
-                on={comfortable}
-            />
             <ListItem length=TREE_HEIGHT>
                 <Collection
                     item={move |row: usize| nodes.with(|nodes| tree_item(nodes, row, &name(row), &collapsed.get()))}

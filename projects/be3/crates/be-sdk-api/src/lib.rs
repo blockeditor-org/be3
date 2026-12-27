@@ -5517,8 +5517,8 @@ pub use be_lib_ui_types::{
     SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
 };
 pub use be_lib_ui_types::{
-    CanvasTouch, DisplayMode, InputDevice, Motion, PointerSettings, PointerSpeed, PreferenceLayer,
-    Preferences, Rotation, ThemeKind,
+    CanvasTouch, DisplayMode, InputDevice, MainPointer, Motion, PointerSettings, PointerSpeed,
+    PreferenceLayer, Preferences, Rotation, ThemeKind,
 };
 pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};
 use be_sdk_descriptors::extension_of;

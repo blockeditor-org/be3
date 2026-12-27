@@ -10,7 +10,7 @@ use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
 use crate::text::{Icon, Text, TextColor};
-use crate::theme::{Density, field_border, use_density, use_field_height};
+use crate::theme::{field_border, use_field_height};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use be_lib_datetime::{Date, DateTime, Time};
@@ -23,6 +23,7 @@ use beui_components_unstyled::{
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::MainPointer;
 use beui_view::types::icons::{ICON_CALENDAR_DAYS, ICON_CLOCK};
 use beui_view::types::{Align, Direction, Justify, TextAlign};
 use beui_view::types::{Align2, Extent, Placement};
@@ -382,12 +383,12 @@ fn TimePane(handle: DateTimePickerTimesHandle, columns: usize, height: f32) -> N
     }
 }
 
-/// How tall a time of a list is: tall enough to tap under `Density::Comfortable`.
+/// How tall a time of a list is: tall enough to tap under `MainPointer::Coarse`.
 fn use_time_row() -> Memo<Size> {
-    let density = use_density();
-    create_memo(move || match density.get() {
-        Density::Compact => TIME_ROW_HEIGHT,
-        Density::Comfortable => Size::Touch,
+    let pointer = use_main_pointer();
+    create_memo(move || match pointer.get() {
+        MainPointer::Fine => TIME_ROW_HEIGHT,
+        MainPointer::Coarse => Size::Touch,
     })
 }
 

@@ -20,7 +20,7 @@ use be_lib_ui_types::{
     TouchPhase,
 };
 use be_lib_ui_types::{DroppedFile, FileSource, Key};
-use be_lib_ui_types::{Motion, PreferenceLayer, ThemeKind};
+use be_lib_ui_types::{MainPointer, Motion, PreferenceLayer, ThemeKind};
 use be_lib_window_system::app::{App, Lifecycle, SafeArea, Waker};
 use be_lib_window_system::clip::{Clip, HeldClip};
 use be_lib_window_system::clipboard::PasteAnswer;
@@ -850,16 +850,17 @@ fn watch_preferences(
     reports: &WindowReports,
 ) -> Result<(), Box<dyn Error>> {
     let query = |media: &str| window.match_media(media).ok().flatten();
-    let (Some(dark), Some(light), Some(reduce)) = (
+    let (Some(dark), Some(light), Some(reduce), Some(coarse)) = (
         query("(prefers-color-scheme: dark)"),
         query("(prefers-color-scheme: light)"),
         query("(prefers-reduced-motion: reduce)"),
+        query("(pointer: coarse)"),
     ) else {
         return Ok(());
     };
     let report = {
-        let (dark, light, reduce, reports) =
-            (dark.clone(), light.clone(), reduce.clone(), reports.clone());
+        let (dark, light, reduce) = (dark.clone(), light.clone(), reduce.clone());
+        let (coarse, reports) = (coarse.clone(), reports.clone());
         move || {
             reports.system_preferences(PreferenceLayer {
                 theme: match (dark.matches(), light.matches()) {
@@ -870,11 +871,12 @@ fn watch_preferences(
                 motion: reduce.matches().then_some(Motion::Instant),
                 canvas_touch: None,
                 text_scale: None,
+                pointer: coarse.matches().then_some(MainPointer::Coarse),
             });
         }
     };
     report();
-    for list in [dark, light, reduce] {
+    for list in [dark, light, reduce, coarse] {
         let report = report.clone();
         on(&list, "change", move |_: web_sys::Event| {
             report();

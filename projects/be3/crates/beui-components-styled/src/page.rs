@@ -8,7 +8,6 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
 use crate::text::{Text, TextStyle};
-use crate::theme::{Density, provide_density, use_density};
 use crate::tokens::{Padding, Space};
 
 const WIDTH: f32 = 680.0;
@@ -28,9 +27,8 @@ const SECTION_TITLE: TextStyle = TextStyle::HEADING.bold();
 /// A page of an app: its title and description over its sections, inset from the edges, no
 /// wider than reads well and scrolling as a whole. A `ListItem sticky=true` in it, filled so what
 /// passes under it is hidden, stays in view above a long list. `narrow` is for a page that asks
-/// one thing, such as signing in or choosing an account: it has the window to itself, so in a small one
-/// what it holds is as large as on a phone. What is inside asks the page's width
-/// with `narrower_than`.
+/// one thing, such as signing in or choosing an account. What is inside asks the page's width with
+/// `narrower_than`.
 #[component]
 pub fn Page(
     #[prop(default = String::new())] title: Prop<String>,
@@ -48,13 +46,6 @@ pub fn Page(
                 true => Padding::symmetric(SMALL_INSET, PADDING_VERTICAL),
                 false => Padding::symmetric(INSET, PADDING_VERTICAL),
             });
-            if narrow {
-                let around = use_density();
-                provide_density(create_memo(move || match size.get().x < SMALL_BELOW {
-                    true => Density::Comfortable,
-                    false => around.get(),
-                }));
-            }
             view! {
                 <Scroll>
                     <Frame padding align={Align2::new(Align::Center, Align::Start)}>

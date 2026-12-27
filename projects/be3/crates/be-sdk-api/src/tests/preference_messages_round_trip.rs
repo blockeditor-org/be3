@@ -11,6 +11,7 @@ fn preference_messages_round_trip() {
                     motion,
                     canvas_touch,
                     text_scale: TextScale::new(1.3),
+                    pointer: MainPointer::Coarse,
                 };
                 round_trips(&message);
             }

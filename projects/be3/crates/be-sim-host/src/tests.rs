@@ -101,6 +101,7 @@ fn in_host_at(
         screen: None,
         share_sheet: false,
         recorded: None,
+        touched: false,
         epaper: false,
         gpu,
         arguments: arguments.unwrap_or_default(),

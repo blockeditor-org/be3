@@ -3,9 +3,9 @@ use crate::frame::{ColorRole, Frame, Radius};
 use crate::picture::Picture;
 use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle};
-use crate::theme::{Density, use_density};
 use beui_view::reactive::NodeId;
 use beui_view::types::Image;
+use beui_view::types::MainPointer;
 use beui_view::types::icons::{Glyph, ICON_CHECK, ICON_CHEVRON_RIGHT, ICON_DOT};
 use beui_view::types::{Overflow, TextAlign};
 
@@ -19,24 +19,24 @@ const TREE_INDENT: Space = Space::Xl2;
 const TREE_CHEVRON: Size = Size::Custom(28.0);
 
 /// How a row measures. A row that acts, one of a list and a menu's item are one, as tall as their
-/// density says ([`RowSize::here`]).
+/// main pointer says ([`RowSize::here`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RowSize {
     Compact,
-    /// Under `Density::Comfortable`, tall enough to tap.
+    /// Under `MainPointer::Coarse`, tall enough to tap.
     Touch,
     /// A command palette's, whose pictures are as large as its rows are tall.
-    Palette(Density),
+    Palette(MainPointer),
     /// A table's cell.
     Cell,
 }
 
 impl RowSize {
     pub(crate) fn here() -> Memo<Self> {
-        let density = use_density();
-        create_memo(move || match density.get() {
-            Density::Compact => RowSize::Compact,
-            Density::Comfortable => RowSize::Touch,
+        let pointer = use_main_pointer();
+        create_memo(move || match pointer.get() {
+            MainPointer::Fine => RowSize::Compact,
+            MainPointer::Coarse => RowSize::Touch,
         })
     }
 
@@ -58,7 +58,7 @@ impl RowSize {
 
     pub(crate) fn height(self) -> Length {
         match self {
-            RowSize::Touch | RowSize::Palette(Density::Comfortable) => {
+            RowSize::Touch | RowSize::Palette(MainPointer::Coarse) => {
                 Length::AtLeast(Size::TouchRow)
             }
             _ => Length::INTRINSIC,

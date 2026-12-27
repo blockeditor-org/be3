@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use crate::core::reactive as core;
 use crate::types::Key;
 use crate::types::{
-    Color, Direction, KeyPhase, Modifiers, Outline, Pos2, PreferenceLayer, PreferenceLayers,
-    PreferenceSource, Preferences, TextScale, Vec2, WindowId,
+    Color, Direction, KeyPhase, MainPointer, Modifiers, Outline, Pos2, PreferenceLayer,
+    PreferenceLayers, PreferenceSource, Preferences, TextScale, Vec2, WindowId,
 };
 
 pub use crate::animation::{
@@ -488,6 +488,13 @@ pub fn use_font_changes() -> Trigger {
 
 pub fn use_preferences() -> Memo<Preferences> {
     core::use_preferences()
+}
+
+/// How finely the device's main pointer points (`Preferences::pointer`), the document's one signal
+/// of it. What a finger presses has 48 points, whatever the window's size: a tablet lays out as a
+/// desktop does, and a narrow window on a desktop is still pressed with a mouse.
+pub fn use_main_pointer() -> ReadSignal<MainPointer> {
+    core::use_main_pointer()
 }
 
 /// How much larger than drawn the person has their system show text (`Preferences::text_scale`),

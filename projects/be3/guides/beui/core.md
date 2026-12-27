@@ -449,7 +449,7 @@ control crate-private.
 - `DocumentActions` (`actions.rs`, `Document::actions`): the hooks that run requested actions, the
   groups it publishes, and which window hosts which.
 - `DocumentPreferences` (`preferences.rs`, `Document::preferences`): theme, motion, canvas touch,
-  text scale and colour definitions.
+  text scale, main pointer and colour definitions.
 - `DocumentInput` (`document_input.rs`, `Document::input`): where the focus is and is going,
   what the keyboard and the input method hold, and where the pointer last was.
 - `DocumentWindows` (`window/hosted.rs`, `Document::windows`): its windows as
