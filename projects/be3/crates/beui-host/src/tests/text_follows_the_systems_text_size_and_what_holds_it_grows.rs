@@ -6,11 +6,11 @@ use crate::{PreferenceLayer, PreferenceSource, TextScale};
 
 /// Every text in one of the named sizes is as many times larger as the person has their system
 /// show text, a row that holds it as much taller, and one drawn at a size of its own (text in a
-/// zoomed world) stays as it is.
+/// zoomed world) stays as it is. One that is large already grows by as many points as usual text does.
 #[test]
 fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
     let _root = crate::reactive::RootScope::new();
-    let (named, own) = (NodeRef::new(), NodeRef::new());
+    let (named, own, large) = (NodeRef::new(), NodeRef::new(), NodeRef::new());
     let document = build_node(move || {
         view! {
             <List spacing=Space::None>
@@ -18,6 +18,7 @@ fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
                 <Text @node_ref=&own size=TextSize::Custom(TextSize::Base.px())>
                     "A line of text"
                 </Text>
+                <Text @node_ref=&large size=TextSize::Xl5>"Large"</Text>
                 <ListItem grow=1.0>
                     <Collection
                         item={|key: usize| CollectionItem {
@@ -47,17 +48,21 @@ fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
         );
         harness.settle();
         let row = harness.find("tree.0.row");
-        [named.get(), own.get(), row].map(|node| harness.rect(node).height())
+        [named.get(), own.get(), row, large.get()].map(|node| harness.rect(node).height())
     };
 
-    let [text, own, row] = heights(1.0);
+    let [text, own, row, large] = heights(1.0);
     assert_eq!(text, own, "the size text has by itself");
-    let [larger, unmoved, taller] = heights(2.0);
+    let [larger, unmoved, taller, damped] = heights(2.0);
     assert!(
         (larger - 2.0 * text).abs() <= 1.0,
         "twice as large: {text} to {larger}"
     );
+    assert!(
+        damped > large && damped < 1.5 * large,
+        "a heading does not double: {large} to {damped}"
+    );
     assert_eq!(unmoved, own, "a size of its own");
     assert_eq!(taller, 2.0 * row, "a row holds its text");
-    assert_eq!(heights(1.0), [text, own, row], "and back");
+    assert_eq!(heights(1.0), [text, own, row, large], "and back");
 }

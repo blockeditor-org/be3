@@ -1558,7 +1558,7 @@ pub(crate) fn Area(
                 styled::TextSize::Base,
                 styled::Padding::symmetric(styled::Space::Lg, styled::Space::Md),
             )}
-            document={styled::document_geometry()}
+            document={styled::use_document_geometry()}
             text={|row: unstyled::TextRowHandle| view! {
                 <styled::DocumentText row />
             }}

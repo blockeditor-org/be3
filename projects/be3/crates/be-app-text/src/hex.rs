@@ -15,13 +15,14 @@ use crate::root::state::State;
 
 const BYTES_PER_ROW: usize = 16;
 const GROUP_SIZE: usize = 8;
-const TEXT_SIZE: f32 = TextSize::Sm.px();
-const ROW_HEIGHT: f32 = TEXT_SIZE * 1.6;
+const ROW_HEIGHT_EM: f32 = 1.6;
 const PADDING: Vec2 = Vec2::new(12.0, 8.0);
 const PAGE_ROWS: usize = 16;
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct HexGeometry {
+    font: FontId,
+    row_height: f32,
     char_width: f32,
     hex_x: [f32; BYTES_PER_ROW],
     ascii_x: [f32; BYTES_PER_ROW],
@@ -29,7 +30,10 @@ pub(crate) struct HexGeometry {
 }
 
 impl HexGeometry {
-    fn new(char_width: f32) -> Self {
+    fn new(font: FontId, scale: f32) -> Self {
+        let char_width = lay_out_text("0", font, TextLayout::DEFAULT, scale)
+            .map_or(font.size * 0.6, |block| block.size().x)
+            .max(1.0);
         let offset_end = char_width * 8.0;
         let hex_start = offset_end + char_width * 2.0;
         let mut hex_x = [0.0; BYTES_PER_ROW];
@@ -45,6 +49,8 @@ impl HexGeometry {
         }
         let total_width = ascii_x[BYTES_PER_ROW - 1] + char_width;
         Self {
+            font,
+            row_height: font.size * ROW_HEIGHT_EM,
             char_width,
             hex_x,
             ascii_x,
@@ -58,7 +64,8 @@ impl HexGeometry {
     }
 
     fn byte_at(&self, local: Vec2, rows: usize) -> usize {
-        let row = ((local.y / ROW_HEIGHT).floor().max(0.0) as usize).min(rows.saturating_sub(1));
+        let row =
+            ((local.y / self.row_height).floor().max(0.0) as usize).min(rows.saturating_sub(1));
         let ascii_region = local.x >= self.region_split();
         let col = if ascii_region {
             nearest_column(&self.ascii_x, self.char_width * 0.5, local.x)
@@ -337,7 +344,7 @@ fn page(state: State, theme: &Theme, geometry: &HexGeometry, size: Vec2, scale: 
             .copied()
             .and_then(|cursor| core.position_index(cursor.pos.focus))
     });
-    let font = FontId::monospace(TEXT_SIZE);
+    let (font, row_height) = (geometry.font, geometry.row_height);
     let mut shapes = vec![PageShape::Rect {
         rect: Rect::from_min_size(Pos2::ZERO, size),
         color: theme.background,
@@ -350,7 +357,7 @@ fn page(state: State, theme: &Theme, geometry: &HexGeometry, size: Vec2, scale: 
         })
     };
     for row in 0..rows {
-        let y = PADDING.y + row as f32 * ROW_HEIGHT;
+        let y = PADDING.y + row as f32 * row_height;
         let row_start = row * BYTES_PER_ROW;
         let row_end = (row_start + BYTES_PER_ROW).min(len);
         shapes.extend(push_text(
@@ -366,14 +373,14 @@ fn page(state: State, theme: &Theme, geometry: &HexGeometry, size: Vec2, scale: 
                 shapes.push(PageShape::Rect {
                     rect: Rect::from_min_size(
                         hex_pos,
-                        Vec2::new(geometry.char_width * 2.0, ROW_HEIGHT),
+                        Vec2::new(geometry.char_width * 2.0, row_height),
                     ),
                     color: theme.accent_soft,
                 });
                 shapes.push(PageShape::Rect {
                     rect: Rect::from_min_size(
                         ascii_pos,
-                        Vec2::new(geometry.char_width, ROW_HEIGHT),
+                        Vec2::new(geometry.char_width, row_height),
                     ),
                     color: theme.accent_soft,
                 });
@@ -396,9 +403,9 @@ fn page(state: State, theme: &Theme, geometry: &HexGeometry, size: Vec2, scale: 
             rect: Rect::from_min_size(
                 Pos2::new(
                     PADDING.x + geometry.hex_x[col] - 1.0,
-                    PADDING.y + row as f32 * ROW_HEIGHT,
+                    PADDING.y + row as f32 * row_height,
                 ),
-                Vec2::new(2.0, ROW_HEIGHT),
+                Vec2::new(2.0, row_height),
             ),
             color: theme.accent,
         });
@@ -472,12 +479,10 @@ pub(crate) fn HexView(state: State) -> NodeId {
     let size = create_signal(Vec2::ZERO);
     let scale = pixels_per_point();
     let theme = use_theme();
+    let text_scale = use_text_scale();
     let geometry = create_memo(move || {
-        let font = FontId::monospace(TEXT_SIZE);
-        let char_width = lay_out_text("0", font, TextLayout::DEFAULT, scale.get())
-            .map_or(TEXT_SIZE * 0.6, |block| block.size().x)
-            .max(1.0);
-        HexGeometry::new(char_width)
+        let font = FontId::monospace(TextSize::Sm.at(text_scale.get()));
+        HexGeometry::new(font, scale.get())
     });
     let content = state.text.content();
     let rows = create_memo(move || {
@@ -486,9 +491,10 @@ pub(crate) fn HexView(state: State) -> NodeId {
     });
     let content_size = create_memo(move || {
         let available = size.get();
+        let geometry = geometry.get();
         Vec2::new(
-            (geometry.get().total_width + PADDING.x * 2.0).max(available.x),
-            (rows.get() as f32 * ROW_HEIGHT + PADDING.y * 2.0).max(available.y),
+            (geometry.total_width + PADDING.x * 2.0).max(available.x),
+            (rows.get() as f32 * geometry.row_height + PADDING.y * 2.0).max(available.y),
         )
     });
     let width = create_memo(move || Size::Custom(content_size.get().x));

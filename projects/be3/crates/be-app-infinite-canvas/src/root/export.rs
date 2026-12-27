@@ -8,6 +8,7 @@ use std::rc::Rc;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::blob::Blob;
 use be_sdk_beui::beui::SpanStyle;
+use be_sdk_beui::beui::TextScale;
 use be_sdk_beui::beui::native::painting::{Punches, painting};
 use be_sdk_beui::beui::native::rich::{RichLayout, SpanKind};
 use be_sdk_beui::beui::reactive::*;
@@ -616,7 +617,7 @@ fn written(
         "",
         inner.width(),
         ink.into(),
-        document_geometry(),
+        document_geometry(TextScale::default()),
         core_painter(painter).ctx().pixels_per_point(),
         square,
         |pieces, options| Some(core_painter(painter).rich_layout(pieces, options)),

@@ -2022,7 +2022,7 @@ fn PlainNote() -> NodeId {
                                 TextSize::Base,
                                 Padding::symmetric(Space::Lg, Space::Md),
                             )}
-                            document={document_geometry()}
+                            document={use_document_geometry()}
                             text={|row: TextRowHandle| view! {
                                 <DocumentText row />
                             }}

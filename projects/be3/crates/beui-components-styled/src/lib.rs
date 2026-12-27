@@ -172,11 +172,12 @@ pub use text_area::format_bar::FormatBar;
 pub use text_area::{
     CARET_WIDTH, DocumentGutter, DocumentLine, DocumentMarker, DocumentScroll, DocumentText,
     FieldText, TextArea, TextAreaSurfaceApi, document_geometry, text_area_geometry,
+    use_document_geometry,
 };
 pub use text_input::TextInput;
 pub use theme::{
     SyntaxColors, Theme, ThemeKind, ThemeProvider, ThemeStore, ThemeTokens, ThemedDefinitions,
-    define_themed_colors, use_theme,
+    define_themed_colors, use_tap_height, use_tap_room, use_theme,
 };
 pub use tile_button::TileButton;
 pub use toast::Toasts;
