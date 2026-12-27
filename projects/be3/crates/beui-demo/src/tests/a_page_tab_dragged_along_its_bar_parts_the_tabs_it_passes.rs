@@ -11,7 +11,7 @@ fn a_page_tab_dragged_along_its_bar_parts_the_tabs_it_passes() {
     let docking = test.rect_of(&format!("dock.tab.{}.close", tab(Page::Docking)));
     let text = test.rect_of(&format!("dock.tab.{}.close", tab(Page::Text)));
     let grab = docking.center() - Vec2::new(50.0, 0.0);
-    let past = pos2(text.right() - 20.0, grab.y);
+    let past = pos2(text.right() + 4.0, grab.y);
     test.down(grab, PointerButton::Primary);
     test.frame(vec![Input::PointerMoved(grab + Vec2::new(8.0, 0.0))]);
     test.record();

@@ -1,9 +1,9 @@
 use super::*;
 
-/// Opens a canvas and a text beside it, then holds the text's tab over the canvas's left edge:
-/// the ghost of where it would land, held under the pointer, lies over the canvas, an editor the
-/// workspace places, and is drawn over it, as anything a placer draws after its children is
-/// (projects/be3/guides/apps/children.md, Drawing order).
+/// Opens a canvas and a text beside it, then holds the text's tab over the canvas, an editor the
+/// workspace places. At its right edge the canvas ends where its pane would, and the text's opens
+/// beside it; in the middle the text's opens over the canvas, and is drawn over it, as anything a
+/// placer draws after its children is (projects/be3/guides/apps/children.md, Drawing order).
 #[test]
 fn a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it() {
     let mut host = HostTest::start(Options::default());
@@ -16,22 +16,33 @@ fn a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it() {
     // lands within a quarter point in about half a second, so a second is twice that.
     host.pause(1000);
     let canvas = host.place("Pane \"Canvas\"");
-    let over = format!(
-        "{:.0},{:.0}",
-        canvas.0 + canvas.2 * 0.8,
-        canvas.1 + canvas.3 * 0.5
-    );
+    let over = |part: f32| {
+        format!(
+            "{:.0},{:.0}",
+            canvas.0 + canvas.2 * part,
+            canvas.1 + canvas.3 * 0.5
+        )
+    };
     host.run(&["down", "Tab \"Text\""]);
-    host.run(&["move", &over]);
+    host.run(&["move", &over(0.8)]);
     host.run(&["settle"]);
     host.pause(1000);
-    let ghost = host.place("#dock.drop");
+    let opening = host.place("#dock.drop");
     assert!(
-        ghost.0 < canvas.0 + canvas.2 && ghost.0 + ghost.2 > canvas.0,
-        "the ghost {ghost:?} lies over the canvas {canvas:?}"
+        opening.0 >= canvas.0 + canvas.2,
+        "the opening {opening:?} lies beside the canvas {canvas:?}"
+    );
+    host.snapshot("a_tab_dragged_to_an_open_editors_edge_opens_beside_it");
+    host.run(&["move", &over(0.5)]);
+    host.run(&["settle"]);
+    host.pause(1000);
+    let opening = host.place("#dock.drop");
+    assert!(
+        opening.0 < canvas.0 + canvas.2 && opening.0 + opening.2 > canvas.0,
+        "the opening {opening:?} lies over the canvas {canvas:?}"
     );
     // The tree lists each layer the root draws in z-order (projects/be3/guides/running/drive.md), so the
-    // ghost's comes after every editor the workspace places under it.
+    // opening comes after every editor the workspace places under it.
     let tree = host.run(&["tree"]);
     let line = |needle: &str| {
         tree.lines()
@@ -41,7 +52,7 @@ fn a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it() {
     for editor in ["Pane \"Canvas\"", "Pane \"Files\""] {
         assert!(
             line(editor) < line("#dock.drop"),
-            "the ghost is drawn over {editor}:\n{tree}"
+            "the opening is drawn over {editor}:\n{tree}"
         );
     }
     host.snapshot("a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it");

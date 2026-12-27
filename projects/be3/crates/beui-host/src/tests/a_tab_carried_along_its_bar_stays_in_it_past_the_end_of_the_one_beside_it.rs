@@ -58,6 +58,8 @@ fn a_tab_carried_along_its_bar_stays_in_it_past_the_end_of_the_one_beside_it() {
         "Large text of the user",
     ];
     let [carried, right, left] = names.map(|title| tab(&harness, title));
+    // Its start: its middle is into it.
+    let left = left - vec2(70.0, 0.0);
 
     harness.touch(TouchPhase::Start, carried);
     let below = carried + vec2(0.0, 60.0);

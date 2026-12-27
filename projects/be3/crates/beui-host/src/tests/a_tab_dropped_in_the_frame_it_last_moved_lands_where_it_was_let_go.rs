@@ -10,7 +10,7 @@ fn a_tab_dropped_in_the_frame_it_last_moved_lands_where_it_was_let_go() {
     harness.frame(Vec::new());
     let first = harness.center(dock_tab(harness.document(), dock, "Tab 1"));
     let second = harness.rect(dock_tab(harness.document(), dock, "Tab 2"));
-    let past = pos2(second.right() + 4.0, second.center().y);
+    let past = pos2(second.right() + 40.0, second.center().y);
     let button = |pos, pressed| Input::PointerButton {
         pos,
         button: PointerButton::Primary,

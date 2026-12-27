@@ -25,23 +25,22 @@ fn a_page_dropped_on_the_middle_of_a_pane_is_grouped_with_the_page_it_shows() {
     test.frame(vec![Input::PointerMoved(alone)]);
     test.frame(Vec::new());
     assert!(
-        test.shown("dock.preview") && !test.shown("dock.drop") && !test.shown("dock.drop.label"),
-        "over the locked catalog the page is still carried but has no drop, so nothing is named"
+        test.shown("dock.preview") && !test.shown("dock.drop"),
+        "over the locked catalog the page is still carried but has no drop"
     );
     test.frame(vec![Input::PointerMoved(to)]);
     test.frame(Vec::new());
 
     let root = test.document().root().expect("the demo built a root");
     assert!(
-        test.shown("dock.drop.label"),
-        "the highlight over the middle of a pane says what the drop does"
+        test.shown("dock.drop"),
+        "the pane that would show it opens over the page"
     );
     assert_eq!(
-        showing(test.document(), root, "Group with Text"),
+        showing(test.document(), root, "Docking +1"),
         1,
-        "it names the page shown, which the dragged one would be grouped with"
+        "and the tab there is shown as it would be, holding both"
     );
-    test.snapshot("docking_group_with_the_page_shown");
 
     test.frame(vec![button(to, false)]);
     test.frame(Vec::new());

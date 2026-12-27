@@ -11,7 +11,7 @@ fn dragging_a_tab_past_the_one_beside_it_reorders_the_tab_bar() {
     let first = harness.center(dock_tab(harness.document(), dock, "Tab 1"));
     let second = harness.rect(dock_tab(harness.document(), dock, "Tab 2"));
 
-    harness.drag(first, pos2(second.right() + 4.0, second.center().y));
+    harness.drag(first, pos2(second.right() + 40.0, second.center().y));
     harness.frame(Vec::new());
 
     let state = harness.document().api::<DockApi>(dock).state();
