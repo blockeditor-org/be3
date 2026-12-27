@@ -5,7 +5,7 @@ organization's) is checked against that log as the reader is served it, which
 for a reader who may not view it is a proof path. `be_block_keys::answer` takes
 no authority from a path that reduces an entry that lowered anyone
 (`Checked::hides_lowering`), nor from a block's path that reduces a retirement
-(`Reduced::retires`, committed by the entry's hash, `Checked::hides_retirement`).
+(`Outline::retires`, committed by the entry's hash, `Checked::hides_retirement`).
 So that honest paths still serve, the server keeps whole, on any path of a
 block's log that records below rest their authority on, every entry that
 lowered anyone, every retirement, and the accounts they name (`proof_path`'s
@@ -17,8 +17,8 @@ already reduces no lowering and no administrator's retirement (every record
 about an administrator is whole), and one that hides a lowering names no
 administrator. A lying server that reduces an administrator's retirement on an
 organization path anyway is refused too: the reduced step says it retires an
-administrator (`Reduced::retires_administrator`), as the retirement signs it,
-and no path may reduce an administrator record (`Reduced::administers`), so the
+administrator (`Outline::retires_administrator`), as the retirement signs it,
+and no path may reduce an administrator record (`Outline::administers`), so the
 device signing the retirement cannot be shown a log that hides its account's
 promotion. This holds for records naming a head at or after the lowering or
 retirement, in an organization's log and a block's; a record naming an earlier

@@ -677,7 +677,7 @@ impl Modules {
     }
 
     /// The module's source's name: its app's id, which what the module writes in a block's
-    /// signed log is signed as (`be_block_client::by_app`).
+    /// signed log is signed as (`be_block_client::Said::hash`).
     pub fn name(&self, module: usize) -> &str {
         &self.modules[module].source.name
     }

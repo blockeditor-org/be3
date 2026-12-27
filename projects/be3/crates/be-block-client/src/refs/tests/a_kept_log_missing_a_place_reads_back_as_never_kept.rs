@@ -1,7 +1,8 @@
-use be_block_keys::{LogKind, RecoveryPhrase, Step, check_log};
+use be_block_keys::{RecoveryPhrase, Step, check_log};
 use uuid::Uuid;
 
 use super::*;
+use crate::tests::log_of;
 
 /// A kept access log whose places do not all read back (a write lost between two keeps, or a
 /// row gone) is not joined from what is left: it reads back as never kept, so the device checks
@@ -17,17 +18,9 @@ fn a_kept_log_missing_a_place_reads_back_as_never_kept() {
     let (block, other) = (Uuid::new_v4(), Uuid::new_v4());
     let creator = RecoveryPhrase::generate().secret();
     let kept = |block: Uuid| {
-        let root =
-            be_block_keys::Entry::root(&creator, [1; 16], LogKind::Block, block.into_bytes());
+        let root = be_block_keys::Entry::root(&creator, [1; 16], log_of(block));
         let steps = vec![Step::from(root.clone())];
-        let checked = check_log(
-            LogKind::Block,
-            block.into_bytes(),
-            root.hash(),
-            &steps,
-            &|_| None,
-        )
-        .unwrap();
+        let checked = check_log(log_of(block), root.hash(), &steps, &|_| None).unwrap();
         KeptLog {
             head: root.hash(),
             place: 0,

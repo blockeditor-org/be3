@@ -7,20 +7,19 @@ fn an_opening_checks_only_as_a_manager_signed_it() {
     let (creator_id, member_id) = ([1; 16], [2; 16]);
     let block = [7; 16];
     let none = |_: &Asked| None;
-    let check =
-        |entries: &[Entry]| check_log(LogKind::Block, block, entries[0].hash(), entries, &none);
+    let check = |entries: &[Entry]| check_log(log_of(block), entries[0].hash(), entries, &none);
     let opening = |by: &RecoverySecret, signer, previous, level, authority| {
         Entry::sign(
             by,
             signer,
-            block,
+            log_of(block),
             Some(previous),
             level == Level::None,
             Record::Opening(Opening { level, authority }),
         )
     };
 
-    let root = Entry::root(&creator, creator_id, LogKind::Block, block);
+    let root = Entry::root(&creator, creator_id, log_of(block));
     assert_eq!(
         check(std::slice::from_ref(&root)).unwrap().open_inside,
         Level::None
@@ -57,7 +56,7 @@ fn an_opening_checks_only_as_a_manager_signed_it() {
     let edit = Entry::sign(
         &creator,
         creator_id,
-        block,
+        log_of(block),
         Some(root.hash()),
         false,
         Record::Grant(Grant {
@@ -91,8 +90,7 @@ fn an_opening_checks_only_as_a_manager_signed_it() {
     );
     let above = |_: &Asked| Some(member.identity().signing);
     let checked = check_log(
-        LogKind::Block,
-        block,
+        log_of(block),
         root.hash(),
         &[root.clone(), inherited],
         &above,

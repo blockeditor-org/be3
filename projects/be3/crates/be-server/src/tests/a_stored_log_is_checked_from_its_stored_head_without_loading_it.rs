@@ -1,5 +1,6 @@
+use super::{block_log, forged};
 use be_block_keys::{
-    Authority, Entry, EntryHash, Grant, Level, LogKind, Record, RecoveryPhrase, RecoverySecret,
+    Authority, Entry, EntryHash, Grant, Level, LogId, Record, RecoveryPhrase, RecoverySecret,
 };
 use rusqlite::params;
 use uuid::Uuid;
@@ -7,7 +8,7 @@ use uuid::Uuid;
 /// Grants of View to accounts never named before, each after the one before, from `previous`.
 fn grants(
     creator: &RecoverySecret,
-    block: Uuid,
+    log: LogId,
     mut previous: EntryHash,
     from: u64,
     count: u64,
@@ -19,7 +20,7 @@ fn grants(
             let entry = Entry::sign(
                 creator,
                 [1; 16],
-                block.into_bytes(),
+                log,
                 Some(previous),
                 false,
                 Record::Grant(Grant {
@@ -50,9 +51,10 @@ fn a_stored_log_is_checked_from_its_stored_head_without_loading_it() {
         .unwrap();
     let creator = RecoveryPhrase::generate().secret();
     let (organization, block) = (Uuid::new_v4(), Uuid::new_v4());
-    let root = Entry::root(&creator, [1; 16], LogKind::Block, block.into_bytes());
+    let log = block_log(organization, block);
+    let root = Entry::root(&creator, [1; 16], log);
     let mut entries = vec![root.clone()];
-    entries.extend(grants(&creator, block, root.hash(), 1, LENGTH - 1));
+    entries.extend(grants(&creator, log, root.hash(), 1, LENGTH - 1));
     let store = |position: usize, entry: &Entry| {
         connection
             .execute(
@@ -96,7 +98,7 @@ fn a_stored_log_is_checked_from_its_stored_head_without_loading_it() {
         "and hashes only the first and last rows: {hashed}"
     );
 
-    let appended = grants(&creator, block, entries.last().unwrap().hash(), LENGTH, 1).remove(0);
+    let appended = grants(&creator, log, entries.last().unwrap().hash(), LENGTH, 1).remove(0);
     let (checked, verified, hashed) = check(Some(&appended));
     assert_eq!(checked.unwrap().head, appended.hash());
     assert_eq!(verified, 1, "an append verifies the appended entry alone");
@@ -113,15 +115,7 @@ fn a_stored_log_is_checked_from_its_stored_head_without_loading_it() {
 
     // The head row replaced behind what the server kept: the stored head is not the kept one,
     // so the log is checked from its root, and refused.
-    let mut forged = grants(
-        &creator,
-        block,
-        entries.last().unwrap().hash(),
-        LENGTH * 2,
-        1,
-    )
-    .remove(0);
-    forged.signature[0] ^= 1;
+    let forged = forged(&grants(&creator, log, entries.last().unwrap().hash(), LENGTH * 2, 1)[0]);
     connection
         .execute(
             "UPDATE access_log SET entry = ?1 WHERE block_id = ?2 AND position = ?3",

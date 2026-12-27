@@ -12,7 +12,7 @@ use be_block_store::ObjectStore;
 use be_lib_parts::Hash;
 use uuid::Uuid;
 
-use super::{Drained, Peer};
+use super::{Drained, Peer, authorship::entry_statement};
 use crate::{
     ClientError,
     refs::{Appending, KeptLogHead, Op, RefusedEntry, Unsealed},
@@ -46,16 +46,16 @@ pub struct LoggedEntry {
     pub entry: LogEntry,
     /// None once redacted, or when no key this device holds opens it.
     pub opened: Option<Said>,
-    /// Its payload opened but holds no salt, which no client writes: it says nothing anyone
-    /// signed.
+    /// Its payload opened and is none any client writes: it says nothing anyone signed. Not one a
+    /// newer build wrote, which is told as one no key opens.
     pub malformed: bool,
     /// For an entry an import brought in (`Peer::import_blocks`), the entry as it was written
     /// in its own block, which it verifies against (`Peer::verify_exported`); `opened` is what
     /// it said.
     pub imported: Option<ExportedEntry>,
     /// For one of those, the place in this log and the length of the history its importer
-    /// signed it at (`Peer::verify_imported`).
-    pub imported_at: Option<(u64, u64)>,
+    /// signed it at, and the hash it signed (`Peer::verify_imported`).
+    pub imported_at: Option<(u64, u64, Hash)>,
 }
 
 impl LoggedEntry {
@@ -68,85 +68,105 @@ impl LoggedEntry {
 /// The bytes of a salt sealed with each entry's payload (`Said::salt`).
 pub const LOG_SALT_BYTES: usize = 32;
 
+/// What an entry's payload seals.
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
+pub(crate) enum Payload {
+    /// What its author said.
+    Said(Said),
+    /// An entry an import brought in.
+    Imported(ImportedEntry),
+}
+
+impl Payload {
+    pub(crate) fn encode(&self) -> Vec<u8> {
+        be_wasm_schema::encode(self).expect("an entry's payload always encodes")
+    }
+}
+
+/// What the author of an entry signs the hash of (`Said::hash`, `ImportedEntry::hash`), made again by
+/// whoever verifies it, so it keeps its shape for good: a variant for each way to write one, so what
+/// an importer signs never reads as something it said.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen, closed)]
+enum Authored {
+    /// `bytes` as the app `app` wrote them, which verify as no other app's, behind the salt.
+    Said {
+        app: String,
+        salt: [u8; LOG_SALT_BYTES],
+        bytes: Vec<u8>,
+    },
+    /// An `ImportedEntry`, as it was sealed.
+    Imported(Vec<u8>),
+}
+
+impl Authored {
+    fn hash(&self) -> Hash {
+        Hash::of(&be_wasm_schema::encode(self).expect("what is signed always encodes"))
+    }
+}
+
 /// An entry's payload opened: what the app wrote, and the random salt sealed with it, which
 /// what its author signed commits to (`Said::hash`) so the signature tells nothing of a guessed
 /// payload to whoever lacks the block's key, even once the entry is redacted.
-#[derive(
-    Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema,
-)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Said {
     pub salt: [u8; LOG_SALT_BYTES],
     /// The payload as the app wrote it.
-    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
 }
 
 impl Said {
-    /// What the author of an entry that says this signs as the app `app`'s
-    /// (`be_block_protocol::log_signed`): the hash of `SAID`, so what an importer signs
-    /// (`ExportedEntry::sealed`) never reads as something it said, then the salt, then the bytes
-    /// framed by the app's id (`by_app`).
+    /// What the author of an entry that says this signs as the app `app`'s (`entry_statement`).
     pub fn hash(&self, app: &str) -> Hash {
-        Hash::of(
-            &[
-                &[SAID][..],
-                &self.salt[..],
-                &super::by_app(app, &self.bytes),
-            ]
-            .concat(),
-        )
+        Authored::Said {
+            app: app.to_owned(),
+            salt: self.salt,
+            bytes: self.bytes.clone(),
+        }
+        .hash()
     }
 
-    /// What an entry's payload seals: `SAID`, the salt, then the bytes.
+    /// What `plain`, an entry's payload opened, says, unless an import brought it in.
+    fn opened(plain: &[u8]) -> Option<Self> {
+        match be_wasm_schema::decode(plain) {
+            Ok(Payload::Said(said)) => Some(said),
+            _ => None,
+        }
+    }
+
+    /// What an entry's payload that says this seals.
     fn sealed(&self) -> Vec<u8> {
-        [&[SAID][..], &self.salt[..], &self.bytes].concat()
-    }
-
-    fn opened(plain: Vec<u8>) -> Option<Self> {
-        let (kind, plain) = plain.split_first()?;
-        let (salt, bytes) = plain.split_first_chunk::<LOG_SALT_BYTES>()?;
-        (*kind == SAID).then(|| Self {
-            salt: *salt,
-            bytes: bytes.to_vec(),
-        })
+        Payload::Said(self.clone()).encode()
     }
 }
 
-/// The first byte of what an entry's payload seals: what its author said (`Said::sealed`), or
-/// an entry an import brought in (`ExportedEntry::sealed`).
-const SAID: u8 = 0;
-const IMPORTED: u8 = 1;
+/// An entry an import brings in: as it was written, with its place in the new block's log and the
+/// length of the history it is part of, which its importer signs with it.
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub(crate) struct ImportedEntry {
+    pub place: u64,
+    pub count: u64,
+    pub original: ExportedEntry,
+}
 
-impl ExportedEntry {
-    /// What an entry an import brings in seals: `IMPORTED`, then its place in the new block's
-    /// log and the length of the history it is part of, which its importer signs with it, then
-    /// the entry as it was written.
-    pub(crate) fn sealed(&self, place: u64, count: u64) -> Vec<u8> {
-        let mut sealed = vec![IMPORTED];
-        sealed.extend(
-            postcard::to_stdvec(&(place, count, self)).expect("an exported entry always encodes"),
-        );
-        sealed
-    }
-
-    fn opened(plain: &[u8]) -> Option<(u64, u64, Self)> {
-        let (kind, rest) = plain.split_first()?;
-        (*kind == IMPORTED)
-            .then(|| postcard::from_bytes(rest).ok())
-            .flatten()
+impl ImportedEntry {
+    /// What the importer signs of `sealed`, the payload that says this (`entry_statement`).
+    pub(crate) fn hash(sealed: &[u8]) -> Hash {
+        Authored::Imported(sealed.to_vec()).hash()
     }
 }
 
 /// An entry of a block's signed log as an export carries it (`transfer::SavedBlock::log`): opened,
 /// with what its author signed, so it verifies against the block it was written in
 /// (`Peer::verify_exported`) wherever the file goes.
-#[derive(
-    Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema,
-)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct ExportedEntry {
-    /// The block it was written in, which its signature binds.
+    /// The organization and the block it was written in, which its signature binds.
+    pub organization: Uuid,
     pub block: Uuid,
     pub seq: u64,
     pub id: Uuid,
@@ -155,7 +175,6 @@ pub struct ExportedEntry {
     /// Its payload opened, or none once redacted: a redacted entry is still the log's word
     /// that its author wrote one there, though not what.
     pub said: Option<Said>,
-    #[serde(with = "serde_bytes")]
     pub signature: Vec<u8>,
 }
 
@@ -185,8 +204,8 @@ fn tree_hashes(hashes: &[Hash]) -> Vec<TreeHash> {
 
 impl<S: ObjectStore> Peer<S> {
     /// Appends `payload`, which the app `app` wrote, to `block`'s signed log: sealed under the
-    /// block's key behind a random salt, signed by this account as that app's (`log_signed`
-    /// over `Said::hash`), and kept in the outbox, with what goes `along` with it, until the
+    /// block's key behind a random salt, signed by this account as that app's
+    /// (`Peer::sign_entry` over `Said::hash`), and kept in the outbox, with what goes `along` with it, until the
     /// server takes it. Online with nothing of the block waiting ahead of it, it is sent at
     /// once, with any entries of the block that wait. A local account has no server to push
     /// through or to redact on, so `along` is not kept for it. A held log's entries wait
@@ -221,13 +240,11 @@ impl<S: ObjectStore> Peer<S> {
                     return Err(too_large(plain));
                 }
                 let id = Uuid::new_v4();
-                let signature =
-                    self.sign_authored(block, &be_block_protocol::log_signed(id, said.hash(app)));
+                let signature = self.sign_entry(block, id, said.hash(app));
                 self.refs.push(Op::Unsealed(Unsealed {
                     block,
                     id,
-                    salt: said.salt.to_vec(),
-                    bytes: said.bytes,
+                    said,
                     signature,
                     announcement: along.announcement,
                     redacts: along.redacts,
@@ -241,8 +258,7 @@ impl<S: ObjectStore> Peer<S> {
             return Err(too_large(sealed.len()));
         }
         let id = Uuid::new_v4();
-        let signature =
-            self.sign_authored(block, &be_block_protocol::log_signed(id, said.hash(app)));
+        let signature = self.sign_entry(block, id, said.hash(app));
         let announces = match along.announcement {
             Some(announcement) if !self.local => Some(self.made(key, announcement)?),
             _ => None,
@@ -383,14 +399,6 @@ impl<S: ObjectStore> Peer<S> {
                     return Ok(outcomes);
                 }
             };
-            let said = Said {
-                salt: unsealed
-                    .salt
-                    .as_slice()
-                    .try_into()
-                    .map_err(|_| ClientError::Encoding("a kept entry's salt".to_owned()))?,
-                bytes: unsealed.bytes,
-            };
             let announces = unsealed
                 .announcement
                 .map(|announcement| self.made(key, announcement))
@@ -398,7 +406,7 @@ impl<S: ObjectStore> Peer<S> {
             let sealed = Op::Append(Appending {
                 block,
                 id: unsealed.id,
-                payload: self.commits.vault().seal(key, &said.sealed())?,
+                payload: self.commits.vault().seal(key, &unsealed.said.sealed())?,
                 signature: unsealed.signature,
                 announces,
                 redacts: unsealed.redacts,
@@ -448,7 +456,7 @@ impl<S: ObjectStore> Peer<S> {
             });
             refused.push(RefusedEntry {
                 id: unsealed.id,
-                payload: [&[SAID][..], &unsealed.salt, &unsealed.bytes].concat(),
+                payload: unsealed.said.sealed(),
                 why: why.to_owned(),
                 since: be_block_commit::now_milliseconds(),
             });
@@ -473,7 +481,7 @@ impl<S: ObjectStore> Peer<S> {
         }
         let opened = |sealed: &[u8]| vault.open(sealed).map_err(super::locked);
         // An imported entry is appended only as its import runs, and never waits here.
-        let Some(said) = Said::opened(opened(&appending.payload)?) else {
+        let Some(said) = Said::opened(&opened(&appending.payload)?) else {
             return Ok(None);
         };
         let announcement = appending
@@ -493,8 +501,7 @@ impl<S: ObjectStore> Peer<S> {
         Ok(Some(Unsealed {
             block: appending.block,
             id: appending.id,
-            salt: said.salt.to_vec(),
-            bytes: said.bytes,
+            said,
             signature: appending.signature.clone(),
             announcement,
             redacts: appending.redacts,
@@ -1030,7 +1037,7 @@ impl<S: ObjectStore> Peer<S> {
         let waiting: Vec<(Uuid, Vec<u8>, bool)> = self.refs.pending_for(block, |ops| {
             ops.filter_map(|(_, op)| match op {
                 Op::Append(appending) => Some((appending.id, appending.payload.clone(), true)),
-                Op::Unsealed(unsealed) => Some((unsealed.id, unsealed.bytes.clone(), false)),
+                Op::Unsealed(unsealed) => Some((unsealed.id, unsealed.said.bytes.clone(), false)),
                 _ => None,
             })
             .collect()
@@ -1039,7 +1046,7 @@ impl<S: ObjectStore> Peer<S> {
             .into_iter()
             .filter_map(|(id, payload, sealed)| {
                 let payload = match sealed {
-                    true => Said::opened(self.open_for(block, &payload).ok()?)?.bytes,
+                    true => Said::opened(&self.open_for(block, &payload).ok()?)?.bytes,
                     false => payload,
                 };
                 Some(be_block_content::KeptEntry { id, payload })
@@ -1067,7 +1074,7 @@ impl<S: ObjectStore> Peer<S> {
                 };
                 Some(be_block_content::RefusedEntry {
                     id: refused.id,
-                    payload: Said::opened(plain)?.bytes,
+                    payload: Said::opened(&plain)?.bytes,
                     why: refused.why,
                 })
             })
@@ -1204,21 +1211,24 @@ impl<S: ObjectStore> Peer<S> {
             .payload
             .as_ref()
             .and_then(|sealed| self.open_for(block, sealed).ok());
-        if let Some((place, count, imported)) = plain.as_deref().and_then(ExportedEntry::opened) {
-            return LoggedEntry {
-                entry,
-                opened: imported.said.clone(),
-                malformed: false,
-                imported: Some(imported),
-                imported_at: Some((place, count)),
-            };
-        }
-        let malformed = plain
-            .as_ref()
-            .is_some_and(|plain| plain.len() < 1 + LOG_SALT_BYTES);
+        let (opened, malformed) = match plain.as_deref().map(be_wasm_schema::decode::<Payload>) {
+            Some(Ok(Payload::Imported(imported))) => {
+                let signed = ImportedEntry::hash(plain.as_deref().unwrap_or_default());
+                return LoggedEntry {
+                    entry,
+                    opened: imported.original.said.clone(),
+                    malformed: false,
+                    imported: Some(imported.original),
+                    imported_at: Some((imported.place, imported.count, signed)),
+                };
+            }
+            Some(Ok(Payload::Said(said))) => (Some(said), false),
+            Some(Err(error)) => (None, !error.is_newer()),
+            None => (None, false),
+        };
         LoggedEntry {
             entry,
-            opened: plain.and_then(Said::opened),
+            opened,
             malformed,
             imported: None,
             imported_at: None,
@@ -1239,8 +1249,8 @@ impl<S: ObjectStore> Peer<S> {
         said: &Said,
         signature: &[u8],
     ) -> Result<Signer, ClientError> {
-        let signed = be_block_protocol::log_signed(id, said.hash(app));
-        self.verify_authored(author, block, &signed, signature, Some(arrival))
+        let signed = entry_statement(self.organization, block, id, said.hash(app));
+        self.verify_authored(author, &signed, signature, Some(arrival))
             .await
     }
 
@@ -1266,6 +1276,7 @@ impl<S: ObjectStore> Peer<S> {
                     .map(|logged| match logged.imported {
                         Some(original) => original,
                         None => ExportedEntry {
+                            organization: self.organization,
                             block,
                             seq: logged.entry.seq,
                             id: logged.entry.id,
@@ -1295,8 +1306,8 @@ impl<S: ObjectStore> Peer<S> {
         let Some(said) = &entry.said else {
             return Ok(None);
         };
-        let signed = be_block_protocol::log_signed(entry.id, said.hash(app));
-        self.verify_authored(entry.author, entry.block, &signed, &entry.signature, None)
+        let signed = entry_statement(entry.organization, entry.block, entry.id, said.hash(app));
+        self.verify_authored(entry.author, &signed, &entry.signature, None)
             .await
             .map(Some)
     }
@@ -1305,7 +1316,7 @@ impl<S: ObjectStore> Peer<S> {
     /// `app`'s, in the block it was written in: none for one whose original was redacted, and
     /// `Bad` for one that may not be history here. History is the log's leading run: each entry
     /// is appended by the block's creator, who signs it with its place in the log and the
-    /// history's length (`ExportedEntry::sealed`), and lands at that place, within that length.
+    /// history's length (`ImportedEntry`), and lands at that place, within that length.
     /// No member can replay another block's signed entries into this one, and nothing is read:
     /// the entry alone says whether it is history, the same on every device.
     pub async fn verify_imported(
@@ -1314,7 +1325,8 @@ impl<S: ObjectStore> Peer<S> {
         app: &str,
         logged: &LoggedEntry,
     ) -> Result<Option<Signer>, ClientError> {
-        let (Some(original), Some((place, count))) = (&logged.imported, logged.imported_at) else {
+        let (Some(original), Some((place, count, said))) = (&logged.imported, logged.imported_at)
+        else {
             return Ok(None);
         };
         let entry = &logged.entry;
@@ -1328,16 +1340,9 @@ impl<S: ObjectStore> Peer<S> {
         if creator != Some(entry.author) {
             return Ok(Some(Signer::Bad));
         }
-        let signed =
-            be_block_protocol::log_signed(entry.id, Hash::of(&original.sealed(place, count)));
+        let signed = entry_statement(self.organization, block, entry.id, said);
         let importer = self
-            .verify_authored(
-                entry.author,
-                block,
-                &signed,
-                &entry.signature,
-                Some(entry.arrival),
-            )
+            .verify_authored(entry.author, &signed, &entry.signature, Some(entry.arrival))
             .await?;
         if importer == Signer::Bad {
             return Ok(Some(Signer::Bad));

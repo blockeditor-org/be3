@@ -8,6 +8,7 @@ fn a_block_file_with_another_blocks_entry_after_its_own_does_not_read() {
     let block = Uuid::from_u128(0xb10c);
     let elsewhere = Uuid::from_u128(0xe15e);
     let entry = |written_in: Uuid| crate::ExportedEntry {
+        organization: Uuid::nil(),
         block: written_in,
         seq: 0,
         id: Uuid::from_u128(1),

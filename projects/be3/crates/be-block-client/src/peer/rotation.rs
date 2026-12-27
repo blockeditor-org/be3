@@ -728,7 +728,7 @@ impl<S: ObjectStore> Peer<S> {
             .next(
                 self.keys.identity(),
                 self.account.into_bytes(),
-                self.organization.into_bytes(),
+                be_block_keys::LogId::Organization(self.organization.into_bytes()),
                 Record::Administrator(Administrator {
                     account: account.into_bytes(),
                     identity,
@@ -825,7 +825,7 @@ impl<S: ObjectStore> Peer<S> {
                 .next(
                     self.keys.identity(),
                     self.account.into_bytes(),
-                    self.organization.into_bytes(),
+                    be_block_keys::LogId::Organization(self.organization.into_bytes()),
                     be_block_keys::Record::Invitation(be_block_keys::Invitation {
                         key: be_block_keys::SigningPublic(row.key),
                         open: false,
@@ -995,8 +995,7 @@ impl<S: ObjectStore> Peer<S> {
                 checked
                     .clone()
                     .extend(
-                        be_block_keys::LogKind::Organization,
-                        self.organization.into_bytes(),
+                        be_block_keys::LogId::Organization(self.organization.into_bytes()),
                         entries,
                         &|_| None,
                     )
@@ -1020,7 +1019,7 @@ impl<S: ObjectStore> Peer<S> {
         let entry = checked?.next(
             self.keys.identity(),
             self.account.into_bytes(),
-            self.organization.into_bytes(),
+            be_block_keys::LogId::Organization(self.organization.into_bytes()),
             be_block_keys::Record::Member(be_block_keys::Member {
                 account: account.into_bytes(),
                 identity,

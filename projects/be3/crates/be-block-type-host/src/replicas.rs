@@ -6359,11 +6359,11 @@ impl<H: Host> Replicas<H> {
                     return;
                 };
                 let bytes = match peer.unseal(*block, payload) {
-                    Ok(be_block_client::Relayed::Module(bytes)) => bytes,
-                    Ok(be_block_client::Relayed::LogHead(signed)) => {
+                    Ok(Some(be_block_client::Relayed::Module(bytes))) => bytes,
+                    Ok(Some(be_block_client::Relayed::LogHead(signed))) => {
                         return self.compare_log_head(peer, *block, signed);
                     }
-                    Ok(be_block_client::Relayed::Unreadable) => return,
+                    Ok(None) => return,
                     Err(ClientError::Locked(key)) if !self.searched.contains(&key) => {
                         self.unsealing
                             .insert(*block, VecDeque::from([Told::Event(event.clone())]));

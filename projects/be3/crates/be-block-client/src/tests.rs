@@ -13,9 +13,7 @@ use uuid::Uuid;
 
 use super::*;
 use be_block_graph::Access;
-use be_block_keys::{
-    Authority, Entry, Grant, Level, LogKind, Record, RecoveryPhrase, Reduced, Step,
-};
+use be_block_keys::{Authority, Entry, Grant, Level, Record, RecoveryPhrase, Reduced, Step};
 use be_block_keys::{CarriedKey, EntryHash, Heads, Party, RecoveryPublic};
 use be_block_protocol::KeyKind;
 use be_block_store::Keyring;
@@ -770,6 +768,19 @@ fn marked(
         .iter()
         .map(|commit| (*commit, *commit == head))
         .collect()
+}
+
+/// The access log of `block`, in the organization a test's `KeyBook` is of.
+pub(crate) fn log_of(block: Uuid) -> be_block_keys::LogId {
+    be_block_keys::LogId::Block {
+        organization: [0; 16],
+        block: block.into_bytes(),
+    }
+}
+
+/// What the author of an entry of the log of `block`, in `organization`, that says `text` signs.
+fn wrote(organization: Uuid, block: Uuid, text: &[u8]) -> be_block_keys::Statement {
+    crate::peer::entry_statement(organization, block, Uuid::nil(), Hash::of(text))
 }
 
 async fn workspace(peer: &Peer<MemoryStore>, name: &str) -> Uuid {

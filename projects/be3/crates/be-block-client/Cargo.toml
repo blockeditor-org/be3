@@ -20,9 +20,6 @@ be-lib-parts = { path = "../be-lib-parts" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-lib-net = { path = "../be-lib-net" }
 futures-util = { workspace = true, features = ["default"] }
-postcard = { workspace = true, features = ["use-std"] }
-serde = { workspace = true, features = ["derive"] }
-serde_bytes.workspace = true
 sha2.workspace = true
 tracing.workspace = true
 # Only the synchronisation primitives are shared with the browser build: they

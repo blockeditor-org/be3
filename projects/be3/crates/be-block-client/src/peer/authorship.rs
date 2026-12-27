@@ -5,8 +5,9 @@ use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 
 use be_block_content::Signer;
-use be_block_keys::SigningPublic;
+use be_block_keys::{SigningPublic, Statement};
 use be_block_store::ObjectStore;
+use be_lib_parts::Hash;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -80,36 +81,36 @@ fn by_verified(
     })
 }
 
-/// A record's identity for `Forged`: who it names, where, what it says and its signature.
-fn record(account: Uuid, block: Uuid, bytes: &[u8], signature: &[u8]) -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    hasher.update(account.as_bytes());
-    hasher.update(block.as_bytes());
-    hasher.update((bytes.len() as u64).to_be_bytes());
-    hasher.update(bytes);
-    hasher.update(signature);
-    hasher.finalize().into()
+/// A record's identity for `Forged`: who it names, what it says and its signature.
+fn record(account: Uuid, statement: &Statement, signature: &[u8]) -> [u8; 32] {
+    let record = (account, statement.clone(), signature.to_vec());
+    let record = be_wasm_schema::encode(&record).expect("a signed record always encodes");
+    Sha256::digest(record).into()
 }
 
-/// `bytes` an app wrote, framed by the app's id ahead of them, as the host signs and verifies
-/// what apps write (projects/be3/guides/blocks/keys.md, "Signing what a person writes"): a signature over
-/// them verifies only for the same app.
-pub fn by_app(app: &str, bytes: &[u8]) -> Vec<u8> {
-    let mut bound = (app.len() as u64).to_be_bytes().to_vec();
-    bound.extend_from_slice(app.as_bytes());
-    bound.extend_from_slice(bytes);
-    bound
+/// What the author of the entry `id` of the signed log of `block`, in `organization`, signs:
+/// `said` is the hash of what it says, or brings in (`Said::hash`, `ImportedEntry::hash`), so the
+/// server can neither move it to another id nor replay it under a new one (an id the log holds is
+/// answered, not appended again), and it verifies wherever its plaintext and salt go (an export).
+/// The leaf commits to the sealed bytes, so who wrote a redacted entry is still the log's word.
+pub fn entry_statement(organization: Uuid, block: Uuid, id: Uuid, said: Hash) -> Statement {
+    Statement::LogEntry {
+        organization: organization.into_bytes(),
+        block: block.into_bytes(),
+        id: id.into_bytes(),
+        said: *said.as_bytes(),
+    }
 }
 
 impl<S: ObjectStore> Peer<S> {
-    /// Signs `bytes` the account wrote in `block` with its signing key.
-    pub fn sign_authored(&self, block: Uuid, bytes: &[u8]) -> Vec<u8> {
+    /// The account's signature over an entry of `block`'s log (`entry_statement`).
+    pub fn sign_entry(&self, block: Uuid, id: Uuid, said: Hash) -> Vec<u8> {
         self.keys
             .identity()
-            .sign_authored(block.into_bytes(), bytes)
+            .sign(&entry_statement(self.organization, block, id, said))
     }
 
-    /// Who of `account` signed `bytes` in `block`. A key a contact verified is the only one
+    /// Who of `account` signed `statement`. A key a contact verified is the only one
     /// that answers `Verified`, and an account with one is never taken on the server's word,
     /// so the server cannot sign as a contact. Any other account's key comes from the server and
     /// is pinned the first time (trust on first use). `arrived` is when the server took the
@@ -118,14 +119,11 @@ impl<S: ObjectStore> Peer<S> {
     pub async fn verify_authored(
         &self,
         account: Uuid,
-        block: Uuid,
-        bytes: &[u8],
+        statement: &Statement,
         signature: &[u8],
         arrived: Option<i64>,
     ) -> Result<Signer, ClientError> {
-        let made = |key: [u8; 32]| {
-            SigningPublic(key).verifies_authored(block.into_bytes(), bytes, signature)
-        };
+        let made = |key: [u8; 32]| SigningPublic(key).verifies(statement, signature);
         let known = self.refs.signers(account);
         // The newest verified key is the account's own; one it replaced since still verifies
         // what it signed, but is shown as changed, since someone holding the old phrase can
@@ -139,7 +137,7 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(Signer::Unverified);
         }
         let connection = self.connection();
-        let asked = record(account, block, bytes, signature);
+        let asked = record(account, statement, signature);
         if self.forged.lock().unwrap().holds(&connection, &asked) {
             return Ok(Signer::Bad);
         }
@@ -149,7 +147,7 @@ impl<S: ObjectStore> Peer<S> {
             ));
         }
         let found = self
-            .ask_about(account, block, bytes, signature, contact, arrived)
+            .ask_about(account, statement, signature, contact, arrived)
             .await?;
         let mut forged = self.forged.lock().unwrap();
         // A key learned while asking (a contact's new phrase, a key pinned) may have made a
@@ -168,15 +166,12 @@ impl<S: ObjectStore> Peer<S> {
     async fn ask_about(
         &self,
         account: Uuid,
-        block: Uuid,
-        bytes: &[u8],
+        statement: &Statement,
         signature: &[u8],
         contact: bool,
         arrived: Option<i64>,
     ) -> Result<Signer, ClientError> {
-        let made = |key: [u8; 32]| {
-            SigningPublic(key).verifies_authored(block.into_bytes(), bytes, signature)
-        };
+        let made = |key: [u8; 32]| SigningPublic(key).verifies(statement, signature);
         let known = self.refs.signers(account);
         if contact {
             // A contact's new phrase reaches this device with its next look at the contacts.

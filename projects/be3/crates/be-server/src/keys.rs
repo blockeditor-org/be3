@@ -1432,12 +1432,17 @@ impl ServerStore {
                 ));
             }
             let maker = crate::access::administrator_signing(database, organization, identity.account)?;
-            let chained = escrow.chained(
-                organization,
-                previous.map_or(Uuid::nil(), |previous| previous.id),
-            );
+            let made = be_block_keys::Statement::Escrow {
+                organization: organization.into_bytes(),
+                previous: previous.map_or([0; 16], |previous| previous.id.into_bytes()),
+                maker: escrow.maker.into_bytes(),
+                id: escrow.id.into_bytes(),
+                epoch: escrow.epoch,
+                public: escrow.public,
+                head: escrow.head,
+            };
             if escrow.maker != identity.account
-                || !maker.is_some_and(|maker| maker.verifies_escrow(&chained, &escrow.signature))
+                || !maker.is_some_and(|maker| maker.verifies(&made, &escrow.signature))
             {
                 return Err(refused(
                     "an escrow key is signed by the administrator making it, as the organization's log names them",

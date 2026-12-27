@@ -14,27 +14,33 @@ fn a_contact_verifies_what_another_signed_with_the_key_on_its_card() {
     let opened = ContactCard::open(&code, CardRole::Owner, &card.seal(&code, CardRole::Owner))
         .unwrap()
         .signing;
-    let block = [1; 16];
-    let signature = ada.sign_authored(block, b"hello");
-    assert!(opened.verifies_authored(block, b"hello", &signature));
+    let wrote = |block: [u8; 16], said: u8| Statement::LogEntry {
+        organization: ORGANIZATION,
+        block,
+        id: [5; 16],
+        said: [said; 32],
+    };
+    let entry = wrote([1; 16], 1);
+    let signature = ada.sign(&entry);
+    assert!(opened.verifies(&entry, &signature));
     assert!(
-        !opened.verifies_authored(block, b"hullo", &signature),
-        "the bytes changed since they were signed"
+        !opened.verifies(&wrote([1; 16], 2), &signature),
+        "it says something else than was signed"
     );
     assert!(
-        !opened.verifies_authored([2; 16], b"hello", &signature),
+        !opened.verifies(&wrote([2; 16], 1), &signature),
         "a signature made for one block never verifies in another"
     );
     let mallory = RecoveryPhrase::generate().secret();
     assert!(
-        !opened.verifies_authored(block, b"hello", &mallory.sign_authored(block, b"hello")),
+        !opened.verifies(&entry, &mallory.sign(&entry)),
         "someone else's signature is not Ada's"
     );
     let mut flipped = signature.clone();
     flipped[0] ^= 1;
-    assert!(!opened.verifies_authored(block, b"hello", &flipped));
-    assert!(!opened.verifies_authored(block, b"hello", &signature[..63]));
-    assert!(!opened.verifies_authored(block, b"hello", &[]));
+    assert!(!opened.verifies(&entry, &flipped));
+    assert!(!opened.verifies(&entry, &signature[..63]));
+    assert!(!opened.verifies(&entry, &[]));
     assert_ne!(
         ada.signing().0,
         ada.public().0,

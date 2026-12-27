@@ -3,8 +3,8 @@
 
 use be_block_graph::{ANYONE_INSIDE, Access, BlockParent};
 use be_block_keys::{
-    Asked, Authority, Checked, Entry, Level, LogKind, Logs, Placement, PublicIdentity, Record,
-    RecoveryPublic, SigningPublic, Step,
+    Asked, Authority, Checked, Entry, Level, LogId, LogKind, Logs, Placement, PublicIdentity,
+    Record, RecoveryPublic, SigningPublic, Step,
 };
 use be_block_protocol::ErrorCode;
 use be_block_protocol::{Retirement, SignedLog};
@@ -52,7 +52,7 @@ pub(crate) fn checked(
     let checked = kept
         .filter(|kept| kept.root == pinned && kept.reaches(entries))
         .map_or_else(|| Checked::unchecked(pinned), |kept| (*kept).clone())
-        .resume(kind, log.into_bytes(), entries, outside)?;
+        .resume(log_id(kind, organization, log), entries, outside)?;
     let weight = checked.positions.len();
     let kept = std::sync::Arc::new(checked.clone());
     CHECKED.lock().unwrap().insert(key, kept, weight);
@@ -204,7 +204,11 @@ pub(crate) fn checked_stored(
             let kept = (*kept).clone();
             match appended {
                 Some(entry) => kept
-                    .extend(kind, log.into_bytes(), std::slice::from_ref(entry), outside)
+                    .extend(
+                        log_id(kind, organization, log),
+                        std::slice::from_ref(entry),
+                        outside,
+                    )
                     .map_err(|_| NotChecked::Refused)?,
                 None => return Ok(Some(kept)),
             }
@@ -259,18 +263,17 @@ fn identity_of(
     }))
 }
 
-/// `root` as the first entry of the log of `log`, once it checks: well formed, made by `account`
+/// `root` as the first entry of `log`, once it checks: well formed, made by `account`
 /// with the keys the server holds for it now.
 fn checked_root(
     connection: &Connection,
     account: Uuid,
-    kind: LogKind,
-    log: Uuid,
+    log: LogId,
     root: &[u8],
 ) -> Result<Entry, ServerError> {
     let entry = Entry::decode(root).map_err(|_| refused("the root does not read"))?;
     let checked = entry
-        .checked_root(kind, log.into_bytes())
+        .checked_root(log)
         .map_err(|_| refused("the root is not signed by whom it names"))?;
     if checked.creator != account.into_bytes() {
         return Err(refused("a root names the account that makes it"));
@@ -294,7 +297,12 @@ pub(crate) fn store_root(
     root: &[u8],
     placement: &[u8],
 ) -> Result<(), ServerError> {
-    let entry = checked_root(connection, account, LogKind::Block, block, root)?;
+    let entry = checked_root(
+        connection,
+        account,
+        log_id(LogKind::Block, organization, block),
+        root,
+    )?;
     insert_entry(connection, LogKind::Block, organization, block, 0, &entry)?;
     append_parent(connection, organization, block, account, parent, placement)
 }
@@ -562,8 +570,7 @@ pub(crate) fn store_organization_root(
     let entry = checked_root(
         connection,
         account,
-        LogKind::Organization,
-        organization,
+        LogId::Organization(organization.into_bytes()),
         root,
     )?;
     insert_entry(
@@ -591,6 +598,10 @@ pub(crate) fn organization_log(
         })?
         .collect::<Result<_, _>>()?;
     Ok(entries)
+}
+
+fn log_id(kind: LogKind, organization: Uuid, log: Uuid) -> LogId {
+    LogId::of(kind, organization.into_bytes(), log.into_bytes())
 }
 
 fn wire_kind(kind: LogKind) -> be_block_protocol::LogKind {
@@ -1058,7 +1069,8 @@ pub(crate) fn below(
         LogKind::Organization => organization,
         LogKind::Block => log,
     };
-    if entry.signer != signer.into_bytes() || entry.log != log.into_bytes() {
+    let id = log_id(kind, organization, log);
+    if entry.signer != signer.into_bytes() || entry.log != id {
         return Err(refused(
             "a record is signed by its caller for the log it names",
         ));
@@ -1085,19 +1097,9 @@ pub(crate) fn below(
             let logs = Logs::new(organization.into_bytes(), organization_root, &log_of)
                 .keeping(&CHECKED_AS_OF);
             let outside = |asked: &Asked| be_block_keys::answer(&logs, log.into_bytes(), asked);
-            checked.extend(
-                kind,
-                log.into_bytes(),
-                std::slice::from_ref(&entry),
-                &outside,
-            )
+            checked.extend(id, std::slice::from_ref(&entry), &outside)
         }
-        LogKind::Organization => checked.extend(
-            kind,
-            log.into_bytes(),
-            std::slice::from_ref(&entry),
-            &|_| None,
-        ),
+        LogKind::Organization => checked.extend(id, std::slice::from_ref(&entry), &|_| None),
     }
     .map_err(|_| refusal())?;
     let lowered = appended.lowered_at(place);
@@ -1141,7 +1143,7 @@ pub(crate) fn holds_records(
         if entry.signer != signer.into_bytes() {
             return Ok(false);
         }
-        let log = Uuid::from_bytes(entry.log);
+        let log = Uuid::from_bytes(entry.log.id());
         let held: bool = match log == organization {
             true => connection.query_row(
                 "SELECT EXISTS (SELECT 1 FROM organization_log
@@ -1741,7 +1743,10 @@ pub(crate) fn revocations_for(
         let Record::Grant(grant) = &entry.record else {
             return Err(refused("a revocation is a grant record"));
         };
-        let at = (Uuid::from_bytes(entry.log), Uuid::from_bytes(grant.grantee));
+        let at = (
+            Uuid::from_bytes(entry.log.id()),
+            Uuid::from_bytes(grant.grantee),
+        );
         if grant.level != Level::None
             || !named.contains(&at)
             || found.insert(at, record.clone()).is_some()

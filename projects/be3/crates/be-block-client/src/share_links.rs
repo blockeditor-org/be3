@@ -284,6 +284,7 @@ pub async fn open_share_link(
     loop {
         let signed = Entry::opened(
             code,
+            link.organization.into_bytes(),
             link.block.into_bytes(),
             link.head,
             account.into_bytes(),
@@ -333,7 +334,9 @@ pub async fn open_share_link(
         .entries
         .first()
         .filter(|_| served.from == 0)
-        .and_then(|bytes| be_block_keys::Step::decode(bytes).ok())
+        .map(|bytes| be_block_keys::Step::decode(bytes))
+        .transpose()
+        .map_err(|error| crate::peer::unread(link.block, error))?
         .map(|step| step.hash());
     if root != Some(handed.block_root) {
         return Err(ClientError::Forged(link.block));
@@ -576,7 +579,7 @@ impl<S: ObjectStore> Peer<S> {
             .next(
                 self.keys().identity(),
                 me,
-                block.into_bytes(),
+                self.block_log(block),
                 make(authority),
             )
             .map(|entry| entry.encode())
