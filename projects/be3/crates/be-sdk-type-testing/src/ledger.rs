@@ -27,6 +27,8 @@ impl BlockContent for Ledger {
 impl LiveEdit for Ledger {
     type Op = i64;
 
+    be_block_content::names_no_positions!();
+
     fn apply(&mut self, by: &i64) {
         self.count += by;
     }

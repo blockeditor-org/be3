@@ -218,6 +218,8 @@ impl BlockContent for Sections {
 impl LiveEdit for Sections {
     type Op = SetSection;
 
+    be_block_content::names_no_positions!();
+
     fn apply(&mut self, operation: &SetSection) {
         if let Some(section) = self.sections.get_mut(operation.index) {
             *section = match operation.part {

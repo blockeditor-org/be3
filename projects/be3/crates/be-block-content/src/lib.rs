@@ -385,60 +385,84 @@ pub trait LiveEdit: BlockContent {
         be_wasm_schema::decode(bytes).map_err(|_| ContentError::Malformed("operation"))
     }
 
+    // What a replica needs of content whose operations name positions, and with it a session state
+    // that keeps them. None has a default: content that left one out would lose edits without a
+    // word. Content whose operations name no positions says so with `names_no_positions!`.
+
     /// This content takes what `other` holds, as changes made to it: what names positions in
     /// it still finds them, so an operation made on it before carries over onto `other`
     /// (`carry_over`).
     fn follow(&mut self, other: &Self)
     where
-        Self: Clone,
-    {
-        *self = other.clone();
-    }
+        Self: Clone;
 
     /// An operation made on `before`, as `client` applies it to `after`: the same visible content
     /// with other positions (loaded afresh, as when a session restarts), so whatever names
     /// positions must move (a sequence edit travels as the visible splices it made). None when
     /// nothing of it is left.
-    /// Content that keeps no session state carries operations over unchanged.
     fn carry_over(
         operation: &Self::Op,
         before: &Self,
         after: &Self,
         client: u64,
-    ) -> Option<Self::Op> {
-        let _ = (before, after, client);
-        Some(operation.clone())
-    }
+    ) -> Option<Self::Op>;
 
     /// Whether all of `operation` does something to this content as it is, as far as the
     /// positions it names go.
-    fn lands(&self, operation: &Self::Op) -> bool {
-        let _ = operation;
-        true
-    }
+    fn lands(&self, operation: &Self::Op) -> bool;
 
     /// Whether this content holds what `operation` names: carried over (`carry_over`) from
     /// content that lacks some of it, that part of it is lost.
-    fn holds(&self, operation: &Self::Op) -> bool {
-        let _ = operation;
-        true
-    }
+    fn holds(&self, operation: &Self::Op) -> bool;
 
-    fn session_state(&self) -> Vec<u8> {
-        Vec::new()
-    }
+    fn session_state(&self) -> Vec<u8>;
 
     /// What `session_state`'s bytes are, as `BlockContent::schema` says of `encode`'s: a journal
     /// is read only by a build whose formats are its writer's. Empty for a type that never has any,
     /// whose operations name no positions.
-    fn session_schema() -> String {
-        String::new()
-    }
+    fn session_schema() -> String;
 
-    fn adopt_session_state(&mut self, state: &[u8]) -> Result<(), ContentError> {
-        let _ = state;
-        Ok(())
-    }
+    fn adopt_session_state(&mut self, state: &[u8]) -> Result<(), ContentError>;
+}
+
+/// In an `impl LiveEdit`, says that its operations name no positions: they travel unchanged onto
+/// any content, and it has no session state.
+#[macro_export]
+macro_rules! names_no_positions {
+    () => {
+        fn follow(&mut self, other: &Self) {
+            self.clone_from(other);
+        }
+
+        fn carry_over(
+            operation: &Self::Op,
+            _before: &Self,
+            _after: &Self,
+            _client: u64,
+        ) -> Option<Self::Op> {
+            Some(operation.clone())
+        }
+
+        fn lands(&self, _operation: &Self::Op) -> bool {
+            true
+        }
+
+        fn holds(&self, _operation: &Self::Op) -> bool {
+            true
+        }
+
+        fn session_state(&self) -> Vec<u8> {
+            Vec::new()
+        }
+
+        fn session_schema() -> String {
+            String::new()
+        }
+
+        fn adopt_session_state(&mut self, _state: &[u8]) -> Result<(), $crate::ContentError> {
+            Ok(())
+        }
+    };
 }
 
 pub trait Undo: LiveEdit {

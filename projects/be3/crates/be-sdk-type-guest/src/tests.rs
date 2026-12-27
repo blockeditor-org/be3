@@ -482,6 +482,8 @@ impl BlockContent for Logbook {
 impl LiveEdit for Logbook {
     type Op = Edit;
 
+    be_block_content::names_no_positions!();
+
     fn apply(&mut self, operation: &Edit) {
         self.counter.apply(operation);
     }
