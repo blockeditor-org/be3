@@ -26,6 +26,22 @@ framework reports that node's rectangle as insets after every layout. That is
 how the host knows what rectangle to pan and zoom and read gestures over, so a
 wheel over the editor's sidebar is not a wheel over its content.
 
+The canvas draws on beneath what floats over the editor (a phone's bar), while
+the host fits, centres and reveals in what that leaves clear. So the content is a
+frame laid out clear of it, and the canvas is in a `Bleed` (`beui::canvas`) in
+that frame, which reaches out from it:
+
+```rust
+<Frame @node_ref={&content}>
+    <Bleed>
+        <Canvas @node_ref={&canvas} view={editor.canvas()}>..</Canvas>
+    </Bleed>
+</Frame>
+```
+
+What is visible of the world is what `editor.canvas_rect()` shows of it, and
+`editor.placed()` is the part that is clear.
+
 It names its `Canvas` the same way, `editor.name_canvas(&node_ref)`, and
 `editor.canvas()` is the camera in that canvas's own points (be-sdk's
 `EditorCore::canvas`: the host's view less the canvas's corner), which is what

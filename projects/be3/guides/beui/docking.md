@@ -183,7 +183,10 @@ The dock picks its mode from its own size (`DockingLayout::mode()`; the workspac
 it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_HEIGHT` and
 `PHONE_LANDSCAPE_WIDTH`):
 
-- **Stacked** (`DockMode::Stacked`): the focused tab fills the dock under the dock's own stacked bar
+- **Stacked** (`DockMode::Stacked`): the focused tab fills the whole dock, and the dock's own stacked
+  bar floats over it, opaque, its size offered to the page as insets (core.md, Insets): a scroll and
+  a surface with `fill_insets` (the standard panel, a band of bars) run on beneath the bar, and the
+  rest is laid out below it. The bar holds
   (icon and title, a count that opens a sheet of open tabs, back). A tab's `Pin::Title` action
   makes the title a button that runs it, with the action's glyph after the title as the cue for
   what a tap does (a pencil for Rename; a chevron when it has none; `dock.title.cue`). A joined editor's stage (the one

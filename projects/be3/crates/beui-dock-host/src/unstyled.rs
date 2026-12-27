@@ -303,7 +303,6 @@ struct State {
     may_hide: Func<TabId, bool>,
     thickness: f32,
     reach: f32,
-    group_inset: f32,
     tab_spacing: f32,
     back_shade: Memo<Color>,
     icon_sidebar_width: f32,
@@ -1870,7 +1869,6 @@ pub(crate) struct DockConfig {
     pub(crate) tab_keys: Prop<DockTabKeys>,
     pub(crate) splitter_thickness: f32,
     pub(crate) splitter_reach: f32,
-    pub(crate) group_inset: f32,
     pub(crate) tab_spacing: f32,
     pub(crate) back_shade: Memo<Color>,
     pub(crate) icon_sidebar_width: f32,
@@ -1942,7 +1940,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         tab_keys,
         splitter_thickness,
         splitter_reach,
-        group_inset,
         tab_spacing,
         back_shade,
         icon_sidebar_width,
@@ -2116,7 +2113,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
         reach: splitter_reach,
-        group_inset,
         tab_spacing,
         back_shade,
         icon_sidebar_width,
@@ -3292,16 +3288,11 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
                         <DockTabBody dock leaf />
                     </ListItem>
                 }}
-            >|group: GroupId| {
-                let inset = dock.group_inset;
-                view! {
-                    <ListItem grow=1.0>
-                        <Frame padding=inset>
-                            <DockTreeView dock tree={Tree::Group(group)} />
-                        </Frame>
-                    </ListItem>
-                }
-            }</Dynamic>
+            >|group: GroupId|
+                <ListItem grow=1.0>
+                    <DockTreeView dock tree={Tree::Group(group)} />
+                </ListItem>
+            </Dynamic>
         </List>
     }
 }

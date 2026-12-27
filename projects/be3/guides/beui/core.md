@@ -298,6 +298,10 @@ its content can keep clear (a scroll pads its content by it, a highlighted row i
 </Frame>
 ```
 
+The styled `Frame` has `fill_insets` instead: a surface that reaches out over them on every side and
+offers them on to what it holds, so its fill runs to the edge and its content stays clear. What draws
+its own content (a canvas) reaches out whole, inside a `beui::canvas::Bleed`.
+
 So a child never repeats its container's padding, as a negative margin would. `on_insets` is a
 callback the caller fills with a signal of its own, since a `Frame`'s children are built before it.
 
@@ -325,7 +329,8 @@ system's bars, a cutout, a soft keyboard). The document is laid out clear of all
 takes insets at the window's edge reaches under it: a page's scroll, whose content rests clear of
 the bars and scrolls beneath them, and a backdrop. Its popups and dialogs stay clear, while a
 dialog's scrim covers the whole window. The HTML core's root offers none, as the browser keeps the
-page clear itself.
+page clear itself. An app's view is offered what its placer draws over it (`screen-request.insets`,
+a phone's bar) the same way.
 
 A scroll that took insets tells its `Offset` (`insets`), and its `ScrollPosition` says how much of
 its viewport they cover (`covered`). What is left is what counts as shown (`clear()`): what a
