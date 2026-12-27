@@ -31,6 +31,8 @@ whose type no module has has no content in the host (`be_host_stack::provided`).
 
 A block its replica could not read (`Status::unreadable`) is told to apps as `BlockInfo::unreadable`
 while the replica is open, and be-sdk-shell shows a bar above it (`UnreadableBar`) offering Delete.
+One that read but in part (`Status::misread`) is told of there too, and its bar offers nothing, as the
+rest of it is used as ever.
 The replica is opened again once the server tells another head (`Replicas::read_newer`), as another
 version may save one that reads. One saved with another schema that still reads, as before a field
 was added, opens as any other. Only content that was had and does not read

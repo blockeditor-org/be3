@@ -50,7 +50,9 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     let unknown = (fields.iter())
         .position(|field| has_schema_word(&field.attrs, "unknown"))
         .map(|at| fields.remove(at).ident.clone());
-    let read_unknown = unknown.as_ref().map(|ident| quote!(#ident: tree.is_locked(id),));
+    let read_unknown = unknown
+        .as_ref()
+        .map(|ident| quote!(#ident: tree.is_locked(id),));
     let example_unknown = unknown.map(|ident| quote!(#ident: false,));
     if !input.generics.params.is_empty() {
         return Err(refused("a model has no parameters".to_owned()));
@@ -120,6 +122,12 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     let retired_ids: Vec<u32> = entry.retired().map(|member| member.id).collect();
     let retired_names: Vec<&String> = entry.retired().map(|member| &member.name).collect();
     let type_name = name.to_string();
+    let kept_checks = idents.iter().zip(&types).map(|(ident, ty)| {
+        let message = format!(
+            "{type_name}.{ident} drops what it cannot read, so it holds no type that is #[schema(grows)]: hold it in a register, or as a map's value"
+        );
+        quote!(assert!(!<#ty as ::be_block_model::Field>::DROPS, #message);)
+    });
     let frozen_checks = frozen.then(|| {
         let message = format!(
             "{type_name} is frozen, so everything it holds is too: mark it #[schema(frozen)]"
@@ -203,6 +211,7 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         const _: () = {
             use ::be_block_model::schema::be_wasm_schema as s;
 
+            #(#kept_checks)*
             #frozen_checks
 
             impl s::Encode for #name {

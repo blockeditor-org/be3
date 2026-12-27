@@ -9,6 +9,14 @@ compile_fail(
 )
 
 compile_fail(
+    name = "be-block-model",
+    deps = [
+        "//projects/be3/crates/be-block-model:be-block-model",
+        "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
+    ],
+)
+
+compile_fail(
     name = "be-sdk-beui",
     deps = [
         "//projects/be3/crates/be-sdk-beui:be-sdk-beui",

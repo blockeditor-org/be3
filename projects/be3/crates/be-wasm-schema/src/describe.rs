@@ -63,15 +63,24 @@ pub enum Definition {
         fields: Vec<Member>,
     },
     Enum {
-        /// Whether it keeps variants it does not know (a `#[schema(unknown)]` case); otherwise
-        /// it is `#[schema(closed)]`.
-        open: bool,
+        growth: Growth,
         /// A unit variant is `Shape::Unit`, a struct variant a `Shape::Named` of the enum's path
         /// and the variant's name, `crate::module::Enum#Variant`, which no type's path can be.
         variants: Vec<Member>,
     },
     /// A struct of one unnamed field, encoded as that field.
     Newtype(Shape),
+}
+
+/// Whether a later build may add variants to an enum, and what becomes of one it does not know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Growth {
+    /// `#[schema(closed)]`: it gains none.
+    Never,
+    /// `#[schema(grows)]`: its value is refused, and kept by what holds it.
+    Refused,
+    /// A `#[schema(unknown)]` case keeps it.
+    Kept,
 }
 
 /// A field or variant.
@@ -527,7 +536,7 @@ impl Describer {
 ///
 /// What may change: a member added that decodes when missing; a member retired that decodes
 /// when missing in the older build; a variant added
-/// to an open enum; a newtype for its field or back; a number widened within its signedness (an
+/// to an enum that is not closed; a newtype for its field or back; a number widened within its signedness (an
 /// `f32` to an `f64`), where an older build refuses the wider value rather than misreading it,
 /// except inside a list whose items are not packed numbers; text read as bytes; an array read as
 /// a list; a unit variant become a struct variant whose fields all decode when missing; and names.
@@ -666,15 +675,15 @@ impl Compare<'_> {
             }
             (
                 Definition::Enum {
-                    open: was_open,
+                    growth: was,
                     variants: old,
                 },
                 Definition::Enum {
-                    open,
+                    growth,
                     variants: new,
                 },
             ) => {
-                if *was_open && !open {
+                if *was == Growth::Kept && *growth != Growth::Kept {
                     self.errors.push(format!(
                         "{at} keeps variants it does not know, so it keeps its #[schema(unknown)] case"
                     ));
@@ -684,7 +693,7 @@ impl Compare<'_> {
                     .filter(|variant| !old.iter().any(|old| old.id == variant.id))
                     .map(|variant| variant.name.as_str())
                     .collect::<Vec<_>>();
-                if !was_open && !added.is_empty() {
+                if *was == Growth::Never && !added.is_empty() {
                     self.errors.push(format!(
                         "{at} is #[schema(closed)], so an older build could not read a new variant ({})",
                         added.join(", ")

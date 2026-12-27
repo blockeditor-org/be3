@@ -9,7 +9,7 @@ use be_block_content::{ChildChange, Root, SearchDocument};
 use be_sdk_type_guest::DocumentFile;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum TextLanguage {
     #[default]
     #[schema(default)]
@@ -21,7 +21,7 @@ pub enum TextLanguage {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum TextIndentation {
     Tabs,
     Spaces {
