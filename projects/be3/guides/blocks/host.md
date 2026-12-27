@@ -35,8 +35,10 @@ begins with the encoding's own version). `be_host_stack::staleness` calls an unf
 block, for now) stale when its replica could not read it (`Status::unreadable`) or its stamp is
 another schema's; no stamp is not stale. `be_host_stack::reset` gives a stale block its type's
 default content and `try_anyway` opens it as it is for the session, but no screen offers either yet
-(projects/be3/plans/freezing_block_types.md). A block the host holds itself is reset without
-asking, with a notice, but never for a commit gone for good (below). Only content that was had and
+(projects/be3/plans/freezing_block_types.md). A block the host holds itself (settings, input
+remaps) is reset without asking, with a notice, when it does not read or reads in part
+(`Status::reads_in_part`: a value kept unread takes no change); one whose stamp alone differs, as
+after a field was added, is kept. It is never reset for a commit gone for good (below). Only content that was had and
 does not read is unreadable (`load-error.unreadable`). A load whose objects are not to be had now
 answers `load-error.not-yet`: the commit is a head another device replaced, which the server drops
 at once (it keeps no history the organization did not ask for, so a device that heard of a head can
