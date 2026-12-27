@@ -135,10 +135,16 @@ fn pixelOf(p: vec3f) -> vec2f {
 fn cool(c: vec3f, on: f32) -> vec3f { return mix(vec3f(luminance(c)), c, on); }
 // The light round about, from the colours near the pixel.
 fn around(rd: vec3f) -> vec3f { return picture(here + vec2f(rd.x, -rd.y) * G.reach.z, G.reach.y); }
+// How much of what a face mirrors of the light round about its piece's stain holds, as it does what
+// is seen through it: all of it straight on, so that a bright page is not over the text, and none at
+// an edge, which may shine.
+var<private> dims: f32;
+var<private> dimmed: f32 = 0.0;
 fn softLight(rd: vec3f, tinted: f32) -> vec3f {
   let sky = smoothstep(-0.25, 0.65, rd.y);
   let strip = pow(max(dot(rd, normalize(vec3f(-0.5, 0.75, -0.35))), 0.0), 14.0);
-  return around(rd) * 0.52 + cool(vec3f(0.16, 0.22, 0.28) * (0.4 + sky * 0.8) + vec3f(0.72, 0.78, 0.83) * strip, tinted);
+  let near = around(rd);
+  return mix(near, stained(near, max(dims, 0.0)), dimmed) * 0.52 + cool(vec3f(0.16, 0.22, 0.28) * (0.4 + sky * 0.8) + vec3f(0.72, 0.78, 0.83) * strip, tinted);
 }
 // What a polished edge mirrors: the light round about, and two lamps overhead, the right one fainter.
 fn lamps(r: vec3f, tinted: f32) -> vec3f {
@@ -295,6 +301,8 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     let edge = clamp(1.0 - abs(n.z), 0.0, 1.0);
     // Seen straight on, a face that doesn't reflect keeps black black.
     let shine = select(smoothstep(0.02, 0.35, edge), 1.0, P.shape.w > 0.5);
+    dims = P.edge.w;
+    dimmed = 1.0 - smoothstep(0.02, 0.35, edge);
     sum += left * fr * shine * beyond(p + n * 0.003, reflect(rd, n), slab, tinted)
       * mix(vec3f(1.0), P.edge.rgb, clamp(pow(edge, 0.6) * 0.87, 0.0, 0.95));
     // A polished edge: bright where it faces a lamp, so the light slides along it as a window moves.
@@ -322,8 +330,11 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
       let out = refract(rd, -ex.yzw, IOR);
       if (dot(out, out) > 1e-5) {
         let back = fresnel(dot(rd, ex.yzw));
-        let shines = select(smoothstep(0.02, 0.35, 1.0 - abs(ex.w)), 1.0, P.shape.w > 0.5);
+        let aside = smoothstep(0.02, 0.35, 1.0 - abs(ex.w));
+        let shines = select(aside, 1.0, P.shape.w > 0.5);
+        dimmed = 1.0 - aside;
         sum += left * back * shines * beyond(e + ex.yzw * 0.003, reflect(rd, -ex.yzw), slab, tinted);
+        dimmed = 0.0;
         left *= 1.0 - back;
         rd = normalize(out);
         ro = e + rd * 0.00065;

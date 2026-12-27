@@ -116,8 +116,8 @@ impl Material {
         // `held` counts on these: what is written on a pane is to be readable over any page.
         let stain = match (self, light) {
             (Material::Plate, _) => GlassStain::None,
-            (Material::Active, false) => GlassStain::AtMost(0.02),
-            (_, false) => GlassStain::AtMost(0.035),
+            (Material::Active, false) => GlassStain::AtMost(0.012),
+            (_, false) => GlassStain::AtMost(0.026),
             (Material::Active, true) => GlassStain::AtLeast(0.60),
             (_, true) => GlassStain::AtLeast(0.57),
         };
@@ -125,7 +125,7 @@ impl Material {
         // so that over black it is black.
         let glow = match (self, light, oled) {
             (Material::Active, false, true) => [0.032; 3],
-            (Material::Active, false, false) => [0.018, 0.032, 0.068],
+            (Material::Active, false, false) => [0.015, 0.027, 0.060],
             (Material::Active, true, _) => [0.10; 3],
             (Material::Danger, false, _) => [0.14, 0.012, 0.016],
             (Material::Danger, true, _) => [0.10, 0.0, 0.0],
@@ -146,7 +146,7 @@ impl Material {
             plate,
             stain,
             glow: match hovered && plate.is_none() {
-                true => plus(glow, if light { 0.05 } else { 0.014 }),
+                true => plus(glow, if light { 0.05 } else { 0.008 }),
                 false => glow,
             },
             frost: match self {
@@ -167,8 +167,8 @@ pub const fn has_glass(kind: ThemeKind) -> bool {
 }
 
 /// The brightest a dark theme's glass is over white, and the darkest a light one's is over black.
-const DARK_AT_MOST: f32 = 0.113;
-const LIGHT_AT_LEAST: f32 = 0.50;
+const DARK_AT_MOST: f32 = 0.058;
+const LIGHT_AT_LEAST: f32 = 0.505;
 /// The least contrast text may have to be read (WCAG's AA).
 const READABLE: f32 = 4.5;
 
