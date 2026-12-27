@@ -311,17 +311,29 @@ is in.
 
 ## Dragging, groups and locks
 
-Dropping a tab on a tab bar inserts it where the bar parts for it (each bar is a `Reorder`), on a
-pane's middle puts it in one tab with the tab the pane shows (`DockDrop::Group`, which the carried
-tab names; in a pane of a tab of several, after the document shown), on an edge splits it; Alt while
-dropping floats it. Dragging a pane's grip carries the pane. Tabs and panes are carries on the drag
+Dropping a tab on a tab bar inserts it where the bar parts for it (each bar is a `Reorder`), or, on
+the middle half of a tab in the top row, puts it in that tab (`Reorder`'s `into`). On a page it has
+two depths at each edge and a middle, each said in words where it is shown:
+
+- The outer edge, `OUTER_EDGE` deep and held to `OUTER_EDGE_HELD` once reached: "Beside all tabs"
+  (`DockDrop::Split` of the pane), which parts the whole pane, its row too.
+- The next `EDGE_ZONE` of the page: "In this tab, beside Budget", a split of the tab's pane there,
+  or, where the tab holds one document so far, `DockDrop::Within`, which makes it hold two; only the
+  page under the row parts (`parted_within`).
+- The middle: in the tab the pane shows, in its row (`DockDrop::Group`; in a pane of a tab of
+  several, after the document shown).
+
+A tab of several goes beside all tabs or gives another tab all it holds, in one pane, but is never
+split into one. A page with no places of its own for what is carried (the page of the carried tab
+itself, a locked document) has only the first, `EDGE_ZONE` deep. Alt while dropping floats the tab.
+Dragging a pane's grip carries the pane. Tabs and panes are carries on the drag
 board (projects/be3/guides/beui/components.md, Drag and drop): a bar's row lifts its tab, the grip a
 `DragSource`, and `DockTiles` is a drop site (`unstyled/fluid.rs`). At the lift, `State::spec`
-offers every drop the state admits as a place (`DockPlace`), so a locked place is no place: for each
-pane laid out now, a split on each edge, chosen in a band along it (`EDGE_ZONE` of the pane, each
-corner split along its diagonal by `Candidate::nearest_edge`; a pane hosting a group gives its edges
-only `OUTER_EDGE`, then its group's places), and grouping in its middle, each zone leaving the
-pane's tab bar to the bar. Each place carries the `DockState` its drop leaves and where the carried
+offers every drop the state admits as a place (`DockPlace`), so a locked place is no place: those
+above for each pane laid out now (`zones_in`), chosen in bands along its page's edges, each corner
+split along its diagonal (`Candidate::nearest_edge`), and in its middle, each zone leaving the
+pane's tab bar to the bar. A bar's places are read from where its tabs rested (`row_places`), so the
+tab under the pointer stays there, and the one carried stays home while it is over another. Each place carries the `DockState` its drop leaves and where the carried
 item rests in it. A surface's places are reached only where it is the topmost of the dock's surfaces
 under the pointer and nothing but the dock's own layers covers it (`open_where`, `State::topmost`),
 so a menu over the dock, a tool-bar band or another dock in the window takes no tab; a dock dialog,
@@ -338,7 +350,8 @@ carries of the same board, with a drop site of their own (Dialogs, tool bars, fu
 focused tab moves with the carry keys (projects/be3/guides/beui_keyboard.md): Ctrl+Shift and an arrow move it
 one place at once, along its bar, into the next bar or into the nearest of the dock's places
 that way, and Move in the palette lifts it for the arrows to step between every place, each
-said by its label ("right of Files", "with Files"), until Enter drops it. A split answers only
+said by its label ("beside all tabs, right of Files", "in this tab, right of Files", "with Files"),
+until Enter drops it; Ctrl+Shift and an arrow pass over the places into a tab (`Stop::into`). A split answers only
 the arrow its edge faces (`step_toward`), so Right reaches "right of" a pane, never its top
 band. Carried off its bar, its row keeps the focus (hidden and shrunk, not collapsed); dropped
 in another bar or pane, where its row is built again, the pane that shows it gives its panel

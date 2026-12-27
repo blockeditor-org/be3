@@ -51,19 +51,8 @@ its mode. Each device keeps its own session as now, and one opened on the other 
 
 ### Outer splits and a tab's splits
 
-The outer splits stay, so a chat can lie beside all tabs. Carrying a document over a page offers two depths on each side:
-
-- **The outer edge**, 24 points deep and held to 48 once reached: beside all tabs. The preview moves the whole pane
-  aside, its tab row too, and the opening is as high as both. It says "Beside all tabs".
-- **The next 22% of the page:** inside this tab. The top row stays where it is, only the page under it parts, and it
-  says "In this tab, beside Budget".
-- **The middle:** in this tab, in that pane's row.
-
-The same holds for a tab with one document, whose edges today only split the outer dock. In the rows, a drop on the
-gap between two tabs puts it there; a drop on the middle half of a tab in the top row puts it in that tab. A tab with
-several documents carried onto the middle of another gives it all of them, in one pane; its other places are the outer ones.
-From the keyboard the places are the same, each said by the words above. All drops go through `DockPlace`, so what is
-previewed is the state that is kept.
+The outer splits stay, so a chat can lie beside all tabs; projects/be3/guides/beui/docking.md, "Dragging, groups and
+locks", says where a carried document can land.
 
 A phone does not lay out outer splits. Their tabs are listed among the other tabs, newest first, and are where they
 were when the dock is wide again. Splitting on a phone always splits inside the tab.
@@ -141,14 +130,9 @@ children (`BlockQuery`), as the files do.
 
 ## Steps
 
-Steps 2, 4, 5 and 8 change the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does, and step 3
+Steps 4, 5 and 8 change the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does, and step 3
 be-sdk-api: run each in turn with that plan's, never in parallel.
 
-2. **Two depths of drop.** Outer edge and page edge, on tabs in the top row, and their words. Done when: tests drop at
-   each place, on a tab with one and with several documents, by pointer and by keys, and find the state previewed; one
-   finds the outer depth held to 48 points; paintings show both previews over the same page.
-   Depends on: none.
-   Crates: beui-dock-state, beui-dock-host.
 3. **Settings and History out of the files' pane.** Done when: host tests open Settings from the profile menu at both
    sizes, and at a phone's go back to what was shown; History opens beside its document, follows it, moves and closes
    as above; a restart never shows it.

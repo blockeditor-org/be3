@@ -10,7 +10,7 @@ use std::rc::Rc;
 use be_lib_geometry::{Direction, Pos2, Rect, Side, Vec2};
 
 use super::DragPoint;
-use crate::input::Modifiers;
+use crate::input::{Modifiers, PointerId};
 use crate::node::{NodeId, NodeRef};
 
 /// How close, in points, another candidate must come before a `closest` lets go of the one
@@ -37,6 +37,9 @@ pub struct Candidate<D> {
     pub drop: D,
     pub rest: Rect,
     pub zone: Option<Rect>,
+    /// Its zone while it is the place chosen, if another: a thin one is held further than it is
+    /// entered.
+    pub held: Option<Rect>,
     /// Within its zone, chosen only while the pointer is nearer this side of the rect than any
     /// other, each measured as a fraction of the rect's width or height (relative to `node`).
     pub nearest: Option<(Side, Rect)>,
@@ -50,6 +53,7 @@ impl<D> Candidate<D> {
             drop,
             rest,
             zone: None,
+            held: None,
             nearest: None,
             node,
             label: None,
@@ -71,6 +75,14 @@ impl<D> Candidate<D> {
     pub fn zoned(self, zone: Rect) -> Self {
         Self {
             zone: Some(zone),
+            ..self
+        }
+    }
+
+    /// Once chosen, kept while the pointer is inside `zone`, not only the one that chose it.
+    pub fn held_in(self, zone: Rect) -> Self {
+        Self {
+            held: Some(zone),
             ..self
         }
     }
@@ -176,6 +188,9 @@ pub enum DragSpec<D> {
 pub struct Stop {
     pub rect: Rect,
     pub label: String,
+    /// Into what is there rather than to a place of its own: a single step (Ctrl+Shift and an
+    /// arrow) passes over it.
+    pub into: bool,
 }
 
 impl Stop {
@@ -183,6 +198,14 @@ impl Stop {
         Self {
             rect,
             label: label.into(),
+            into: false,
+        }
+    }
+
+    pub fn into(rect: Rect, label: impl Into<String>) -> Self {
+        Self {
+            into: true,
+            ..Self::new(rect, label)
         }
     }
 }
@@ -404,6 +427,7 @@ impl<D: 'static> DragSpec<D> {
                 drop: drop(candidate.drop),
                 rest: candidate.rest,
                 zone: candidate.zone,
+                held: candidate.held,
                 nearest: candidate.nearest,
                 node: candidate.node,
                 label: candidate.label,
@@ -857,7 +881,8 @@ fn walk<'s, D: Clone>(
     match spec {
         DragSpec::Fixed(candidate) => {
             let rest = evaluation.place(&candidate.node, candidate.rest)?;
-            let distance = match candidate.zone {
+            let held = candidate.held.filter(|_| last.chosen == Some(id));
+            let distance = match held.or(candidate.zone) {
                 Some(zone) => {
                     let zone = evaluation.place(&candidate.node, zone)?;
                     let pos = evaluation.point.pos;
@@ -1066,7 +1091,9 @@ fn walk<'s, D: Clone>(
                 },
                 ..found
             };
+            // The keyboard aims at a place, not along the line.
             let item = match axis {
+                _ if evaluation.point.pointer == PointerId::Keyboard => found.item,
                 Direction::Vertical => found
                     .item
                     .translate(Vec2::new(0.0, carried.min.y - found.item.min.y)),
@@ -1145,6 +1172,7 @@ pub struct Rest {
     /// The side its zone is chosen nearest (`Candidate::nearest_edge`), if any.
     pub edge: Option<Side>,
     pub label: Option<String>,
+    pub into: bool,
     pub id: CandidateId,
     /// The node the place is relative to, and the part of it the rest takes, in fractions
     /// of its size: what a keyboard step reveals.
@@ -1201,6 +1229,7 @@ pub fn rests<D>(spec: &DragSpec<D>, placed: &dyn Fn(NodeId) -> Option<(Rect, f32
                         zone: candidate.zone.and_then(place),
                         edge: candidate.nearest.map(|(side, _)| side),
                         label: candidate.label.clone(),
+                        into: false,
                         id,
                         within,
                     });
@@ -1254,6 +1283,7 @@ pub fn rests<D>(spec: &DragSpec<D>, placed: &dyn Fn(NodeId) -> Option<(Rect, f32
                         zone: Some(rest),
                         edge: None,
                         label: Some(stop.label),
+                        into: stop.into,
                         id,
                         within,
                     });

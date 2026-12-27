@@ -13,9 +13,12 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use crate::drag_board::drag_board;
-use crate::drop_site::{slots_in, use_drop_site};
+use crate::drop_site::{rows_in, slots_in, use_drop_site};
 use beui_view::components::overlay::Overlay;
-use beui_view::drag::{After, Carry, DragPoint, DragSpec, closest, floating, move_after};
+use beui_view::drag::{
+    After, Candidate, Carry, DragPoint, DragSpec, REACH, Stop, closest, custom, floating,
+    move_after,
+};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::reactive::{NodeId, OverlayAnchor};
@@ -35,8 +38,49 @@ pub struct ReorderMove<K, P> {
     pub index: usize,
 }
 
+/// How far off a list that nothing else takes its rows from a row still finds its places.
+const ANYWHERE: f32 = 1e5;
+/// How much of a row at each end is beside it, where its middle is into it.
+const BESIDE: f32 = 0.25;
+
+/// Where a carried row would go: after another (`None`, first), or into one.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ReorderPlace<K> {
+    After(Option<K>),
+    Into(K),
+}
+
+/// The places along `rows`, each with the stretch of the line the pointer chooses it on, the first
+/// and last of them without end. The middle half of a row that takes the carried one (`into`) is into
+/// it; the rest is beside the nearer row. Read from where the rows rest, so a row stays the pointer's
+/// target while the others part.
+pub fn row_places<K: Clone + PartialEq>(
+    rows: &[(K, (f32, f32))],
+    carried: Option<&K>,
+    into: impl Fn(&K) -> bool,
+) -> Vec<(ReorderPlace<K>, (f32, f32))> {
+    let mut places = Vec::with_capacity(rows.len() * 2 + 1);
+    let mut after = None;
+    let mut from = f32::NEG_INFINITY;
+    for (key, (start, end)) in rows.iter().filter(|(key, _)| Some(key) != carried) {
+        let takes = into(key);
+        let beside = (end - start) * if takes { BESIDE } else { 0.5 };
+        let (lead, trail) = (start + beside, end - beside);
+        places.push((ReorderPlace::After(after), (from, lead)));
+        if takes {
+            places.push((ReorderPlace::Into(key.clone()), (lead, trail)));
+        }
+        after = Some(key.clone());
+        from = trail;
+    }
+    places.push((ReorderPlace::After(after), (from, f32::INFINITY)));
+    places
+}
+
 #[derive(Clone, Copy)]
 pub struct ReorderEntryHandle {
+    /// Whether what is carried would go into this row.
+    pub takes: Memo<bool>,
     /// Whether this row is carried: it stays in the list, at the place chosen, and the
     /// `preview` floats while it is over none.
     pub lifted: Memo<bool>,
@@ -57,14 +101,15 @@ struct State<K: 'static, P: 'static> {
     disabled: Prop<bool>,
     lifts_on_long_press: bool,
     text: Callback<K, String>,
+    into: Option<Func<(P, K), bool>>,
     on_move: Callback<ReorderMove<K, P>>,
     on_outside: Callback<(P, DragPoint)>,
     /// The row of this list that is carried.
     carried: Signal<Option<K>>,
     /// The payload of that row's carry, which names it on the board.
     own: Signal<Option<P>>,
-    /// Whether the carry is on a place in this list.
-    over_here: Signal<bool>,
+    /// The place in this list the carry is on.
+    place: ReadSignal<Option<ReorderPlace<K>>>,
     /// The folded row's slot as it was laid out before it collapsed: its length and spacing.
     folded_length: Cell<f32>,
     visited: Signal<bool>,
@@ -88,6 +133,8 @@ pub struct ReorderHandle<K: 'static, P: 'static> {
     pub rows: ForEachRef<K, NodeId>,
     pub dragging: Memo<Option<K>>,
     pub gap: Memo<Option<PartingGap<K>>>,
+    /// The row what is carried would go into.
+    pub into: Memo<Option<K>>,
     /// Whether a row of it is on its way somewhere: held under a carry, gliding home, or moved
     /// by a gap that is open or closing.
     pub moving: Memo<bool>,
@@ -203,42 +250,112 @@ where
 
 /// The places a carried `payload` can land in this list: its own row's among the rows,
 /// or, from elsewhere, one at each gap.
-fn spec<K, P>(stored: Stored<State<K, P>>, payload: P) -> DragSpec<After<K>>
+fn spec<K, P>(stored: Stored<State<K, P>>, payload: P) -> DragSpec<ReorderPlace<K>>
 where
     K: Clone + Eq + Hash + 'static,
     P: Clone + PartialEq + 'static,
 {
     stored.with(|state| {
         let own = state.carried.get_untracked();
-        let slots = slots_in(
-            state.area,
-            state.parting.rows,
-            own.as_ref(),
-            state.direction.get_untracked(),
-        );
         let direction = state.direction.get_untracked();
+        let slots = slots_in(state.area, state.parting.rows, own.as_ref(), direction);
         // A row of this list that no other site takes stays on this list's places however
         // far it is carried, as it has nowhere else to go; anything else floats when far.
-        let far = match own.is_some() && drag_board().takers(&payload) <= 1 {
-            true => None,
-            false => Some(floating()),
+        let stays = own.is_some() && drag_board().takers(&payload) <= 1;
+        let (near, reach) = match state.into {
+            Some(into) => {
+                let into = |key: &K| into.call((payload.clone(), key.clone()));
+                (
+                    among(state, slots, own.as_ref(), stays, into),
+                    f32::INFINITY,
+                )
+            }
+            // Sticky by the spacing between rows: a row trades places with its neighbour once its
+            // leading edge passes the neighbour's middle, having covered half of it, whatever their
+            // lengths.
+            None => {
+                let slots = slots.into_iter().map(slotted);
+                (closest(slots).with_distance(state.parting.spacing()), REACH)
+            }
         };
-        // Sticky by the spacing between rows: a row trades places with its neighbour once its
-        // leading edge passes the neighbour's middle, having covered half of it, whatever their
-        // lengths.
-        let near = closest(slots)
-            .with_distance(state.parting.spacing())
-            .following(direction);
+        let near = near.following(direction);
         // A row that stays in this list does so wherever it is carried.
-        let Some(far) = far else {
+        if stays {
             return near;
-        };
+        }
         let (area, board) = (state.area, Rc::downgrade(&drag_board()));
-        near.when_far(far).open_where(move |point| {
-            let board = board.upgrade();
-            board.is_none_or(|board| !board.over_another_list(area, point))
-        })
+        near.when_far(floating())
+            .with_distance(reach)
+            .open_where(move |point| {
+                let board = board.upgrade();
+                board.is_none_or(|board| !board.over_another_list(area, point))
+            })
     })
+}
+
+fn slotted<K: Clone + 'static>(slot: Candidate<After<K>>) -> DragSpec<ReorderPlace<K>> {
+    DragSpec::from(slot).map(Rc::new(|After(after)| ReorderPlace::After(after)))
+}
+
+/// The places of a list whose rows take others: its `slots` and its rows' middles, each on its
+/// stretch of the list (`row_places`), and none where the pointer is off it, unless the row `stays`.
+fn among<K, P>(
+    state: &State<K, P>,
+    slots: Vec<Candidate<After<K>>>,
+    own: Option<&K>,
+    stays: bool,
+    into: impl Fn(&K) -> bool,
+) -> DragSpec<ReorderPlace<K>>
+where
+    K: Clone + Eq + Hash + 'static,
+{
+    let direction = state.direction.get_untracked();
+    let (list, rows) = rows_in(state.area, state.parting.rows);
+    let list = match stays {
+        true => list.expand(ANYWHERE),
+        false => list,
+    };
+    let spans: Vec<_> = (rows.iter())
+        .map(|(key, rect)| {
+            let span = (along(direction, rect.min), along(direction, rect.max));
+            (key.clone(), span)
+        })
+        .collect();
+    let mut slots = slots.into_iter();
+    let specs = row_places(&spans, own, into)
+        .into_iter()
+        .filter_map(|(place, (from, to))| {
+            let mut zone = list;
+            match direction {
+                Direction::Horizontal => {
+                    zone.min.x = zone.min.x.max(from);
+                    zone.max.x = zone.max.x.min(to);
+                }
+                Direction::Vertical => {
+                    zone.min.y = zone.min.y.max(from);
+                    zone.max.y = zone.max.y.min(to);
+                }
+            }
+            let named = |key: &K| state.text.call(key.clone());
+            Some(match place {
+                ReorderPlace::After(after) => {
+                    let label = match &after {
+                        Some(after) => format!("after {}", named(after)),
+                        None => "first".to_owned(),
+                    };
+                    slotted(slots.next()?.zoned(zone).labelled(label))
+                }
+                ReorderPlace::Into(key) => {
+                    let stop = Stop::into(zone, format!("with {}", named(&key)));
+                    custom(state.area, move |local, _| {
+                        zone.contains(local)
+                            .then(|| ReorderPlace::Into(key.clone()))
+                    })
+                    .stepping(move |_| vec![stop.clone()])
+                }
+            })
+        });
+    closest(specs.collect::<Vec<_>>())
 }
 
 /// A carried `payload` let go on the place after `after`: the app hears the move, and a row
@@ -382,7 +499,10 @@ pub fn Reorder<K, P>(
     #[prop(default = false)]
     lifts_on_long_press: bool,
     text: Callback<K, String>,
+    /// Whether what a carry holds can go into a row, let go on its middle (`on_into`).
+    into: Option<Func<(P, K), bool>>,
     on_move: Callback<ReorderMove<K, P>>,
+    on_into: Callback<(P, K)>,
     /// Heard when a carried row is let go outside every window (a dock floats a tab there).
     on_outside: Callback<(P, DragPoint)>,
     preview: RenderFn<P, NodeId>,
@@ -398,7 +518,6 @@ where
     // The payload of the carry this list's site gives places to (its own row's, or one from
     // elsewhere): a site serves one carry at a time.
     let serving = create_signal(None::<P>);
-    let over_here = create_signal(false);
     let visited = create_signal(false);
     let announcement = create_signal(String::new());
     let area = NodeRef::new();
@@ -421,13 +540,14 @@ where
             serving.set(Some(payload.clone()));
             spec(built_state(), payload)
         }),
-        Callback::new(move |(payload, After(after)): (P, After<K>)| {
-            commit(built_state(), payload, after);
+        Callback::new(move |(payload, place): (P, ReorderPlace<K>)| match place {
+            ReorderPlace::After(after) => commit(built_state(), payload, after),
+            ReorderPlace::Into(key) => on_into.call((payload, key)),
         }),
     );
     let order = create_memo(move || {
         let mut order = keys.get();
-        if let (Some(own), Some(After(after))) = (carried.get(), site.over.get())
+        if let (Some(own), Some(ReorderPlace::After(after))) = (carried.get(), site.over.get())
             && order.contains(&own)
         {
             move_after(&mut order, own, after);
@@ -454,11 +574,12 @@ where
         disabled,
         lifts_on_long_press,
         text,
+        into,
         on_move,
         on_outside,
         carried,
         own,
-        over_here,
+        place: site.over,
         folded_length: Cell::new(0.0),
         visited,
         marks,
@@ -496,11 +617,14 @@ where
     create_effect_on_change(
         move || site.over.get(),
         move |over, _| {
-            over_here.set(over.is_some());
             if carried.with_untracked(Option::is_some) {
                 return;
             }
-            let gap = over.clone().map(|After(after)| {
+            let after = match over {
+                Some(ReorderPlace::After(after)) => Some(after.clone()),
+                _ => None,
+            };
+            let gap = after.map(|after| {
                 let keys = keys.get_untracked();
                 let index = after
                     .and_then(|after| keys.iter().position(|key| *key == after))
@@ -520,6 +644,10 @@ where
         rows: parting.rows,
         dragging: create_memo(move || carried.get()),
         gap: parting.gap,
+        into: create_memo(move || match site.over.get() {
+            Some(ReorderPlace::Into(key)) => Some(key),
+            _ => None,
+        }),
         moving: create_memo(move || parting.gap.with(Option::is_some) || gliding.get() > 0),
         visited: create_memo(move || visited.get()),
         direction,
@@ -598,16 +726,22 @@ where
     let state = reorder.state;
     let direction = reorder.direction;
     let key = create_memo(move || item.get());
-    let (parting, carried, over_here, raised_key) =
-        state.with(|state| (state.parting, state.carried, state.over_here, state.raised));
+    let (parting, carried, place, raised_key) =
+        state.with(|state| (state.parting, state.carried, state.place, state.raised));
     let own = state.with(|state| state.own);
     let mine =
         create_memo(move || carried.with(|carried| key.with(|key| carried.as_ref() == Some(key))));
     // Carried and on a place in this list: shown there, following the pointer along it.
-    let lifted = create_memo(move || mine.get() && over_here.get());
+    let moved = move || place.with(|place| matches!(place, Some(ReorderPlace::After(_))));
+    let lifted = create_memo(move || mine.get() && moved());
     // Carried off this list (floating, or over another): the row folds away, and comes back
-    // from where it was let go if it is not taken.
-    let away = create_memo(move || mine.get() && !over_here.get());
+    // from where it was let go if it is not taken. On its way into another row, it stays home, so
+    // the row under the pointer stays there too.
+    let away = create_memo(move || mine.get() && place.with(Option::is_none));
+    let into = reorder.into;
+    let takes = create_memo(move || {
+        into.with(|into| into.is_some() && key.with(|key| into.as_ref() == Some(key)))
+    });
     let raised =
         create_memo(move || raised_key.with(|raised| key.with(|key| raised.as_ref() == Some(key))));
     let draggable = create_memo(move || {
@@ -639,6 +773,7 @@ where
     });
     let api = ComponentRef::<GlideApi>::new();
     let face = face.call(ReorderEntryHandle {
+        takes,
         lifted,
         raised,
         draggable,

@@ -155,8 +155,8 @@ pub trait Driver {
     /// The frame `carry` shows, while it is carried; tracked.
     fn frame(&self, carry: CarryId) -> Option<DragFrame>;
     /// Moves the keyboard's carry to the nearest place `toward` from where it is; whether one
-    /// was there.
-    fn step(&self, toward: Vec2) -> bool;
+    /// was there. `past` those that are into something (`Stop::into`), for a step that drops at once.
+    fn step(&self, toward: Vec2, past: bool) -> bool;
     /// Chooses again where each carry's pointer last was: what is under it, or the carried
     /// source itself, was laid out anew though the pointer did not move.
     fn retrack(&self);

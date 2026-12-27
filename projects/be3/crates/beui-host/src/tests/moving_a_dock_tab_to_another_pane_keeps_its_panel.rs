@@ -13,7 +13,7 @@ fn moving_a_dock_tab_to_another_pane_keeps_its_panel() {
 
     let tab = harness.center(dock_tab(harness.document(), dock, "Tab 2"));
     harness.drag(tab, pos2(WIDE_VIEWPORT.x - 20.0, WIDE_VIEWPORT.y / 2.0));
-    harness.frame(Vec::new());
+    harness.frames_to_settle();
 
     assert_eq!(
         harness.find("content.2"),

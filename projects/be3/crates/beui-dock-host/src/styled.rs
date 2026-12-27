@@ -192,13 +192,16 @@ pub fn DockHost(
                 <DockBarBandFace handle />
             }}
             preview={move |handle: DockPreviewHandle| {
-                let DockPreviewHandle { title, icons, opening, group_with, .. } = handle;
+                let DockPreviewHandle { title, icons, opening, says, .. } = handle;
                 match opening {
                     true => view! {
-                        <DockOpening title icons group_with />
+                        <DockOpening title icons says />
                     },
                     false => view! {
-                        <DockDragPreview title icons />
+                        <List spacing=Space::Xs align=Align::Start>
+                            <DockDragPreview title icons />
+                            <DropWords says />
+                        </List>
                     },
                 }
             }}
@@ -245,6 +248,7 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
         hovered,
         active,
         focused,
+        takes,
         dragged,
         closable,
         waiting,
@@ -273,6 +277,7 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                         hovered
                         active
                         focused
+                        takes
                         dragged
                         closable
                         waiting
@@ -292,6 +297,7 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                     hovered
                     active
                     focused
+                    takes
                     dragged
                     waiting
                     noticed
@@ -319,6 +325,11 @@ fn tab_fill(
     )
 }
 
+/// The border of a tab that what is carried would go into.
+fn taking(takes: Memo<bool>) -> Memo<Option<Border>> {
+    create_memo(move || takes.get().then_some(Border::FOCUS))
+}
+
 #[component]
 fn DockIconTab(
     title: Memo<String>,
@@ -328,6 +339,7 @@ fn DockIconTab(
     hovered: ReadSignal<bool>,
     active: ReadSignal<bool>,
     focused: ReadSignal<bool>,
+    takes: Memo<bool>,
     dragged: Memo<bool>,
     waiting: Memo<bool>,
     noticed: Memo<bool>,
@@ -361,6 +373,7 @@ fn DockIconTab(
                 height=TAB_HEIGHT
                 align=Align::Center
                 focus={focused}
+                border={taking(takes)}
             >
                 <List align=Align::Center spacing=Space::None>
                     <Show
@@ -416,6 +429,7 @@ fn DockTabChrome(
     hovered: ReadSignal<bool>,
     active: ReadSignal<bool>,
     focused: ReadSignal<bool>,
+    takes: Memo<bool>,
     dragged: Memo<bool>,
     closable: Memo<bool>,
     waiting: Memo<bool>,
@@ -443,6 +457,7 @@ fn DockTabChrome(
             height=TAB_HEIGHT
             padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}
             focus={focused}
+            border={taking(takes)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=TAB_SPACING>
                 <Show value={move || !shows_picture.get() && !icons.with(Vec::is_empty)}>
@@ -1092,13 +1107,9 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
 }
 
 /// A carried tab or pane over a place, drawn the size of the pane it would open there, its
-/// tab at the top and, for a group, what it would be grouped with.
+/// tab at the top and, in its middle, words for which place it is.
 #[component]
-fn DockOpening(
-    title: Memo<String>,
-    icons: Memo<Vec<Glyph>>,
-    group_with: Memo<Option<String>>,
-) -> NodeId {
+fn DockOpening(title: Memo<String>, icons: Memo<Vec<Glyph>>, says: Memo<Option<String>>) -> NodeId {
     view! {
         <Layers>
             <Frame fill=ColorRole::Accent radius=Radius::Md opacity=DROP_OPACITY />
@@ -1107,24 +1118,29 @@ fn DockOpening(
                     <DockDragPreview title icons />
                 </Frame>
             </Frame>
-            <Show value={group_with}>|title: ReadSignal<String>| {
-                let label = create_memo(move || format!("Group with {}", title.get()));
-                view! {
-                    <Frame align=Align2::CENTER padding=DROP_LABEL_MARGIN>
-                        <Frame
-                            fill=ColorRole::Accent
-                            radius=Radius::Md
-                            padding=DROP_LABEL_PADDING
-                            @test_id="dock.drop.label"
-                        >
-                            <Text color=TextColor::OnAccent overflow=Overflow::Ellipsis>
-                                {label}
-                            </Text>
-                        </Frame>
-                    </Frame>
-                }
-            }</Show>
+            <Frame align=Align2::CENTER padding=DROP_LABEL_MARGIN>
+                <DropWords says />
+            </Frame>
         </Layers>
+    }
+}
+
+/// Which place a carried tab or pane is over, in words, where it has some.
+#[component]
+fn DropWords(says: Memo<Option<String>>) -> NodeId {
+    view! {
+        <List spacing=Space::None>
+            <Show value={says}>|words: ReadSignal<String>|
+                <Frame
+                    fill=ColorRole::Accent
+                    radius=Radius::Md
+                    padding=DROP_LABEL_PADDING
+                    @test_id="dock.drop.label"
+                >
+                    <Text color=TextColor::OnAccent overflow=Overflow::Ellipsis>{words}</Text>
+                </Frame>
+            </Show>
+        </List>
     }
 }
 
