@@ -254,7 +254,7 @@ pub struct Searching {
     caught: HashMap<Uuid, ListedBlock>,
     /// Roots whose catch-up runs, and those that ran since this device last connected.
     catching: HashSet<Uuid>,
-    caught_up: HashSet<Uuid>,
+    pub(crate) caught_up: HashSet<Uuid>,
     /// Roots caught up again since the device connected, as the server refused what was written
     /// to their index (`write_refused`).
     refused: HashSet<Uuid>,
@@ -2721,6 +2721,16 @@ async fn catch_up(
         };
         {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            // The page may tell of a move before the mirror has heard of it, and a block is
+            // indexed where the mirror holds it.
+            for summary in &page.summaries {
+                if held.graph.get(summary.id).is_some() {
+                    let summary = peer.summary_with_outbox(summary.clone());
+                    let changed = summary.changed;
+                    held.graph
+                        .put(super::worker::node_of(peer, &summary), changed);
+                }
+            }
             // What a live edit put before is not what this page lists.
             for (block, _) in &blocks {
                 held.search.done.remove(block);
@@ -2821,7 +2831,7 @@ fn settle_indexes(
 }
 
 /// Which of `blocks` the index holds a document of.
-async fn held_blocks(peer: &Peer<Store>, index: Uuid, blocks: &[Uuid]) -> Vec<Uuid> {
+pub(crate) async fn held_blocks(peer: &Peer<Store>, index: Uuid, blocks: &[Uuid]) -> Vec<Uuid> {
     let Some(head) = head_of(peer, index).await else {
         return Vec::new();
     };

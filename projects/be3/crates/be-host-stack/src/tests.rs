@@ -54,6 +54,7 @@ mod a_branch_is_combined_into_another;
 mod a_branch_is_made_and_combined_offline;
 mod a_branch_moved_elsewhere_while_offline_keeps_both_changes;
 mod a_branch_two_merges_resolved_differently_keeps_both_resolutions;
+mod a_catch_up_indexes_a_block_moved_elsewhere_where_it_is_now;
 mod a_catch_up_moves_its_watermark_only_past_blocks_that_were_put;
 mod a_catch_up_of_blocks_all_indexed_already_ends_with_nothing_else_to_wake_it;
 mod a_catch_up_settle_that_fails_to_write_is_settled_again_first;
@@ -137,6 +138,7 @@ mod a_join_members_sends_held_back_by_the_server_are_sent_again_in_order;
 mod a_join_waits_for_this_devices_replica_of_the_block_to_leave;
 mod a_joined_channel_opens_to_its_host_and_again_to_the_next;
 mod a_keystroke_copies_no_more_of_a_large_graph_than_of_a_small_one;
+mod a_late_answer_to_a_publish_takes_a_folder_back_to_no_older_head;
 mod a_lease_held_here_passes_to_a_peer_that_claims_it;
 mod a_linked_block_moved_out_of_view_shows_as_no_access_not_where_it_was;
 mod a_listing_fails_unless_another_connection_replaced_the_one_it_was_asked_on;
@@ -1091,6 +1093,13 @@ fn checkout_state(shared: &Shared, block: Uuid) -> Option<be_block_repository::C
     be_block_repository::CheckoutContent::decode(held.bytes())
         .ok()
         .map(|content| content.root())
+}
+
+/// The search index of the workspace `root`, once it is named.
+fn index_named(shared: &Shared, root: Uuid) -> Option<Uuid> {
+    use be_block_content::{SEARCH_INDEX, be_block_model::BlockRef};
+    let BlockRef(index) = shared.graph.get(root)?.metadata.get(&SEARCH_INDEX)?;
+    Some(index)
 }
 
 fn text_of(shared: &Shared, block: Uuid) -> Option<String> {

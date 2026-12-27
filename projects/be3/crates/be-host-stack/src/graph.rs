@@ -2165,11 +2165,10 @@ impl Graph {
         self.set_head(block, head);
     }
 
-    /// A head the outbox published from what this device kept. An open block's replica kept
-    /// it and reports its own head, which by the time a drain is answered may already be a
-    /// newer commit: only a block no replica reports for follows the drain. With no replica
-    /// open, a late drain can still move the head back past a newer head that arrived
-    /// meanwhile; telling which is newer would need comparing the commits by ancestry.
+    /// The newest head of a block of which the outbox published one from what this device kept.
+    /// An open block's replica kept it and reports its own head, which by the time a drain is
+    /// answered may already be a newer commit: only a block no replica reports for follows the
+    /// drain.
     pub fn drained_head(&mut self, block: Uuid, head: CommitId) {
         if !self.reported.contains_key(&block) {
             self.set_head(block, Some(head));
@@ -2219,6 +2218,13 @@ impl Graph {
         self.change_node(block, |node| {
             node.metadata.remove(&be_block_content::NAME);
         });
+    }
+
+    /// Puts a block back under `parent`, as a mirror that has not heard of its move yet holds it
+    /// (a test's way to hold the mirror back).
+    #[cfg(test)]
+    pub(crate) fn unmove(&mut self, block: Uuid, parent: BlockParent) {
+        self.change_node(block, |node| node.parent = Some(parent));
     }
 
     /// Every block the host has loaded, in no order.

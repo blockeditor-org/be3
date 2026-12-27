@@ -965,7 +965,8 @@ index and search it locally.
   index is named, `start_catch_ups` asks `Peer::changed_since(root, watermark)`
   (the index's `Index::watermark`) once per connection: the blocks it lists
   (commits from devices that never index, imports, blocks moved in) are queued
-  like a sealed block, read from what the call said where the mirror lacks them
+  like a sealed block, once the mirror has where they are now, or read from what
+  the call said where it lacks them
   (`Searching::caught`, a type's module started for them), the blocks that left
   are masked (`Batch::removed_blocks`, at the time of the catch-up; a block that
   comes back is stamped after the mask), and the watermark moves with that batch
