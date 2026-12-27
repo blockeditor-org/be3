@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use crate::documents::{FOLDER, large_and_small};
+use crate::documents::{Author, FOLDER, large_and_small};
 use crate::{Host, LONG, SHAPE, SIZE, Settings, server};
 
 /// What the large folder holds.
@@ -28,7 +28,8 @@ const KINDS: [(&str, &str); 4] = [
 
 pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let mut host = Host::start(settings, SIZE)?;
-    let author = host.signs_in(server)?;
+    let phrase = host.signs_in(server)?;
+    let author = Author::of(server.account, &phrase)?;
     host.imports("import", settings, FOLDER, &large_and_small(ITEMS, &author))?;
     for size in ["Small", "Large"] {
         for (kind, shows) in KINDS {
