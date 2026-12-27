@@ -27,7 +27,7 @@ class Mesher {
   }
   v(x, y, z, nx, ny, nz, c, m, r) {
     const k = this.nv++; this.p[k * 3] = x; this.p[k * 3 + 1] = y; this.p[k * 3 + 2] = z;
-    this.n[k * 4] = nx * 127; this.n[k * 4 + 1] = ny * 127; this.n[k * 4 + 2] = nz * 127; const w = this.sway; this.n[k * 4 + 3] = w ? clamp((w[0] - y) / w[1], 0, 1) * w[2] : 0; /* how far the wind moves it: see hanging() in game/life/traces.js */
+    this.n[k * 4] = nx * 127; this.n[k * 4 + 1] = ny * 127; this.n[k * 4 + 2] = nz * 127; const w = this.sway; this.n[k * 4 + 3] = w ? clamp((w[0] - y) / w[1], 0, 1) * w[2] : 0; /* how far the wind moves it: see hanging() below */
     this.c[k * 4] = c >> 16; this.c[k * 4 + 1] = c >> 8 & 255; this.c[k * 4 + 2] = c & 255; this.c[k * 4 + 3] = m; this.r[k] = r; return k;
   }
   q(a, b, c, d) { const i = this.i, n = this.ni; i[n] = a; i[n + 1] = b; i[n + 2] = c; i[n + 3] = a; i[n + 4] = c; i[n + 5] = d; this.ni += 6; }
@@ -69,6 +69,8 @@ function box(x0, y0, z0, x1, y1, z1, c, m = 0, col = 0, mask = 63, alt = null) {
 }
 /** Box by base centre and size. */
 const bx = (x, y, z, w, h, d, c, m = 0, col = 0) => box(x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2, c, m, col);
+/** Build something that hangs from a line at height top and is len long; k is how light it is, 0 to 1. */
+const hanging = (top, len, k, fn) => { const o = G.sway; G.sway = [T.y + top, len, k * 127]; fn(); G.sway = o; };
 /** Eight arbitrary corners, same order as the box corner bits. */
 function hex(P, c, m = 0, mask = 63, lining = false) {
   noteHex(P);
