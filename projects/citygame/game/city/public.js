@@ -50,7 +50,7 @@ function backRoom(u, o, a9, b9, s, c, z1, loo, t) {
   const a = Math.max(a9, u.x0 - .05), b = Math.min(b9, u.x1 + .05), e9 = s < 0 ? a9 : b9; // where the lift is at the end of the floor, the outer wall is in the way
   if (z1 < u.deep(0) - 1) u = { ...u, poly: 0, z1, outs: [], deep: () => z1 }; // it ends at a wall, not at the windows
   const keep = R, nest = NEST, door = [e9 - s * .05, c, s < 0 ? 1 : 3]; NEST = 1; roomIn(u, a + .05, BACK0, b - .05, z1, loo ? TILE9[1] : u.fc, loo ? 5 : u.fm, loo ? 0xf2fbff : u.li, .9, true); const q = roomsIn(u, a + .05, BACK0, b - .05, z1, true).door(...door, 1, 1);
-  if (loo) { looIn(q, door); q.put(.9, .5, .7, stood(0, (x, z, r) => at(x, 0, z, r, () => { box(-.42, .8, 0, .42, .86, .48, 0xf4f8f7, 0, 1); box(-.42, .86, 0, .42, 1.1, .04, 0xf4f8f7, 0); })), { far: door, tall: 1 }); } else { shelvesIn(q, 2, { far: door }); q.put(1.84, .66, .7, stood(0, (x, z, r) => F.pantry(x, z, r)), { tall: 1 }); q.corner(.75, (x, z) => F.crate(x, z), { far: door }); q.put(1.18, .95, .5, stood(0, (x, z, r) => F.lockers(x, z, r, 3)), { tall: 1 }); }
+  if (loo) { tileHere(R); looIn(q, door); q.put(.9, .5, .7, stood(0, (x, z, r) => at(x, 0, z, r, () => { box(-.42, .8, 0, .42, .86, .48, 0xf4f8f7, 0, 1); box(-.42, .86, 0, .42, 1.1, .04, 0xf4f8f7, 0); })), { far: door, tall: 1 }); } else { shelvesIn(q, 2, { far: door }); q.put(1.84, .66, .7, stood(0, (x, z, r) => F.pantry(x, z, r)), { tall: 1 }); q.corner(.75, (x, z) => F.crate(x, z), { far: door }); q.put(1.18, .95, .5, stood(0, (x, z, r) => F.lockers(x, z, r, 3)), { tall: 1 }); }
   R = keep; NEST = nest; o.door(e9 + s * .05, c, s < 0 ? 3 : 1, 1, 1.1); at(e9 + s * .06, 1.62, c + .78, s < 0 ? 3 : 1, () => sign(loo ? 'Toilet' : t === 'cafe' ? 'Kitchen store' : 'Staff', 0, 0, 0, .16, { bg: loo ? '#0d5456' : '#3a4a52' }));
 }
 /** The way beside the lift, on side s, as wide as a public way must be; to: how far in it goes. */
@@ -97,8 +97,8 @@ function endRooms(u, o, t, q, od, s) {
 function* publicFloor(b, f, ty, low) {
   const t = ty[1], [lab, fc, fm, li] = PUBLIC[t], E = ext(b, f), rect = !b.poly, A = rect ? null : pts(b, f, -.3), top = 3.55, ax = E[0] + .3, az = E[1] + .3, hx = E[2] - .3, hz = E[3] - .3;
   if (rect) finish(ax, az, hx, hz, fc, fm, li, 1, low ? 1 : 2); else {
-    const ap = walls(b, f)[0].h - .3, big = Math.max(...A.map(p => Math.hypot(...p))); R = newRoom(-big, 0, -big, big, top, big, li, 1); polySlab(A, 0, .02, fc, fm, low ? [] : [HOLE], 1); polySlab(A, top, 3.7, 0xf4f1ea, 0, [HOLE], 2); polySolid(A, top, 3.7, [HX0, HZ0, HX1, HZ1]);
-    for (let x = -9; x <= 9; x += 3) for (let z = -9; z <= 9; z += 3) if (Math.hypot(x, z) < ap - 1 && !(Math.abs(x) < 4.6 && z > .7 && z < 4.6)) box(x - .35, top - .02, z - .35, x + .35, top, z + .35, li, 6, 0, 59);
+    const ap = walls(b, f)[0].h - .3, big = Math.max(...A.map(p => Math.hypot(...p))); R = newRoom(-big, 0, -big, big, top, big, li, 1); polySlab(A, 0, .02, fc, fm, low ? [] : [HOLE], 1); polySlab(A, top, 3.7, 0xf4f1ea, 21, [HOLE], 2); polySolid(A, top, 3.7, [HX0, HZ0, HX1, HZ1]);
+    overhead(-big, -big, big, big, top, li, (x, z) => sdPoly(A, x, z) < -.4 && !(Math.abs(x) < 4.6 && z > .7 && z < 4.6));
   }
   at(-.3, 2.95, 1.04, 2, () => sign(lab, 0, 0, 0, .55, { bg: '#0d5456' })); const hall = R, od = openings(b, f);
   const q = { c: pick(CLOTH) }, k = hsh(b.id, f, 41), wall = [0xf1eee6, 0xe8d3c2, 0xd8e2d6][k * 3 | 0]; for (const r of rect && oneSided(E) ? [0] : [2, 0]) yield* atBits(0, 0, 0, r, function* () {

@@ -31,7 +31,7 @@ for (const [k, n] of Object.entries({ galley: 'kitchen units', washer: 'washing 
 /** A floor, a ceiling and a light for a room within a room; in a round tower it runs out to the windows. */
 function roomIn(u, x0, z0, x1, z1, fc, fm, light, inten = .95, toWin = false) {
   if (!u.poly || !toWin) return finish(x0, z0, x1, z1, fc, fm, light, inten); const top = 3.55 - NEST * .1, y = .022 + NEST * .012, Q = clipTo(u.A, x0, x1, z0), X = Q.map(q => q[0]), Z = Q.map(q => q[1]); if (Q.length < 3) return;
-  R = newRoom(Math.min(...X), 0, z0, Math.max(...X), top, Math.max(...Z), light, inten); polySlab(Q, 0, y, fc, fm, [], 1); polySlab(Q, top, 3.7, 0xf4f1ea, 0, [], NEST ? 6 : 2); const a = Math.max(x0, u.x0), b = Math.min(x1, u.x1), w = b - a, d = z1 - z0, nx = Math.max(1, Math.floor(w / 3 + .5)), nz = Math.max(1, Math.floor(d / 3 + .5)); for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const x = a + w * (i + .5) / nx, z = z0 + d * (k + .5) / nz; box(x - .35, top - .02, z - .35, x + .35, top, z + .35, light, 6, 0, 59); }
+  R = newRoom(Math.min(...X), 0, z0, Math.max(...X), top, Math.max(...Z), light, inten); polySlab(Q, 0, y, fc, fm, [], 1); polySlab(Q, top, 3.7, 0xf4f1ea, 21, [], NEST ? 6 : 2); overhead(Math.max(x0, u.x0), z0, Math.min(x1, u.x1), z1, top, light, (x, z) => sdPoly(u.A, x, z) < -.3);
 }
 /** Partitions within a unit are drawn as part of the storey's corridor, so that each side has the light of its own room. */
 const wallsOf = (u, fn) => { const k = R; R = u.hall; fn(); R = k; };
@@ -44,7 +44,7 @@ const hangOn = (u, o, rm = -1) => (u.zones ??= []).push({ rm, R, W: o.W.filter(w
 const BATH9 = [[.62, .72, .45, stood(.29, (x, z, r) => F.toilet(x, z, r))], [.68, .54, .45, stood(.31, (x, z, r) => F.basin(x, z, r))]];
 /** Bath: what is in it goes round the walls, the shower in the corner away from the door. */
 function bathIn(u, x0, z0, x1, z1, door) {
-  const keep = R; finish(x0, z0, x1, z1, TILE9[(u.k * 97 | 0) % 4], 5, 0xf2fbff, .9); const o = new Fit(x0, z0, x1, z1).walls().door(...door, .8, Math.min(x1 - x0, z1 - z0) < 1.75 ? .5 : .75); o.gap = .15; o.put(.98, .98, .3, (x, z, r) => F.shower(...turnedAt(x, z, r, 0, .51)), { far: door, r: '02' }) || o.put(.98, .98, .3, (x, z, r) => F.shower(...turnedAt(x, z, r, 0, .51)), { far: door }); for (const [w, d, room, make] of BATH9) x1 - x0 < 1.75 && o.put(w, d, room, make, { far: door, r: '13' }) || o.put(w, d, room, make, { far: door }) || w > .65 && o.put(.44, .32, .4, stood(0, (x, z, r) => F.handBasin(x, z, r)), { near: door }); R = keep;
+  const keep = R, old = finishAs(lookOf('bath', u.k * 9999 | 0)); finish(x0, z0, x1, z1, TILE9[(u.k * 97 | 0) % 4], 5, 0xf2fbff, .9); finishAs(old); const o = new Fit(x0, z0, x1, z1).walls().door(...door, .8, Math.min(x1 - x0, z1 - z0) < 1.75 ? .5 : .75); o.gap = .15; o.put(.98, .98, .3, (x, z, r) => F.shower(...turnedAt(x, z, r, 0, .51)), { far: door, r: '02' }) || o.put(.98, .98, .3, (x, z, r) => F.shower(...turnedAt(x, z, r, 0, .51)), { far: door }); for (const [w, d, room, make] of BATH9) x1 - x0 < 1.75 && o.put(w, d, room, make, { far: door, r: '13' }) || o.put(w, d, room, make, { far: door }) || w > .65 && o.put(.44, .32, .4, stood(0, (x, z, r) => F.handBasin(x, z, r)), { near: door }); R = keep;
 }
 /** Bed, desk, wardrobe and what goes with them. `two`: a double bed. The bed goes wherever it leaves room for the rest. */
 function bedroomIn(u, o, { two = 0, desk = 1, door }) {

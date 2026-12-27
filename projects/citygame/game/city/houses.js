@@ -34,12 +34,12 @@ function styleHouse(h, r) {
 const STAIR_W = .95;
 /** Build one house in its own frame: outside into the current mesher, furniture into `inside`. */
 function buildHouse(h, inside) {
-  FR = h.F; T = { r: 0, c: 1, s: 0, x: 0, y: h.y, z: 0 }; RN = rng(h.seed); const outG = G, sink = S, sp = new Space(), sp0 = SP, both = sp0 ? [...sp0, sp] : [sp]; SP = both; S = signSink(); const hs = h.live = { b: { x: h.x, z: h.z, rad: 7 }, f: 0, y: h.y, doors: [], spots: [], house: h }; CH = { doors: hs.doors, rooms: [] }; SPOTS = hs.spots; h.rooms = [];
+  FR = h.F; T = { r: 0, c: 1, s: 0, x: 0, y: h.y, z: 0 }; RN = rng(h.seed); const outG = G, sink = S, sp = new Space(), sp0 = SP, both = sp0 ? [...sp0, sp] : [sp]; SP = both; S = signSink(); const hs = h.live = { b: { x: h.x, z: h.z, rad: 7 }, f: 0, y: h.y, doors: [], spots: [], house: h }; CH = { doors: hs.doors, rooms: [] }; SPOTS = hs.spots; h.rooms = []; finishAs(lookOf('house', h.id, h.p));
   const { w, d, n, fh, c, m, trim } = h, X = w / 2, Z = d / 2, t = .2, N = Math.ceil(fh / .2), rise = fh / N, run = Math.min(.25, (d - 2 * t - 1.7) / N), Ls = N * run, z0 = -Ls / 2, sx = -X + t, sx1 = sx + STAIR_W, flat = h.roof === 'flat', iw = RN() < .5 ? 0xf0e6d4 : pick([0xdfe6e0, 0xf0d9c4, 0xe4dce8, 0xd8e4ea, 0xf3e3b5]);
   const wash = washOf(h, sx1 + .85, X - t, -Z + t, Z - t);
   for (let f = 0; f < n; f++) at(0, f * fh, 0, 0, () => {
     const wet = wash && wash.f === f ? wash : null;
-    const top = f === n - 1, H = fh - .2, fr = h.rooms[f] = newRoom(-X + t, 0, -Z + t, X - t, H, Z - t, pick([0xffe2b8, 0xfff0dc, 0xffd6a6, 0xeaf4ff]), .95), alt = { f: 32, r: fr, c: iw, m: 0 };
+    const top = f === n - 1, H = fh - .2, fr = h.rooms[f] = newRoom(-X + t, 0, -Z + t, X - t, H, Z - t, pick([0xffe2b8, 0xfff0dc, 0xffd6a6, 0xeaf4ff]), .95), alt = { f: 32, r: fr, c: iw, m: 20 };
     // walls, windows wherever they please
     for (let r = 0; r < 4; r++) at(0, 0, 0, r, () => { const long = r & 1, l = (long ? d : w) / 2, q = long ? X : Z, e = long ? l - t : l, shut = (h.blank || []).includes(r), dr = f === 0 && r === (h.long ? 1 : 0), dx = h.long ? 0 : w * .16, ops = []; R = 0;
       if (dr) ops.push([dx - .55, dx + .55, 0, 2.2, 1]); if (dr && h.shop && !h.long) { const a = -e + .3, b = dx - .85; if (b - a > .7) ops.push([a, b, .55, 2.35, 0]); } if (!shut) { const g = h.s === 'glass' && r !== 3, k = g ? Math.floor(e * 2 / 1.5) : 1 + (RN() * (e / 1.1) | 0); for (let i = 0; i < k; i++) { const ww = g ? 1.3 : .7 + RN() * 1.1, x = g ? -e + (i + .5) * 2 * e / k : -e + .5 + ww / 2 + RN() * Math.max(0, 2 * e - 1 - ww), s = g ? .15 : r === 3 ? 1.7 : f === 0 && h.shop && r === 0 ? .5 : .75 + RN() * .5, hd = g ? H - .15 : Math.min(H - .25, s + .8 + RN() * .8); if (ops.every(o => x + ww / 2 < o[0] - .18 || x - ww / 2 > o[1] + .18)) ops.push([x - ww / 2, x + ww / 2, s, hd, 0]); } }
@@ -52,7 +52,7 @@ function buildHouse(h, inside) {
       if (dr && h.shop && n > 1) at(l - .25, 0, q + .42, 1, () => { const o = { vert: 1, bg: ['#e8553a', '#2f7f7c', '#e0a030', '#2b5a9c'][h.id % 4], em: 1.5 }, [sw, sh] = sign(h.shop, 0, 4.3, .05, .42, o); at(0, 0, 0, 2, () => sign(h.shop, 0, 4.3, .05, .42, o)); box(-sw / 2 - .04, 4.3 - sh / 2 - .04, -.04, sw / 2 + .04, 4.3 + sh / 2 + .04, .04, 0xf4efe4, 11); for (const u of [-.3, .3]) box(sw / 2, 4.28 + u * sh, -.02, .43, 4.32 + u * sh, .02, 0x3a4a52, 11); });
     });
     // floor above, with the stair opening
-    R = fr; const cl = 0xf4f1ea, wood = pick(WOOD), openUp = !top || flat, lid = (u, a, v, b) => box(u, H, a, v, fh, b, wood, 3, 1, 63, { f: 8, r: fr, c: cl, m: 0 }); R = top ? 0 : fr; if (openUp) { lid(sx1, -Z + t, X - t, Z - t); lid(sx, -Z + t, sx1, z0); lid(sx, z0 + Ls, sx1, Z - t); } else lid(sx, -Z + t, X - t, Z - t); R = fr;
+    R = fr; const cl = 0xf4f1ea, wood = pick(WOOD), openUp = !top || flat, lid = (u, a, v, b) => box(u, H, a, v, fh, b, wood, 3, 1, 63, { f: 8, r: fr, c: cl, m: 21 }); R = top ? 0 : fr; if (openUp) { lid(sx1, -Z + t, X - t, Z - t); lid(sx, -Z + t, sx1, z0); lid(sx, z0 + Ls, sx1, Z - t); } else lid(sx, -Z + t, X - t, Z - t); R = fr;
     if (f === 0) box(sx, 0, -Z + t, X - t, .03, Z - t, h.shop ? 0xc9a884 : wood, h.shop ? 5 : 3, 0, 4);
     if (openUp) for (let i = 0; i < N; i++) box(sx, Math.max(0, i * rise - .12), z0 + i * run, sx1 - .04 - (i & 1) * .003, (i + 1) * rise - .004, z0 + (i + 1) * run + .02, i & 1 ? wood : 0xc79a68, 3, 1);
     if (f > 0) { railZ(z0, z0 + Ls, sx1 + .03, trim); if (!openUp) rail(sx, sx1, z0 + .04, trim); }

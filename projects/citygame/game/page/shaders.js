@@ -150,7 +150,7 @@ void main(){
   w.y+=up2*uUp; gl_Position=projectionMatrix*viewMatrix*w;
 }
 #endif`;
-const FS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + GLSL_WET + GLSL_SUN + GLSL_LAMPS + `
+const FS = GLSL_COMMON + GLSL_AIR + GLSL_VOL + GLSL_WET + GLSL_SUN + GLSL_LAMPS + GLSL_FINISH + `
 uniform int uTest; // what to leave out, for page/bench.js to see what it costs
 uniform highp sampler2D uRooms,uOpen;
 out vec4 o;
@@ -193,7 +193,7 @@ vec3 openLight(int id,float S,float H,vec3 n,float on,float ao,float m,vec3 V,in
     if(X.w>.5){outside(A.xyz,o,a,da,b);R=a.rgb*dayA()*max(1.+dot(da,dir),.15)+b;sky=a.rgb*dayA()*max(1.+dot(da,vec3(o.x,0,o.y)),.15)+b;su=max(dot(uSunD.xz,o),0.)*uDay;if(su>.02)su*=(shadow1(A.xyz+vec3(o.y,0,-o.x)*h.x*.6)+shadow1(A.xyz-vec3(o.y,0,-o.x)*h.x*.6))*.5;}else R=sky=X.rgb;
     float g=4.*h.x*h.y*B.w;L+=R*B.w*seenOf(c,o,h,n)*mix(ao,1.,.35);
     // what the room itself throws back: more of it near the opening
-    L+=(sky+SUNC*.5*su)*vec3(1.,.93,.84)*g/S*(.8+1.9*exp(-d/H))*ao*(.85+.15*n.y);
+    L+=(sky+SUNC*.5*su)*vec3(1.,.93,.84)*g/S*(1.6+2.1*exp(-d/H))*ao*(.85+.15*n.y);
     if(m>0.&&dot(r.xz,o)>.01){vec3 p=r*(d/dot(r.xz,o))-c;float e=.05+.05*d;vec2 q=smoothstep(h+e,h-e,abs(vec2(dot(p.xz,vec2(o.y,-o.x)),p.y)));em+=R*B.w*q.x*q.y*m*.45;}}
   vec4 A=texelFetch(uOpen,ivec2(9,id),0);if(A.w>0.&&on<1.){vec4 B=texelFetch(uOpen,ivec2(10,id),0);vec3 C=texelFetch(uOpen,ivec2(11,id),0).rgb*(1.-on);L+=C*(seenOf(A.xyz-vW,B.xy,vec2(A.w,B.z),n)*mix(ao,1.,.5)+4.*A.w*B.z/S*ao);}
   return L;}
@@ -202,7 +202,7 @@ void main(){
   {vec4 q=texelFetch(uFrames,ivec2(vR9>>13,0),0);vP=toThing(q,vW-vec3(q.z,0,q.w));vL=toThing(q,vN);vV=toThing(q,uEye-vW);}
 #endif
   if(uTest==5){o=vec4(vC*(.5+.3*vN.y),1./gl_FragCoord.w);return;}
-  vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(uEye-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM&31; if(uTest==4)m=0; float ag=vM>=224?0.:float(vM>>5)/6.; vec3 p=vP; if(vH>.01){float u=mod(vW.y,4.);if(u>3.7)p.y+=vH*(u-3.7)/.3;} /* the deep band keeps the size of its pattern */
+  vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(uEye-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM&31,w9=m-19; if(w9>0||uTest==4)m=0; float ag=vM>=224?0.:float(vM>>5)/6.; vec3 p=vP; if(vH>.01){float u=mod(vW.y,4.);if(u>3.7)p.y+=vH*(u-3.7)/.3;} /* the deep band keeps the size of its pattern */
   vec3 qT,qB=vec3(0,1,0),dl=fwidth(ln),dp=fwidth(p); bool curved=dl.x+dl.y+dl.z>.03*(dp.x+dp.y+dp.z)+.002; vec2 q; if(a.y>.6){q=p.xz;qT=vec3(1,0,0);qB=vec3(0,0,1);}else if(a.x>a.z){q=p.zy;qT=vec3(0,0,1);}else{q=p.xy;qT=vec3(1,0,0);}
   if(a.y<.99&&!curved&&(m==16||max(a.x,a.z)<.985&&a.y<.6)){vec2 t=normalize(vec2(ln.z,-ln.x)+1e-5);float ys=m==16?1.5:1.;q=vec2(dot(p.xz,t),p.y*ys);qT=vec3(t.x,0,t.y);qB=vec3(0,ys,0);} if(m==18){vec2 c=vec2(p.x-platX(platOf(p.x)),p.z);float r=length(c),k=floor(r/1.6)*1.6+.8;q=vec2(atan(c.y,c.x)*k,r);c/=r;qT=vec3(-c.y,0,c.x);qB=vec3(c.x,0,c.y);} vec2 g=m==18?dp.xz:fwidth(q); gw2=g; vec3 wx=dFdx(vW),wy=dFdy(vW); vec2 qx=dFdx(q),qy=dFdy(q); float fw=max(g.x,g.y)*1.2+1e-4, far=clamp(.05/fw,0.,1.), gl=.04;
   if(m==0) alb*=.96+.08*vn(q*7.)*far;
@@ -242,6 +242,9 @@ vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
   // round things are made of flat pieces, and those are what the shadow map has seen
   vec3 L=vec3(0),spc=vec3(0); vec3 gn=normalize(vN),fn=curved?normalize(cross(wx,wy)):gn; float sun=max(dot(n,uSunD),0.)*smoothstep(0.,.07,dot(gn,uSunD)); float s=sun*uDay>0.?uTest==1?1.:shadow(vW,fn):0.; if(s>0.&&uTest!=1)s*=shadowD(vW,fn*sign(dot(fn,gn)+1e-4));
   bool own=vR!=0&&texelFetch(uOpen,ivec2(0,vR),0).w>=0.; Vol v; vec3 I=vec3(0); float oc=0.; if((!own||m==12)&&uTest!=2){v=vol(vW+gn*1.25);I=irr(v,n);oc=clamp(dot(v.a*dayA()+v.b*lampK(),vec3(.33))*2.5,0.,1.);}
+#ifdef INST
+  if(w9==3)alb=onDoor(alb,q,fw);
+#endif
   if(vR==0){
     vec3 sp=vec3(0),D=sp;if(uTest!=3)D=lamps(vW,n,V,gl,sp); float vs=v.vis*lampK(); L+=I+D*vs; spc+=sp*vs;
   } else {
@@ -253,6 +256,10 @@ vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
       id=int(-b1.w-.5);if(id<=0||id==id0)break;}
       if(nr>0){A=texelFetch(uRooms,ivec2(0,nr),0);B=vec4(texelFetch(uRooms,ivec2(1,nr),0).xyz,1.);C=texelFetch(uRooms,ivec2(2,nr),0);rid=nr;}}
 #endif
+    vec3 lk9=LAMP9[int(A.w/16.)];A.w=mod(A.w,16.);
+#if !defined(NPC)&&!defined(INST)
+    if(w9==1||w9==2){vec4 S9=texelFetch(uOpen,ivec2(12,rid),0);alb=w9==1?onWall(alb,S9,q.x,p.y-A.y,B.y-A.y,fw):onCeiling(alb,S9,q,min(min(p.x-A.x,B.x-p.x),min(p.z-A.z,B.z-p.z)),fw);if((int(S9.x+.5)&15)==3&&w9==1)gl=.3;}
+#endif
     A.w*=own?C.a:.05+.95*C.a; if(m==6||m==9)em*=C.a;
     if(abs(B.w)>.5){
       vec3 d0=max(p-A.xyz,0.),d1=max(B.xyz-p,0.),k=1.-a; vec3 K=C.rgb*A.w; float dir=0.;
@@ -260,9 +267,9 @@ vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
       d0=d1=vec3(1.5); dir=.35+.55*max(n.y,0.)+.12*n.x;
 #else
       // the ceiling panels, one every three metres or so: light the nearest four for real
-      vec2 sz=max(B.xz-A.xz,vec2(.5)),nn=max(floor(sz/3.+.5),1.),ce=sz/nn; vec2 h=(p.xz-A.xz)/ce-.5,i0=floor(h);
-      for(int i=0;i<4;i++){vec2 g2=i0+vec2(i&1,i>>1);if(g2.x<0.||g2.y<0.||g2.x>=nn.x||g2.y>=nn.y)continue;vec2 lp=A.xz+(g2+.5)*ce;vec3 dd=vec3(lp.x-p.x,B.y-.04-p.y,lp.y-p.z);float r2=dot(dd,dd)+.12;dd*=inversesqrt(r2);vec2 fd=1.-smoothstep(.65,1.,abs(h-g2));dir+=fd.x*fd.y*1.12*max(dot(ln,dd)*.92+.08,0.)*dd.y*max(dd.y,0.)*ce.x*ce.y*.5/r2;}
-      dir=min(dir,2.6);
+      vec2 sz=max(B.xz-A.xz,vec2(.5)),nn=max(floor(sz/lk9.y+.5),1.),ce=sz/nn; vec2 h=(p.xz-A.xz)/ce-.5,i0=floor(h);
+      for(int i=0;i<4;i++){vec2 g2=i0+vec2(i&1,i>>1);if(g2.x<0.||g2.y<0.||g2.x>=nn.x||g2.y>=nn.y)continue;vec2 lp=A.xz+(g2+.5)*ce;vec3 dd=vec3(lp.x-p.x,B.y-lk9.x-p.y,lp.y-p.z);float r2=dot(dd,dd)+.12;dd*=inversesqrt(r2);vec2 fd=1.-smoothstep(.65,1.,abs(h-g2));dir+=fd.x*fd.y*1.12*max(dot(ln,dd)*.92+.08,0.)*dd.y*max(dd.y,0.)*ce.x*ce.y*.5/r2;}
+      dir=min(dir*lk9.z,2.6);
 #endif
       float ao=1.;
       ao*=1.-.45*k.x*exp(-d0.x*2.6);ao*=1.-.45*k.x*exp(-d1.x*2.6);ao*=1.-.45*k.z*exp(-d0.z*2.6);ao*=1.-.45*k.z*exp(-d1.z*2.6);ao*=1.-.5*k.y*exp(-d0.y*2.6);ao*=1.-.25*k.y*exp(-d1.y*3.);
@@ -271,7 +278,7 @@ vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
       if(own){vec3 s3=max(B.xyz-A.xyz,vec3(1.));L+=openLight(rid,2.*(s3.x*s3.y+s3.y*s3.z+s3.z*s3.x),s3.y,n,C.a,ao,n.y>.9?gl*(.25+2.2*pow(1.-max(dot(V,n),0.),3.)):0.,V,em)+vec3(.0080,.0090,.0108)*(.8+.2*n.y)*ao;}
       else L+=v.a*dayA()*max(1.+.667*dot(v.da,n),.12)*.4*ao;
 #if !defined(NPC)&&!defined(INST)
-      if(n.y>.9&&gl>.09){ vec3 r=reflect(-normalize(vV),ln); float t=(d1.y)/max(r.y,.05); vec2 h=(p+r*t).xz, sz=B.xz-A.xz, nn=max(floor(sz/3.+.5),1.), ce=sz/nn;
+      if(n.y>.9&&gl>.09){ vec3 r=reflect(-normalize(vV),ln); float t=max(d1.y-lk9.x,.1)/max(r.y,.05); vec2 h=(p+r*t).xz, sz=B.xz-A.xz, nn=max(floor(sz/lk9.y+.5),1.), ce=sz/nn;
         vec2 f=abs(fract((h-A.xz)/ce)-.5)*ce; float bl=.06+t*.05; float lm=(1.-smoothstep(.35-bl,.35+bl,f.x))*(1.-smoothstep(.35-bl,.35+bl,f.y));
         vec2 inr=step(A.xz,h)*step(h,B.xz); em+=K*lm*inr.x*inr.y*gl*(.2+pow(1.-max(dot(V,n),0.),3.)*2.2);}
 #endif

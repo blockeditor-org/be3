@@ -33,24 +33,24 @@ const PLAIN_LIGHT = `uniform mediump sampler3D uSV;
 vec4 lightAt(highp vec3 w){float p=platOf(w.x);highp vec3 q=vec3((clamp((w.x-platX(p))/208.+.5,.003,.997)+p)/PLN,w.z/208.+.5,(w.y+36.)/224.);vec4 c=texture(uSV,q);c.rgb*=c.rgb*10.;return c;}
 `;
 /** Light in rooms, as in page/shaders.js but for windows, which light each point as if all of their light came from their middle. */
-const PLAIN_ROOM = `
+const PLAIN_ROOM = GLSL_FINISH + `highp vec3 gA,gB;int gI;
 vec3 roomLight(int id,highp vec3 w,highp vec3 p,vec3 ln,vec3 n,bool loose,out float lit){
   highp vec4 A=texelFetch(uRooms,ivec2(0,id),0),B=texelFetch(uRooms,ivec2(1,id),0),C=texelFetch(uRooms,ivec2(2,id),0);bool own=texelFetch(uOpen,ivec2(0,id),0).w>=0.;int rid=id;
   if(!loose&&abs(B.w)>1.5){highp vec3 at=p+ln*.12;if(!((B.w<0.||fract(B.w)>.1)&&all(greaterThan(at,A.xyz))&&all(lessThan(at,B.xyz)))){int id0=int(abs(B.w)-.5),e=id0,nr=0;highp float nd=.1;
     for(int i=0;i<40;i++){highp vec4 a1=texelFetch(uRooms,ivec2(0,e),0),b1=texelFetch(uRooms,ivec2(1,e),0);if(all(greaterThan(at,a1.xyz))&&all(lessThan(at,b1.xyz))){nr=e;break;}if(e!=id0){highp float d=length(max(max(a1.xyz-at,at-b1.xyz),0.));if(d<nd){nd=d;nr=e;}}e=int(-b1.w-.5);if(e<=0||e==id0)break;}
     if(nr>0){A=texelFetch(uRooms,ivec2(0,nr),0);B=vec4(texelFetch(uRooms,ivec2(1,nr),0).xyz,1.);C=texelFetch(uRooms,ivec2(2,nr),0);rid=nr;}}}
-  lit=C.a;float on=A.w*(own?C.a:.05+.95*C.a);vec3 I=vec3(0);Vol v;if(!own){v=vol(w+n*1.25);I=irr(v,n);}
+  gA=A.xyz;gB=B.xyz;gI=rid;highp vec3 lk9=LAMP9[int(A.w/16.)];A.w=mod(A.w,16.);lit=C.a;float on=A.w*(own?C.a:.05+.95*C.a);vec3 I=vec3(0);Vol v;if(!own){v=vol(w+n*1.25);I=irr(v,n);}
   if(abs(B.w)<=.5)return C.rgb*on*mix(.9,.4,uDay)*(.6+.4*n.y)+I;
   vec3 d0=max(p-A.xyz,0.),d1=max(B.xyz-p,0.),k=1.-abs(ln),K=C.rgb*on;float dir=0.;
   if(loose){d0=d1=vec3(1.5);dir=.35+.55*max(n.y,0.)+.12*n.x;}
-  else if(on>.01){highp vec2 sz=max(B.xz-A.xz,vec2(.5)),nn=max(floor(sz/3.+.5),1.),ce=sz/nn,h=(p.xz-A.xz)/ce-.5,i0=floor(h);for(int i=0;i<4;i++){highp vec2 g=i0+vec2(i&1,i>>1);if(g.x<0.||g.y<0.||g.x>=nn.x||g.y>=nn.y)continue;highp vec2 lp=A.xz+(g+.5)*ce;highp vec3 e=vec3(lp.x-p.x,B.y-.04-p.y,lp.y-p.z);highp float r2=dot(e,e)+.12;e*=inversesqrt(r2);vec2 f=1.-smoothstep(.65,1.,abs(h-g));dir+=f.x*f.y*1.12*max(dot(ln,e)*.92+.08,0.)*e.y*max(e.y,0.)*ce.x*ce.y*.5/r2;}dir=min(dir,2.6);}
+  else if(on>.01){highp vec2 sz=max(B.xz-A.xz,vec2(.5)),nn=max(floor(sz/lk9.y+.5),1.),ce=sz/nn,h=(p.xz-A.xz)/ce-.5,i0=floor(h);for(int i=0;i<4;i++){highp vec2 g=i0+vec2(i&1,i>>1);if(g.x<0.||g.y<0.||g.x>=nn.x||g.y>=nn.y)continue;highp vec2 lp=A.xz+(g+.5)*ce;highp vec3 e=vec3(lp.x-p.x,B.y-lk9.x-p.y,lp.y-p.z);highp float r2=dot(e,e)+.12;e*=inversesqrt(r2);vec2 f=1.-smoothstep(.65,1.,abs(h-g));dir+=f.x*f.y*1.12*max(dot(ln,e)*.92+.08,0.)*e.y*max(e.y,0.)*ce.x*ce.y*.5/r2;}dir=min(dir*lk9.z,2.6);}
   vec3 a=exp(-d0*2.6),b=exp(-d1*2.6);float ao=(1.-.45*k.x*a.x)*(1.-.45*k.x*b.x)*(1.-.45*k.z*a.z)*(1.-.45*k.z*b.z)*(1.-.5*k.y*a.y)*(1.-.25*k.y*b.y),ht=clamp(d0.y/max(B.y-A.y,.1),0.,1.),e=n.y>.5?.8:n.y<-.5?.62:mix(.62,.7,ht)+.08*n.x;vec3 L=K*(e*.2*ao+dir*.8*mix(ao,1.,.4));
   if(!own)return L+v.a*dayA()*max(1.+.667*dot(v.da,n),.12)*.4*ao;
   highp vec3 z=max(B.xyz-A.xyz,vec3(1.));float S=2.*(z.x*z.y+z.y*z.z+z.z*z.x);L+=vec3(.0080,.0090,.0108)*(.8+.2*n.y)*ao;
   for(int i=0;i<4;i++){highp vec4 O=texelFetch(uOpen,ivec2(i*2,rid),0),Q=texelFetch(uOpen,ivec2(i*2+1,rid),0);if(Q.w<=0.){if(i<3){i=2;continue;}break;}
     highp vec3 c=O.xyz-w;float d=max(dot(c.xz,Q.xy),0.),g=4.*O.w*Q.z*Q.w,su=0.;highp float r2=dot(c,c);vec3 to=c*inversesqrt(r2+1e-4),sky;highp vec4 X=i==3?texelFetch(uOpen,ivec2(8,rid),0):vec4(1);
     if(X.w>.5){highp float pl,kk,f;highp vec2 u0,u1;volUV(volP(O.xyz+vec3(Q.x,.2,Q.y)*2.3,pl,kk),u0,u1,f);if(f>.5)u0=u1;highp vec4 va=textureLod(uVA,u0,0.);highp float q=1./max(va.a,.02);sky=max(va.rgb*q*1.5,vec3(.12))*dayA()+(textureLod(uVB,u0,0.).rgb*.7+textureLod(uWB,u0,0.).a*lampC(w.x)*.2)*q*lampK();su=max(dot(uSunD.xz,Q.xy),0.)*uDay;if(su>.02)su*=shadow1(O.xyz);}else sky=X.rgb;
-    L+=sky*max(dot(n,to)*.85+.15,0.)*d*inversesqrt(r2+1e-4)*g/(3.14*r2+g)*mix(ao,1.,.35)+(sky+SUNC*.5*su)*vec3(1.,.93,.84)*g/S*(.8+1.9*exp(-d/z.y))*ao*(.85+.15*n.y);}
+    L+=sky*max(dot(n,to)*.85+.15,0.)*d*inversesqrt(r2+1e-4)*g/(3.14*r2+g)*mix(ao,1.,.35)+(sky+SUNC*.5*su)*vec3(1.,.93,.84)*g/S*(1.1+1.9*exp(-d/z.y))*ao*(.85+.15*n.y);}
   highp vec4 O=texelFetch(uOpen,ivec2(9,rid),0);if(O.w>0.&&C.a<1.){highp vec4 Q=texelFetch(uOpen,ivec2(10,rid),0);vec3 c=O.xyz-w;float g=4.*O.w*Q.z,r2=dot(c,c);L+=texelFetch(uOpen,ivec2(11,rid),0).rgb*(1.-C.a)*(g*max(dot(n,c),0.)*max(dot(c.xz,Q.xy),0.)/((r2+1e-4)*(3.14*r2+g))+g/S)*ao;}
   return L;}
 `;
@@ -66,7 +66,7 @@ in highp vec3 vW,vP; in vec3 vN,vC,vL; flat in int vM,vR;
 #define ALB pow(vC,vec3(2.2))
 #define ROOM9 vR
 #endif
-void main(){vec3 c=ALB;int m=vM&31,id=ROOM9;float lit=1.;
+void main(){vec3 c=ALB;int m=vM&31,id=ROOM9,w9=m-19;if(w9>0)m=0;float lit=1.;
 #ifndef LIT
   o=vec4(sqrt(c)*(.62+.38*vN.y*.6+.1*vN.x),1.);
 #else
@@ -83,11 +83,14 @@ void main(){vec3 c=ALB;int m=vM&31,id=ROOM9;float lit=1.;
 #ifdef DIRECTIONS
   if(id>0){
 #ifdef BATCH
-    highp vec4 f=texelFetch(uFrames,ivec2(vR>>13,0),0);L=roomLight(id,vW,toThing(f,vW-vec3(f.z,0,f.w)),toThing(f,n),n,false,lit);
+    highp vec4 f=texelFetch(uFrames,ivec2(vR>>13,0),0);highp vec3 p8=toThing(f,vW-vec3(f.z,0,f.w));L=roomLight(id,vW,p8,toThing(f,n),n,false,lit);if(w9==1||w9==2){highp float fw=max(max(fwidth(q0.x),fwidth(q0.y))*1.2,1e-4);highp vec4 S9=texelFetch(uOpen,ivec2(12,gI),0);highp vec3 p9=p8;c=w9==1?onWall(c,S9,q0.x,p9.y-gA.y,gB.y-gA.y,fw):onCeiling(c,S9,q0,min(min(p9.x-gA.x,gB.x-p9.x),min(p9.z-gA.z,gB.z-p9.z)),fw);}
 #elif defined(NPC)||defined(INST)
     L=roomLight(id,vW,vP,vL,n,true,lit);
+#ifdef INST
+    if(w9==3)c=onDoor(c,q0,max(max(fwidth(q0.x),fwidth(q0.y))*1.2,1e-4));
+#endif
 #else
-    L=roomLight(id,vW,vP,normalize(vL),n,false,lit);
+    L=roomLight(id,vW,vP,normalize(vL),n,false,lit);if(w9==1||w9==2){highp float fw=max(max(fwidth(q0.x),fwidth(q0.y))*1.2,1e-4);highp vec4 S9=texelFetch(uOpen,ivec2(12,gI),0);highp vec3 p9=vP;c=w9==1?onWall(c,S9,q0.x,p9.y-gA.y,gB.y-gA.y,fw):onCeiling(c,S9,q0,min(min(p9.x-gA.x,gB.x-p9.x),min(p9.z-gA.z,gB.z-p9.z)),fw);}
 #endif
   }else{Vol v=vol(vW+n*1.25);l.rgb=irr(v,n);
 #ifdef LAMPS
@@ -96,7 +99,7 @@ void main(){vec3 c=ALB;int m=vM&31,id=ROOM9;float lit=1.;
     if(wet>0.){vec3 V=normalize(uEye-vW),r=reflect(-V,n);float f=.05+.75*pow(1.-max(dot(V,n),0.),4.);sh+=(skyRefl(r)*.3*f*mix(.3,1.,pud)+mirrored(vW,n,V,pud))*wet;}
     L=l.rgb;}
 #else
-  l=lightAt(vW+n*1.25);l.rgb*=.86+.14*n.y;L=l.rgb;if(id>0){vec4 A=texelFetch(uRooms,ivec2(0,id),0),C=texelFetch(uRooms,ivec2(2,id),0);lit=C.a;L=C.rgb*A.w*C.a*(.62+.3*n.y)+l.rgb*.3+.012;}
+  l=lightAt(vW+n*1.25);l.rgb*=.86+.14*n.y;L=l.rgb;if(id>0){vec4 A=texelFetch(uRooms,ivec2(0,id),0),C=texelFetch(uRooms,ivec2(2,id),0);lit=C.a;L=C.rgb*mod(A.w,16.)*C.a*(.62+.3*n.y)+l.rgb*.3+.012;}
   if(wet>0.)sh+=mirrored(vW,n,normalize(uEye-vW),pud)*wet;
 #endif
   float s=max(dot(n,uSunD),0.)*uDay;
@@ -164,7 +167,7 @@ function layPatterns() {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const v = (y + .5) / N * H, r = Math.floor(v / sy), u = (x + .5) / N * W + (r & 1) * shift * sx, c = Math.floor(u / sx) % cols, d = Math.min(u % sx, sx - u % sx, v % sy, sy - v % sy); let t = 1 + (h(c, r % rows, +k) - .5) * vary + noise(x, y) * rough; const j = joint ? clamp((joint * .5 + soft - d) / soft, 0, 1) : 0; if (+k !== 15) t *= 1 - dark * j; const o = (at + y * N + x) * 2; D[o] = clamp(t * 128, 0, 255); D[o + 1] = +k === 15 ? j * 190 : 0; } }
   const t = new THREE.DataArrayTexture(D, N, N, K); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.unpackAlignment = 1; t.needsUpdate = true; return t;
 }
-const PLAIN_SCALES = `const vec2 SCALES[20]=vec2[20](${Array.from({ length: 20 }, (_, k) => { const p = PLAIN_PATTERN[k]; return p ? `vec2(${(1 / p[0]).toFixed(5)},${(1 / p[1]).toFixed(5)})` : 'vec2(.25)'; }).join(',')});\n`;
+const PLAIN_SCALES = `const vec2 SCALES[24]=vec2[24](${Array.from({ length: 24 }, (_, k) => { const p = PLAIN_PATTERN[k < 20 ? k : 0]; return p ? `vec2(${(1 / p[0]).toFixed(5)},${(1 / p[1]).toFixed(5)})` : 'vec2(.25)'; }).join(',')});\n`;
 const has9 = (m, f) => m.fragmentShader === f;
 /** What it takes to draw a material `h`, as it was to begin with, with these layers: [vertex shader, fragment shader, defines, uniforms]. */
 function plainMade(h, q) {
