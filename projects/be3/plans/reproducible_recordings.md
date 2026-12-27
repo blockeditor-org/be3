@@ -14,7 +14,8 @@ Paths are from projects/be3/crates unless they begin with `projects/`.
 ## Recording
 
 Built (projects/be3/guides/apps/runtime.md, Recording a guest and Reports; be-host-recorder): each
-guest's log is on the disk from its start, and what is secret is in none. The order between guests
+guest's log is on the disk from its start, and what is secret beyond the workspace (the account's
+sign-in and keys, other workspaces' secrets) is in none; what is in the workspace may be. The order between guests
 matters only for showing them side by side, which each step's time gives.
 
 The log is small and memories are large, measured on a headless debug host on x86-64 at phone size
@@ -74,8 +75,8 @@ In order, by one builder; each leans on those before.
 be-wasm-host, be-host-recorder. If a phone's copy of the root proves over 30 ms in all, first leave
 out the pages still equal to the module's own data.
 Done when: a test with a limit of a few KB takes snapshots under typing and scrolling, each replays
-with matching hashes, no frame waits on a copy, the disk stays in its bound, and the secrets' test
-passes with snapshots.
+with matching hashes, no frame waits on a copy, the disk stays in its bound, and no snapshot holds
+the account's password, phrase or keys: a guest that is hidden is not copied.
 
 ### 7. The whole window
 be-tool-replay, beui-root-painting. Replays the root and every recorded guest to one time, puts

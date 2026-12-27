@@ -1132,6 +1132,12 @@ Past 256 MB in all whole guests go until 240 are left: those that ended and no r
 other ended ones, then those that run, in each the one written last the longest ago first. The list
 says of a report that recordings of it are gone (`logs::tidy`).
 
+**What must stay out of a recording** is what reaches beyond the workspace it is of: the account's
+sign-in (its password, session credentials, recovery phrase, account and device keys) and other
+workspaces' secrets. What belongs to the workspace may be in one: its content, the keys and links in
+it, and whatever its apps send on. Only development builds record, in a workspace meant for testing,
+which the panel says where recording is turned on.
+
 A guest is recorded from its start until it ends, or until one of these, after which it is recorded
 again only once it starts again. The strip says which guests are not recorded and why:
 
@@ -1159,9 +1165,6 @@ to all who carry it, so a kind of content that may hold a secret says so where i
   (`takes_secret`, which its text area calls where it masks what is typed, and a view whose field
   shows a secret as typed calls itself), an app with another framework sets it itself. The root
   passes it on for its own surfaces and its apps' (`asked-of-window.masked`).
-- Once an app was given a frame that holds a secret, each it sends from then on says that it holds one
-  (`be_wasm_ops::given`): what it copies, describes to assistive technology or tells may come of it,
-  and nothing at a field says so. So the root, which hears all that, is recorded up to there too.
 - Frames handed on for others are `be_wasm_ops::Frames` (`Instance::send` and `next`, a `Served`'s),
   which is as secret as the most secret of them. What instances send each other that is no call, a
   worker's jobs and answers, is a frame with no head (`Carried::alone`), which says so too.

@@ -19,10 +19,11 @@ fn privacy(since: Option<String>) -> String {
     format!(
         "Each report holds a picture of the window, what you write here, how fast the app ran, the \
          device and the app's version, why anything stopped, and what you did and what was \
-         open{since}: its text, names and pictures, contacts' names and emails, what you copied or \
-         pasted, and whatever a terminal showed, passwords typed there or in ordinary text included. Left \
-         out are password fields, your account's keys, and an app once it is given a password or \
-         key. The reports stay on this device until you save them somewhere or delete them."
+         open{since}: whatever the workspace holds, its keys and links, contacts' names and emails, \
+         what you copied or pasted, and what a terminal showed, passwords typed there or in ordinary \
+         text included. So record in a workspace meant for testing. Left out are password fields and \
+         your account's keys. The reports stay on this device until you save them somewhere or \
+         delete them."
     )
 }
 
