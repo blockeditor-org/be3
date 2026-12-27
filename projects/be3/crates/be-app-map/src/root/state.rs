@@ -267,6 +267,7 @@ impl MapState {
         ))
     }
 
+    /// The part of the frame the map is looked at in, clear of what covers its canvas.
     fn screen_rect(&self) -> Rect {
         let placed = self.editor.placed().get_untracked();
         match self.host_camera().is_some() && placed.is_positive() {
@@ -285,7 +286,20 @@ impl MapState {
             .map_or(position, |camera| camera.to_canvas(position))
     }
 
-    pub(crate) fn visible(&self) -> Rect {
+    /// What of the map its canvas draws, beneath what covers it too.
+    pub(crate) fn drawn(&self) -> Rect {
+        self.editor.canvas().track();
+        self.editor.canvas_rect().track();
+        self.anchor.track();
+        let canvas = self.editor.canvas_rect().get_untracked();
+        let screen = match self.host_camera().is_some() && canvas.is_positive() {
+            true => canvas,
+            false => self.content_rect(),
+        };
+        Rect::from_min_max(self.unscreen(screen.min), self.unscreen(screen.max))
+    }
+
+    fn visible(&self) -> Rect {
         self.editor.canvas().track();
         self.editor.placed().track();
         self.anchor.track();

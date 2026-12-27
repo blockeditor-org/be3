@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::CanvasView;
-use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Drawing, Interactive};
+use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Drawing, Interactive};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -69,6 +69,8 @@ pub(crate) fn Stage(
     steps: Steps,
     content: NodeRef,
 ) -> NodeId {
+    let table = NodeRef::new();
+    editor.name_canvas(&table);
     let canvas = editor.canvas();
     let world_size = editor.world();
     let annotations = create_linked_signal(move || {
@@ -83,7 +85,7 @@ pub(crate) fn Stage(
 
     let canvas_rect = editor.canvas_rect();
     // The table's camera in the frame's points, which the pointer, the hand bar and the
-    // carries are in: the canvas is the content, so its corner is where it was laid out.
+    // carries are in, by the corner of where the canvas was laid out.
     let view_now = move || {
         let corner = canvas_rect.get_untracked().min;
         canvas.get_untracked().map_or_else(
@@ -411,30 +413,34 @@ pub(crate) fn Stage(
                     <Layers @node_ref=&stage>
                         <List spacing=Space::None>
                             <ListItem grow=1.0>
-                                <Canvas view={canvas} @node_ref={&content}>
-                                    <ForEach value={item_keys}>|id: ItemId|
-                                        <TableItem
-                                            id
-                                            layout={layout}
-                                            faces
-                                            play={play}
-                                            hidden={hidden}
-                                            lift_from
-                                        />
-                                    </ForEach>
-                                    <ForEach value={spot_keys}>|spot: Spot|
-                                        <SpotItem spot layout={layout} play={play} />
-                                    </ForEach>
-                                    <CanvasItem
-                                        x=0.0
-                                        y=0.0
-                                        width={move || bounds.get().width().max(1.0)}
-                                        height={move || bounds.get().height().max(1.0)}
-                                        @test_id={"game.board"}
-                                    >
-                                        <Drawing draw={marks_draw} />
-                                    </CanvasItem>
-                                </Canvas>
+                                <Frame @node_ref={&content}>
+                                    <Bleed>
+                                        <Canvas view={canvas} @node_ref=&table>
+                                            <ForEach value={item_keys}>|id: ItemId|
+                                                <TableItem
+                                                    id
+                                                    layout={layout}
+                                                    faces
+                                                    play={play}
+                                                    hidden={hidden}
+                                                    lift_from
+                                                />
+                                            </ForEach>
+                                            <ForEach value={spot_keys}>|spot: Spot|
+                                                <SpotItem spot layout={layout} play={play} />
+                                            </ForEach>
+                                            <CanvasItem
+                                                x=0.0
+                                                y=0.0
+                                                width={move || bounds.get().width().max(1.0)}
+                                                height={move || bounds.get().height().max(1.0)}
+                                                @test_id={"game.board"}
+                                            >
+                                                <Drawing draw={marks_draw} />
+                                            </CanvasItem>
+                                        </Canvas>
+                                    </Bleed>
+                                </Frame>
                             </ListItem>
                             <HandBar hand bar play={play} hidden />
                         </List>
