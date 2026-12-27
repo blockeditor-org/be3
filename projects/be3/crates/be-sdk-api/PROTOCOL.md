@@ -1134,6 +1134,11 @@ Escape, it sends `surface-event.stop-presenting`, and the instance presents no m
 with no chrome bands, so it draws its content the same way either way; only the
 size it is given changes.
 
+An editor that lies in a world its placer pans, as a block on a canvas does
+(`child-placement.follows-view`), or within an editor that does, is told
+`editor-shown.on-canvas`. Everyone sees the same amount of it: it shows text at
+its usual size, whatever the person's text size (`preferences.text-scale`).
+
 An editor instance may report named duration and count measurements under a
 named performance group, through the `be3:debug` extension's `performance`. Durations are measured by the app and sent as
 nanoseconds; the host only collects and displays the reported values. Reports

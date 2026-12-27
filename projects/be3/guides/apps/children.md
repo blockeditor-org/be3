@@ -165,7 +165,9 @@ One placed with an intrinsic size, whose editor does not pan and zoom, is laid
 out at its place's size over the zoom that fits that size in it and drawn at
 that zoom (`child_screen`), and its editor is told that size with its screens
 (`Embedded::set_placed`, `editor-shown.size`), as it is whether it shows within
-an editor that presents (`editor-shown.presenting`). One placed to `fit`
+an editor that presents (`editor-shown.presenting`) or lies in a world its
+placer pans (`editor-shown.on-canvas`, where text keeps its usual size whatever
+the person's). One placed to `fit`
 its content is asked for at most that room, drawn from its place's top left
 clipped to its place, and its placer hears the room its layout said it used
 (`layout-commit.sizes`) as its status's `state.intrinsic`. A view's occluders give the placer the presses over the children

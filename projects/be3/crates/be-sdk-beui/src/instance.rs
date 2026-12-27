@@ -162,6 +162,7 @@ impl<A: BeuiRoot> Parts<A> {
         let loads = self.main_loads.clone();
         RenderFn::new(move |_: WindowHandle| {
             beui::reactive::provide_context(loads.clone());
+            beui::reactive::provide_text_scale(editor.text_scale());
             tabs.provide_slot(&host, editor, chrome.listed(), docked);
             let custom = Rc::clone(&custom);
             let view: Rc<dyn Fn() -> beui::styled::Root> =
@@ -186,6 +187,7 @@ impl<A: BeuiRoot> Parts<A> {
         let loads = self.preview_loads.clone();
         RenderFn::new(move |_: WindowHandle| {
             beui::reactive::provide_context(loads.clone());
+            beui::reactive::provide_text_scale(editor.text_scale());
             beui::reactive::view! {
                 <beui::styled::Root clear_color=beui::styled::ColorRole::None>
                     <A::Preview editor />
