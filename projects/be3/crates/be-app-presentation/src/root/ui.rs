@@ -435,7 +435,7 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
             .map_or(0, |(_, made)| made)
     };
     view! {
-        <Frame fill=ColorRole::Surface>
+        <Frame fill=ColorRole::Surface fill_insets=true>
             <Layers>
                 <List spacing=Space::None>
                     <Match value={notes}>
@@ -542,7 +542,7 @@ fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
     let collection = ComponentRef::<CollectionApi<Uuid>>::new();
 
     view! {
-        <Frame fill=ColorRole::Surface>
+        <Frame fill=ColorRole::Surface fill_insets=true>
             <Container>|area: ReadSignal<Vec2>| {
                 let direction = create_memo(move || {
                     let area = area.get();

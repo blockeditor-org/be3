@@ -530,7 +530,7 @@ pub(crate) fn HexView(state: State) -> NodeId {
             }
         }));
     let built = view! {
-        <Frame fill=ColorRole::Surface>
+        <Frame fill=ColorRole::Surface fill_insets=true>
             <Scroll>
                 <Interactive
                     presses={gesture.presses()}

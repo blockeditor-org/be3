@@ -151,7 +151,7 @@ fn VideoPreview(editor: Editor) -> NodeId {
 #[component]
 fn EffectsColumn(state: VideoState) -> NodeId {
     view! {
-        <Frame fill=ColorRole::Surface>
+        <Frame fill=ColorRole::Surface fill_insets=true>
             <Scroll @test_id={"video.effects"}>
                 <Frame padding=EFFECTS_PADDING>
                     <EffectsPanel state={state} />

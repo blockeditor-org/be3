@@ -1,5 +1,5 @@
 use accesskit::{Live, Node, Role};
-use beui_view::primitives::Frame;
+use beui_view::primitives::List;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
@@ -15,7 +15,8 @@ pub fn Status(said: Prop<String>) -> NodeId {
         }
         node
     }));
+    // A list of nothing shows nothing: an empty frame would take the insets at its end of what it is in.
     view! {
-        <Frame />
+        <List spacing=0.0 />
     }
 }

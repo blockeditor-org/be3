@@ -330,7 +330,7 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
                 <FilesToolbar adding shown={chrome} />
                 <ListItem grow=1.0>
                     <Frame @node_ref={&content_node}>
-                        <Frame fill=ColorRole::Background>
+                        <Frame fill=ColorRole::Background fill_insets=true>
                             <List spacing=Space::None>
                                 <Show value={filtering}>
                                     <Frame

@@ -309,7 +309,7 @@ What reaches a frame depends on where it sits:
 
 - A `List` offers the insets across it to every child, the one at its start to the first shown and
   the one at its end to the last. A child that shows nothing in its place is neither (an overlay,
-  a dialog: `Element::shows`). A wrapping list offers none. Order along the list decides, not
+  a dialog, a list of nothing: `Element::shows`), but a `Frame` always shows, of no size too. A wrapping list offers none. Order along the list decides, not
   position: in a card taller than its list, the last child still reaches down by the card's bottom
   padding, short of its edge.
 - A `Grid` offers each side's to the cells at that side, `Layers` all of them to every child, an

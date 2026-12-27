@@ -186,8 +186,9 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
 - **Stacked** (`DockMode::Stacked`): the focused tab fills the whole dock, and the dock's own stacked
   bar floats over it, opaque, its size offered to the page as insets (core.md, Insets): a scroll and
   a surface with `fill_insets` (the standard panel, a band of bars) run on beneath the bar, and the
-  rest is laid out below it. Above the bar the page fades into the background, so nothing of it is
-  read there, under a phone's clock too. The bar comes before the page for the keyboard, and has an
+  rest is laid out below it. On a phone the page fills the screen, as what the system covers at its
+  edges is offered with the bar's: the page fades out from beneath the bar's edge to the screen's, so
+  that the clock is read over it (on e-paper, which fades nothing, it ends above the bar). The bar comes before the page for the keyboard, and has an
   icon and title, a count that opens a sheet of open tabs, and back. A tab's `Pin::Title` action
   makes the title a button that runs it, and stays in the menu too. Beside the title there is room
   for one pinned icon, the menu's first (Undo); the rest are in the menu (`ToolbarRoom::Named`). A joined editor's stage (the one

@@ -153,9 +153,26 @@ impl Held {
     }
 }
 
+/// What the dock is laid out over of the display `shown`: all of it while it is the only one, so
+/// that its pages run on beneath what covers its edges (`covers`), and what is clear of that else.
+fn laid_over(shown: &DisplayShown, alone: bool) -> Rect {
+    match alone {
+        true => shown.area(),
+        false => shown.clear(),
+    }
+}
+
+/// What the dock's document keeps its content clear of at the edges of `shown`.
+fn covers(shown: &[DisplayShown]) -> Sides {
+    match shown {
+        [only] => only.size.safe_area,
+        _ => Sides::ZERO,
+    }
+}
+
 /// What the displays `shown` take of the desktop together.
 fn span(shown: &[DisplayShown]) -> Rect {
-    let areas = shown.iter().map(DisplayShown::clear);
+    let areas = shown.iter().map(|one| laid_over(one, shown.len() == 1));
     areas
         .reduce(|whole, area| whole.union(area))
         .unwrap_or(Rect::ZERO)
@@ -166,10 +183,10 @@ fn span(shown: &[DisplayShown]) -> Rect {
 fn canvas(shown: &[DisplayShown], whole: Rect) -> Canvas {
     let scales = shown.iter().map(|shown| shown.size.pixels_per_point);
     let raster = scales.reduce(f32::min).unwrap_or(1.0);
-    let parts = shown.iter().map(|shown| CanvasPart {
-        surface: dock_surface(shown.window),
-        area: shown.clear().translate(-whole.min.to_vec2()),
-        raster: shown.size.pixels_per_point,
+    let parts = shown.iter().map(|one| CanvasPart {
+        surface: dock_surface(one.window),
+        area: laid_over(one, shown.len() == 1).translate(-whole.min.to_vec2()),
+        raster: one.size.pixels_per_point,
     });
     let all = CanvasPart {
         surface: DOCK_SURFACE,
@@ -229,6 +246,7 @@ impl RootDock {
         if *self.surface.canvas() != canvas {
             self.surface.show_on(canvas);
         }
+        self.surface.set_safe_area(covers(shown));
         let held = self.around;
         if held.with_untracked(|held| *held != around) {
             self.surface.enter(|| held.set(around));
@@ -527,6 +545,7 @@ impl Root {
             },
         )?;
         surface.hand_tab_on();
+        surface.set_safe_area(covers(shown));
         let (heard, around, input, opened) = made.get().ok_or("the root's dock was not built")?;
         Ok(RootDock {
             surface,

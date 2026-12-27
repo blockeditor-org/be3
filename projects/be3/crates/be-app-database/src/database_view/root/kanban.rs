@@ -37,7 +37,7 @@ pub fn Kanban(data: Data) -> NodeId {
         })
     });
     view! {
-        <Frame fill=ColorRole::Background>
+        <Frame fill=ColorRole::Background fill_insets=true>
             <List spacing=Space::None>
                 <Show
                     value={ready}

@@ -27,7 +27,7 @@ pub fn Spreadsheet(data: Data) -> NodeId {
     let empty = create_memo(move || fields.with(Vec::is_empty));
     let keyboard = Callback::new(keyboard(data));
     view! {
-        <Frame fill=ColorRole::Background>
+        <Frame fill=ColorRole::Background fill_insets=true>
             <List spacing=Space::None>
                 <Show
                     value={empty}

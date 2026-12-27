@@ -102,7 +102,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
     let (title_off, page_off, delete_off) = (data.read_only, data.read_only, data.read_only);
     let editor = data.editor();
     let row = view! {
-        <Frame fill=ColorRole::Background>
+        <Frame fill=ColorRole::Background fill_insets=true>
             <List spacing=Space::None>
                 <ListItem grow=1.0>
                     <Page>

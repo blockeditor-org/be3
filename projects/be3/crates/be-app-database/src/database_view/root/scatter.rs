@@ -34,7 +34,7 @@ pub fn Scatter(data: Data) -> NodeId {
     let axes = axis_fields(data);
     let ready = create_memo(move || axes.get().is_some());
     view! {
-        <Frame fill=ColorRole::Background>
+        <Frame fill=ColorRole::Background fill_insets=true>
             <List spacing=Space::None>
                 <Show
                     value={ready}

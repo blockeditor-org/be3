@@ -2,7 +2,7 @@ use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::Action;
-use beui_view::types::{AboveEmbeds, Overflow, Sides};
+use beui_view::types::{AboveEmbeds, InsetSides, Overflow, Sides};
 
 use crate::styled::DockMenu;
 use crate::unstyled::{DockStackHandle, DockStackPage, DockSwitcherCardHandle, DockSwitcherHandle};
@@ -19,7 +19,7 @@ use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::title_action;
 use beui_dock::TabId;
-use beui_view::primitives::{Interactive, Layers};
+use beui_view::primitives::{self, Interactive, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
@@ -32,9 +32,8 @@ const BAR_MARGIN: Space = Space::Md;
 /// How far below it a page begins at rest.
 const BAR_CLEAR: Space = Space::Xs;
 const BAR_PADDING: Space = Space::Xs;
-/// Where the page fades out: from so far above the bar's edge, over which it is gone, to so far
-/// behind it, where only the bar's round ends show it.
-const FADE_ABOVE: Space = Space::Xs2;
+/// How far behind the bar the page is whole, where only the bar's round ends show it: from there it
+/// fades out to the window's edge, so that what a phone shows there (its clock) is read over it.
 const FADE_BEHIND: Space = Space::Md;
 /// What its round ends keep of what it holds.
 const BAR_ENDS: Space = Space::Md;
@@ -82,9 +81,11 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         false => uncovered.get(),
     });
     let theme = use_theme().kind;
+    let fade_length = BAR_MARGIN.px() + FADE_BEHIND.px();
+    let covers = create_signal(Sides::ZERO);
     let fade = create_memo(move || match theme.get() {
         ThemeKind::EPaper => Sides::ZERO,
-        _ => Sides::ZERO.bottom(FADE_ABOVE.px() + FADE_BEHIND.px()),
+        _ => Sides::ZERO.bottom(covers.get().top + fade_length),
     });
     // Over the page lie what it fades into above the bar, where a phone's clock is too, and the bar,
     // which takes what is pressed between its buttons.
@@ -92,15 +93,16 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     let built = view! {
         <Layers>
             <List spacing=Space::None>
-                <ListItem length={BAR_MARGIN.px() + FADE_BEHIND.px()}>
-                    <Frame
-                        @node_ref=&over
-                        fill=ColorRole::Background
-                        fill_insets=true
-                        fade_edges={fade}
-                        inert=true
-                        @test_id={"dock.stack.fade"}
-                    />
+                <ListItem length={fade_length}>
+                    <primitives::Frame takes_insets={InsetSides::ALL.bottom(false)} on_insets={covers}>
+                        <Frame
+                            @node_ref=&over
+                            fill=ColorRole::Background
+                            fade_edges={fade}
+                            inert=true
+                            @test_id={"dock.stack.fade"}
+                        />
+                    </primitives::Frame>
                 </ListItem>
             </List>
             <Frame padding={Padding::all(BAR_MARGIN).bottom(BAR_CLEAR)}>

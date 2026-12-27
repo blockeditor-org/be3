@@ -239,7 +239,10 @@ impl Fixture {
                 }
             }
         });
+        let whole = displays.iter().map(|shown| shown.screen);
+        let whole = whole.fold(SCREEN, |whole, area| whole.union(area));
         self.around.update(|around| around.displays = displays);
+        self.test.resize(whole.max.to_vec2());
         self.test.settle();
     }
 

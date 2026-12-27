@@ -149,7 +149,7 @@ pub fn ListView(data: Data) -> NodeId {
     };
     let collection = ComponentRef::<CollectionApi<Line>>::new();
     view! {
-        <Frame fill=ColorRole::Background>
+        <Frame fill=ColorRole::Background fill_insets=true>
             <Container>|viewport: ReadSignal<Vec2>| {
                 let opened = create_memo(move || data.selected_row());
                 create_effect(move || {

@@ -12,7 +12,7 @@ use be_lib_ui_types::{ScreenInputState, WatchedScreen};
 use beui::dock_host::styled::{DockDisplay, DockHost, DockHostLayout};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Align, Direction, Modifiers, NodeId, Pos2, Rect};
+use beui::{Direction, Modifiers, NodeId, Pos2, Rect};
 
 use edges::HiddenBands;
 use window_keys::{WindowShortcuts, tab_keys};
@@ -74,7 +74,10 @@ pub fn Desk(
     let keeps_super = create_memo(move || around.with(|around| around.keeps_super));
     let locked = create_memo(move || around.with(|around| around.locked));
     let first = create_memo(move || {
-        displays.with(|displays| displays.first().map_or(Rect::ZERO, |first| first.screen))
+        displays.with(|displays| match displays.as_slice() {
+            [first, _, ..] => Some(first.screen),
+            _ => None,
+        })
     });
     view! {
         <Layers>
@@ -94,22 +97,37 @@ pub fn Desk(
     }
 }
 
-/// Its children over `area` of the document.
+/// Its children over `area` of the document, or all of it, where they are offered what covers its
+/// edges as insets: what has a size of its own passes none on.
 #[component]
-fn OnDisplay(area: Memo<Rect>, children: Child) -> NodeId {
-    let size = |length: f32| Length::Size(Size::Custom(length));
+fn OnDisplay(area: Memo<Option<Rect>>, children: Child) -> NodeId {
+    let placed = create_memo(move || area.with(Option::is_some));
+    let filling = create_memo(move || f32::from(!placed.get()));
+    let [left, top] = [
+        create_memo(move || area.get().map_or(0.0, |area| area.min.x)),
+        create_memo(move || area.get().map_or(0.0, |area| area.min.y)),
+    ];
+    let [width, height] = [
+        create_memo(move || area.get().map(|area| area.width())),
+        create_memo(move || area.get().map(|area| area.height())),
+    ];
     view! {
-        <List spacing=Space::None align=Align::Start>
-            <Frame height={move || size(area.get().min.y)} />
-            <List direction=Direction::Horizontal spacing=Space::None align=Align::Start>
-                <Frame width={move || size(area.get().min.x)} />
-                <Frame
-                    width={move || size(area.get().width())}
-                    height={move || size(area.get().height())}
-                >
-                    {children}
-                </Frame>
-            </List>
+        <List spacing=Space::None>
+            <Show value={placed}>
+                <ListItem length={top}>
+                    <Frame />
+                </ListItem>
+            </Show>
+            <ListItem length={height} grow={filling}>
+                <List direction=Direction::Horizontal spacing=Space::None>
+                    <Show value={placed}>
+                        <ListItem length={left}>
+                            <Frame />
+                        </ListItem>
+                    </Show>
+                    <ListItem length={width} grow={filling}>{children}</ListItem>
+                </List>
+            </ListItem>
         </List>
     }
 }

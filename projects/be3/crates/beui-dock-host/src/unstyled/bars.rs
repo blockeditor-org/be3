@@ -25,9 +25,7 @@ use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::input::PointerId;
 use beui_view::types::window::{WindowId, WindowPlacement, WindowReport};
-use beui_view::types::{
-    Align, Align2, Color, Direction, Extent, LayerLevel, Placement, PointerPress,
-};
+use beui_view::types::{Align, Align2, Color, Direction, LayerLevel, Placement, PointerPress};
 use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2, vec2};
 use beui_view::window::WindowHandle;
 
@@ -1170,14 +1168,17 @@ fn DockBand(dock: State, holder: BarHolder, edge: DockEdge) -> NodeId {
             <DockTabBand dock holder edge />
         };
     };
-    let room = create_memo(move || Extent::px(dock.band_room(at, edge)));
-    match edge.direction() {
-        Direction::Horizontal => view! {
-            <Frame height={room} />
-        },
-        Direction::Vertical => view! {
-            <Frame width={room} />
-        },
+    let room = create_memo(move || dock.band_room(at, edge));
+    let along = edge.direction();
+    // One without room is not there, or it would keep the window's insets from what is beside it.
+    view! {
+        <List direction={along.across()} spacing=0.0>
+            <Show value={move || room.get() > 0.0}>
+                <ListItem length={room}>
+                    <Frame />
+                </ListItem>
+            </Show>
+        </List>
     }
 }
 
