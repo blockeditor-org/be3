@@ -168,12 +168,8 @@ impl EditorWire {
     }
 
     /// Yields one encoded item on a stream the instance serves, unless it has no credit.
-    pub fn stream_item(&mut self, op: OpId, item: &[u8]) -> bool {
-        self.connection.ready(op)
-            && self
-                .connection
-                .yield_item(op, &Carried::encoded(item.to_vec()))
-                .is_ok()
+    pub fn stream_item(&mut self, op: OpId, item: &Carried) -> bool {
+        self.connection.ready(op) && self.connection.yield_item(op, item).is_ok()
     }
 
     fn published_watch(&mut self, started: Started, heard: &mut Vec<EditorHeard>) {

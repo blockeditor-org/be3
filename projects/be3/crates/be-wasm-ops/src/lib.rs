@@ -11,7 +11,7 @@ use be_wasm_schema::{Decode, Encode, Schema};
 pub use be_wasm_interface::interface;
 /// What an interface's schema says of each method: its id, name and `OpKind`.
 pub use be_wasm_schema::interface::{Method, OpKind};
-pub use be_wasm_schema::{ZeroedBytes, ZeroesOnDrop};
+pub use be_wasm_schema::{Secrecy, ZeroedBytes, ZeroesOnDrop};
 
 pub mod access;
 
@@ -103,8 +103,8 @@ impl Side {
 /// answer of a `Complete` with no error; the others carry none). A frame is its head's length, a
 /// byte, its head, then what it carries, as its sender encoded it: a side that only relays or
 /// tells apart frames reads their heads alone, with no second copy of what may be a secret or a
-/// large value. The length's highest bit says whether what it carries holds a secret
-/// (`is_secret`).
+/// large value. The length's two highest bits say how secret what it carries is
+/// (`secrecy`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum FrameHead {
@@ -133,35 +133,41 @@ pub enum FrameHead {
     },
 }
 
-/// The bit of a frame's first byte that says whether it carries a secret.
-const SECRET: u8 = 0x80;
+/// The bits of a frame's first byte that say how secret it is, and the most a head's length is.
+const HELD: u8 = 0x80;
+const AHEAD: u8 = 0x40;
+const LENGTH: u8 = 0x3f;
 
-/// Whether `frame` carries a secret: a value of a type that says it is one
-/// (`#[schema(secret = ..)]`, as be-wasm-password's `Password`), however deep, or frames of which
-/// one does (`Frames`).
-pub fn is_secret(frame: &[u8]) -> bool {
-    frame.first().is_some_and(|first| first & SECRET != 0)
+/// How secret `frame` is: as secret as the most secret value in what it carries, however deep
+/// (`#[schema(secrecy = ..)]`, as be-wasm-password's `Password`), or, where it carries frames on
+/// (`Frames`), as the most secret of them.
+pub fn secrecy(frame: &[u8]) -> Secrecy {
+    match frame.first() {
+        Some(first) if first & HELD != 0 => Secrecy::Held,
+        Some(first) if first & AHEAD != 0 => Secrecy::Ahead,
+        _ => Secrecy::Open,
+    }
 }
 
-/// Frames as an op carries them on for others: a secret where one of them is.
+/// Frames as an op carries them on for others, as secret as the most secret of them.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, secret = |frames| frames.0.iter().any(|frame| is_secret(frame)))]
+#[schema(unfrozen, secrecy = |frames| frames.0.iter().map(|frame| secrecy(frame)).max().unwrap_or_default())]
 pub struct Frames(pub Vec<Vec<u8>>);
 
 /// What a frame carries, encoded: a call's arguments, an answer or an item. Zeroed as it drops.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct Carried {
     bytes: ZeroedBytes,
-    secret: bool,
+    secrecy: Secrecy,
 }
 
 impl Carried {
     pub fn of<T: Encode + ?Sized>(value: &T) -> Self {
-        let (bytes, secret) =
+        let (bytes, secrecy) =
             be_wasm_schema::encode_telling(value).expect("operation values always encode");
         Self {
             bytes: bytes.into(),
-            secret,
+            secrecy,
         }
     }
 
@@ -169,14 +175,14 @@ impl Carried {
     pub fn encoded(bytes: Vec<u8>) -> Self {
         Self {
             bytes: bytes.into(),
-            secret: false,
+            secrecy: Secrecy::Open,
         }
     }
 
     /// It as a frame of no op, with no head: what instances of modules send each other that are
-    /// no calls (a worker's jobs and answers), which says as any frame whether it holds a secret.
+    /// no calls (a worker's jobs and answers), which says as any frame how secret it is.
     pub fn alone(&self) -> Vec<u8> {
-        framed(&[], self, self.secret)
+        framed(&[], self, self.secrecy)
     }
 }
 
@@ -192,11 +198,11 @@ impl FrameHead {
     /// The frame of this head carrying `carried`, in one buffer sized up front: no copy of what
     /// it carries is left behind by a buffer that grew.
     pub fn frame(self, carried: &Carried) -> Vec<u8> {
-        self.framed(carried, carried.secret)
+        self.framed(carried, carried.secrecy)
     }
 
-    fn framed(self, carried: &[u8], secret: bool) -> Vec<u8> {
-        framed(&encode(&self), carried, secret)
+    fn framed(self, carried: &[u8], secrecy: Secrecy) -> Vec<u8> {
+        framed(&encode(&self), carried, secrecy)
     }
 
     /// What `frame` says before what it carries. Its first bytes, as many as hold its head, are
@@ -226,11 +232,15 @@ impl FrameHead {
     }
 }
 
-fn framed(head: &[u8], carried: &[u8], secret: bool) -> Vec<u8> {
+fn framed(head: &[u8], carried: &[u8], secrecy: Secrecy) -> Vec<u8> {
     let length = u8::try_from(head.len()).expect("a frame's head is short");
-    assert!(length < SECRET, "a frame's head is short");
+    assert!(length <= LENGTH, "a frame's head is short");
     let mut frame = Vec::with_capacity(1 + head.len() + carried.len());
-    frame.push(if secret { length | SECRET } else { length });
+    frame.push(match secrecy {
+        Secrecy::Open => length,
+        Secrecy::Ahead => length | AHEAD,
+        Secrecy::Held => length | HELD,
+    });
     frame.extend_from_slice(head);
     frame.extend_from_slice(carried);
     frame
@@ -239,7 +249,7 @@ fn framed(head: &[u8], carried: &[u8], secret: bool) -> Vec<u8> {
 fn halves(frame: &[u8]) -> Result<(&[u8], &[u8]), FrameError> {
     frame
         .split_first()
-        .and_then(|(length, rest)| rest.split_at_checked(usize::from(*length & !SECRET)))
+        .and_then(|(length, rest)| rest.split_at_checked(usize::from(*length & LENGTH)))
         .ok_or_else(|| FrameError("it is cut short".into()))
 }
 
@@ -267,7 +277,7 @@ pub fn unparented_start(frame: &[u8]) -> Result<Vec<u8>, FrameError> {
             method,
             kind,
         }
-        .framed(args, is_secret(frame))),
+        .framed(args, secrecy(frame))),
         _ => Err(FrameError("it is not a start".into())),
     }
 }
@@ -367,9 +377,13 @@ impl Drop for ZeroedFrames {
 /// `value` as another value holds it encoded: not a secret, since the frame that carries the
 /// other would not say that it holds one.
 pub fn encode<T: Encode + ?Sized>(value: &T) -> Vec<u8> {
-    let (bytes, secret) =
+    let (bytes, secrecy) =
         be_wasm_schema::encode_telling(value).expect("operation values always encode");
-    assert!(!secret, "a secret is encoded within another value");
+    assert_eq!(
+        secrecy,
+        Secrecy::Open,
+        "a secret is encoded within another value"
+    );
     bytes
 }
 
@@ -691,7 +705,7 @@ impl Connection {
                     let outcome = match error {
                         None => Outcome::Ok(Carried {
                             bytes: carried.to_vec().into(),
-                            secret: is_secret(frame),
+                            secrecy: secrecy(frame),
                         }),
                         Some(error) => Outcome::Err(error),
                     };
