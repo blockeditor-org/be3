@@ -1,6 +1,6 @@
 use be_lib_geometry::Vec2;
-use be_lib_ui_types::WindowId;
 use be_lib_ui_types::window::WindowPlacement;
+use be_lib_ui_types::{MainPointer, PreferenceLayer, WindowId};
 use be_lib_window_system::app::{AppWindow, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
@@ -68,11 +68,22 @@ impl Simulation {
         self.displays = Some(displays);
     }
 
+    /// Is pointed at by finger, with no mouse.
+    pub fn be_touched(&mut self) {
+        self.reports.system_preferences(PreferenceLayer {
+            pointer: Some(MainPointer::Coarse),
+            ..PreferenceLayer::EMPTY
+        });
+    }
+
     /// Is an e-paper tablet: a touchscreen with no keyboard, whose refresh has nothing to clear.
     pub fn be_epaper(&mut self) {
         self.reports.keyboard_attached(false);
         self.reports.touchscreen_attached(true);
-        self.reports.system_preferences(Epaper::preferences());
+        self.reports.system_preferences(PreferenceLayer {
+            pointer: Some(MainPointer::Coarse),
+            ..Epaper::preferences()
+        });
         self.epaper = Some(Epaper::new(|| {}));
     }
 

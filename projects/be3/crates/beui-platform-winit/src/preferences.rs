@@ -34,6 +34,7 @@ impl SystemPreferences {
             motion: None,
             canvas_touch: None,
             text_scale: self.text_scale,
+            pointer: None,
         })
     }
 
@@ -115,6 +116,7 @@ mod portal {
             text_scale: (settings.read::<f64>(INTERFACE, TEXT_SCALING_FACTOR).await)
                 .ok()
                 .map(text_scale),
+            pointer: None,
         };
         publish(desktop, layer, wake);
         futures_util::pin_mut!(changes);

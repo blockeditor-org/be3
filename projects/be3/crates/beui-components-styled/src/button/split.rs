@@ -11,7 +11,6 @@ use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::place::{Place, Placed};
 use crate::text::{Icon, Text};
-use crate::theme::use_density;
 use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 
@@ -169,9 +168,9 @@ fn HalfFace(
             false => ColorRole::None,
         }
     });
-    let density = use_density();
+    let pointer = use_main_pointer();
     // Within the frame's inset the two are as tall as another button.
-    let height = create_memo(move || match place.get().height(false, density.get()) {
+    let height = create_memo(move || match place.get().height(false, pointer.get()) {
         Length::AtLeast(size) => Length::AtLeast(Size::Custom(size.px() - 2.0 * INSET.px())),
         height => height,
     });

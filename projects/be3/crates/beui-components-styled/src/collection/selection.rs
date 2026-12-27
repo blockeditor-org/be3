@@ -4,7 +4,6 @@ use crate::button::Button;
 use crate::frame::{ColorRole, Frame};
 use crate::list::List;
 use crate::text::Text;
-use crate::theme::{Density, provide_density};
 use crate::tokens::{Padding, Space};
 use crate::toolbar::Toolbar;
 use beui_components_unstyled as unstyled;
@@ -19,8 +18,6 @@ const PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
 /// How many items a finger selected, and what to do with them.
 #[component]
 pub(super) fn SelectionBar(selection: CollectionSelectionHandle) -> NodeId {
-    // It is there for fingers, whatever the device.
-    provide_density(create_memo(|| Density::Comfortable));
     let CollectionSelectionHandle {
         said,
         has_menu,

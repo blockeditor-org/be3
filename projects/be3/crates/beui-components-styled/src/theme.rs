@@ -1,6 +1,6 @@
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Color, Color32, ColorDefinitions, ColorVar, SchemeColors};
+use beui_view::types::{Color, Color32, ColorDefinitions, ColorVar, MainPointer, SchemeColors};
 
 use crate::frame::{Border, ColorRole};
 use crate::text::use_text_room;
@@ -536,42 +536,22 @@ fn tree_theme_store() -> ThemeStore {
     })
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Density {
-    #[default]
-    Compact,
-    Comfortable,
-}
-
-#[derive(Clone, Copy)]
-struct DensityContext(Memo<Density>);
-
-pub fn provide_density(density: Memo<Density>) {
-    provide_context(DensityContext(density));
-}
-
-pub fn use_density() -> Memo<Density> {
-    use_context::<DensityContext>()
-        .map(|DensityContext(density)| density)
-        .unwrap_or_else(|| create_memo(|| Density::Compact))
-}
-
-/// How tall a field is: `Size::Field`, or under `Density::Comfortable` tall enough to tap.
+/// How tall a field is: `Size::Field`, or under `MainPointer::Coarse` tall enough to tap.
 pub(crate) fn use_field_height() -> Memo<Size> {
-    let density = use_density();
-    use_text_room(create_memo(move || match density.get() {
-        Density::Compact => Size::Field,
-        Density::Comfortable => Size::Touch,
+    let pointer = use_main_pointer();
+    use_text_room(create_memo(move || match pointer.get() {
+        MainPointer::Fine => Size::Field,
+        MainPointer::Coarse => Size::Touch,
     }))
 }
 
 /// The least height of what is pressed and is otherwise as tall as its content: enough to tap under
-/// `Density::Comfortable`.
+/// `MainPointer::Coarse`.
 pub(crate) fn use_tap_height() -> Memo<Length> {
-    let density = use_density();
-    create_memo(move || match density.get() {
-        Density::Compact => Length::INTRINSIC,
-        Density::Comfortable => Length::AtLeast(Size::Touch),
+    let pointer = use_main_pointer();
+    create_memo(move || match pointer.get() {
+        MainPointer::Fine => Length::INTRINSIC,
+        MainPointer::Coarse => Length::AtLeast(Size::Touch),
     })
 }
 

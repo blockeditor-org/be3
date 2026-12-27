@@ -78,6 +78,19 @@ pub mod types {
         Off,
     }
 
+    /// How finely the device's main pointer points, as its platform says and CSS's
+    /// `pointer: coarse` does. It is the device's, not what was last pressed with: nothing is
+    /// laid out anew as someone with both reaches for the screen.
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum MainPointer {
+        /// A mouse or a touchpad.
+        #[default]
+        Fine,
+        /// A finger, which needs more room to press.
+        Coarse,
+    }
+
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Preferences {
@@ -85,6 +98,7 @@ pub mod types {
         pub motion: Motion,
         pub canvas_touch: CanvasTouch,
         pub text_scale: crate::text_scale::TextScale,
+        pub pointer: MainPointer,
     }
 
     /// Read with every field defaulted, as a settings block saved it.
@@ -95,6 +109,7 @@ pub mod types {
         pub motion: Option<Motion>,
         pub canvas_touch: Option<CanvasTouch>,
         pub text_scale: Option<crate::text_scale::TextScale>,
+        pub pointer: Option<MainPointer>,
     }
 }
 
@@ -111,5 +126,5 @@ pub use pointer::{
     InputDevice, MAX_POINTER_SPEED, MIN_POINTER_SPEED, PointerSetting, PointerSettings,
     PointerSpeed,
 };
-pub use preferences::{CanvasTouch, Motion, PreferenceLayer, Preferences, ThemeKind};
+pub use preferences::{CanvasTouch, MainPointer, Motion, PreferenceLayer, Preferences, ThemeKind};
 pub use text_scale::TextScale;

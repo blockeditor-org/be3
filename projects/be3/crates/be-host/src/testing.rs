@@ -50,6 +50,8 @@ pub struct Seams {
     pub share_sheet: bool,
     /// Where drive records its window from its start on, with what its apps present a frame late.
     pub recorded: Option<PathBuf>,
+    /// Whether it is pointed at by finger, with no mouse (`Simulation::be_touched`).
+    pub touched: bool,
     /// Whether it is an e-paper tablet with no keyboard (`Simulation::be_epaper`).
     pub epaper: bool,
     /// Whether the window is drawn, on the machine's GPU (lavapipe, where a test gives it no
@@ -275,6 +277,9 @@ fn start(
     stepped.safe_area = seams.safe_area;
     if let Some(window) = stepped.simulation() {
         window.share_sheet = seams.share_sheet;
+        if seams.touched {
+            window.be_touched();
+        }
         if seams.epaper {
             window.be_epaper();
         }

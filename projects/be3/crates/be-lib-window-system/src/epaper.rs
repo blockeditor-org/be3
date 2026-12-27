@@ -31,6 +31,7 @@ impl Epaper {
             motion: Some(Motion::Instant),
             canvas_touch: None,
             text_scale: None,
+            pointer: None,
         }
     }
 }
