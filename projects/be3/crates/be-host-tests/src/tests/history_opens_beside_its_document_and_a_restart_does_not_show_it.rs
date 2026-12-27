@@ -23,11 +23,14 @@ fn history_opens_beside_its_document_and_a_restart_does_not_show_it() {
 
     host.become_a_phone("390x844");
     host.pause(600);
+    host.click("TreeItem \"Recipes\"");
     host.wait("#text.surface");
-    host.click("#dock.menu");
-    host.click("MenuItem \"History\"");
-    host.wait(TITLE);
     host.pause(600);
+    host.click("#dock.menu");
+    host.pause(600);
+    host.click("#dock.menu.workspace.history");
+    host.pause(600);
+    host.wait(TITLE);
     assert!(!host.shown("#text.surface"), "it is a page over the text");
     host.snapshot("on_a_phone_a_documents_history_is_a_page_over_it");
     host.click("#dock.back");
