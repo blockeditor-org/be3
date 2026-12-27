@@ -296,21 +296,54 @@ pub fn escaped_tree_update(
     })
 }
 
+/// Why accessibility looks at a node: what tells of a change says which it is, so no node is
+/// described to find out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Mark(u8);
+
+impl Mark {
+    /// It has another place or size; what it is has not changed, nor what it holds.
+    pub(crate) const MOVED: Self = Self(1);
+    /// What it says of itself changed.
+    pub(crate) const OWN: Self = Self(1 << 1);
+    /// It may hold other nodes, or in another order.
+    pub(crate) const LISTS: Self = Self(1 << 2);
+    /// What was kept of it is gone (`AccessibilityTree::forget`).
+    const LOST: Self = Self(1 << 3);
+    /// All it holds may be in another part.
+    const PARTS: Self = Self(1 << 4);
+
+    fn has(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+
+    fn and(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+/// What is to be looked at of a node in `pass`: itself, for `mark`, and those it lists in `within`.
+#[derive(Default)]
+struct Marked {
+    pass: u64,
+    mark: Mark,
+    within: Vec<NodeId>,
+}
+
 #[derive(Default)]
 pub struct AccessibilityTree {
     root: Option<NodeId>,
     entries: NodeMap<Entry>,
-    spaces: HashMap<SpaceId, (Entry, u64)>,
-    parents: NodeMap<NodeId>,
-    marks: NodeMap<u64>,
-    reached: NodeMap<u64>,
+    spaces: HashMap<SpaceId, Entry>,
+    /// What lists each node: the node it is in, or a space inside that.
+    parents: NodeMap<SpaceId>,
+    marks: NodeMap<Marked>,
     gathered: NodeMap<Gathering>,
     detached: NodeMap<Spot>,
     moved: Vec<SpaceId>,
     pass: u64,
     focus: Option<AccessNodeId>,
     changed: Vec<SpaceId>,
-    orphaned: Vec<AccessNodeId>,
     scale: Option<f32>,
     inert: HashSet<NodeId>,
     /// The nodes that root a view's tree, in the order the whole tree has them: each node whose
@@ -378,7 +411,6 @@ impl Frame {
 
 struct Entry {
     node: Node,
-    focus: Option<AccessNodeId>,
     key: Spot,
     /// The view it was sent in last, none for the main window's
     /// (`Document::split_into_views`).
@@ -431,46 +463,91 @@ impl Parting<'_> {
     }
 }
 
-#[derive(Default)]
-struct Gathered {
-    children: Vec<AccessNodeId>,
-    focus: Option<AccessNodeId>,
-    /// Whether one of them went to another part, so what lists them is sent again.
+/// What a node says to what lists it once it was looked at.
+#[derive(Clone, Copy, Default)]
+struct Told {
+    /// Whether what it adds to the list may be other than it was.
+    changed: bool,
+    /// Whether a node in it went to another part, so what lists it is sent again.
     parted: bool,
+    /// Whether nodes came or went in it, which what holds it may read (`reads_within`).
+    within: bool,
 }
 
+/// What was found of the nodes in one, with their list if it may have changed.
+#[derive(Default)]
+struct Looked {
+    children: Option<Vec<AccessNodeId>>,
+    parted: bool,
+    within: bool,
+}
+
+/// The described nodes in one that has no node of its own.
 struct Gathering {
     children: Vec<AccessNodeId>,
-    focus: Option<AccessNodeId>,
     key: Spot,
 }
 
 impl AccessibilityTree {
-    pub fn mark(&mut self, id: NodeId, arena: &Arena) {
+    /// Has `id` looked at for `mark`, and so what lists it, up to the root.
+    pub(crate) fn mark(&mut self, id: NodeId, mark: Mark, arena: &Arena) {
         if self.root.is_none() {
             return;
         }
-        let mut current = Some(id);
-        while let Some(node) = current {
-            if self.marks.get(&node) == Some(&self.pass) {
+        let mut current = id;
+        let mut first = self.stamp(id, mark);
+        while first {
+            let parent = self.parents.get(&current).map(|parent| parent.node());
+            let Some(parent) = parent.or_else(|| arena.parent(current)) else {
                 return;
-            }
-            self.marks.insert(node, self.pass);
-            current = self
-                .parents
-                .get(&node)
-                .copied()
-                .or_else(|| arena.parent(node));
+            };
+            first = self.stamp(parent, Mark::default());
+            let marked = self.marks.get_mut(&parent);
+            marked.expect("it was just stamped").within.push(current);
+            current = parent;
         }
     }
 
-    pub fn mark_placed(&mut self, id: NodeId, parent: Option<NodeId>, arena: &Arena) {
+    /// Whether `id` was not marked yet.
+    fn stamp(&mut self, id: NodeId, mark: Mark) -> bool {
+        let pass = self.pass;
+        let marked = self.marks.get_or_default(id);
+        let first = marked.pass != pass;
+        if first {
+            marked.pass = pass;
+            marked.mark = Mark::default();
+            marked.within.clear();
+        }
+        marked.mark = marked.mark.and(mark);
+        first
+    }
+
+    fn marked(&self, id: NodeId) -> bool {
+        self.marks
+            .get(&id)
+            .is_some_and(|marked| marked.pass == self.pass)
+    }
+
+    /// What `id` was marked for, which it no longer is.
+    fn take_marks(&mut self, id: NodeId) -> (Mark, Vec<NodeId>) {
+        let pass = self.pass;
+        let marked = self.marks.get_mut(&id);
+        match marked.filter(|marked| marked.pass == pass) {
+            Some(marked) => {
+                marked.pass = pass.wrapping_sub(1);
+                (marked.mark, std::mem::take(&mut marked.within))
+            }
+            None => (Mark::default(), Vec::new()),
+        }
+    }
+
+    pub(crate) fn mark_placed(&mut self, id: NodeId, parent: Option<NodeId>, arena: &Arena) {
         if let Some(parent) = parent
             && !self.parents.contains_key(&id)
         {
-            self.parents.insert(id, parent);
+            self.parents.insert(id, SpaceId::of(parent));
         }
-        self.mark(id, arena);
+        self.mark(id, Mark::MOVED, arena);
     }
 
     pub fn move_space(&mut self, space: SpaceId) {
@@ -479,15 +556,17 @@ impl AccessibilityTree {
         }
     }
 
+    /// Lets go of what is kept of `id` alone, which is no longer placed or stands for another.
     pub fn forget(&mut self, id: NodeId, arena: &Arena) {
-        self.mark(id, arena);
-        if let Some(entry) = self.entries.remove(&id) {
-            self.orphaned.extend_from_slice(entry.node.children());
-        }
+        self.mark(id, Mark::LOST, arena);
+        self.drop_kept(id);
         self.parents.remove(&id);
-        self.marks.remove(&id);
-        self.reached.remove(&id);
-        self.gathered.remove(&id);
+    }
+
+    /// Whether anything was kept of `id`, let go of now.
+    fn drop_kept(&mut self, id: NodeId) -> bool {
+        let described = self.entries.remove(&id).is_some();
+        let gathered = self.gathered.remove(&id).is_some();
         self.detached.remove(&id);
         self.spanning.remove(&id);
         if self.parted.contains_key(&id) {
@@ -495,11 +574,29 @@ impl AccessibilityTree {
         }
         if !self.spaces.is_empty() {
             for slot in 1..SPACE_SLOTS {
-                if let Some((entry, _)) = self.spaces.remove(&SpaceId::inside(id, slot as u8)) {
-                    self.orphaned.extend_from_slice(entry.node.children());
+                self.spaces.remove(&SpaceId::inside(id, slot as u8));
+            }
+        }
+        described || gathered
+    }
+
+    /// Lets go of `ids`, which no longer show, and of all in them; whether anything was kept.
+    fn let_go(&mut self, mut ids: Vec<NodeId>, arena: &Arena) -> bool {
+        let mut any = false;
+        while let Some(id) = ids.pop() {
+            if self.drop_kept(id) {
+                any = true;
+                if let Some(element) = arena.try_get(id) {
+                    element.for_each_child(&mut |child| ids.push(child));
                 }
             }
         }
+        any
+    }
+
+    /// Whether `id` was looked at and shows.
+    fn known(&self, id: NodeId) -> bool {
+        self.entries.contains_key(&id) || self.gathered.contains_key(&id)
     }
 
     pub fn reset(&mut self) {
@@ -521,7 +618,7 @@ impl AccessibilityTree {
             }
             self.changed.push(SpaceId::of(*overlay));
             // A node may be described by its own node, by that of a space in it, or by neither.
-            let mut above = self.parents.get(overlay).copied();
+            let mut above = self.parents.get(overlay).map(|above| above.node());
             while let Some(id) = above {
                 let inside = (1..SPACE_SLOTS).map(|slot| SpaceId::inside(id, slot as u8));
                 let mut described: Vec<SpaceId> = inside.chain([SpaceId::of(id)]).collect();
@@ -530,7 +627,7 @@ impl AccessibilityTree {
                     self.changed.extend(described);
                     break;
                 }
-                above = self.parents.get(&id).copied();
+                above = self.parents.get(&id).map(|above| above.node());
             }
         }
     }
@@ -543,70 +640,26 @@ impl AccessibilityTree {
         held.map(|(part, _)| *part)
     }
 
-    fn stale(&self, id: NodeId) -> bool {
-        self.marks.get(&id) == Some(&self.pass)
-    }
-
     fn entry(&self, key: SpaceId) -> Option<&Entry> {
         match key.slot() {
             0 => self.entries.get(&key.node()),
-            _ => self.spaces.get(&key).map(|(entry, _)| entry),
+            _ => self.spaces.get(&key),
         }
     }
 
     fn entry_mut(&mut self, key: SpaceId) -> Option<&mut Entry> {
         match key.slot() {
             0 => self.entries.get_mut(&key.node()),
-            _ => self.spaces.get_mut(&key).map(|(entry, _)| entry),
+            _ => self.spaces.get_mut(&key),
         }
     }
 
-    fn reached(&self, key: SpaceId) -> bool {
-        match key.slot() {
-            0 => self.reached.get(&key.node()) == Some(&self.pass),
-            _ => self
-                .spaces
-                .get(&key)
-                .is_some_and(|(_, reached)| *reached == self.pass),
-        }
-    }
-
-    fn remove_entry(&mut self, key: SpaceId) -> Option<Entry> {
-        match key.slot() {
-            0 => self.entries.remove(&key.node()),
-            _ => self.spaces.remove(&key).map(|(entry, _)| entry),
-        }
-    }
-
-    fn purge(&mut self, document: &Document, dropped: Vec<SpaceId>) {
-        let mut pending = dropped;
-        while let Some(key) = pending.pop() {
-            if self.reached(key) {
-                continue;
-            }
-            if let Some(entry) = self.remove_entry(key) {
-                pending.extend(
-                    entry
-                        .node
-                        .children()
-                        .iter()
-                        .filter_map(|child| document.local_key(*child)),
-                );
-            }
-        }
-    }
-
+    /// Tells where the spaces that moved are now.
     fn follow_moved_spaces(&mut self, document: &Document) {
         for space in std::mem::take(&mut self.moved) {
-            let Some((entry, _)) = self.spaces.get_mut(&space) else {
-                continue;
-            };
-            let mut node = entry.node.clone();
-            if !document.place_space(&mut node, space, entry.key) {
-                continue;
-            }
-            if node != entry.node {
-                entry.node = node;
+            if let Some(entry) = self.spaces.get_mut(&space)
+                && document.place_space(&mut entry.node, space, entry.key)
+            {
                 self.changed.push(space);
             }
         }
@@ -651,14 +704,24 @@ impl AccessibilityView<'_> {
             .entries
             .iter()
             .map(|(_, entry)| &entry.node)
-            .chain(self.tree.spaces.values().map(|(entry, _)| &entry.node))
+            .chain(self.tree.spaces.values().map(|entry| &entry.node))
     }
+}
+
+/// What `Pass::look_within` looks at in a node.
+struct Look {
+    mark: Mark,
+    /// Those of what it lists that were marked.
+    dirty: Vec<NodeId>,
+    /// Whether what it holds is placed by something else than it was.
+    afresh: bool,
+    /// Whether what it holds may be in another part.
+    parts: bool,
 }
 
 struct Pass<'a> {
     document: &'a Document,
     tree: &'a mut AccessibilityTree,
-    dropped: Vec<SpaceId>,
     described: usize,
     walked: usize,
 }
@@ -680,36 +743,36 @@ impl Pass<'_> {
         Some((key, placed.rect.size()))
     }
 
-    fn visit(
-        &mut self,
-        id: NodeId,
-        parent: Option<NodeId>,
-        frame: Frame,
-        force: bool,
-        out: &mut Gathered,
-    ) {
+    /// Looks at `id`, which `parent` lists, for what it was marked for, and at what was marked in it.
+    fn visit(&mut self, id: NodeId, parent: Option<SpaceId>, frame: Frame, force: bool) -> Told {
         let document = self.document;
-        if !document.arena.contains(id) {
-            return;
-        }
         self.walked += 1;
+        let (mark, dirty) = self.tree.take_marks(id);
+        if !document.arena.contains(id) {
+            return Told {
+                changed: true,
+                within: true,
+                parted: false,
+            };
+        }
+        let mut told = Told {
+            changed: mark.has(Mark::LOST),
+            within: mark.has(Mark::LOST),
+            parted: false,
+        };
         if let Some(parent) = parent {
-            self.tree.parents.insert(id, parent);
+            told.changed |= self.tree.parents.insert(id, parent) != Some(parent);
         }
-        let Some(placed) = document.rects.placed(&id) else {
-            return;
-        };
-        let Some((mut key, size)) = self.locate(id, placed, frame) else {
-            return;
-        };
         let element = document.arena.get(id);
-        if document.is_inert(id) {
-            return;
-        }
         let overlay = element.as_any().downcast_ref::<OverlayNode>();
-        if overlay.is_some_and(|node| !node.is_open()) {
-            return;
-        }
+        let shows = !document.is_inert(id) && overlay.is_none_or(OverlayNode::is_open);
+        let placed = document.rects.placed(&id).filter(|_| shows);
+        let Some((mut key, size)) = placed.and_then(|placed| self.locate(id, placed, frame)) else {
+            let gone = self.tree.let_go(vec![id], &document.arena);
+            told.changed |= gone;
+            told.within |= gone;
+            return told;
+        };
         if overlay
             .and_then(|node| node.window.as_ref())
             .is_some_and(|window| document.hosts_window(window))
@@ -724,7 +787,7 @@ impl Pass<'_> {
         };
         let part_before = self.tree.parted.get(&id).copied();
         if part_before != own_part {
-            out.parted = true;
+            told.parted = true;
             let parted = Rc::make_mut(&mut self.tree.parted);
             match own_part {
                 Some(part) => _ = parted.insert(id, part),
@@ -756,41 +819,34 @@ impl Pass<'_> {
                 None => _ = self.tree.spanning.remove(&id),
             }
         }
-        let stale = frame.afresh || (moved && spanning.is_some()) || self.tree.stale(id);
+        let look = Look {
+            mark,
+            dirty,
+            afresh: false,
+            parts: frame.afresh || (moved && spanning.is_some()) || mark.has(Mark::PARTS),
+        };
 
         let inert = self.tree.inert.contains(&id);
         let explicit = document.accessibility.get(&id);
-        let text = element
-            .as_any()
-            .downcast_ref::<TextNode>()
-            .and_then(TextNode::accessible_text);
-        let named = !document.node_test_ids(id).is_empty();
-        if explicit.is_none() && text.is_none() && !named && !force && !layered && !inert {
-            if !stale
-                && let Some(held) = self.tree.gathered.get(&id)
-                && held.key == key
-            {
-                let pass = self.tree.pass;
-                for child in &held.children {
-                    match document.local_key(*child) {
-                        Some(local) if local.slot() == 0 => {
-                            self.tree.reached.insert(local.node(), pass);
-                        }
-                        Some(local) => {
-                            if let Some((_, reached)) = self.tree.spaces.get_mut(&local) {
-                                *reached = pass;
-                            }
-                        }
-                        None => {}
-                    }
-                }
-                out.children.extend_from_slice(&held.children);
-                if held.focus.is_some() {
-                    out.focus = held.focus;
-                }
-                return;
+        let before = self.tree.entries.contains_key(&id);
+        let again = mark.has(Mark::OWN.and(Mark::LISTS)) || !self.tree.known(id);
+        let text = match again {
+            true => element
+                .as_any()
+                .downcast_ref::<TextNode>()
+                .and_then(TextNode::accessible_text),
+            false => None,
+        };
+        let described = match again {
+            true => {
+                let named = !document.node_test_ids(id).is_empty();
+                explicit.is_some() || text.is_some() || named || force || layered || inert
             }
-            let mut inner = Gathered::default();
+            false => before,
+        };
+        if !described {
+            self.tree.entries.remove(&id);
+            let held = self.tree.gathered.remove(&id);
             let within = Frame {
                 space: key.frame,
                 shift: key.at.to_vec2(),
@@ -798,43 +854,76 @@ impl Pass<'_> {
                 walk: Some(SpaceId::of(id)),
                 ..frame
             };
-            self.visit_children(id, within, &mut inner);
-            out.children.extend_from_slice(&inner.children);
-            out.parted |= inner.parted;
-            if inner.focus.is_some() {
-                out.focus = inner.focus;
-            }
-            self.tree.gathered.insert(
-                id,
-                Gathering {
-                    children: inner.children,
-                    focus: inner.focus,
-                    key,
-                },
-            );
-            return;
+            let afresh = held.as_ref().is_none_or(|held| held.key != key);
+            let looked = self.look_within(id, within, Look { afresh, ..look });
+            told.parted |= looked.parted;
+            told.within |= looked.within || (held.is_none() && !before);
+            let children = match (looked.children, held) {
+                (Some(children), Some(held)) => {
+                    told.changed |= held.children != children;
+                    children
+                }
+                (Some(children), None) => {
+                    told.changed = true;
+                    children
+                }
+                (None, held) => held.map(|held| held.children).unwrap_or_default(),
+            };
+            self.tree.gathered.insert(id, Gathering { children, key });
+            return told;
         }
 
-        let access = document.access_node_id(id);
-        self.tree.reached.insert(id, self.tree.pass);
-        out.children.push(access);
-        if !stale
-            && let Some(entry) = self.tree.entries.get(&id)
-            && entry.key == key
+        let wrapped = self.tree.gathered.remove(&id).is_some();
+        told.changed |= !before;
+        let looked = match inert {
+            true => {
+                let mut children = Vec::new();
+                element.for_each_child(&mut |child| children.push(child));
+                self.tree.let_go(children, &document.arena);
+                Looked {
+                    children: Some(Vec::new()),
+                    ..Looked::default()
+                }
+            }
+            false => {
+                let within = frame.within(SpaceId::of(id));
+                let afresh = !before;
+                self.look_within(id, within, Look { afresh, ..look })
+            }
+        };
+        told.within |= looked.within || !(before || wrapped);
+        let own = !before
+            || mark.has(Mark::OWN)
+            || text.is_some()
+            || (looked.within && explicit.is_some_and(reads_within));
+        let held = self.tree.entries.get_mut(&id);
+        if let Some(entry) = held
+            && !own
         {
-            if entry.focus.is_some() {
-                out.focus = entry.focus;
+            let mut changed = looked.parted;
+            if let Some(children) = looked.children
+                && entry.node.children() != children
+            {
+                entry.node.set_children(children);
+                changed = true;
             }
-            return;
+            if mark.has(Mark::MOVED) || entry.key != key {
+                entry.key = key;
+                place(&mut entry.node, key, size);
+                changed = true;
+            }
+            if changed {
+                self.tree.changed.push(SpaceId::of(id));
+            }
+            return told;
         }
-
-        let mut inner = Gathered::default();
-        if !inert {
-            self.visit_children(id, frame.within(SpaceId::of(id)), &mut inner);
-        }
-        let resent = inner.parted;
+        let held = self.tree.entries.remove(&id);
+        let view = held.as_ref().and_then(|held| held.view);
+        let children = looked.children;
+        let children = children.or_else(|| Some(held?.node.children().to_vec()));
         self.described += 1;
-        let (mut node, focus) = document.describe(id, key, size, explicit, text.as_deref(), inner);
+        let children = children.unwrap_or_default();
+        let mut node = document.describe(id, key, size, explicit, text.as_deref(), children);
         if let Some(description) = document.description(id)
             && node.description().is_none()
             && node.label() != Some(description)
@@ -848,118 +937,160 @@ impl Pass<'_> {
             node.set_hidden();
             node.clear_actions();
         }
-        if focus.is_some() {
-            out.focus = focus;
-        }
-        self.settle(SpaceId::of(id), node, focus, key);
-        if resent {
-            self.tree.changed.push(SpaceId::of(id));
-        }
+        self.tree.entries.insert(id, Entry { node, key, view });
+        self.tree.changed.push(SpaceId::of(id));
+        told
     }
 
-    fn visit_children(&mut self, id: NodeId, frame: Frame, out: &mut Gathered) {
+    /// Looks at the nodes `id` holds that were marked, and at all of them where `look` says so.
+    /// What it lists is put together again only once one of them adds something else to it.
+    fn look_within(&mut self, id: NodeId, frame: Frame, look: Look) -> Looked {
         let document = self.document;
+        let inside = |child: NodeId| {
+            let space = document.rects.placed(&child)?.space?;
+            (space.node() == id && space.slot() > 0).then_some(space)
+        };
+        let mut parted = [false; SPACE_SLOTS];
+        let mut within = false;
+        let mut look_at = |pass: &mut Self, child: NodeId| {
+            let (list, frame) = match inside(child) {
+                Some(space) => (space, frame.within(space)),
+                None => (SpaceId::of(id), frame),
+            };
+            let told = pass.visit(child, Some(list), frame, false);
+            parted[list.slot() as usize] |= told.parted;
+            within |= told.within;
+            told.changed || (told.parted && list.slot() > 0)
+        };
+        let mut relist = look.afresh || look.parts || look.mark.has(Mark::LISTS);
+        let mut left = false;
+        for child in &look.dirty {
+            match document.arena.parent(*child) == Some(id) {
+                true if !relist => relist = look_at(self, *child),
+                true => {}
+                false => {
+                    relist = true;
+                    left = true;
+                }
+            }
+        }
+        if !relist {
+            if look.mark.has(Mark::MOVED) {
+                self.place_spaces(id);
+            }
+            return Looked {
+                children: None,
+                parted: parted[0],
+                within,
+            };
+        }
+
         let mut children = Vec::new();
         document
             .arena
             .get(id)
             .for_each_shown_child(&mut |child| children.push(child));
-        let inside = |child: NodeId| {
-            document
-                .rects
-                .placed(&child)
-                .and_then(|placed| placed.space)
-                .filter(|space| space.node() == id && space.slot() > 0)
-        };
-        let mut entered = [false; SPACE_SLOTS];
-        for (index, child) in children.iter().enumerate() {
-            let Some(space) = inside(*child) else {
-                self.visit(*child, Some(id), frame, false, out);
-                continue;
-            };
-            if std::mem::replace(&mut entered[space.slot() as usize], true) {
-                continue;
+        for child in &children {
+            let afresh = look.afresh && inside(*child).is_none();
+            if afresh || look.parts || self.tree.marked(*child) || !self.tree.known(*child) {
+                look_at(self, *child);
             }
-            let members: Vec<NodeId> = children[index..]
-                .iter()
-                .copied()
-                .filter(|child| inside(*child) == Some(space))
-                .collect();
-            self.visit_space(space, &members, frame, out);
         }
-    }
-
-    fn visit_space(
-        &mut self,
-        space: SpaceId,
-        members: &[NodeId],
-        frame: Frame,
-        out: &mut Gathered,
-    ) {
-        let document = self.document;
         let key = Spot {
             frame: frame.space,
             at: Pos2::ZERO + frame.shift,
             scale: frame.scale,
         };
-        let mut inner = Gathered::default();
-        for member in members {
-            self.visit(
-                *member,
-                Some(space.node()),
-                frame.within(space),
-                false,
-                &mut inner,
-            );
+        let mut lists: [Option<Vec<AccessNodeId>>; SPACE_SLOTS] = Default::default();
+        for child in &children {
+            if let Some(space) = inside(*child) {
+                let list = lists[space.slot() as usize].get_or_insert_default();
+                self.add(*child, list);
+            }
         }
-        let mut node = Node::new(Role::GenericContainer);
-        if !document.place_space(&mut node, space, key) {
-            out.children.extend(inner.children);
-            out.parted |= inner.parted;
-            return;
+        let mut entered = [false; SPACE_SLOTS];
+        let mut listed = Vec::new();
+        for child in &children {
+            let Some(space) = inside(*child) else {
+                self.add(*child, &mut listed);
+                continue;
+            };
+            let slot = space.slot() as usize;
+            if std::mem::replace(&mut entered[slot], true) {
+                continue;
+            }
+            let list = lists[slot].take().unwrap_or_default();
+            match self.settle_space(space, key, list, &look, parted[slot]) {
+                Ok(()) => listed.push(document.access_space_id(space)),
+                Err(list) => {
+                    listed.extend(list);
+                    parted[0] |= parted[slot];
+                }
+            }
         }
-        node.set_children(inner.children);
-        out.children.push(document.access_space_id(space));
-        if inner.focus.is_some() {
-            out.focus = inner.focus;
+        for (slot, entered) in entered.into_iter().enumerate().skip(1) {
+            if !entered && !self.tree.spaces.is_empty() {
+                self.tree.spaces.remove(&SpaceId::inside(id, slot as u8));
+            }
         }
-        self.settle(space, node, inner.focus, key);
-        if inner.parted {
-            self.tree.changed.push(space);
+        Looked {
+            children: Some(listed),
+            parted: parted[0],
+            within: within || left,
         }
     }
 
-    fn settle(&mut self, local: SpaceId, node: Node, focus: Option<AccessNodeId>, key: Spot) {
-        let document = self.document;
-        match self.tree.entry(local) {
-            Some(old) if old.node == node => {}
-            Some(old) => {
-                if old.node.children() != node.children() {
-                    self.dropped.extend(
-                        old.node
-                            .children()
-                            .iter()
-                            .filter_map(|child| document.local_key(*child)),
-                    );
-                }
-                self.tree.changed.push(local);
-            }
-            None => self.tree.changed.push(local),
+    /// Adds the nodes `id` is described by to `list`.
+    fn add(&self, id: NodeId, list: &mut Vec<AccessNodeId>) {
+        if self.tree.entries.contains_key(&id) {
+            list.push(self.document.access_node_id(id));
+        } else if let Some(held) = self.tree.gathered.get(&id) {
+            list.extend_from_slice(&held.children);
         }
-        let view = self.tree.entry(local).and_then(|old| old.view);
-        let entry = Entry {
-            node,
-            focus,
-            key,
-            view,
-        };
-        match local.slot() {
-            0 => {
-                self.tree.entries.insert(local.node(), entry);
+    }
+
+    /// Has `space`'s node hold `children`, which are given back where it has none.
+    fn settle_space(
+        &mut self,
+        space: SpaceId,
+        key: Spot,
+        children: Vec<AccessNodeId>,
+        look: &Look,
+        parted: bool,
+    ) -> Result<(), Vec<AccessNodeId>> {
+        let document = self.document;
+        if let Some(entry) = self.tree.spaces.get_mut(&space) {
+            let moved = look.mark.has(Mark::MOVED) || entry.key != key;
+            if moved && !document.place_space(&mut entry.node, space, key) {
+                self.tree.spaces.remove(&space);
+                return Err(children);
             }
-            _ => {
-                self.tree.spaces.insert(local, (entry, self.tree.pass));
+            entry.key = key;
+            let relisted = entry.node.children() != children;
+            if relisted {
+                entry.node.set_children(children);
             }
+            if moved || relisted || parted {
+                self.tree.changed.push(space);
+            }
+            return Ok(());
+        }
+        let mut node = Node::new(Role::GenericContainer);
+        if !document.place_space(&mut node, space, key) {
+            return Err(children);
+        }
+        node.set_children(children);
+        let view = None;
+        self.tree.spaces.insert(space, Entry { node, key, view });
+        self.tree.changed.push(space);
+        Ok(())
+    }
+
+    /// Tells how much of its spaces `host` shows, as it has another size.
+    fn place_spaces(&mut self, host: NodeId) {
+        if !self.tree.spaces.is_empty() {
+            let spaces = (1..SPACE_SLOTS).map(|slot| SpaceId::inside(host, slot as u8));
+            self.tree.moved.extend(spaces);
         }
     }
 }
@@ -996,18 +1127,18 @@ impl Document {
             tree.parts = parts;
             // Looks again at what each of them holds.
             tree.spanning = NodeMap::default();
-            tree.mark(root, &self.arena);
+            tree.mark(root, Mark::PARTS, &self.arena);
         }
         if !tree.parts.is_empty() {
             let moved: Vec<NodeId> = tree.moved.iter().map(|space| space.node()).collect();
             for id in moved {
                 if tree.spanning.contains_key(&id) {
-                    tree.mark(id, &self.arena);
+                    tree.mark(id, Mark::PARTS, &self.arena);
                 }
             }
         }
-        for id in self.arena.changed() {
-            tree.mark(*id, &self.arena);
+        for (id, mark) in self.arena.take_marked() {
+            tree.mark(id, mark, &self.arena);
         }
         let moved: Vec<NodeId> = tree
             .detached
@@ -1016,50 +1147,69 @@ impl Document {
             .map(|(id, _)| id)
             .collect();
         for id in moved {
-            tree.mark(id, &self.arena);
+            tree.mark(id, Mark::MOVED, &self.arena);
         }
         let inert = self.inert_roots();
         let held = std::mem::replace(&mut tree.inert, inert);
-        let mut toggled: Vec<NodeId> = held.symmetric_difference(&tree.inert).copied().collect();
-        while let Some(id) = toggled.pop() {
+        let toggled: Vec<NodeId> = held.symmetric_difference(&tree.inert).copied().collect();
+        for id in toggled {
             if self.arena.contains(id) {
-                tree.mark(id, &self.arena);
-                self.arena
-                    .get(id)
-                    .for_each_shown_child(&mut |child| toggled.push(child));
+                tree.mark(id, Mark::OWN.and(Mark::LISTS), &self.arena);
             }
         }
         let scale = self.pixels_per_point();
         let rescaled = tree.scale.replace(scale) != Some(scale);
 
-        let mut pass = Pass {
-            document: self,
-            tree: &mut tree,
-            dropped: Vec::new(),
-            described: 0,
-            walked: 0,
-        };
-        let mut top = Gathered::default();
-        pass.visit(root, None, Frame::SCREEN, true, &mut top);
-        let (mut dropped, described, walked) = (pass.dropped, pass.described, pass.walked);
-        self.work.note_described(described, walked);
-        dropped.extend(
-            std::mem::take(&mut tree.orphaned)
-                .into_iter()
-                .filter_map(|child| self.local_key(child)),
-        );
-        tree.purge(self, dropped);
+        if tree.marked(root) || !tree.known(root) {
+            let mut pass = Pass {
+                document: self,
+                tree: &mut tree,
+                described: 0,
+                walked: 0,
+            };
+            pass.visit(root, None, Frame::SCREEN, true);
+            let (described, walked) = (pass.described, pass.walked);
+            self.work.note_described(described, walked);
+            tree.focus = self.described_focus(&tree);
+        }
         tree.follow_moved_spaces(self);
         tree.pass = tree.pass.wrapping_add(1);
-        tree.focus = top.focus;
-        let Some(access) = top.children.first().copied() else {
+        if !tree.entries.contains_key(&root) {
             tree.reset();
             return None;
-        };
+        }
         if rescaled {
             tree.changed.push(SpaceId::of(root));
         }
-        Some(access)
+        Some(self.access_node_id(root))
+    }
+
+    /// The outermost node that stands for the one with the focus.
+    fn described_focus(&self, tree: &AccessibilityTree) -> Option<AccessNodeId> {
+        let focused = self.input.focused?;
+        let mut found = None;
+        let mut current = Some(focused);
+        for _ in 0..ANCESTOR_LIMIT {
+            let Some(id) = current.filter(|id| self.arena.contains(*id)) else {
+                break;
+            };
+            if !tree.known(id) || tree.inert.contains(&id) {
+                found = None;
+            }
+            let stands = match self.accessibility.get(&id) {
+                Some(node) => {
+                    !node.is_disabled()
+                        && bridges_focus(node)
+                        && self.first_focusable_within(id) == Some(focused)
+                }
+                None => id == focused,
+            };
+            if stands && tree.entries.contains_key(&id) {
+                found = Some(self.access_node_id(id));
+            }
+            current = tree.parents.get(&id).map(|parent| parent.node());
+        }
+        found
     }
 
     fn inert_roots(&self) -> HashSet<NodeId> {
@@ -1116,7 +1266,7 @@ impl Document {
                 .chain(
                     tree.spaces
                         .iter()
-                        .map(|(space, (entry, _))| (self.access_space_id(*space), &entry.node)),
+                        .map(|(space, entry)| (self.access_space_id(*space), &entry.node)),
                 )
                 .collect();
             attached(&held, root)
@@ -1442,9 +1592,8 @@ impl Document {
         size: Vec2,
         explicit: Option<&Node>,
         text: Option<&str>,
-        inner: Gathered,
-    ) -> (Node, Option<AccessNodeId>) {
-        let mut focus = inner.focus;
+        children: Vec<AccessNodeId>,
+    ) -> Node {
         let mut node = if let Some(node) = explicit {
             let mut node = node.clone();
             self.resolve_references(&mut node);
@@ -1465,17 +1614,8 @@ impl Document {
         } else {
             Node::new(Role::GenericContainer)
         };
-        let offset = key.at.to_vec2();
-        if key.scale != 1.0 {
-            node.set_transform(
-                Affine::translate((offset.x as f64, offset.y as f64))
-                    * Affine::scale(key.scale as f64),
-            );
-        } else if offset != Vec2::ZERO {
-            node.set_transform(Affine::translate((offset.x as f64, offset.y as f64)));
-        }
-        node.set_bounds(AccessRect::new(0.0, 0.0, size.x.into(), size.y.into()));
-        node.set_children(inner.children);
+        place(&mut node, key, size);
+        node.set_children(children);
         let test_ids = self.node_test_ids(id);
         if !test_ids.is_empty() {
             node.set_author_id(test_ids.join(&TEST_ID_SEPARATOR.to_string()));
@@ -1494,24 +1634,19 @@ impl Document {
                     node.add_action(Action::ReplaceSelectedText);
                     node.add_action(Action::SetValue);
                 }
-                let bridges_focus = node.supports_action(Action::Focus)
-                    || node.supports_action(Action::Click)
-                    || is_focusable_control(node.role());
-                if bridges_focus && let Some(focusable) = self.first_focusable_within(id) {
+                if bridges_focus(&node)
+                    && let Some(focusable) = self.first_focusable_within(id)
+                {
                     node.add_action(Action::Focus);
                     if self.focusable_can_activate(focusable) {
                         node.add_action(Action::Click);
-                    }
-                    if self.input.focused == Some(focusable) {
-                        focus = Some(self.access_node_id(id));
                     }
                 }
             }
         } else if self.input.focused == Some(id) {
             node.add_action(Action::Focus);
-            focus = Some(self.access_node_id(id));
         }
-        (node, focus)
+        node
     }
 
     fn resolve_references(&self, node: &mut Node) {
@@ -1706,6 +1841,31 @@ impl Document {
     fn focusable_can_activate(&self, id: NodeId) -> bool {
         focus_of(self.arena.get(id)).is_some_and(|focus| !focus.on_activate.is_empty())
     }
+}
+
+/// Puts `node` where `key` says, at `size`.
+fn place(node: &mut Node, key: Spot, size: Vec2) {
+    let offset = Affine::translate((key.at.x as f64, key.at.y as f64));
+    if key.scale != 1.0 {
+        node.set_transform(offset * Affine::scale(key.scale as f64));
+    } else if key.at != Pos2::ZERO {
+        node.set_transform(offset);
+    } else {
+        node.clear_transform();
+    }
+    node.set_bounds(AccessRect::new(0.0, 0.0, size.x.into(), size.y.into()));
+}
+
+/// Whether the focusable in `node` is reached through it.
+fn bridges_focus(node: &Node) -> bool {
+    node.supports_action(Action::Focus)
+        || node.supports_action(Action::Click)
+        || is_focusable_control(node.role())
+}
+
+/// Whether what `Document::describe` says of `node` is read from what it holds.
+fn reads_within(node: &Node) -> bool {
+    bridges_focus(node) || node.active_descendant().is_some()
 }
 
 fn is_text_input(role: Role) -> bool {
