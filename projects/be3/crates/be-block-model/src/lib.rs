@@ -359,6 +359,13 @@ impl FieldsOf<'_> {
         let index = usize::from(field.index());
         F::read(self.tree, &Fields::read_as::<F>(self.fields, index))
     }
+
+    /// Whether the bytes of `id` are in a value the object holds itself, for passing over the
+    /// objects that cannot name it without decoding any.
+    pub fn mention(self, id: Uuid) -> bool {
+        self.fields
+            .is_some_and(|fields| fields.iter().any(|value| references::mentions(value, id)))
+    }
 }
 
 pub struct Document<R> {
@@ -391,6 +398,9 @@ impl<R: Model> Document<R> {
         }
     }
 
+    /// All of it as one typed value, every item of every list built. An edit, or a view of part of
+    /// it, reads what it needs instead (`field`, `read`, `ids`, `referencing`): its cost is then
+    /// what it touches, whatever the size of the document.
     pub fn root(&self) -> R {
         R::read(&self.tree, ObjectId::ROOT)
     }
@@ -524,6 +534,25 @@ impl<R: Model> Document<R> {
         }
     }
 
+    /// The fields of each item of `owner`'s `field`, in the order of their ids: for finding the
+    /// items a few fields of theirs tell apart, without building any.
+    pub fn fields_in<M, T>(
+        &self,
+        owner: ObjectId,
+        field: FieldRef<M, List<T>>,
+    ) -> impl Iterator<Item = (ObjectId, FieldsOf<'_>)> {
+        let list = field.of(owner);
+        (self.tree.objects().iter())
+            .filter(move |(_, object)| object.parent == Some(list))
+            .map(|(id, object)| {
+                let fields = FieldsOf {
+                    tree: &self.tree,
+                    fields: Some(&object.fields),
+                };
+                (*id, fields)
+            })
+    }
+
     pub fn ids<M, T>(&self, owner: ObjectId, field: FieldRef<M, List<T>>) -> Vec<ObjectId> {
         match self
             .tree
@@ -606,10 +635,38 @@ impl<R: Model> Document<R> {
         !self.tree.objects().values().any(Object::is_locked)
     }
 
-    pub fn block_refs(&self) -> Vec<Uuid> {
+    fn index(&self) -> &references::Index {
         self.references
             .get_or_init(|| references::Index::build(&self.tree))
-            .ids()
+    }
+
+    pub fn block_refs(&self) -> Vec<Uuid> {
+        self.index().ids()
+    }
+
+    /// The items of `owner`'s `field` that reference `block`, in them or in what they hold, in
+    /// the order of their ids: only they are read.
+    pub fn referencing<M, T: Model>(
+        &self,
+        owner: ObjectId,
+        field: FieldRef<M, List<T>>,
+        block: Uuid,
+    ) -> Vec<Item<T>> {
+        let list = field.of(owner);
+        let items: BTreeSet<ObjectId> = self
+            .index()
+            .holders(block)
+            .filter_map(|holder| self.tree.item_of(holder, list))
+            .collect();
+        items
+            .into_iter()
+            .filter_map(|id| {
+                Some(Item {
+                    id,
+                    value: self.read(id)?,
+                })
+            })
+            .collect()
     }
 
     pub fn text<M>(&self, object: ObjectId, field: FieldRef<M, Text>) -> Option<&Sequence<u8>> {

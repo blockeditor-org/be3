@@ -28,7 +28,9 @@ A Rust app links two libraries, or one (`projects/be3/buck/wasm/defs.bzl`):
 A library crate's features belong to the library: change them only in its
 `Cargo.toml`. buckify unifies features per platform, so an app that turns one
 on (vello_gpu's `text`, say) silently rebuilds the shared library with it,
-under a new identity and bigger, for every app.
+under a new identity and bigger, for every app. Every guest is in one feature
+plan (`wasi-guest`), type modules too: a feature any of them turns on adds its
+code, C included, to each guest that links the crate.
 
 Every editor links both (`DEFAULT_LIBRARIES`) unless its `app()` says
 otherwise, and its tests link a third (Tests, below); triangle names base

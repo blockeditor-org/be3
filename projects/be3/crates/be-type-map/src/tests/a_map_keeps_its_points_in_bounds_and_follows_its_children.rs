@@ -39,8 +39,7 @@ fn a_map_keeps_its_points_in_bounds_and_follows_its_children() {
     assert_eq!(both.color, tinted.color);
     assert_eq!(both.position, moved.position);
 
-    let root = merged.root();
-    let added = root.child_edit(ChildChange::Add(park)).unwrap();
+    let added = Map::child_edit(&merged, ChildChange::Add(park), 0).unwrap();
     let merged = edited(&merged, [added]);
     let root = merged.root();
     let parked = root
@@ -54,11 +53,15 @@ fn a_map_keeps_its_points_in_bounds_and_follows_its_children() {
     let merged = edited(
         &merged,
         [
-            root.child_edit(ChildChange::Delete(park)).unwrap(),
-            root.child_edit(ChildChange::Replace {
-                old: cafe,
-                new: copy,
-            })
+            Map::child_edit(&merged, ChildChange::Delete(park), 0).unwrap(),
+            Map::child_edit(
+                &merged,
+                ChildChange::Replace {
+                    old: cafe,
+                    new: copy,
+                },
+                0,
+            )
             .unwrap(),
         ],
     );

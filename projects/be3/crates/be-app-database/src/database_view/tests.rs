@@ -113,7 +113,8 @@ impl Fixture {
     }
 
     fn set(&mut self, row: usize, field: Uuid, value: DatabaseValue) {
-        let edit = self.database().set_cell(row, field, Some(value));
+        let held = self.harness.content::<DatabaseContent>(Some(self.database));
+        let edit = Database::set_cell(&held, row, field, Some(value));
         self.harness
             .edit::<DatabaseContent>(Some(self.database), &edit);
     }

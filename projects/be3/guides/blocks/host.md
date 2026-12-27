@@ -1204,8 +1204,7 @@ block in it.
 
 Moving a block into a container, deleting a child, replacing it or moving it
 among its siblings asks the container's content to change: `be_host_stack::change_child` sends the
-container's replica `Change::Child`, and the type's `Root::child_edit` (or
-`child_edit_in`, given the document and the replica's client) turns a
+container's replica `Change::Child`, and the type's `Root::child_edit` turns a
 `be_block_content::ChildChange` into an ordinary edit, or answers that it takes
 none. `change_child` hands back a `ChildChanged` that says so once the replica
 answers (`Replicas::change_answered`, awaited beside the worker's loop), and

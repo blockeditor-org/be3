@@ -65,7 +65,7 @@ fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() 
         Some(DatabaseValue::Links(vec![link(banner)]))
     );
 
-    let unblocked = edited(&merged, [blocking.edits(&root, link(login), &[])]);
+    let unblocked = edited(&merged, [blocking.edits(link(login), &[])]);
     assert_eq!(
         unblocked
             .root()
@@ -77,7 +77,11 @@ fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() 
     );
     let set = edited(
         &merged,
-        [root.set_links(banner, blocked_by, &[link(retry)])],
+        [root
+            .rows
+            .get(banner)
+            .unwrap()
+            .set_links(banner, blocked_by, &[link(retry)])],
     );
     assert_eq!(
         set.root().rows.get(banner).unwrap().links_of(blocked_by),

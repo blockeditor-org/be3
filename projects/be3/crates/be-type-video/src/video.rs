@@ -418,9 +418,10 @@ fn sibling_anchor(
 impl Root for VideoProject {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x7669_6465_6f5f_626c_6f63_6b00_0000_0001);
 
-    fn references(&self) -> Vec<Uuid> {
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let held = document.root();
         let mut seen = HashSet::new();
-        self.video()
+        held.video()
             .clips
             .iter()
             .map(|clip| clip.block_id)
@@ -428,8 +429,9 @@ impl Root for VideoProject {
             .collect()
     }
 
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
-        let video = self.video();
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
+        let held = document.root();
+        let video = held.video();
         let showing = |block: Uuid| {
             video
                 .clips()
@@ -438,7 +440,7 @@ impl Root for VideoProject {
                 .cloned()
         };
         Some(
-            self.edit_for(&match change {
+            held.edit_for(&match change {
                 ChildChange::Reorder { .. } => return None,
                 ChildChange::Add(block) => VideoOperation::InsertClip {
                     clip: VideoClip::new(

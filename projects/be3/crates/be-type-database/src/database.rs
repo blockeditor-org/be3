@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
-use be_block_model::{Anchor, BlockRef, Change, Document, Edit, Item, List, Map, Model, ObjectId};
+use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Map, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -109,6 +109,17 @@ impl DatabaseRow {
             }
         }
         cells
+    }
+
+    /// The edit that makes `targets` what `field` of this row, `row`, links to.
+    pub fn set_links(&self, row: ObjectId, field: Uuid, targets: &[RowRef]) -> Edit {
+        let current = self.links_of(field);
+        let gone = current.iter().filter(|held| !targets.contains(held));
+        let added = targets.iter().filter(|wanted| !current.contains(wanted));
+        gone.map(|target| Database::unlink(row, field, *target))
+            .chain(added.map(|target| Database::link(row, field, *target)))
+            .flat_map(|edit| edit.0)
+            .collect()
     }
 
     pub fn links_to(&self, target: RowRef) -> Vec<Uuid> {
@@ -247,7 +258,7 @@ impl Inverse {
             .collect();
     }
 
-    pub fn edits(&self, source: &Database, target: RowRef, wanted: &[RowRef]) -> Edit {
+    pub fn edits(&self, target: RowRef, wanted: &[RowRef]) -> Edit {
         let current = self.rows.get(&target.row).cloned().unwrap_or_default();
         let removed = current.iter().filter(|held| !wanted.contains(held));
         let added = wanted.iter().filter(|link| !current.contains(link));
@@ -255,18 +266,16 @@ impl Inverse {
             .map(|link| (link, false))
             .chain(added.map(|link| (link, true)))
             .filter(|(link, _)| link.database == self.source)
-            .filter_map(|(link, linked)| {
-                let row = source.rows.get(ObjectId::from_uuid(link.row))?;
-                Some(match (linked, self.multiple) {
-                    (true, true) => Database::link(row.id, self.field, target),
-                    (false, true) => Database::unlink(row.id, self.field, target),
-                    (true, false) => Database::set_value(
-                        row.id,
-                        self.field,
-                        Some(&DatabaseValue::Relation(target)),
-                    ),
-                    (false, false) => Database::set_value(row.id, self.field, None),
-                })
+            .map(|(link, linked)| {
+                let row = ObjectId::from_uuid(link.row);
+                match (linked, self.multiple) {
+                    (true, true) => Database::link(row, self.field, target),
+                    (false, true) => Database::unlink(row, self.field, target),
+                    (true, false) => {
+                        Database::set_value(row, self.field, Some(&DatabaseValue::Relation(target)))
+                    }
+                    (false, false) => Database::set_value(row, self.field, None),
+                }
             })
             .flat_map(|edit| edit.0)
             .collect()
@@ -382,43 +391,6 @@ impl Database {
             .into()
     }
 
-    pub fn set_links(&self, row: ObjectId, field: Uuid, targets: &[RowRef]) -> Edit {
-        let current = self
-            .rows
-            .get(row)
-            .map(|row| row.links_of(field))
-            .unwrap_or_default();
-        current
-            .iter()
-            .filter(|held| !targets.contains(held))
-            .map(|gone| {
-                DatabaseRow::LINKS.put(
-                    row,
-                    &RowLink {
-                        field,
-                        target: *gone,
-                    },
-                    None,
-                )
-            })
-            .chain(
-                targets
-                    .iter()
-                    .filter(|wanted| !current.contains(wanted))
-                    .map(|added| {
-                        DatabaseRow::LINKS.put(
-                            row,
-                            &RowLink {
-                                field,
-                                target: *added,
-                            },
-                            Some(&true),
-                        )
-                    }),
-            )
-            .collect()
-    }
-
     pub fn linking(&self, target: RowRef, field: Uuid) -> Vec<ObjectId> {
         self.rows
             .iter()
@@ -440,16 +412,22 @@ impl Database {
         Change::remove(row).into()
     }
 
-    pub fn remove_row_and_links(&self, database: Uuid, row: ObjectId) -> Edit {
+    pub fn remove_row_and_links(content: &DatabaseContent, database: Uuid, row: ObjectId) -> Edit {
         let gone = RowRef {
             database,
             row: row.as_uuid(),
         };
         let mut changes = vec![Change::remove(row)];
-        for other in self.rows.iter().filter(|other| other.id != row) {
+        let linking = content
+            .fields_in(ObjectId::ROOT, Self::ROWS)
+            .filter(|(id, fields)| *id != row && fields.mention(gone.row));
+        for (id, _) in linking {
+            let Some(other) = content.read::<DatabaseRow>(id) else {
+                continue;
+            };
             for field in other.links_to(gone) {
                 changes.push(DatabaseRow::LINKS.put(
-                    other.id,
+                    id,
                     &RowLink {
                         field,
                         target: gone,
@@ -457,38 +435,42 @@ impl Database {
                     None,
                 ));
                 if other.value(field) == Some(&DatabaseValue::Relation(gone)) {
-                    changes.push(DatabaseRow::VALUES.put(other.id, &field, None));
+                    changes.push(DatabaseRow::VALUES.put(id, &field, None));
                 }
             }
         }
         changes.into_iter().collect()
     }
 
-    pub fn set_cell(&self, row: usize, field: Uuid, value: Option<DatabaseValue>) -> Edit {
-        if let Some(existing) = self.rows.get_index(row) {
-            let mut changes = vec![DatabaseRow::VALUES.put(existing.id, &field, value.as_ref())];
+    /// The edit that sets `field` of the row at `row`: a row past the end is made, with those
+    /// before it, and a cell emptied takes the blank rows it leaves at the end with it.
+    pub fn set_cell(
+        content: &DatabaseContent,
+        row: usize,
+        field: Uuid,
+        value: Option<DatabaseValue>,
+    ) -> Edit {
+        let rows = content.ids(ObjectId::ROOT, Self::ROWS);
+        if let Some(existing) = rows.get(row).copied() {
+            let mut edit = Self::set_value(existing, field, value.as_ref());
             if value.is_none() {
-                let empty_after = |index: usize, item: &Item<DatabaseRow>| {
-                    item.values.keys().all(|key| index == row && *key == field)
+                let empty_after = |id: ObjectId| {
+                    let values = content.field(id, DatabaseRow::VALUES);
+                    values.keys().all(|key| id == existing && *key == field)
                 };
-                changes.extend(
-                    self.rows
-                        .iter()
-                        .enumerate()
-                        .rev()
-                        .take_while(|(index, item)| empty_after(*index, item))
-                        .map(|(_, item)| Change::remove_if_blank::<DatabaseRow>(item.id)),
-                );
+                let trailing = rows.iter().rev().take_while(|id| empty_after(**id));
+                edit.0
+                    .extend(trailing.map(|id| Change::remove_if_blank::<DatabaseRow>(*id)));
             }
-            return changes.into_iter().collect();
+            return edit;
         }
         let Some(value) = value else {
             return Edit::default();
         };
         let mut changes = Vec::new();
-        let mut last = self.rows.last_id();
-        for index in self.rows.len()..=row {
-            let id = self.row_id(index);
+        let mut last = rows.last().copied();
+        for index in rows.len()..=row {
+            let id = Self::row_id(content, index);
             let anchor = last.map_or(Anchor::Start, Anchor::After);
             changes.push(Self::ROWS.insert_as(id, ObjectId::ROOT, anchor, &DatabaseRow::default()));
             last = Some(id);
@@ -499,23 +481,12 @@ impl Database {
         changes.into_iter().collect()
     }
 
-    fn row_id(&self, index: usize) -> ObjectId {
+    fn row_id(content: &DatabaseContent, index: usize) -> ObjectId {
         let id = ObjectId::from_uuid(Uuid::from_u128(ROWS.as_u128().wrapping_add(index as u128)));
-        if self.rows.get(id).is_some() {
-            ObjectId::new()
-        } else {
-            id
+        match content.tree().contains(id) {
+            true => ObjectId::new(),
+            false => id,
         }
-    }
-
-    pub fn block_references(&self) -> impl Iterator<Item = Uuid> + '_ {
-        self.rows
-            .iter()
-            .flat_map(|row| row.values.values())
-            .filter_map(|value| match value {
-                DatabaseValue::Block(reference) => Some(*reference),
-                _ => None,
-            })
     }
 }
 
@@ -553,7 +524,7 @@ impl Root for Database {
             .collect()
     }
 
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
         let (old, new) = match change {
             ChildChange::Add(_) | ChildChange::Reorder { .. } => return None,
             ChildChange::Delete(old) => (old, None),
@@ -570,7 +541,8 @@ impl Root for Database {
             _ => None,
         };
         Some(
-            self.rows
+            document
+                .referencing(ObjectId::ROOT, Self::ROWS, old)
                 .iter()
                 .flat_map(|row| {
                     let values = row.values.iter().filter_map(|(field, value)| {
@@ -604,18 +576,7 @@ impl Root for Database {
         )
     }
 
-    fn describe(&self, metadata: &mut be_block_content::BlockMetadata) {
-        metadata.insert(
-            &be_block_content::metadata::ROW_PREFIX,
-            &be_block_content::metadata::clip_name(self.prefix.trim()).to_owned(),
-        );
-    }
-
-    fn name_in(_document: &Document<Self>) -> Option<String> {
-        None
-    }
-
-    fn describe_in(document: &Document<Self>, metadata: &mut be_block_content::BlockMetadata) {
+    fn describe(document: &Document<Self>, metadata: &mut be_block_content::BlockMetadata) {
         let prefix = document.field(ObjectId::ROOT, Self::PREFIX);
         metadata.insert(
             &be_block_content::metadata::ROW_PREFIX,
@@ -623,14 +584,9 @@ impl Root for Database {
         );
     }
 
-    fn references(&self) -> Vec<Uuid> {
-        let mut seen = HashSet::new();
-        self.schema
-            .into_iter()
-            .chain(self.block_references())
-            .filter_map(Some)
-            .filter(|reference| seen.insert(*reference))
-            .collect()
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let schema = document.field(ObjectId::ROOT, Self::SCHEMA);
+        schema.into_iter().collect()
     }
 }
 

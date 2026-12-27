@@ -79,7 +79,7 @@ pub struct ViewData {
 impl ViewData {
     pub fn new(editor: Editor) -> Data {
         let view = editor.block_content::<DatabaseViewContent>();
-        let database_ref = view.project(|view| view.root().database);
+        let database_ref = view.field(ObjectId::ROOT, DatabaseView::DATABASE);
         let database_id = create_memo(move || database_ref.get());
         let database = editor.related_content::<DatabaseContent>(database_id);
         let schema_ref = database.field(ObjectId::ROOT, Database::SCHEMA);
@@ -131,34 +131,35 @@ impl ViewData {
             );
             fields
         });
-        let kind = view.project(|view| view.root().kind);
+        let kind = view.field(ObjectId::ROOT, DatabaseView::KIND);
         let kind = create_memo(move || kind.get());
-        let sort = view.project(|view| view.root().sort);
+        let sort = view.field(ObjectId::ROOT, DatabaseView::SORT);
         let sort = create_memo(move || sort.get());
-        let group_by = view.project(|view| view.root().group_by);
+        let group_by = view.field(ObjectId::ROOT, DatabaseView::GROUP_BY);
         let group_by = create_memo(move || group_by.get());
-        let hidden_fields = view.project(|view| view.root().hidden_fields.clone());
+        let hidden_fields = view.field(ObjectId::ROOT, DatabaseView::HIDDEN_FIELDS);
         let hidden_fields = create_memo(move || hidden_fields.get());
-        let show_empty_groups = view.project(|view| view.root().show_empty_groups);
+        let show_empty_groups = view.field(ObjectId::ROOT, DatabaseView::SHOW_EMPTY_GROUPS);
         let show_empty_groups = create_memo(move || show_empty_groups.get());
         let defaults = schema.project(|schema| schema.root().defaults());
         let defaults = create_memo(move || defaults.get());
-        let scatter_x = view.project(|view| view.root().scatter_x);
+        let scatter_x = view.field(ObjectId::ROOT, DatabaseView::SCATTER_X);
         let scatter_x = create_memo(move || scatter_x.get());
-        let scatter_y = view.project(|view| view.root().scatter_y);
+        let scatter_y = view.field(ObjectId::ROOT, DatabaseView::SCATTER_Y);
         let scatter_y = create_memo(move || scatter_y.get());
-        let calendar_start = view.project(|view| view.root().calendar_start);
+        let calendar_start = view.field(ObjectId::ROOT, DatabaseView::CALENDAR_START);
         let calendar_start = create_memo(move || calendar_start.get());
-        let calendar_end = view.project(|view| view.root().calendar_end);
+        let calendar_end = view.field(ObjectId::ROOT, DatabaseView::CALENDAR_END);
         let calendar_end = create_memo(move || calendar_end.get());
-        let filter_items = view.project(|view| {
-            view.root()
-                .filters
-                .iter()
-                .map(|filter| (filter.id, filter.value.clone()))
-                .collect::<Vec<(ObjectId, ViewFilter)>>()
+        let filter_items = view.objects(ObjectId::ROOT, DatabaseView::FILTERS);
+        let filter_items = create_memo(move || {
+            filter_items.with(|items| {
+                items
+                    .iter()
+                    .map(|(id, filter)| (*id, ViewFilter::clone(filter)))
+                    .collect::<Vec<(ObjectId, ViewFilter)>>()
+            })
         });
-        let filter_items = create_memo(move || filter_items.get());
         let filters = create_memo(move || {
             filter_items.with(|items| {
                 items
@@ -581,18 +582,21 @@ impl ViewData {
 
     fn value_edit(&self, row: ObjectId, field: Uuid, value: Option<DatabaseValue>) -> Option<Edit> {
         match value {
-            Some(DatabaseValue::Links(targets)) => self
-                .database
-                .read(|database| database.root().set_links(row, field, &targets)),
-            None => self.database.read(|database| {
-                Database::set_value(row, field, None)
-                    .0
-                    .into_iter()
-                    .chain(database.root().set_links(row, field, &[]).0)
-                    .collect()
-            }),
+            Some(DatabaseValue::Links(targets)) => self.links_edit(row, field, &targets),
+            None => {
+                let mut edit = Database::set_value(row, field, None);
+                edit.0.extend(self.links_edit(row, field, &[])?.0);
+                Some(edit)
+            }
             Some(value) => Some(Database::set_value(row, field, Some(&value))),
         }
+    }
+
+    fn links_edit(&self, row: ObjectId, field: Uuid, targets: &[RowRef]) -> Option<Edit> {
+        let held = self
+            .database
+            .read(|database| database.read::<DatabaseRow>(row))??;
+        Some(held.set_links(row, field, targets))
     }
 
     pub fn set_prefix(&self, prefix: String) {
@@ -601,8 +605,8 @@ impl ViewData {
 
     pub fn page_of(&self, row: ObjectId) -> Option<Uuid> {
         self.database
-            .read(|database| database.root().rows.get(row).and_then(|row| row.page()))
-            .flatten()
+            .read(|database| database.field(row, DatabaseRow::PAGE))?
+            .map(|page| page.0)
     }
 
     pub fn create_page(&self, row: ObjectId, name: String) -> Option<Uuid> {
@@ -632,7 +636,7 @@ impl ViewData {
         };
         if let Some(edit) = self
             .database
-            .read(|content| content.root().remove_row_and_links(database, row))
+            .read(|content| Database::remove_row_and_links(content, database, row))
         {
             self.database.operate(edit);
         }
@@ -652,8 +656,8 @@ impl ViewData {
             row: row.as_uuid(),
         };
         let source = self.editor.content_of::<DatabaseContent>(inverse.source);
-        let edit = source.read(|source| inverse.edits(&source.root(), target, &wanted));
-        if let Some(edit) = edit.ok().filter(|edit| !edit.0.is_empty()) {
+        let edit = inverse.edits(target, &wanted);
+        if !edit.0.is_empty() {
             source.operate(edit);
         }
     }
@@ -667,9 +671,7 @@ impl ViewData {
             (None, Some(DatabaseValue::Links(_))) => {}
             (existing, _) => {
                 if let Some(row) = existing.filter(|_| value.is_none()) {
-                    let unlinked = self
-                        .database
-                        .read(|database| database.root().set_links(row, field_id, &[]));
+                    let unlinked = self.links_edit(row, field_id, &[]);
                     if let Some(unlinked) = unlinked.filter(|edit| !edit.0.is_empty()) {
                         self.database.operate(unlinked);
                     }
@@ -711,7 +713,7 @@ fn set_cell(
     value: Option<DatabaseValue>,
 ) {
     if let Some(edit) =
-        database.read(|database| database.root().set_cell(row_index, field_id, value))
+        database.read(|database| Database::set_cell(database, row_index, field_id, value))
     {
         database.operate(edit);
     }

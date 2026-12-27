@@ -153,10 +153,11 @@ reference index keeps the order blocks first appeared in. The manifest's
 A type whose references live in its content takes `Replace` as well: the block
 menu's Unlink gives a container its own copy of a reference by duplicating the
 block and replacing the original with the copy, and the open editor sees the
-rewrite through its replica like any other edit. When the edit needs the whole
-document or the client it is made as (a sequence edit, such as rewriting a block
-URL in text), override `Root::child_edit_in` instead, as
-`projects/be3/crates/be-type-text/src/text.rs` does.
+rewrite through its replica like any other edit. `child_edit` is given the client
+an edit is made as for one that edits a sequence, such as rewriting a block URL
+in text (`projects/be3/crates/be-type-text/src/text.rs`). In a type of many items it finds
+those that hold the child with `Document::referencing`, as
+`projects/be3/crates/be-type-database/src/database.rs` does.
 
 ## 7. Undo
 

@@ -180,8 +180,11 @@ impl Repository {
 impl Root for Repository {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6be3_7c5e_0a1d_4f6e_9c20_7265_706f_0001);
 
-    fn references(&self) -> Vec<Uuid> {
-        self.upstream.into_iter().collect()
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        document
+            .field(ObjectId::ROOT, Self::UPSTREAM)
+            .into_iter()
+            .collect()
     }
 
     /// A branch both sides moved, each to its own commit, keeps both: their commit at the
@@ -270,10 +273,11 @@ impl CheckoutConflict {
 impl Root for Checkout {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6be3_7c5e_0a1d_4f6e_9c20_636b_6f75_0001);
 
-    fn references(&self) -> Vec<Uuid> {
-        let mut references: Vec<Uuid> = self.repository.into_iter().chain(self.root).collect();
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let held = document.root();
+        let mut references: Vec<Uuid> = held.repository.into_iter().chain(held.root).collect();
         references.extend(
-            self.conflicts
+            held.conflicts
                 .iter()
                 .flat_map(|conflict| conflict.versions()),
         );

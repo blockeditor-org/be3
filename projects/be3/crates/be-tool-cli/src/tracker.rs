@@ -11,7 +11,7 @@ use be_block_type_host::Modules;
 use be_sdk_type_api::{Change as Edit, Description, FileChange};
 use be_sdk_ui_database::{ValueLabels, database_value_text, parse_cell_value};
 use be_type_database::database::{
-    Database, DatabaseContent, DatabaseValue, Inverse, RowRef, inverses, short_id,
+    Database, DatabaseContent, DatabaseRow, DatabaseValue, Inverse, RowRef, inverses, short_id,
 };
 use be_type_database::database_schema::{
     ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
@@ -257,7 +257,7 @@ impl Loaded {
         self.schema.title_field()
     }
 
-    fn row(&self, row: ObjectId) -> Option<be_type_database::database::DatabaseRow> {
+    fn row(&self, row: ObjectId) -> Option<DatabaseRow> {
         let entry = self.database.rows.get(row)?;
         Some(
             self.inverses
@@ -1362,16 +1362,12 @@ impl<S: ObjectStore> Tracker<S> {
                     if Some(field.id) == loaded.title_field() {
                         retitled = Some(assignment.value.clone());
                     }
-                    own.push(self.assigned(&loaded, row, &current, &field, assignment, &labels)?);
+                    own.push(self.assigned(row, &current, &field, assignment, &labels)?);
                 }
                 Writable::Inverse(inverse) => {
                     let field = inverse.field();
                     let wanted = self.wanted_links(&current, &field, assignment, &labels)?;
-                    let source = match inverse.source == database {
-                        true => loaded.database.clone(),
-                        false => self.load_plain(inverse.source).await?.0,
-                    };
-                    let edit = inverse.edits(&source, target, &wanted);
+                    let edit = inverse.edits(target, &wanted);
                     match inverse.source == database {
                         true => own.push(edit),
                         false => elsewhere.push((inverse.source, edit)),
@@ -1383,7 +1379,7 @@ impl<S: ObjectStore> Tracker<S> {
         if !own.is_empty() {
             let content = self
                 .change::<DatabaseContent>(database, |current| {
-                    if current.root().rows.get(row).is_none() {
+                    if !current.tree().contains(row) {
                         return Err(format!("{code} was deleted"));
                     }
                     Ok(own.clone())
@@ -1415,16 +1411,15 @@ impl<S: ObjectStore> Tracker<S> {
 
     fn assigned(
         &self,
-        loaded: &Loaded,
         row: ObjectId,
-        current: &be_type_database::database::DatabaseRow,
+        current: &DatabaseRow,
         field: &DatabaseField,
         assignment: &Assignment,
         labels: &Labels,
     ) -> Result<be_block_content::Edit, String> {
         if field.field_type == DatabaseFieldType::Relation && field.relation_options.multiple {
             let wanted = self.wanted_links(current, field, assignment, labels)?;
-            return Ok(loaded.database.set_links(row, field.id, &wanted));
+            return Ok(current.set_links(row, field.id, &wanted));
         }
         let value = match assignment.change {
             Change::Set => self.value(field, &assignment.value, labels)?,
@@ -1447,7 +1442,7 @@ impl<S: ObjectStore> Tracker<S> {
 
     fn wanted_links(
         &self,
-        current: &be_type_database::database::DatabaseRow,
+        current: &DatabaseRow,
         field: &DatabaseField,
         assignment: &Assignment,
         labels: &Labels,
@@ -1529,10 +1524,9 @@ impl<S: ObjectStore> Tracker<S> {
         let page = loaded.database.rows.get(row).and_then(|row| row.page());
         let title = loaded.database.title(row, loaded.title_field());
         self.change::<DatabaseContent>(database, |current| {
-            let current = current.root();
-            Ok(match current.rows.get(row) {
-                Some(_) => vec![current.remove_row_and_links(database, row)],
-                None => Vec::new(),
+            Ok(match current.tree().contains(row) {
+                true => vec![Database::remove_row_and_links(current, database, row)],
+                false => Vec::new(),
             })
         })
         .await?;
@@ -1916,7 +1910,7 @@ impl<S: ObjectStore> Tracker<S> {
                 }
                 let mut first = None;
                 self.change::<DatabaseContent>(database, |content| {
-                    first = content.root().rows.get(row).and_then(|row| row.page());
+                    first = content.field(row, DatabaseRow::PAGE).map(|page| page.0);
                     Ok(match first {
                         Some(_) => Vec::new(),
                         None => vec![Database::set_page(row, Some(page))],

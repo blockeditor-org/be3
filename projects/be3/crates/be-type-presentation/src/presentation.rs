@@ -70,9 +70,10 @@ impl Presentation {
 impl Root for Presentation {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x7072_6573_656e_7461_7469_6f6e_0001);
 
-    fn references(&self) -> Vec<Uuid> {
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let held = document.root();
         let mut seen = HashSet::new();
-        self.slides
+        held.slides
             .iter()
             .flat_map(|slide| [slide.block, slide.notes])
             .flatten()
@@ -80,20 +81,21 @@ impl Root for Presentation {
             .collect()
     }
 
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
+        let held = document.root();
         let showing = |block: Uuid| {
-            self.slides
+            held.slides
                 .iter()
                 .filter(move |slide| slide.block == Some(block))
         };
         let noting = |block: Uuid| {
-            self.slides
+            held.slides
                 .iter()
                 .filter(move |slide| slide.notes == Some(block))
         };
         Some(match change {
             ChildChange::Reorder { .. } => return None,
-            ChildChange::Add(block) => self.insert(ObjectId::new(), self.slides.len(), block),
+            ChildChange::Add(block) => held.insert(ObjectId::new(), held.slides.len(), block),
             ChildChange::Delete(block) => showing(block)
                 .map(|slide| Change::remove(slide.id))
                 .chain(

@@ -93,6 +93,12 @@ implement the traits by hand (blobs, below); content that is a document but
 needs traits of its own (a signed log's `LogFold`, `Unread`) wraps one and
 forwards them to it (`ChatContent` in `projects/be3/crates/be-type-chat`).
 
+`Document::root` builds every item of every list (some 10 to 20 ms for 10,000 table rows or
+canvas items), so what makes an edit takes the document and reads only what it touches: a
+field (`field`), an item (`read`), a list's order (`ids`), the items that reference a block
+(`referencing`), or a few fields of each item (`fields_in`). `Root`'s methods take the
+document for the same reason.
+
 A field is a **register** (any `Schema` value, set whole; setting it on both
 sides offline conflicts), `Count`, `Grid<T>` (dense cells for pixels; bounds
 are part of the value), `List<T>` of `Model` objects, `Map<K, V>` (each key a

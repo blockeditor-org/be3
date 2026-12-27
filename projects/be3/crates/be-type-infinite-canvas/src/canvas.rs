@@ -848,8 +848,8 @@ impl Canvas {
         }
     }
 
-    pub fn set_profile(&self, profile: CanvasProfile) -> Edit {
-        match self.profile == profile {
+    pub fn set_profile(content: &CanvasContent, profile: CanvasProfile) -> Edit {
+        match content.field(ObjectId::ROOT, Self::PROFILE) == profile {
             true => Edit::default(),
             false => Self::PROFILE.set(ObjectId::ROOT, &profile).into(),
         }
@@ -928,10 +928,10 @@ impl Canvas {
                 let bound_to_removed = |binding: &Option<CanvasBinding>| {
                     binding.is_some_and(|binding| removed.contains(&binding.entity))
                 };
-                for object in content.ids(ObjectId::ROOT, Self::ENTITIES) {
+                for (object, fields) in content.fields_in(ObjectId::ROOT, Self::ENTITIES) {
                     let ends = [
-                        content.field(object, Entity::START_BINDING),
-                        content.field(object, Entity::END_BINDING),
+                        fields.field(Entity::START_BINDING),
+                        fields.field(Entity::END_BINDING),
                     ];
                     if removed.contains(&object.as_uuid()) || !ends.iter().any(bound_to_removed) {
                         continue;
@@ -1151,12 +1151,6 @@ impl Canvas {
         }
         Edit(changes)
     }
-
-    fn child_entities(&self, old: Uuid) -> impl Iterator<Item = &be_block_model::Item<Entity>> {
-        self.entities
-            .iter()
-            .filter(move |held| held.block == Some(BlockRef(old)))
-    }
 }
 
 fn update_entity(
@@ -1328,16 +1322,6 @@ fn exactly_ordered(order: &[Uuid], ids: &[Uuid]) -> Vec<Uuid> {
 impl Root for Canvas {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x696e_6669_6e69_7465_2d63_616e_7661_7301);
 
-    fn name_in(_: &be_block_model::Document<Self>) -> Option<String> {
-        None
-    }
-
-    fn references_of(_: &be_block_model::Document<Self>, _: Uuid) -> Vec<Uuid> {
-        Vec::new()
-    }
-
-    fn describe_in(_: &be_block_model::Document<Self>, _: &mut be_block_content::BlockMetadata) {}
-
     /// One document: the text of each item that holds some, back to front, one per line.
     fn search_text_in(
         document: &be_block_model::Document<Self>,
@@ -1361,15 +1345,15 @@ impl Root for Canvas {
         )
     }
 
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
         match change {
             ChildChange::Add(_) | ChildChange::Reorder { .. } => None,
             ChildChange::Delete(old) => {
-                let mut changes: Vec<Change> = self
-                    .child_entities(old)
-                    .map(|held| Change::remove(held.id))
-                    .collect();
-                for held in self.entities.iter() {
+                let mut changes = Vec::new();
+                for held in document.referencing(ObjectId::ROOT, Self::ENTITIES, old) {
+                    if held.block == Some(BlockRef(old)) {
+                        changes.push(Change::remove(held.id));
+                    }
                     for component in held.components.iter() {
                         if component.schema == Some(BlockRef(old)) {
                             changes.push(Change::remove(component.id));
@@ -1386,10 +1370,10 @@ impl Root for Canvas {
             }
             ChildChange::Replace { old, new } => {
                 let mut changes = Vec::new();
-                for held in self.child_entities(old) {
-                    changes.push(Entity::BLOCK.set(held.id, &Some(BlockRef(new))));
-                }
-                for held in self.entities.iter() {
+                for held in document.referencing(ObjectId::ROOT, Self::ENTITIES, old) {
+                    if held.block == Some(BlockRef(old)) {
+                        changes.push(Entity::BLOCK.set(held.id, &Some(BlockRef(new))));
+                    }
                     let existing = held
                         .components
                         .iter()

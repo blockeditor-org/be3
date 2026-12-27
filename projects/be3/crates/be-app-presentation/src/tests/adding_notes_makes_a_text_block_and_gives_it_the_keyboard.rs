@@ -1,6 +1,7 @@
 use super::*;
 use be_sdk_beui::be_block_content::{ChildChange, Root};
 use be_sdk_beui::{BlockParent, ChildContent};
+use be_type_presentation::Presentation;
 
 fn notes(test: &Harness) -> Vec<Option<Uuid>> {
     test.content::<PresentationContent>(None)
@@ -78,11 +79,12 @@ fn adding_notes_makes_a_text_block_and_gives_it_the_keyboard() {
     );
     assert!(!test.shown("presentation.notes.add"));
 
-    let deleted = test
-        .content::<PresentationContent>(None)
-        .root()
-        .child_edit(ChildChange::Delete(made))
-        .expect("a deck follows its children");
+    let deleted = Presentation::child_edit(
+        &test.content::<PresentationContent>(None),
+        ChildChange::Delete(made),
+        0,
+    )
+    .expect("a deck follows its children");
     test.edit::<PresentationContent>(None, &deleted);
     test.settle();
     assert_eq!(

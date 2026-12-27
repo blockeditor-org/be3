@@ -1668,7 +1668,7 @@ impl CanvasState {
             .cells
             .value()
             .content
-            .read(|canvas| canvas.root().set_profile(profile))
+            .read(|canvas| Canvas::set_profile(canvas, profile))
             && !edit.0.is_empty()
         {
             self.write(edit);

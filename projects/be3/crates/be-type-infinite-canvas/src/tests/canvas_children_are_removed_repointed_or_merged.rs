@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    CanvasComponent, CanvasContent, CanvasEntity, CanvasPoint, CanvasShape, CanvasTransform,
-    InfiniteCanvasOperation,
+    Canvas, CanvasComponent, CanvasContent, CanvasEntity, CanvasPoint, CanvasShape,
+    CanvasTransform, InfiniteCanvasOperation,
 };
 use be_block_content::{ChildChange, Root};
 use be_type_database::database::DatabaseValue;
@@ -26,7 +26,7 @@ fn component(schema: Uuid, values: &[(Uuid, DatabaseValue)]) -> CanvasComponent 
 }
 
 fn child(content: &mut CanvasContent, change: ChildChange) {
-    let edit = content.root().child_edit(change).unwrap();
+    let edit = Canvas::child_edit(content, change, 0).unwrap();
     content.apply(&edit);
 }
 

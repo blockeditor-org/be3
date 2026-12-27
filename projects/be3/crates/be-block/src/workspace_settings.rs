@@ -160,12 +160,12 @@ impl Tag {
 impl Root for Tag {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x7461_672d_626c_6f63_6b2d_6265_3364_3031);
 
-    fn name(&self) -> Option<String> {
-        Some(self.name.clone()).filter(|name| !name.trim().is_empty())
+    fn name(document: &Document<Self>) -> Option<String> {
+        Some(document.field(ObjectId::ROOT, Self::NAME)).filter(|name| !name.trim().is_empty())
     }
 
-    fn describe(&self, metadata: &mut be_block_content::BlockMetadata) {
-        metadata.insert(&TAG_COLOR, &self.color);
+    fn describe(document: &Document<Self>, metadata: &mut be_block_content::BlockMetadata) {
+        metadata.insert(&TAG_COLOR, &document.field(ObjectId::ROOT, Self::COLOR));
     }
 }
 
@@ -194,11 +194,15 @@ impl Tags {
 impl Root for Tags {
     const CONTENT_TYPE: Uuid = TAGS_TYPE;
 
-    fn references(&self) -> Vec<Uuid> {
-        self.tags()
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        document
+            .field(ObjectId::ROOT, Self::TAGS)
+            .keys()
+            .copied()
+            .collect()
     }
 
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
+    fn child_edit(_: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
         match change {
             ChildChange::Reorder { .. } => None,
             ChildChange::Add(tag) => Some(Self::add(tag)),
@@ -286,13 +290,14 @@ impl Home {
 impl Root for Home {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x686f_6d65_2d6b_696e_642d_6265_3364_3031);
 
-    fn references(&self) -> Vec<Uuid> {
-        let mut references: Vec<Uuid> = self
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let held = document.root();
+        let mut references: Vec<Uuid> = held
             .landing
             .iter()
             .map(|landing| landing.0)
-            .chain(self.pinned())
-            .chain(self.templates())
+            .chain(held.pinned())
+            .chain(held.templates())
             .collect();
         references.sort_unstable();
         references.dedup();

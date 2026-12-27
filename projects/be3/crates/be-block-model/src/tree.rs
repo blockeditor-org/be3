@@ -257,6 +257,14 @@ impl Tree {
         Some(self.objects.get(&object)?.parent?.object)
     }
 
+    /// The item of the list at `place` that `object` is, or is inside.
+    pub(crate) fn item_of(&self, object: ObjectId, place: Place) -> Option<ObjectId> {
+        std::iter::successors(Some(object), |id| self.parent(*id)).find(|id| {
+            self.object(*id)
+                .is_some_and(|held| held.parent == Some(place))
+        })
+    }
+
     /// Whether `object` and all it holds can be saved in the list at `place`.
     fn nests_at(&self, object: ObjectId, place: Place) -> bool {
         self.parent(object) == Some(place.object)
