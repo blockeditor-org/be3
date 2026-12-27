@@ -20,8 +20,8 @@ function roofTank(b) {
     else for (const s of [-1, 1]) box(x - r * .8, y, z + s * .55 - .09, x + r * .8, y + .22, z + s * .55 + .09, 0x4a565c, 11); const y0 = y + (legs ? 0 : .22); if (legs) box(x - r * .92, y0 - .1, z - r * .92, x + r * .92, y0, z + r * .92, 0x5b3f2c, 3); cyl(x, y0, z, r, r, h, c, legs ? 3 : 11, 20, 1); for (const k of legs ? [.14, .5, .86] : [.1, .9]) cyl(x, y0 + h * k - .04, z, r + .025, r + .025, .08, legs ? 0x3a3f44 : PIPES.blue, 11, 20); cyl(x, y0 + h, z, r + .1, legs ? .06 : r * .6, legs ? .75 : .28, legs ? 0x7a4a34 : PIPES.blue, legs ? 16 : 11, 20);
     // the board with the scale, on the side of the sun and on the other
     for (const s of [-1, 1]) at(x, y0, z, s > 0 ? 0 : 2, () => { box(-.2, .1, r - .02, .2, h - .1, r + .06, 0xf7f3ea, 0); for (let i = 0; i <= 10; i++) box(-.16, .16 + i * (h - .36) / 10, r + .06, i % 5 ? -.02 : .08, .185 + i * (h - .36) / 10, r + .066, 0x23282e, 0, 0, 32); if (s < 0 || legs) 0; });
-    if (legs) { const g = R; R = b.rooms[b.hi] || 0; cyl(x, 3.13, z, .05, .05, y0 - 3.12, PIPES.blue, 11, 8); beam([x, 3.16, z], [x, 3.16, 1.3], .1, .1, PIPES.blue, 11); R = g; } else { beam([-CW + .12, 3.1, 3.97], [-CW + .12, y0 + .3, 3.97], .1, .1, PIPES.blue, 11); beam([-CW + .12, y0 + .3, 4], [x - .3, y0 + .3, z + r - .06], .1, .1, PIPES.blue, 11); }
-  }); B9.tank.y0 = y + (legs ? 0 : .22); return true;
+    if (!legs) { beam([-CW + .12, 3.1, 3.97], [-CW + .12, y0 + .3, 3.97], .1, .1, PIPES.blue, 11); beam([-CW + .12, y0 + .3, 4], [x - .3, y0 + .3, z + r - .06], .1, .1, PIPES.blue, 11); }
+  }); if (legs) piece('stair pipes', () => { const g = R; R = b.rooms[b.hi] || 0; cyl(x, 3.13, z, .05, .05, y - 3.24, PIPES.blue, 11, 8); beam([x, 3.16, z], [x, 3.16, 1.3], .1, .1, PIPES.blue, 11); R = g; }); B9.tank.y0 = y + (legs ? 0 : .22); return true;
 }
 /** The two pipes in the corner of the stairs, on one floor. */
 function stairPipes(b, f, roof) {

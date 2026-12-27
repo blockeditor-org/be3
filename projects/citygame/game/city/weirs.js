@@ -24,7 +24,7 @@ const weirBox = (k, [a, b, c, d]) => { const p = weirPt(k, a, b), q = weirPt(k, 
   w.floors = all.flatMap(k => [...w.stone.map(q => [...weirBox(k, q), k, 'stone']), [...weirBox(k, w.walk), k, 'walk'], ...k < n - 1 ? [[...weirBox(k, w.lip), k, 'stone']] : []]);
   w.floors.push([.9, -.9, 2.7, 1.1, 1, 'walk'], [.9, -2.7, 2.7, 1.1, 2, 'walk'], [-.9, -2.7, .9, -.9, 2, 'walk'], [.9, -1.1, 2.7, .9, 3, 'walk']); // from the lift round to the garden, where that lies on another side
   w.beds = all.flatMap(k => w.reeds.map(q => [...weirBox(k, q), w.Y[k]])); w.pits = [w.pit, [-.9, -.9, .9, .9]];
-  w.flights = [0, 1, 2, 3, 4].map(i => [i & 1 ? w.pit[0] + 4.48 : w.pit[0], w.lanes[i & 1], -i * 3.2, i & 1 ? 2 : 0]); w.landings = [0, 1, 2, 3].map(i => i & 1 ? [w.well[0], 2.3, w.pit[0], 5.7, -(i + 1) * 3.2] : [w.pit[0] + 4.48, 2.3, w.pit[2], 5.7, -(i + 1) * 3.2]);
+  w.flights = [0, 1, 2, 3, 4].map(i => [i & 1 ? w.pit[0] + 4.48 : w.pit[0], w.lanes[i & 1], -i * 3.2, i & 1 ? 2 : 0, 16, +(i === 4)]); w.landings = [0, 1, 2, 3].map(i => i & 1 ? [w.well[0], 2.3, w.pit[0], 5.7, -(i + 1) * 3.2] : [w.pit[0] + 4.48, 2.3, w.pit[2], 5.7, -(i + 1) * 3.2]);
   for (let k = 0; k < n - 1; k++) w.flights.push([...weirPt(k, 12.1, -7.35), w.Y[k], k + 2 & 3, 20]);
   const S9 = { e: [1, 0], w: [-1, 0], s: [0, 1], n: [0, -1] }, name9 = (x, z) => Object.keys(S9).find(q => Math.abs(S9[q][0] - x) + Math.abs(S9[q][1] - z) < .01);
   /** A side of a hut in garden k, and a place along it, as rigHut wants them. */
