@@ -876,8 +876,6 @@ pub mod reports {
         pub stopped: Option<String>,
         /// The moment marked last, in nanoseconds since the Unix epoch.
         pub marked: Option<u64>,
-        /// How far back the recordings reach, in nanoseconds since the Unix epoch.
-        pub since: Option<u64>,
         /// Each guest that runs and is recorded no more, and why.
         pub left_out: Vec<String>,
         /// The newest first.

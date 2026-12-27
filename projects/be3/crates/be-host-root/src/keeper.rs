@@ -72,15 +72,6 @@ pub struct Shot {
     pub pixels: Vec<u8>,
 }
 
-/// What there is of the recordings.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Kept {
-    /// How far back they reach, in nanoseconds since the Unix epoch.
-    pub since: Option<u64>,
-    /// Each guest that runs and is recorded no more, and why.
-    pub left_out: Vec<String>,
-}
-
 /// One file with all there is of some reports.
 pub struct Zip {
     pub bytes: Vec<u8>,
@@ -111,7 +102,8 @@ pub trait Keeper: Send + Sync {
     /// The host is in front on `device`, where only a fault ends it, or, with none, closes or is
     /// where its system may end it. A run that ended in front is a report at the next start.
     fn in_front(&self, device: Option<&Device>);
-    fn kept(&self) -> Kept;
+    /// Each guest that runs and is recorded no more, and why.
+    fn left_out(&self) -> Vec<String>;
     /// What recording costs, as lines of the performance report: none while it does not.
     fn cost(&self) -> String;
     /// Has `tell` hear what becomes of it, on whichever thread that happens.

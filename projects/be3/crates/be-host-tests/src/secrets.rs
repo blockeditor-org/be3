@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use be_host_root::keeper::{Fault, Keeper, Kept, Moment, Shot, Told, Zip};
+use be_host_root::keeper::{Fault, Keeper, Moment, Shot, Told, Zip};
 use be_wasm_host::tape::{Answer, Call, Called, Loading, Recorder, Tape};
 use be_wasm_ops::{Secrecy, secrecy};
 use be_wasm_root_api::{Device, Recording, Report, ReportPicture};
@@ -96,8 +96,8 @@ impl Keeper for Secrets {
 
     fn in_front(&self, _: Option<&Device>) {}
 
-    fn kept(&self) -> Kept {
-        Kept::default()
+    fn left_out(&self) -> Vec<String> {
+        Vec::new()
     }
 
     fn cost(&self) -> String {
