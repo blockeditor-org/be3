@@ -2189,13 +2189,12 @@ impl Children {
         for mut gone in gone {
             // A docked child the dock that hosts it keeps stays, shown where that dock places
             // its views, unless another editor took its place.
-            let mut now = kept.iter().filter(|child| child.placed);
-            let taken = now.any(|now| (now.placer, now.child) == (gone.placer, gone.child));
-            if !taken
-                && gone
-                    .hosted()
-                    .is_some_and(|(_, editor)| settling.docks.docked(editor))
-            {
+            let docked = gone.hosted();
+            let stays = docked.is_some_and(|(_, editor)| settling.docks.docked(editor)) && {
+                let mut now = kept.iter().filter(|child| child.placed);
+                !now.any(|now| (now.placer, now.child) == (gone.placer, gone.child))
+            };
+            if stays {
                 if gone.placed || gone.framing {
                     changed();
                 }
