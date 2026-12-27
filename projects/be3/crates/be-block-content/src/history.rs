@@ -47,6 +47,7 @@ pub enum GestureKind {
 /// drops its whole layer, with the edits of gestures that committed and were waiting for the
 /// rest; `cancelled` names only the open ones, which are told their gesture ended.
 #[must_use]
+#[derive(Clone)]
 pub struct Stepped<Op> {
     pub operations: Vec<Op>,
     pub cancelled: Vec<GestureId>,
@@ -390,6 +391,13 @@ impl<C: Undo, T: Moment> History<C, T> {
         self.undo.clear();
         self.redo.clear();
         self.groups.clear();
+        self.tentative.clear();
+        self.held.clear();
+    }
+
+    /// Drops the tentative layer and its open gestures, but no step: whoever opened them begins
+    /// them again.
+    pub fn drop_layer(&mut self) {
         self.tentative.clear();
         self.held.clear();
     }

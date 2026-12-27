@@ -1241,7 +1241,11 @@ is refused; the gestures it voided hold nothing after, so another undo or a redo
 before their editors end them is an ordinary one. A peer's tentative layer, which the
 replica previews (projects/be3/guides/type_modules.md, Peers preview held layers), is never part of a
 step: this device's edits are recorded, undone and redone on what it shows without it, and
-an undo here never cancels it. The runtime keeps the gestures each link holds open and ends every one when the link goes (its editor closes): an undo group still open is committed and kept as one step, since its edits were written as they were made, and only a tentative gesture is cancelled, so only tentative edits leave no trace. The replica does the same for an editor that detaches without those ends (`Recorder::commit_groups_of`). A session restart keeps open gestures open with what they recorded. Apps call `act(block, block-command::undo)`
+an undo here never cancels it. The runtime keeps the gestures each link holds open and ends every one when the link goes (its editor closes): an undo group still open is committed and kept as one step, since its edits were written as they were made, and only a tentative gesture is cancelled, so only tentative edits leave no trace. The replica does the same for an editor that detaches without those ends (`Recorder::commit_groups_of`). A session restart keeps open gestures open with what they recorded. A
+replica opened again in this one's place (as its block joins its session, say) takes over its steps
+(`Replica::carry`, `take_past`) unless the order restarted, started over or replaced the content
+since, and records none of the edits it is given again: an undo among them edits what it edited
+before. Apps call `act(block, block-command::undo)`
 and watch a block's `history` with a `block-watch`. A session restart (projects/be3/guides/type_modules.md, Peers)
 drops every step, since none applies to the reloaded content: `block-history`
 says `restarted-at`, and the frame answers an undo with nothing left by saying

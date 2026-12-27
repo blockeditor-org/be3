@@ -4,7 +4,7 @@ use be_block_content::{
 };
 use uuid::Uuid;
 
-pub trait Recorder<C: LiveEdit>: Default {
+pub trait Recorder<C: LiveEdit>: Default + 'static {
     fn record(
         &mut self,
         content: &C,
@@ -62,6 +62,8 @@ pub trait Recorder<C: LiveEdit>: Default {
     }
 
     fn clear(&mut self) {}
+
+    fn drop_layer(&mut self) {}
 
     fn restart(&mut self) {}
 
@@ -141,6 +143,10 @@ impl<C: Undo> Recorder<C> for History<C, u64> {
 
     fn clear(&mut self) {
         History::clear(self);
+    }
+
+    fn drop_layer(&mut self) {
+        History::drop_layer(self);
     }
 
     fn restart(&mut self) {
