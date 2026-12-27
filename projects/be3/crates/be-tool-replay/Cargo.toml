@@ -9,6 +9,7 @@ license.workspace = true
 be-host-base = { path = "../be-host-base" }
 be-host-recorder = { path = "../be-host-recorder" }
 be-lib-git = { path = "../../../monorepo/crates/be-lib-git" }
+be-lib-texture-readback = { path = "../be-lib-texture-readback" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-tool-build-helper-protocol = { path = "../be-tool-build-helper-protocol" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
@@ -18,8 +19,11 @@ be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-raster = { path = "../beui-paint-raster" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
+image = { workspace = true, features = ["png"] }
+pollster.workspace = true
 serde_json.workspace = true
 wasmparser.workspace = true
+wgpu = { workspace = true, features = ["default"] }
 zip = { workspace = true, features = ["deflate"] }
 
 [lints]

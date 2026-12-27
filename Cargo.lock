@@ -3447,6 +3447,7 @@ dependencies = [
  "be-host-base",
  "be-host-recorder",
  "be-lib-git",
+ "be-lib-texture-readback",
  "be-sdk-api",
  "be-tool-build-helper-protocol",
  "be-wasm-dylink",
@@ -3456,8 +3457,11 @@ dependencies = [
  "beui-paint-format",
  "beui-paint-raster",
  "beui-paint-snapshot",
+ "image",
+ "pollster",
  "serde_json",
  "wasmparser 0.257.1",
+ "wgpu",
  "zip",
 ]
 

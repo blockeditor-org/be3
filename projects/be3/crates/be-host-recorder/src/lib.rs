@@ -2,8 +2,9 @@
 //! (projects/be3/guides/apps/runtime.md, Recording a guest): `recorder` is what be-wasm-host hands
 //! a guest's frames and its host's answers to, `log` is how a guest's recording is written, `logs`
 //! the files that hold it, `Archive` the one file of reports a person sends, and `Replay` steps a
-//! guest through one with no gpu, no clock and none of the guests it talked to. `Reports` keeps all
-//! of that and what a person or a fault marked (the same guide, Reports).
+//! guest through one with no clock and none of the guests it talked to, and with no gpu but where
+//! what it draws is asked for (`Drawn`). `Reports` keeps all of that and what a person or a fault
+//! marked (the same guide, Reports).
 #![cfg(not(target_arch = "wasm32"))]
 
 mod archive;
@@ -22,5 +23,5 @@ pub use archive::{Archive, Marked};
 pub use log::Header;
 pub use logs::{Unpacked, unpack};
 pub use recorder::Recorded;
-pub use replay::{End, Replay, Step};
+pub use replay::{Drawn, End, Replay, Step};
 pub use reports::{About, Ran, Reports};
