@@ -1216,7 +1216,12 @@ impl<S: ObjectStore> Peer<S> {
             database,
             ..
         } = info.await?;
-        if self.database.lock().unwrap().is_some_and(|was| was != database) {
+        if self
+            .database
+            .lock()
+            .unwrap()
+            .is_some_and(|was| was != database)
+        {
             self.refs.server_restored()?;
         }
         *self.database.lock().unwrap() = Some(database);
@@ -4124,7 +4129,8 @@ impl<S: ObjectStore> Peer<S> {
 
     /// What the server says of a block, or offline what this device last heard.
     pub(super) async fn server_summary(&self, block: Uuid) -> Result<BlockSummary, ClientError> {
-        let unknown = self.uncreated(block);
+        // One this device does not know yet may be made here, and taken, before the answer.
+        let unknown = self.uncreated(block) || self.refs.summary(block).is_none();
         let response = self.asked_summary(block).await;
         match response {
             Ok(block) => {
@@ -4147,8 +4153,12 @@ impl<S: ObjectStore> Peer<S> {
 
     /// The server says `block` is not there for this account: what this device keeps of it is
     /// let go of, its name too once nothing of it waits unsent. Not for one the server had yet to
-    /// be told of when it was asked, though its creation may have been taken since.
+    /// be told of: made here since it was asked, or before, which the caller looks at as it asks,
+    /// since the creation may have been taken by now.
     fn not_there(&self, block: Uuid) {
+        if self.uncreated(block) {
+            return;
+        }
         self.forget_held_histories([block]);
         let _ = self.refs.lose_access(block);
         let _ = self.move_to_unsent(block, None);
@@ -4156,8 +4166,8 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Reads where each of `blocks`, which left a tree this device follows, went: keeps those
-    /// this account may still know of, and lets go of the rest (`not_there`). One
-    /// the server has yet to be told of went nowhere, and is not asked for.
+    /// this account may still know of, and lets go of the rest (`not_there`). One the server has
+    /// yet to be told of went nowhere, and is not asked for.
     pub async fn follow_out(&self, blocks: &[Uuid]) -> Result<Vec<BlockSummary>, ClientError> {
         let mut blocks = blocks.to_vec();
         blocks.retain(|block| !self.uncreated(*block));

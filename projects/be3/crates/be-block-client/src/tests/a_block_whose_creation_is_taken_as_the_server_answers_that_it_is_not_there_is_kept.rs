@@ -32,5 +32,9 @@ async fn a_block_whose_creation_is_taken_as_the_server_answers_that_it_is_not_th
     let found = asking.await.unwrap();
     assert_eq!(found.len(), 1);
     assert!(!laptop.is_unsent(note));
-    assert!(laptop.known_summary(note).is_some_and(|note| note.access.can_edit()));
+    assert!(
+        laptop
+            .known_summary(note)
+            .is_some_and(|note| note.access.can_edit())
+    );
 }
