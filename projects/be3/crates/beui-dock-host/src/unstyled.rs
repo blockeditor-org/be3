@@ -1330,18 +1330,24 @@ impl State {
         })
     }
 
-    fn plate_shape(&self, leaf: LeafId) -> Memo<DockPlateShape> {
+    fn plate_shape(&self, pane: LeafId) -> Memo<DockPlateShape> {
         let dock = *self;
         create_memo(move || {
             if dock.mode.get() != DockMode::Tiled {
                 return DockPlateShape::WHOLE;
             }
-            let shape = |state: &DockState| DockPlateShape {
-                floating: in_window(state, leaf),
-                edges: body_edges(state, leaf),
+            // Parting for a pane beside it in its tab, the page lies as its pane there would.
+            let kept = dock.kept_within(pane);
+            let shape = |state: &DockState| {
+                let leaf = kept.filter(|kept| state.surface_of(*kept).is_some());
+                let leaf = leaf.unwrap_or(pane);
+                DockPlateShape {
+                    floating: in_window(state, leaf),
+                    edges: body_edges(state, leaf),
+                }
             };
             // A pane a drop would close keeps its shape while it goes.
-            let drawn = dock.drawn(|state| state.surface_of(leaf).is_some().then(|| shape(state)));
+            let drawn = dock.drawn(|state| state.surface_of(pane).is_some().then(|| shape(state)));
             drawn.unwrap_or_else(|| dock.state.with(shape))
         })
     }
@@ -3693,11 +3699,11 @@ fn DockShownBody(dock: State, shown: Memo<Option<TabId>>) -> NodeId {
         <List spacing=0.0>
             <Show value={occupied}>
                 <ListItem grow=1.0>
-                    <fluid::DockHeldSize dock>
-                        <DockBarred dock holder={BarHolder::Tab(shown)}>
+                    <DockBarred dock holder={BarHolder::Tab(shown)}>
+                        <fluid::DockHeldSize dock>
                             <DockPanel dock tab={panel} />
-                        </DockBarred>
-                    </fluid::DockHeldSize>
+                        </fluid::DockHeldSize>
+                    </DockBarred>
                 </ListItem>
             </Show>
             <Show value={left}>
