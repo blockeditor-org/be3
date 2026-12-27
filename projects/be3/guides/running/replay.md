@@ -8,6 +8,7 @@ often as you like:
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 3 --to 41.5
+    ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 window --to 41.5
 
 The first lists the reports with what the person wrote or what stopped, the second the guests of
 report 2, the third each step of its guest 3 up to 41.5 seconds after that guest began: when, how
@@ -18,6 +19,12 @@ Run it from the commit the report is of (the second command names its tree; `git
 --format='%H %T' | grep TREE` finds the commit once its branch is fetched): how a guest and its host
 talk changes from build to build, and with it what a recording means. The tool says so where a replay
 fails and the two differ.
+
+`window` in a guest's place plays the root and every app it showed to one time, that long after the
+root began, and writes what the window showed to `target/replays/REPORT-window.png`, `.paint` and
+`.tree`, which is what `drive tree` prints of the root: search it for a test id or a label and where
+it is. An app that could not be replayed is an empty box, and the tool says which and why. Pictures
+the host kept for the root (its thumbnails) are in no recording, so they are missing.
 
 At the end of the recording, or at `--to`, the tool asks the guest what it paints and writes each screen to
 `target/replays/REPORT-GUEST-SCREEN.png` and `.paint` (`rasterize` and the paint tools read it). There
@@ -46,7 +53,7 @@ that step), and neither does the root of a recording made while `drive` held the
   --show-output //projects/be3/crates/be-app-text:module` builds the text app and prints where its
   `.wasm` is.
 - **A long run** is there from a copy of the guest's memory on, up to minutes before the mark rather
-  than from the guest's start. Only the recorded module can go on from one, so `--module` refuses
+  than from the guest's start; the tool says so of a `--to` before that. Only the recorded module can go on from one, so `--module` refuses
   such a recording.
 - **A hang**: the step the recording ends within is run for two seconds, and the tool says that it
   hangs if it does; the painting is that of the step before.

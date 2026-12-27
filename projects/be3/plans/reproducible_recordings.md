@@ -13,7 +13,7 @@ Paths are from projects/be3/crates unless they begin with `projects/`.
 
 ## Replaying
 
-Built for one guest (projects/be3/guides/running/replay.md; be-tool-replay). Left:
+Built for a guest and for the whole window (projects/be3/guides/running/replay.md; be-tool-replay). Left:
 
 - **As a test.** `--test DIR` writes the frames given to the guest, to that step, as a fixture for
   be-sim-host (projects/be3/guides/test_host.md). It starts a hand-written test: recordings are not
@@ -30,14 +30,6 @@ frame drawn. The disk and the memory are over the budget; the `recorder:` line o
 use decides whether they need work.
 
 ## Steps
-
-In order, by one builder; each leans on those before.
-
-### 7. The whole window
-be-tool-replay, beui-root-painting. Replays the root and every recorded guest to one time, puts
-their paintings together as the window's (`compose`), a child not recorded shown as an empty box
-with its name, and serves `drive`'s `tree`, `paint` and `find` over it, read only.
-Done when: the composed painting of a recorded host test equals the live window's, less the strip.
 
 ### 8. From a recording to a test
 be-tool-replay, be-sim-host. `--test`, and its place in projects/be3/guides/testing_a_gui.md.
