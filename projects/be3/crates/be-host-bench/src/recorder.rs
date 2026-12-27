@@ -1,5 +1,5 @@
 //! What recording for bug reports costs: the same gestures in the large blocks of `documents`, a
-//! minute left alone and what be-host says of it, by one host that does not record and then does.
+//! minute left alone and what be-host says of it, by one host that records and that does not (`PASSES`).
 
 use crate::documents::{FOLDER, large_and_small};
 use crate::gestures::KINDS;
@@ -12,19 +12,31 @@ const INSIDE: &str = "600,500";
 /// How far a scroll of many steps goes, and in how many.
 const SCROLLS: usize = 120;
 const RUNS: usize = 3;
+/// What it does all of again, by name, and whether it records meanwhile. The first is not measured:
+/// it compiles what the others find compiled. Both ways go early and late, so that what still gets
+/// faster is not taken for the recorder.
+const PASSES: [(Option<&str>, bool); 5] = [
+    (None, false),
+    (Some("off-1"), false),
+    (Some("on-1"), true),
+    (Some("on-2"), true),
+    (Some("off-2"), false),
+];
 
 pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let mut host = Host::start(settings, SIZE)?;
     let author = host.signs_in(server)?;
     host.imports("import", settings, FOLDER, &large_and_small(ITEMS, &author))?;
-    // It records from its next start, and one that signed in holds its keys until then.
-    for name in ["off", "on"] {
-        if name == "on" {
+    let mut records = false;
+    for (pass, recording) in PASSES {
+        if records != recording {
+            records = recording;
             host.click("#file-tree.host-menu")?;
             host.click("#host.menu.panel.Performance")?;
             host.click("#performance.record")?;
             host.click(CLOSE)?;
         }
+        // It records from its next start on, and so does a root that held the keys it signed in with.
         host.driven().shut()?;
         host.driven().start_again()?;
         host.within(LONG, &["wait", "TreeItem \"Large text\""])?;
@@ -32,7 +44,9 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         for (kind, shows) in KINDS {
             host.click(&format!("TreeItem \"Large {kind}\""))?;
             host.within(LONG, &["wait", shows])?;
-            host.inside(&format!("a large {kind}, recording {name}"), kind)?;
+            if let Some(pass) = pass {
+                host.inside(&format!("a large {kind}, {pass}"), kind)?;
+            }
             for run in 1..=RUNS {
                 host.within(LONG, &["settle"])?;
                 let before = host.power()?;
@@ -42,18 +56,19 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
                 }
                 host.within(LONG, &["settle"])?;
                 let spent = host.power()?.cpu.saturating_sub(before.cpu);
-                be_tool_bench::time(
-                    &format!("scroll-far.large-{kind}.recording-{name}.run-{run}.cpu"),
-                    spent,
-                );
+                if let Some(pass) = pass {
+                    let name = format!("scroll-far.large-{kind}.{pass}.run-{run}.cpu");
+                    be_tool_bench::time(&name, spent);
+                }
             }
             host.click(CLOSE)?;
             host.run(&["wait", "not", shows])?;
         }
-        host.left_alone(&format!("recording {name}"))?;
+        let Some(pass) = pass else { continue };
+        host.left_alone(pass)?;
         let report = host.run(&["performance"])?;
         let said = report.lines().filter(|line| line.contains("recorder: "));
-        said.for_each(|line| eprintln!("{line}"));
+        said.for_each(|line| eprintln!("{pass}: {line}"));
     }
     host.close()
 }
