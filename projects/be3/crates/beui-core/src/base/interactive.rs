@@ -1,6 +1,8 @@
 use beui_types::WindowId;
 use std::any::Any;
 
+use be_lib_stable_hash::HashMap;
+
 use crate::base::overlay::OverlayNode;
 use crate::focus::Focus;
 use crate::painter::Painter;
@@ -366,6 +368,40 @@ impl Element for InteractiveNode {
     }
 }
 
+/// What `Document::press_keeps_focus` answers from: the nodes with `press_focus` off and the
+/// focusable ones that hear text typed, each with what is above it. What was found holds until a
+/// node moves in the tree (`Arena::moves`) or one in it comes to have, or no longer has,
+/// `press_focus` off or `inert` on (`look_again`), so a frame that only scrolls or draws climbs no
+/// tree.
+#[derive(Default)]
+pub(crate) struct PressFocus {
+    keepers: HashMap<NodeId, Option<Above>>,
+    typed_into: HashMap<NodeId, Option<Above>>,
+    /// `Arena::moves` as they were looked for last.
+    moves: u64,
+}
+
+struct Above {
+    /// Those with `press_focus` off, up to a frame that takes no presses.
+    keepers: Vec<NodeId>,
+    /// The overlays, any of which may have a window of its own.
+    overlays: Vec<NodeOf<OverlayNode>>,
+}
+
+impl PressFocus {
+    pub(crate) fn look_again(&mut self) {
+        let above = self.keepers.values_mut();
+        above
+            .chain(self.typed_into.values_mut())
+            .for_each(|above| *above = None);
+    }
+
+    pub(crate) fn forget(&mut self, id: NodeId) {
+        self.keepers.remove(&id);
+        self.typed_into.remove(&id);
+    }
+}
+
 impl Document {
     pub fn create_interactive(&mut self, focusable: bool) -> NodeOf<InteractiveNode> {
         let mut node = InteractiveNode::new();
@@ -445,13 +481,39 @@ impl Document {
         }
     }
 
+    /// What text typed while it has the focus goes to.
+    pub fn set_interactive_on_text(
+        &mut self,
+        id: NodeOf<InteractiveNode>,
+        on_text: Callback<String>,
+    ) {
+        match on_text.is_empty() {
+            true => _ = self.press_focus.get_mut().typed_into.remove(&id.id()),
+            false => {
+                _ = self
+                    .press_focus
+                    .get_mut()
+                    .typed_into
+                    .entry(id.id())
+                    .or_default()
+            }
+        }
+        self.focus_mut(id).on_text = on_text;
+    }
+
     pub fn set_interactive_press_focus(&mut self, id: NodeOf<InteractiveNode>, press_focus: bool) {
         if self.arena.get_as::<InteractiveNode>(id).press_focus != press_focus {
             self.arena.touch_mut_as::<InteractiveNode>(id).press_focus = press_focus;
+            let in_tree = self.arena.parent(id.id()).is_some();
+            let held = self.press_focus.get_mut();
             match press_focus {
-                true => self.focus_keepers.remove(&id.id()),
-                false => self.focus_keepers.insert(id.id()),
-            };
+                true => _ = held.keepers.remove(&id.id()),
+                false => _ = held.keepers.insert(id.id(), None),
+            }
+            // Nothing was found yet for what is within one that is in no tree.
+            if in_tree {
+                held.look_again();
+            }
         }
     }
 
@@ -675,23 +737,71 @@ impl Document {
     /// Where a press leaves the focus where it is: the nodes of `window` with `press_focus` off,
     /// but for what is typed into inside them, which takes it (`interact::pointer::focus_target`).
     pub fn press_keeps_focus(&self, window: WindowId) -> Vec<Rect> {
-        self.focus_keepers
-            .iter()
-            .filter(|id| self.arena.contains(**id) && self.window_of(**id) == window)
-            .filter_map(|id| Some((*id, self.rects.visible(id)?)))
-            .flat_map(|(id, rect)| {
-                let typed_into: Vec<Rect> = self
-                    .focusables_beneath(id)
-                    .into_iter()
-                    .filter(|id| {
-                        crate::interact::hit::interactive(self, *id)
-                            .is_some_and(|node| node.press_focus && node.takes_text())
-                    })
-                    .filter_map(|id| self.rects.visible(&id))
-                    .collect();
-                rect.subtract(&typed_into)
+        self.look_above();
+        let held = self.press_focus.borrow();
+        let mut typed_within: HashMap<NodeId, Vec<Rect>> = HashMap::default();
+        for (id, above) in &held.typed_into {
+            let keepers = above.iter().flat_map(|above| &above.keepers);
+            if let Some(rect) = self.rects.visible(id) {
+                for keeper in keepers {
+                    typed_within.entry(*keeper).or_default().push(rect);
+                }
+            }
+        }
+        let keepers = held.keepers.iter();
+        keepers
+            .filter_map(|(id, above)| Some((id, above.as_ref()?, self.rects.visible(id)?)))
+            .filter(|(_, above, _)| self.window_within(&above.overlays) == window)
+            .flat_map(|(id, _, rect)| {
+                rect.subtract(typed_within.get(id).map_or(&[], |typed_into| typed_into))
             })
             .collect()
+    }
+
+    /// Looks for what is above the nodes of `press_focus` where that is not known.
+    fn look_above(&self) {
+        let moves = self.arena.moves();
+        let mut held = self.press_focus.borrow_mut();
+        if std::mem::replace(&mut held.moves, moves) != moves {
+            held.look_again();
+        }
+        let PressFocus {
+            keepers,
+            typed_into,
+            ..
+        } = &mut *held;
+        for (id, above) in typed_into.iter_mut().filter(|(_, above)| above.is_none()) {
+            *above = self.above(*id, |id| keepers.contains_key(&id));
+        }
+        for (id, above) in keepers.iter_mut().filter(|(_, above)| above.is_none()) {
+            *above = self.above(*id, |_| false);
+        }
+    }
+
+    /// `None` while `id` hangs in no tree. One that `keeps` the focus where it is itself takes
+    /// nothing from those above it.
+    fn above(&self, id: NodeId, keeps: impl Fn(NodeId) -> bool) -> Option<Above> {
+        let mut above = Above {
+            keepers: Vec::new(),
+            overlays: Vec::new(),
+        };
+        let mut pressed = !keeps(id);
+        let mut at = id;
+        for _ in 0..crate::node::ANCESTOR_LIMIT {
+            if !self.arena.contains(at) {
+                return None;
+            }
+            pressed &= !self.is_inert(at);
+            if pressed && keeps(at) {
+                above.keepers.push(at);
+            }
+            above.overlays.extend(self.arena.kind_of::<OverlayNode>(at));
+            if Some(at) == self.root {
+                return Some(above);
+            }
+            at = self.arena.parent(at)?;
+        }
+        None
     }
 
     pub fn press_claims(&self, window: WindowId) -> Vec<(Modifiers, Rect)> {
@@ -721,3 +831,6 @@ impl Document {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod tests;
