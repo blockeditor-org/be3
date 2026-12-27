@@ -57,6 +57,11 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.run(&["down", "Tab \"Text\""]);
     host.run(&["move", "700,300"]);
 
+    // Wide enough that the text's tools fit half of it: squeezed, they are laid out anew for each
+    // width their pane springs through.
+    host.run(&["resize", "1120x720"]);
+    host.pause(1000);
+
     // Dropped with the panes still on their way from another place.
     host.run(&["move", "275,400"]);
     host.pause(50);

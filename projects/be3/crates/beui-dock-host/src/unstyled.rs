@@ -173,7 +173,10 @@ pub enum DockPreviewHandle {
     },
     /// The pane that a drop on the place it is over would show it in: its row of tabs, laid out
     /// where it would be in the pane (`row`), over the empty page.
-    Opening { row: NodeId },
+    Opening {
+        row: NodeId,
+        shape: Memo<DockPlateShape>,
+    },
 }
 
 pub struct DockChromeHandle {
@@ -187,7 +190,7 @@ pub struct DockChromeHandle {
     pub content: NodeId,
 }
 
-/// Where a pane's body lies.
+/// Where a pane, or its body, lies.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DockPlateShape {
     /// Whether that is in a floating window.
@@ -228,6 +231,11 @@ pub struct DockBarHandle {
 pub struct DockStripHandle {
     pub direction: Direction,
     pub tabs: NodeId,
+    /// Whether it has no tabs.
+    pub bare: Memo<bool>,
+    /// Whether its bar, a floating window's, ends with it: at the end of a row, at the foot of a
+    /// sidebar.
+    pub last: Memo<bool>,
     /// Every tab of the strip as a row that shows it, the shown one chosen: what a face offers
     /// in a menu while the strip is too short for its tabs (row ids `tab.<tab>`, `group.<index>`).
     pub menu: Memo<Vec<MenuNode>>,
@@ -1239,7 +1247,7 @@ impl State {
         create_memo(move || match leaf {
             Some(leaf) => state.with(|state| match state.is_icons_only(leaf) {
                 true => narrow.get(),
-                false => state.sidebar_width(leaf),
+                false => state.sidebar_width(leaf).max(narrow.get()),
             }),
             None => SIDEBAR_WIDTH,
         })
@@ -1286,18 +1294,18 @@ impl State {
     }
 
     fn plate_shape(&self, leaf: LeafId) -> Memo<DockPlateShape> {
-        let (state, mode) = (self.state, self.mode);
+        let dock = *self;
         create_memo(move || {
-            if mode.get() != DockMode::Tiled {
+            if dock.mode.get() != DockMode::Tiled {
                 return DockPlateShape::WHOLE;
             }
-            state.with(|state| {
-                let surface = state.surface_of(leaf);
-                DockPlateShape {
-                    floating: surface.is_some_and(|surface| state.window_rect(surface).is_some()),
-                    edges: body_edges(state, leaf),
-                }
-            })
+            let shape = |state: &DockState| DockPlateShape {
+                floating: in_window(state, leaf),
+                edges: body_edges(state, leaf),
+            };
+            // A pane a drop would close keeps its shape while it goes.
+            let drawn = dock.drawn(|state| state.surface_of(leaf).is_some().then(|| shape(state)));
+            drawn.unwrap_or_else(|| dock.state.with(shape))
         })
     }
 
@@ -1925,9 +1933,14 @@ impl Grip {
     }
 }
 
-/// The edges of its surface that the body of `leaf` lies along: those its pane does, but where the
-/// pane's own bar is between, and in a group those of the pane showing the group.
-fn body_edges(state: &DockState, leaf: LeafId) -> InsetSides {
+/// Whether `leaf` is in a floating window, a tab's or one of its own.
+fn in_window(state: &DockState, leaf: LeafId) -> bool {
+    let surface = state.surface_of(leaf);
+    surface.is_some_and(|surface| state.window_rect(surface).is_some())
+}
+
+/// The edges of its surface that `leaf` lies along, in a group those of the page showing the group.
+fn pane_edges(state: &DockState, leaf: LeafId) -> InsetSides {
     let around =
         match state.tree_of(leaf) {
             // A floating window of several panes has its title bar over all of them.
@@ -1937,15 +1950,19 @@ fn body_edges(state: &DockState, leaf: LeafId) -> InsetSides {
                 .map_or(InsetSides::NONE, |(holder, _)| body_edges(state, holder)),
             None => InsetSides::NONE,
         };
-    let at =
-        (state.splits_around(leaf).into_iter()).fold(around, |at, (direction, second)| {
-            match (direction, second) {
-                (Direction::Horizontal, false) => at.right(false),
-                (Direction::Horizontal, true) => at.left(false),
-                (Direction::Vertical, false) => at.bottom(false),
-                (Direction::Vertical, true) => at.top(false),
-            }
-        });
+    (state.splits_around(leaf).into_iter()).fold(around, |at, (direction, second)| {
+        match (direction, second) {
+            (Direction::Horizontal, false) => at.right(false),
+            (Direction::Horizontal, true) => at.left(false),
+            (Direction::Vertical, false) => at.bottom(false),
+            (Direction::Vertical, true) => at.top(false),
+        }
+    })
+}
+
+/// Those of them that the body of `leaf` lies along: not where the pane's own bar is between.
+fn body_edges(state: &DockState, leaf: LeafId) -> InsetSides {
+    let at = pane_edges(state, leaf);
     match (
         state.is_bare(leaf) || barless(state, leaf),
         state.is_vertical(leaf),
@@ -1960,6 +1977,12 @@ fn body_edges(state: &DockState, leaf: LeafId) -> InsetSides {
 fn fills_window(state: &DockState, leaf: LeafId) -> bool {
     matches!(state.tree_of(leaf), Some(Tree::Surface(surface))
         if state.window_rect(surface).is_some() && state.splits_around(leaf).is_empty())
+}
+
+/// Whether the shown tab of `leaf` has the accent line of the focused pane: not in a floating
+/// window of its own, whose outline says so.
+fn lines_focus(state: &DockState, leaf: LeafId) -> bool {
+    state.focused_bar() == Some(leaf) && !fills_window(state, leaf)
 }
 
 /// Whether `leaf` shows no bar at all, holding nothing and hiding its bar while it does.
@@ -3083,13 +3106,7 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
     let state = dock.state;
     let inside = create_memo(move || {
         let leaf = leaf.filter(|_| !window);
-        leaf.is_some_and(|leaf| {
-            state.with(|state| {
-                let surface = state.surface_of(leaf);
-                state.is_nested(leaf)
-                    || surface.is_some_and(|surface| state.window_rect(surface).is_some())
-            })
-        })
+        leaf.is_some_and(|leaf| state.with(|state| state.is_nested(leaf) || in_window(state, leaf)))
     });
     dock.chrome.call(DockChromeHandle {
         window,
@@ -3223,7 +3240,7 @@ fn arranged(shape: &DockShape, area: Rect, thickness: f32, reach: f32) -> Vec<(u
 #[component]
 fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId {
     let state = dock.state;
-    let focused = create_memo(move || state.with(|state| state.focused_bar() == Some(leaf)));
+    let focused = create_memo(move || dock.drawn(|state| state.focused_bar() == Some(leaf)));
     let surface = state
         .with_untracked(|state| state.surface_of(leaf))
         .unwrap_or_else(|| state.with_untracked(DockState::main));
@@ -3637,7 +3654,13 @@ fn DockShownBody(dock: State, shown: Memo<Option<TabId>>) -> NodeId {
 }
 
 #[component]
-fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
+fn DockTabBar(
+    dock: State,
+    leaf: LeafId,
+    vertical: bool,
+    #[prop(default = false)] last: Prop<bool>,
+) -> NodeId {
+    let ends = create_memo(move || last.get());
     let strip = NodeRef::new();
     let tab_list = NodeRef::new();
     on_cleanup(move || {
@@ -3781,6 +3804,8 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
             let scroll = dock.strip.call(DockStripHandle {
                 direction,
                 tabs,
+                last: ends,
+                bare: create_memo(move || entries.with(Vec::is_empty)),
                 menu,
                 test_prefix: dock.pane_test_id("dock", leaf),
             });
@@ -3847,9 +3872,7 @@ fn DockTabView(
         Entry::Tab(_) => false,
     };
     let floating = dock.floats(leaf);
-    let pane_focused = create_memo(move || {
-        (dock.state).with(|state| state.focused_bar() == Some(leaf) && !fills_window(state, leaf))
-    });
+    let pane_focused = create_memo(move || dock.drawn(|state| lines_focus(state, leaf)));
     let host = match entry {
         Entry::Group(group) => untrack(|| dock.group_host.call(group)),
         Entry::Tab(_) => None,
@@ -4215,11 +4238,7 @@ fn DockSidebarSplitter(dock: State, leaf: LeafId) -> NodeId {
     let held: Rc<Cell<Option<(f32, Pos2, f32)>>> = Rc::new(Cell::new(None));
     let grabbed = held.clone();
     let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
-        let start = state.with_untracked(|state| state.sidebar_width(leaf));
-        let start = match state.with_untracked(|state| state.is_icons_only(leaf)) {
-            true => narrow.get_untracked(),
-            false => start,
-        };
+        let start = width.get_untracked();
         grabbed.set(Some((start, press.pos, press.pos.x)));
     });
     let gesture = beui_components_unstyled::Drag::new()
@@ -4251,7 +4270,7 @@ fn DockSidebarSplitter(dock: State, leaf: LeafId) -> NodeId {
                 let stored = state.with_untracked(|state| state.sidebar_width(leaf));
                 match (press.key, icons_only) {
                     (Key::ArrowLeft, true) => {}
-                    (Key::ArrowLeft, false) if stored <= MIN_SIDEBAR_WIDTH => {
+                    (Key::ArrowLeft, false) if stored <= MIN_SIDEBAR_WIDTH.max(narrow.get_untracked()) => {
                         dock.edit(|state| state.set_icons_only(leaf, true));
                     }
                     (Key::ArrowLeft, false) => {
@@ -4650,6 +4669,10 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                                     dock={dock}
                                                                     leaf
                                                                     vertical
+                                                                    last={move || {
+                                                                        let followed = closable.get() || menu.with(|menu| !menu.is_empty());
+                                                                        !followed || vertical && !icons_only.get()
+                                                                    }}
                                                                 />
                                                             }
                                                         });
