@@ -887,7 +887,8 @@ impl Parting {
     }
 
     /// The layout changed to `target` (or back to `shape`'s): each item springs from where
-    /// it was drawn. A pane that only exists after the drop grows out of its edge.
+    /// it was drawn. A pane that only exists after the drop grows out of its edge, that of the
+    /// place it is over now while nothing of it was seen at another.
     fn part(&self, shape: Option<&DockShape>, target: Option<&DockShape>) {
         let Some(shape) = shape else {
             return;
@@ -901,19 +902,20 @@ impl Parting {
         let grown = target.map(|target| edges(target, &|leaf| !here.contains(&leaf)));
         let mut next = HashMap::<u64, Moving>::default();
         for (key, rect) in laid {
-            let from = drawn.get(&key).copied().or_else(|| {
-                grown
-                    .as_ref()?
-                    .get(&key)
-                    .map(|(direction, first)| collapsed(rect, *direction, *first))
-            });
-            let Some(from) = from else {
+            let edge = grown.as_ref().and_then(|grown| grown.get(&key));
+            let edge = edge.map(|(direction, first)| collapsed(rect, *direction, *first));
+            let seen = drawn
+                .get(&key)
+                .copied()
+                .filter(|drawn| edge.is_none() || drawn.width() > 0.0 && drawn.height() > 0.0);
+            let Some(from) = seen.or(edge) else {
                 continue;
             };
-            let speed = self
-                .moving
-                .with_untracked(|moving| moving.get(&key).copied())
-                .unwrap_or_default();
+            let speed = seen.and_then(|_| {
+                self.moving
+                    .with_untracked(|moving| moving.get(&key).copied())
+            });
+            let speed = speed.unwrap_or_default();
             let (min, max) = (from.min - rect.min, from.max - rect.max);
             // An item already where the new layout puts it stays there; one still away
             // keeps the speed it had, so a change of place mid-flight bends its path, and
