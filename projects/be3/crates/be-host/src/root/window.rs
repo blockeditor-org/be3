@@ -882,6 +882,9 @@ impl Composited {
         // Kept even when nothing shows anew: a present that changed nothing is still the one the
         // next present's changes follow, which would otherwise redraw its layer whole.
         *self.drawn.borrow_mut() = layers;
+        if self.drawn.borrow().is_empty() {
+            self.glazed.take();
+        }
         if damage.as_ref().is_some_and(beui::native::Region::is_empty) {
             return;
         }

@@ -10,7 +10,7 @@ nor bends anything.
 
 Nothing between the styled components and be-lib-glass knows of glass. beui's core, the layer list and
 the root's protocol carry an effect by its name, with parameters as bytes, and the host says which names
-it draws. What glass looks like is be-lib-glass-look's, which only those who ask for glass, decide whether
+it draws. How a look is written is be-lib-glass-look's, which only those who ask for glass, decide whether
 to have it, or draw it use.
 
 A pane's look is concrete values the styled components' `Material`s give. How thick glass is, how its edges are
