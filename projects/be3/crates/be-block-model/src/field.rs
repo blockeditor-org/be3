@@ -3,7 +3,9 @@ use std::{collections::BTreeMap, marker::PhantomData, ops::Deref};
 use be_wasm_schema::{Decode, Encode, Schema};
 
 use crate::stored::{decode, encode};
-use crate::{Anchor, Change, Encoded, Items, Model, Object, ObjectId, Place, Shape, Tree, Value, schema};
+use crate::{
+    Anchor, Change, Encoded, Items, Model, Object, ObjectId, Place, Shape, Tree, Value, schema,
+};
 
 /// A field of a `Model`: a register (any `Schema` type with a default), or a collection that
 /// merges item by item.

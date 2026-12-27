@@ -2521,6 +2521,11 @@ struct TreeUpdate
   3 tree_id
   4 focus
 
+enum Unreadable
+  1 Whole
+  2 PartNewer
+  3 PartDamaged
+
 struct ValueSplice
   1 at
   2 removed

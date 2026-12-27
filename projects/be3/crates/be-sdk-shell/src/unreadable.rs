@@ -1,15 +1,17 @@
 use be_sdk_beui::beui::icons::ICON_TRIANGLE_ALERT;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockInfo, PickAnchor};
+use be_sdk_beui::{BlockInfo, PickAnchor, Unreadable};
 
 use super::menu::{BlockAction, apply, permissions};
 use super::notice::NoticeBar;
 use super::panel::TabInfo;
 use super::workspace::Workspace;
 
-/// Says a block cannot be read here (`BlockInfo::unreadable`), over the nothing its editor
-/// shows, and offers to delete it, which can be undone.
+const PART: &str = "Some of it can't be shown or changed here.";
+
+/// Says a block cannot be read here (`BlockInfo::unreadable`): all of it, over the nothing its
+/// editor shows, with an offer to delete it, which can be undone; or some of it, over the rest.
 #[component]
 pub(crate) fn UnreadableBar(
     workspace: Workspace,
@@ -17,9 +19,9 @@ pub(crate) fn UnreadableBar(
 ) -> DynamicSegment<ListItem> {
     let shown = create_memo(move || {
         info.with(|info| {
-            info.as_ref().is_some_and(|info| {
-                info.unreadable && info.access.can_view() && info.deleted.is_none()
-            })
+            let info = info.as_ref()?;
+            info.unreadable
+                .filter(|_| info.access.can_view() && info.deleted.is_none())
         })
     });
     let block = move || -> Option<(BlockInfo, Option<uuid::Uuid>)> {
@@ -32,30 +34,48 @@ pub(crate) fn UnreadableBar(
         block().is_none_or(|(block, container)| !permissions(&workspace, &block, container).delete)
     });
     view! {
-        <Show value={shown}>
-            <NoticeBar
-                @test_id={"workspace.unreadable"}
-                glyph=ICON_TRIANGLE_ALERT
-                title="Unreadable block"
-                caption="Damaged, or another version's."
-            >
-                <Button
-                    @test_id={"workspace.unreadable.delete"}
-                    label="Delete"
-                    disabled={stays}
-                    on_click={move || {
-                        if let Some((block, container)) = untrack(block) {
-                            apply(
-                                &workspace,
-                                &block,
-                                container,
-                                BlockAction::Delete,
-                                PickAnchor::Centre,
-                            );
-                        }
-                    }}
+        <Match value={shown}>
+            <Case is={Some(Unreadable::Whole)}>
+                <NoticeBar
+                    @test_id={"workspace.unreadable"}
+                    glyph=ICON_TRIANGLE_ALERT
+                    title="Unreadable block"
+                    caption="Damaged, or another version's."
+                >
+                    <Button
+                        @test_id={"workspace.unreadable.delete"}
+                        label="Delete"
+                        disabled={stays}
+                        on_click={move || {
+                            if let Some((block, container)) = untrack(block) {
+                                apply(
+                                    &workspace,
+                                    &block,
+                                    container,
+                                    BlockAction::Delete,
+                                    PickAnchor::Centre,
+                                );
+                            }
+                        }}
+                    />
+                </NoticeBar>
+            </Case>
+            <Case is={Some(Unreadable::PartNewer)}>
+                <NoticeBar
+                    @test_id={"workspace.unreadable"}
+                    glyph=ICON_TRIANGLE_ALERT
+                    title="Changed in a newer version"
+                    caption={PART}
                 />
-            </NoticeBar>
-        </Show>
+            </Case>
+            <Case is={Some(Unreadable::PartDamaged)}>
+                <NoticeBar
+                    @test_id={"workspace.unreadable"}
+                    glyph=ICON_TRIANGLE_ALERT
+                    title="Partly damaged"
+                    caption={PART}
+                />
+            </Case>
+        </Match>
     }
 }

@@ -38,7 +38,7 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
     let surface = NodeRef::new();
     let site = use_drop_site(
         Func::new(move |arrival: Arrival| {
-            state.editor.editable().get_untracked() && arrival.blocks_into(state.block_id).is_some()
+            state.editable().get_untracked() && arrival.blocks_into(state.block_id).is_some()
         }),
         Func::new(move |_: Arrival| {
             drag::custom(surface, move |_, at| untrack(|| drop_target(state, at.pos)))
@@ -91,7 +91,7 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
             widgets={widgets}
             remote_cursors={remote_cursors}
             drop_caret={drop_caret}
-            read_only={state.editor.read_only()}
+            read_only={move || !state.editable().get()}
             line_numbers={state.line_numbers}
             scroll_past_end=true
             @node_ref={&surface}
@@ -111,7 +111,7 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
 /// document, and another empty text taking the caret would take the keyboard from this one.
 fn caret_when_given_the_keyboard(state: State) {
     let keyboard = state.editor.has_keyboard();
-    let read_only = state.editor.read_only();
+    let editable = state.editable();
     let armed = StoredCell::new(false);
     let had = StoredCell::new(false);
     create_effect(move || {
@@ -134,7 +134,7 @@ fn caret_when_given_the_keyboard(state: State) {
             // Whatever else has the focus is what the window gave its first focusable (a window
             // that has just taken the keyboard does), which is not the person's choice; an
             // embed they pressed into is.
-            if empty && !read_only.get() && state.focused_embed.get_untracked().is_none() {
+            if empty && editable.get() && state.focused_embed.get_untracked().is_none() {
                 state.text.focus();
             }
         });

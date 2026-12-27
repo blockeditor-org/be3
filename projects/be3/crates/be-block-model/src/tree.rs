@@ -1079,10 +1079,12 @@ impl Tree {
         out
     }
 
+    /// Whether `object` holds `expected` and nothing beside it: what this build does not read of it
+    /// counts.
     fn holds(&self, object: ObjectId, expected: &Fields) -> bool {
         self.objects
             .get(&object)
-            .is_some_and(|held| held.fields == *expected)
+            .is_some_and(|held| held.kept.fields.is_empty() && held.fields == *expected)
     }
 
     pub(crate) fn value(&self, object: ObjectId, field: u16) -> Option<&Value> {

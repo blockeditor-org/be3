@@ -1,6 +1,6 @@
 use super::*;
 
-use be_sdk_beui::{BlockCommand, BlockInfo};
+use be_sdk_beui::{BlockCommand, BlockInfo, Unreadable};
 
 #[test]
 fn a_block_that_cannot_be_read_says_so_above_it_and_can_be_deleted() {
@@ -8,7 +8,7 @@ fn a_block_that_cannot_be_read_says_so_above_it_and_can_be_deleted() {
     let store = fixture.test.store();
     let mut unreadable = BlockInfo::new(opened, SHOWN_TYPE, BlockParent::Root);
     unreadable.set_name("Plans");
-    unreadable.unreadable = true;
+    unreadable.unreadable = Some(Unreadable::Whole);
     store.add_block(unreadable);
 
     show(&mut fixture, opened, None);

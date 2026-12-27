@@ -211,6 +211,13 @@ fn CellEditor(data: Data) -> NodeId {
             _ => Default::default(),
         },
     );
+    let unread = create_memo(move || {
+        let selection = data.selected.get()?;
+        let (Line::Row(row), field) = (selection.line, selection.field?) else {
+            return None;
+        };
+        data.is_unread(row, field).then_some(field)
+    });
     let changed = move |change: DatabaseValueChange| {
         if let Some(selection) = data.selected.get_untracked() {
             data.set_cell(selection.line, change.field_id, change.value);
@@ -237,6 +244,7 @@ fn CellEditor(data: Data) -> NodeId {
                         <DatabaseValueEditor
                             fields={move || field.get().into_iter().collect::<Vec<_>>()}
                             values={values}
+                            unread={move || unread.get().into_iter().collect::<Vec<_>>()}
                             labels={labels}
                             disabled={read_only}
                             prefix="database-view.cell-editor"

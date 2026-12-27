@@ -1,4 +1,7 @@
-use be_sdk_api::{AccessLevel, BlockInfo, BlockLocation, BlockQuery, BlockSize, MetadataEntries};
+use be_block_content::Misread;
+use be_sdk_api::{
+    AccessLevel, BlockInfo, BlockLocation, BlockQuery, BlockSize, MetadataEntries, Unreadable,
+};
 use uuid::Uuid;
 
 use be_block_client::Peer;
@@ -185,7 +188,7 @@ pub fn info_of(
     deleted: bool,
     unfiled: Option<Uuid>,
     out_of_reach: bool,
-    unreadable: bool,
+    unreadable: Option<Unreadable>,
 ) -> BlockInfo {
     BlockInfo {
         block_id: node.id.into_bytes(),
@@ -240,7 +243,13 @@ pub fn answer(query: BlockQuery) -> Vec<BlockInfo> {
                     .get(&node.id)
                     .map_or(node.id, |preview| preview.source);
                 let out_of_reach = seen.out_of_reach.contains(&source);
-                let unreadable = seen.unreadable.contains_key(&node.id);
+                let unreadable = match seen.unreadable.contains_key(&node.id) {
+                    true => Some(Unreadable::Whole),
+                    false => seen.part_unread.get(&node.id).map(|misread| match misread {
+                        Misread::Newer => Unreadable::PartNewer,
+                        Misread::Damaged => Unreadable::PartDamaged,
+                    }),
+                };
                 info_of(node, deleted, unfiled, out_of_reach, unreadable)
             })
             .collect()

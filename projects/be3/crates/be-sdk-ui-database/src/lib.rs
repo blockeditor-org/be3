@@ -60,6 +60,7 @@ impl ValueLabels {
 pub fn cell_text(row: &DatabaseRow, field: &DatabaseField, labels: &ValueLabels) -> String {
     match row.get(field.id) {
         Some(value) => database_value_text(&value, field, labels),
+        None if row.is_unread(field.id) => be_block_content::NEWER.to_owned(),
         None => String::new(),
     }
 }

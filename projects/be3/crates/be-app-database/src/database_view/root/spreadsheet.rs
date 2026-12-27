@@ -232,7 +232,7 @@ fn Cell(
         let (Some(entry), Some(field)) = (entry.get(), field.get()) else {
             return String::new();
         };
-        if field.field_type == DatabaseFieldType::Boolean {
+        if field.field_type == DatabaseFieldType::Boolean && !entry.is_unread(id) {
             return String::new();
         }
         data.labels.with(|labels| cell_text(&entry, &field, labels))
@@ -247,7 +247,7 @@ fn Cell(
             field
                 .as_ref()
                 .is_some_and(|field| field.field_type == DatabaseFieldType::Boolean)
-        })
+        }) && !entry.with(|entry| entry.as_ref().is_some_and(|entry| entry.is_unread(id)))
     });
     let checked = create_memo(move || matches!(value.get(), Some(DatabaseValue::Boolean(true))));
     let check_glyph = move || match checked.get() {

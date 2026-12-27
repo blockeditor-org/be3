@@ -213,6 +213,9 @@ pub struct DatabaseField {
     pub block_options: DatabaseBlockOptions,
     pub relation_options: DatabaseRelationOptions,
     pub default_option: Option<Uuid>,
+    /// Whether this build does not read all the field is, such as its type: neither the field nor
+    /// a cell of it is changed here.
+    pub unread: bool,
 }
 
 impl DatabaseField {
@@ -249,6 +252,8 @@ pub struct SchemaField {
     pub block_options: DatabaseBlockOptions,
     pub relation_options: DatabaseRelationOptions,
     pub default_option: Option<Uuid>,
+    #[schema(unknown)]
+    pub unread: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
@@ -283,6 +288,7 @@ impl DatabaseSchema {
                 block_options: field.block_options,
                 relation_options: field.relation_options.clone(),
                 default_option: field.default_option,
+                unread: field.unread,
             })
             .collect()
     }

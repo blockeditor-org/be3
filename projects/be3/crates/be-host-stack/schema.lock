@@ -621,6 +621,19 @@ struct NewerFolder
   1 entries
   2 pinned
 
+enum NewerLanguage
+  1 Markdown
+  2 PlainText
+  3 Rust
+  4 Zig
+  5 Toml
+  6 Swift
+
+struct NewerText
+  1 language
+  2 indentation
+  3 body
+
 struct NewsDelta
   1 news
   2 held

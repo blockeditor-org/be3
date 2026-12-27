@@ -32,6 +32,7 @@ mod a_card_carried_down_its_column_opens_a_gap_where_it_would_land;
 mod a_card_carried_into_another_column_lands_where_its_gap_opened;
 mod a_card_carried_over_a_sorted_column_opens_its_gap_where_the_sort_puts_it;
 mod a_card_over_a_sorted_column_lands_where_the_sort_has_it_once_a_card_arrives;
+mod a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit;
 mod a_filter_hides_the_rows_it_rejects;
 mod a_list_groups_rows_by_status_and_folds_the_closed_ones;
 mod a_list_shows_each_row_by_its_short_id_and_opens_it_beside_the_list;
@@ -189,7 +190,6 @@ fn viewed(fields: &[(&str, DatabaseFieldType)]) -> Fixture {
 }
 
 fn open(fields: &[(&str, DatabaseFieldType)], keep_data: bool) -> Fixture {
-    let schema = Uuid::from_u128(0xdb_1001);
     let mut schema_content = DatabaseSchemaContent::default();
     let ids: Vec<Uuid> = fields
         .iter()
@@ -199,6 +199,19 @@ fn open(fields: &[(&str, DatabaseFieldType)], keep_data: bool) -> Fixture {
             id
         })
         .collect();
+    let database = DatabaseContent::new(&Database::with_schema(SCHEMA));
+    holding(schema_content, database, ids, keep_data)
+}
+
+const SCHEMA: Uuid = Uuid::from_u128(0xdb_1001);
+
+fn holding(
+    schema_content: DatabaseSchemaContent,
+    database_content: DatabaseContent,
+    fields: Vec<Uuid>,
+    keep_data: bool,
+) -> Fixture {
+    let schema = SCHEMA;
     let database = Uuid::from_u128(0xdb_1002);
     let view = Uuid::from_u128(0xdb_1003);
     let host = EditorHost::default();
@@ -222,17 +235,14 @@ fn open(fields: &[(&str, DatabaseFieldType)], keep_data: bool) -> Fixture {
         }
     };
     harness.hold(None, DatabaseViewContent::new(&DatabaseView::of(database)));
-    harness.hold(
-        Some(database),
-        DatabaseContent::new(&Database::with_schema(schema)),
-    );
+    harness.hold(Some(database), database_content);
     harness.hold(Some(schema), schema_content);
     harness.run();
     Fixture {
         harness,
         schema,
         database,
-        fields: ids,
+        fields,
         data,
     }
 }
@@ -275,6 +285,7 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         block_options: Default::default(),
         relation_options: Default::default(),
         default_option: None,
+        unread: false,
     }
 }
 

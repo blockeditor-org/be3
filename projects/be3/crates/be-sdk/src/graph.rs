@@ -119,9 +119,8 @@ pub struct BlockInfo {
     /// The host is offline and holds no version of the block's content whole, so the block can
     /// be neither opened nor changed until it reconnects.
     pub out_of_reach: bool,
-    /// What the block holds was had and does not read: it is damaged or gone for good, or
-    /// another version saved it.
-    pub unreadable: bool,
+    /// What of the block's content was had and does not read.
+    pub unreadable: Option<be_sdk_api::Unreadable>,
     /// How many things in the block's content this account has not read, for a type that
     /// counts them (a chat's new messages): what a row shows as a badge. Zero otherwise.
     pub unread: u32,
@@ -160,7 +159,7 @@ impl BlockInfo {
             deleted: false,
             sets_access: false,
             out_of_reach: false,
-            unreadable: false,
+            unreadable: None,
             unread: 0,
         }
     }

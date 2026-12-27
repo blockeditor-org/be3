@@ -1,5 +1,7 @@
 use be_sdk_beui::be_block_content::ObjectId;
-use be_sdk_beui::beui::icons::{ICON_CHEVRON_DOWN, ICON_FILE_TEXT, ICON_LINK, ICON_PLUS};
+use be_sdk_beui::beui::icons::{
+    Glyph, ICON_CHEVRON_DOWN, ICON_FILE_TEXT, ICON_LINK, ICON_PLUS, ICON_TRIANGLE_ALERT,
+};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign, Vec2};
@@ -27,6 +29,7 @@ const MARK: TextSize = TextSize::Sm;
 const MARK_SIZE: f32 = MARK.icon_px();
 const SPACING: Space = Space::Md;
 const PAGE_PART: Uuid = Uuid::nil();
+const UNREAD_PART: Uuid = Uuid::max();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Line {
@@ -54,6 +57,8 @@ pub enum Part {
     Links(String, usize),
     Text(String),
     Page,
+    /// Some of the row's fields hold what only a newer version reads.
+    Unread,
 }
 
 #[component]
@@ -513,7 +518,7 @@ pub fn Parts(
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PartKind {
-    Page,
+    Mark(Glyph),
     Plain,
     Chip,
 }
@@ -525,31 +530,34 @@ fn RowPart(part: Memo<Option<Part>>) -> NodeId {
             Some(Part::Choice(option)) => option.name.clone(),
             Some(Part::Link(label)) | Some(Part::Text(label)) => label.clone(),
             Some(Part::Links(name, count)) => format!("{name} {count}"),
-            Some(Part::Page) | None => String::new(),
+            Some(Part::Page | Part::Unread) | None => String::new(),
         })
     });
     let kind = create_memo(move || {
         part.with(|part| match part {
-            Some(Part::Page) | None => PartKind::Page,
+            Some(Part::Page) | None => PartKind::Mark(ICON_FILE_TEXT),
+            Some(Part::Unread) => PartKind::Mark(ICON_TRIANGLE_ALERT),
             Some(Part::Text(_)) => PartKind::Plain,
             Some(Part::Choice(_) | Part::Link(_) | Part::Links(..)) => PartKind::Chip,
         })
     });
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <Match value={kind}>
-                <Case is={PartKind::Page}>
-                    <Text size=MARK color=TextColor::Muted align=TextAlign::Center>
-                        <Icon glyph=ICON_FILE_TEXT />
-                    </Text>
-                </Case>
-                <Case is={PartKind::Plain}>
-                    <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{text}</Text>
-                </Case>
-                <Case is={PartKind::Chip}>
-                    <Chip part={part} text={text} />
-                </Case>
-            </Match>
+            <Dynamic value={kind}>|kind: PartKind| {
+                match kind {
+                    PartKind::Mark(glyph) => view! {
+                        <Text size=MARK color=TextColor::Muted align=TextAlign::Center>
+                            <Icon glyph />
+                        </Text>
+                    },
+                    PartKind::Plain => view! {
+                        <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{text}</Text>
+                    },
+                    PartKind::Chip => view! {
+                        <Chip part={part} text={text} />
+                    },
+                }
+            }</Dynamic>
         </List>
     }
 }
@@ -606,6 +614,7 @@ pub fn row_title(entry: Option<&DatabaseRow>, field: Option<Uuid>) -> String {
         .zip(entry)
         .and_then(|(field, entry)| match entry.value(field) {
             Some(DatabaseValue::String(text)) if !text.trim().is_empty() => Some(text.clone()),
+            None if entry.is_unread(field) => Some(be_sdk_beui::be_block_content::NEWER.to_owned()),
             _ => None,
         });
     text.unwrap_or_else(|| "Untitled".to_owned())
@@ -653,6 +662,9 @@ pub fn row_parts(
             Some((field.id, part))
         })
         .collect();
+    if fields.iter().any(|field| entry.is_unread(field.id)) {
+        parts.push((UNREAD_PART, Part::Unread));
+    }
     if entry.page().is_some() {
         parts.push((PAGE_PART, Part::Page));
     }

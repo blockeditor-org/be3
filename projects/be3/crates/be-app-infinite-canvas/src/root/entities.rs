@@ -351,7 +351,9 @@ fn outline(content: &CanvasContent, id: Uuid) -> Option<CanvasEntity> {
         fields.field(Entity::SIZE),
         fields.field(Entity::ROTATION),
     );
-    let shape = fields.field(Entity::SHAPE)?;
+    let Some(shape) = fields.field(Entity::SHAPE) else {
+        return content.read::<Entity>(object)?.view(object);
+    };
     Some(CanvasEntity {
         id,
         transform,
@@ -388,6 +390,7 @@ fn outline(content: &CanvasContent, id: Uuid) -> Option<CanvasEntity> {
         hidden: fields.field(Entity::HIDDEN),
         group_id: fields.field(Entity::GROUP_ID),
         locked: false,
+        unread: false,
         components: Vec::new(),
     })
 }
