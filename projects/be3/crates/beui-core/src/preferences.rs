@@ -1,12 +1,12 @@
 //! A document's preferences as resolved from their layers (theme, motion, canvas touch, text
-//! scale), and the colour definitions it resolves named colours in.
+//! scale, main pointer), and the colour definitions it resolves named colours in.
 
 use crate::document::Document;
 use beui_reactive::{Get, Set};
 use beui_types::color::ColorScheme;
 use beui_types::{
-    CanvasTouch, Color, Color32, ColorDefinitions, Motion, PreferenceLayers, Preferences,
-    TextScale, ThemeKind,
+    CanvasTouch, Color, Color32, ColorDefinitions, MainPointer, Motion, PreferenceLayers,
+    Preferences, TextScale, ThemeKind,
 };
 use std::rc::Rc;
 
@@ -17,6 +17,7 @@ pub struct DocumentPreferences {
     theme: ::beui_reactive::OwnedSignal<ThemeKind>,
     canvas_touch: ::beui_reactive::OwnedSignal<CanvasTouch>,
     text_scale: ::beui_reactive::OwnedSignal<TextScale>,
+    pointer: ::beui_reactive::OwnedSignal<MainPointer>,
     layers: ::beui_reactive::OwnedSignal<PreferenceLayers>,
     colors: Rc<ColorDefinitions>,
 }
@@ -28,6 +29,7 @@ impl DocumentPreferences {
             theme: ::beui_reactive::OwnedSignal::new(ThemeKind::default()),
             canvas_touch: ::beui_reactive::OwnedSignal::new(Default::default()),
             text_scale: ::beui_reactive::OwnedSignal::new(Default::default()),
+            pointer: ::beui_reactive::OwnedSignal::new(Default::default()),
             layers: ::beui_reactive::OwnedSignal::new(Default::default()),
             colors: Rc::default(),
         }
@@ -50,6 +52,7 @@ impl DocumentPreferences {
             motion: self.motion.get_untracked(),
             canvas_touch: self.canvas_touch.get_untracked(),
             text_scale: self.text_scale.get_untracked(),
+            pointer: self.pointer.get_untracked(),
         }
     }
 
@@ -93,6 +96,11 @@ impl DocumentPreferences {
         self.theme.read_only()
     }
 
+    /// How finely the device's main pointer points, as it changes.
+    pub fn watch_main_pointer(&self) -> ::beui_reactive::ReadSignal<MainPointer> {
+        self.pointer.read_only()
+    }
+
     /// The layers the preferences resolve from, as they change.
     pub fn watch_layers(&self) -> ::beui_reactive::ReadSignal<PreferenceLayers> {
         self.layers.read_only()
@@ -108,7 +116,7 @@ impl DocumentPreferences {
         let held = &document.preferences;
         let (motion, theme) = (held.motion.handle(), held.theme.handle());
         let (canvas_touch, held_layers) = (held.canvas_touch.handle(), held.layers.handle());
-        let text_scale = held.text_scale.handle();
+        let (text_scale, pointer) = (held.text_scale.handle(), held.pointer.handle());
         let preferences = layers.resolve();
         document.lend(|| {
             held_layers.set(layers);
@@ -124,6 +132,7 @@ impl DocumentPreferences {
             }
             canvas_touch.set(preferences.canvas_touch);
             text_scale.set(preferences.text_scale);
+            pointer.set(preferences.pointer);
             repaints
         })
     }

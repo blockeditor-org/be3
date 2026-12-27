@@ -450,6 +450,7 @@ impl Opening {
                 false => SafeArea::default(),
             },
             screen: (!self.epaper).then(|| beui::vec2(SCREEN.0, SCREEN.1)),
+            touched: self.phone,
             epaper: self.epaper,
             share_sheet: self.share_sheet,
             recorded: self.recorded.take(),

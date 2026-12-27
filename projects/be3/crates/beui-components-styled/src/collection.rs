@@ -10,7 +10,6 @@ use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_text_style};
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
-use crate::theme::{Density, use_density};
 use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -20,6 +19,7 @@ use beui_components_unstyled::{
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::MainPointer;
 use beui_view::types::icons::ICON_ELLIPSIS;
 use beui_view::types::{Align, Direction, TextAlign};
 
@@ -186,7 +186,7 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
 }
 
 /// The button for the menu of the entry whose content it is placed in, which has one: a tree's
-/// rows place it at their end themselves. Under `Density::Comfortable` it is large enough to tap.
+/// rows place it at their end themselves. Under `MainPointer::Coarse` it is large enough to tap.
 #[component]
 pub fn CollectionEntryMenuButton() -> NodeId {
     view! {
@@ -215,15 +215,15 @@ fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
         true => TextColor::Default,
         false => TextColor::Muted,
     });
-    let density = use_density();
+    let pointer = use_main_pointer();
     let (extent, glyph) = (
-        create_memo(move || match density.get() {
-            Density::Compact => Size::Sm,
-            Density::Comfortable => Size::Touch,
+        create_memo(move || match pointer.get() {
+            MainPointer::Fine => Size::Sm,
+            MainPointer::Coarse => Size::Touch,
         }),
-        create_memo(move || match density.get() {
-            Density::Compact => TextSize::Xs,
-            Density::Comfortable => TextSize::Lg,
+        create_memo(move || match pointer.get() {
+            MainPointer::Fine => TextSize::Xs,
+            MainPointer::Coarse => TextSize::Lg,
         }),
     );
     view! {

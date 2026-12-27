@@ -106,10 +106,6 @@ pub(crate) fn FrameChrome(
     beui::styled::provide_frame_anchor(create_memo(move || anchor.get()));
     let placed = editor.placed_content();
     beui::dock::provide_dock_shows_through(create_memo(move || placed.get().is_some()));
-    provide_density(create_memo(move || match phone.get() {
-        true => Density::Comfortable,
-        false => Density::Compact,
-    }));
     let palette = create_signal(false);
     let host = editor.host();
     let host_palette = host.host_palette();

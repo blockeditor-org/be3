@@ -13,7 +13,6 @@ use beui_view::types::{Overflow, TextAlign};
 
 use crate::list::List;
 use crate::place::{Place, Placed};
-use crate::theme::use_density;
 use crate::tokens::{Padding, Space, Stroke};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction};
@@ -68,10 +67,10 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
         (Place::Page, false) => Padding::symmetric(Space::Lg, Space::Md),
         (place, icon_only) => place.padding(icon_only),
     });
-    let density = use_density();
-    let width = create_memo(move || place.get().width(icon_only.get(), density.get()));
+    let pointer = use_main_pointer();
+    let width = create_memo(move || place.get().width(icon_only.get(), pointer.get()));
     let text = create_memo(move || place.get().text(icon_only.get()));
-    let height = create_memo(move || place.get().height(icon_only.get(), density.get()));
+    let height = create_memo(move || place.get().height(icon_only.get(), pointer.get()));
     let text_color = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
         false => TextColor::Default,

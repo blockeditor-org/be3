@@ -7,13 +7,13 @@ use crate::button::ButtonFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::text::{Text, TextColor, TextSize, use_text_room};
-use crate::theme::{Density, use_density};
 use crate::tokens::{Length, Size, Space, Stroke};
 use be_lib_datetime::{Date, Weekday};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{CalendarCellHandle, CalendarHandle, CalendarMode};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::MainPointer;
 use beui_view::types::icons::{
     ICON_CHEVRON_DOWN, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_CHEVRON_UP,
 };
@@ -213,12 +213,12 @@ fn CellFace(handle: CalendarCellHandle) -> NodeId {
         active,
         focused,
     } = handle;
-    let density = use_density();
-    let height = create_memo(move || match (kind, density.get()) {
+    let pointer = use_main_pointer();
+    let height = create_memo(move || match (kind, pointer.get()) {
         (CalendarMode::Months, _) => Size::Custom(MONTH_HEIGHT),
-        (_, Density::Comfortable) => Size::Touch,
-        (CalendarMode::Days, Density::Compact) => Size::Custom(DAY_SIZE),
-        (CalendarMode::Years, Density::Compact) => Size::Custom(YEAR_HEIGHT),
+        (_, MainPointer::Coarse) => Size::Touch,
+        (CalendarMode::Days, MainPointer::Fine) => Size::Custom(DAY_SIZE),
+        (CalendarMode::Years, MainPointer::Fine) => Size::Custom(YEAR_HEIGHT),
     });
     let fill =
         create_memo(move || cell_fill(selected.get(), disabled.get(), hovered.get(), active.get()));

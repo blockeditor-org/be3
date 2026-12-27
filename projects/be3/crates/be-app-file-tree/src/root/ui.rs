@@ -11,7 +11,7 @@ use be_sdk_beui::beui::drag::Carry;
 use be_sdk_beui::beui::icons::{Glyph, ICON_MOVE, ICON_SETTINGS, ICON_SHARE_2, ICON_SPARKLES};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{ClipItem, NodeId, Rect};
+use be_sdk_beui::beui::{ClipItem, MainPointer, NodeId, Rect};
 use be_sdk_beui::{
     AccountRole, Arrival, BlockFilter, Editor, Press, RoleWatch, block_icon_color, phone_layout,
 };
@@ -756,10 +756,10 @@ fn SortMark(row: Memo<Option<Row>>) -> Children<ListItem> {
     })])
 }
 
-/// The line under a row's name, and whether it shows there (comfortable density) or, for a
+/// The line under a row's name, and whether it shows there (for a finger) or, for a
 /// row with a detail of its own such as Unfiled's, after the name on one line (compact).
 fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, Memo<bool>) {
-    let density = use_density();
+    let pointer = use_main_pointer();
     let detail = create_memo(move || {
         let Some(row) = row.get().filter(|row| row.id.is_some()) else {
             return String::new();
@@ -775,11 +775,10 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
     });
     let own =
         create_memo(move || row.with(|row| row.as_ref().is_some_and(|row| row.detail.is_some())));
-    let detailed = create_memo(move || {
-        density.get() == Density::Comfortable && !detail.with(String::is_empty)
-    });
+    let detailed =
+        create_memo(move || pointer.get() == MainPointer::Coarse && !detail.with(String::is_empty));
     let inline = create_memo(move || {
-        own.get() && density.get() == Density::Compact && !detail.with(String::is_empty)
+        own.get() && pointer.get() == MainPointer::Fine && !detail.with(String::is_empty)
     });
     (detail, detailed, inline)
 }
@@ -800,10 +799,10 @@ fn row_kind(editor: Editor, row: &Row) -> String {
 }
 
 fn glyph_size() -> Memo<TextSize> {
-    let density = use_density();
-    create_memo(move || match density.get() {
-        Density::Compact => TextSize::Xs,
-        Density::Comfortable => TextSize::Lg,
+    let pointer = use_main_pointer();
+    create_memo(move || match pointer.get() {
+        MainPointer::Fine => TextSize::Xs,
+        MainPointer::Coarse => TextSize::Lg,
     })
 }
 

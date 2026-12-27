@@ -7,7 +7,6 @@ use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::search_list::SearchField;
 use crate::text::{Text, TextColor, TextStyle};
-use crate::theme::use_density;
 use crate::tokens::{Padding, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
@@ -135,7 +134,7 @@ fn PalettePanel(children: Child) -> NodeId {
 
 #[component]
 fn CommandPaletteRow(key: String) -> NodeId {
-    let density = use_density();
+    let pointer = use_main_pointer();
     view! {
         <unstyled::CommandPaletteRow key>|row: CommandPaletteRowHandle| {
             let checked = row.checked;
@@ -148,7 +147,7 @@ fn CommandPaletteRow(key: String) -> NodeId {
                     hovered={row.hovered}
                     selected={row.highlighted}
                     disabled={row.disabled}
-                    size={move || RowSize::Palette(density.get())}
+                    size={move || RowSize::Palette(pointer.get())}
                     label={row.label}
                     detail={row.detail}
                     glyph={row.glyph}

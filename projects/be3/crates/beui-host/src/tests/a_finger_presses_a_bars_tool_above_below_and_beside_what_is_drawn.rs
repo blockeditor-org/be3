@@ -9,7 +9,6 @@ use crate::{Align, Align2};
 #[test]
 fn a_finger_presses_a_bars_tool_above_below_and_beside_what_is_drawn() {
     let _root = crate::reactive::RootScope::new();
-    provide_density(create_memo(|| Density::Comfortable));
     let pressed = create_signal(Vec::new());
     let shown: [NodeRef; 3] = std::array::from_fn(|_| NodeRef::new());
     let [bar, first, second] = shown.clone();
@@ -36,6 +35,7 @@ fn a_finger_presses_a_bars_tool_above_below_and_beside_what_is_drawn() {
         }
     });
     let mut harness = Harness::new(document);
+    harness.main_pointer(crate::MainPointer::Coarse);
     harness.settle();
     let [bar, first, second] = shown.each_ref().map(|node| harness.rect(node.get()));
     assert_eq!(bar.height(), 48.0);

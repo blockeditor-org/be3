@@ -207,12 +207,28 @@ const CATALOG_X: f32 = 40.0;
 
 fn demo(size: Vec2) -> DocumentTest {
     let (year, month, day) = TODAY;
-    DocumentTest::new(demo_document(Date::new(year, month, day)), size)
+    let mut test = DocumentTest::new(demo_document(Date::new(year, month, day)), size);
+    pointed_at(&mut test, size);
+    test
+}
+
+/// Has a screen a phone's size pointed at by finger.
+fn pointed_at(test: &mut DocumentTest, size: Vec2) {
+    if size.x.min(size.y) >= 480.0 {
+        return;
+    }
+    test.context().preferences().set_layer(
+        beui::PreferenceSource::System,
+        beui::PreferenceLayer {
+            pointer: Some(beui::MainPointer::Coarse),
+            ..beui::PreferenceLayer::EMPTY
+        },
+    );
+    test.frame(Vec::new());
 }
 
 fn demo_in(size: Vec2, theme: beui::ThemeKind) -> DocumentTest {
-    let (year, month, day) = TODAY;
-    let mut test = DocumentTest::new(demo_document(Date::new(year, month, day)), size);
+    let mut test = demo(size);
     test.context().preferences().set_layer(
         beui::PreferenceSource::Program,
         beui::PreferenceLayer {
@@ -236,6 +252,7 @@ fn open_pointing_card(test: &mut DocumentTest) -> (beui::Rect, beui::Rect) {
 fn alone(size: Vec2, page: Page) -> DocumentTest {
     let (year, month, day) = TODAY;
     let mut test = DocumentTest::new(alone_document(Date::new(year, month, day), page), size);
+    pointed_at(&mut test, size);
     if page == Page::Overlays {
         // Its sample toasts slide in from the side before they rest.
         test.settle();
