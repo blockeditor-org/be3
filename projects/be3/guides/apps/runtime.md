@@ -796,8 +796,9 @@ refresh later, as does a key typed while the app animates. Ink and a page that o
 picture, so there the page's time is a pen's ink's too. With the clock stopped, or presents taken in
 late (`drive present late`), nothing of this happens.
 
-The performance report counts the frames an app stood still in: it had a picture due and none came
-since the frame before (`FrameDone::went_without`). A steady refresh of delay isn't counted, nor said.
+The performance report counts the frames that a picture an app owed did not come for: it was asked for,
+or was to be once the app took in its input, and none came since the frame before
+(`FrameDone::went_without`). A steady refresh of delay isn't counted, nor said.
 
 ### What an opening editor shows
 
