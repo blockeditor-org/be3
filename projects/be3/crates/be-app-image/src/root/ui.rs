@@ -1,5 +1,5 @@
 use be_sdk_beui::Fit;
-use be_sdk_beui::beui::canvas::{Canvas, CanvasItem};
+use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem};
 use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -118,17 +118,21 @@ fn Artwork(
     let canvas = NodeRef::new();
     editor.name_canvas(&canvas);
     let built = view! {
-        <Canvas @node_ref=&canvas view={editor.canvas()}>
-            <CanvasItem
-                x={move || shape.get().left()}
-                y={move || shape.get().top()}
-                width={move || shape.get().width()}
-                height={move || shape.get().height()}
-                @test_id={"image.picture"}
-            >
-                <Picture image={image} thumbhash={thumbhash} fit=ImageFit::Fill />
-            </CanvasItem>
-        </Canvas>
+        <Frame>
+            <Bleed>
+                <Canvas @node_ref=&canvas view={editor.canvas()}>
+                    <CanvasItem
+                        x={move || shape.get().left()}
+                        y={move || shape.get().top()}
+                        width={move || shape.get().width()}
+                        height={move || shape.get().height()}
+                        @test_id={"image.picture"}
+                    >
+                        <Picture image={image} thumbhash={thumbhash} fit=ImageFit::Fill />
+                    </CanvasItem>
+                </Canvas>
+            </Bleed>
+        </Frame>
     };
     report_size(built, room);
     built
