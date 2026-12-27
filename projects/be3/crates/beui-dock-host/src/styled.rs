@@ -45,12 +45,12 @@ use beui_dock::styled::BAND_FILL;
 use beui_dock::{DockEdge, DockHostLink, DockMode, Entry};
 use beui_view::component_ref::ComponentRef;
 use beui_view::measure::measure;
-use beui_view::primitives::Interactive;
+use beui_view::primitives::{self, Interactive};
 use beui_view::types::Align2;
 use beui_view::types::PointerPress;
 use beui_view::types::ScrollPosition;
-use beui_view::types::Vec2;
 use beui_view::types::{Align, Direction, Sides};
+use beui_view::types::{Color, Vec2};
 use std::rc::Rc;
 
 use beui_view::primitives::{Layers, Spacer};
