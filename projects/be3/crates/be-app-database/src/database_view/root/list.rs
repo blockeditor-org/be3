@@ -270,14 +270,7 @@ pub fn OpenRow(data: Data, row: Memo<Option<ObjectId>>) -> NodeId {
 }
 
 pub fn row_name(data: Data, row: ObjectId) -> String {
-    let field = data.title_field.get();
-    let index = data.row_index.with(|indices| indices.get(&row).copied());
-    data.rows.with(|rows| {
-        row_title(
-            index.and_then(|index| rows.get(index)).map(Rc::as_ref),
-            field,
-        )
-    })
+    row_title(data.row(row).as_deref(), data.title_field.get())
 }
 
 pub fn visible_groups(data: Data) -> Memo<Vec<Group>> {
@@ -378,10 +371,7 @@ pub fn group_test_key(key: GroupKey) -> String {
 
 #[component]
 fn RowLine(data: Data, row: ObjectId) -> NodeId {
-    let entry = create_memo(move || {
-        let index = data.row_index.with(|indices| indices.get(&row).copied())?;
-        data.rows.with(|rows| rows.get(index).cloned())
-    });
+    let entry = create_memo(move || data.row(row));
     let code = create_memo(move || short_id(&data.prefix.get(), row.as_uuid()));
     let title = create_memo(move || {
         let field = data.title_field.get();

@@ -5,7 +5,6 @@ use uuid::Uuid;
 
 use be_block_content::Root;
 use be_block_content::be_block_model::{Document, Field, FieldRef, List, Model, ObjectId};
-use be_sdk::Objects;
 
 use crate::{ContentProjection, Editor};
 
@@ -80,25 +79,26 @@ impl<R: Root + 'static> RelatedContent<Document<R>>
 where
     Document<R>: be_block_content::LiveEdit + Clone + Default,
 {
-    pub fn objects<M: 'static, T: Model + 'static>(
+    /// `ContentProjection::keyed` of the block followed, empty without one.
+    pub fn keyed<M: 'static, T>(
         &self,
         owner: ObjectId,
         field: FieldRef<M, List<T>>,
-    ) -> ReadSignal<Objects<T>> {
-        let read = create_signal(Objects::default());
+    ) -> KeyedStore<ObjectId, Rc<T>>
+    where
+        T: Model + PartialEq + 'static,
+    {
+        let items = KeyedStore::new();
         let id = self.id;
         let editor = self.editor;
-        create_binding(move || {
-            let Some(block) = id.get() else {
-                read.set(Objects::default());
-                return;
-            };
-            let inner = editor
-                .content_of::<Document<R>>(block)
-                .objects(owner, field);
-            create_binding(move || read.set(inner.get()));
+        create_binding(move || match id.get() {
+            Some(block) => {
+                let content = editor.content_of::<Document<R>>(block);
+                content.keep_items(owner, field, items);
+            }
+            None => items.reconcile_owned([]),
         });
-        read.read_only()
+        items
     }
 
     pub fn field<M: 'static, F>(&self, object: ObjectId, field: FieldRef<M, F>) -> ReadSignal<F>

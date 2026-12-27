@@ -6,8 +6,8 @@ fn a_keyed_store_view_is_freed_with_the_scope_that_made_it() {
     store.reconcile_owned([(1, 10), (2, 20)]);
     let before = crate::arena::live_values();
     let scope = Scope::new();
-    let total = scope.run(|| store.sum_by(|value| *value));
-    scope.run(|| store.sorted_by_key(|value| *value));
+    let total = scope.run(|| store.sum_by(|_, value| *value));
+    scope.run(|| store.sorted_by_key(|_, value| *value));
     assert_eq!(total.get_untracked(), 30);
     assert_eq!(store.views(), 2);
     scope.dispose();
@@ -22,7 +22,7 @@ fn a_keyed_store_view_is_freed_with_the_scope_that_made_it() {
 
     let scope = Scope::new();
     let outlived = OwnedKeyedStore::<u32, u32>::new();
-    let largest = scope.run(|| outlived.max_by(|value| *value));
+    let largest = scope.run(|| outlived.max_by(|_, value| *value));
     outlived.set(1, 1);
     assert_eq!(largest.get_untracked(), Some(1));
     drop(outlived);

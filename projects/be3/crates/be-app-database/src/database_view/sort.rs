@@ -1,10 +1,9 @@
-use std::cmp::Ordering;
-use std::rc::Rc;
+use std::cmp::{Ordering, Reverse};
 
 use be_sdk_ui_database::block_reference_text;
-use be_type_database::database::{DatabaseRow, DatabaseValue};
+use be_type_database::database::{DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
-use be_type_database::database_view::{DatabaseViewSort, SortDirection, ViewFilter};
+use be_type_database::database_view::{DatabaseViewSort, SortDirection};
 use beui::styled::Size;
 use uuid::Uuid;
 
@@ -29,113 +28,87 @@ pub fn next_sort(current: Option<DatabaseViewSort>, field_id: Uuid) -> Option<Da
     }
 }
 
-/// The rows a view shows, in order, each by its place among `rows`: those past the end are the
-/// blank rows a new one is started in.
-pub fn display_rows(
-    rows: &[Rc<DatabaseRow>],
-    selected: Option<usize>,
-    sort: Option<DatabaseViewSort>,
-    filters: &[ViewFilter],
-    fields: &[DatabaseField],
-    labels: &BlockLabels,
-) -> Vec<usize> {
-    let mut display: Vec<usize> = rows
-        .iter()
-        .enumerate()
-        .filter(|(_, row)| filters.iter().all(|filter| filter.matches(row, fields)))
-        .map(|(index, _)| index)
-        .collect();
-    if let Some(sorted) = sorted_by(sort, fields) {
-        display
-            .sort_by(|a, b| display_order((&rows[*a], *a), (&rows[*b], *b), Some(sorted), labels));
-    }
-    display.extend((0..extra_row_count(rows.len(), selected)).map(|offset| rows.len() + offset));
-    display
+/// Where a row's value has it in a sorted view. Rows without one come last, or first in a
+/// descending view.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SortPlace {
+    Ascending(SortValue),
+    Descending(Reverse<SortValue>),
 }
 
-pub fn sorted_by(
-    sort: Option<DatabaseViewSort>,
-    fields: &[DatabaseField],
-) -> Option<(DatabaseViewSort, &DatabaseField)> {
-    let sort = sort?;
-    Some((sort, fields.iter().find(|field| field.id == sort.field_id)?))
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SortValue {
+    Text(String),
+    Number(OrderedNumber),
+    /// By the place of its option among the field's, one that is gone after them all.
+    Option(usize),
+    Boolean(bool),
+    Color([u8; 4]),
+    Datetime(i64),
+    Block(String, Uuid),
+    Relation(String, RowRef),
+    Links,
+    None,
 }
 
-pub fn display_order(
-    (a, a_index): (&DatabaseRow, usize),
-    (b, b_index): (&DatabaseRow, usize),
-    sorted: Option<(DatabaseViewSort, &DatabaseField)>,
-    labels: &BlockLabels,
-) -> Ordering {
-    sorted
-        .map_or(Ordering::Equal, |(sort, field)| {
-            compare_sorted_rows(a, b, sort, field, labels)
-        })
-        .then(a_index.cmp(&b_index))
-}
+#[derive(Clone, Copy, Debug)]
+pub struct OrderedNumber(f64);
 
-pub fn extra_row_count(len: usize, selected: Option<usize>) -> usize {
-    match selected {
-        Some(selected) if selected >= len => (selected - len + 2).max(1),
-        _ => 1,
+impl Ord for OrderedNumber {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // Adding zero turns -0.0 into 0.0.
+        (self.0 + 0.0).total_cmp(&(other.0 + 0.0))
     }
 }
 
-fn compare_sorted_rows(
-    a: &DatabaseRow,
-    b: &DatabaseRow,
-    sort: DatabaseViewSort,
+impl PartialOrd for OrderedNumber {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for OrderedNumber {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for OrderedNumber {}
+
+pub fn sort_place(
+    row: &DatabaseRow,
+    direction: SortDirection,
     field: &DatabaseField,
     labels: &BlockLabels,
-) -> Ordering {
-    let ordering = match (a.value(sort.field_id), b.value(sort.field_id)) {
-        (Some(a), Some(b)) => compare_database_values(a, b, field, labels),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => Ordering::Equal,
+) -> SortPlace {
+    let value = match row.value(field.id) {
+        Some(value) => sort_value(value, field, labels),
+        None => SortValue::None,
     };
-    match sort.direction {
-        SortDirection::Ascending => ordering,
-        SortDirection::Descending => ordering.reverse(),
+    match direction {
+        SortDirection::Ascending => SortPlace::Ascending(value),
+        SortDirection::Descending => SortPlace::Descending(Reverse(value)),
     }
 }
 
-pub fn compare_database_values(
-    a: &DatabaseValue,
-    b: &DatabaseValue,
-    field: &DatabaseField,
-    labels: &BlockLabels,
-) -> Ordering {
-    match (a, b) {
-        (DatabaseValue::String(a), DatabaseValue::String(b)) => a.cmp(b),
-        (DatabaseValue::Number(a), DatabaseValue::Number(b)) => {
-            a.partial_cmp(b).unwrap_or(Ordering::Equal)
+pub fn sort_value(value: &DatabaseValue, field: &DatabaseField, labels: &BlockLabels) -> SortValue {
+    match value {
+        DatabaseValue::String(text) => SortValue::Text(text.clone()),
+        DatabaseValue::Number(number) => SortValue::Number(OrderedNumber(*number)),
+        DatabaseValue::Enum(id) => {
+            let place = field.enum_options.iter().position(|held| held.id == *id);
+            SortValue::Option(place.unwrap_or(usize::MAX))
         }
-        (DatabaseValue::Enum(a), DatabaseValue::Enum(b)) => {
-            let index = |id: Uuid| field.enum_options.iter().position(|option| option.id == id);
-            match (index(*a), index(*b)) {
-                (Some(a), Some(b)) => a.cmp(&b),
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (None, None) => Ordering::Equal,
-            }
+        DatabaseValue::Boolean(value) => SortValue::Boolean(*value),
+        DatabaseValue::Color(color) => {
+            SortValue::Color([color.red, color.green, color.blue, color.alpha])
         }
-        (DatabaseValue::Boolean(a), DatabaseValue::Boolean(b)) => a.cmp(b),
-        (DatabaseValue::Color(a), DatabaseValue::Color(b)) => {
-            [a.red, a.green, a.blue, a.alpha].cmp(&[b.red, b.green, b.blue, b.alpha])
+        DatabaseValue::Datetime(at) => SortValue::Datetime(*at),
+        DatabaseValue::Block(id) => SortValue::Block(block_reference_text(id, &labels.blocks), *id),
+        DatabaseValue::Relation(link) => {
+            SortValue::Relation(labels.row(link).to_lowercase(), *link)
         }
-        (DatabaseValue::Datetime(a), DatabaseValue::Datetime(b)) => a.cmp(b),
-        (DatabaseValue::Block(a), DatabaseValue::Block(b)) => {
-            block_reference_text(a, &labels.blocks)
-                .cmp(&block_reference_text(b, &labels.blocks))
-                .then_with(|| a.cmp(b))
-        }
-        (DatabaseValue::Relation(a), DatabaseValue::Relation(b)) => labels
-            .row(a)
-            .to_lowercase()
-            .cmp(&labels.row(b).to_lowercase())
-            .then_with(|| a.cmp(b)),
-        _ => Ordering::Equal,
+        DatabaseValue::Links(_) => SortValue::Links,
     }
 }
 

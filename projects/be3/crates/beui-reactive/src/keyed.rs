@@ -18,7 +18,13 @@ struct Inner<K: 'static, V: 'static> {
     #[allow(clippy::type_complexity)] // each view watching the list, with the id that removes it
     views: RefCell<Vec<(u64, Rc<dyn Notify<K, V>>)>>,
     next_view: Cell<u64>,
+    /// How many changes the running `batch` told the views of.
+    told: Cell<Option<usize>>,
 }
+
+/// How many changes a batch tells the views of one at a time, each costing them the move of what
+/// they keep in order; past it they read every item again, once.
+const TOLD_ONE_BY_ONE: usize = 64;
 
 impl<K: 'static, V: 'static> Inner<K, V> {
     fn watched(&self) -> bool {
@@ -26,6 +32,16 @@ impl<K: 'static, V: 'static> Inner<K, V> {
     }
 
     fn notify(&self, change: &Change<'_, K, V>) {
+        if let Some(told) = self.told.get() {
+            self.told.set(Some(told + 1));
+            if told == TOLD_ONE_BY_ONE {
+                self.each_view(|view| view.outdate());
+            }
+        }
+        self.each_view(|view| view.changed(change));
+    }
+
+    fn each_view(&self, run: impl Fn(&dyn Notify<K, V>)) {
         let views: Vec<_> = self
             .views
             .borrow()
@@ -33,7 +49,7 @@ impl<K: 'static, V: 'static> Inner<K, V> {
             .map(|(_, view)| view.clone())
             .collect();
         for view in views {
-            view.changed(change);
+            run(&*view);
         }
     }
 }
@@ -74,6 +90,7 @@ fn empty<K: 'static, V: 'static>() -> Inner<K, V> {
         entries: RefCell::new(HashMap::default()),
         views: RefCell::new(Vec::new()),
         next_view: Cell::new(0),
+        told: Cell::new(None),
     }
 }
 
@@ -158,23 +175,49 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
     where
         V: 'a,
     {
-        let mut keys = Vec::new();
-        let mut inserted = 0;
-        for (key, value) in items {
-            inserted += usize::from(self.write(&key, Cow::Borrowed(value)));
-            keys.push(key);
-        }
-        self.set_keys(keys, inserted);
+        self.reconcile_each(
+            items
+                .into_iter()
+                .map(|(key, value)| (key, Cow::Borrowed(value))),
+        );
     }
 
     pub fn reconcile_owned(&self, items: impl IntoIterator<Item = (K, V)>) {
-        let mut keys = Vec::new();
-        let mut inserted = 0;
-        for (key, value) in items {
-            inserted += usize::from(self.write(&key, Cow::Owned(value)));
-            keys.push(key);
-        }
-        self.set_keys(keys, inserted);
+        self.reconcile_each(
+            items
+                .into_iter()
+                .map(|(key, value)| (key, Cow::Owned(value))),
+        );
+    }
+
+    fn reconcile_each<'a>(&self, items: impl Iterator<Item = (K, Cow<'a, V>)>)
+    where
+        V: 'a,
+    {
+        self.batch(|| {
+            let mut keys = Vec::new();
+            let mut inserted = 0;
+            for (key, value) in items {
+                inserted += usize::from(self.write(&key, value));
+                keys.push(key);
+            }
+            self.set_keys(keys, inserted);
+        });
+    }
+
+    /// Runs `write`, whose many changes the views take in at once.
+    pub fn batch(&self, write: impl FnOnce()) {
+        let inner = self.inner.value();
+        let outer = inner.told.replace(Some(0));
+        write();
+        inner.told.set(outer);
+        inner.each_view(|view| view.settle());
+    }
+
+    /// Puts the items in the order of `keys`, each held already, and forgets those not among
+    /// them.
+    pub fn arrange(&self, keys: Vec<K>) {
+        self.set_keys(keys, 0);
     }
 
     pub fn set(&self, key: K, value: V) {
@@ -238,19 +281,29 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
         }
         let watched = inner.watched();
         let (removed, reordered) = {
-            let retained: HashSet<&K> = keys.iter().collect();
             let mut entries = inner.entries.borrow_mut();
             inner.keys.with_untracked(|old| {
+                let same = |(one, other): &(&K, &K)| one == other;
+                let start = old.iter().zip(&keys).take_while(same).count();
+                let end = (old[start..].iter().rev())
+                    .zip(keys[start..].iter().rev())
+                    .take_while(same)
+                    .count();
+                let (old, new) = (&old[start..old.len() - end], &keys[start..keys.len() - end]);
+                let retained: HashSet<&K> = new.iter().collect();
                 let removed: Vec<(K, OwnedSignal<V>)> = old
                     .iter()
                     .filter(|key| !retained.contains(key))
                     .filter_map(|key| entries.remove_entry(key))
                     .collect();
-                let reordered = watched && {
-                    let mut kept = old.iter().filter(|key| retained.contains(key));
-                    let survivors = keys.len() - inserted;
-                    !keys[..survivors].iter().eq(kept.by_ref()) || kept.next().is_some()
-                };
+                let reordered = watched
+                    && match (inserted, end) {
+                        (1.., 1..) => true,
+                        _ => {
+                            let kept = old.iter().filter(|key| retained.contains(key));
+                            !new[..new.len() - inserted].iter().eq(kept)
+                        }
+                    };
                 (removed, reordered)
             })
         };

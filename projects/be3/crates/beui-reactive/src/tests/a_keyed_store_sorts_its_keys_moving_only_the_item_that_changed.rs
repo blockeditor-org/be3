@@ -24,7 +24,7 @@ fn a_keyed_store_sorts_its_keys_moving_only_the_item_that_changed() {
     let runs = Rc::new(Cell::new(0));
     let sorted = scope.run(|| {
         let calls = calls.clone();
-        let sorted = store.sorted_by_key(move |task| {
+        let sorted = store.sorted_by_key(move |_, task| {
             calls.set(calls.get() + 1);
             task.rank
         });

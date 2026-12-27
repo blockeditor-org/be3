@@ -4,7 +4,7 @@ use super::*;
 fn new_values_sort_by_their_typed_order() {
     let labels = BlockLabels::default();
     assert_eq!(
-        compare_database_values(
+        order(
             &DatabaseValue::Boolean(false),
             &DatabaseValue::Boolean(true),
             &field(DatabaseFieldType::Boolean),
@@ -13,7 +13,7 @@ fn new_values_sort_by_their_typed_order() {
         Ordering::Less
     );
     assert_eq!(
-        compare_database_values(
+        order(
             &DatabaseValue::Color(DatabaseColor {
                 red: 0,
                 green: 255,
@@ -32,7 +32,7 @@ fn new_values_sort_by_their_typed_order() {
         Ordering::Less
     );
     assert_eq!(
-        compare_database_values(
+        order(
             &DatabaseValue::Datetime(-1),
             &DatabaseValue::Datetime(0),
             &field(DatabaseFieldType::Datetime),

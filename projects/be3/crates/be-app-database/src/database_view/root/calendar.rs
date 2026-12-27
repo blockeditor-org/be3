@@ -1,3 +1,4 @@
+use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::datetime::{Date, SECONDS_PER_DAY, Weekday};
 use be_sdk_beui::beui::icons::{ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT};
@@ -88,7 +89,7 @@ impl Layout {
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct Event {
-    pub(crate) row: usize,
+    pub(crate) row: ObjectId,
     pub(crate) title: String,
     pub(crate) start: i64,
     pub(crate) end: i64,
@@ -137,7 +138,7 @@ fn Calendar(data: Data) -> NodeId {
     let to_today = move || anchor.set(today());
     let pick_day = move |day: i64| add_event(data, day, NEW_EVENT_HOUR);
     let pick_slot = move |(day, hour): (i64, u8)| add_event(data, day, hour);
-    let pick_event = move |row: usize| data.select(row, data.title_field.get_untracked());
+    let pick_event = move |row: ObjectId| data.select_row(row);
     view! {
         <List spacing=Space::None>
             <Frame padding={Padding::symmetric(GUTTER, Space::Sm)}>
@@ -244,38 +245,32 @@ fn events(data: Data) -> Memo<Vec<Event>> {
         };
         let end = data.calendar_end.get();
         let title = data.title_field.get();
-        data.groups.with(|groups| {
-            data.rows.with(|rows| {
-                let mut events: Vec<Event> = groups
-                    .iter()
-                    .flat_map(|group| group.rows.iter().copied())
-                    .filter_map(|id| {
-                        let index = data.row_index.with(|indices| indices.get(&id).copied())?;
-                        let row = rows.get(index)?;
-                        let starts = datetime(row, start)?;
-                        let ends = end
-                            .and_then(|end| datetime(row, end))
-                            .map_or(starts + HOUR, |ends| ends.max(starts));
-                        let title = title
-                            .and_then(|title| match row.value(title) {
-                                Some(DatabaseValue::String(text)) if !text.trim().is_empty() => {
-                                    Some(text.clone())
-                                }
-                                _ => None,
-                            })
-                            .unwrap_or_else(|| "Untitled".to_owned());
-                        Some(Event {
-                            row: index,
-                            title,
-                            start: starts,
-                            end: ends,
-                        })
+        let mut events: Vec<Event> = data
+            .shown_rows()
+            .into_iter()
+            .filter_map(|(id, row)| {
+                let starts = datetime(&row, start)?;
+                let ends = end
+                    .and_then(|end| datetime(&row, end))
+                    .map_or(starts + HOUR, |ends| ends.max(starts));
+                let title = title
+                    .and_then(|title| match row.value(title) {
+                        Some(DatabaseValue::String(text)) if !text.trim().is_empty() => {
+                            Some(text.clone())
+                        }
+                        _ => None,
                     })
-                    .collect();
-                events.sort_by_key(|event| event.start);
-                events
+                    .unwrap_or_else(|| "Untitled".to_owned());
+                Some(Event {
+                    row: id,
+                    title,
+                    start: starts,
+                    end: ends,
+                })
             })
-        })
+            .collect();
+        events.sort_by_key(|event| event.start);
+        events
     })
 }
 

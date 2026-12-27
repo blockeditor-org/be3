@@ -1,3 +1,4 @@
+use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::datetime::Date;
@@ -18,7 +19,7 @@ pub(super) fn MonthGrid(
     anchor: Memo<i64>,
     events: Memo<Vec<Event>>,
     on_pick_day: Callback<i64>,
-    on_pick_event: Callback<usize>,
+    on_pick_event: Callback<ObjectId>,
 ) -> NodeId {
     let weeks = create_memo(move || {
         let start = Date::from_days(anchor.get())
@@ -64,7 +65,7 @@ fn MonthWeek(
     anchor: Memo<i64>,
     events: Memo<Vec<Event>>,
     on_pick_day: Callback<i64>,
-    on_pick_event: Callback<usize>,
+    on_pick_event: Callback<ObjectId>,
 ) -> NodeId {
     let days = create_memo(move || (0..7).map(|offset| start + offset).collect::<Vec<i64>>());
     view! {
@@ -90,7 +91,7 @@ fn MonthCell(
     anchor: Memo<i64>,
     events: Memo<Vec<Event>>,
     on_pick_day: Callback<i64>,
-    on_pick_event: Callback<usize>,
+    on_pick_event: Callback<ObjectId>,
 ) -> NodeId {
     let date = Date::from_days(day);
     let in_month = create_memo(move || Date::from_days(anchor.get()).same_month(date));
@@ -140,7 +141,7 @@ fn MonthCell(
                         {date.day.to_string()}
                     </Text>
                 </Pressable>
-                <ForEach value={shown}>|row: usize| {
+                <ForEach value={shown}>|row: ObjectId| {
                     let title = create_memo(move || {
                         day_events.with(|events| {
                             events

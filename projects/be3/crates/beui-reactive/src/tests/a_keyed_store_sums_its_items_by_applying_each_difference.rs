@@ -22,7 +22,7 @@ fn a_keyed_store_sums_its_items_by_applying_each_difference() {
     let seen = Rc::new(RefCell::new(Vec::new()));
     let total = scope.run(|| {
         let calls = calls.clone();
-        let total = store.sum_by(move |counter| {
+        let total = store.sum_by(move |_, counter| {
             calls.set(calls.get() + 1);
             counter.count
         });

@@ -107,7 +107,7 @@ impl RevisionHistory {
             }
         });
         let rows = KeyedStore::new();
-        let order = rows.sorted_by_key(listed_order);
+        let order = rows.sorted_by_key(|_, revision| listed_order(revision));
         let shown = create_signal(None::<Uuid>);
         let selected = create_signal(None::<Selected>);
         let previewed = create_selector(move || selected.get().map(|selected| selected.commit));

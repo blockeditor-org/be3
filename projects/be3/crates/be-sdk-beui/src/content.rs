@@ -565,6 +565,55 @@ where
         self.once_arrived(objects)
     }
 
+    /// The items of a list, each under a signal of its own: an edit costs what it touches, and
+    /// wakes only what reads it. Its views (`KeyedStore::sorted_by_key`, `filter`) follow one
+    /// item at a time too. For a list read whole, `objects`.
+    pub fn keyed<M: 'static, T>(
+        &self,
+        owner: ObjectId,
+        field: FieldRef<M, List<T>>,
+    ) -> KeyedStore<ObjectId, Rc<T>>
+    where
+        T: Model + PartialEq + 'static,
+    {
+        let items = KeyedStore::new();
+        self.keep_items(owner, field, items);
+        items
+    }
+
+    /// Keeps `items` the items of a list while the current scope lives.
+    pub(crate) fn keep_items<M: 'static, T>(
+        &self,
+        owner: ObjectId,
+        field: FieldRef<M, List<T>>,
+        items: KeyedStore<ObjectId, Rc<T>>,
+    ) where
+        T: Model + PartialEq + 'static,
+    {
+        let arrived = self.inner().arrived.handle();
+        create_binding(move || arrived.track());
+        self.on_touched(Touched::Subtree(owner), move |content, touched| {
+            let read = |id: ObjectId| content.read::<T>(id).map(|item| (id, Rc::new(item)));
+            if touched.contains(&Touched::Everything) {
+                let ids = content.ids(owner, field);
+                items.reconcile_owned(ids.into_iter().filter_map(read));
+                return;
+            }
+            items.batch(|| {
+                let changed = touched.iter().filter_map(|touched| match touched {
+                    Touched::Subtree(id) => content.index_of(owner, field, *id).map(|_| *id),
+                    _ => None,
+                });
+                for (id, item) in changed.filter_map(read) {
+                    items.set(id, item);
+                }
+                if touched.contains(&Touched::Field(owner, field.index())) {
+                    items.arrange(content.ids(owner, field));
+                }
+            });
+        });
+    }
+
     pub fn object<T>(&self, id: ObjectId) -> Memo<Option<T>>
     where
         T: Model + Clone + PartialEq + 'static,

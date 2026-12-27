@@ -1,11 +1,14 @@
 use beui::Overflow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use be_sdk_beui::be_block_content;
+use be_sdk_beui::be_block_content::ObjectId;
+use be_sdk_beui::be_block_content::be_block_model::Touched;
 pub use be_sdk_ui_database::ValueLabels;
 use be_sdk_ui_database::{DatabaseValueChange, block_reference_text, field_type_label};
 use be_type_database::database::{
-    Database, DatabaseColor, DatabaseContent, DatabaseValue, Inverse, RowRef, inverses_of, short_id,
+    Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, Inverse, RowRef,
+    inverse_fields, inverses_of, short_id,
 };
 use be_type_database::database_schema::{
     DatabaseField, DatabaseFieldType, DatabaseNumberOptions, DatabaseNumberScale,
@@ -43,7 +46,7 @@ pub struct DatabaseBlockPickRequest {
 pub fn DatabaseValueEditor(
     fields: Prop<Vec<DatabaseField>>,
     values: Prop<RowValues>,
-    #[prop(default = ValueLabels::new())] labels: Prop<ValueLabels>,
+    #[prop(default = Reader::new(ValueLabels::new))] labels: Reader<ValueLabels>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = String::new())] prefix: Prop<String>,
     #[prop(default = true)] headings: Prop<bool>,
@@ -54,7 +57,6 @@ pub fn DatabaseValueEditor(
     let headings = create_memo(move || headings.get());
     let fields = create_memo(move || fields.get());
     let values = create_memo(move || values.get());
-    let labels = create_memo(move || labels.get());
     let disabled = create_memo(move || disabled.get());
     let prefix = create_memo(move || prefix.get());
     let keys = create_memo(move || {
@@ -88,7 +90,7 @@ pub fn DatabaseValueEditor(
 fn DatabaseValueRow(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<DatabaseValue>>,
-    labels: Memo<ValueLabels>,
+    labels: Reader<ValueLabels>,
     headings: Memo<bool>,
     disabled: Memo<bool>,
     id: String,
@@ -153,7 +155,7 @@ fn DatabaseValueRow(
 fn DatabaseValueControl(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<DatabaseValue>>,
-    labels: Memo<ValueLabels>,
+    labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
@@ -502,7 +504,7 @@ fn DatetimeValue(
 fn BlockValue(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<DatabaseValue>>,
-    labels: Memo<ValueLabels>,
+    labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
     id: String,
     on_pick: Callback<DatabaseBlockPickRequest>,
@@ -544,7 +546,7 @@ fn BlockValue(
 fn RelationValue(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<DatabaseValue>>,
-    labels: Memo<ValueLabels>,
+    labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
@@ -619,7 +621,7 @@ fn RelationValue(
 fn LinksValue(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<DatabaseValue>>,
-    labels: Memo<ValueLabels>,
+    labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
@@ -804,7 +806,7 @@ fn source_inverses(
 ) -> ReadSignal<Option<Vec<Inverse>>> {
     let content = editor.content_of::<DatabaseContent>(source);
     let content_settled = settled(content);
-    let schema_id = content.field(be_block_content::ObjectId::ROOT, Database::SCHEMA);
+    let schema_id = content.field(ObjectId::ROOT, Database::SCHEMA);
     let found = create_signal(None);
     create_binding(move || {
         if !content_settled.get() {
@@ -817,19 +819,18 @@ fn source_inverses(
         let schema_content = editor.content_of::<DatabaseSchemaContent>(schema);
         let schema_settled = settled(schema_content);
         let schema = schema_content.project(|schema| schema.root());
-        let rows = content.objects(be_block_content::ObjectId::ROOT, Database::ROWS);
+        let rows = content.keyed(ObjectId::ROOT, Database::ROWS);
+        let linking = rows.filter(move |_, row| {
+            schema.with(|schema| {
+                inverse_fields(target, schema).any(|field| row.get(field.id).is_some())
+            })
+        });
         create_binding(move || {
             if schema_settled.get() {
-                let all = rows.with(|rows| {
-                    schema.with(|schema| {
-                        inverses_of(
-                            target,
-                            source,
-                            rows.iter().map(|(id, row)| (*id, row.as_ref())),
-                            schema,
-                        )
-                    })
-                });
+                let linking: Vec<_> = linking
+                    .with(|linking| linking.iter().map(|id| (*id, rows.get(id).get())).collect());
+                let linking = linking.iter().map(|(id, row)| (*id, row.as_ref()));
+                let all = schema.with(|schema| inverses_of(target, source, linking, schema));
                 found.set(Some(all));
             }
         });
@@ -848,62 +849,47 @@ pub fn relation_targets(fields: &[DatabaseField]) -> Vec<Uuid> {
     targets
 }
 
-type RowTitles = Vec<(RowRef, String)>;
-
-#[derive(Clone, Copy)]
-pub struct RowLabels {
-    pub labels: Memo<BTreeMap<RowRef, String>>,
-    pub unreachable: Memo<std::collections::BTreeSet<Uuid>>,
-}
-
-/// The labels of the rows of `databases`, loading until all of them are read; while they are
-/// read again after `databases` changes, the labels read last.
-pub fn watch_row_labels(editor: be_sdk_beui::Editor, databases: Memo<Vec<Uuid>>) -> RowLabels {
-    let found = create_source::<BTreeMap<RowRef, String>>();
+/// Keeps in `labels` those of the rows of `databases`, waiting for each to be read. While the
+/// databases a change to `databases` adds are read, the labels of the others stay.
+pub fn watch_row_labels(
+    editor: be_sdk_beui::Editor,
+    databases: Memo<Vec<Uuid>>,
+    labels: Signal<ValueLabels>,
+) {
     create_binding(move || {
-        let wanted = databases.get();
-        found.set(Err(Pending::Loading));
-        let watched: Vec<ReadSignal<Option<RowTitles>>> = wanted
-            .iter()
-            .map(|database| row_titles(editor, *database))
-            .collect();
-        create_binding(move || {
-            let mut all = BTreeMap::new();
-            for titles in &watched {
-                let Some(titles) = titles.get() else {
-                    return;
-                };
-                all.extend(titles);
+        databases.with(|databases| {
+            labels.update(|labels| {
+                let rows = &mut labels.rows;
+                rows.retain(|link, _| databases.contains(&link.database));
+            });
+            for database in databases {
+                watch_row_titles(editor, *database, labels);
             }
-            found.set(Ok(all));
         });
     });
     let blocks = editor.blocks();
     let unreachable = create_memo(move || {
         databases.with(|databases| {
+            let refused =
+                |database: &Uuid| blocks.info(*database).is_some_and(|info| info.no_access());
             databases
                 .iter()
                 .copied()
-                .filter(|database| blocks.info(*database).is_some_and(|info| info.no_access()))
-                .collect()
+                .filter(refused)
+                .collect::<BTreeSet<Uuid>>()
         })
     });
-    RowLabels {
-        unreachable,
-        labels: create_memo(move |last: Option<&BTreeMap<RowRef, String>>| {
-            found.with(|found| match found {
-                Ok(labels) => labels.clone(),
-                Err(_) => last.cloned().unwrap_or_default(),
-            })
-        }),
-    }
+    create_binding(move || {
+        let unreachable = unreachable.get();
+        labels.update(|labels| labels.unreachable = unreachable);
+    });
 }
 
-fn row_titles(editor: be_sdk_beui::Editor, database: Uuid) -> ReadSignal<Option<RowTitles>> {
+/// Keeps the titles of the rows of `database` in `labels`: an edit writes only those it changes.
+fn watch_row_titles(editor: be_sdk_beui::Editor, database: Uuid, labels: Signal<ValueLabels>) {
     let content = editor.content_of::<DatabaseContent>(database);
     let content_settled = settled(content);
-    let schema_id = content.field(be_block_content::ObjectId::ROOT, Database::SCHEMA);
-    let titles = create_signal(None);
+    let schema_id = content.field(ObjectId::ROOT, Database::SCHEMA);
     create_binding(move || {
         if !content_settled.get() {
             return;
@@ -914,44 +900,57 @@ fn row_titles(editor: be_sdk_beui::Editor, database: Uuid) -> ReadSignal<Option<
             let title = schema_content.project(|schema| schema.root().title_field());
             (settled, title)
         });
+        let prefix = content.field(ObjectId::ROOT, Database::PREFIX);
         create_binding(move || {
             let title = match &title_field {
                 Some((settled, _)) if !settled.get() => return,
                 Some((_, title)) => title.get(),
                 None => None,
             };
-            let prefix = content.field(be_block_content::ObjectId::ROOT, Database::PREFIX);
-            let rows = content.objects(be_block_content::ObjectId::ROOT, Database::ROWS);
-            create_binding(move || {
-                let prefix = prefix.get();
-                let projected = rows.with(|rows| {
-                    rows.iter()
-                        .map(|(id, row)| {
-                            let link = RowRef {
-                                database,
-                                row: id.as_uuid(),
-                            };
-                            let named =
-                                title.and_then(|field| row.value(field)).and_then(|value| {
-                                    match value {
-                                        DatabaseValue::String(text) if !text.trim().is_empty() => {
-                                            Some(text.clone())
-                                        }
-                                        _ => None,
-                                    }
-                                });
-                            (
-                                link,
-                                named.unwrap_or_else(|| short_id(&prefix, id.as_uuid())),
-                            )
-                        })
-                        .collect::<Vec<_>>()
+            let prefix = prefix.get();
+            let label = move |content: &DatabaseContent, row: ObjectId| {
+                content.index_of(ObjectId::ROOT, Database::ROWS, row)?;
+                let values = content.field(row, DatabaseRow::VALUES);
+                match title.and_then(|field| values.get(&field)) {
+                    Some(DatabaseValue::String(text)) if !text.trim().is_empty() => {
+                        Some(text.clone())
+                    }
+                    _ => Some(short_id(&prefix, row.as_uuid())),
+                }
+            };
+            let link = move |row: ObjectId| RowRef {
+                database,
+                row: row.as_uuid(),
+            };
+            content.on_touched(Touched::Subtree(ObjectId::ROOT), move |content, touched| {
+                if touched.contains(&Touched::Everything) {
+                    let ids = content.ids(ObjectId::ROOT, Database::ROWS);
+                    let rows = ids.into_iter();
+                    let read = rows.filter_map(|row| Some((link(row), label(content, row)?)));
+                    let read: Vec<(RowRef, String)> = read.collect();
+                    labels.update(|labels| {
+                        labels.rows.retain(|link, _| link.database != database);
+                        labels.rows.extend(read);
+                    });
+                    return;
+                }
+                let rows = touched.iter().filter_map(|touched| match touched {
+                    Touched::Subtree(row) if *row != ObjectId::ROOT => Some(*row),
+                    _ => None,
                 });
-                titles.set(Some(projected));
+                for row in rows {
+                    let (link, label) = (link(row), label(content, row));
+                    if labels.with_untracked(|labels| labels.rows.get(&link) == label.as_ref()) {
+                        continue;
+                    }
+                    labels.update(|labels| match label {
+                        Some(label) => labels.rows.insert(link, label),
+                        None => labels.rows.remove(&link),
+                    });
+                }
             });
         });
     });
-    titles.read_only()
 }
 
 #[component]

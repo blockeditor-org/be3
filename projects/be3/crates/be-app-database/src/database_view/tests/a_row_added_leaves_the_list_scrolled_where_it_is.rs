@@ -8,6 +8,7 @@ fn a_row_added_leaves_the_list_scrolled_where_it_is() {
     for index in 0..60 {
         data.new_row(vec![(title, DatabaseValue::String(format!("Row {index}")))]);
     }
+    data.deselect();
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
     fixture.harness.settle();
     let line = |row: ObjectId| format!("database-view.list.row.{}", row.as_uuid());
