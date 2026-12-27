@@ -543,7 +543,7 @@ struct Kept
 struct KnownKind
   1 retired frozen
   2 retired schema
-  3 blank
+  3 retired blank
   4 derived
   5 reads
   6 secrets
@@ -607,6 +607,10 @@ struct NamedBlock
   2 content_type
   3 name
   4 folders
+
+struct Newer
+  1 count
+  2 unit
 
 struct NewsDelta
   1 news
