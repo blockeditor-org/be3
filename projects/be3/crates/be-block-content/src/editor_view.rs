@@ -180,25 +180,27 @@ impl EditorView {
 impl Root for EditorView {
     const CONTENT_TYPE: Uuid = VIEW_TYPE;
 
-    fn references(&self) -> Vec<Uuid> {
-        let mut references: Vec<Uuid> = self
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let held = document.root();
+        let mut references: Vec<Uuid> = held
             .content
             .into_iter()
-            .chain(self.state.values().flat_map(ViewState::references))
+            .chain(held.state.values().flat_map(ViewState::references))
             .collect();
         references.sort_unstable();
         references.dedup();
         references
     }
 
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
+        let held = document.root();
         match change {
             ChildChange::Add(_) | ChildChange::Reorder { .. } => None,
             ChildChange::Delete(old) => {
-                self.rewrite_refs(|id| if id == old { Uuid::nil() } else { id })
+                held.rewrite_refs(|id| if id == old { Uuid::nil() } else { id })
             }
             ChildChange::Replace { old, new } => {
-                self.rewrite_refs(|id| if id == old { new } else { id })
+                held.rewrite_refs(|id| if id == old { new } else { id })
             }
         }
     }

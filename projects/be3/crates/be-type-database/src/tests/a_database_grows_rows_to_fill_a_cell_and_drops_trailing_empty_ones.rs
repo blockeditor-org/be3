@@ -7,7 +7,7 @@ fn a_database_grows_rows_to_fill_a_cell_and_drops_trailing_empty_ones() {
     let text = |value: &str| Some(DatabaseValue::String(value.to_owned()));
     let mut database = DatabaseContent::default();
     let set = |database: &mut DatabaseContent, row: usize, value: Option<DatabaseValue>| {
-        let edit = database.root().set_cell(row, name, value);
+        let edit = Database::set_cell(&database, row, name, value);
         database.apply(&edit);
     };
 

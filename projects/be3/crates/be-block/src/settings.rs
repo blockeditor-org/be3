@@ -175,13 +175,14 @@ impl Settings {
 impl Root for Settings {
     const CONTENT_TYPE: Uuid = be_block_graph::SETTINGS_TYPE;
 
-    fn references(&self) -> Vec<Uuid> {
-        let mut references: Vec<Uuid> = self
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let held = document.root();
+        let mut references: Vec<Uuid> = held
             .kinds
             .values()
-            .chain(self.policies.values())
-            .chain(self.profiles.keys())
-            .chain(self.sessions.keys())
+            .chain(held.policies.values())
+            .chain(held.profiles.keys())
+            .chain(held.sessions.keys())
             .copied()
             .collect();
         references.sort_unstable();
@@ -189,11 +190,12 @@ impl Root for Settings {
         references
     }
 
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
+        let held = document.root();
         match change {
             ChildChange::Add(_) | ChildChange::Reorder { .. } => None,
-            ChildChange::Delete(old) => Some(self.repoint(old, None)),
-            ChildChange::Replace { old, new } => Some(self.repoint(old, Some(new))),
+            ChildChange::Delete(old) => Some(held.repoint(old, None)),
+            ChildChange::Replace { old, new } => Some(held.repoint(old, Some(new))),
         }
     }
 }
@@ -224,21 +226,23 @@ impl SettingsProfile {
 impl Root for SettingsProfile {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x7365_7474_696e_6773_2d70_726f_6669_6c65);
 
-    fn references(&self) -> Vec<Uuid> {
-        let mut references: Vec<Uuid> = self.kinds.values().copied().collect();
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        let held = document.root();
+        let mut references: Vec<Uuid> = held.kinds.values().copied().collect();
         references.sort_unstable();
         references.dedup();
         references
     }
 
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
+    fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
+        let held = document.root();
         let (old, new) = match change {
             ChildChange::Add(_) | ChildChange::Reorder { .. } => return None,
             ChildChange::Delete(old) => (old, None),
             ChildChange::Replace { old, new } => (old, Some(new)),
         };
         Some(
-            self.kinds
+            held.kinds
                 .iter()
                 .filter(|(_, block)| **block == old)
                 .map(|(kind, _)| Self::KINDS.put(ObjectId::ROOT, kind, new.as_ref()))

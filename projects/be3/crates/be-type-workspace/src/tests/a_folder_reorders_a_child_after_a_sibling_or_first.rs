@@ -15,9 +15,7 @@ fn a_folder_reorders_a_child_after_a_sibling_or_first() {
     let reorder = |folder: &FolderContent, block, after| {
         edited(
             folder,
-            folder
-                .root()
-                .child_edit(ChildChange::Reorder { block, after }),
+            Folder::child_edit(folder, ChildChange::Reorder { block, after }, 0),
         )
     };
     let moved = reorder(&folder, third, Some(first));
@@ -41,9 +39,7 @@ fn a_folder_reorders_a_child_after_a_sibling_or_first() {
         (second, None),
     ] {
         assert_eq!(
-            moved
-                .root()
-                .child_edit(ChildChange::Reorder { block, after }),
+            Folder::child_edit(&moved, ChildChange::Reorder { block, after }, 0),
             Some(Edit::default()),
             "reordering {block} after {after:?} changes nothing"
         );

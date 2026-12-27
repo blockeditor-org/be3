@@ -28,20 +28,24 @@ fn a_database_follows_the_pages_and_databases_its_rows_link_to() {
     let repointed = edited(
         &content,
         [
-            content
-                .root()
-                .child_edit(ChildChange::Replace {
+            Database::child_edit(
+                &content,
+                ChildChange::Replace {
                     old: projects,
                     new: copied_projects,
-                })
-                .unwrap(),
-            content
-                .root()
-                .child_edit(ChildChange::Replace {
+                },
+                0,
+            )
+            .unwrap(),
+            Database::child_edit(
+                &content,
+                ChildChange::Replace {
                     old: page,
                     new: copied_page,
-                })
-                .unwrap(),
+                },
+                0,
+            )
+            .unwrap(),
         ],
     );
     let moved = repointed.root();
@@ -58,14 +62,8 @@ fn a_database_follows_the_pages_and_databases_its_rows_link_to() {
     let cleared = edited(
         &content,
         [
-            content
-                .root()
-                .child_edit(ChildChange::Delete(projects))
-                .unwrap(),
-            content
-                .root()
-                .child_edit(ChildChange::Delete(page))
-                .unwrap(),
+            Database::child_edit(&content, ChildChange::Delete(projects), 0).unwrap(),
+            Database::child_edit(&content, ChildChange::Delete(page), 0).unwrap(),
         ],
     );
     let row = cleared.root();

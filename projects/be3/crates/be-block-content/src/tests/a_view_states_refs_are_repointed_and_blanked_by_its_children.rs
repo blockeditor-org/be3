@@ -1,4 +1,4 @@
-use crate::{ChildChange, EditorView, LiveEdit, Root, ViewRef, ViewStateKind};
+use crate::{BlockContent, ChildChange, EditorView, LiveEdit, Root, ViewRef, ViewStateKind};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -49,21 +49,25 @@ fn a_view_states_refs_are_repointed_and_blanked_by_its_children() {
         [first, second, second]
     );
     assert_eq!(
-        view.root().references().len(),
+        view.references().len(),
         3,
         "a block named twice is one reference"
     );
 
     let replaced = edited(
         &view,
-        view.root().child_edit(ChildChange::Replace {
-            old: first,
-            new: copy,
-        }),
+        EditorView::child_edit(
+            &view,
+            ChildChange::Replace {
+                old: first,
+                new: copy,
+            },
+            0,
+        ),
     );
     let deleted = edited(
         &replaced,
-        replaced.root().child_edit(ChildChange::Delete(second)),
+        EditorView::child_edit(&replaced, ChildChange::Delete(second), 0),
     );
 
     let read = deleted
@@ -80,6 +84,6 @@ fn a_view_states_refs_are_repointed_and_blanked_by_its_children() {
     );
     assert_eq!(read.focused.and_then(ViewRef::block), None);
     assert_eq!(read.scrolled, 7);
-    assert_eq!(deleted.root().references().len(), 2);
+    assert_eq!(deleted.references().len(), 2);
     assert!(deleted.root().state.stamp(&Tabs::ID).time() > 10);
 }

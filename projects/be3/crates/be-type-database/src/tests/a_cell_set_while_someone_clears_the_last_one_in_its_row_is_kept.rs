@@ -6,14 +6,15 @@ fn a_cell_set_while_someone_clears_the_last_one_in_its_row_is_kept() {
     let empty = DatabaseContent::default();
     let base = edited(
         &empty,
-        [empty
-            .root()
-            .set_cell(0, name, Some(DatabaseValue::String("Ada".to_owned())))],
+        [Database::set_cell(
+            &empty,
+            0,
+            name,
+            Some(DatabaseValue::String("Ada".to_owned())),
+        )],
     );
-    let clear = base.root().set_cell(0, name, None);
-    let set = base
-        .root()
-        .set_cell(0, age, Some(DatabaseValue::Number(36.0)));
+    let clear = Database::set_cell(&base, 0, name, None);
+    let set = Database::set_cell(&base, 0, age, Some(DatabaseValue::Number(36.0)));
 
     let sequenced = edited(&base, [set, clear]);
 

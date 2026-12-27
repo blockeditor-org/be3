@@ -12,10 +12,8 @@ fn notes(presentation: &PresentationContent) -> Vec<Option<Uuid>> {
 }
 
 fn changed(presentation: &mut PresentationContent, change: ChildChange) {
-    let edit = presentation
-        .root()
-        .child_edit(change)
-        .expect("a presentation takes children");
+    let edit =
+        Presentation::child_edit(presentation, change, 0).expect("a presentation takes children");
     presentation.apply(&edit);
 }
 

@@ -192,8 +192,11 @@ impl DatabaseView {
 impl Root for DatabaseView {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x0000_6461_7461_6261_7365_2d76_6965_7701);
 
-    fn references(&self) -> Vec<Uuid> {
-        self.database.into_iter().collect()
+    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+        document
+            .field(ObjectId::ROOT, Self::DATABASE)
+            .into_iter()
+            .collect()
     }
 }
 

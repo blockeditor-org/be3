@@ -1,6 +1,6 @@
 use super::*;
 
-use be_block_content::Root;
+use be_block_content::BlockContent;
 use uuid::Uuid;
 
 #[test]
@@ -17,7 +17,7 @@ fn a_connected_terminal_is_a_reference() {
         ],
     );
     let root = boat.root();
-    assert_eq!(root.references(), vec![first, second]);
+    assert_eq!(boat.references(), vec![first, second]);
     assert_eq!(root.terminals_of("bx_r4t8w3ne"), vec![first, second]);
     assert!(root.terminals_of("bx_k2m9p4qa").is_empty());
 }

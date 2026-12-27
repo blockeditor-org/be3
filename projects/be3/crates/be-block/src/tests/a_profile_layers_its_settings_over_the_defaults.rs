@@ -28,15 +28,19 @@ fn a_profile_layers_its_settings_over_the_defaults() {
     );
     let replaced = edited(
         &profile,
-        profile.root().child_edit(ChildChange::Replace {
-            old: own,
-            new: copy,
-        }),
+        SettingsProfile::child_edit(
+            &profile,
+            ChildChange::Replace {
+                old: own,
+                new: copy,
+            },
+            0,
+        ),
     );
     assert_eq!(replaced.root().kind(kind), Some(copy));
     let deleted = edited(
         &settings,
-        settings.root().child_edit(ChildChange::Delete(shared)),
+        Settings::child_edit(&settings, ChildChange::Delete(shared), 0),
     );
     assert_eq!(
         deleted

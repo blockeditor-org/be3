@@ -127,6 +127,13 @@ impl Index {
         self.order.clone()
     }
 
+    /// The objects that hold a reference to `block` themselves, in no order.
+    pub(crate) fn holders(&self, block: Uuid) -> impl Iterator<Item = ObjectId> {
+        (self.held.iter())
+            .filter(move |(_, slots)| slots.values().any(|held| held.contains(&block)))
+            .map(|(id, _)| *id)
+    }
+
     pub(crate) fn refresh(&mut self, tree: &Tree, id: ObjectId) {
         let slots: Vec<u16> = self
             .held
@@ -223,29 +230,31 @@ pub(crate) fn distinct(found: Vec<Uuid>) -> Vec<Uuid> {
 }
 
 fn walk_value(value: &Value, found: &mut Vec<Uuid>) {
+    any_bytes(value, |bytes| {
+        walk_bytes(bytes, found);
+        false
+    });
+}
+
+/// Whether `is` any of the encoded values `value` holds itself.
+fn any_bytes(value: &Value, mut is: impl FnMut(&[u8]) -> bool) -> bool {
     match value {
-        Value::Register(held) => walk_bytes(held, found),
-        Value::Map(entries) => {
-            for (key, value) in entries {
-                walk_bytes(key, found);
-                walk_bytes(value, found);
-            }
+        Value::Register(held) => is(held),
+        Value::Map(entries) => entries.iter().any(|(key, value)| is(key) || is(value)),
+        Value::Latest(entries) => entries
+            .iter()
+            .any(|(key, stamped)| is(key) || stamped.value.as_ref().is_some_and(|value| is(value))),
+        Value::Series(items) => items.iter().any(|item| is(item)),
+        Value::List(_) | Value::Count(_) | Value::Grid(_) | Value::Text(_) | Value::Rich(_) => {
+            false
         }
-        Value::Latest(entries) => {
-            for (key, stamped) in entries {
-                walk_bytes(key, found);
-                if let Some(value) = &stamped.value {
-                    walk_bytes(value, found);
-                }
-            }
-        }
-        Value::Series(items) => {
-            for item in items.iter() {
-                walk_bytes(item, found);
-            }
-        }
-        Value::List(_) | Value::Count(_) | Value::Grid(_) | Value::Text(_) | Value::Rich(_) => {}
     }
+}
+
+pub(crate) fn mentions(value: &Value, id: Uuid) -> bool {
+    any_bytes(value, |bytes| {
+        (bytes.windows(16)).any(|window| window.first_chunk() == Some(id.as_bytes()))
+    })
 }
 
 fn walk_bytes(bytes: &[u8], found: &mut Vec<Uuid>) {

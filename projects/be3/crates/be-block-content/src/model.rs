@@ -4,6 +4,8 @@ use uuid::Uuid;
 
 use crate::{BlockContent, BlockMove, ChildChange, ContentError, LiveEdit, Merge, Undo};
 
+/// What a block type says of its document. Each takes the document rather than the typed value
+/// of all of it, which `Document::root` would build whatever the type reads of it.
 pub trait Root: Model + Send + Sync + 'static {
     const CONTENT_TYPE: Uuid;
 
@@ -15,38 +17,29 @@ pub trait Root: Model + Send + Sync + 'static {
         true
     }
 
-    fn name(&self) -> Option<String> {
+    fn name(document: &Document<Self>) -> Option<String> {
+        let _ = document;
         None
     }
 
-    fn references(&self) -> Vec<Uuid> {
+    /// The blocks it references besides those its fields hold as `BlockRef`s, which the document
+    /// lists itself: those within `organization`, or all.
+    fn references(document: &Document<Self>, organization: Option<Uuid>) -> Vec<Uuid> {
+        let _ = (document, organization);
         Vec::new()
     }
 
-    fn references_in(&self, organization: Uuid) -> Vec<Uuid> {
-        let _ = organization;
-        self.references()
-    }
-
-    fn child_edit(&self, change: ChildChange) -> Option<Edit> {
-        let _ = change;
+    /// The edit that follows `change` to a child, made as `client` (which editing a sequence
+    /// takes, such as a block URL inside text). A type whose references live in its content
+    /// takes `Replace`, so unlinking a reference works whether an editor has the block open or
+    /// not.
+    fn child_edit(document: &Document<Self>, change: ChildChange, client: u64) -> Option<Edit> {
+        let _ = (document, change, client);
         None
     }
 
-    /// `child_edit` for a document, made as `client`: what a type overrides when following a
-    /// child needs more than the root's values, such as editing a sequence (a block URL inside
-    /// text). A type whose references live in its content takes `Replace` here or in
-    /// `child_edit`, so unlinking a reference works whether an editor has the block open or not.
-    fn child_edit_in(document: &Document<Self>, change: ChildChange, client: u64) -> Option<Edit>
-    where
-        Self: Sized,
-    {
-        let _ = client;
-        document.root().child_edit(change)
-    }
-
-    fn describe(&self, metadata: &mut crate::BlockMetadata) {
-        let _ = metadata;
+    fn describe(document: &Document<Self>, metadata: &mut crate::BlockMetadata) {
+        let _ = (document, metadata);
     }
 
     /// Merges two documents from their common base: the model's merge, and the number of
@@ -55,32 +48,8 @@ pub trait Root: Model + Send + Sync + 'static {
         base: &Document<Self>,
         ours: &Document<Self>,
         theirs: &Document<Self>,
-    ) -> (Document<Self>, usize)
-    where
-        Self: Sized,
-    {
+    ) -> (Document<Self>, usize) {
         Document::merge(base, ours, theirs)
-    }
-
-    fn name_in(document: &Document<Self>) -> Option<String>
-    where
-        Self: Sized,
-    {
-        document.root().name()
-    }
-
-    fn references_of(document: &Document<Self>, organization: Uuid) -> Vec<Uuid>
-    where
-        Self: Sized,
-    {
-        document.root().references_in(organization)
-    }
-
-    fn describe_in(document: &Document<Self>, metadata: &mut crate::BlockMetadata)
-    where
-        Self: Sized,
-    {
-        document.root().describe(metadata);
     }
 
     /// `BlockContent::search_text` for a document, which is loaded whole: every document,
@@ -89,10 +58,7 @@ pub trait Root: Model + Send + Sync + 'static {
     fn search_text_in(
         document: &Document<Self>,
         indexed: &std::collections::HashSet<crate::PartRef>,
-    ) -> Vec<crate::SearchDocument>
-    where
-        Self: Sized,
-    {
+    ) -> Vec<crate::SearchDocument> {
         let _ = (document, indexed);
         Vec::new()
     }
@@ -135,19 +101,19 @@ impl<R: Root> BlockContent for Document<R> {
 
     /// Cut to what a block's name may be (`metadata::clip_name`), whatever the content holds.
     fn name(&self) -> Option<String> {
-        R::name_in(self).map(|name| crate::metadata::clip_name(&name).to_owned())
+        R::name(self).map(|name| crate::metadata::clip_name(&name).to_owned())
     }
 
     fn references(&self) -> Vec<Uuid> {
-        joined(self.root().references(), self.block_refs())
+        joined(R::references(self, None), self.block_refs())
     }
 
     fn references_in(&self, organization: Uuid) -> Vec<Uuid> {
-        joined(R::references_of(self, organization), self.block_refs())
+        joined(R::references(self, Some(organization)), self.block_refs())
     }
 
     fn describe(&self, metadata: &mut crate::BlockMetadata) {
-        R::describe_in(self, metadata);
+        Root::describe(self, metadata);
     }
 
     fn search_text(
@@ -188,7 +154,7 @@ impl<R: Root> LiveEdit for Document<R> {
     }
 
     fn child_operations(&self, change: ChildChange, client: u64) -> Option<Vec<Self::Op>> {
-        R::child_edit_in(self, change, client).map(|edit| vec![edit])
+        R::child_edit(self, change, client).map(|edit| vec![edit])
     }
 
     fn absorb_operation(operation: &mut Self::Op, next: Self::Op) -> Option<Self::Op> {
@@ -334,7 +300,7 @@ impl<R: Root> Undo for Document<R> {
     fn step_move(&self, step: &Step, of: &BlockMove, undone: bool) -> Vec<Edit> {
         let standing: Vec<_> = of
             .changes(false)
-            .filter_map(|change| R::child_edit_in(self, change, 0))
+            .filter_map(|change| R::child_edit(self, change, 0))
             .flat_map(|edit| edit.0)
             .filter_map(|change| match change {
                 Change::Remove { object } => Some(object),
