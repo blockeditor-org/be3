@@ -57,10 +57,10 @@ fn a_lowering_this_device_appended_to_the_organizations_log_outdates_its_epochs_
         escrow: None,
         made: 0,
     }));
-    book.note_log(organization, &check_organization(&log), &log);
+    book.note_log(organization, &check_organization(&log), &log, book.marks());
     book.set_organization(Some(&check_organization(&log)));
     book.pin_root(block, block_root.hash());
-    book.note_log(block, &block_checked, &block_log);
+    book.note_log(block, &block_checked, &block_log, book.marks());
     let (scope, _) = book.mint_scope(block, None).unwrap();
     let (own_scope, _) = book.mint_own_scope(own).unwrap();
     assert!(!book.outdated(scope, block) && !book.demoted(scope, block));
@@ -100,7 +100,12 @@ fn a_lowering_this_device_appended_to_the_organizations_log_outdates_its_epochs_
         book.served(organization, &check_organization(&after)),
         crate::keys::Served::Take
     ));
-    book.note_log(organization, &check_organization(&after), &after);
+    book.note_log(
+        organization,
+        &check_organization(&after),
+        &after,
+        book.marks(),
+    );
     assert!(
         book.logs_to_read(scope, block).is_empty(),
         "a log holding the demotion is not read again"

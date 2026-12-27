@@ -43,12 +43,14 @@ fn a_lowering_shown_past_a_paths_last_whole_entry_is_not_forgotten() {
         .collect();
 
     let book = crate::KeyBook::new(reader_id, Uuid::new_v4(), reader, Keyring::new());
-    let kept = book.note_log(block, &check(&path), &path).unwrap();
+    let kept = book
+        .note_log(block, &check(&path), &path, book.marks())
+        .unwrap();
     assert_eq!(kept.lowering_place, 3);
     assert!(kept.current.is_empty());
     let dropped = &path[..3];
     let again = book
-        .note_log(block, &check(dropped), dropped)
+        .note_log(block, &check(dropped), dropped, book.marks())
         .unwrap_or(kept);
     assert_eq!(
         again.lowering_place, 3,

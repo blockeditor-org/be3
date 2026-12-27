@@ -972,6 +972,7 @@ impl<S: ObjectStore> Peer<S> {
         resending: bool,
     ) -> Result<(be_block_keys::Checked, bool), ClientError> {
         let unsure = self.keys.is_unsure(self.organization).filter(|_| resending);
+        let begun = self.keys.marks();
         // Checked on from what this device kept, as a block's is (`Peer::checked_access`).
         let (entries, checked) = self.organization_log_checked().await?;
         let checked = checked.ok_or(ClientError::Forged(self.organization))?;
@@ -980,7 +981,10 @@ impl<S: ObjectStore> Peer<S> {
         // and changes nothing here.
         let checked = match self.keys.served(self.organization, &checked) {
             crate::keys::Served::Take => {
-                if let Some(kept) = self.keys.note_log(self.organization, &checked, &entries) {
+                if let Some(kept) = self
+                    .keys
+                    .note_log(self.organization, &checked, &entries, begun)
+                {
                     let _ = self.refs.keep_log(self.organization, kept);
                 }
                 self.keep_awaited(self.organization);

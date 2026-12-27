@@ -374,7 +374,7 @@ impl<S: ObjectStore> Peer<S> {
         for (sequence, unsealed) in self.unsealed(block) {
             let key = match self.sealing_key(block).await {
                 Ok(key) => key,
-                Err(error) if error.is_unreachable() => return Err(error),
+                Err(error) if error.keeps_waiting() => return Err(error),
                 Err(_) if !self.may_append(block).await? => {
                     outcomes.extend(self.refuse_unsealed(
                         block,

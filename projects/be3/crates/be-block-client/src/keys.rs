@@ -100,7 +100,10 @@ struct Roots {
     /// Those of `logs` checked on an earlier connection, or whose later read stopped at what only
     /// a newer build knows (`KeyBook::stopped`): who lost access since is not known, so
     /// each is read again before a key is judged by it (`KeyBook::logs_to_read`).
-    earlier: HashSet<Uuid>,
+    earlier: HashMap<Uuid, u64>,
+    /// How often logs were marked in `earlier`, each mark its count then: a read begun before a
+    /// mark may show the log from before what made it, so it does not end it (`KeyBook::marks`).
+    marks: u64,
     /// The entries of each of `logs`, root first: what a stale answer is replaced by
     /// (`KeyBook::served`).
     entries: HashMap<Uuid, Vec<be_block_keys::Step>>,
@@ -1257,12 +1260,15 @@ impl KeyBook {
     ///
     /// A log that does not reach the head this device kept from an earlier check is withheld
     /// (the server serves a prefix of what it served before, as after a restart): it is not
-    /// taken, and epochs stay judged by what was kept. Answers what to keep anew, when it moved.
+    /// taken, and epochs stay judged by what was kept. The log is behind (`earlier`) no more,
+    /// unless it was marked so again since the read began, when `marks` was `begun`. Answers what
+    /// to keep anew, when it moved.
     pub fn note_log(
         &self,
         block: Uuid,
         checked: &Checked,
         entries: &[be_block_keys::Step],
+        begun: u64,
     ) -> Option<crate::refs::KeptLog> {
         let mut roots = self.roots.lock().unwrap();
         if roots
@@ -1306,7 +1312,9 @@ impl KeyBook {
                 roots.awaited.remove(&block);
             }
         }
-        roots.earlier.remove(&block);
+        if roots.earlier.get(&block).is_some_and(|mark| *mark <= begun) {
+            roots.earlier.remove(&block);
+        }
         roots.logs.insert(block, checked.clone());
         roots.entries.insert(block, entries.to_vec());
         let kept = crate::refs::KeptLog {
@@ -1840,13 +1848,24 @@ impl KeyBook {
     /// Notes that this device connected anew: what it checked before may be behind (`earlier`).
     pub fn connected(&self) {
         let mut roots = self.roots.lock().unwrap();
-        roots.earlier = roots.logs.keys().copied().collect();
+        roots.marks += 1;
+        let mark = roots.marks;
+        roots.earlier = roots.logs.keys().map(|log| (*log, mark)).collect();
+    }
+
+    /// How often logs were marked behind so far, which a read of one begins by asking
+    /// (`note_log`).
+    pub fn marks(&self) -> u64 {
+        self.roots.lock().unwrap().marks
     }
 
     /// Notes that a read of `log` stopped at what only a newer build knows
     /// (`ClientError::Newer`): what this device checked of it before is behind (`earlier`).
     pub fn stopped(&self, log: Uuid) {
-        self.roots.lock().unwrap().earlier.insert(log);
+        let mut roots = self.roots.lock().unwrap();
+        roots.marks += 1;
+        let mark = roots.marks;
+        roots.earlier.insert(log, mark);
     }
 
     /// The scopes whose logs `outdated` judges `key`, of `block`'s scope, by, that this device
@@ -1863,7 +1882,7 @@ impl KeyBook {
                 let head = roots.heads.get(key).and_then(|heads| heads.organization);
                 !self.owner_only_covers(*key)
                     && (roots.behind(self.organization)
-                        || roots.earlier.contains(&self.organization)
+                        || roots.earlier.contains_key(&self.organization)
                         || match roots.logs.get(&self.organization) {
                             None => true,
                             Some(log) => head.is_some_and(|head| !log.holds(&head)),
@@ -1873,7 +1892,7 @@ impl KeyBook {
             .into_iter()
             .filter(|(key, block)| {
                 roots.behind(*block)
-                    || roots.earlier.contains(block)
+                    || roots.earlier.contains_key(block)
                     || match roots.logs.get(block) {
                         None => true,
                         Some(log) => roots

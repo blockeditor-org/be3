@@ -27,7 +27,7 @@ async fn a_log_that_cites_one_stopped_at_a_newer_builds_record_is_not_called_for
     carol.refresh_keys(None).await.unwrap();
     let relay = harness.relay();
     let granted = owner.access_log(team).await.unwrap().pop().unwrap();
-    serve_as_newer(&relay, &granted.record);
+    relay.serve_as_newer(Some(&granted.record));
     // A device new to the logs: none of them is kept.
     let config = PeerConfig {
         url: relay.url(),
@@ -50,7 +50,7 @@ async fn a_log_that_cites_one_stopped_at_a_newer_builds_record_is_not_called_for
         "{read:?}"
     );
 
-    relay.rewrite_answers(None);
+    relay.serve_as_newer(None);
     fresh.checked_access(note).await.unwrap();
     assert!(fresh.join_host(note, carol.account()).await.is_ok());
 

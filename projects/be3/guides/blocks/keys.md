@@ -201,7 +201,9 @@ stops the log at it: `KeyError::Newer`, and the device says it needs an update
 (`ClientError::Newer`), never that the log is forged, while keys it holds still read. Nothing is
 judged by such a log, nor by what the device kept of it: edits stay in the outbox, no key is
 wrapped or rotated, and each is tried again (`KeyBook::stopped`), so they go once an updated app
-reads it. A log that cites one so stopped is not known to be forged either. The first is the root: the block's
+reads it. A server that serves the log again without that entry ends this, which is no more than
+withholding the entry was. What is typed into an open block meanwhile is kept on the device as any
+open edit is (`Peer::keep_open_edits`). A log that cites one so stopped is not known to be forged either. The first is the root: the block's
 creator and their keys, made by `Peer::creation` (and `import`) and sent with
 `Op::CreateBlock`, also through the outbox. A device takes a root's hash only from
 somewhere the server cannot write: making the block (`KeyBook::pin_root`,

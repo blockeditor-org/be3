@@ -594,6 +594,8 @@ pub(crate) type ServedLogs = be_block_keys::lru::Lru<Uuid, HeldLog>;
 pub(crate) struct ServedRead {
     pub(crate) steps: Vec<be_block_keys::Step>,
     pub(crate) trusted: usize,
+    /// `KeyBook::marks` as the read began.
+    begun: u64,
     held: Option<Arc<Vec<be_block_keys::Step>>>,
 }
 
@@ -3578,7 +3580,7 @@ impl<S: ObjectStore> Peer<S> {
             }
             crate::keys::Served::Withheld => return Err(ClientError::Withheld(block)),
         }
-        if let Some(kept) = self.keys.note_log(block, &checked, &read.steps) {
+        if let Some(kept) = self.keys.note_log(block, &checked, &read.steps, read.begun) {
             let _ = self.refs.keep_log(block, kept);
         }
         self.keep_awaited(block);
@@ -3610,6 +3612,7 @@ impl<S: ObjectStore> Peer<S> {
     /// the first read after a restart names its last entry too, and is sent only those after.
     async fn served_access_held(&self, log: Option<Uuid>) -> Result<ServedRead, ClientError> {
         let id = log.unwrap_or(self.organization);
+        let begun = self.keys.marks();
         let cached = self.served_logs.lock().unwrap().get(&id).cloned();
         let held = cached.or_else(|| {
             let steps = self.keys.kept_steps(id)?;
@@ -3674,6 +3677,7 @@ impl<S: ObjectStore> Peer<S> {
         Ok(ServedRead {
             steps,
             trusted,
+            begun,
             held,
         })
     }
