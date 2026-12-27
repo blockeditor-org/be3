@@ -132,6 +132,10 @@ impl Keeper for Secrets {
 
     fn delete(&self, _: Vec<u64>) {}
 
+    fn restore(&self, _: u64) {}
+
+    fn forget_deleted(&self) {}
+
     fn zip(&self, _: Vec<u64>, answer: Box<dyn FnOnce(Result<Zip, String>) + Send>) {
         answer(Err("it keeps none".to_owned()));
     }

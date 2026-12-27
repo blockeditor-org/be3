@@ -133,7 +133,11 @@ pub trait Keeper: Send + Sync {
     fn picture(&self, report: u64, answer: Box<dyn FnOnce(Option<ReportPicture>) + Send>);
     /// Keeps `text` as what the person wrote of `report`.
     fn write(&self, report: u64, text: String);
+    /// Deletes `reports`, which `restore` brings back until `forget_deleted`, or the next start.
     fn delete(&self, reports: Vec<u64>);
+    fn restore(&self, report: u64);
+    /// Nobody can bring back what was deleted any more: it goes.
+    fn forget_deleted(&self);
     /// Answers one file with all there is of `reports`.
     fn zip(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<Zip, String>) + Send>);
     /// Keeps such a file, which could not be saved elsewhere, beside the reports until the next one

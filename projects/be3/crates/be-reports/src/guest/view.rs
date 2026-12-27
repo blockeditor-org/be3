@@ -19,8 +19,8 @@ fn privacy(since: Option<String>) -> String {
     format!(
         "Each report holds a picture of the window, what you write here, how fast the app ran, the \
          device and the app's version, why anything stopped, and what you did and what was \
-         open{since}: its text, names and pictures, contacts' names and emails, what you pasted, \
-         and whatever a terminal showed, passwords typed there or in ordinary text included. Left \
+         open{since}: its text, names and pictures, contacts' names and emails, what you copied or \
+         pasted, and whatever a terminal showed, passwords typed there or in ordinary text included. Left \
          out are password fields, your account's keys, and an app once it is given a password or \
          key. The reports stay on this device until you save them somewhere or delete them."
     )
@@ -47,8 +47,9 @@ pub(super) fn Reports(
     create_effect_on_change(
         move || open.get(),
         move |open, _| {
-            if !open {
-                delete_now(shown);
+            // What it says of the reports that were saved is over, as are those that were deleted.
+            if !open && shown.save.with_untracked(|save| *save != Save::Asked) {
+                shown.save.set(Save::None);
             }
         },
     );
@@ -61,15 +62,6 @@ pub(super) fn Reports(
         >
             <Listed shown on_pictured={on_pictured} on_save={on_save} />
         </Show>
-    }
-}
-
-/// Deletes what the person deleted since the list opened, which it offers no more to bring back.
-fn delete_now(shown: Shown) {
-    let deleted = shown.deleted.get_untracked();
-    if !deleted.is_empty() {
-        shown.deleted.set(BTreeSet::new());
-        tell(reports::delete(deleted.into_iter().collect()));
     }
 }
 
@@ -174,10 +166,11 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
     });
     let left_out = create_signal(BTreeSet::<u64>::new());
     let chosen = create_memo(move || {
-        let mut ids = ids.get();
-        left_out.with(|left_out| ids.retain(|id| !left_out.contains(id)));
-        (shown.deleted).with(|deleted| ids.retain(|id| !deleted.contains(id)));
-        ids
+        reporting.with(|reporting| {
+            let reports = reporting.reports.iter().filter(|report| !report.deleted);
+            let ids = reports.map(|report| report.id);
+            left_out.with(|left_out| ids.filter(|id| !left_out.contains(id)).collect::<Vec<_>>())
+        })
     });
     let some = create_memo(move || ids.with(|ids| !ids.is_empty()));
     let saving = create_memo(move || shown.save.with(|save| *save == Save::Asked));
@@ -222,10 +215,7 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
                         label="Close the app"
                         glyph=ICON_X
                         @test_id="reports.close"
-                        on_click={move || {
-                            delete_now(shown);
-                            tell(reports::close());
-                        }}
+                        on_click={|| tell(reports::close())}
                     />
                 </Show>
                 <Show value={some}>
@@ -319,7 +309,7 @@ fn Saved(shown: Shown) -> NodeId {
     });
     let delete = move || {
         if let Save::Done { reports, .. } = save.get_untracked() {
-            shown.deleted.update(|deleted| deleted.extend(reports));
+            tell(reports::delete(reports));
         }
         save.set(Save::None);
     };
@@ -402,17 +392,7 @@ fn Row(
         text.set(written.clone());
         tell(reports::write(id, written));
     };
-    let deleted = create_memo(move || shown.deleted.with(|deleted| deleted.contains(&id)));
-    let delete = move || {
-        shown.deleted.update(|deleted| {
-            deleted.insert(id);
-        });
-    };
-    let undo = move || {
-        shown.deleted.update(|deleted| {
-            deleted.remove(&id);
-        });
-    };
+    let deleted = create_memo(move || of(|report| report.deleted));
     let gone = create_memo(move || format!("Deleted: {}", when.get()));
     let kept = move || {
         view! {
@@ -431,7 +411,7 @@ fn Row(
                             icon_only=true
                             glyph=ICON_TRASH
                             @test_id={format!("reports.{id}.delete")}
-                            on_click={delete}
+                            on_click={move || tell(reports::delete(vec![id]))}
                         />
                     </List>
                     <Show value={fault}>|fault: ReadSignal<String>|
@@ -465,7 +445,7 @@ fn Row(
                     <ListItem grow=1.0>
                         <Text color=TextColor::Muted>{gone}</Text>
                     </ListItem>
-                    <Button label="Undo" @test_id={format!("reports.{id}.undo")} on_click={undo} />
+                    <Button label="Undo" @test_id={format!("reports.{id}.undo")} on_click={move || tell(reports::restore(id))} />
                 </List>
             </Card>
         </Show>

@@ -1,7 +1,8 @@
 //! The reports of a host's data directory, each a directory of `reports/` by its id: `report.json`
 //! (`About`), `text.txt`, `performance.txt`, `picture.png` and `small.png`, that picture as the
-//! list shows it. `reports/recording` is there while the host is to record, and `reports/logs`
-//! holds the recordings (`logs`), whose files each report names.
+//! list shows it. `reports/deleted.json` names those the person deleted and may yet bring back,
+//! `reports/recording` is there while the host is to record, and `reports/logs` holds the
+//! recordings (`logs`), whose files each report names.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -32,6 +33,8 @@ use crate::{
 /// The directory of the reports in a host's data directory.
 const REPORTS: &str = "reports";
 const RECORDING: &str = "recording";
+/// The file that holds the ids of the reports that go once nobody can bring them back.
+const DELETED: &str = "deleted.json";
 pub(crate) const ABOUT: &str = "report.json";
 pub(crate) const TEXT: &str = "text.txt";
 pub(crate) const PERFORMANCE: &str = "performance.txt";
@@ -136,7 +139,8 @@ impl Reports {
         let now = directory.join(RECORDING).exists();
         let run = std::time::SystemTime::UNIX_EPOCH.elapsed();
         let run = u64::try_from(run.unwrap_or_default().as_millis()).unwrap_or(u64::MAX);
-        Arc::new(Self {
+        let left = directory.join(DELETED).exists();
+        let reports = Arc::new(Self {
             shared: Arc::new(Shared {
                 directory,
                 guests: Arc::new(Guests::new(run, now)),
@@ -145,7 +149,11 @@ impl Reports {
             next: AtomicBool::new(now),
             read: AtomicBool::new(false),
             asks: Mutex::default(),
-        })
+        });
+        if left {
+            reports.read();
+        }
+        reports
     }
 
     /// What asks its thread, which starts with the first.
@@ -169,6 +177,17 @@ impl Reports {
             shared: Arc::clone(&self.shared),
             asks: asks.clone()?,
         })
+    }
+
+    fn set_deleted(&self, reports: &[u64], deleted: bool) {
+        self.shared.change(|state| {
+            for report in reports {
+                if let Some(report) = state.report(*report) {
+                    report.deleted = deleted;
+                }
+            }
+        });
+        self.ask(Shared::keep_deleted);
     }
 
     /// Has its thread do `job` after what it was asked before.
@@ -386,6 +405,7 @@ impl Keeper for Reports {
                 text: String::new(),
                 pictured: false,
                 lost: false,
+                deleted: false,
             });
             state.marked.insert(id, guest);
             state.recordings.insert(id, recordings.clone());
@@ -491,10 +511,24 @@ impl Keeper for Reports {
     }
 
     fn delete(&self, reports: Vec<u64>) {
-        self.shared.change(|state| {
-            state.drop(&reports);
+        self.set_deleted(&reports, true);
+    }
+
+    fn restore(&self, report: u64) {
+        self.set_deleted(&[report], false);
+    }
+
+    fn forget_deleted(&self) {
+        let gone = lock(&self.shared.state).deleted();
+        if gone.is_empty() {
+            return;
+        }
+        self.shared.change(|state| state.drop(&gone));
+        self.ask(move |shared| {
+            shared.delete(&gone);
+            shared.drop_zip();
+            shared.keep_deleted();
         });
-        self.ask(move |shared| shared.delete(&reports));
     }
 
     fn zip(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<Zip, String>) + Send>) {
@@ -566,6 +600,11 @@ impl State {
         }
     }
 
+    fn deleted(&self) -> Vec<u64> {
+        let deleted = self.reports.iter().filter(|report| report.deleted);
+        deleted.map(|report| report.id).collect()
+    }
+
     /// Those of its reports that name one of `files` lost it.
     fn lose(&mut self, files: impl Fn(&str) -> bool) {
         for report in &mut self.reports {
@@ -609,6 +648,17 @@ impl Shared {
         if !reports.is_empty() {
             self.tidy();
         }
+    }
+
+    /// Has the disk hold which reports are deleted now, for a next start that finds them there.
+    fn keep_deleted(&self) {
+        let deleted = lock(&self.state).deleted();
+        let path = self.directory.join(DELETED);
+        let kept = match deleted.is_empty() {
+            true => std::fs::remove_file(path),
+            false => self.write(&path, &serde_json::to_vec(&deleted).unwrap_or_default()),
+        };
+        said("which reports were deleted was not kept", kept);
     }
 
     /// Deletes the file that could not be saved elsewhere (`Keeper::keep`).
@@ -863,6 +913,15 @@ impl Shared {
                 .into_iter()
                 .map(|(_, file, _)| file),
         );
+        // What a run deleted that ended before it all went.
+        if let Ok(deleted) = std::fs::read(self.directory.join(DELETED)) {
+            let deleted: Vec<u64> = serde_json::from_slice(&deleted).unwrap_or_default();
+            for report in deleted {
+                let gone = std::fs::remove_dir_all(self.of(report));
+                said("a report was not deleted", gone);
+            }
+            self.keep_deleted();
+        }
         let entries = std::fs::read_dir(&self.directory).into_iter().flatten();
         let mut found = Vec::new();
         for entry in entries.flatten() {
@@ -891,6 +950,7 @@ impl Shared {
                 text: std::fs::read_to_string(directory.join(TEXT)).unwrap_or_default(),
                 pictured: directory.join(SMALL).exists(),
                 lost: false,
+                deleted: false,
             };
             found.push((report, about.recordings));
         }

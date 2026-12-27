@@ -28,6 +28,8 @@ pub enum AskedOfReports {
     Write { report: u64, text: String },
     /// `reports.delete`.
     Delete(Vec<u64>),
+    /// `reports.restore`.
+    Restore(u64),
     /// `reports.save`, answered with `Root::answer_saved`.
     Save(Vec<u64>),
     /// `reports.close`.
@@ -62,6 +64,7 @@ impl Reports {
                 reply,
             } => (AskedOfReports::Write { report, text }, reply),
             Call::Delete { reports, reply } => (AskedOfReports::Delete(reports), reply),
+            Call::Restore { report, reply } => (AskedOfReports::Restore(report), reply),
             Call::Close { reply } => (AskedOfReports::Close, reply),
         };
         self.asked.push(asked);

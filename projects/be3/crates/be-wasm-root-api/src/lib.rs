@@ -900,6 +900,8 @@ pub mod reports {
         pub pictured: bool,
         /// Whether its recordings, or some of them, were deleted to make room for newer ones.
         pub lost: bool,
+        /// Whether the person deleted it since the list opened: it goes as the list closes.
+        pub deleted: bool,
     }
 
     /// What the window showed, small enough for the list: its pixels as sRGB red, green, blue and
@@ -946,8 +948,10 @@ pub mod reports {
         async fn open(open: bool);
         /// Keeps `text` as what the person wrote of `report`. It answers at once.
         async fn write(report: u64, text: String);
-        /// Deletes `reports`. It answers at once.
+        /// Deletes `reports`, which can be brought back until the list closes. It answers at once.
         async fn delete(reports: Vec<u64>);
+        /// Brings back `report`, which was deleted. It answers at once.
+        async fn restore(report: u64);
         /// Asks the person where to save one file holding `reports`: none once they choose nowhere.
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]

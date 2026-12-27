@@ -22,6 +22,7 @@ fn a_guest_whose_files_made_room_is_in_no_later_report() {
         .unwrap();
     // Which goes through all there is.
     run.reports.delete(vec![deleted]);
+    run.reports.forget_deleted();
     run.reports.finish();
     let reports = run.reports.reports();
     assert!(reports[0].lost, "what it names went");

@@ -117,6 +117,7 @@ fn reports_are_read_back_as_they_were_kept() {
         ]
     );
     reports.delete(vec![first, again, faulted]);
+    reports.forget_deleted();
     reports.finish();
     assert!(reports.reports().is_empty());
     std::fs::create_dir(data.0.join("reports/12")).expect("one cut off as it was written");

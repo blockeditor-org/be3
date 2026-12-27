@@ -1186,8 +1186,10 @@ Then every guest is recorded (Recording a guest), and:
 - **be-reports** draws the strip and the list: a root of its own over `be3:root/reports`, on a thread
   of its own (`be_host_root::aside`), so it answers whatever an app or be-root does, and what is
   typed in it is in no recording. While the list is open it has the host's main window and all its
-  input. A report deleted in it goes once it closes, until when it can be brought back. While the
-  session is locked it does not open, and a moment can still be marked.
+  input. A report deleted in it can be brought back until the list closes or the host goes behind
+  other apps, when it goes; one the host ended before that goes at the next start
+  (`reports/deleted.json`). While the session is locked the list does not open, and a moment can still
+  be marked.
 - **A mark** keeps the time of the press, the performance report, the device, the build, each
   guest's recording so far with its module's SHA-256 and its step, and what the window showed
   (`Program::wants_capture`). A guest

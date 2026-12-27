@@ -427,10 +427,11 @@ impl Reports {
         self.keeper.cost()
     }
 
-    /// The system may end the host from here on: what was recorded is on the disk, or `finish`
-    /// waited long enough.
+    /// The system may end the host from here on: what was recorded is on the disk, and what was
+    /// deleted off it, or `finish` waited long enough.
     pub(super) fn leave(&mut self) {
         self.in_front(None);
+        self.keeper.forget_deleted();
         self.keeper.finish();
     }
 
@@ -643,6 +644,9 @@ impl RootShell {
         if std::mem::replace(&mut reports.reporting.open, open) == open {
             return;
         }
+        if !open {
+            reports.keeper.forget_deleted();
+        }
         reports.tells = true;
         reports.pressed = None;
         reports.routes.open(open);
@@ -817,6 +821,7 @@ impl RootShell {
             AskedOfReports::Open(open) => self.open_reports(reports, open),
             AskedOfReports::Write { report, text } => reports.keeper.write(report, text),
             AskedOfReports::Delete(ids) => reports.keeper.delete(ids),
+            AskedOfReports::Restore(report) => reports.keeper.restore(report),
             AskedOfReports::Save(ids) => {
                 let left = Arc::clone(&reports.left);
                 let answer = Box::new(move |zipped| left.answer(Answer::Zipped(zipped)));

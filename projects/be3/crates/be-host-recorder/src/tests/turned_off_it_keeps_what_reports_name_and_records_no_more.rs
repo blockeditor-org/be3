@@ -33,6 +33,7 @@ fn turned_off_it_keeps_what_reports_name_and_records_no_more() {
     assert!(marked.starts_with(&kept) && marked.len() > kept.len());
     assert_eq!(steps(&mut replay(kept, &guest("(call $random)"))).len(), 1);
     run.reports.delete(vec![report]);
+    run.reports.forget_deleted();
     run.reports.finish();
     assert_eq!(files(), 0);
 }
