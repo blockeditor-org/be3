@@ -275,8 +275,8 @@ impl InProcess {
         recorder.map_or_else(Vec::new, |recorder| recorder.recordings())
     }
 
-    /// The frames that said they carry a secret since this was last asked (`Options::secrets`).
-    pub(crate) fn secrets(&self) -> Vec<(String, Secret)> {
+    /// The frames that said they are secret since this was last asked (`Options::secrets`).
+    pub(crate) fn secrets(&self) -> Vec<Secret> {
         self.secrets.as_ref().map_or_else(Vec::new, Secrets::take)
     }
 
