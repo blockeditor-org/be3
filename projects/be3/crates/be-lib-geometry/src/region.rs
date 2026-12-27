@@ -1,6 +1,7 @@
 use crate::Rect;
 
-const REGIONS: usize = 4;
+/// As many as the edges of two outlines, one taking over from the other.
+const REGIONS: usize = 8;
 
 const MERGE_WASTE: f32 = 2.0;
 

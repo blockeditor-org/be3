@@ -797,11 +797,18 @@ impl<'a> Elements<'a> {
         let mut drawn = Vec::new();
         for (path, start, end, placed) in &self.shapes {
             let shapes = &self.display.shapes[*start as usize..*end as usize];
+            let scroll = self.scroll_of(*path);
+            if shapes.iter().all(outlines) {
+                let edges =
+                    (shapes.iter()).flat_map(|shape| painted(shape, crate::damage::bounds(shape)));
+                runs.extend(edges.map(|edge| (self.place(*path, edge), scroll)));
+                continue;
+            }
             if !shapes
                 .iter()
                 .any(|shape| matches!(shape, Shape::Drawing { .. }))
             {
-                runs.push((*placed, self.scroll_of(*path)));
+                runs.push((*placed, scroll));
                 continue;
             }
             let mut bounds = Rect::NOTHING;
@@ -820,7 +827,7 @@ impl<'a> Elements<'a> {
                     shape => bounds = bounds.union(crate::damage::bounds(shape)),
                 }
             }
-            runs.push((self.place(*path, bounds), self.scroll_of(*path)));
+            runs.push((self.place(*path, bounds), scroll));
         }
         (runs, drawn)
     }
@@ -1132,11 +1139,14 @@ fn even(shape: &Shape) -> Option<Rect> {
     }
 }
 
+fn outlines(shape: &Shape) -> bool {
+    matches!(shape, Shape::Rect { stroke_width, .. } if *stroke_width > 0.0)
+}
+
+/// Where `shape` paints within its `bounds`: an outline along its edges alone.
 pub fn painted(shape: &Shape, bounds: Rect) -> Vec<Rect> {
-    match (shape, even(shape)) {
-        (Shape::Rect { stroke_width, .. }, Some(inside)) if *stroke_width > 0.0 => {
-            uncovered(bounds, inside)
-        }
+    match even(shape) {
+        Some(inside) if outlines(shape) => uncovered(bounds, inside),
         _ => vec![bounds],
     }
 }
