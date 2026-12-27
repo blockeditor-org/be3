@@ -8,8 +8,8 @@ use be_sdk_api::{BlockCommand, EditorInstanceId, HoldsSecrets, ReplicaFrame, Sto
 use be_sdk_beui::be_block_content::{Landed, LiveEdit, Merge, Undo};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, BlockSize, EditorHost, SeededContent};
 use be_sdk_type_guest::api::{
-    Announcement, Change, ClientId, CommitId, EditorId, Endpoint, Opening, Outlets, Publication,
-    PublishOutcome, Recipients, Resume, SessionState, SessionTag,
+    Announcement, Change, ClientId, CommitId, EditorId, Endpoint, HOST_EDITOR, Opening, Outlets,
+    Publication, PublishOutcome, Recipients, Resume, SessionState, SessionTag,
     host::embed::Call,
     ops::{Backlog, Connection, Incoming, OpError, OpId, Outcome, Side, guest::Executor},
     replicas::embed::{self as replicas, Replica},
@@ -27,7 +27,7 @@ const UNREADABLE: &[u8] = &[0xff; 7];
 const THIS_DEVICE: ClientId = u64::MAX - 1;
 const ELSEWHERE: ClientId = u64::MAX;
 const TAG: SessionTag = SessionTag([0; 32]);
-const STORE: EditorId = u64::MAX;
+const STORE: EditorId = HOST_EDITOR - 1;
 const SEALING: Uuid = Uuid::from_u128(0x5ea1);
 
 fn every_type() -> Vec<Registration> {

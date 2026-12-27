@@ -14,7 +14,7 @@ that need a real terminal on a real machine, such as `claude`, from inside be-ho
   `TerminalHost`, runs the shell in a PTY with an emulator, and writes what the emulator shows
   into the document.
 - `be_tool_cli::replica::Session`: one block's replica as `be` holds it, the same
-  `be_block_type_host::Replicas` be-host's peer runs, attached as the host's own editor. It needs
+  `be_block_type_host::Replicas` be-host's peer runs, attached as an editor of its own. It needs
   a tokio `LocalSet`.
 - `projects/be3/crates/be-tool-terminal-emulator`: the emulator (be-lib-ghostty-vt fed the PTY's bytes, read
   back as `TerminalLine`s) and the key, paste and wheel encoders. The host and be-launcher's

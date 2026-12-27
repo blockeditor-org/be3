@@ -9,7 +9,7 @@ use be_block_client::{ClientError, Peer};
 use be_block_content::LiveEdit;
 use be_block_protocol::ClientId;
 use be_block_store::ObjectStore;
-use be_block_type_host::{HOST_EDITOR, Replicas, Source};
+use be_block_type_host::{Replicas, Source};
 use be_sdk_type_api::{EditorId, Status};
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor, PeerMessage, PeerPresence, ToEditor};
 use tokio::sync::{broadcast, watch};
@@ -82,7 +82,7 @@ impl<S: ObjectStore + 'static> be_block_type_host::Host for Held<S> {
     }
 
     fn to_editor(shared: &Arc<Mutex<Self>>, _: Uuid, editor: EditorId, bytes: Vec<u8>) -> bool {
-        if editor == HOST_EDITOR
+        if editor == EDITOR
             && let Some(frame) = ToEditor::decode(&bytes)
         {
             held(shared).frames.push(frame);
@@ -101,6 +101,9 @@ pub enum Woken {
     Deadline,
     Closed,
 }
+
+/// The one editor of a session's block, which `Session::mirror` stands for.
+const EDITOR: EditorId = 1;
 
 pub struct Session<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> {
     peer: Arc<Peer<S>>,
@@ -154,7 +157,7 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
             .show_on_opening(block, shown.into_iter().collect());
         session
             .replicas
-            .open((&session.peer, &session.shared), block, content_type, true)
+            .open((&session.peer, &session.shared), block, content_type, false)
             .await?;
         if !session.replicas.is_open(block) {
             let errors = std::mem::take(&mut held(&session.shared).errors);
@@ -163,6 +166,7 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
                 false => errors.join("; "),
             });
         }
+        session.replicas.attach(block, EDITOR, true);
         session.follow().await;
         session.settle().await;
         if let Some(failure) = session.mirror.failure() {
@@ -273,7 +277,7 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
 
     fn say(&mut self, message: FromEditor) {
         self.replicas
-            .send_as_host(self.block, &message, Instant::now());
+            .relay_from_editor(self.block, EDITOR, message.encode(), Instant::now());
     }
 
     pub fn presence(&self) -> &[PeerPresence] {

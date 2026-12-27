@@ -112,6 +112,11 @@ pub const RESTART_CEILING: usize = 4;
 /// it seals and goes.
 pub(crate) const CLOSING_PATIENCE: u64 = 5_000;
 
+/// How long a replica keeps the bytes it was read from for a first editor
+/// (`Replica::stored_form`), in milliseconds: an editor comes as its block opens, or the block is
+/// read in the background.
+pub(crate) const STORED_FORM_KEPT: u64 = 5_000;
+
 /// How long a submission waits for its number before the replica's status says what it heard
 /// meanwhile (`Unjournaled::recent`): far past a server's answer, short of drive's `synced`.
 pub(crate) const STUCK: u64 = 10_000;
@@ -602,13 +607,14 @@ struct Logged<Op> {
 }
 
 enum Then {
-    Load,
+    /// `stored` is what the commit opened on was read as.
+    Load {
+        stored: Option<be_block_content::Stored>,
+    },
     /// The commit the edits kept across a stop were made on (`Opened::kept_on`).
     KeptOn,
     /// The commits the reloads in the journal opened on name (`load`).
-    ReloadCommits {
-        commits: Vec<CommitId>,
-    },
+    ReloadCommits { commits: Vec<CommitId> },
     Reload {
         op: SessionOp,
         commit: CommitId,
@@ -794,7 +800,7 @@ enum Wait<C> {
     },
     /// The content just loaded, while the parts its journal's operations name are read.
     Payloads {
-        loaded: C,
+        loaded: ReadContent<C>,
     },
     /// A seal, while the part its session state goes by is put (`journal_state`): what it
     /// publishes once it is.
@@ -828,6 +834,13 @@ struct Before<C: LiveEdit, H> {
     shown_reloads: BTreeMap<EditorId, u64>,
     shown_before: BTreeMap<u64, MadeOn<C>>,
     past: past::Past<C, H>,
+}
+
+/// The content a replica opened on, and the stored form it was decoded from, to be kept for a first
+/// editor (`Replica::stored_form`).
+struct ReadContent<C> {
+    content: C,
+    stored: Option<be_block_content::Stored>,
 }
 
 /// Content edits were made on, with those made on it since, which each is carried from.
@@ -979,11 +992,11 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// replay (`journal_reload_commits`); the base, the content opened on, is added in `loaded`.
     reload_commits: BTreeMap<CommitId, C>,
     /// The content opened on, while the commits its journal's reloads name are read.
-    opened_content: Option<C>,
-    /// The stored bytes `visible` was decoded from, for the first editor to decode too rather
-    /// than have it all encoded again: none once an editor has them or `visible` is anything but
-    /// what they hold.
-    stored_form: Option<Vec<u8>>,
+    opened_content: Option<ReadContent<C>>,
+    /// The stored form `visible` was decoded from, for the first editor to decode too rather than
+    /// have it all encoded again, and until when it waits for one: none once an editor has it or
+    /// `visible` is anything but what it holds.
+    stored_form: Option<(be_block_content::Stored, u64)>,
     /// The last barrier applied.
     replaced_at: u64,
     /// The counter of this replica's last submission, from a random start: ids never repeat.
@@ -1235,9 +1248,14 @@ where
         }
         match (self.base, self.server_head) {
             // What the commits kept add over the server's head is read with them.
-            (Some(head), Some(server)) => self.read(vec![Some(head), server], Then::Load),
-            (Some(head), None) => self.read(vec![Some(head)], Then::Load),
-            (None, _) => self.load(C::default()),
+            (Some(head), Some(server)) => {
+                self.read(vec![Some(head), server], Then::Load { stored: None })
+            }
+            (Some(head), None) => self.read(vec![Some(head)], Then::Load { stored: None }),
+            (None, _) => self.load(ReadContent {
+                content: C::default(),
+                stored: None,
+            }),
         }
         self.run(out);
     }
@@ -1333,6 +1351,7 @@ where
         for part in due {
             self.read_retry.remove(&part);
         }
+        self.stored_form.take_if(|(_, until)| self.now >= *until);
         self.resume_load();
         if self.put_retry.take_due(self.now) {
             self.flush();
@@ -1367,6 +1386,7 @@ where
         self.in_step_at()
             .into_iter()
             .chain(self.read_retry.values().copied())
+            .chain(self.stored_form.as_ref().map(|(_, until)| *until))
             // Once a submission is stuck its status says what the replica heard (`recent`),
             // which a wake then reports, as nothing else may happen to report it.
             .chain(self.stuck_at().filter(|at| *at > self.now))
@@ -3255,7 +3275,7 @@ where
         let opening = matches!(
             &self.waiting,
             Some(Wait::Reads {
-                then: Then::Load | Then::ReloadCommits { .. } | Then::KeptOn,
+                then: Then::Load { .. } | Then::ReloadCommits { .. } | Then::KeptOn,
                 slots,
             }) if slots.iter().any(|slot| matches!(slot, Slot::Waiting(waiting) if *waiting == token))
         );
@@ -3269,24 +3289,23 @@ where
         let Some(Wait::Reads { slots, then }) = &mut self.waiting else {
             return;
         };
-        // The first read is of the commit opened on; what is read beside it is not shown.
-        let opens = matches!(then, Then::Load)
-            && matches!(slots.first(), Some(Slot::Waiting(waiting)) if *waiting == token);
-        let Some(slot) = slots
+        let Some((index, slot)) = slots
             .iter_mut()
-            .find(|slot| matches!(slot, Slot::Waiting(waiting) if *waiting == token))
+            .enumerate()
+            .find(|(_, slot)| matches!(slot, Slot::Waiting(waiting) if *waiting == token))
         else {
             return;
         };
-        if opens {
-            self.stored_form = None;
-        }
         let decoded = match result {
             Ok(stored) => match C::from_stored(&stored) {
                 Ok(content) => {
-                    // A type that loads only its first part has little to encode.
-                    if opens && C::LOADS == be_block_content::Loads::Whole {
-                        self.stored_form = Some(stored.bytes);
+                    // The first read is of the commit opened on; what is read beside it is not
+                    // shown. A type that loads only its first part has little to encode.
+                    if let Then::Load { stored: kept } = then
+                        && index == 0
+                        && C::LOADS == be_block_content::Loads::Whole
+                    {
+                        *kept = Some(stored);
                     }
                     Ok(content)
                 }
@@ -3307,7 +3326,7 @@ where
                 match then {
                     // A replica that cannot read a restart's commit does not open, rather than
                     // replay what came after the restart wrongly.
-                    Then::Load | Then::ReloadCommits { .. } => {
+                    Then::Load { .. } | Then::ReloadCommits { .. } => {
                         self.opened_content = None;
                         self.unreadable = Some(error);
                         self.misread = misread;
@@ -3347,7 +3366,7 @@ where
         let mut contents = contents.into_iter();
         let mut next = || contents.next().unwrap_or_default();
         match then {
-            Then::Load => {
+            Then::Load { stored } => {
                 let loaded = next();
                 if self.server_head.take().is_some() {
                     // Opened after a restart with commits still in the outbox: what they add
@@ -3362,7 +3381,10 @@ where
                         self.lacking.kept_unsent(unsent, tip);
                     }
                 }
-                self.load(loaded)
+                self.load(ReadContent {
+                    content: loaded,
+                    stored,
+                })
             }
             Then::ReloadCommits { commits } => {
                 for commit in commits {
@@ -4244,18 +4266,18 @@ where
     }
 
     /// Takes the content just read once the parts its journal's operations name are read too.
-    fn load(&mut self, content: C) {
+    fn load(&mut self, opened: ReadContent<C>) {
         let unread = self.journal_parts();
         if unread.is_empty() {
             let commits = self.journal_reload_commits();
             if commits.is_empty() {
                 if let Some(commit) = self.kept_on_unread() {
-                    self.opened_content = Some(content);
+                    self.opened_content = Some(opened);
                     return self.read(vec![Some(commit)], Then::KeptOn);
                 }
-                return self.loaded(content);
+                return self.loaded(opened);
             }
-            self.opened_content = Some(content);
+            self.opened_content = Some(opened);
             return self.read(
                 commits.iter().copied().map(Some).collect(),
                 Then::ReloadCommits { commits },
@@ -4267,7 +4289,7 @@ where
                 self.read_payload(part);
             }
         }
-        self.waiting = Some(Wait::Payloads { loaded: content });
+        self.waiting = Some(Wait::Payloads { loaded: opened });
     }
 
     /// The parts the journal opened on names that are not read yet, nor given up after
@@ -4364,7 +4386,13 @@ where
         }
     }
 
-    fn loaded(&mut self, content: C) {
+    fn loaded(
+        &mut self,
+        ReadContent {
+            content,
+            mut stored,
+        }: ReadContent<C>,
+    ) {
         let on_base = |kept_on: Positions| kept_on.commit == self.base;
         if C::names_positions() && self.kept_content.is_none() && self.kept_on.is_some_and(on_base)
         {
@@ -4447,7 +4475,7 @@ where
                     );
                     continue;
                 }
-                self.stored_form = None;
+                stored = None;
                 let op = SessionOp {
                     id: OpId {
                         origin: entry.origin,
@@ -4479,9 +4507,9 @@ where
         self.projected = Settling::new(self.visible.clone(), Vec::new());
         self.loaded = true;
         self.misread = self.confirmed.misread();
-        if self.misread.is_some() || self.incompatible {
-            self.stored_form = None;
-        }
+        self.stored_form = stored
+            .filter(|_| self.misread.is_none() && !self.incompatible)
+            .map(|stored| (stored, self.now + STORED_FORM_KEPT));
         self.described = true;
         // A type whose content folds its log reads it, which follows the log from now on.
         self.read_on();
@@ -6388,10 +6416,8 @@ where
         // Its snapshot waits for `resent`, after what the host gives again of its edits.
         self.holding.insert(editor);
         if first {
-            // Which leaves what is visible as it is.
-            let stored = self.stored_form.take();
-            self.journal(Journaled::Replaced, None);
-            self.stored_form = stored;
+            self.covered = self.unsettled() == 0;
+            self.reproject();
         }
         if !self.presence.is_empty() || !self.heard.is_empty() {
             let presence = self.peer_presence();
@@ -6405,9 +6431,8 @@ where
         if !self.holding.remove(&editor) || !self.editors.contains_key(&editor) {
             return;
         }
-        if let Some(reason) = &self.unreadable {
-            let failed = ToEditor::Failed(format!("The content could not be read: {reason}"));
-            return self.tell_editor(editor, &failed);
+        if self.shown_nothing(editor) {
+            return;
         }
         // Opened again in place of a replica that told the editor this snapshot (its block's
         // session joined once its creation was sent), it shows it already.
@@ -6418,14 +6443,36 @@ where
         }
     }
 
-    fn snapshot_to(&mut self, editor: EditorId) {
-        self.holding.remove(&editor);
+    /// Whether `editor` is sent no snapshot: the host's own is shown nothing, one of content that
+    /// could not be read is told so instead, and one of a replica not opened yet is told nothing,
+    /// as the replica opened next tells it.
+    fn shown_nothing(&mut self, editor: EditorId) -> bool {
+        if editor == be_sdk_type_api::HOST_EDITOR {
+            return true;
+        }
         if let Some(reason) = &self.unreadable {
             let failed = ToEditor::Failed(format!("The content could not be read: {reason}"));
-            return self.tell_editor(editor, &failed);
+            self.tell_editor(editor, &failed);
+            return true;
         }
-        // An editor of a replica not opened yet is told nothing: the one opened next tells it.
-        if self.not_yet {
+        self.not_yet
+    }
+
+    /// The editors that follow the content, each shown it by a snapshot already: not one still
+    /// held (`attach`), which is sent everything at once in its snapshot, nor the host's own.
+    fn following(&self) -> Vec<EditorId> {
+        self.editors
+            .keys()
+            .copied()
+            .filter(|editor| {
+                *editor != be_sdk_type_api::HOST_EDITOR && !self.holding.contains(editor)
+            })
+            .collect()
+    }
+
+    fn snapshot_to(&mut self, editor: EditorId) {
+        self.holding.remove(&editor);
+        if self.shown_nothing(editor) {
             return;
         }
         let snapshot = self.snapshot_for(editor);
@@ -6433,10 +6480,15 @@ where
     }
 
     fn snapshot_for(&mut self, editor: EditorId) -> Snapshot {
-        let stored = self.stored_form.take();
+        let stored = self.stored_form.take().map(|(stored, _)| stored);
         let applied = self.acknowledged.get(&editor).copied().unwrap_or_default();
         let settled = self.projected.settled();
-        let bytes = stored.unwrap_or_else(|| settled.encode());
+        debug_assert!(
+            stored.as_ref().is_none_or(|stored| C::from_stored(stored)
+                .is_ok_and(|content| content.encode() == settled.encode())),
+            "the stored form is what is shown"
+        );
+        let bytes = stored.map_or_else(|| settled.encode(), |stored| stored.bytes);
         let length = match C::LOADS {
             be_block_content::Loads::Whole => bytes.len() as u64,
             be_block_content::Loads::FirstPart => settled.parts().length(),
@@ -6506,16 +6558,10 @@ where
 
     fn flush_editors(&mut self) {
         let editors: Vec<EditorId> = self.editors.keys().copied().collect();
-        // One still held (`attach`) is sent everything at once in its snapshot.
-        let shown: Vec<EditorId> = editors
-            .iter()
-            .copied()
-            .filter(|editor| !self.holding.contains(editor))
-            .collect();
         if std::mem::take(&mut self.resnapshot) {
             self.landed.clear();
-            for editor in &shown {
-                self.snapshot_to(*editor);
+            for editor in self.following() {
+                self.snapshot_to(editor);
             }
         }
         self.flush_landed();
@@ -6539,12 +6585,10 @@ where
         if landed.is_empty() {
             return;
         }
-        let shown: Vec<EditorId> = self
-            .editors
-            .keys()
-            .copied()
-            .filter(|editor| !self.holding.contains(editor))
-            .collect();
+        let shown = self.following();
+        if shown.is_empty() {
+            return;
+        }
         let encoded: Vec<(Landed<Vec<u8>>, Option<EditorId>)> = landed
             .iter()
             .map(|(landed, origin)| (landed.map(C::encode_operation), *origin))
