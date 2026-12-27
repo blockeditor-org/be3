@@ -42,7 +42,7 @@ function putAway() {
     const S = c.segs, able = !c.baby && c.age > 4; if (able) for (let i = 1; i < S.length - 1; i++) {
       const q = S[i], p = S[i - 1], n = S[i + 1]; if (!q.a || p.a || n.a || p.dir || n.dir) continue; const a = indoorsAt(c, p.s), z = indoorsAt(c, n.s), same = a === z && p.s.pl === n.s.pl;
       if (a && !same && stopOut(c, i, a === 1 ? 'coat' : 'peg')) i += 2; if (z && !same && stopIn(c, i, z === 1 ? 'coat' : 'peg')) i += 2; if (same && a === 1) { if (n.act === 'asleep') { if (stopIn(c, i, 'drawer')) i += 2; } else if (/breakfast|supper/.test(n.act) && c.age > 8 && stopIn(c, i, 'plates')) i += 2; }
-      const wet = s => s.k === 'swim' || s.pl.type === 'gym' && ['run', 'lift', 'play'].includes(s.k); if (wet(n.s) && !(wet(p.s) && p.s.pl === n.s.pl)) { if (n.s.k === 'swim' && stopIn(c, i, 'change')) i += 2; if (stopIn(c, i, 'locker')) i += 2; } else if (wet(p.s) && p.s.pl !== n.s.pl) { if (stopOut(c, i, 'locker')) { i += 2; } if (p.s.k === 'swim' && stopOut(c, i, 'change')) i += 2; }
+      const wet = s => s.k === 'swim' || s.pl.type === 'gym' && ['run', 'lift', 'play', 'climb', 'punch'].includes(s.k); if (wet(n.s) && !(wet(p.s) && p.s.pl === n.s.pl)) { if (n.s.k === 'swim' && stopIn(c, i, 'change')) i += 2; if (stopIn(c, i, 'locker')) i += 2; } else if (wet(p.s) && p.s.pl !== n.s.pl) { if (stopOut(c, i, 'locker')) { i += 2; } if (p.s.k === 'swim' && stopOut(c, i, 'change')) i += 2; }
     }
     // when they go about without their coat: from, to, where, and the stops at which it comes off and goes on again
     const L = c.off = []; let run = null; const end = (t, stop) => { if (run) { run[1] = t; run[4] = stop; L.push(run); run = null; } };
