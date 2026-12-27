@@ -1032,9 +1032,7 @@ fn write_set<'a, T: Encode + 'a>(
     for element in elements {
         let mut apart = w.apart();
         element.encode(&mut apart)?;
-        if apart.is_secret() {
-            w.secret();
-        }
+        w.mark(apart.secrecy());
         sorted.push(ZeroedBytes::from(apart.into_bytes()));
     }
     sorted.sort_by(|a, b| a.cmp(&**b));

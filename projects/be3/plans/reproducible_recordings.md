@@ -71,7 +71,7 @@ recorded: the stack, which holds the account's keys, tokens and files; an app gr
 tell from data; workers and type modules, whose answers the recorded guests hold as frames. The
 recorder reads this from the grants an instance is given, so no list of names needs keeping.
 
-**Secrets are kept out by their type.** A frame says whether it carries a `Password`, or that a view
+**Secrets are kept out by their type.** A frame says whether it holds a `Password`, or that a view
 shows a masked field (projects/be3/guides/apps/runtime.md, Recording a guest).
 
 - A guest that **receives** a frame with the bit, or sends one for a masked field, is not recorded

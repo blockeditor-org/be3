@@ -13,7 +13,7 @@
 
 use be_wasm_schema_lock::{
     Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered, read_beside,
-    schema_default, schema_secret, schema_with,
+    schema_default, schema_secrecy, schema_with,
 };
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
@@ -109,9 +109,9 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
         &input.data,
         Data::Struct(data) if matches!(data.fields, Fields::Unnamed(_))
     );
-    if schema_secret(&input.attrs).is_some() && !newtype {
+    if schema_secrecy(&input.attrs).is_some() && !newtype {
         return Err(vec![format!(
-            "{type_name}: only a newtype says it is a secret (`#[schema(secret = ...)]`)"
+            "{type_name}: only a newtype says how secret it is (`#[schema(secrecy = ...)]`)"
         )]);
     }
     let generics = Generics::of(input);
@@ -188,11 +188,11 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
             }
             Fields::Unnamed(fields) => {
                 let inner = &fields.unnamed[0].ty;
-                // Says of `value` whether it is a secret.
-                let marks = schema_secret(&input.attrs).map(|secret| {
+                // Says of `value` how secret it is.
+                let marks = schema_secrecy(&input.attrs).map(|secrecy| {
                     quote! {
-                        let secret: fn(&Self) -> bool = #secret;
-                        let mut marks = |value: &Self| if secret(value) { w.secret() };
+                        let secrecy: fn(&Self) -> #s::Secrecy = #secrecy;
+                        let mut marks = |value: &Self| w.mark(secrecy(value));
                     }
                 });
                 let mark = marks.as_ref().map(|marks| quote!(#marks marks(self);));

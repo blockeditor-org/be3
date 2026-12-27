@@ -1,18 +1,17 @@
-use be_wasm_ops::FrameHead;
+use be_wasm_ops::Secrecy;
 
 use super::*;
 use crate::Secret;
 
-/// The guests that sent, and those that were given, a frame that said it carries a secret.
+/// The guests that sent, and those that were given, a frame that said a secret may follow, in the
+/// order they first did; none said it holds one.
 fn told(host: &HostTest) -> (Vec<String>, Vec<String>) {
     let (mut sent, mut given) = (Vec::new(), Vec::new());
-    for (guest, secret) in host.secrets() {
-        let guests = match secret {
-            Secret::Sent(_) => &mut sent,
-            Secret::Given(_) => &mut given,
-        };
-        if !guests.contains(&guest) {
-            guests.push(guest);
+    for secret in host.secrets() {
+        assert_eq!(secret.secrecy, Secrecy::Ahead, "{secret:?}");
+        let guests = if secret.sent { &mut sent } else { &mut given };
+        if !guests.contains(&secret.guest) {
+            guests.push(secret.guest);
         }
     }
     (sent, given)
@@ -54,11 +53,14 @@ fn a_masked_field_is_told_as_it_appears_by_the_app_and_the_root() {
     host.secrets();
     host.key("Enter");
     host.run(&["settle"]);
-    let calls = |(guest, secret): &(String, Secret)| {
-        guest == "root" && matches!(secret, Secret::Sent(FrameHead::Start { .. }))
-    };
-    assert!(
-        host.secrets().iter().any(calls),
+    let held = |secret: &Secret| secret.sent && secret.secrecy == Secrecy::Held;
+    assert_eq!(
+        host.secrets().iter().find(|secret| held(secret)),
+        Some(&Secret {
+            guest: "root".to_owned(),
+            sent: true,
+            secrecy: Secrecy::Held
+        }),
         "the root hands the stack the token"
     );
     host.close();

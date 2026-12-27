@@ -1,4 +1,5 @@
-use be_wasm_ops::{Carried, is_secret};
+use be_sdk_api::{BlockAgent, LinkAdmits, SecretText, ShareLink, WifiRequest, WifiSecurity};
+use be_wasm_ops::{Carried, Secrecy, secrecy};
 use be_wasm_root_api::host::__args::HostUnlockArgs;
 use be_wasm_stack_api::{
     AgentCredentials, CoreCommand, CoreSecret, HostTask, NewAccount, PairingApproval,
@@ -12,7 +13,7 @@ use super::*;
 #[test]
 fn every_secret_on_a_protocol_marks_the_frame_that_carries_it() {
     let password = || Password::from("hunter2".to_owned());
-    let marked = |carried: Carried| is_secret(&carried.alone());
+    let marked = |carried: Carried| secrecy(&carried.alone()) == Secrecy::Held;
 
     assert!(marked(Carried::of(&HostUnlockArgs {
         password: password()
