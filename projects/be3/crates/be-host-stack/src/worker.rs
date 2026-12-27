@@ -5372,10 +5372,14 @@ async fn apply(
                 record(shared, ClientError::NotYet(block));
                 return false;
             }
-            let unreadable = replicas
-                .status(block)
-                .is_some_and(|status| status.unreadable.is_some());
-            let outcome = match replicas.is_open(block) && !unreadable {
+            // Written over, what another build reads would be lost.
+            if let Some(why) = (replicas.status(block)).and_then(|status| status.unreadable) {
+                shared.lock().unwrap_or_else(PoisonError::into_inner).error = Some(format!(
+                    "a block that cannot be read is not replaced: {why}"
+                ));
+                return false;
+            }
+            let outcome = match replicas.is_open(block) {
                 // An open replica's module takes the new content whole, which leaves out the
                 // bytes of a part reused by its ref.
                 true if content.reused().next().is_some() => Err(ClientError::Encoding(
@@ -5396,9 +5400,6 @@ async fn apply(
             };
             if let Err(error) = outcome {
                 record(shared, error);
-            }
-            if unreadable {
-                replicas.reopen(block);
             }
             remember_head(peer, shared, block);
             false

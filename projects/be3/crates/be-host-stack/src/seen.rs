@@ -510,9 +510,7 @@ pub enum ChannelNews {
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct KnownKind {
-    /// The type's default content, encoded.
-    pub blank: Arc<Vec<u8>>,
-    /// What `blank` derives as metadata.
+    /// What the type's default content derives as metadata.
     pub derived: Entries,
     /// The settings kind the type counts what is unread from (`crate::unread`).
     pub reads: Option<Uuid>,
@@ -523,7 +521,6 @@ pub struct KnownKind {
 impl KnownKind {
     pub(crate) fn of(kind: &be_block_type_host::Kind) -> Self {
         Self {
-            blank: Arc::new(kind.blank.clone()),
             derived: kind.described.derived.clone(),
             reads: kind.reads,
             secrets: kind.secrets,
