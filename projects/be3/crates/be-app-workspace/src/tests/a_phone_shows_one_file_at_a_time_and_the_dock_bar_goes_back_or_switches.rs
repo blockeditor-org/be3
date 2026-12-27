@@ -24,6 +24,9 @@ fn details(fixture: &mut Fixture, id: Uuid) {
 fn tap(fixture: &mut Fixture, test_id: &str) {
     fixture.test.click(test_id);
     fixture.settle();
+    // The page it opens or leaves slides first.
+    fixture.test.settle();
+    fixture.settle();
 }
 
 #[test]
@@ -63,7 +66,6 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
         fixture.test.shown("dock.switcher.tab.1"),
         "the list of files is one of the open tabs"
     );
-    fixture.test.settle();
     fixture
         .test
         .snapshot("a_phone_lists_its_open_files_to_switch_between");
