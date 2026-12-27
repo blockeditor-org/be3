@@ -179,6 +179,32 @@ impl Tree {
         if !stored::sound_change(change, shape) {
             return false;
         }
+        if self.locks(change) {
+            return false;
+        }
+        match change {
+            Change::Reshape {
+                object,
+                field,
+                bounds,
+                ..
+            } => {
+                matches!(self.value(*object, *field), Some(Value::Grid(held)) if held.takes(*bounds))
+            }
+            Change::Insert { place, objects, .. } => {
+                self.listed(root, *place).is_some_and(|kind| {
+                    stored::sound_objects(kind, objects, self.depth(place.object) + 1)
+                })
+            }
+            Change::Move { object, place, .. } => {
+                self.same_kind(root, *object, *place) && self.nests_at(*object, *place)
+            }
+            _ => true,
+        }
+    }
+
+    /// Whether what `change` changes is locked.
+    pub(crate) fn locks(&self, change: &Change) -> bool {
         let locked = |id: &ObjectId| self.objects.get(id).is_some_and(Object::is_locked);
         let parent_locked = |id: &ObjectId| {
             self.objects
@@ -197,30 +223,11 @@ impl Tree {
             | Change::Text { object, .. }
             | Change::Mark { object, .. }
             | Change::Unmark { object, .. }
-            | Change::Series { object, .. } => !locked(object),
-            Change::Reshape {
-                object,
-                field,
-                bounds,
-                ..
-            } => {
-                !locked(object)
-                    && matches!(self.value(*object, *field), Some(Value::Grid(held)) if held.takes(*bounds))
-            }
-            Change::Insert { place, objects, .. } => {
-                !locked(&place.object)
-                    && self.listed(root, *place).is_some_and(|kind| {
-                        stored::sound_objects(kind, objects, self.depth(place.object) + 1)
-                    })
-            }
-            Change::MoveRange { place, .. } => !locked(&place.object),
-            Change::Remove { object } | Change::RemoveIf { object, .. } => !parent_locked(object),
-            Change::Move { object, place, .. } => {
-                !parent_locked(object)
-                    && !locked(&place.object)
-                    && self.same_kind(root, *object, *place)
-                    && self.nests_at(*object, *place)
-            }
+            | Change::Reshape { object, .. }
+            | Change::Series { object, .. } => locked(object),
+            Change::Insert { place, .. } | Change::MoveRange { place, .. } => locked(&place.object),
+            Change::Remove { object } | Change::RemoveIf { object, .. } => parent_locked(object),
+            Change::Move { object, place, .. } => parent_locked(object) || locked(&place.object),
         }
     }
 
