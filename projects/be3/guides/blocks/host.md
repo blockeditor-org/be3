@@ -220,8 +220,9 @@ no network), and hands every later connection to it with `attach`.
 ## Disconnects, offline and stopping
 
 `flush()` waits until the server ordered every edit an open replica in a live
-session submitted (`Replicas::ordering`), seals, and waits until every open
-block is kept: in the server's journal, this device's, or a local commit. It
+session submitted (`Replicas::ordering`), and until a block sent edits while it
+opens has opened with them, seals, and waits until every open block is kept: in
+the server's journal, this device's, or a local commit. It
 waits for the server no longer than `FLUSH_TIMEOUT`, so closing a host whose
 server stopped answering does not hang; what that server never ordered is
 still kept on the device (Opening again, below). The page measures that limit
@@ -553,7 +554,8 @@ waits on a server that does not answer). The "Saving changes" toast follows `uns
 
 The close and switch guards ask only while `be_host_stack::flush()` returns
 more than zero. It returns the worker's count as it answers the flush: open
-blocks whose edits the journal does not hold, commands sent before the flush
+blocks whose edits the journal does not hold, blocks still opening that were
+sent edits, commands sent before the flush
 that still wait in `Uploads` or `Served`, and unfinished imports. Commands sent
 after the flush do not count, so a window that keeps sending as it is asked to
 close still closes. On a timeout, and on the web, which cannot wait, it returns
