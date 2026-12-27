@@ -5836,7 +5836,7 @@ where
             }
             // Given again, it says what an earlier replica showed: the one before this one said
             // what its editors show, and none after a stop counted the reloads as this one does.
-            FromEditor::Shown { .. } if self.given.is_some() => {}
+            FromEditor::Shown { .. } if self.resending => {}
             FromEditor::Shown { reloads } => {
                 self.shown_reloads.insert(editor, reloads);
                 self.fell_behind.remove(&editor);
