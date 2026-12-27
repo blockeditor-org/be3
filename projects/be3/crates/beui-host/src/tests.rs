@@ -474,6 +474,7 @@ mod a_pager_wheels_and_keys_back_between_its_stops;
 mod a_palette_keeps_the_order_its_source_ranked_over_its_own_scoring;
 mod a_palette_says_nothing_matches_once_nothing_is_pending;
 mod a_pan_zoom_follows_the_view_its_caller_sets;
+mod a_pane_shows_what_it_did_until_the_tab_opened_in_it_is_whole;
 mod a_pane_whose_every_tab_is_closable_shows_its_close_even_with_one_tab;
 mod a_panel_between_two_damaged_ones_is_left_alone;
 mod a_panel_taken_out_of_its_list_gives_up_its_rectangle_and_damages_it;
@@ -4337,6 +4338,10 @@ struct Stack {
 /// A stacked dock of the files and whatever `open` names, each with a page yet to open until `whole`
 /// names it.
 fn stack() -> Stack {
+    pages(VIEWPORT)
+}
+/// The dock of `stack` in a window of `size`.
+fn pages(size: Vec2) -> Stack {
     let root = crate::reactive::RootScope::new();
     let open = create_signal(Vec::<u64>::new());
     let whole = create_signal(Vec::<u64>::new());
@@ -4371,7 +4376,7 @@ fn stack() -> Stack {
             </dock_host::styled::DockHost>
         }
     });
-    let mut harness = Harness::sized(document, VIEWPORT);
+    let mut harness = Harness::sized(document, size);
     harness.settle();
     Stack {
         harness,

@@ -9,6 +9,7 @@ mod fluid;
 mod fullscreen;
 mod hosting;
 mod keyboard;
+mod leaving;
 mod modifier_drag;
 mod reveal;
 mod switch;
@@ -69,6 +70,7 @@ use compact::DockCompactView;
 use dialog::{DialogParts, DockDialogs};
 pub use dialog::{DockDialogHandle, DockDialogSheetHandle};
 use fullscreen::DockAway;
+use leaving::{DockLeft, leaving};
 pub use fullscreen::DockAwayHandle;
 use hosting::holding_area;
 use hosting::manager::{floating_surface, hide_floating};
@@ -3281,7 +3283,7 @@ fn DockPaneGrip(
 #[component]
 fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
     let state = dock.state;
-    view! {
+    let body = view! {
         <List spacing=0.0>
             <Dynamic
                 value={move || state.with(|state| state.active_entry(leaf).and_then(Entry::group))}
@@ -3296,6 +3298,15 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
                 </ListItem>
             </Dynamic>
         </List>
+    };
+    let left = leaving(dock, leaf);
+    view! {
+        <Layers>
+            {body}
+            <Dynamic value={left} fallback=()>|entry: Entry|
+                <DockLeft dock entry />
+            </Dynamic>
+        </Layers>
     }
 }
 
