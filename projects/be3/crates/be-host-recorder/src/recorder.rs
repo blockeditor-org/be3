@@ -370,13 +370,6 @@ impl Guests {
         })
     }
 
-    /// When the first of what is kept began, since the epoch.
-    pub(crate) fn since(&self) -> Option<Duration> {
-        let all = lock(&self.all);
-        let kept = all.iter().filter(|guest| !lock(&guest.log).gone);
-        kept.map(|guest| guest.at).min()
-    }
-
     /// Ends each guest's file here, and says what is of each up to now.
     pub(crate) fn mark(&self) -> Vec<Recorded> {
         let all = self.all();
