@@ -1,6 +1,8 @@
 use beui_view::reactive::*;
 use beui_view::types::MainPointer;
 
+use crate::text::provide_on_glass;
+
 /// Where what is being built is, for what looks different there. A button is outlined and full
 /// size on a page of its own, and plain, in the size of what it is among, in a bar, a row or beside
 /// a field. What holds controls says so of what it holds, and a popup, a sheet or a dialog opened
@@ -59,6 +61,10 @@ impl Placed {
     /// Says so of what the component holds.
     pub(crate) fn provide(self) {
         provide_context(self);
+        // What opens from a bar is a page again, on nothing that may be glass.
+        if matches!(self, Placed::Fixed(Place::Page)) {
+            provide_on_glass(false);
+        }
     }
 }
 

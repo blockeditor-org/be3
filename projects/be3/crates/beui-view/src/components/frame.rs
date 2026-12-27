@@ -36,8 +36,8 @@ use crate::types::Vec2;
 ///
 /// `effect` is what the frame is in an effect that the window's host may draw under it, by the
 /// effect's name (`Effect`): a pane of it, or the gap between panes. Where the host draws that one,
-/// it shows in place of the fill and outline, which the frame has elsewhere. It never changes the
-/// layout.
+/// it shows in place of the fill and of an outline that is not `over_effect`, which the frame has
+/// elsewhere. It never changes the layout.
 ///
 /// `padding` is offered to what the frame holds as insets. A frame that `takes_insets` reaches
 /// out over those it is offered, to the edge they were cut from, on the sides it names, and

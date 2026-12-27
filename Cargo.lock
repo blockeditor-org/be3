@@ -2203,6 +2203,8 @@ dependencies = [
  "be-lib-geometry",
  "be-lib-glass-look",
  "be-lib-ui-types",
+ "beui-components-styled",
+ "beui-types",
  "bytemuck",
  "pollster",
  "wgpu",
