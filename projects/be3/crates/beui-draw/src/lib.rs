@@ -3,6 +3,7 @@ use std::rc::Rc;
 use beui_core::drawing::Drawing;
 use beui_core::painting::Paints;
 use beui_types::Vec2;
+use beui_types::geometry::Region;
 
 pub mod compose;
 pub mod texture_quad;
@@ -11,6 +12,9 @@ pub mod texture_quad;
 pub struct DrawAt {
     pub rect: [f32; 4],
     pub clip: [f32; 4],
+    /// What of the target the frame draws anew, in its pixels, whatever of it the drawing covers:
+    /// what shows elsewhere stays, so a drawing need make nothing for it.
+    pub damage: Region,
     pub screen: Vec2,
     pub pixels_per_point: f32,
     pub format: wgpu::TextureFormat,

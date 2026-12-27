@@ -1182,7 +1182,7 @@ impl Renderer {
         if !frame.damages(reach) {
             return None;
         }
-        let at = self.draw_at(rect, clip, frame.screen, frame.pixels_per_point);
+        let at = self.draw_at(rect, clip, frame);
         frame.drawings.push((drawing.clone(), at));
         Some(Run::Drawing(drawing, at))
     }
@@ -1471,8 +1471,7 @@ impl Renderer {
         &self,
         rect: [f32; 4],
         clip: [f32; 4],
-        screen: Vec2,
-        pixels_per_point: f32,
+        frame: &Frame<'_>,
     ) -> DrawAt {
         let shift = |[left, top, right, bottom]: [f32; 4]| {
             [
@@ -1482,11 +1481,25 @@ impl Renderer {
                 bottom - self.origin.y,
             ]
         };
+        let mut damage = Region::NOTHING;
+        match frame.damaged {
+            Some(damaged) => {
+                for region in damaged {
+                    let [left, top, right, bottom] = shift(*region);
+                    damage.add(Rect::from_min_max(
+                        Pos2::new(left, top),
+                        Pos2::new(right, bottom),
+                    ));
+                }
+            }
+            None => damage.add(Rect::from_min_size(Pos2::ZERO, frame.screen)),
+        }
         DrawAt {
             rect: shift(rect),
             clip: shift(clip),
-            screen,
-            pixels_per_point,
+            damage,
+            screen: frame.screen,
+            pixels_per_point: frame.pixels_per_point,
             format: self.format,
             renderer: self.id,
         }
