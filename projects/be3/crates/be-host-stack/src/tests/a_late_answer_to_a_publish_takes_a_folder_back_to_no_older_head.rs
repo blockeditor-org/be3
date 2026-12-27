@@ -15,9 +15,7 @@ fn a_late_answer_to_a_publish_takes_a_folder_back_to_no_older_head() {
         is_known(FolderContent::CONTENT_TYPE)
     });
     let folder = made_in(BlockParent::Root, FolderContent::CONTENT_TYPE, "Folder");
-    let peer = with_shared(|shared| shared.peer.clone())
-        .flatten()
-        .expect("the stack has a peer");
+    let peer = crate::wait_until("had a peer", |shared| shared.peer.clone());
     let put_note = |name| {
         let note = made_in(BlockParent::Block(folder), TextContent::CONTENT_TYPE, name);
         assert!(made(change_child(
