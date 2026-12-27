@@ -33,7 +33,7 @@ fn a_third_tap_selects_what_a_third_click_does_and_one_beside_a_text_leaves_the_
     harness.frame(Vec::new());
     assert_eq!(selected_text(&mut harness, region), "one two three");
 
-    let beside = word + vec2(0.0, 300.0);
+    let beside = word + vec2(0.0, 250.0);
     harness.advance(Duration::from_secs(1));
     harness.touch(TouchPhase::Start, beside);
     harness.touch(TouchPhase::End, beside);

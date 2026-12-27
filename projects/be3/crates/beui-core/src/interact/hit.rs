@@ -1,10 +1,9 @@
-use std::rc::Rc;
-
 use be_lib_stable_hash::HashSet;
 
 use crate::base::embed::EmbedNode;
 use crate::base::interactive::{InteractiveNode, local_in};
 use crate::base::overlay::OverlayNode;
+use crate::base::text::TextNode;
 use crate::document::Document;
 use crate::layer::LayerKind;
 use crate::node::{NodeOf, Rects};
@@ -45,7 +44,27 @@ pub(crate) fn covers(doc: &Document, rects: &Rects, id: NodeId, area: &Area, pos
             .scaled(&id)
             .is_some_and(|(rect, scale)| region.contains(local_in(rect, scale, pos))),
         Area::CaretHandles => crate::base::text::handle_under(doc, rects, id, pos),
+        Area::Text => text_under(doc, rects, id, pos),
     }
+}
+
+/// Whether a line of a text in `id` is at `pos`.
+fn text_under(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> bool {
+    if !doc.arena.contains(id) || doc.is_culled(id) || doc.is_inert(id) {
+        return false;
+    }
+    let Some(visible) = rects.visible(&id) else {
+        return false;
+    };
+    let Some(text) = doc.arena.kind_of::<TextNode>(id) else {
+        let children = doc.arena.get(id).pointer_children(doc);
+        return (children.into_iter()).any(|child| text_under(doc, rects, child, pos));
+    };
+    visible.contains_half_open(pos)
+        && doc.text_geometry(text).is_some_and(|geometry| {
+            let mut lines = geometry.lines().into_iter();
+            lines.any(|line| line.rect.contains_half_open(pos))
+        })
 }
 
 fn hits(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> bool {
@@ -323,9 +342,11 @@ fn reach(
     walked: Walk,
 ) -> Option<Hit> {
     let direct = match &walked {
-        Walk::Found(path, _) => path
-            .iter()
-            .any(|id| interactive(doc, *id).is_some_and(InteractiveNode::is_touch_target)),
+        Walk::Found(path, _) => path.iter().any(|id| {
+            interactive(doc, *id).is_some_and(|node| {
+                node.takes_presses() && covers(doc, rects, *id, &node.touch_target, pos)
+            })
+        }),
         Walk::Declined | Walk::Nothing => false,
     };
     if touch
@@ -461,41 +482,6 @@ fn nearest_press(
     }
     for child in doc.arena.get(id).pointer_children(doc) {
         nearest_press(doc, rects, child, pos, rect, nearest);
-    }
-}
-
-/// The furthest a finger's reach is looked for from the middle of what it presses.
-const FURTHEST: i32 = 60;
-
-impl Document {
-    /// What a finger presses in the main window and how much room it has for it, up and down
-    /// through its middle: its own height and what is nearest to it beyond that, for a test to hold
-    /// that it is enough. What is cut short is left out.
-    pub fn finger_heights(&mut self) -> Vec<(NodeId, f32)> {
-        let rects = Rc::clone(&self.rects);
-        let mut found = Vec::new();
-        let mut waiting: Vec<NodeId> = self.root().into_iter().collect();
-        while let Some(id) = waiting.pop() {
-            waiting.extend(self.arena.get(id).pointer_children(self));
-            if !interactive(self, id).is_some_and(InteractiveNode::is_touch_target) {
-                continue;
-            }
-            let Some(rect) = rects
-                .get(&id)
-                .filter(|rect| rects.visible(&id) == Some(*rect))
-            else {
-                continue;
-            };
-            let mut pressed = |down: i32| {
-                let at = rect.center() + Vec2::new(0.0, down as f32);
-                let hit = hit(self, &rects, WindowId::MAIN, at, true);
-                hit.path.contains(&id)
-            };
-            let mut reach = |way: i32| (0..FURTHEST).take_while(|by| pressed(by * way)).count();
-            let (up, down) = (reach(-1), reach(1));
-            found.push((id, (up + down).saturating_sub(1) as f32));
-        }
-        found
     }
 }
 

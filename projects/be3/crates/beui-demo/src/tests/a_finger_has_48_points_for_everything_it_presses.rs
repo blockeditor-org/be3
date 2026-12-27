@@ -12,7 +12,7 @@ fn a_finger_has_48_points_for_everything_it_presses() {
     let mut small = Vec::new();
     for page in crate::STYLED_PAGES {
         let mut test = shown(Vec2::new(390.0, 6000.0), page);
-        let heights = test.document_mut().finger_heights();
+        let heights = test.finger_heights();
         let view = test.document().accessibility_view();
         let view = view.expect("an accessibility tree");
         let mut least = HashMap::default();

@@ -89,7 +89,7 @@ pub fn covers(area: &Area, local: Pos2) -> bool {
     match area {
         Area::Whole => true,
         Area::Within(region) => region.contains(local),
-        Area::Nowhere | Area::CaretHandles => false,
+        Area::Nowhere | Area::CaretHandles | Area::Text => false,
     }
 }
 
@@ -535,7 +535,9 @@ mod web {
             match &*self.switches.hit_area.borrow() {
                 beui_types::region::Area::Whole => true,
                 beui_types::region::Area::Within(region) => region.contains(at.local),
-                beui_types::region::Area::Nowhere | beui_types::region::Area::CaretHandles => false,
+                beui_types::region::Area::Nowhere
+                | beui_types::region::Area::CaretHandles
+                | beui_types::region::Area::Text => false,
             }
         }
 
