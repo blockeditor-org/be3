@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     fmt,
     marker::PhantomData,
@@ -103,7 +104,8 @@ impl Side {
 /// answer of a `Complete` with no error; the others carry none). A frame is its head's length, a
 /// byte, its head, then what it carries, as its sender encoded it: a side that only relays or
 /// tells apart frames reads their heads alone, with no second copy of what may be a secret or a
-/// large value.
+/// large value. The length's highest bit says whether what it carries holds a secret
+/// (`is_secret`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum FrameHead {
@@ -132,17 +134,70 @@ pub enum FrameHead {
     },
 }
 
+/// The bit of a frame's first byte that says whether it carries a secret.
+const SECRET: u8 = 0x80;
+
+/// Whether `frame` carries a secret: a value of a type that says it is one
+/// (`#[schema(secret = ..)]`, as be-wasm-password's `Password`), however deep, or frames of which
+/// one does (`Frames`).
+pub fn is_secret(frame: &[u8]) -> bool {
+    frame.first().is_some_and(|first| first & SECRET != 0)
+}
+
+/// Frames as an op carries them on for others: a secret where one of them is.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen, secret = |frames| frames.0.iter().any(|frame| is_secret(frame)))]
+pub struct Frames(pub Vec<Vec<u8>>);
+
+/// What a frame carries, encoded: a call's arguments, an answer or an item. Zeroed as it drops.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub struct Carried {
+    bytes: ZeroedBytes,
+    secret: bool,
+}
+
+impl Carried {
+    pub fn of<T: Encode + ?Sized>(value: &T) -> Self {
+        let (bytes, secret) =
+            be_wasm_schema::encode_telling(value).expect("operation values always encode");
+        Self {
+            bytes: bytes.into(),
+            secret,
+        }
+    }
+
+    /// What `encode` encoded, which holds no secret.
+    pub fn encoded(bytes: Vec<u8>) -> Self {
+        Self {
+            bytes: bytes.into(),
+            secret: false,
+        }
+    }
+
+    /// It as a frame of no op, with no head: what instances of modules send each other that are
+    /// no calls (a worker's jobs and answers), which says as any frame whether it holds a secret.
+    pub fn alone(&self) -> Vec<u8> {
+        framed(&[], self, self.secret)
+    }
+}
+
+impl std::ops::Deref for Carried {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
 impl FrameHead {
     /// The frame of this head carrying `carried`, in one buffer sized up front: no copy of what
     /// it carries is left behind by a buffer that grew.
-    pub fn frame(self, carried: &[u8]) -> Vec<u8> {
-        let head = encode(&self);
-        let length = u8::try_from(head.len()).expect("a frame's head is short");
-        let mut frame = Vec::with_capacity(1 + head.len() + carried.len());
-        frame.push(length);
-        frame.extend_from_slice(&head);
-        frame.extend_from_slice(carried);
-        frame
+    pub fn frame(self, carried: &Carried) -> Vec<u8> {
+        self.framed(carried, carried.secret)
+    }
+
+    fn framed(self, carried: &[u8], secret: bool) -> Vec<u8> {
+        framed(&encode(&self), carried, secret)
     }
 
     /// What `frame` says before what it carries. Its first bytes, as many as hold its head, are
@@ -153,10 +208,7 @@ impl FrameHead {
 
     /// What `frame` says, and what it carries.
     pub fn split(frame: &[u8]) -> Result<(Self, &[u8]), FrameError> {
-        let (head, carried) = frame
-            .split_first()
-            .and_then(|(length, rest)| rest.split_at_checked(usize::from(*length)))
-            .ok_or_else(|| FrameError("it is cut short".into()))?;
+        let (head, carried) = halves(frame)?;
         match be_wasm_schema::decode(head) {
             Ok(head) => Ok((head, carried)),
             Err(error) => Err(FrameError(error.to_string())),
@@ -172,6 +224,31 @@ impl FrameHead {
             | Self::Cancel { op }
             | Self::Credit { op, .. } => op,
         }
+    }
+}
+
+fn framed(head: &[u8], carried: &[u8], secret: bool) -> Vec<u8> {
+    let length = u8::try_from(head.len()).expect("a frame's head is short");
+    assert!(length < SECRET, "a frame's head is short");
+    let mut frame = Vec::with_capacity(1 + head.len() + carried.len());
+    frame.push(if secret { length | SECRET } else { length });
+    frame.extend_from_slice(head);
+    frame.extend_from_slice(carried);
+    frame
+}
+
+fn halves(frame: &[u8]) -> Result<(&[u8], &[u8]), FrameError> {
+    frame
+        .split_first()
+        .and_then(|(length, rest)| rest.split_at_checked(usize::from(*length & !SECRET)))
+        .ok_or_else(|| FrameError("it is cut short".into()))
+}
+
+/// What a frame of no op (`Carried::alone`) carries.
+pub fn carried_alone(frame: &[u8]) -> Result<&[u8], FrameError> {
+    match halves(frame)? {
+        ([], carried) => Ok(carried),
+        _ => Err(FrameError("it is of an op".into())),
     }
 }
 
@@ -191,7 +268,7 @@ pub fn unparented_start(frame: &[u8]) -> Result<Vec<u8>, FrameError> {
             method,
             kind,
         }
-        .frame(args)),
+        .framed(args, is_secret(frame))),
         _ => Err(FrameError("it is not a start".into())),
     }
 }
@@ -209,11 +286,11 @@ impl fmt::Display for FrameError {
 impl std::error::Error for FrameError {}
 
 /// How a call ended: its answer, encoded, or why it has none. It is not cloned, and its answer
-/// is zeroed when it is dropped (`ZeroedBytes`): an answer may hold a secret
+/// is zeroed when it is dropped (`Carried`): an answer may hold a secret
 /// (`make-secret`'s).
 #[derive(Eq, PartialEq)]
 pub enum Outcome {
-    Ok(ZeroedBytes),
+    Ok(Carried),
     Err(OpError),
 }
 
@@ -254,12 +331,12 @@ impl Outcome {
     /// one decodes what an end answers (`Stream` tells only a finished end from a failed one,
     /// a resource only that it ended).
     pub fn ended() -> Self {
-        Outcome::Ok(ZeroedBytes::default())
+        Outcome::Ok(Carried::default())
     }
 
     /// `value` as the answer of a call, as its `Reply<T>` would send it.
     pub fn returned<T: Encode>(value: &T) -> Self {
-        Outcome::Ok(encode(value).into())
+        Outcome::Ok(Carried::of(value))
     }
 
     /// The answer, as its call's `Ticket<T>` would decode it. Its bytes are zeroed as they drop,
@@ -288,9 +365,20 @@ impl Drop for ZeroedFrames {
     }
 }
 
-/// `value` as a call's arguments, an answer or an item travels.
+thread_local! {
+    /// How secret what `encode` encoded on this thread is: what its frames say from then on, as any
+    /// of them may carry that.
+    static UNSAID: Cell<Secrecy> = const { Cell::new(Secrecy::Open) };
+}
+
+/// `value` as another value holds it encoded: not a secret, since the frame that carries the
+/// other does not know that it holds one. A build with debug assertions stops at one; any other
+/// has every frame this thread sends from then on say it.
 pub fn encode<T: Encode + ?Sized>(value: &T) -> Vec<u8> {
-    be_wasm_schema::encode(value).expect("operation values always encode")
+    let (bytes, secret) =
+        be_wasm_schema::encode_telling(value).expect("operation values always encode");
+    assert!(!secret, "a secret is encoded within another value");
+    bytes
 }
 
 /// The `T` `bytes`, encoded by `encode`, hold, copying nothing of them but into it.
@@ -440,7 +528,7 @@ impl Connection {
         self.started.contains_key(&op) || self.served.contains_key(&op)
     }
 
-    fn send(&mut self, head: FrameHead, carried: &[u8]) {
+    fn send(&mut self, head: FrameHead, carried: &Carried) {
         self.outbound.push(head.frame(carried));
     }
 
@@ -452,7 +540,7 @@ impl Connection {
 
     /// Starts an op of `method`, whose id and kind its `Start` frame carries. One that is told is
     /// over once it is sent.
-    pub fn start(&mut self, parent: Option<OpId>, method: Method, mut args: Vec<u8>) -> OpId {
+    pub fn start(&mut self, parent: Option<OpId>, method: Method, args: Carried) -> OpId {
         let op = self.next_op();
         if method.op != OpKind::Told {
             self.started.insert(op, parent);
@@ -466,14 +554,12 @@ impl Connection {
             },
             &args,
         );
-        // They live on only in the frame: they may hold a secret.
-        scrub(&mut args);
         op
     }
 
     pub fn cancel(&mut self, op: OpId) {
         if self.started.contains_key(&op) && self.canceling.insert(op) {
-            self.send(FrameHead::Cancel { op }, &[]);
+            self.send(FrameHead::Cancel { op }, &Carried::default());
         }
     }
 
@@ -483,7 +569,7 @@ impl Connection {
             .is_none_or(|served| served.window.open())
     }
 
-    pub fn yield_item(&mut self, op: OpId, item: &[u8]) -> Result<(), WouldBlock> {
+    pub fn yield_item(&mut self, op: OpId, item: &Carried) -> Result<(), WouldBlock> {
         let Some(served) = self.served.get_mut(&op) else {
             return Ok(());
         };
@@ -500,7 +586,7 @@ impl Connection {
             && self.started.contains_key(&op)
             && !self.canceling.contains(&op)
         {
-            self.send(FrameHead::Credit { op, items, bytes }, &[]);
+            self.send(FrameHead::Credit { op, items, bytes }, &Carried::default());
         }
     }
 
@@ -513,7 +599,7 @@ impl Connection {
             Outcome::Ok(answer) => self.send(FrameHead::Complete { op, error: None }, answer),
             Outcome::Err(error) => {
                 let error = Some(*error);
-                self.send(FrameHead::Complete { op, error }, &[]);
+                self.send(FrameHead::Complete { op, error }, &Carried::default());
             }
         }
         self.ended(op);
@@ -611,7 +697,10 @@ impl Connection {
                 if self.started.remove(&op).is_some() {
                     self.canceling.remove(&op);
                     let outcome = match error {
-                        None => Outcome::Ok(carried.to_vec().into()),
+                        None => Outcome::Ok(Carried {
+                            bytes: carried.to_vec().into(),
+                            secret: is_secret(frame),
+                        }),
                         Some(error) => Outcome::Err(error),
                     };
                     self.events.push_back(Incoming::Completed { op, outcome });
@@ -814,7 +903,7 @@ impl<T: Encode> Producer<T> {
         if !connection.ready(self.op) {
             return Err(WouldBlock);
         }
-        connection.yield_item(self.op, &encode(item))
+        connection.yield_item(self.op, &Carried::of(item))
     }
 }
 
@@ -827,7 +916,7 @@ pub enum Backlog {
 struct Outlet<K> {
     route: K,
     backlog: Backlog,
-    behind: VecDeque<Vec<u8>>,
+    behind: VecDeque<Arc<Carried>>,
 }
 
 /// Streams of one kind of item, routed by `K`.
@@ -886,13 +975,13 @@ impl<K> Outlets<K> {
         item: &T,
         mut to: impl FnMut(&K) -> bool,
     ) -> Result<(), WouldBlock> {
-        let item = encode(item);
+        let item = Arc::new(Carried::of(item));
         for (op, outlet) in &mut self.outlets {
             if !to(&outlet.route) {
                 continue;
             }
             if let Backlog::Latest = outlet.backlog {
-                self.behind_bytes -= outlet.behind.iter().map(Vec::len).sum::<usize>();
+                self.behind_bytes -= outlet.behind.iter().map(|item| item.len()).sum::<usize>();
                 outlet.behind.clear();
             }
             if outlet.behind.is_empty() && connection.yield_item(*op, &item).is_ok() {
@@ -907,7 +996,7 @@ impl<K> Outlets<K> {
                 return Err(WouldBlock);
             }
             self.behind_bytes += item.len();
-            outlet.behind.push_back(item.clone());
+            outlet.behind.push_back(Arc::clone(&item));
         }
         Ok(())
     }
@@ -936,7 +1025,7 @@ impl<K> Outlets<K> {
             self.credited(connection, op);
         }
         let outlet = self.outlets.remove(&op)?;
-        self.behind_bytes -= outlet.behind.iter().map(Vec::len).sum::<usize>();
+        self.behind_bytes -= outlet.behind.iter().map(|item| item.len()).sum::<usize>();
         let outcome = match (error, outlet.behind.is_empty()) {
             (Some(error), _) => Outcome::Err(error),
             (None, false) => Outcome::Err(OpError::Canceled),

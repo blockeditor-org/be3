@@ -4,11 +4,11 @@ use super::*;
 fn an_op_is_canceled_when_its_parent_ends() {
     let mut host = Connection::new(Side::Host);
     let mut guest = Connection::new(Side::Guest);
-    let resource = host.start(None, method("test#resource"), encode(&()));
-    let called = host.start(Some(resource), method("test#method"), encode(&()));
+    let resource = host.start(None, method("test#resource"), Carried::of(&()));
+    let called = host.start(Some(resource), method("test#method"), Carried::of(&()));
     deliver(&mut host, &mut guest);
     events(&mut guest);
-    let import = guest.start(Some(resource), method("test#import"), encode(&()));
+    let import = guest.start(Some(resource), method("test#import"), Carried::of(&()));
     deliver(&mut guest, &mut host);
     assert_eq!(events(&mut host).len(), 1);
 
@@ -26,7 +26,7 @@ fn an_op_is_canceled_when_its_parent_ends() {
         ]
     );
 
-    let late = host.start(Some(resource), method("test#method"), encode(&()));
+    let late = host.start(Some(resource), method("test#method"), Carried::of(&()));
     deliver(&mut host, &mut guest);
     assert!(events(&mut guest).is_empty());
     deliver(&mut guest, &mut host);

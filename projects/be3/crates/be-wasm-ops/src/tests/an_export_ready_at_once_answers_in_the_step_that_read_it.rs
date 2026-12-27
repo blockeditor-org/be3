@@ -6,7 +6,7 @@ fn an_export_ready_at_once_answers_in_the_step_that_read_it() {
         guest::Serve::Later(Box::pin(std::future::ready(Outcome::returned(&7u32))))
     }));
     let mut host = Connection::new(Side::Host);
-    let asked = host.start(None, method("test#count"), encode(&()));
+    let asked = host.start(None, method("test#count"), Carried::of(&()));
     let mut outbound = Vec::new();
     executor.step(host.take_outbound(), &mut outbound).unwrap();
     for frame in outbound {

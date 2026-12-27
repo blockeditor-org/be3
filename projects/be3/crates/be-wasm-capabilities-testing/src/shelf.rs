@@ -4,7 +4,7 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 pub use be_wasm_interface_test::shelf::guest;
 use be_wasm_interface_test::shelf::{Cover, embed::Call};
-use be_wasm_ops::{Connection, Incoming, Outcome, STREAM_WINDOW, Side};
+use be_wasm_ops::{Connection, Frames, Incoming, Outcome, STREAM_WINDOW, Side};
 use be_wasm_sandbox_api::{held::embed::Call as HeldCall, served::guest::Served};
 
 /// The pages of a book heard as a stream: more than go out before its reader grants credit.
@@ -38,7 +38,7 @@ pub async fn serve(name: &str) -> Result<String, String> {
             Err(_) => return std::future::pending().await,
             Ok(Err(why)) => return Ok(format!("served, {} waiting: {why}", waiting.len())),
         };
-        for frame in frames {
+        for frame in frames.0 {
             calls
                 .receive(&frame)
                 .map_err(|error| format!("{error:?}"))?;
@@ -86,7 +86,7 @@ pub async fn serve(name: &str) -> Result<String, String> {
         if let Some(served) = serving.upgrade()
             && !answers.is_empty()
         {
-            served.send(answers);
+            served.send(Frames(answers));
         }
     }
 }

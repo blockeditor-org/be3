@@ -10,6 +10,16 @@ enum AccessLevel
   5 Edit
   6 Manage
 
+newtype Code
+
+enum Either
+  1 Code
+  2 Named
+  3 Neither
+
+struct Either#Named
+  1 code
+
 enum FrameHead
   1 Start
   2 Yield
@@ -38,6 +48,16 @@ struct FrameHead#Start
 
 struct FrameHead#Yield
   1 op
+
+newtype Frames
+
+struct Nested
+  1 alone
+  2 listed
+  3 set
+  4 keyed
+  5 either
+  6 within
 
 enum OpError
   1 Canceled

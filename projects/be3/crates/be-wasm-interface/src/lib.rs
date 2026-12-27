@@ -1207,7 +1207,7 @@ fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
             .collect();
         let args = construct(method);
         let described = as_method(method);
-        let start = |parent: TokenStream| quote!(connection.start(#parent, #described, ::be_wasm_ops::encode(&#args)));
+        let start = |parent: TokenStream| quote!(connection.start(#parent, #described, ::be_wasm_ops::Carried::of(&#args)));
         match (&method.answer, &method.resource) {
             (Answer::Call(ty), None) => {
                 let start = start(quote!(::core::option::Option::None));
