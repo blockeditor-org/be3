@@ -355,7 +355,7 @@ fn TreePanel(
         .detached();
     let close = close_action(state);
     dock_menu(create_memo(move || {
-        vec![MenuNode::action(&pick), MenuNode::action(&close)]
+        vec![MenuNode::action(&close), MenuNode::action(&pick)]
     }));
     view! {
         <List spacing=Space::None>
