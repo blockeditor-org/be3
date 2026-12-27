@@ -50,6 +50,8 @@ impl Runnable for Caller {
 
     fn on_wake(&self, _wake: Wake) {}
 
+    fn stop_recording(&mut self) {}
+
     fn stop(&mut self) {}
 }
 
@@ -103,6 +105,8 @@ impl Runnable for Teller {
     }
 
     fn on_wake(&self, _wake: Wake) {}
+
+    fn stop_recording(&mut self) {}
 
     fn stop(&mut self) {}
 }
@@ -162,6 +166,8 @@ impl Runnable for Spawner {
     }
 
     fn on_wake(&self, _wake: Wake) {}
+
+    fn stop_recording(&mut self) {}
 
     fn stop(&mut self) {}
 }

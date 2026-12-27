@@ -130,6 +130,7 @@ fn spawn(
             // Standalone, it links no library: it is the one file read.
             shipped: Arc::new(|_| Ok(Stored::Bytes(GUEST.to_vec()))),
             waited_for: Arc::new(true.into()),
+            recorder: None,
         },
         Arc::new(move || {
             let _ = wake.send(());
@@ -144,6 +145,7 @@ fn type_modules() -> Holds {
     let host = Host {
         shipped: Arc::new(|_| Ok(Stored::Bytes(COUNTER_TYPES.to_vec()))),
         platform: Arc::new(|_, _, _| None),
+        recorder: None,
     };
     let counter = Source::Shipped("counter_types.wasm".to_owned());
     Holds {

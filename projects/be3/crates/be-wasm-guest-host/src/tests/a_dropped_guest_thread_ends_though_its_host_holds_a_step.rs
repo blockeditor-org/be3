@@ -29,6 +29,8 @@ impl Runnable for Keeping {
         *self.steps.lock().unwrap() = Some(steps);
     }
 
+    fn stop_recording(&mut self) {}
+
     fn stop(&mut self) {
         self.stopped.store(true, Ordering::SeqCst);
     }

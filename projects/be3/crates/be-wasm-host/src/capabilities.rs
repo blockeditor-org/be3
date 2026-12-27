@@ -266,6 +266,10 @@ impl<R: Runnable> Runnable for Capable<R> {
             .unwrap_or_default()
     }
 
+    fn stop_recording(&mut self) {
+        self.guest.stop_recording();
+    }
+
     fn stop(&mut self) {
         // Dropping the sockets closes them, and a sleep that fires later finds no step to ask.
         self.serving = None;

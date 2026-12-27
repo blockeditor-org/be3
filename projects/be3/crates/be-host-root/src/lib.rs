@@ -48,6 +48,7 @@ fn root_holds(start: &RootStart) -> Holds {
         host: Host {
             shipped: Arc::new(be_host_shipped::open),
             platform: start.platform.clone(),
+            recorder: start.recorder.clone(),
         },
         modules: Modules::Shipped,
         instances: INSTANCES,
@@ -113,6 +114,8 @@ pub struct RootStart {
     /// Makes the platform's published interfaces, which it grants an app whose manifest names
     /// them.
     pub platform: be_wasm_sandbox_host::Platform,
+    /// What gives the root and its apps their tapes, if anything does.
+    pub recorder: Option<Arc<dyn be_wasm_host::tape::Recorder>>,
     /// The device the host runs on (`host.device`).
     pub device: be_wasm_root_api::Device,
     /// What the host was started with that it does not know itself.
@@ -136,6 +139,7 @@ pub fn start_root(root: &str, start: RootStart) -> Result<be_wasm_root_host::Roo
     // grants its instances do: one clock for all of them.
     let module = host
         .with_clock(holds.clock.clone())
+        .with_recorder(start.recorder.clone())
         .load_from(root, be_host_shipped::open)?;
     Ok(be_wasm_root_host::Root::start(module, holds)?
         .with_fonts(root_fonts())
@@ -169,6 +173,7 @@ pub fn start_over(
         ..Holds::nothing(Host {
             shipped: Arc::new(be_host_shipped::open),
             platform: Arc::new(|_, _, _| None),
+            recorder: None,
         })
     };
     Ok(be_wasm_root_host::Root::start(module, holds)?
