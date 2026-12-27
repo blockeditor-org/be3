@@ -31,15 +31,8 @@ fn an_edit_numbered_while_its_replica_was_deaf_lands_once_after_another_seals_it
     );
 
     sim.deaf.clear();
+    sim.keeps_edits = true;
     sim.reopen(1);
-    sim.send_from_editor(
-        1,
-        1,
-        FromEditor::Operate {
-            gesture: None,
-            operation: CounterContent::encode_operation(&Counter::add(10)),
-        },
-    );
     sim.settle();
     for _ in 0..3 {
         sim.advance(crate::QUIET_INTERVAL);

@@ -236,6 +236,10 @@ impl LiveEdit for ChatContent {
         <Document<ChatHeader> as LiveEdit>::absorb_operation(operation, next)
     }
 
+    fn follow(&mut self, other: &Self) {
+        self.header.follow(&other.header);
+    }
+
     fn carry_over(operation: &Edit, before: &Self, after: &Self, client: u64) -> Option<Edit> {
         <Document<ChatHeader> as LiveEdit>::carry_over(
             operation,
