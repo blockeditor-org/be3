@@ -96,24 +96,12 @@ fn a_kept_log_checks_only_what_was_appended_and_refuses_a_rewritten_prefix() {
     );
 
     // What is kept and extended is what a check from the root finds.
-    let short = check_log(
-        log_of(block),
-        root.hash(),
-        &entries[..1000],
-        &|_| None,
-    )
-    .unwrap();
+    let short = check_log(log_of(block), root.hash(), &entries[..1000], &|_| None).unwrap();
     assert_eq!(
         short
             .resume(log_of(block), &entries[..1001], &|_| None)
             .unwrap(),
-        check_log(
-            log_of(block),
-            root.hash(),
-            &entries[..1001],
-            &|_| None
-        )
-        .unwrap()
+        check_log(log_of(block), root.hash(), &entries[..1001], &|_| None).unwrap()
     );
 
     // The server rewrites an entry the device checked: the last it kept, so every entry still

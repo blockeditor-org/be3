@@ -174,10 +174,7 @@ fn authority_from_a_path_that_hides_a_lowering_is_refused() {
     );
     let mut forged = proof_path(LogKind::Block, &folder_log, carol_id, [bob_id], true);
     forged.push(Step::Reduced(bob_revoked.reduced()));
-    let partial = check_log(log_of(folder), folder_root.hash(), &forged, &|_| {
-        None
-    })
-    .unwrap();
+    let partial = check_log(log_of(folder), folder_root.hash(), &forged, &|_| None).unwrap();
     assert_eq!(
         partial.grants.get(&bob_id).map(|(level, _)| *level),
         Some(Level::Manage),

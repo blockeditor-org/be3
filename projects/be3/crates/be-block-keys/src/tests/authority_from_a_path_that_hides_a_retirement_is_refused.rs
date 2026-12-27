@@ -50,7 +50,14 @@ fn authority_from_a_path_that_hides_a_retirement_is_refused() {
         Level::Manage,
         Authority::Log,
     );
-    let bob_retires = Entry::retirement(&bob, &bob_new, bob_id, log_of(folder), bob_manages.hash(), false);
+    let bob_retires = Entry::retirement(
+        &bob,
+        &bob_new,
+        bob_id,
+        log_of(folder),
+        bob_manages.hash(),
+        false,
+    );
     let erin_edits = grant(
         &alice,
         alice_id,
@@ -136,10 +143,7 @@ fn authority_from_a_path_that_hides_a_retirement_is_refused() {
             step => step,
         })
         .collect();
-    let partial = check_log(log_of(folder), folder_root.hash(), &forged, &|_| {
-        None
-    })
-    .unwrap();
+    let partial = check_log(log_of(folder), folder_root.hash(), &forged, &|_| None).unwrap();
     assert_eq!(
         partial.signers.get(&bob_id),
         Some(&bob.identity().signing),

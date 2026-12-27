@@ -1,4 +1,6 @@
-use be_block_keys::{Entry, LogKind, Step};
+use super::log_of;
+use be_block_keys::{Entry, Step};
+use uuid::Uuid;
 
 /// What a device holds of a log is extended only by a tail that follows it: sent from where the
 /// held log ends, whole, its first entry naming the held head. A server that says the tail starts
@@ -7,7 +9,7 @@ use be_block_keys::{Entry, LogKind, Step};
 #[test]
 fn a_tail_the_server_makes_up_is_refused() {
     let creator = be_block_keys::RecoveryPhrase::generate().secret();
-    let (creator_id, block) = ([1; 16], [7; 16]);
+    let (creator_id, block) = ([1; 16], Uuid::from_bytes([7; 16]));
     let root = Entry::root(&creator, creator_id, log_of(block));
     let next = |previous: be_block_keys::EntryHash, grantee: u8| {
         Entry::sign(

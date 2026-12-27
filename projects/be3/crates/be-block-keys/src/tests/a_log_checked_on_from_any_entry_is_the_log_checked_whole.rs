@@ -86,12 +86,27 @@ fn a_log_checked_on_from_any_entry_is_the_log_checked_whole() {
     let head = entries.last().unwrap().hash();
     push(
         &mut entries,
-        Entry::opened(&code, ORGANIZATION, block, head, opener_id, &opener, Level::Edit),
+        Entry::opened(
+            &code,
+            ORGANIZATION,
+            block,
+            head,
+            opener_id,
+            &opener,
+            Level::Edit,
+        ),
     );
     let head = entries.last().unwrap().hash();
     push(
         &mut entries,
-        Entry::retirement(&opener, &opener_renewed, opener_id, log_of(block), head, false),
+        Entry::retirement(
+            &opener,
+            &opener_renewed,
+            opener_id,
+            log_of(block),
+            head,
+            false,
+        ),
     );
     append(
         &mut entries,
@@ -109,7 +124,15 @@ fn a_log_checked_on_from_any_entry_is_the_log_checked_whole() {
     let head = entries.last().unwrap().hash();
     push(
         &mut entries,
-        Entry::opened(&join, ORGANIZATION, block, head, joiner_id, &joiner, Level::Join),
+        Entry::opened(
+            &join,
+            ORGANIZATION,
+            block,
+            head,
+            joiner_id,
+            &joiner,
+            Level::Join,
+        ),
     );
     append(
         &mut entries,

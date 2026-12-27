@@ -309,7 +309,7 @@ fn a_block_is_above_another_only_as_signed_parent_records_place_it() {
         )
         .is_err()
     );
-    let organization = [20; 16];
+    let organization = ORGANIZATION;
     let organization_root = Entry::root(&alice, alice_id, LogId::Organization(organization));
     let placed = place(
         &alice,

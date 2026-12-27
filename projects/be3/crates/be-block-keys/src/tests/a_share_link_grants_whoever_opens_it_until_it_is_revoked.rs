@@ -30,7 +30,15 @@ fn a_share_link_grants_whoever_opens_it_until_it_is_revoked() {
 
     let code = InviteCode::generate();
     let made = link(&owner, owner_id, pinned, &code, true, false);
-    let joined = Entry::opened(&code, ORGANIZATION, block, made.hash(), opener_id, &opener, Level::Edit);
+    let joined = Entry::opened(
+        &code,
+        ORGANIZATION,
+        block,
+        made.hash(),
+        opener_id,
+        &opener,
+        Level::Edit,
+    );
     let checked = check(&[root.clone(), made.clone(), joined.clone()]).unwrap();
     assert_eq!(
         checked.grants.get(&opener_id),
@@ -53,12 +61,28 @@ fn a_share_link_grants_whoever_opens_it_until_it_is_revoked() {
     );
 
     let other = InviteCode::generate();
-    let forged = Entry::opened(&other, ORGANIZATION, block, made.hash(), opener_id, &opener, Level::View);
+    let forged = Entry::opened(
+        &other,
+        ORGANIZATION,
+        block,
+        made.hash(),
+        opener_id,
+        &opener,
+        Level::View,
+    );
     assert!(
         check(&[root.clone(), made.clone(), forged]).is_err(),
         "a code no manager made a link of grants nothing"
     );
-    let more = Entry::opened(&code, ORGANIZATION, block, made.hash(), opener_id, &opener, Level::Manage);
+    let more = Entry::opened(
+        &code,
+        ORGANIZATION,
+        block,
+        made.hash(),
+        opener_id,
+        &opener,
+        Level::Manage,
+    );
     assert!(
         check(&[root.clone(), made.clone(), more]).is_err(),
         "a link grants no more than its level"
@@ -81,10 +105,20 @@ fn a_share_link_grants_whoever_opens_it_until_it_is_revoked() {
         check(&[root.clone(), grant, made])
     };
     assert!(by_viewer.is_err(), "only a manager makes a link");
-    let mut swapped = Entry::opened(&code, ORGANIZATION, block, made.hash(), opener_id, &opener, Level::View);
-    if let Record::Opened(opened) = &mut swapped.record {
-        opened.identity = viewer.identity();
-    }
+    let opened = Entry::opened(
+        &code,
+        ORGANIZATION,
+        block,
+        made.hash(),
+        opener_id,
+        &opener,
+        Level::View,
+    );
+    let swapped = claimed(&opened, |says| {
+        if let Record::Opened(opened) = &mut says.record {
+            opened.identity = viewer.identity();
+        }
+    });
     assert!(
         check(&[root.clone(), made.clone(), swapped]).is_err(),
         "a holder of the code names no keys it does not hold"
@@ -106,7 +140,8 @@ fn a_share_link_grants_whoever_opens_it_until_it_is_revoked() {
     );
     let impostor = RecoveryPhrase::generate().secret();
     let swapped_keys = Entry::opened(
-        &code, ORGANIZATION,
+        &code,
+        ORGANIZATION,
         block,
         granted.hash(),
         viewer_id,
@@ -118,7 +153,8 @@ fn a_share_link_grants_whoever_opens_it_until_it_is_revoked() {
         "a link's grant replaces no keys the log names for an account"
     );
     let raised = Entry::opened(
-        &code, ORGANIZATION,
+        &code,
+        ORGANIZATION,
         block,
         granted.hash(),
         viewer_id,
@@ -132,9 +168,17 @@ fn a_share_link_grants_whoever_opens_it_until_it_is_revoked() {
 
     // A grantee who took a new phrase opens a link with its new keys, never its retired ones.
     let renewed = RecoveryPhrase::generate().secret();
-    let retired = Entry::retirement(&viewer, &renewed, viewer_id, log_of(block), granted.hash(), false);
+    let retired = Entry::retirement(
+        &viewer,
+        &renewed,
+        viewer_id,
+        log_of(block),
+        granted.hash(),
+        false,
+    );
     let with_new = Entry::opened(
-        &code, ORGANIZATION,
+        &code,
+        ORGANIZATION,
         block,
         retired.hash(),
         viewer_id,
@@ -153,7 +197,8 @@ fn a_share_link_grants_whoever_opens_it_until_it_is_revoked() {
         "a grantee's new keys open a link after its retirement"
     );
     let with_old = Entry::opened(
-        &code, ORGANIZATION,
+        &code,
+        ORGANIZATION,
         block,
         retired.hash(),
         viewer_id,
@@ -196,7 +241,8 @@ fn a_share_link_grants_whoever_opens_it_until_it_is_revoked() {
         "a path that hides whom a revoked link granted still outdates the epochs before"
     );
     let late = Entry::opened(
-        &code, ORGANIZATION,
+        &code,
+        ORGANIZATION,
         block,
         revoked.hash(),
         viewer_id,

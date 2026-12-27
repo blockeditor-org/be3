@@ -12,7 +12,6 @@ use be_block_store::ObjectStore;
 use be_lib_parts::Hash;
 use uuid::Uuid;
 
-
 use super::{Drained, Peer, authorship::entry_statement};
 use crate::{
     ClientError,
@@ -241,8 +240,7 @@ impl<S: ObjectStore> Peer<S> {
                     return Err(too_large(plain));
                 }
                 let id = Uuid::new_v4();
-                let signature =
-                    self.sign_entry(block, id, said.hash(app));
+                let signature = self.sign_entry(block, id, said.hash(app));
                 self.refs.push(Op::Unsealed(Unsealed {
                     block,
                     id,
@@ -260,8 +258,7 @@ impl<S: ObjectStore> Peer<S> {
             return Err(too_large(sealed.len()));
         }
         let id = Uuid::new_v4();
-        let signature =
-            self.sign_entry(block, id, said.hash(app));
+        let signature = self.sign_entry(block, id, said.hash(app));
         let announces = match along.announcement {
             Some(announcement) if !self.local => Some(self.made(key, announcement)?),
             _ => None,
@@ -1309,8 +1306,7 @@ impl<S: ObjectStore> Peer<S> {
         let Some(said) = &entry.said else {
             return Ok(None);
         };
-        let signed =
-            entry_statement(entry.organization, entry.block, entry.id, said.hash(app));
+        let signed = entry_statement(entry.organization, entry.block, entry.id, said.hash(app));
         self.verify_authored(entry.author, &signed, &entry.signature, None)
             .await
             .map(Some)
@@ -1329,7 +1325,8 @@ impl<S: ObjectStore> Peer<S> {
         app: &str,
         logged: &LoggedEntry,
     ) -> Result<Option<Signer>, ClientError> {
-        let (Some(original), Some((place, count, said))) = (&logged.imported, logged.imported_at) else {
+        let (Some(original), Some((place, count, said))) = (&logged.imported, logged.imported_at)
+        else {
             return Ok(None);
         };
         let entry = &logged.entry;
@@ -1345,12 +1342,7 @@ impl<S: ObjectStore> Peer<S> {
         }
         let signed = entry_statement(self.organization, block, entry.id, said);
         let importer = self
-            .verify_authored(
-                entry.author,
-                &signed,
-                &entry.signature,
-                Some(entry.arrival),
-            )
+            .verify_authored(entry.author, &signed, &entry.signature, Some(entry.arrival))
             .await?;
         if importer == Signer::Bad {
             return Ok(Some(Signer::Bad));

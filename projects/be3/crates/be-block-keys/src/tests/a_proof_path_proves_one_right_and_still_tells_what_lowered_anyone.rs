@@ -63,7 +63,10 @@ fn a_proof_path_proves_one_right_and_still_tells_what_lowered_anyone() {
         creator_id,
         grant(editor_id, editor.identity(), Level::None),
     );
-    assert!(log.last().unwrap().outline.lowers, "a revocation says it lowers");
+    assert!(
+        log.last().unwrap().outline.lowers,
+        "a revocation says it lowers"
+    );
 
     let whole = check_log(log_of(block), root.hash(), &log, &none).unwrap();
     let path = proof_path(LogKind::Block, &log, reader_id, [], false);

@@ -16,7 +16,11 @@ fn substitute(harness: &Harness, organization: Uuid, epoch: u64, previous: Uuid)
         maker: Uuid::new_v4(),
         signature: Vec::new(),
     };
-    escrow.signature = maker.sign(&crate::keys::escrow_statement(organization, previous, &escrow));
+    escrow.signature = maker.sign(&crate::keys::escrow_statement(
+        organization,
+        previous,
+        &escrow,
+    ));
     put_escrow(harness, organization, &escrow);
     escrow
 }

@@ -489,7 +489,10 @@ pub fn verify_escrow(
             && next.epoch == known.epoch + 1
             && holds(&next.head)
             && let Some(maker) = maker
-            && maker.verifies(&escrow_statement(organization, known.id, next), &next.signature)
+            && maker.verifies(
+                &escrow_statement(organization, known.id, next),
+                &next.signature,
+            )
         {
             verified = Some(next.clone());
         }
@@ -929,9 +932,9 @@ impl KeyBook {
             signature: Vec::new(),
         };
         let previous = previous.map_or(Uuid::nil(), |previous| previous.id);
-        escrow.signature = self
-            .identity
-            .sign(&escrow_statement(self.organization, previous, &escrow));
+        escrow.signature =
+            self.identity
+                .sign(&escrow_statement(self.organization, previous, &escrow));
         self.escrow_secrets
             .lock()
             .unwrap()

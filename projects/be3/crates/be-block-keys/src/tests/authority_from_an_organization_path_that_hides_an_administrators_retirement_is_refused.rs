@@ -15,7 +15,7 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
     let dana = RecoveryPhrase::generate().secret();
     let dana_new = RecoveryPhrase::generate().secret();
     let (alice_id, bob_id, carol_id, dana_id) = ([1; 16], [2; 16], [3; 16], [4; 16]);
-    let (organization, note) = ([9; 16], [12; 16]);
+    let (organization, note) = (ORGANIZATION, [12; 16]);
 
     // Alice's organization: Bob administers it and retires his keys; Dana, a member, retires
     // hers.
@@ -109,8 +109,14 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
         "an honest path keeps whole a retirement that says it may administer"
     );
     let block_root = Entry::root(&alice, alice_id, log_of(note));
-    let alice_may_administer =
-        Entry::retirement(&alice, &bob_new, alice_id, log_of(note), block_root.hash(), true);
+    let alice_may_administer = Entry::retirement(
+        &alice,
+        &bob_new,
+        alice_id,
+        log_of(note),
+        block_root.hash(),
+        true,
+    );
     assert!(
         check_log(
             log_of(note),
@@ -125,10 +131,14 @@ fn authority_from_an_organization_path_that_hides_an_administrators_retirement_i
     let passed_off: Vec<Step> = organization_log
         .iter()
         .map(|entry| match entry.record {
-            Record::Retirement(_) if entry.signer == bob_id => Step::Reduced(Reduced {
-                retires_administrator: false,
-                ..entry.reduced()
-            }),
+            Record::Retirement(_) if entry.signer == bob_id => {
+                let reduced = entry.reduced();
+                let outline = AsWritten::new(Outline {
+                    retires_administrator: false,
+                    ..Outline::clone(&reduced.outline)
+                });
+                Step::Reduced(Reduced { outline, ..reduced })
+            }
             _ => Step::Entry(entry.clone()),
         })
         .collect();

@@ -29,7 +29,14 @@ fn a_block_path_hides_another_readers_retirement() {
     let root = Entry::root(&alice, alice_id, log_of(note));
     let bob_views = grant(&root, bob_id, bob.identity());
     let carol_views = grant(&bob_views, carol_id, carol.identity());
-    let bob_retires = Entry::retirement(&bob, &bob_new, bob_id, log_of(note), carol_views.hash(), true);
+    let bob_retires = Entry::retirement(
+        &bob,
+        &bob_new,
+        bob_id,
+        log_of(note),
+        carol_views.hash(),
+        true,
+    );
     let log = vec![root.clone(), bob_views, carol_views, bob_retires];
     let none = |_: &Asked| None;
     check_log(log_of(note), root.hash(), &log, &none).unwrap();

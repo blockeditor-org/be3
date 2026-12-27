@@ -66,7 +66,7 @@ async fn participants_of_a_session_compare_the_log_heads_they_kept() {
             && block == chat
         {
             match tablet.unseal(chat, &payload).unwrap() {
-                crate::Relayed::LogHead(signed) => break signed,
+                Some(crate::Relayed::LogHead(signed)) => break signed,
                 other => panic!("the laptop's head was read as {other:?}"),
             }
         }

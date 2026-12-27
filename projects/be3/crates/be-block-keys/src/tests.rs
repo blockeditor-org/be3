@@ -1,6 +1,6 @@
 use super::*;
-use crate::signed::SignedBytes;
 use crate::noise::{Initiator, Responder, hosted_prologue};
+use crate::signed::SignedBytes;
 
 mod a_ban_checks_only_from_an_editor_and_only_a_grant_lifts_it;
 mod a_block_is_above_another_only_as_signed_parent_records_place_it;
@@ -16,6 +16,7 @@ mod a_join_link_grants_join_and_its_grant_fixes_the_chain_before_it;
 mod a_kept_log_checks_only_what_was_appended_and_refuses_a_rewritten_prefix;
 mod a_key_change_carries_the_new_signing_key;
 mod a_log_checked_on_from_any_entry_is_the_log_checked_whole;
+mod a_log_stops_at_an_entry_only_a_newer_build_knows;
 mod a_log_tells_each_level_as_of_each_of_its_entries;
 mod a_low_order_public_key_is_sealed_nothing_and_opens_nothing;
 mod a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker;
@@ -28,11 +29,15 @@ mod a_recovery_phrase_round_trips_through_its_words;
 mod a_retired_key_signs_nothing_after_its_retirement;
 mod a_retired_keys_record_below_naming_a_head_before_the_retirement_is_refused;
 mod a_seal_made_by_its_recipient_opens_as_from_its_sender;
+mod a_seal_of_another_scheme_does_not_open;
 mod a_sealed_key_opens_only_from_the_account_that_sealed_it;
 mod a_share_link_grants_whoever_opens_it_until_it_is_revoked;
+mod a_signature_over_one_statement_is_none_over_another;
 mod a_typed_code_is_normalized;
 mod an_access_root_checks_only_as_its_creator_signed_it;
 mod an_administrators_demotion_commits_to_a_chain_several_levels_below;
+mod an_entry_whose_outline_its_record_belies_is_refused;
+mod an_entry_with_a_field_only_a_newer_build_knows_checks_as_it_was_signed;
 mod an_escrow_key_signs_the_next_and_opens_what_is_sealed_to_it;
 mod an_invite_code_opens_only_its_own_organizations_key;
 mod an_offer_ends_with_its_accounts_access_and_follows_its_keys;
@@ -49,11 +54,6 @@ mod pairing_with_the_same_code_shares_a_key;
 mod the_empty_tree_is_a_prefix_only_under_its_own_root;
 mod the_hosted_handshake_makes_noises_published_ik_vector;
 mod what_an_account_seals_for_itself_opens_only_with_its_secret;
-mod a_log_stops_at_an_entry_only_a_newer_build_knows;
-mod a_signature_over_one_statement_is_none_over_another;
-mod an_entry_with_a_field_only_a_newer_build_knows_checks_as_it_was_signed;
-mod an_entry_whose_outline_its_record_belies_is_refused;
-mod a_seal_of_another_scheme_does_not_open;
 
 /// The organization the blocks of these tests are in.
 const ORGANIZATION: [u8; 16] = [77; 16];

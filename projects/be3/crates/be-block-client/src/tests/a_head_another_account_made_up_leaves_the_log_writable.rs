@@ -22,7 +22,15 @@ async fn a_head_another_account_made_up_leaves_the_log_writable() {
             size,
             root: be_lib_parts::Hash::from_bytes(root),
         },
-        signature: bo.keys().identity().sign(&crate::peer::forks::head_statement(ada.organization(), chat, size, &Hash::from_bytes(root))),
+        signature: bo
+            .keys()
+            .identity()
+            .sign(&crate::peer::forks::head_statement(
+                ada.organization(),
+                chat,
+                size,
+                &Hash::from_bytes(root),
+            )),
     };
     let LogAgreement::Forked(fork) = ada
         .compare_log_head(chat, made_up(9, [7; 32]), HeadVia::Session)
@@ -105,7 +113,15 @@ async fn a_head_another_account_made_up_leaves_the_log_writable() {
             size: 5,
             root: be_lib_parts::Hash::from_bytes(root),
         },
-        signature: ada.keys().identity().sign(&crate::peer::forks::head_statement(ada.organization(), notes, 5, &Hash::from_bytes(root))),
+        signature: ada
+            .keys()
+            .identity()
+            .sign(&crate::peer::forks::head_statement(
+                ada.organization(),
+                notes,
+                5,
+                &Hash::from_bytes(root),
+            )),
     };
     assert!(matches!(
         ada.compare_log_head(notes, own, HeadVia::Session).await.unwrap(),

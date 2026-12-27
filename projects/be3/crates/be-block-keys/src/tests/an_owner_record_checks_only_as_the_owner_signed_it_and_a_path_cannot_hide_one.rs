@@ -13,8 +13,7 @@ fn an_owner_record_checks_only_as_the_owner_signed_it_and_a_path_cannot_hide_one
     let (creator_id, heir_id, other_id) = ([1; 16], [2; 16], [3; 16]);
     let block = [7; 16];
     let none = |_: &Asked| None;
-    let check =
-        |entries: &[Entry]| check_log(log_of(block), entries[0].hash(), entries, &none);
+    let check = |entries: &[Entry]| check_log(log_of(block), entries[0].hash(), entries, &none);
 
     let root = Entry::root(&creator, creator_id, log_of(block));
     let owner = |by: &RecoverySecret, signer, previous: &Entry, account, identity, lowers| {

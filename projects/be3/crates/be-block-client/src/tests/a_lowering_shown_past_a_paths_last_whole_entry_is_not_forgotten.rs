@@ -8,19 +8,9 @@ fn a_lowering_shown_past_a_paths_last_whole_entry_is_not_forgotten() {
     let reader = RecoveryPhrase::generate().secret();
     let (creator_id, reader_id, other_id) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
     let block = Uuid::new_v4();
-    let root = Entry::root(
-        &creator,
-        creator_id.into_bytes(),
-        log_of(block),
-    );
+    let root = Entry::root(&creator, creator_id.into_bytes(), log_of(block));
     let check = |steps: &[Step]| {
-        be_block_keys::check_log(
-            log_of(block),
-            root.hash(),
-            steps,
-            &|_| None,
-        )
-        .unwrap()
+        be_block_keys::check_log(log_of(block), root.hash(), steps, &|_| None).unwrap()
     };
     let grant = |steps: &[Step], grantee: Uuid, level| -> Step {
         check(steps)

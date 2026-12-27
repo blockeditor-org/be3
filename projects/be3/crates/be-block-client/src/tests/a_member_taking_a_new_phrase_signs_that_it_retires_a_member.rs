@@ -1,6 +1,6 @@
 use super::*;
 
-use be_block_keys::{Administrator, Entry, LogKind, Record, RecoveryPhrase, Step};
+use be_block_keys::{Administrator, Entry, Record, RecoveryPhrase, Step};
 use be_block_protocol::{OrganizationPath, RecoveryKey, SignedLog};
 
 /// The device of an account a proven path shows a member of an organization at the log's head
@@ -75,7 +75,7 @@ fn a_member_taking_a_new_phrase_signs_that_it_retires_a_member() {
         .retirements
         .iter()
         .map(
-            |retirement| match Entry::decode(&retirement.entry).unwrap().record {
+            |retirement| match Entry::decode(&retirement.entry).unwrap().record.clone() {
                 Record::Retirement(retired) => retired.administrator,
                 other => panic!("a retirement: {other:?}"),
             },

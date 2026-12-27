@@ -114,9 +114,7 @@ pub struct Owner {
 
 /// Who may open a share link, as its maker chose within the organization's policy. The server
 /// alone checks it: no device can tell who is on the server or in an organization it is not in.
-#[derive(
-    Clone, Copy, Debug, Default, Eq, Hash, PartialEq, be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum Admits {
     /// Members of the block's organization (in the personal organization, every account).
@@ -162,9 +160,7 @@ pub const FORMER_OWNER: Level = Level::Edit;
 
 /// Where a block lies, as a parent record (`Record::Parent`) places it.
 /// Closed, as `Level` is: only a cache holds it in be-wasm-schema's format.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum Placement {
     /// At the top of the organization (`BlockParent::Root`).
@@ -189,16 +185,7 @@ pub struct Parent {
 /// Closed: a build that does not know the level an entry gives stops at the entry
 /// (`KeyError::Newer`).
 #[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    be_wasm_schema::Schema,
+    Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
 #[schema(unfrozen, closed)]
 pub enum Level {
@@ -266,17 +253,7 @@ pub struct Link {
 /// held it (projects/be3/guides/blocks/keys.md, "Commitments below"). A record there naming a head of this
 /// log before the entry checks only at or before that head (`answer`), so a server colluding with
 /// a revoked manager, or with whoever stole a retired key, cannot place one below after it.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Below {
     pub block: [u8; 16],
@@ -583,13 +560,7 @@ impl Entry {
     pub fn committing(self, secret: &RecoverySecret, mut below: Vec<Below>) -> Self {
         below.sort();
         below.dedup();
-        Self::saying(
-            &secret.signing_key(),
-            AccessEntry {
-                below,
-                ..self.says
-            },
-        )
+        Self::saying(&secret.signing_key(), AccessEntry { below, ..self.says })
     }
 
     /// The root of `log`, made by `creator` with `secret`.
@@ -957,7 +928,8 @@ pub fn proof_path(
         let mut grew = false;
         for (at, entry) in entries.iter().enumerate() {
             let proves = always(entry)
-                || lowerings && (entry.outline.lowers || matches!(entry.record, Record::Retirement(_)))
+                || lowerings
+                    && (entry.outline.lowers || matches!(entry.record, Record::Retirement(_)))
                 || entry.signer == reader
                 || named(entry).is_some_and(|named| accounts.contains(&named))
                 || matches!(&entry.record, Record::Invitation(invitation) if used.contains(&invitation.key));
@@ -1658,7 +1630,8 @@ impl Checked {
                     // An honest organization path reduces only the retirements of members who
                     // never administered it, whose keys grant nothing outside it; the entry's
                     // hash commits to whether it retired an administrator.
-                    if reduced.outline.retires && (kind == LogKind::Block || reduced.outline.retires_administrator)
+                    if reduced.outline.retires
+                        && (kind == LogKind::Block || reduced.outline.retires_administrator)
                     {
                         state.hides_retirement = true;
                     }

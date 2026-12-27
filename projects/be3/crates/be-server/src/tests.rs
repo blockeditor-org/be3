@@ -723,6 +723,13 @@ static SECRETS: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<Uuid, be_block_keys::RecoverySecret>>,
 > = std::sync::LazyLock::new(Default::default);
 
+/// `entry` with another signature, which its signer did not make.
+fn forged(entry: &be_block_keys::Entry) -> be_block_keys::Entry {
+    let mut bytes = entry.encode();
+    *bytes.last_mut().expect("an entry ends with its signature") ^= 1;
+    be_block_keys::Entry::decode(&bytes).expect("a signature is any bytes")
+}
+
 /// The access log of `block`, one of `organization`'s.
 fn block_log(organization: Uuid, block: Uuid) -> be_block_keys::LogId {
     be_block_keys::LogId::Block {
@@ -2525,7 +2532,13 @@ impl TestClient {
         let organization = self.peer.organization.map_or([0; 16], Uuid::into_bytes);
         let check = |kind, of: [u8; 16], entries: &[Step]| {
             let pinned = entries.first()?.hash();
-            be_block_keys::check_log(be_block_keys::LogId::of(kind, organization, of), pinned, entries, &|_| None).ok()
+            be_block_keys::check_log(
+                be_block_keys::LogId::of(kind, organization, of),
+                pinned,
+                entries,
+                &|_| None,
+            )
+            .ok()
         };
         if check(LogKind::Block, block.into_bytes(), log).is_some_and(|checked| {
             checked
@@ -2664,13 +2677,7 @@ impl TestClient {
     async fn organization_log(&mut self) -> Option<(be_block_keys::LogId, be_block_keys::Checked)> {
         let steps = decode_steps(self.access_log(None).await.ok()?);
         let root = steps.first()?.entry()?.clone();
-        let checked = be_block_keys::check_log(
-            root.log,
-            root.hash(),
-            &steps,
-            &|_| None,
-        )
-        .ok()?;
+        let checked = be_block_keys::check_log(root.log, root.hash(), &steps, &|_| None).ok()?;
         Some((root.log, checked))
     }
 

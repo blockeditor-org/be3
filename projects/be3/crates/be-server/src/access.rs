@@ -3,8 +3,8 @@
 
 use be_block_graph::{ANYONE_INSIDE, Access, BlockParent};
 use be_block_keys::{
-    Asked, Authority, Checked, Entry, Level, LogId, LogKind, Logs, Placement, PublicIdentity, Record,
-    RecoveryPublic, SigningPublic, Step,
+    Asked, Authority, Checked, Entry, Level, LogId, LogKind, Logs, Placement, PublicIdentity,
+    Record, RecoveryPublic, SigningPublic, Step,
 };
 use be_block_protocol::ErrorCode;
 use be_block_protocol::{Retirement, SignedLog};
@@ -204,7 +204,11 @@ pub(crate) fn checked_stored(
             let kept = (*kept).clone();
             match appended {
                 Some(entry) => kept
-                    .extend(log_id(kind, organization, log), std::slice::from_ref(entry), outside)
+                    .extend(
+                        log_id(kind, organization, log),
+                        std::slice::from_ref(entry),
+                        outside,
+                    )
                     .map_err(|_| NotChecked::Refused)?,
                 None => return Ok(Some(kept)),
             }
@@ -1093,17 +1097,9 @@ pub(crate) fn below(
             let logs = Logs::new(organization.into_bytes(), organization_root, &log_of)
                 .keeping(&CHECKED_AS_OF);
             let outside = |asked: &Asked| be_block_keys::answer(&logs, log.into_bytes(), asked);
-            checked.extend(
-                id,
-                std::slice::from_ref(&entry),
-                &outside,
-            )
+            checked.extend(id, std::slice::from_ref(&entry), &outside)
         }
-        LogKind::Organization => checked.extend(
-            id,
-            std::slice::from_ref(&entry),
-            &|_| None,
-        ),
+        LogKind::Organization => checked.extend(id, std::slice::from_ref(&entry), &|_| None),
     }
     .map_err(|_| refusal())?;
     let lowered = appended.lowered_at(place);
@@ -1747,7 +1743,10 @@ pub(crate) fn revocations_for(
         let Record::Grant(grant) = &entry.record else {
             return Err(refused("a revocation is a grant record"));
         };
-        let at = (Uuid::from_bytes(entry.log.id()), Uuid::from_bytes(grant.grantee));
+        let at = (
+            Uuid::from_bytes(entry.log.id()),
+            Uuid::from_bytes(grant.grantee),
+        );
         if grant.level != Level::None
             || !named.contains(&at)
             || found.insert(at, record.clone()).is_some()

@@ -45,13 +45,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
         member.identity(),
         Level::Edit,
     );
-    let checked = check_log(
-        log_of(block),
-        pinned,
-        &[root.clone(), edit.clone()],
-        &none,
-    )
-    .unwrap();
+    let checked = check_log(log_of(block), pinned, &[root.clone(), edit.clone()], &none).unwrap();
     assert_eq!(
         checked.grants.get(&member_id),
         Some(&(Level::Edit, member.identity())),
@@ -129,13 +123,7 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
         Level::Manage,
     );
     assert!(
-        check_log(
-            log_of(block),
-            pinned,
-            &[root.clone(), stranger],
-            &none
-        )
-        .is_err(),
+        check_log(log_of(block), pinned, &[root.clone(), stranger], &none).is_err(),
         "a signer the log does not name grants nothing"
     );
     let above = Authority::Inherited(vec![Link {
@@ -186,17 +174,11 @@ fn a_grant_or_administrator_checks_only_as_one_who_may_make_it_signed_it() {
         "one granted Manage from above grants onward on the log"
     );
     assert!(
-        check_log(
-            log_of(block),
-            pinned,
-            &[root.clone(), from_above],
-            &none
-        )
-        .is_err(),
+        check_log(log_of(block), pinned, &[root.clone(), from_above], &none).is_err(),
         "and not once that log does not give it them as of there"
     );
 
-    let organization = [9; 16];
+    let organization = ORGANIZATION;
     let root = Entry::root(&creator, creator_id, LogId::Organization(organization));
     let pinned = root.hash();
     let make = |by: &RecoverySecret, signer, previous, account, identity, administrator: bool| {

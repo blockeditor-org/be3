@@ -12,7 +12,14 @@ fn a_ban_checks_only_from_an_editor_and_only_a_grant_lifts_it() {
     let block = [7; 16];
     let none = |_: &Asked| None;
     let sign = |by: &RecoverySecret, signer, previous: &Entry, record| {
-        Entry::sign(by, signer, log_of(block), Some(previous.hash()), false, record)
+        Entry::sign(
+            by,
+            signer,
+            log_of(block),
+            Some(previous.hash()),
+            false,
+            record,
+        )
     };
     let grant = |grantee, identity, level| {
         Record::Grant(Grant {

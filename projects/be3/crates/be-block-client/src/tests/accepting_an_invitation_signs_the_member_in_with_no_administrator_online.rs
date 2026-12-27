@@ -131,7 +131,7 @@ async fn accepting_an_invitation_signs_the_member_in_with_no_administrator_onlin
         be_block_keys::LogId::Organization(organization.into_bytes()),
         Some(head),
         false,
-        endorsed.record,
+        endorsed.record.clone(),
     );
     let database = harness.database();
     let position: i64 = database

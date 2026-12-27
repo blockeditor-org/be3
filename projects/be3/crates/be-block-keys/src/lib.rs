@@ -1,17 +1,17 @@
 use std::fmt;
 
 mod access;
-mod signed;
 pub mod aead;
 pub mod lru;
 pub mod merkle;
 pub mod noise;
+mod signed;
 pub use access::{
-    AccessEntry, Administrator, Admits, Asked, Authority, Ban, Below, CarriedKey, Checked, CheckedAsOf, Entry,
-    EntryHash, FORMER_OWNER, Grant, Heads, Invitation, Invited, KeyRole, Label, Level, Link,
-    LogId, LogKind, Logged, Logs, MAX_ANCESTRY, Member, Named, Opened, Opening, Outline, Owner, Parent, Placement,
-    Record, Reduced, Retirement, Root, ShareLink, Step, StepRef, agent_account, answer, check_log,
-    check_log_as_of, proof_path,
+    AccessEntry, Administrator, Admits, Asked, Authority, Ban, Below, CarriedKey, Checked,
+    CheckedAsOf, Entry, EntryHash, FORMER_OWNER, Grant, Heads, Invitation, Invited, KeyRole, Label,
+    Level, Link, LogId, LogKind, Logged, Logs, MAX_ANCESTRY, Member, Named, Opened, Opening,
+    Outline, Owner, Parent, Placement, Record, Reduced, Retirement, Root, ShareLink, Step, StepRef,
+    agent_account, answer, check_log, check_log_as_of, proof_path,
 };
 
 pub use signed::{AsWritten, Statement};
@@ -406,31 +406,17 @@ fn from_key(
     out
 }
 
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct RecoveryPublic(pub [u8; 32]);
 
 /// The public half of an account's signing key.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct SigningPublic(pub [u8; 32]);
 
 /// An account's public keys: the identity key keys are sealed to, and the signing key.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct PublicIdentity {
     pub public: RecoveryPublic,
@@ -792,8 +778,7 @@ impl RecoverySecret {
         sealed: &[u8],
     ) -> Result<PublicIdentity, KeyError> {
         let plain = self.open_from(from, to, KEY_CHANGE_INFO, sealed)?;
-        let change: KeyChange =
-            be_wasm_schema::decode(&plain).map_err(|_| KeyError::Sender)?;
+        let change: KeyChange = be_wasm_schema::decode(&plain).map_err(|_| KeyError::Sender)?;
         match change.account == from.account {
             true => Ok(change.new),
             false => Err(KeyError::Sender),

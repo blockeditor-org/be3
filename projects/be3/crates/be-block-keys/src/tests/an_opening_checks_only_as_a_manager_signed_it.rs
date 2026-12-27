@@ -7,8 +7,7 @@ fn an_opening_checks_only_as_a_manager_signed_it() {
     let (creator_id, member_id) = ([1; 16], [2; 16]);
     let block = [7; 16];
     let none = |_: &Asked| None;
-    let check =
-        |entries: &[Entry]| check_log(log_of(block), entries[0].hash(), entries, &none);
+    let check = |entries: &[Entry]| check_log(log_of(block), entries[0].hash(), entries, &none);
     let opening = |by: &RecoverySecret, signer, previous, level, authority| {
         Entry::sign(
             by,

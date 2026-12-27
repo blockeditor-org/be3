@@ -1,7 +1,7 @@
 use super::*;
 
 use be_block_keys::{
-    Administrator, CarriedKey, Entry, Heads, LogKind, Member, Party, Record, RecoveryPhrase, Step,
+    Administrator, CarriedKey, Entry, Heads, Member, Party, Record, RecoveryPhrase, Step,
 };
 use be_block_protocol::{KeyKind, KeyRow, KeySet, WrappedBy, WrappedKey};
 use be_block_store::Keyring;
@@ -55,7 +55,7 @@ fn a_demotion_hidden_from_an_organization_path_names_no_administrator() {
     steps.push(next(&steps, administrator(true)).into());
     let promoted = steps.last().unwrap().hash();
     let demotion = next(&steps, administrator(false));
-    assert!(demotion.lowers);
+    assert!(demotion.outline.lowers);
     assert!(
         check(&[steps.clone(), vec![Step::Reduced(demotion.reduced())]].concat()).is_err(),
         "a path that reduces a demotion is refused"
@@ -70,7 +70,7 @@ fn a_demotion_hidden_from_an_organization_path_names_no_administrator() {
             invitation: None,
         }),
     );
-    assert!(removal.lowers);
+    assert!(removal.outline.lowers);
     let hidden = [steps.clone(), vec![Step::Reduced(removal.reduced())]].concat();
     let checked = check(&hidden).unwrap();
     assert!(checked.hides_lowering);

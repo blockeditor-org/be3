@@ -55,7 +55,7 @@ async fn a_restarted_device_refuses_a_log_rewritten_under_what_it_kept() {
     let Some(be_block_keys::Step::Entry(last)) = entries.last() else {
         panic!("the device holds its own log whole");
     };
-    rewrite(held, &forged(last.previous));
+    rewrite(held, &forged(last.outline.previous));
     let restarted = harness.device(&owner, &refs, &store).await;
     assert!(
         matches!(restarted.checked_access(block).await, Err(ClientError::Forged(at)) if at == block),

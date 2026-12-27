@@ -11,19 +11,9 @@ fn two_awaited_lowerings_are_kept_across_a_restart_and_a_log_holding_one_is_with
     );
     let creator_id = Uuid::new_v4();
     let block = Uuid::new_v4();
-    let root = Entry::root(
-        &creator,
-        creator_id.into_bytes(),
-        log_of(block),
-    );
+    let root = Entry::root(&creator, creator_id.into_bytes(), log_of(block));
     let check = |steps: &[Step]| {
-        be_block_keys::check_log(
-            log_of(block),
-            root.hash(),
-            steps,
-            &|_| None,
-        )
-        .unwrap()
+        be_block_keys::check_log(log_of(block), root.hash(), steps, &|_| None).unwrap()
     };
     let grant =
         |steps: &[Step], reader: &be_block_keys::RecoverySecret, id: Uuid, level: Level| -> Entry {

@@ -1,3 +1,4 @@
+use super::{block_log, forged};
 use be_block_keys::{
     Authority, Entry, EntryHash, Grant, Level, LogId, Record, RecoveryPhrase, RecoverySecret,
 };
@@ -114,15 +115,7 @@ fn a_stored_log_is_checked_from_its_stored_head_without_loading_it() {
 
     // The head row replaced behind what the server kept: the stored head is not the kept one,
     // so the log is checked from its root, and refused.
-    let mut forged = grants(
-        &creator,
-        log,
-        entries.last().unwrap().hash(),
-        LENGTH * 2,
-        1,
-    )
-    .remove(0);
-    forged.signature[0] ^= 1;
+    let forged = forged(&grants(&creator, log, entries.last().unwrap().hash(), LENGTH * 2, 1)[0]);
     connection
         .execute(
             "UPDATE access_log SET entry = ?1 WHERE block_id = ?2 AND position = ?3",

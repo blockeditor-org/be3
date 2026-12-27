@@ -7,7 +7,10 @@ use be_block_store::{ObjectStore, StoreError};
 use be_lib_parts::Hash;
 use uuid::Uuid;
 
-use super::{Peer, deduplicated, log::{ImportedEntry, Payload}};
+use super::{
+    Peer, deduplicated,
+    log::{ImportedEntry, Payload},
+};
 use crate::{
     ClientError,
     refs::{Creation, Op, Pending},

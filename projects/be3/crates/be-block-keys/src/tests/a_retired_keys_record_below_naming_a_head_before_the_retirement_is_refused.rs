@@ -81,7 +81,14 @@ fn a_retired_keys_record_below_naming_a_head_before_the_retirement_is_refused() 
     // Bob takes a new phrase: his old key is retired in the folder's log, committing to the
     // note's log at Carol's grant. The note's own log is left out of the retirements (as a
     // server could leave it out), so its last word on Bob's key is the old one.
-    let retired = Entry::retirement(&bob, &bob_new, bob_id, log_of(folder), bob_manages.hash(), true);
+    let retired = Entry::retirement(
+        &bob,
+        &bob_new,
+        bob_id,
+        log_of(folder),
+        bob_manages.hash(),
+        true,
+    );
     let committed = retired.clone().committing(
         &bob_new,
         vec![Below {

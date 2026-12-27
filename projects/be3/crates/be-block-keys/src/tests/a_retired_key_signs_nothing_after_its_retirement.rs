@@ -28,12 +28,9 @@ fn a_retired_key_signs_nothing_after_its_retirement() {
     );
     let unendorsed = Entry::retirement(&thief, &thief, account, log_of(block), pinned, false);
     assert!(
-        check_log(
-            log_of(block),
-            pinned,
-            &[root.clone(), unendorsed],
-            &|_| None
-        )
+        check_log(log_of(block), pinned, &[root.clone(), unendorsed], &|_| {
+            None
+        })
         .is_err(),
         "someone retired the account without its key"
     );
@@ -50,13 +47,7 @@ fn a_retired_key_signs_nothing_after_its_retirement() {
     );
     let misplaced = Entry::retirement(&old, &new, account, log_of(block), [0; 32], false);
     assert!(
-        check_log(
-            log_of(block),
-            pinned,
-            &[root.clone(), misplaced],
-            &|_| None
-        )
-        .is_err(),
+        check_log(log_of(block), pinned, &[root.clone(), misplaced], &|_| None).is_err(),
         "an entry chains to the one before it"
     );
     assert!(

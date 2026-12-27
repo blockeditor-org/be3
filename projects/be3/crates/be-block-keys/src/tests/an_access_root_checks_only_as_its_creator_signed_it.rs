@@ -7,8 +7,7 @@ fn an_access_root_checks_only_as_its_creator_signed_it() {
     let block = [7; 16];
     let root = Entry::root(&creator, [1; 16], log_of(block));
     assert_eq!(
-        root.checked_root(log_of(block))
-            .map(|root| root.identity),
+        root.checked_root(log_of(block)).map(|root| root.identity),
         Ok(creator.identity()),
         "a root checks as its creator's"
     );

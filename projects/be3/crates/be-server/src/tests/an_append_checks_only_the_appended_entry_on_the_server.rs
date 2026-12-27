@@ -1,5 +1,7 @@
+use super::{block_log, forged};
 use be_block_keys::{
-    Authority, Entry, EntryHash, Grant, Level, LogId, Record, RecoveryPhrase, RecoverySecret,
+    Authority, Entry, EntryHash, Grant, Level, LogId, LogKind, Record, RecoveryPhrase,
+    RecoverySecret,
 };
 use uuid::Uuid;
 
@@ -71,15 +73,7 @@ fn an_append_checks_only_the_appended_entry_on_the_server() {
     assert_eq!(second, 1, "an append checks only the appended entry");
 
     let mut refused = entries.clone();
-    let mut bad = grants(
-        &creator,
-        log,
-        entries.last().unwrap().hash(),
-        LENGTH + 1,
-        1,
-    )
-    .remove(0);
-    bad.signature[0] ^= 1;
+    let bad = forged(&grants(&creator, log, entries.last().unwrap().hash(), LENGTH + 1, 1)[0]);
     refused.push(bad);
     let (checked, third) = check(&refused);
     assert!(checked.is_err(), "a record that does not follow is refused");

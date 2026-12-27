@@ -1,13 +1,13 @@
 use super::*;
 
-use be_block_keys::{Administrator, Entry, LogKind, Record, RecoveryPhrase, Step};
+use be_block_keys::{Administrator, Entry, Record, RecoveryPhrase, Step};
 use be_block_protocol::{RecoveryKey, SignedLog};
 
 /// A server that labels an organization's log a block's (`SignedLog::kind`) serves no path of it
-/// to prove anything by, so the administrator taking a new phrase signs there that their
-/// retirement may retire an administrator (`Retirement::administrator`): a path that reduces it
-/// is still refused authority, so their stolen old key grants nothing on the organization's.
-/// Had the device signed that it retires a member, a path could hide it.
+/// to prove anything by, and gets no retirement the organization's log takes: what the
+/// administrator taking a new phrase signs names a block's log, as the server said. It says that
+/// it may retire an administrator (`Retirement::administrator`), so a path that reduces it is
+/// refused authority, and their stolen old key grants nothing on the organization's.
 #[test]
 fn a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_administer() {
     let creator = RecoveryPhrase::generate().secret();
@@ -80,8 +80,8 @@ fn a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_ad
 
     let whole = [steps.clone(), vec![retirement.clone().into()]].concat();
     assert!(
-        check(&whole).is_ok(),
-        "the organization's log takes the retirement"
+        check(&whole).is_err(),
+        "the organization's log takes no retirement signed for a block's"
     );
     let hidden = [steps.clone(), vec![Step::Reduced(retirement.reduced())]].concat();
     assert!(

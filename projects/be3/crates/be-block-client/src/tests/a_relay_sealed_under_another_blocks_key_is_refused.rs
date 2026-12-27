@@ -17,10 +17,7 @@ async fn a_relay_sealed_under_another_blocks_key_is_refused() {
             .unwrap()
     };
 
-    assert_eq!(
-        owner.unseal(secret, &seal(secret)).unwrap(),
-        Some(relayed)
-    );
+    assert_eq!(owner.unseal(secret, &seal(secret)).unwrap(), Some(relayed));
     let opened = owner.unseal(secret, &seal(open));
     assert!(
         matches!(opened, Err(ClientError::Forged(block)) if block == secret),

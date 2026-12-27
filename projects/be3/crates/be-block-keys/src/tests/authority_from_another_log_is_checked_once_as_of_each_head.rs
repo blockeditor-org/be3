@@ -89,13 +89,8 @@ fn authority_from_another_log_is_checked_once_as_of_each_head() {
         let held = Logs::new(ORGANIZATION, None, &log).keeping(&kept);
         let outside = |asked: &Asked| answer(&held, below, asked);
         let before = signatures_verified();
-        let checked = check_log(
-            log_of(below),
-            below_log[0].hash(),
-            &below_log,
-            &outside,
-        )
-        .expect("a grant resting on the top checks");
+        let checked = check_log(log_of(below), below_log[0].hash(), &below_log, &outside)
+            .expect("a grant resting on the top checks");
         assert!(checked.grants.contains_key(&[9; 16]));
         (signatures_verified() - before, held.checks())
     };

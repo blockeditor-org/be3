@@ -37,7 +37,12 @@ async fn a_commit_names_the_log_head_it_was_made_on_and_a_reader_compares_it() {
     assert_eq!((named.size, named.root), (kept.size, *kept.root.as_bytes()));
     assert!(
         laptop.keys().identity().signing().verifies(
-&crate::peer::forks::head_statement(laptop.organization(), block, named.size, &Hash::from_bytes(named.root)),
+            &crate::peer::forks::head_statement(
+                laptop.organization(),
+                block,
+                named.size,
+                &Hash::from_bytes(named.root)
+            ),
             &named.signature
         ),
         "the head a commit names is signed by its author"

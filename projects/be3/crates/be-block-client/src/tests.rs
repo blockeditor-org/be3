@@ -13,9 +13,7 @@ use uuid::Uuid;
 
 use super::*;
 use be_block_graph::Access;
-use be_block_keys::{
-    Authority, Entry, Grant, Level, LogKind, Record, RecoveryPhrase, Reduced, Step,
-};
+use be_block_keys::{Authority, Entry, Grant, Level, Record, RecoveryPhrase, Reduced, Step};
 use be_block_keys::{CarriedKey, EntryHash, Heads, Party, RecoveryPublic};
 use be_block_protocol::KeyKind;
 use be_block_store::Keyring;
@@ -768,7 +766,7 @@ fn marked(
 }
 
 /// The access log of `block`, in the organization a test's `KeyBook` is of.
-fn log_of(block: Uuid) -> be_block_keys::LogId {
+pub(crate) fn log_of(block: Uuid) -> be_block_keys::LogId {
     be_block_keys::LogId::Block {
         organization: [0; 16],
         block: block.into_bytes(),

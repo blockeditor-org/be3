@@ -2,7 +2,7 @@ use super::*;
 
 use be_block_graph::Access;
 use be_block_keys::noise::{Responder, hosted_prologue};
-use be_block_keys::{Entry, Grant, Level, LogKind, Record};
+use be_block_keys::{Entry, Grant, Level, Record};
 use be_block_protocol::MemberKind;
 
 use crate::Event;

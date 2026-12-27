@@ -46,19 +46,10 @@ fn a_lowering_this_device_appended_to_the_organizations_log_outdates_its_epochs_
     let mut log: Vec<Step> = vec![organization_root.clone().into()];
     log.push(administrator(&log, true).into());
 
-    let block_root = Entry::root(
-        &creator,
-        creator_id.into_bytes(),
-        log_of(block),
-    );
+    let block_root = Entry::root(&creator, creator_id.into_bytes(), log_of(block));
     let block_log: Vec<Step> = vec![block_root.clone().into()];
-    let block_checked = be_block_keys::check_log(
-        log_of(block),
-        block_root.hash(),
-        &block_log,
-        &|_| None,
-    )
-    .unwrap();
+    let block_checked =
+        be_block_keys::check_log(log_of(block), block_root.hash(), &block_log, &|_| None).unwrap();
 
     let book = crate::KeyBook::new(creator_id, organization, creator.clone(), Keyring::new());
     book.set_pinned(Some(crate::contacts::Pinned {
@@ -76,7 +67,7 @@ fn a_lowering_this_device_appended_to_the_organizations_log_outdates_its_epochs_
     assert!(book.logs_to_read(scope, block).is_empty());
 
     let demotion = administrator(&log, false);
-    assert!(demotion.lowers);
+    assert!(demotion.outline.lowers);
     assert_eq!(book.appended(&demotion.encode()), Some(organization));
     assert!(
         book.outdated(scope, block),

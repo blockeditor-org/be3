@@ -34,12 +34,7 @@ pub struct SignedLogHead {
 
 /// What an account whose device kept the head of `size` entries hashing to `root` of the log of
 /// `block`, in `organization`, signs of it.
-pub(crate) fn head_statement(
-    organization: Uuid,
-    block: Uuid,
-    size: u64,
-    root: &Hash,
-) -> Statement {
+pub(crate) fn head_statement(organization: Uuid, block: Uuid, size: u64, root: &Hash) -> Statement {
     Statement::LogHead {
         organization: organization.into_bytes(),
         block: block.into_bytes(),

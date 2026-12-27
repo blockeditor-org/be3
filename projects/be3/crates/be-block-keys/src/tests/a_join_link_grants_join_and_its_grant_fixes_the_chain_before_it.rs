@@ -25,14 +25,30 @@ fn a_join_link_grants_join_and_its_grant_fixes_the_chain_before_it() {
             authority: Authority::Log,
         }),
     );
-    let joined = Entry::opened(&code, ORGANIZATION, block, made.hash(), player_id, &player, Level::Join);
+    let joined = Entry::opened(
+        &code,
+        ORGANIZATION,
+        block,
+        made.hash(),
+        player_id,
+        &player,
+        Level::Join,
+    );
     let checked = check(&[root.clone(), made.clone(), joined.clone()]).unwrap();
     assert_eq!(
         checked.grants.get(&player_id).map(|(level, _)| *level),
         Some(Level::Join),
         "a Join link grants Join"
     );
-    let viewing = Entry::opened(&code, ORGANIZATION, block, made.hash(), player_id, &player, Level::View);
+    let viewing = Entry::opened(
+        &code,
+        ORGANIZATION,
+        block,
+        made.hash(),
+        player_id,
+        &player,
+        Level::View,
+    );
     assert!(
         check(&[root.clone(), made.clone(), viewing]).is_err(),
         "a Join link grants no more"

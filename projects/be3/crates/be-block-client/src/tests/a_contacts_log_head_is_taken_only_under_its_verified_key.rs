@@ -18,7 +18,15 @@ async fn a_contacts_log_head_is_taken_only_under_its_verified_key() {
     let from_bo = SignedLogHead {
         account: bo.account(),
         head: kept,
-        signature: bo.keys().identity().sign(&crate::peer::forks::head_statement(ada.organization(), chat, kept.size, &kept.root)),
+        signature: bo
+            .keys()
+            .identity()
+            .sign(&crate::peer::forks::head_statement(
+                ada.organization(),
+                chat,
+                kept.size,
+                &kept.root,
+            )),
     };
 
     // Ada pins Bo's key as the server names it, verifying something Bo signed.

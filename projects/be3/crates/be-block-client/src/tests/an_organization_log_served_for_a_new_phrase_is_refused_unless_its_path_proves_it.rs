@@ -1,6 +1,6 @@
 use super::*;
 
-use be_block_keys::{Administrator, Entry, LogKind, Member, Record, RecoveryPhrase, Step};
+use be_block_keys::{Administrator, Entry, Member, Record, RecoveryPhrase, Step};
 use be_block_protocol::{OrganizationPath, RecoveryKey, SignedLog};
 
 /// The device taking a new phrase signs that it retires a member in an organization's log only
@@ -58,7 +58,7 @@ fn an_organization_log_served_for_a_new_phrase_is_refused_unless_its_path_proves
             invitation: None,
         }),
     );
-    assert!(removal.lowers);
+    assert!(removal.outline.lowers);
     let hidden_removal = [steps.clone(), vec![Step::Reduced(removal.reduced())]].concat();
     let demotion = next(&steps, administrator(false));
     steps.push(demotion.clone().into());

@@ -1,3 +1,4 @@
+use super::block_log;
 use be_block_keys::{Authority, Entry, Grant, Level, LogKind, Record, RecoveryPhrase};
 use be_block_protocol::HeldEntry;
 use rusqlite::params;

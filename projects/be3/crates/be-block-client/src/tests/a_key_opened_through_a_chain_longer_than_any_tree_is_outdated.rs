@@ -1,6 +1,6 @@
 use super::*;
 
-use be_block_keys::{CarriedKey, Entry, Heads, LogKind, RecoveryPhrase};
+use be_block_keys::{CarriedKey, Entry, Heads, RecoveryPhrase};
 use be_block_protocol::{KeyKind, KeyRow, KeySet, WrappedBy, WrappedKey};
 use be_block_store::{ContentKey, Keyring};
 
@@ -14,19 +14,10 @@ fn a_key_opened_through_a_chain_longer_than_any_tree_is_outdated() {
     let account = Uuid::new_v4();
     let block = Uuid::new_v4();
     let book = crate::KeyBook::new(account, Uuid::new_v4(), identity.clone(), Keyring::new());
-    let root = Entry::root(
-        &identity,
-        account.into_bytes(),
-        log_of(block),
-    );
+    let root = Entry::root(&identity, account.into_bytes(), log_of(block));
     book.pin_root(block, root.hash());
-    let checked = be_block_keys::check_log(
-        log_of(block),
-        root.hash(),
-        &[root.clone()],
-        &|_| None,
-    )
-    .unwrap();
+    let checked =
+        be_block_keys::check_log(log_of(block), root.hash(), &[root.clone()], &|_| None).unwrap();
     book.note_log(block, &checked, &[root.clone().into()]);
     let (scope, _) = book.mint_scope(block, None).unwrap();
 

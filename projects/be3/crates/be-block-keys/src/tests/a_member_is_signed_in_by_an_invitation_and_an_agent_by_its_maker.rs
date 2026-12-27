@@ -272,14 +272,14 @@ fn a_member_is_signed_in_by_an_invitation_and_an_agent_by_its_maker() {
     let code = InviteCode::generate();
     let opened = invitation(&admin, admin_id, pinned, &code, true);
     let endorsed = Entry::accepted(&code, organization, opened.hash(), person_id, &stranger);
-    let Record::Member(mut member) = endorsed.record else {
+    let Record::Member(mut member) = endorsed.record.clone() else {
         unreachable!()
     };
     member.identity = Some(person.identity());
     let claimed = Entry::signed_with(
         &code.invitation_signing(organization),
         person_id,
-        organization,
+        LogId::Organization(organization),
         Some(opened.hash()),
         false,
         Record::Member(member),
