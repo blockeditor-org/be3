@@ -22,7 +22,9 @@ use crate::hex::HexView;
 
 use state::State;
 use surface::TextSurface;
-use toolbar::{EditorMenu, FormatBar, format_actions, format_bar_shown};
+use toolbar::{
+    FormatBar, SettingsDialog, format_actions, format_bar_shown, insert_action, menu_actions,
+};
 
 const TEXT: &str = "text";
 const FORMAT: &str = "format";
@@ -53,6 +55,7 @@ pub fn TextEditor(editor: Editor) -> NodeId {
     let content = NodeRef::new();
     editor.content(&content);
     action_scope(&content);
+    let insert = insert_action(state);
     let formats = format_actions(state);
 
     let format_bar = format_bar_shown(state);
@@ -63,15 +66,17 @@ pub fn TextEditor(editor: Editor) -> NodeId {
             <TextSurface state={state} />
         }
     };
+    let settings = create_signal(false);
+    menu_actions(state, settings, &insert);
     let format_bar_body = move || {
-        let formats = formats.clone();
+        let (insert, formats) = (insert.clone(), formats.clone());
         view! {
             <DockBar
                 id=FORMAT
                 parent=TEXT
                 placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Start)}
             >
-                <FormatBar state={state} formats={formats.clone()} />
+                <FormatBar state={state} insert={insert.clone()} formats={formats.clone()} />
             </DockBar>
         }
     };
@@ -80,7 +85,7 @@ pub fn TextEditor(editor: Editor) -> NodeId {
             <DockPane id="text" locked=true bare=true>
                 <DockTab id=TEXT title="Text">
                     <List @node_ref=&content spacing=Space::None>
-                        <EditorMenu state={state} />
+                        <SettingsDialog state={state} open={settings} />
                         <ListItem grow=1.0>
                             <Loaded label="Loading the text">|| {
                                 editor.block_content::<TextContent>();

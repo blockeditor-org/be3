@@ -176,6 +176,7 @@ struct Inner {
     scrolled: Signal<Option<ScrollAnchor>>,
     reveals: Trigger,
     focus_pending: Signal<bool>,
+    typing_on: Signal<bool>,
     content: Trigger,
     cursors: Signal<Cursors>,
     selected: Signal<Option<Selected>>,
@@ -212,6 +213,7 @@ impl TextAreaState {
         let reveals = create_trigger();
         let scrolled = create_signal(None);
         let focus_pending = create_signal(false);
+        let typing_on = create_signal(false);
         let touch_mode = create_signal(false);
         let caret_handle = create_signal(false);
         let selected = create_signal(None);
@@ -232,6 +234,7 @@ impl TextAreaState {
             scrolled,
             reveals,
             focus_pending,
+            typing_on,
             content,
             cursors,
             selected,
@@ -498,6 +501,18 @@ impl TextAreaState {
     pub fn focus(&self) {
         let inner = self.0.value();
         inner.focus_pending.set(true);
+    }
+
+    /// `focus` for a person who goes on typing, back from what they chose elsewhere: the on-screen
+    /// keyboard opens with it, on an area that otherwise waits for a tap (`keyboard_on_focus`).
+    pub fn type_on(&self) {
+        self.0.value().typing_on.set(true);
+        self.focus();
+    }
+
+    /// Whether the focus the area has, or is to take, was asked for by `type_on`.
+    pub(super) fn typing_on(&self) -> Signal<bool> {
+        self.0.value().typing_on
     }
 
     /// Whether `focus` was asked since the text area last took a request, taking it: each

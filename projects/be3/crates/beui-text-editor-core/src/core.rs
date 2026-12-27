@@ -318,7 +318,6 @@ pub enum MarkdownCommand {
     Strikethrough,
     InlineCode,
     Link,
-    Image,
     Heading(u8),
     BulletedList,
     NumberedList,
@@ -1123,7 +1122,6 @@ impl Core {
             MarkdownCommand::Strikethrough => self.wrap_markdown_selection(b"~~", b"~~", b"text"),
             MarkdownCommand::InlineCode => self.wrap_inline_code_selection(),
             MarkdownCommand::Link => self.wrap_markdown_selection(b"[", b"](url)", b"link text"),
-            MarkdownCommand::Image => self.wrap_markdown_selection(b"![", b"](url)", b"alt text"),
             MarkdownCommand::Heading(level) => {
                 self.prefix_markdown_lines(MarkdownLinePrefix::Heading(level.clamp(1, 6)))
             }

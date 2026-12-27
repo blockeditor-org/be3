@@ -1,3 +1,4 @@
+use be_sdk_beui::be_block_content::BlockContent;
 use be_wasm_schema::Schema;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -36,7 +37,8 @@ impl ViewStateKind for LineNumbers {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct FocusedEmbed {
     pub id: Uuid,
-    pub source_start: usize,
+    /// Which of the text's widgets it is, as one block may be embedded twice.
+    pub widget: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -214,14 +216,37 @@ impl State {
         self.editor.create_child(image)
     }
 
-    pub fn insert_image_embed(&self, id: Uuid, source_name: &str) {
+    /// Embeds a block where the caret is, which goes behind it. A picture gets a line of its own,
+    /// which shows it, and so does a block put on an empty line; one put among words stays there
+    /// as a link.
+    pub fn embed(&self, id: Uuid, block_type: Uuid, name: &str) {
         let markdown = self.text.language() == TextLanguage::Markdown;
         let link_base = self.link_base.get_untracked();
-        let directive =
-            image_embed_directive(&link_base, self.organization_id, &id, source_name, markdown);
+        let mut directive =
+            image_embed_directive(&link_base, self.organization_id, &id, name, markdown);
+        if markdown {
+            let (before, after) = self.blank_beside_the_caret();
+            if block_type == ImageContent::CONTENT_TYPE || (before && after) {
+                let above = if before { "" } else { "\n" };
+                directive = format!("{above}{directive}\n");
+            }
+        }
         self.text
             .execute(EditorCommand::InsertText(directive.as_bytes()));
         self.text.reveal_cursor();
+    }
+
+    /// Whether the caret's line is blank before it, and after it.
+    fn blank_beside_the_caret(&self) -> (bool, bool) {
+        let bytes = self.text.bytes();
+        let at = self.text.selection_ranges().into_iter().next();
+        let at = at.unwrap_or(0..0);
+        let within = |byte: &&u8| **byte != b'\n';
+        let (before, after) = (&bytes[..at.start], &bytes[at.end..]);
+        (
+            (before.iter().rev().take_while(within)).all(u8::is_ascii_whitespace),
+            (after.iter().take_while(within)).all(u8::is_ascii_whitespace),
+        )
     }
 
     pub fn publish_cursor(&self, visible: bool) {

@@ -1940,6 +1940,7 @@ fn Editing(field: Field) -> NodeId {
         .map(str::to_owned)
         .collect::<Vec<_>>();
     let focused = cx.focused;
+    let typing_on = cx.state.typing_on();
     let field_node = NodeRef::new();
     beui_view::reactive::on_paste(field_node, pastes, move |pasted: ClipItem| {
         paste(&cx, pasted, on_image_paste)
@@ -1968,7 +1969,7 @@ fn Editing(field: Field) -> NodeId {
             focused
             tab_stop
             ime={move || !locked.get()}
-            keyboard={match keyboard_on_focus {
+            keyboard={move || match keyboard_on_focus || typing_on.get() {
                 true => SoftKeyboard::OnFocus,
                 false => SoftKeyboard::OnPress,
             }}
@@ -1977,6 +1978,7 @@ fn Editing(field: Field) -> NodeId {
             on_focus_change={move |is_focused: bool| {
                 focused.set(is_focused);
                 if !is_focused {
+                    typing_on.set(false);
                     blur(&cx);
                 }
                 on_focus_change.call(is_focused);
