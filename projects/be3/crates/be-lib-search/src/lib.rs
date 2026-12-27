@@ -64,6 +64,7 @@ use std::{
 
 pub use query::{Clause, Hit, Query};
 pub use snippet::Snippet;
+pub use table::Table;
 pub use tokens::{fold, terms};
 
 /// A random id the caller picks for each batch, compaction or merge; the
@@ -455,10 +456,9 @@ impl Index {
         Ok(table.get(parts, doc).await?.cloned())
     }
 
-    /// The table entries of a block's documents, removed ones too.
-    pub async fn entries_of(&self, parts: &impl Parts, block: &[u8]) -> Result<Vec<Entry>, Error> {
-        let mut table = table::Edit::new(&self.table);
-        table.entries_of(parts, block).await
+    /// Its table, to look for entries in (`Table::entries_of`).
+    pub fn table(&self) -> Table {
+        Table::new(&self.table)
     }
 
     /// The commit a block was last removed from the index at, if it was: the newest as believed

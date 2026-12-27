@@ -28,6 +28,7 @@ pub mod keys;
 pub mod link;
 mod nudge;
 pub mod offline_choice;
+mod pace;
 mod replicas;
 mod replies;
 pub mod revisions;

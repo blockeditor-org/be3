@@ -91,7 +91,7 @@ fn a_reindexed_document_no_longer_matches_its_old_words() {
     assert_eq!((entry.commit, entry.source), (commit(5), source));
     assert_eq!(found(&index, &store, "uniq7v1x "), [doc(7)].into());
     assert_eq!(
-        run(index.entries_of(&store, &doc(7).block)).unwrap(),
+        run(index.table().entries_of(&store, &doc(7).block)).unwrap(),
         [entry]
     );
 }

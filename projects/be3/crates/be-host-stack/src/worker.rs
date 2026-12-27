@@ -6411,10 +6411,10 @@ impl Tasks {
         });
     }
 
-    /// Has the loop make another pass, as a finished task does: what one pass leaves for the next
-    /// waits for nothing else.
+    /// Has the loop make another pass in the next step, as a finished task does: what one pass
+    /// leaves for the next waits for nothing else.
     pub(super) fn next_pass(&self) {
-        let _ = self.finished.send(());
+        self.spawn(platform::next_step());
     }
 
     /// Runs `task` beside the worker's loop. It counts in `Shared::starting` until it first runs

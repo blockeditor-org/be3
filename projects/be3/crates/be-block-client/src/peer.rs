@@ -1806,14 +1806,23 @@ impl<S: ObjectStore> Peer<S> {
         Ok(KeysRead { opened, served })
     }
 
-    pub fn note(&self, summary: &BlockSummary) {
-        if let Some(key) = summary.key {
-            self.make_current(summary.id, key);
+    /// Keeps what the server said of blocks, in one write however many they are.
+    pub fn note(&self, summaries: &[BlockSummary]) {
+        for summary in summaries {
+            if let Some(key) = summary.key {
+                self.make_current(summary.id, key);
+            }
         }
-        self.observe(std::slice::from_ref(summary));
-        let _ = self.refs.note(&self.summary_with_outbox(summary.clone()));
-        if !summary.access.can_edit() && self.refs.has_pending(summary.id) {
-            let _ = self.move_to_unsent(summary.id, None);
+        self.observe(summaries);
+        let laid: Vec<BlockSummary> = summaries
+            .iter()
+            .map(|summary| self.summary_with_outbox(summary.clone()))
+            .collect();
+        let _ = self.refs.note(&laid);
+        for summary in summaries {
+            if !summary.access.can_edit() && self.refs.has_pending(summary.id) {
+                let _ = self.move_to_unsent(summary.id, None);
+            }
         }
     }
 
@@ -1878,8 +1887,8 @@ impl<S: ObjectStore> Peer<S> {
         let mut arrivals = self.arrivals();
         {
             let mut tried = self.tried.lock().unwrap();
+            self.note(summaries);
             for summary in summaries {
-                self.note(summary);
                 if let Some(key) = summary.key
                     && summary.access.can_view()
                     && !self.keys.has(key)
@@ -2311,7 +2320,7 @@ impl<S: ObjectStore> Peer<S> {
     /// under it.
     async fn scope_under(&self, parent: Uuid) -> Result<(Uuid, Uuid), ClientError> {
         let summary = self.summary(parent).await?;
-        self.note(&summary);
+        self.note(std::slice::from_ref(&summary));
         let scope = scope_of(&summary)?;
         self.signed_below(parent, scope).await?;
         Ok((scope, self.scope_key(scope).await?))
@@ -2323,7 +2332,7 @@ impl<S: ObjectStore> Peer<S> {
     /// key and whether that is so.
     pub(crate) async fn scope_key_making(&self, parent: Uuid) -> Result<(Uuid, bool), ClientError> {
         let summary = self.summary(parent).await?;
-        self.note(&summary);
+        self.note(std::slice::from_ref(&summary));
         let scope = scope_of(&summary)?;
         let unchecked = match self.signed_below(parent, scope).await {
             Err(error) if error.is_unreachable() => true,
@@ -2923,7 +2932,7 @@ impl<S: ObjectStore> Peer<S> {
         };
         made.taken()?;
         self.recorded(&creation.keys);
-        self.note(&response);
+        self.note(std::slice::from_ref(&response));
         self.escrow_created(&creation.keys).await;
         Ok(response)
     }
@@ -4114,7 +4123,7 @@ impl<S: ObjectStore> Peer<S> {
         let response = self.asked_summary(block).await;
         match response {
             Ok(block) => {
-                self.note(&block);
+                self.note(std::slice::from_ref(&block));
                 Ok(self.summary_with_outbox(block))
             }
             Err(error) if error.is_unreachable() => match self.refs.summary(block) {
@@ -4564,9 +4573,7 @@ impl<S: ObjectStore> Peer<S> {
                 for object in &objects {
                     store.put(object)?;
                 }
-                for summary in &blocks {
-                    self.note(summary);
-                }
+                self.note(&blocks);
                 group = &group[blocks.len()..];
                 let blocks = blocks
                     .into_iter()

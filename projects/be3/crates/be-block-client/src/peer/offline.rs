@@ -556,7 +556,7 @@ impl<S: ObjectStore> Peer<S> {
             && summary.key.is_some_and(|key| minted.contains(&key))
         {
             summary.key = None;
-            self.refs.note(&summary)?;
+            self.refs.note(std::slice::from_ref(&summary))?;
         }
         Ok(())
     }
@@ -729,7 +729,7 @@ impl<S: ObjectStore> Peer<S> {
         if let Some(summary) = self.refs.summary(block) {
             let access = self.access_again(&summary);
             if access != summary.access {
-                self.refs.note(&BlockSummary { access, ..summary })?;
+                self.refs.note(&[BlockSummary { access, ..summary }])?;
             }
         }
         Ok(self.refs.restore_unsent(block)?)
@@ -779,7 +779,7 @@ impl<S: ObjectStore> Peer<S> {
         self.recorded(&creation.keys);
         self.refs
             .add_to_listing(Listing::Children(creation.parent), &summary)?;
-        self.note(&summary);
+        self.note(std::slice::from_ref(&summary));
         Ok(summary)
     }
 
@@ -1180,10 +1180,10 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.replace_op(sequence, Op::Create(again.clone()))?;
         self.recorded(&again.keys);
         if let Some(summary) = self.refs.summary(again.block) {
-            self.refs.note(&BlockSummary {
+            self.refs.note(&[BlockSummary {
                 key: Some(key),
                 ..summary
-            })?;
+            }])?;
         }
         Ok(Some(again))
     }
@@ -1300,7 +1300,7 @@ impl<S: ObjectStore> Peer<S> {
                 self.taken(block);
                 self.refs.remove(&[sequence])?;
                 self.keys.made_taken(block);
-                self.note(&summary);
+                self.note(std::slice::from_ref(&summary));
                 self.escrow_created(&creation.keys).await;
                 Ok(Drained::Created { block })
             }
@@ -1313,7 +1313,7 @@ impl<S: ObjectStore> Peer<S> {
                     let served = self.read_keys(Some(vec![block])).await?.served;
                     self.made_as(block, &served)?;
                     let summary = self.asked_summary(block).await?;
-                    self.note(&summary);
+                    self.note(std::slice::from_ref(&summary));
                     self.taken(block);
                     self.refs.remove(&[sequence])?;
                     self.keys.made_taken(block);
@@ -1473,7 +1473,7 @@ impl<S: ObjectStore> Peer<S> {
         match response {
             Ok(be_block_protocol::Described::Block(summary)) => {
                 self.refs.remove(&[sequence])?;
-                self.note(&summary);
+                self.note(std::slice::from_ref(&summary));
                 Ok(Drained::Defined { block })
             }
             // It has content now: what it defined goes in a commit.

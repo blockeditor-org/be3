@@ -35,7 +35,7 @@ async fn a_summary_read_before_a_rotation_never_brings_back_the_old_key() {
     let new_key = owner.summary(note).await.unwrap().key.unwrap();
     assert_ne!(new_key, old_key);
 
-    owner.note(&stale);
+    owner.note(std::slice::from_ref(&stale));
     assert_eq!(
         owner.sealing_key(note).await.unwrap(),
         new_key,
