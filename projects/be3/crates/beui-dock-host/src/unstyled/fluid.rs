@@ -1166,10 +1166,10 @@ fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
     shrunk
 }
 
-/// Lays a pane's panel out at the size it had when a carry of the dock was lifted, until the
-/// carry ends, then at the size it has once the panes come to rest, clipped by the pane as it
-/// moves: resizing a panel each frame would lay out and present every app and program in it again
-/// (projects/be3/guides/apps/runtime.md, Settling).
+/// Lays a pane's panel out, with the tool bars around it, at the size it had when a carry of the
+/// dock was lifted, until the carry ends, then at the size it has once the panes come to rest,
+/// clipped by the pane as it moves: resizing a panel each frame would lay out and present every
+/// app and program in it again (projects/be3/guides/apps/runtime.md, Settling).
 #[component]
 pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
     let within = use_context::<Springing>();
