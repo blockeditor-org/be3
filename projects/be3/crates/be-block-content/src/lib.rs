@@ -415,7 +415,8 @@ pub trait LiveEdit: BlockContent {
     }
 
     /// What `session_state`'s bytes are, as `BlockContent::schema` says of `encode`'s: a journal
-    /// is read only by a build whose formats are its writer's.
+    /// is read only by a build whose formats are its writer's. Empty for a type that never has any,
+    /// whose operations name no positions.
     fn session_schema() -> String {
         String::new()
     }
