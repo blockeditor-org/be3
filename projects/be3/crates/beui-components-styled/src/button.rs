@@ -10,6 +10,7 @@ use crate::list::List;
 use crate::place::{Place, Placed};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize};
+use crate::theme::use_tap_room;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -50,27 +51,28 @@ impl Place {
         Padding::symmetric(horizontal, vertical)
     }
 
-    pub(crate) fn width(self, icon_only: bool, pointer: MainPointer) -> Length {
+    /// `row` is how high a row of a title bar is (`title_row`).
+    pub(crate) fn width(self, icon_only: bool, pointer: MainPointer, row: Size) -> Length {
         match (self, icon_only) {
-            (Place::Page | Place::Line | Place::Title, true) if pointer == MainPointer::Coarse => {
+            (Place::Title, true) => Length::AtLeast(row),
+            (Place::Page | Place::Line, true) if pointer == MainPointer::Coarse => {
                 Length::AtLeast(Size::Touch)
             }
             (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, true) => Length::AtLeast(MIN_HIT),
-            (Place::Title, true) => Length::AtLeast(Size::Row),
             (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
             (_, false) => Length::INTRINSIC,
         }
     }
 
-    pub(crate) fn height(self, icon_only: bool, pointer: MainPointer) -> Length {
+    pub(crate) fn height(self, icon_only: bool, pointer: MainPointer, row: Size) -> Length {
         match (self, icon_only) {
-            (Place::Page | Place::Line | Place::Title, _) if pointer == MainPointer::Coarse => {
+            (Place::Title, _) => Length::AtLeast(row),
+            (Place::Page | Place::Line, _) if pointer == MainPointer::Coarse => {
                 Length::AtLeast(Size::Touch)
             }
             (Place::Bar, _) => Length::AtLeast(Size::Toolbar),
             (Place::Row, _) => Length::AtLeast(MIN_HIT),
-            (Place::Title, _) => Length::AtLeast(Size::Row),
             (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
             (Place::Page | Place::Line, false) => Length::INTRINSIC,
         }
@@ -117,6 +119,11 @@ impl Place {
             _ => Stroke::Focus,
         }
     }
+}
+
+/// How high a row of a title bar is, and a button in it, whose piece of the row it fills.
+pub fn title_row() -> Memo<Size> {
+    use_tap_room(Size::Row)
 }
 
 /// What pressing a button means, which decides how it looks with the [`Place`] it is in.
@@ -419,8 +426,13 @@ pub fn ButtonFace(
         (place, icon_only) => place.padding(icon_only),
     });
     let pointer = use_main_pointer();
-    let width = create_memo(move || place.get().width(icon_only.get(), pointer.get()));
-    let height = create_memo(move || place.get().height(icon_only.get(), pointer.get()));
+    let row = title_row();
+    let width = create_memo(move || place.get().width(icon_only.get(), pointer.get(), row.get()));
+    let height = create_memo(move || {
+        place
+            .get()
+            .height(icon_only.get(), pointer.get(), row.get())
+    });
     view! {
         <Tooltip label={tooltip}>
             <FocusRing

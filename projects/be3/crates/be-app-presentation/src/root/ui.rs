@@ -462,10 +462,7 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
                         when={|notes: &Notes| matches!(notes, Notes::Loading | Notes::Missing)}
                     >|notes: ReadSignal<Notes>|
                         <Frame padding=NOTES_PADDING>
-                            <Text
-                                style=TextStyle::CAPTION
-                                @test_id={"presentation.notes.status"}
-                            >
+                            <Text style=TextStyle::CAPTION @test_id={"presentation.notes.status"}>
                                 {create_memo(move || match notes.with(|notes| matches!(notes, Notes::Loading)) {
                                     true if slides.count() == 0 => {
                                         "Each slide has notes of its own.".to_owned()
@@ -552,9 +549,7 @@ fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
                 <List spacing=Space::None>
                     <Show value={empty}>
                         <Frame padding=FILMSTRIP_PADDING>
-                            <Text style=TextStyle::CAPTION>
-                                "Add a slide to start this deck."
-                            </Text>
+                            <Text style=TextStyle::CAPTION>"Add a slide to start this deck."</Text>
                         </Frame>
                     </Show>
                     <ListItem grow=1.0>

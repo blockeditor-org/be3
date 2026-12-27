@@ -18,11 +18,7 @@ fn a_document_carried_over_its_own_tab_of_three_panes_is_shown_only_where_it_wou
     docks.over(between);
     assert!(!shown(&docks), "nor is there a place between two panes");
     docks.over(third.center());
-    assert_eq!(docks.opening().left_bottom(), third.left_bottom());
-    assert!(
-        docks.opening().width() < third.width() * 2.0,
-        "in that pane"
-    );
+    assert!(fills(third, docks.opening()), "in that pane");
     docks.harness.up(third.center(), PointerButton::Primary);
     docks.harness.frames_to_settle();
     assert_eq!(docks.content(2).left_bottom(), third.left_bottom());
