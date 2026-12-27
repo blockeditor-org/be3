@@ -62,7 +62,7 @@ const GLSL_LAMPS = `
 uniform highp usampler3D uLC; uniform highp sampler2D uLD;
 /** Direct light from the lamps near a point, with highlights. */
 vec3 lamps(vec3 w,vec3 n,vec3 V,float gl,out vec3 sp){
-  vec3 L=vec3(0);sp=vec3(0);float pl=platOf(w.x);vec3 q=vec3(w.x-platX(pl)+104.,w.z+104.,w.y+36.)*.25;if(q.x<0.||q.y<0.||q.z<0.||q.x>=52.||q.y>=52.||q.z>=56.)return L;ivec3 c=ivec3(q);c.x=(c.x+int(pl)*52)*2;
+  vec3 L=vec3(0);sp=vec3(0);float pl=platOf(w.x);vec3 q=vec3(w.x-platX(pl)+104.,w.z+104.,w.y+36.)*.25;if(q.x<-3.||q.y<-3.||q.z<0.||q.x>=55.||q.y>=55.||q.z>=56.)return L;q.xy=clamp(q.xy,0.,51.9);/* what hangs over the edge is lit by the lamps next to it */ivec3 c=ivec3(q);c.x=(c.x+int(pl)*52)*2;
   for(int j=0;j<2;j++){uvec4 id=texelFetch(uLC,c+ivec3(j,0,0),0);for(int k=0;k<4;k++){int i=int(id[k]);if(i==0)return L;vec4 a=texelFetch(uLD,ivec2(0,i),0);vec3 d=a.xyz-w;float r2=dot(d,d),x=r2/(a.w*a.w);if(x>=1.)continue;vec3 I=texelFetch(uLD,ivec2(1,i),0).rgb*(1.-x)*(1.-x)/(r2+.35);d*=inversesqrt(r2+1e-4);float nl=dot(n,d);
     L+=I*max(nl*.9+.1,0.);if(gl>.03&&nl>0.){float s=mix(12.,220.,gl);sp+=I*pow(max(dot(n,normalize(d+V)),0.),s)*(s+8.)*.04*gl*nl;}}}
   return L;}
