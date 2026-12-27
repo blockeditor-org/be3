@@ -31,14 +31,14 @@ fn punched(output: &crate::native::FrameOutput) -> Vec<Rect> {
 }
 
 /// A pane of an effect is a hole for its host to draw it under, and so is what shows between panes
-/// of it, in the same places as without it. Another effect being drawn changes nothing.
+/// of it, shaded by its fill, in the same places as without it. Another effect being drawn changes nothing.
 #[test]
 fn a_frame_is_an_effect_its_host_draws_and_a_plain_fill_where_none_does() {
     let _root = crate::reactive::RootScope::new();
     let (piece, seam) = (NodeRef::new(), NodeRef::new());
     let document = build_node(move || {
         view! {
-            <Frame @node_ref=&seam fill=SEAM effect={ripples(EffectPart::Gap)}>
+            <Frame @node_ref=&seam fill=SEAM effect={ripples(EffectPart::Gap { shade: 0.5 })}>
                 <List spacing=0.0>
                     <Frame
                         @node_ref=&piece
@@ -68,6 +68,7 @@ fn a_frame_is_an_effect_its_host_draws_and_a_plain_fill_where_none_does() {
     harness.context().windows().set_hosted_effects(&["ripples"]);
     let rippled = harness.frame(Vec::new());
     assert_eq!((painted(&rippled, PIECE), painted(&rippled, SEAM)), (0, 0));
+    assert_eq!(painted(&rippled, SEAM.scale_alpha(0.5)), 1);
     assert_eq!(harness.document().node_rect(piece.get()), place);
     let around = harness.document().node_rect(seam.get());
     assert_eq!(

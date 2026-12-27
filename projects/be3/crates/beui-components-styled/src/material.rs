@@ -17,9 +17,9 @@ pub enum Material {
     None,
     /// What content lies on, in the content's own background. Only its edges are glass.
     Plate,
-    /// The empty rest of a title bar or a bar.
-    Clear,
-    /// Tabs and the parts of a bar.
+    /// The empty rest of a title bar or a bar, with its grip and its tools.
+    Bar,
+    /// Tabs.
     Chrome,
     /// The chosen or focused one of them.
     Active,
@@ -28,12 +28,17 @@ pub enum Material {
     /// What closes a window.
     Danger,
     /// What lies between the pieces a frame holds: its fill shows there where they are not glass,
-    /// and where they are, whatever is behind them all.
+    /// and where they are, whatever is behind them all shows faintly through it.
     Seam,
 }
 
 const NO_LIGHT: [f32; 3] = [0.0; 3];
-const FROST: f32 = 0.085;
+/// How far every face that is written on scatters what is behind it: far enough that no letter or thin
+/// line there keeps its shape beside those on the glass.
+const FROST: f32 = 0.16;
+/// How much of a seam's fill stays over what shows between panes, so that a bright page is no brighter
+/// there than the panes' own edges.
+const SEAM_SHADE: f32 = 0.8;
 /// How much of each colour glass takes from light along its way through, at full strength.
 const TINT: [f32; 3] = [0.70, 0.19, 0.035];
 const TINT_IN_DARK: f32 = 1.34;
@@ -51,7 +56,7 @@ fn plus(light: [f32; 3], more: f32) -> [f32; 3] {
 impl Material {
     pub const ALL: [Material; 7] = [
         Material::Plate,
-        Material::Clear,
+        Material::Bar,
         Material::Chrome,
         Material::Active,
         Material::Panel,
@@ -63,7 +68,7 @@ impl Material {
         match self {
             Material::None => "none",
             Material::Plate => "plate",
-            Material::Clear => "clear",
+            Material::Bar => "bar",
             Material::Chrome => "chrome",
             Material::Active => "active",
             Material::Panel => "panel",
@@ -81,7 +86,7 @@ impl Material {
             (Material::Seam, _) => ColorRole::Seam,
             (Material::Danger, true) => ColorRole::DangerSoft,
             (Material::Chrome | Material::Panel, true) => ColorRole::State(StateShade::Hover),
-            (Material::Clear | Material::Chrome | Material::Panel | Material::Danger, _) => {
+            (Material::Bar | Material::Chrome | Material::Panel | Material::Danger, _) => {
                 ColorRole::Surface
             }
         }
@@ -99,7 +104,7 @@ impl Material {
         match self {
             _ if !has_glass(kind) => None,
             Material::None => None,
-            Material::Seam => Some(EffectPart::Gap),
+            Material::Seam => Some(EffectPart::Gap { shade: SEAM_SHADE }),
             _ => Some(EffectPart::Pane {
                 params: self.look(kind, hovered, background).params().into(),
                 reach,
@@ -150,8 +155,7 @@ impl Material {
                 false => glow,
             },
             frost: match self {
-                Material::Plate | Material::Clear => 0.0,
-                Material::Panel => 0.16,
+                Material::Plate => 0.0,
                 _ => FROST,
             },
             edge,

@@ -1,10 +1,13 @@
 # Glass
 
-**Waiting, so start none of it unasked.** Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md,
-which rewrites the types every view would report its glass in. Steps 4 to 6 wait for the bars that float over a phone's page, which are
-being built apart from this plan, with the page behind the bar and told its insets, whether or not there is glass: what
-they come to replaces "How a phone is laid out" below where they differ. Until step 6 Android's host offers no glass
-(`HostEffects::None`).
+**Where it stands.** Steps 4 to 6, glass on the phone, are next: they start once the bars that float over a phone's page
+have landed, which are being built apart from this plan, with the page behind the bar and told its insets, whether or not
+there is glass. What they come to replaces "How a phone is laid out" below where they differ. Until step 6 Android's host
+offers no glass (`HostEffects::None`). Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md, which
+rewrites the types every view would report its glass in.
+
+What is known and left so: Space draws with a `Glazier` of its own, since only one listener hears when glass is newly ready;
+and a pane whose parameters cannot be read shows nothing in its hole.
 
 Windows, title bars, tabs, tool bars and popups can be slabs of refracting glass, after
 github.com/pfgithub/glassui: what lies behind bends through their edges, blurs behind frosted parts and
@@ -75,7 +78,7 @@ In points, in every theme and with glass on or off:
 - The desktop's three bars (projects/be3/guides/desktop/shell.md, The bars) stay three movable dock bars. The
   band they share is 38 high and 8 from the display's edges, with outer corners of radius 10, and reads as one slab:
   `Chrome` tiles (the focused window's chip and an open popup's button `Active`, a hidden window's `Faint`) with
-  `Clear` between, 0.5 apart.
+  `Bar` between, 0.5 apart.
 - A popover is one `Panel` of radius 12.
 
 ### How a phone is laid out

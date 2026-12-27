@@ -93,6 +93,8 @@ impl Glazier {
 #[derive(Default)]
 pub(crate) struct Glazed {
     pool: Option<Rc<Pool>>,
+    /// The window's pixels in the frame prepared last.
+    size: (u32, u32),
     /// The picture the frame prepared last is drawn into, until it is painted.
     picture: Option<Picture>,
     /// The slabs, laid for a window of these pixels at this scale, until one changes.
@@ -172,8 +174,16 @@ impl Glazed {
         let size = (at.screen.x as u32, at.screen.y as u32);
         let scale = at.pixels_per_point;
         let pool = self.pool.get_or_insert_with(|| glazier.pool());
-        let held = self.picture.take().or_else(|| pool.0.borrow_mut().pop());
-        let fits = held.filter(|picture| picture.holds(size) && glass.made(picture));
+        let was = std::mem::replace(&mut self.size, size);
+        let mut free = pool.0.borrow_mut();
+        free.extend(self.picture.take());
+        if was.0 > size.0 || was.1 > size.1 {
+            // What was large enough for the window before it shrank is let go.
+            free.retain(|picture| picture.size() == glass.rounded(size));
+        }
+        let fits = |picture: &Picture| picture.holds(size) && glass.made(picture);
+        let fits = (free.iter().position(fits)).map(|at| free.swap_remove(at));
+        drop(free);
         let picture = self
             .picture
             .insert(fits.unwrap_or_else(|| glass.picture(size)));

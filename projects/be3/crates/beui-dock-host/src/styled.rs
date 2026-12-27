@@ -726,7 +726,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
     let width = create_memo(move || Size::Custom(size.get().x + 2.0 * PLATE_EDGE.px()));
     let material = create_memo(move || match notice.with(Option::is_some) {
         true => Material::Active,
-        false => Material::Clear,
+        false => Material::Bar,
     });
     let height = row_height();
     let corners = CornerSet::new(true, !closable, false, false);
@@ -860,7 +860,7 @@ fn DockTitleBar(
     let rest = tabs.unwrap_or_else(|| {
         view! {
             <Pane
-                material=Material::Clear
+                material=Material::Bar
                 height={piece_height(|| false)}
                 padding={Padding::horizontal(TAB_PADDING_HORIZONTAL)}
             >
@@ -937,7 +937,7 @@ fn DockSideBar(
         move |column: bool| create_memo(move || icons_only.get() == column && closable.get());
     let rest = tabs.unwrap_or_else(|| {
         view! {
-            <Pane material=Material::Clear padding={Padding::all(BAR_PADDING)}>
+            <Pane material=Material::Bar padding={Padding::all(BAR_PADDING)}>
                 <Text overflow=Overflow::Ellipsis>{title}</Text>
             </Pane>
         }
@@ -948,7 +948,7 @@ fn DockSideBar(
                 <List direction=Direction::Horizontal spacing=GAP>
                     {grip}
                     <ListItem grow=1.0>
-                        <Pane material=Material::Clear />
+                        <Pane material=Material::Bar />
                     </ListItem>
                     <DockTools
                         menu={menu_in(false)}
@@ -994,7 +994,7 @@ fn DockTools(
             let (label, test_prefix) = (label.clone(), test_prefix.clone());
             view! {
                 <ListItem gap=0.0>
-                    <Pane material=Material::Clear height align=Align2::CENTER>
+                    <Pane material=Material::Bar height align=Align2::CENTER>
                         <Interactive capture_presses=true>
                             <AtPlace place=Place::Title>||
                                 <Toolbar label actions=menu room direction test_prefix />
@@ -1071,7 +1071,7 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                 <Pane
                     material={move || match bare.get() {
                         true => Material::Plate,
-                        false => Material::Clear,
+                        false => Material::Bar,
                     }}
                     height={rest_height(direction)}
                 />
@@ -1095,7 +1095,7 @@ fn StripCuts(direction: Direction, position: Signal<Option<ScrollPosition>>) -> 
         view! {
             <Show value={shown}>
                 <Pane
-                    material=Material::Clear
+                    material=Material::Bar
                     height={rest_height(direction)}
                     padding={Padding::symmetric(Space::Xs2, Space::None)}
                     align=Align2::CENTER
@@ -1205,7 +1205,7 @@ fn DockEnd(
                 },
                 End::Corner => view! {
                     <Pane
-                        material=Material::Clear
+                        material=Material::Bar
                         width={Size::Custom(WINDOW_RADIUS.px())}
                         height={Size::Custom(WINDOW_RADIUS.px())}
                         radius=WINDOW_RADIUS
@@ -1294,7 +1294,7 @@ fn DockGrip(handle: DockGripHandle) -> NodeId {
     });
     view! {
         <Pane
-            material=Material::Clear
+            material=Material::Bar
             width=GRIP_WIDTH
             height
             align=Align::Center

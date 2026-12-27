@@ -35,7 +35,7 @@ fn text_on_a_windows_frame_can_be_read_whatever_shows_through_it() {
         ];
         // A plate is its own colour. The close button shows a glyph in the default colour alone.
         let materials = [
-            (Material::Clear, &colors[..]),
+            (Material::Bar, &colors[..]),
             (Material::Chrome, &colors[..]),
             (Material::Active, &colors[..]),
             (Material::Panel, &colors[..]),

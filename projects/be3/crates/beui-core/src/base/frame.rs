@@ -130,8 +130,15 @@ impl FrameNode {
         if let Some(effect) = effect.filter(|effect| windows.hosts_effect(effect.name)) {
             // The effect shows through its window from under it, whatever the window drew there,
             // and so does what lies between panes of it.
-            if effect.part != EffectPart::Gap || !self.style.fill.is_clear() {
-                painter.punch(rect, self.style.radius.least());
+            let fill = self.style.fill;
+            match effect.part {
+                EffectPart::Pane { .. } => painter.punch(rect, self.style.radius.least()),
+                EffectPart::Gap { shade } if !fill.is_clear() => {
+                    painter.punch(rect, self.style.radius.least());
+                    let fill = doc.preferences().resolve_color(fill);
+                    painter.rect_filled(rect, self.style.radius, fill.scale_alpha(shade));
+                }
+                EffectPart::Gap { .. } => {}
             }
             if let Some(child) = self.child {
                 crate::paint::paint(doc, painter, rects, child);

@@ -429,12 +429,17 @@ impl Glass {
         self.device == laid.device
     }
 
+    /// The pixels of a picture for frames of `size`.
+    pub fn rounded(&self, size: (u32, u32)) -> (u32, u32) {
+        let most = self.device.limits().max_texture_dimension_2d;
+        let side = |side: u32| side.max(1).next_multiple_of(STEP).min(most);
+        (side(size.0), side(size.1))
+    }
+
     /// A picture for frames of `size` pixels, and some larger, so that a window being resized takes
     /// a new one only now and then.
     pub fn picture(&self, size: (u32, u32)) -> Picture {
-        let most = self.device.limits().max_texture_dimension_2d;
-        let side = |side: u32| side.max(1).next_multiple_of(STEP).min(most);
-        let size = (side(size.0), side(size.1));
+        let size = self.rounded(size);
         let levels = LEVELS;
         let texture = |label, format, mip_level_count, usage| {
             self.device.create_texture(&wgpu::TextureDescriptor {
