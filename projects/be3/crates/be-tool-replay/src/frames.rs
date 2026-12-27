@@ -1,6 +1,21 @@
 use std::collections::BTreeMap;
 
+use be_wasm_dylink::{PLAN_SECTION, Plan};
 use be_wasm_ops::{FrameHead, MethodId, OpId, method_id, open::MethodNames};
+
+/// The libraries `module` links, each by its SHA-256.
+pub fn libraries(module: &[u8]) -> Result<Vec<String>, String> {
+    let sections = wasmparser::Parser::new(0).parse_all(module).flatten();
+    let plan = sections.into_iter().find_map(|section| match section {
+        wasmparser::Payload::CustomSection(section) if section.name() == PLAN_SECTION => {
+            Some(Plan::read(section.data()))
+        }
+        _ => None,
+    });
+    Ok(plan
+        .transpose()?
+        .map_or_else(Vec::new, |plan| plan.libraries))
+}
 
 /// What a guest's frames and calls are named by, and the ops they are of.
 pub struct Names {
