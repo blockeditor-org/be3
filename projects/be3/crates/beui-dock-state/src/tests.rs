@@ -58,6 +58,7 @@ mod a_stage_stands_in_for_the_tab_of_every_joined_dock_around_it;
 mod a_subtree_names_where_its_moved_out_tabs_went_and_grafting_puts_them_back;
 mod a_tab_a_kept_layout_lacks_stays_behind_the_one_shown;
 mod a_tab_alone_in_its_pane_keeps_its_documents;
+mod a_tab_beside_a_document_opens_in_a_side_pane_of_its_tab;
 mod a_tab_closed_outside_its_area_comes_back_in_it;
 mod a_tab_closed_while_switching_leaves_the_switch;
 mod a_tab_declared_in_a_window_that_is_not_open_opens_the_window;
@@ -186,7 +187,7 @@ fn linked(tabs: &[u64], links: &[(u64, u64)]) -> DockSpec {
     let links = links.iter();
     DockSpec {
         opens_in: links
-            .map(|(tab, from)| (TabId::new(*tab), TabId::new(*from)))
+            .map(|(tab, from)| (TabId::new(*tab), DockOpensIn::After(TabId::new(*from))))
             .collect(),
         ..spec(pane("editors", tabs))
     }
@@ -253,7 +254,7 @@ fn tabs(state: &DockState, entries: Vec<Entry>) -> Vec<u64> {
 /// The dock of its own of a document, whose tabs are numbered from ten times the document's number.
 fn inner(document: u64) -> DockSpecNode {
     let tabs = [document * 10, document * 10 + 1];
-    pane(&format!("joined:{document}/inner"), &tabs)
+    kept(&format!("joined:{document}/inner"), &tabs)
 }
 
 /// Documents 1 and 2, each with a dock of its own joined in its place, and `others` after them.

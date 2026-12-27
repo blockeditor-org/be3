@@ -14,7 +14,7 @@ fn lets_a_player_dig_through_the_editor_that_hosts_the_hunt() {
 
     // An organization whose links admit anyone with an account, as a game's would.
     create_organization(&mut laptop, "Studio");
-    laptop.click("Tab \"Settings\"");
+    open_settings(&mut laptop);
     reach_policies(&mut laptop);
     laptop.click("#settings.organization");
     laptop.click("#settings.organization.share-links");

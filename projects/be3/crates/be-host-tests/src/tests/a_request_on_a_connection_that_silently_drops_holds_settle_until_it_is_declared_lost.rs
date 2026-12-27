@@ -8,7 +8,7 @@ fn a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declar
     let server = server();
     let dev = server.account("Dev");
     let mut host = HostTest::device(&dev);
-    host.click("Tab \"Settings\"");
+    open_settings(&mut host);
     host.wait("#settings.storage");
     host.synced();
 

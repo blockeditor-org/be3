@@ -11,8 +11,8 @@ fn a_canvas_revision_previews_under_its_revision_bar() {
     // History keeps one state per minute: the empty canvas's minute passes before the edit.
     host.pause(60_000);
     host.synced();
-    host.run(&["scroll", "Tab \"Settings\"", "0", "200"]);
-    host.click("Tab \"History\"");
+    host.click(MORE);
+    host.click(HISTORY);
     host.wait("UTC · Current");
     let original = host
         .tree()

@@ -38,7 +38,7 @@ finger never makes. Around each gesture, `drive record start DIR` / `record stop
 second, so the apps' code is warm.
 
 Gestures to cover at least: opening a new and an existing block of each kind (text, canvas,
-chat, a file opened in a program), switching the side pane's tabs, renaming in the files pane,
+chat, a file opened in a program), switching a tab's documents, opening the settings and a document's history, renaming in the files pane,
 the editors' menus and the block picker, the desktop's Apps panel and Status bar, bringing a
 window to the front, the on-screen keyboard, typing and pasting into a long text,
 scrolling (finger, wheel), pinch and pan, a pen stroke and the eraser on a canvas, a hovering pen,

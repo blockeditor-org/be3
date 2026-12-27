@@ -6,7 +6,8 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use beui_dock_state::{
-    DockAlign, DockBarPlacement, DockEdge, DockWindowOpening, SIDEBAR_WIDTH, SplitSize, TabId,
+    DockAlign, DockBarPlacement, DockEdge, DockOpensIn, DockWindowOpening, SIDEBAR_WIDTH,
+    SplitSize, TabId,
 };
 use beui_view::reactive::macro_support::OptionalTakes;
 use beui_view::reactive::*;
@@ -251,7 +252,7 @@ pub(crate) enum EntryKind {
         unread: Memo<u32>,
         on_close: Option<Callback<()>>,
         back_closes: bool,
-        opens_in: Option<DockId>,
+        opens_in: Option<DockOpensIn<DockId>>,
         may_fullscreen: Memo<bool>,
         may_hide: bool,
         see_through: bool,
@@ -440,8 +441,8 @@ where
 /// out, for a body that fills the panel itself.
 ///
 /// `back_closes=false` keeps back from closing the tab as it leaves it (a program's window, whose close ends
-/// the program). `opens_in` is the document a link in opened this one, which is added to that one's
-/// tab, after it, rather than as a tab of its own; it counts only as the tab is added.
+/// the program). `opens_in` names the open document whose tab this one is added to, after it or beside
+/// it, rather than as a tab of its own; it counts only as the tab is added.
 /// `see_through` shows what is drawn under the dock, so nothing fills behind it and it never floats
 /// into a window. `group` names which tabs are one app's, for `next_of_group`.
 /// `unread` shows beside the title as a badge (`CountBadge`, "3 unread" to a pointer or a screen
@@ -460,7 +461,7 @@ pub fn DockTab(
     #[prop(default = 0)] unread: Prop<u32>,
     on_close: Option<Callback<()>>,
     #[prop(default = true)] back_closes: bool,
-    opens_in: Option<DockId>,
+    opens_in: Option<DockOpensIn<DockId>>,
     #[prop(default = false)] may_fullscreen: Prop<bool>,
     #[prop(default = false)] may_hide: bool,
     #[prop(default = false)] see_through: bool,

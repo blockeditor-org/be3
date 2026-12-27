@@ -56,7 +56,7 @@ fn an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens() {
     host.wait("TreeItem \"be3-imported");
     host.run(&["settle"]);
     host.gone("#keyboard.close");
-    for tab in ["Text", "be3-imported", "Text", "Settings", "Files"] {
+    for tab in ["Text", "be3-imported", "Text"] {
         host.run(&["tap", &format!("Tab \"{tab}")]);
         host.run(&["settle"]);
         host.gone("#keyboard.close");

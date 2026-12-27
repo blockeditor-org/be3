@@ -12,8 +12,8 @@ fn revision_history_previews_and_restores_a_text_file() {
     // minute and takes the original's place in its row.
     host.pause(60_000);
     host.synced();
-    host.run(&["scroll", "Tab \"Settings\"", "0", "200"]);
-    host.click("Tab \"History\"");
+    host.click(MORE);
+    host.click(HISTORY);
     host.wait("UTC · Current");
     let original = host
         .tree()

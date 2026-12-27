@@ -58,6 +58,7 @@ fn a_page_of_changes_to_rows_not_held_is_asked_again_whole() {
 
     let second = Uuid::new_v4();
     show(&mut fixture, second, None);
+    fixture.show_history();
     let (request, since) = listing(&mut fixture, second).expect("the other file lists its history");
     assert_eq!(since, None, "another file's history is asked whole");
     fixture.test.answer(

@@ -11,7 +11,7 @@ fn opens_a_share_link_for_an_outsider_as_a_guest() {
     let mut host = HostTest::device(&dev);
     create_organization(&mut host, "Studio");
     // The organization lets links admit anyone with an account.
-    host.click("Tab \"Settings\"");
+    open_settings(&mut host);
     reach_policies(&mut host);
     host.click("#settings.organization");
     host.click("#settings.organization.share-links");

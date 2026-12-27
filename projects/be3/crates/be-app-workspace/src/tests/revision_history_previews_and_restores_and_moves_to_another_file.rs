@@ -19,11 +19,11 @@ fn listing(
             } if asked == block.into_bytes() => Some(reply),
             _ => None,
         })
-        .expect("the active file requests its history")
+        .expect("the file asked for lists its history")
 }
 
 #[test]
-fn revision_history_follows_the_active_file_and_previews_it() {
+fn revision_history_previews_and_restores_and_moves_to_another_file() {
     let (mut fixture, opened) = editor_sized(Some(Vec2::new(1100.0, 720.0)));
     show(&mut fixture, opened, None);
     let asked = fixture.test.take_requests();
@@ -31,7 +31,7 @@ fn revision_history_follows_the_active_file_and_previews_it() {
         !asked
             .iter()
             .any(|call| matches!(call, HostCall::ListRevisions { .. })),
-        "nothing is listed while the History tab is behind another: {asked:?}"
+        "nothing is listed before the history is asked for: {asked:?}"
     );
     fixture.test.set_histories([(
         opened,
@@ -50,7 +50,7 @@ fn revision_history_follows_the_active_file_and_previews_it() {
             _ => None,
         })
         .collect();
-    assert_eq!(asked.len(), 1, "showing the tab lists the history once");
+    assert_eq!(asked.len(), 1, "opening it lists the history once");
     let request = asked.remove(0);
     fixture.test.answer(
         request,
@@ -139,6 +139,7 @@ fn revision_history_follows_the_active_file_and_previews_it() {
     assert!(fixture.shown().contains(&opened));
     let second = Uuid::new_v4();
     show(&mut fixture, second, None);
+    fixture.show_history();
     let request = listing(&mut fixture, second);
     fixture.test.answer(request, Ok(whole(Vec::new())));
     fixture.settle();
