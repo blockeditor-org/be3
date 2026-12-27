@@ -237,33 +237,21 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(seen)
     }
 
-    /// Walks `descendant`'s history only until it reaches `ancestor`. A commit the store lacks
-    /// (retention thinned it away) ends its chain, but not as a root does: a walk that does not
-    /// reach `ancestor` and passed such a gap answers `Unreached`, not `No`.
+    /// Whether `ancestor` is in `descendant`'s history, read only as far as tells
+    /// (`DescentWalk`). A commit the store lacks (retention thinned it away) ends its chain, but
+    /// not as a root does: a walk that does not reach `ancestor` and passed such a gap answers
+    /// `Unreached`, not `No`.
     pub fn is_ancestor(
         &self,
         ancestor: CommitId,
         descendant: CommitId,
     ) -> Result<Descent, StoreError> {
-        let mut seen = HashSet::new();
-        let mut queue = VecDeque::from([descendant]);
-        let mut cut = false;
-        while let Some(id) = queue.pop_front() {
-            if id == ancestor {
-                return Ok(Descent::Yes);
-            }
-            if !seen.insert(id) {
-                continue;
-            }
-            match self.try_get(id)? {
-                Some(commit) => queue.extend(commit.parents),
-                None => cut = true,
+        let mut walk = DescentWalk::new(descendant, ancestor);
+        loop {
+            if let Some(descent) = walk.step(self)? {
+                return Ok(descent);
             }
         }
-        Ok(match cut {
-            true => Descent::Unreached,
-            false => Descent::No,
-        })
     }
 
     /// The seal in `head`'s history that holds the most of the server's order, in its run
@@ -605,6 +593,99 @@ pub enum Descent {
     /// The walk did not meet it, and passed a commit the store lacks, which says nothing of what
     /// lies past it.
     Unreached,
+}
+
+/// A walk that tells whether one commit descends from another: from both back a level of parents
+/// at a time, as what is behind the ancestor cannot descend from it. Of two commits in one history
+/// it so reads what lies between them, or between each and where they meet, however long the
+/// history is. Only where they never meet, or the ancestor's side cannot be read, is the
+/// descendant's history read whole. The caller fetches `frontier` before each `step`, and
+/// `behind` where it can.
+pub struct DescentWalk {
+    ancestor: CommitId,
+    /// The parents of each commit reached from the descendant, none until they are read.
+    reached: HashMap<CommitId, Vec<CommitId>>,
+    frontier: Vec<CommitId>,
+    /// The commits reached from the ancestor, none of which descends from it.
+    behind: HashSet<CommitId>,
+    behind_frontier: Vec<CommitId>,
+    /// Whether the walk from the descendant reached a commit the store lacks.
+    cut: bool,
+}
+
+impl DescentWalk {
+    pub fn new(descendant: CommitId, ancestor: CommitId) -> Self {
+        Self {
+            ancestor,
+            reached: HashMap::from([(descendant, Vec::new())]),
+            frontier: vec![descendant],
+            behind: HashSet::new(),
+            behind_frontier: vec![ancestor],
+            cut: false,
+        }
+    }
+
+    /// The commits on the descendant's side whose parents the next `step` reads, to fetch first.
+    pub fn frontier(&self) -> &[CommitId] {
+        &self.frontier
+    }
+
+    /// Those on the ancestor's side. They only save reading: one that is not there or does not
+    /// open ends its chain.
+    pub fn behind(&self) -> &[CommitId] {
+        &self.behind_frontier
+    }
+
+    /// Takes one level of parents from each end; answers once it is told.
+    pub fn step<S: ObjectStore>(
+        &mut self,
+        store: &CommitStore<S>,
+    ) -> Result<Option<Descent>, StoreError> {
+        if let Some(over) = self.over() {
+            return Ok(Some(over));
+        }
+        for id in std::mem::take(&mut self.frontier) {
+            let Some(commit) = store.try_get(id)? else {
+                self.cut = true;
+                continue;
+            };
+            for parent in &commit.parents {
+                if !self.behind.contains(parent) && !self.reached.contains_key(parent) {
+                    self.reached.insert(*parent, Vec::new());
+                    self.frontier.push(*parent);
+                }
+            }
+            self.reached.insert(id, commit.parents);
+        }
+        if let Some(over) = self.over() {
+            return Ok(Some(over));
+        }
+        for id in std::mem::take(&mut self.behind_frontier) {
+            let commit = store.try_get(id).ok().flatten();
+            // What the other end read already is behind too, down to where it is now.
+            let mut parents = commit.map(|commit| commit.parents).unwrap_or_default();
+            while let Some(parent) = parents.pop() {
+                if self.behind.insert(parent) {
+                    match self.reached.get(&parent) {
+                        Some(read) if !read.is_empty() => parents.extend(read),
+                        _ => self.behind_frontier.push(parent),
+                    }
+                }
+            }
+        }
+        self.frontier.retain(|id| !self.behind.contains(id));
+        Ok(self.over())
+    }
+
+    fn over(&self) -> Option<Descent> {
+        if self.reached.contains_key(&self.ancestor) {
+            return Some(Descent::Yes);
+        }
+        self.frontier.is_empty().then_some(match self.cut {
+            true => Descent::Unreached,
+            false => Descent::No,
+        })
+    }
 }
 
 /// Where two heads' histories meet, as far as a `MergeBaseWalk` looked.

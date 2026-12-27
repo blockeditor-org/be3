@@ -2042,7 +2042,7 @@ async fn puts_of(
     // A block a catch-up named is read at the head it was listed at, unless this device holds
     // a newer one (an edit not sent yet); a local head that lags the server's is not used, and
     // a local head that is not a descendant (a concurrent edit not sent) is indexed once it is
-    // sent. The walk of the local head's history is what it costs.
+    // sent. The walk between the two is what it costs.
     let mut walked = false;
     let head = match (peer.local_head(block), caught_head) {
         (Some(local), Some(listed)) if local != listed => {
@@ -3394,6 +3394,8 @@ async fn outdate_ancestors<S: ObjectStore>(
                 .iter_mut()
                 .map(|(doc, commit)| (&*doc, commit)),
         );
+    // A block of many documents asks the same of each: its new commit against the one before.
+    let mut descends: HashMap<(CommitId, CommitId), bool> = HashMap::new();
     let latest = parts.peer.latest_believed();
     let mut table = content.index().table();
     for (doc, commit) in changes {
@@ -3426,12 +3428,14 @@ async fn outdate_ancestors<S: ObjectStore>(
             CommitId::from_hash(be_lib_parts::Hash::from_bytes(old.commit.id)),
             CommitId::from_hash(be_lib_parts::Hash::from_bytes(commit.id)),
         );
-        if parts
-            .peer
-            .descends(new_id, old_id)
-            .await
-            .map_err(|error| error.to_string())?
-        {
+        let newer = match descends.entry((new_id, old_id)) {
+            std::collections::hash_map::Entry::Occupied(told) => *told.get(),
+            std::collections::hash_map::Entry::Vacant(untold) => {
+                let told = parts.peer.descends(new_id, old_id).await;
+                *untold.insert(told.map_err(|error| error.to_string())?)
+            }
+        };
+        if newer {
             commit.time = old.commit.time.saturating_add(1);
         }
     }
@@ -3444,9 +3448,8 @@ async fn outdate_ancestors<S: ObjectStore>(
 /// anything, while the head `head_of` reads moves only when this device publishes or
 /// catches up itself. Whichever descends from the other is the newer. Two heads where neither
 /// descends from the other have diverged: this device's merge of them is on its way, and until
-/// it lands `head_of`'s, the one this device holds, is read. Telling them apart walks the
-/// listed head's history back to the other's (`Peer::descends` fetches what it lacks), once per
-/// new head: an index's history grows by one commit a batch, and what was fetched is kept.
+/// it lands `head_of`'s, the one this device holds, is read. Telling them apart reads
+/// what lies between them (`Peer::descends` fetches what it lacks), once per new head.
 async fn search_head<S: ObjectStore>(
     peer: &Peer<S>,
     index: Uuid,

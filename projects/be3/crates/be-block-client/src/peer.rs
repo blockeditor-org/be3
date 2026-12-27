@@ -5,7 +5,7 @@ use std::{
 
 use be_block::OrganizationPolicies;
 use be_block_commit::{
-    Commit, CommitId, CommitStore, Descent, MergeBase, MergeBaseWalk, now_milliseconds,
+    Commit, CommitId, CommitStore, Descent, DescentWalk, MergeBase, MergeBaseWalk, now_milliseconds,
 };
 use be_block_content::{BlockContent, BlockMetadata, Entries, Root, derived_metadata};
 use be_block_graph::{Access, BlockParent};
@@ -2774,15 +2774,30 @@ impl<S: ObjectStore> Peer<S> {
         Ok((client, state, journal))
     }
 
-    /// Whether `descendant` has `ancestor` in its history (a commit is its own ancestor). A walk
-    /// stopped by history the server thinned away answers no: it cannot say yes.
+    /// Whether `descendant` has `ancestor` in its history (a commit is its own ancestor),
+    /// fetching only the commits that takes (`DescentWalk`). A walk stopped by history the server
+    /// thinned away answers no: it cannot say yes.
     pub async fn descends(
         &self,
         descendant: CommitId,
         ancestor: CommitId,
     ) -> Result<bool, ClientError> {
-        self.fetch_history(descendant).await?;
-        Ok(self.commits.is_ancestor(ancestor, descendant)? == Descent::Yes)
+        let hashes = |ids: &[CommitId]| -> Vec<Hash> { ids.iter().map(|id| id.hash()).collect() };
+        let mut walk = DescentWalk::new(descendant, ancestor);
+        loop {
+            let (frontier, behind) = (hashes(walk.frontier()), hashes(walk.behind()));
+            // What is behind the ancestor only saves reading: the walk goes on without what of it
+            // cannot be fetched, as another device's commit offline.
+            let (fetched, _) = futures_util::future::join(
+                self.try_fetch_all(&frontier),
+                self.try_fetch_all(&behind),
+            )
+            .await;
+            fetched?;
+            if let Some(descent) = walk.step(&self.commits)? {
+                return Ok(descent == Descent::Yes);
+            }
+        }
     }
 
     /// Takes `walk` (`MergeBaseWalk`) to where its two heads meet, fetching only the commits it

@@ -43,6 +43,12 @@ Each fails a whole `./scripts/verify` when it flakes.
   what Chromium wrote (projects/be3/buck/program/web-host-test.mjs): start from those the next
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
+- **`names_that_left_a_tree_while_this_device_was_away_for_months_are_not_found`** (be-host-stack)
+  fails no verify, as each test runs in a process of its own there. With the whole crate run in one
+  process (the test program started by hand, four threads) it failed each of three times: its first
+  search, for "plan", answered nothing for 60 s though the stack was connected and idle. Alone it
+  passes in a second. It installs types for the process (`be_host_staged::install_for_testing`), so
+  another test's are the first suspects. Done when: the crate passes in one process.
 
 ## 61. The search index's commits
 
@@ -55,6 +61,20 @@ Each fails a whole `./scripts/verify` when it flakes.
   something both commits name. Parked until measured to hurt. Done when: a publish writes only what
   differs between its commit and the ones it adds to and replaces, with a test that bounds the
   rows written per publish by what the publish changed.
+- **An edit of one row writes an entry for every row.** A table entry holds the newest commit its
+  document was seen at, so with each edit of a database all its documents are put again, though the
+  text of only the changed ones is indexed: with 10,001 rows about 50 ms on the stack's thread, with
+  the whole table read, sealed and sent. The rows cannot just be left out: a merge keeps the entry of
+  the newest commit per document (`Index::merge`), so a lagging device's older entry or removal of a
+  row that was changed and changed back would win over the unchanged one. The index has to hold the
+  commit each block was seen at once, and an entry only the commit its text came from; `apply` then
+  writes the entries whose text or source changed and the removals, and a merge takes a block's
+  entries from the side that saw the later commit of it. A log's documents (`log_puts`) are put
+  one by one as of their own arrival and stay compared one by one. It changes the index's format,
+  which is not to be frozen (projects/be3/plans/freezing_block_types.md: an index is made again), so
+  it can come at any time. Done when: an edit of one row writes a number of entries that does not
+  grow with the rows, and a merge with a device that lags keeps the newer block's rows, a row changed
+  and changed back and a row removed and undone among them, with tests.
 
 ## 64. The focus ring as F6 moves the keyboard
 
