@@ -93,25 +93,20 @@ impl<S: ObjectStore> Peer<S> {
         }
         pause().await;
         let mut batch = self.refs.batch();
-        let mut pushed = Vec::new();
         for ready in prepared {
             self.record_creation(&mut batch, &ready.creation);
             let mut ops = vec![Op::Create(ready.creation.clone())];
             ops.extend(ready.publish.clone().map(Op::Publish));
             ready.queued = batch.push(ops);
-            pushed.extend(&ready.queued);
             // Its log's history from the block it was written in goes after it.
-            pushed.extend(batch.push(std::mem::take(&mut ready.history)));
+            batch.push(std::mem::take(&mut ready.history));
             // The outbox keeps the creation: so does the device the log made with it.
             self.keep_made_log(&mut batch, &ready.creation);
             if let Some(pending) = &ready.publish {
                 batch.set_head(ready.id, pending.commit);
             }
         }
-        batch.write().inspect_err(|_| {
-            // Told as failed, none of it is sent.
-            let _ = self.refs.remove(&pushed);
-        })
+        batch.write()
     }
 
     /// What `block`'s log is given of the block it was written in, sealed under `key`, each entry

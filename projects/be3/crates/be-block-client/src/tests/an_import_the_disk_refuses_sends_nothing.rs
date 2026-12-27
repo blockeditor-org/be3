@@ -3,7 +3,7 @@ use super::*;
 use crate::transfer::SavedBlock;
 
 /// An import is kept in one commit: one the disk refuses is told as failed for each block, and
-/// none of it is left to be sent.
+/// none of it is left, to be sent or shown.
 #[tokio::test]
 async fn an_import_the_disk_refuses_sends_nothing() {
     let harness = Harness::start().await;
@@ -39,4 +39,8 @@ async fn an_import_the_disk_refuses_sends_nothing() {
     refs.refuse(refs::Table::Outbox, false);
     assert_eq!((failed, queued.blocks().count()), (3, 0));
     assert_eq!(device.pending().operations, waited);
+    for (saved, _) in &blocks {
+        assert_eq!(device.known_summary(saved.id), None);
+        assert_eq!(device.local_head(saved.id), None);
+    }
 }

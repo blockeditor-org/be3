@@ -397,6 +397,9 @@ impl ServerStore {
                     arrived.push((*hash, *bytes));
                 }
             }
+            // Its uploader is told it is here, and sends it no more.
+            let hashes: Vec<Hash> = arrived.iter().map(|(hash, _)| *hash).collect();
+            store.sync(&hashes)?;
             Ok(arrived)
         })
         .await?;

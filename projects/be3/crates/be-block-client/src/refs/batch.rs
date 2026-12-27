@@ -1,15 +1,37 @@
+use std::{collections::HashMap, hash::Hash};
+
 use be_block_commit::CommitId;
 use be_block_protocol::{BlockSummary, KeySet};
 use be_block_store::StoreError;
 use uuid::Uuid;
 
-use super::{KeptLog, Listing, Op, Refs, Row, Table, encode_raw, kept_logs, row};
+use super::{KeptLog, Listing, Op, Refs, Row, State, Table, encode_raw, kept_logs, row};
 
 /// Changes to what `Refs` holds, written to the database in one commit however many they are
-/// (`write`). Memory has each at once, so no one else may run between the first and the write.
+/// (`write`). Memory has each at once, so no one else may run between the first and the write,
+/// and lets go of them all if the database refuses them.
+#[must_use]
 pub struct Batch<'a> {
     refs: &'a Refs,
     rows: Vec<Row>,
+    /// What takes each change back in memory, in the order they were made.
+    before: Vec<Before>,
+}
+
+type Before = Box<dyn FnOnce(&mut State) + Send>;
+
+/// Puts back what `map` held at `key`.
+fn restore<K: Eq + Hash + Send + 'static, V: Send + 'static>(
+    key: K,
+    held: Option<V>,
+    map: fn(&mut State) -> &mut HashMap<K, V>,
+) -> Before {
+    Box::new(move |state| {
+        match held {
+            Some(value) => map(state).insert(key, value),
+            None => map(state).remove(&key),
+        };
+    })
 }
 
 impl Refs {
@@ -17,13 +39,20 @@ impl Refs {
         Batch {
             refs: self,
             rows: Vec::new(),
+            before: Vec::new(),
         }
     }
 }
 
 impl Batch<'_> {
     pub fn write(self) -> Result<(), StoreError> {
-        self.refs.write(self.rows)
+        let refs = self.refs;
+        refs.write(self.rows).inspect_err(|_| {
+            let mut state = refs.state.lock().unwrap();
+            for before in self.before.into_iter().rev() {
+                before(&mut state);
+            }
+        })
     }
 
     /// Puts `ops` in the outbox, answering the sequence of each.
@@ -35,6 +64,9 @@ impl Batch<'_> {
                 self.rows
                     .push(row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op));
                 state.outbox.insert(sequence, op);
+                self.before.push(Box::new(move |state| {
+                    state.outbox.remove(&sequence);
+                }));
                 sequence
             })
             .collect()
@@ -43,7 +75,10 @@ impl Batch<'_> {
     pub fn add_keys(&mut self, set: &KeySet) {
         let mut state = self.refs.state.lock().unwrap();
         for key in &set.keys {
-            if state.keys.insert(key.id, *key) != Some(*key) {
+            let held = state.keys.insert(key.id, *key);
+            if held != Some(*key) {
+                let before = restore(key.id, held, |state| &mut state.keys);
+                self.before.push(before);
                 self.rows
                     .push(row(Table::Key, key.id.as_bytes().to_vec(), key));
             }
@@ -58,19 +93,44 @@ impl Batch<'_> {
             key.extend(encode_raw(&wrap.wrapped_by));
             self.rows
                 .push(row(Table::Wrap, key, &(sequence, wrap.clone())));
-            state.wraps.insert(slot, (sequence, wrap.clone()));
+            let held = state.wraps.insert(slot, (sequence, wrap.clone()));
+            self.before
+                .push(restore(slot, held, |state| &mut state.wraps));
         }
     }
 
     /// Adds a block made here to `listing`.
     pub fn add_to_listing(&mut self, listing: Listing, summary: &BlockSummary) {
         let mut state = self.refs.state.lock().unwrap();
+        let id = summary.id;
+        let held = state.summaries.get(&id).cloned();
+        let listed = state.listings.get(&listing).map(|held| held.contains(&id));
+        self.before.push(Box::new(move |state| {
+            // Of what goes no row was written.
+            let rows = &mut Vec::new();
+            match held {
+                Some(held) => state.keep(held, rows),
+                None => {
+                    state.drop_summary(id);
+                }
+            }
+            match listed {
+                None => {
+                    state.listings.remove(&listing);
+                }
+                Some(false) => Refs::leave_listing(state, listing, id, rows),
+                Some(true) => {}
+            }
+        }));
         Refs::put(&mut state, summary, &mut self.rows);
         Refs::join_listing(&mut state, listing, summary.id, &mut self.rows);
     }
 
     pub fn set_head(&mut self, block: Uuid, head: CommitId) {
-        if self.refs.state.lock().unwrap().heads.insert(block, head) != Some(head) {
+        let held = self.refs.state.lock().unwrap().heads.insert(block, head);
+        if held != Some(head) {
+            self.before
+                .push(restore(block, held, |state| &mut state.heads));
             self.rows
                 .push(row(Table::Head, block.as_bytes().to_vec(), &head));
         }
@@ -81,6 +141,8 @@ impl Batch<'_> {
         let mut state = self.refs.state.lock().unwrap();
         self.rows
             .extend(kept_logs::rows(block, state.logs.get(&block), &kept));
-        state.logs.insert(block, kept);
+        let held = state.logs.insert(block, kept);
+        self.before
+            .push(restore(block, held, |state| &mut state.logs));
     }
 }

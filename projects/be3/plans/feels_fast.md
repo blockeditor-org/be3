@@ -241,7 +241,10 @@ Select all takes 150 ms in one step, moving them all 440, undoing it 350, and zo
 
 ### 5. An upload does not hold the stack
 
-An import goes a few milliseconds a step and is kept in one commit.
+An import goes a few milliseconds a step and is kept in one commit, a step of its own: 0.26–0.29 s of CPU
+for 3,000 notes, most of it making the rows, which could be made some at a time before memory has any.
+On a device it also has some 6,000 files synced, each by a call: a guest's sync of the store's directory
+does nothing (`fd_sync`, projects/be3/crates/be-wasm-host/src/wasi.rs), where one `syncfs` could take them all.
 
 - The store's one thread serves every app, so all its long work gives it back every few milliseconds, as
   looking blocks up in the search index does (`Pace`, projects/be3/crates/be-host-stack/src/pace.rs):

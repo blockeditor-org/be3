@@ -28,6 +28,7 @@ mod chunking_is_content_defined;
 mod identical_content_deduplicates_across_writes;
 mod tampered_bytes_fail_to_open;
 mod values_round_trip_as_objects;
+mod what_an_earlier_process_wrote_is_synced_before_it_is_told_of;
 
 const CONTENT: Uuid = Uuid::from_u128(0x7465_7374_2d63_6f6e_7465_6e74_2d30_3031);
 
