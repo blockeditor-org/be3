@@ -9,16 +9,7 @@ fn showing_a_root_the_pictures_it_has_owes_no_frame() {
     host.ask(Duration::ZERO, Pace::Own(Some(Duration::ZERO)));
     while host.space.busy() {
         host.space.take().expect("it draws");
-        // Its thread says each time it is done with a frame, whether or not it tells the host.
-        let state = host.space.shared.state();
-        drop(
-            host.space
-                .shared
-                .changed
-                .wait_timeout_while(state, PATIENT, |state| {
-                    state.taken.drawn.is_none() && (state.owed || state.drawing)
-                }),
-        );
+        std::thread::yield_now();
     }
     host.space.show(vec![shown(Some(IMAGE))], Vec::new());
     host.ask(Duration::from_secs(1), Pace::Own(None));
