@@ -259,10 +259,11 @@ impl Random {
 }
 
 /// Where the pictures differ: how many pixels, by how much at most, and the first and last row.
+/// Text on a fade's ramp rounds up to two steps apart by what of the ramp is painted with it.
 fn differing([shown, whole]: &[Vec<u8>; 2]) -> Option<String> {
     let row = PIXELS.0 as usize * 4;
     let apart = |at: usize| shown[at].abs_diff(whole[at]);
-    let wrong: Vec<usize> = (0..whole.len()).filter(|at| apart(*at) > 1).collect();
+    let wrong: Vec<usize> = (0..whole.len()).filter(|at| apart(*at) > 2).collect();
     let (first, last) = (wrong.first()?, wrong.last()?);
     let most = wrong.iter().map(|at| apart(*at)).max()?;
     let left = wrong.iter().map(|at| at % row / 4).min()?;
