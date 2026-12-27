@@ -4,7 +4,7 @@
 //! it is reported (`named`), and a profile's module as it is compiled (`unpacked`).
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io::{Read, Write},
 };
 
@@ -64,17 +64,20 @@ fn rewritten(
 /// `stack`, a trap's as V8 writes it, with the frames that only number their function
 /// (`at wasm://wasm/HASH:wasm-function[12]:0x34`) named as V8 names them
 /// (`at MODULE.FUNCTION (wasm://…)`), from the names `packed` in the module of each frame's URL.
+/// A frame whose module's names do not read stays as it is.
 pub fn named<'a>(stack: &str, module: impl Fn(&str) -> Option<&'a [u8]>) -> String {
-    let mut modules = HashMap::new();
-    let mut line = |line: &str| {
-        let place = line.trim_start().strip_prefix("at wasm://")?;
-        let place = &line[line.len() - place.len() - "wasm://".len()..];
-        let (url, function) = place.split_once(":wasm-function[")?;
-        let index: u32 = function.split_once(']')?.0.parse().ok()?;
-        let names = modules
-            .entry(url.to_owned())
-            .or_insert_with(|| module(url).and_then(names).unwrap_or_default());
-        Some(format!("    at {} ({place})", names.get(&index)?))
+    let mut wanted: HashMap<&str, HashSet<u32>> = HashMap::new();
+    for frame in stack.lines().filter_map(numbered) {
+        wanted.entry(frame.url).or_default().insert(frame.function);
+    }
+    let found: HashMap<&str, HashMap<u32, String>> = wanted
+        .into_iter()
+        .filter_map(|(url, functions)| Some((url, names(module(url)?, &functions)?)))
+        .collect();
+    let line = |line: &str| {
+        let frame = numbered(line)?;
+        let name = found.get(frame.url)?.get(&frame.function)?;
+        Some(format!("    at {name} ({})", frame.place))
     };
     let lines: Vec<String> = stack
         .lines()
@@ -83,8 +86,26 @@ pub fn named<'a>(stack: &str, module: impl Fn(&str) -> Option<&'a [u8]>) -> Stri
     lines.join("\n")
 }
 
-/// The names `packed` in the module `bytes`, by their functions' indices, each after the module's.
-fn names(bytes: &[u8]) -> Option<HashMap<u32, String>> {
+/// A frame that numbers its function and does not name it.
+struct Numbered<'a> {
+    place: &'a str,
+    url: &'a str,
+    function: u32,
+}
+
+fn numbered(line: &str) -> Option<Numbered<'_>> {
+    let place = line.trim_start().strip_prefix("at ")?;
+    let (url, function) = place.split_once(":wasm-function[")?;
+    Some(Numbered {
+        place,
+        url: url.starts_with("wasm://").then_some(url)?,
+        function: function.split_once(']')?.0.parse().ok()?,
+    })
+}
+
+/// The names of `functions`, by their indices, that are `packed` in the module `bytes`, each after
+/// the module's.
+fn names(bytes: &[u8], functions: &HashSet<u32>) -> Option<HashMap<u32, String>> {
     let section = Parser::new(0).parse_all(bytes).find_map(|payload| {
         let Payload::CustomSection(section) = payload.ok()? else {
             return None;
@@ -97,10 +118,12 @@ fn names(bytes: &[u8]) -> Option<HashMap<u32, String>> {
     for part in NameSectionReader::new(BinaryReader::new(&unpacked, 0)) {
         match part.ok()? {
             Name::Module { name, .. } => prefix = format!("{name}."),
-            Name::Function(functions) => {
-                for function in functions {
+            Name::Function(all) => {
+                for function in all {
                     let function = function.ok()?;
-                    named.insert(function.index, format!("{prefix}{}", function.name));
+                    if functions.contains(&function.index) {
+                        named.insert(function.index, format!("{prefix}{}", function.name));
+                    }
                 }
             }
             _ => {}

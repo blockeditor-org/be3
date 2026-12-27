@@ -520,8 +520,9 @@ pub(crate) struct Running {
     /// Owned here, freed after the isolate; the isolate's host functions reach it
     /// (state::state_of), so it is never borrowed across a call into the guest.
     state: NonNull<State>,
-    /// The modules it is made of, for the names of a trap's functions (`engine::named`).
-    modules: Vec<Arc<v8::CompiledWasmModule>>,
+    /// The modules it is made of: what V8 optimises of them is kept while they run (cache.rs), and
+    /// a trap's functions are named from them (`engine::named`).
+    modules: Vec<Module>,
 }
 
 // the State and the isolate's handles move with the guest, and only the thread that
@@ -611,7 +612,7 @@ impl Running {
         beside: &Beside<'_>,
         wake: &Arc<Wake>,
         setup: Setup,
-        modules: &mut Vec<Arc<v8::CompiledWasmModule>>,
+        modules: &mut Vec<Module>,
     ) -> Result<(NonNull<State>, v8::Global<v8::Object>), String> {
         let app = match code {
             Code::Bytes(bytes) => {
@@ -626,12 +627,7 @@ impl Running {
             Code::Compiled(module) => module,
         };
         let program = host.program(scope, app, beside)?;
-        modules.extend(
-            program
-                .modules()
-                .iter()
-                .map(|module| Arc::clone(&module.module)),
-        );
+        modules.extend(program.modules().iter().map(Arc::clone));
         single_threaded(&program)?;
         let cap = host.memory_limit.map(engine::pages);
         let declared = match program.first().shape.memory_import() {
@@ -824,10 +820,12 @@ impl Running {
         }
         let outcome = match ran {
             Some(value) if state.fatal.is_none() => Ok(value.int32_value(caught)),
-            _ => Err(match caught.has_caught() && !terminated {
-                true => engine::named(&crate::engine::thrown!(caught), &self.modules),
-                false => String::new(),
-            }),
+            _ => Err(
+                match caught.has_caught() && !terminated && state.fatal.is_none() {
+                    true => engine::named(&crate::engine::thrown!(caught), &self.modules),
+                    false => String::new(),
+                },
+            ),
         };
         let size = state.view_in(caught).size();
         if terminated || state.fatal.is_some() {

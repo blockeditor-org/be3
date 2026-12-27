@@ -465,8 +465,7 @@ impl Shape {
 
 /// A module compiled once, which any isolate instantiates without compiling it again.
 pub(crate) struct Compiled {
-    /// Shared with the guests that run it, whose traps it names the functions of.
-    pub(crate) module: Arc<v8::CompiledWasmModule>,
+    pub(crate) module: v8::CompiledWasmModule,
     pub(crate) shape: Shape,
 }
 
@@ -560,7 +559,7 @@ fn compile_with_cache(
     let module =
         module.map_err(|error| format!("the app module could not be compiled: {error}"))?;
     let compiled = Arc::new(Compiled {
-        module: Arc::new(module.get_compiled_module()),
+        module: module.get_compiled_module(),
         shape,
     });
     if let Some(path) = entry {
@@ -574,10 +573,10 @@ fn compile_with_cache(
 
 /// `stack`, what a guest of `modules` threw as V8 writes it, with the functions named whose names
 /// a release build keeps compressed (be-wasm-dylink's `names`).
-pub(crate) fn named(stack: &str, modules: &[Arc<v8::CompiledWasmModule>]) -> String {
+pub(crate) fn named(stack: &str, modules: &[Module]) -> String {
     be_wasm_dylink::names::named(stack, |url| {
-        let module = modules.iter().find(|module| module.source_url() == url)?;
-        Some(module.get_wire_bytes_ref())
+        let held = |module: &&Module| module.module.source_url() == url;
+        Some(modules.iter().find(held)?.module.get_wire_bytes_ref())
     })
 }
 

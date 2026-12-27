@@ -118,7 +118,8 @@ library (two copies of beui-reactive would be two reactive runtimes, which
 fails silently), leaves the closure's archives out so their symbols become
 imports, checks every import resolves to exactly one library, and shortens
 mangled symbol names to a hash (`be_wasm_dylink::short_symbol`; the `name`
-section keeps readable names for backtraces).
+section keeps readable names for backtraces, compressed in a release build as
+`be_wasm_dylink::names` says).
 
 rust-lld writes a module's relocations as code, `__wasm_apply_data_relocs`, with four
 instructions or more for every pointer in its data: 2 MB in beui, run once for each

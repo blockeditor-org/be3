@@ -71,6 +71,11 @@ fn linked_app() -> Vec<u8> {
 /// `linked_app()` before its plan is made, and the library it names.
 fn unplanned_app() -> (Vec<u8>, Vec<u8>) {
     let root = wat::parse_str(root()).unwrap();
+    (unplanned_app_on(&root), root)
+}
+
+/// An app that is linked against `root`, a library that defines what `root()` does.
+fn unplanned_app_on(root: &[u8]) -> Vec<u8> {
     let app = r#"(module
         (import "env" "memory" (memory 1 4))
         (import "env" "__indirect_function_table" (table 0 funcref))
@@ -98,8 +103,8 @@ fn unplanned_app() -> (Vec<u8>, Vec<u8>) {
                     (i32.load (global.get $own_value))))
             (call $send (i32.add (global.get $memory_base) (i32.const 200)) (i32.const 1)))
     )"#
-    .replace("{IDENTITY}", &be_wasm_dylink::identity(&root));
-    (wat::parse_str(app).unwrap(), root)
+    .replace("{IDENTITY}", &be_wasm_dylink::identity(root));
+    wat::parse_str(app).unwrap()
 }
 
 const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));
@@ -210,6 +215,7 @@ mod a_memory_a_module_defines_grows_no_further_than_its_hosts_limit;
 mod a_module_from_bytes_compiles_once_and_each_instance_runs_on_its_own;
 mod a_module_from_bytes_imports_the_memory_it_defines;
 mod a_module_from_bytes_is_capped_at_the_memory_each_instance_is_given;
+mod a_module_is_kept_and_shared_for_as_long_as_an_app_runs_on_it;
 mod a_module_that_is_no_pure_guests_runs_as_none;
 mod a_new_build_takes_the_code_of_unchanged_modules_and_removes_the_rest;
 mod a_pure_guest_echoes_and_wakes_on_a_thread_of_its_own;
@@ -223,7 +229,9 @@ mod a_pure_guests_randomness_is_chacha20s_stream_from_its_seed;
 mod a_run_after_a_panicked_test_prints_no_summary_of_its_own;
 mod a_standalone_app_with_a_memory_of_its_own_paints_through_the_gpu;
 mod a_test_run_that_panicked_goes_on_after_the_test_it_was_in;
+mod a_trap_in_a_library_names_its_functions;
 mod a_trap_names_functions_whose_names_are_kept_compressed;
+mod a_trap_shows_its_functions_numbers_where_their_names_do_not_read;
 mod a_type_module_answers_on_a_thread_of_its_own;
 mod a_type_module_built_for_wasip1_imports_a_pure_guests_wasi_and_answers_alike_from_one_seed;
 mod a_wasi_call_naming_more_than_the_memory_is_refused;
