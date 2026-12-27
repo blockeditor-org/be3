@@ -431,7 +431,13 @@ impl Drop for PerformanceMeasurementGuard {
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 enum Identity {
-    Block([u8; 16]),
+    /// A block and the editor and view it is shown in: in another of either it is another child, of
+    /// whose dock its placer has heard nothing.
+    Block {
+        block: [u8; 16],
+        editor: Option<[u8; 16]>,
+        view: Option<[u8; 16]>,
+    },
     Host(HostPanel),
     Window(HostWindowId),
     Creation([u8; 16], String),
@@ -445,7 +451,16 @@ enum Identity {
 impl Identity {
     fn of(content: &ChildContent) -> Self {
         match content {
-            ChildContent::Block { block_id, .. } => Self::Block(*block_id),
+            ChildContent::Block {
+                block_id,
+                block_type: _,
+                view_block,
+                editor,
+            } => Self::Block {
+                block: *block_id,
+                editor: *editor,
+                view: *view_block,
+            },
             ChildContent::Host(panel) => Self::Host(*panel),
             ChildContent::Window(window) => Self::Window(*window),
             ChildContent::Creation { editor, template } => {
