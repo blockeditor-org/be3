@@ -49,6 +49,14 @@ case (`editor-event` is `EditorEvent`, `host-services` is `host_services`). The 
   world also exports its `paintings`, what the app painted for the host's
   tests. A host without these tools answers and asks none of it.
 
+**Secrets.** A frame's first byte is the length of its head, under 64, and two bits that say how
+secret the frame is: `0x80`, it holds a secret (a `secret-text` that is not empty, a `password`,
+which are the only shapes a secret has here), and `0x40`, one may follow (a `window-requests` whose
+`masked` is true). Whoever records an instance for a bug report goes by these alone, so an app in any
+language, with any framework, sets them on each frame it sends: be-wasm-ops does by what the frame
+carries. An app sets `masked` in what it asks for each window that shows a field a secret is typed
+in, a masked one or not, from the frame that field appears in until it is gone.
+
 Ids and access levels come from be-wasm-ops (`ids`, `access`), which the type-module world uses too, so an id has one shape everywhere: a
 uuid is its 16 bytes and a hash its 32, each under the alias of what it names
 (`block-id`, `block-type-id`, `commit-id`, ...), and a number one side hands
