@@ -1432,14 +1432,17 @@ where
                 let mut history = std::mem::take(&mut self.history);
                 history.drop_layer();
                 let through = self.edit_number().max(self.history_through);
+                let mut shown_reloads = std::mem::take(&mut self.shown_then);
+                shown_reloads.append(&mut self.shown_reloads);
                 Some(Before {
                     positions: self.positions,
                     content: std::mem::take(&mut self.confirmed),
                     visible: std::mem::take(&mut self.visible),
-                    through,
+                    // Yet to be given them all, it says of where they end what it was told.
+                    through: self.given.as_ref().map_or(through, |given| given.through),
                     before_restart: self.before_restart.take(),
                     reloads: self.reloads,
-                    shown_reloads: std::mem::take(&mut self.shown_reloads),
+                    shown_reloads,
                     shown_before: std::mem::take(&mut self.shown_before),
                     past: past::Past {
                         history,
