@@ -99,7 +99,7 @@ impl State {
     fn let_go(&self, target: Option<Resize>, keeps: bool) {
         match target {
             Some(Resize::Split { split, .. }) => self.drop_split(split, keeps),
-            Some(Resize::Window { surface, .. }) => self.drop_window(surface),
+            Some(Resize::Window { surface, .. }) => self.drop_window(surface, keeps),
             None => {}
         }
     }
@@ -152,11 +152,9 @@ pub(super) fn modifier_resize(dock: State, resized: Resized) -> impl Fn(Secondar
         let Some(target) = resizing.get() else {
             return;
         };
-        let moved = match drag.cancelled {
-            true => Vec2::ZERO,
-            false => drag.pos - drag.from,
-        };
-        dock.resize(target, moved);
+        if !drag.cancelled {
+            dock.resize(target, drag.pos - drag.from);
+        }
         if drag.ended || drag.cancelled {
             resizing.set(None);
             dock.let_go(Some(target), drag.ended);
