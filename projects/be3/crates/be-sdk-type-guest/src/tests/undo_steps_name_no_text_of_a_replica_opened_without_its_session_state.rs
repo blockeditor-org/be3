@@ -22,6 +22,9 @@ fn undo_steps_name_no_text_of_a_replica_opened_without_its_session_state() {
             sim.journal = None;
         }
         if starts_over {
+            // What no seal holds is lost with the journal.
+            sim.type_at(0, 1, 0, "lost ");
+            sim.settle();
             sim.journal_tag = SessionTag([9; 32]);
         }
         sim.reopen(0);
