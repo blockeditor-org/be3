@@ -75,6 +75,7 @@ fn a_replica_opened_again_as_it_joins_keeps_its_undo_steps() {
             }
         }
         sim.with_replica(0, |replica, host| replica.resent(host, 1));
+        sim.with_replica(0, |replica, host| replica.all_resent(host));
         sim.settle();
         assert_eq!(
             texts(&sim.content(0)),
