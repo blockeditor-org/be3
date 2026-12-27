@@ -251,6 +251,9 @@ pub struct LayerInput {
     /// to its placer, to dismiss it, and to nothing under it. Nothing under it has the keyboard
     /// either, while it shows (`WindowLayers::keyable`).
     pub captures: bool,
+    /// Whether it is there only to be looked at: a page on its way out, or one yet to be uncovered.
+    /// It has no keyboard and is in no accessibility tree (`WindowLayers::keyable`).
+    pub inert: bool,
     /// Whether a press gives it the keyboard (popups and the on-screen keyboard never take it).
     pub focuses: bool,
     /// Where a press leaves the keyboard where it is all the same, in its pixels: an app's screen
@@ -272,6 +275,7 @@ impl Default for LayerInput {
             holes: Vec::new(),
             gestures: Area::Nowhere,
             captures: false,
+            inert: false,
             focuses: true,
             keeps_focus: Vec::new(),
             placer: None,
@@ -413,11 +417,14 @@ impl WindowLayers {
         layers.find(|layer| layer.shown && layer.input.captures)
     }
 
-    /// Whether the layer `id` may have the keyboard: it is drawn, and not beneath the layer that
-    /// captures presses (`capturing`).
+    /// Whether the layer `id` may have the keyboard: it is drawn, not only to be looked at
+    /// (`LayerInput::inert`), and not beneath the layer that captures presses (`capturing`).
     pub fn keyable(&self, id: LayerId) -> bool {
+        if self.layer(id).is_none_or(|layer| layer.input.inert) {
+            return false;
+        }
         let Some(capturing) = self.capturing().map(|layer| layer.id) else {
-            return self.layer(id).is_some();
+            return true;
         };
         let mut above = self.layers.iter().rev();
         above
