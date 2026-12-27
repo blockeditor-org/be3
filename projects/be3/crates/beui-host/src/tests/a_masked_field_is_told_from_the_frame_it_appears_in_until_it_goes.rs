@@ -1,4 +1,5 @@
 use super::*;
+use crate::native::with_reactive_scope;
 use crate::primitives::List;
 use crate::reactive::*;
 use crate::unstyled::TextAreaState;
@@ -24,6 +25,13 @@ fn a_masked_field_is_told_from_the_frame_it_appears_in_until_it_goes() {
         }
     });
     let mut harness = Harness::new(document);
+    // After the frame took its input.
+    let timer = with_reactive_scope(harness.document_mut(), || {
+        create_timer(move || {
+            shown.set(true);
+            None
+        })
+    });
     let mut told = || {
         let output = harness.frame(Vec::new());
         output.main().window.requests.masked.0
@@ -42,11 +50,6 @@ fn a_masked_field_is_told_from_the_frame_it_appears_in_until_it_goes() {
     assert!(told(), "in the frame it appears in");
     shown.set(false);
     assert!(!told());
-    // After the frame took its input.
-    let timer = create_timer(move || {
-        shown.set(true);
-        None
-    });
     timer.start(std::time::Duration::ZERO);
     assert!(told(), "one a timer shows, too");
 }

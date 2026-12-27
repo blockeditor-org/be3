@@ -7,8 +7,8 @@ fn a_large_frame_is_written_once_for_all_it_is_given_to() {
     let fonts = vec![0; 100_000];
     for _ in 0..2 {
         let mut app = recorded(&module, &run);
-        app.deliver(vec![fonts.clone()]);
         app.start().unwrap();
+        app.deliver(vec![fonts.clone()]);
         app.step().unwrap();
     }
     let recordings = run.recordings();
@@ -17,6 +17,6 @@ fn a_large_frame_is_written_once_for_all_it_is_given_to() {
     assert_eq!(recordings.len(), 2);
     for (_, recording) in recordings {
         let steps = steps(&mut replay(recording, &module));
-        assert_eq!(steps[0].delivered, [fonts.clone()]);
+        assert_eq!(steps[1].delivered, [fonts.clone()]);
     }
 }

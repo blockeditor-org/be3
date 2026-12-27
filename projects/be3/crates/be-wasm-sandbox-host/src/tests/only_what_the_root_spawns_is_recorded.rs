@@ -31,7 +31,8 @@ fn only_what_the_root_spawns_is_recorded() {
         for granted in [None, Some(api::Grant::Net)] {
             let instance = spawner(granted);
             let below = reports(&instance, &["below sleep 0"]).await;
-            assert_eq!(below, ["failed Denied"], "it runs, granted no timers");
+            let refused = "failed this guest holds no sleep to grant";
+            assert_eq!(below, [refused], "it runs, granted no timers");
         }
     });
     assert_eq!(*asked.0.lock().unwrap(), [app_config().name]);

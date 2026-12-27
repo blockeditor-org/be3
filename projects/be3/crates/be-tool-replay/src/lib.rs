@@ -6,6 +6,8 @@
 mod frames;
 mod modules;
 mod painting;
+#[cfg(test)]
+mod tests;
 
 use std::{
     cell::RefCell,

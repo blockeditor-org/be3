@@ -119,7 +119,7 @@ struct Log {
     /// How many bytes the disk holds of it.
     kept: u64,
     left_out: Option<LeftOut>,
-    /// Nothing is kept of it, and nothing will be.
+    /// Nothing more is kept of it, and only what reports are of is still written.
     gone: bool,
     ended: bool,
 }
@@ -237,24 +237,34 @@ impl Guests {
         lock(&self.all).clone()
     }
 
-    /// Nothing more is recorded of them.
+    /// Nothing more is recorded of them. What reports are of is still written.
     pub(crate) fn end(&self) {
         let all = lock(&self.all);
         self.on.store(false, Ordering::SeqCst);
-        self.forget(&all);
+        for guest in all.iter() {
+            let mut log = lock(&guest.log);
+            let marked = log.ends.last().copied();
+            self.cut(&mut log, marked.unwrap_or_default());
+        }
     }
 
     /// Keeps nothing of `guests` here, nor ever will.
     fn forget(&self, guests: &[Arc<Guest>]) {
         for guest in guests {
             let mut log = lock(&guest.log);
-            log.gone = true;
-            log.passed = 0;
             log.ends.clear();
-            log.settled = 0;
-            let waited = std::mem::take(&mut log.written).len();
-            self.waiting.fetch_sub(waited, Ordering::Relaxed);
+            self.cut(&mut log, 0);
         }
+    }
+
+    /// Records no more in `log`, and keeps the first `left` bytes of what it has yet to write.
+    fn cut(&self, log: &mut Log, left: usize) {
+        log.gone = true;
+        log.passed = 0;
+        log.settled = left;
+        let dropped = log.written.len() - left;
+        log.written.truncate(left);
+        self.wrote(dropped);
     }
 
     /// The large frames that were given to none but `guests`, which are kept no more.
