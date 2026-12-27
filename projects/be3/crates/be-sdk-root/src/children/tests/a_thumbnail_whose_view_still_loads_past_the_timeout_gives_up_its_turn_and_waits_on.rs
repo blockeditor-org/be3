@@ -1,0 +1,28 @@
+use super::*;
+
+/// What a block shows may come late (a large file, a device offline): its render is not given up
+/// nor remembered as failed, and holds up no other.
+#[test]
+fn a_thumbnail_whose_view_still_loads_past_the_timeout_gives_up_its_turn_and_waits_on() {
+    let child = wanted(placed(rect((0.0, 0.0), (100.0, 100.0)), ChildMode::Preview));
+    *child.editor.thumbnail.borrow_mut() = thumbnails::Thumb::Rendering {
+        started: Duration::ZERO,
+        stale: None,
+        app: "be3.image".to_owned(),
+        source: vec![1],
+        keeping: false,
+        slot: Some(thumbnails::slot()),
+    };
+    let Shown::Block(block) = &child.shown else {
+        panic!("a block is placed");
+    };
+    let late = thumbnails::RENDER_TIMEOUT + Duration::from_millis(1);
+    assert!(!thumbnails::gave_up(&child.editor, late, true));
+    assert_eq!(thumbnails::running(), 0, "the next in turn may start");
+    assert!(thumbnails::rendering(&child.editor));
+
+    // What it waited for came: it is drawn, and kept, however late.
+    assert!(!thumbnails::gave_up(&child.editor, late * 2, false));
+    assert!(thumbnails::kept_as(&child.editor, Some(9)));
+    assert!(!thumbnails::failed(block.block, &[1]));
+}

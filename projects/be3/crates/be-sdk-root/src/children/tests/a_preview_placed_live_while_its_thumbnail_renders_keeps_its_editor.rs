@@ -12,7 +12,7 @@ fn a_preview_placed_live_while_its_thumbnail_renders_keeps_its_editor() {
         app: "app".to_owned(),
         source: b"its content".to_vec(),
         keeping: true,
-        _slot: thumbnails::slot(),
+        slot: Some(thumbnails::slot()),
     };
     let editor = Rc::clone(&previewed.editor);
     assert!(thumbnails::rendering(&editor));

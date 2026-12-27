@@ -124,45 +124,55 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                     width={move || Length::AtMost(Size::Custom(natural.get().x))}
                     aspect_ratio={move || Some(natural.get().x / natural.get().y)}
                 >
-                <List spacing=Space::None>
-                <Dynamic
-                    value={target}
-                    fallback={|| view! {
-                        <ListItem>
-                            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>
-                                "Block unavailable"
-                            </Text>
-                        </ListItem>
-                    }}
-                >|target: ChildTarget| {
-                    view! {
-                        <ListItem grow=1.0>
-                            <ChildBlock
-                                editor={state.editor}
-                                block={Some(target)}
-                                mode={mode}
-                                on_state={move |next: ChildState| {
-                                    let Some(key) = key.get_untracked() else {
-                                        return;
-                                    };
-                                    child.set(next.clone());
-                                    state.inner().embed_children.borrow_mut().insert(key, next.clone());
-                                    if let Some(size) = next.said.intrinsic
-                                        && state
-                                            .embed_sizes
-                                            .with_untracked(|sizes| sizes.get(&key.id) != Some(&size))
-                                    {
-                                        state.embed_sizes.update(|sizes| {
-                                            sizes.insert(key.id, size);
-                                        });
-                                    }
-                                    confirm_focus(state, key, next.active);
-                                }}
-                            />
-                        </ListItem>
-                    }
-                }</Dynamic>
-                </List>
+                    <List spacing=Space::None>
+                        <Dynamic
+                            value={target}
+                            fallback={|| view! {
+                                <ListItem>
+                                    <Text
+                                        size=TextSize::Sm
+                                        color=TextColor::Muted
+                                        align=TextAlign::Center
+                                    >
+                                        "Block unavailable"
+                                    </Text>
+                                </ListItem>
+                            }}
+                        >|target: ChildTarget| {
+                            let held = FocusedEmbed { id: target.id, widget };
+                            on_cleanup(move || {
+                                if state.is_alive() {
+                                    state.inner().embed_children.borrow_mut().remove(&held);
+                                }
+                            });
+                            view! {
+                                <ListItem grow=1.0>
+                                    <ChildBlock
+                                        editor={state.editor}
+                                        block={Some(target)}
+                                        mode={mode}
+                                        on_state={move |next: ChildState| {
+                                            let Some(key) = key.get_untracked() else {
+                                                return;
+                                            };
+                                            child.set(next.clone());
+                                            state.inner().embed_children.borrow_mut().insert(key, next.clone());
+                                            if let Some(size) = next.said.intrinsic
+                                                && state
+                                                    .embed_sizes
+                                                    .with_untracked(|sizes| sizes.get(&key.id) != Some(&size))
+                                            {
+                                                state.embed_sizes.update(|sizes| {
+                                                    sizes.insert(key.id, size);
+                                                });
+                                            }
+                                            confirm_focus(state, key, next.active);
+                                        }}
+                                    />
+                                </ListItem>
+                            }
+                        }</Dynamic>
+                    </List>
                 </Frame>
             </List>
         </Frame>

@@ -25,8 +25,9 @@ use be_sdk_api::{
     AccessLevel, AccessListing, ArtifactAction, BlockAgent, BlockCommand, BlockPick, ChildContent,
     ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
     EditorInstanceId, EditorState, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId,
-    LinkAdmits, NotifyMode, Occluder, ParentView, PerformanceMeasurement, RevisionsPage, ShareLink,
-    ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement, ViewState, ViewTarget, Watched,
+    ImportedBlock, LinkAdmits, NotifyMode, Occluder, ParentView, PerformanceMeasurement,
+    RevisionsPage, ShareLink, ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement,
+    ViewState, ViewTarget, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};
@@ -2260,17 +2261,8 @@ impl EditorHost {
     pub fn import_blocks(
         &self,
         parent: BlockParent,
-    ) -> Asked<Result<Option<(Uuid, Uuid)>, Failure>> {
-        Asked::of(self.ask(|| host_services::import_blocks(parent.encode()))).map(|imported| {
-            imported.map(|imported| {
-                imported.map(|imported| {
-                    (
-                        Uuid::from_bytes(imported.block_id),
-                        Uuid::from_bytes(imported.block_type),
-                    )
-                })
-            })
-        })
+    ) -> Asked<Result<Option<ImportedBlock>, Failure>> {
+        Asked::of(self.ask(|| host_services::import_blocks(parent.encode())))
     }
 
     /// Records a cut of references to `blocks` held in `holder`, when the

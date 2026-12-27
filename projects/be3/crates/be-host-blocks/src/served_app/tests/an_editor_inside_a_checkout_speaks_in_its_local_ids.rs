@@ -58,7 +58,7 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
                 block_id: local.into_bytes(),
                 block_type: TextContent::CONTENT_TYPE.into_bytes(),
                 linked: false,
-                named: false,
+                name: None,
                 placed: false,
             }))),
         ],

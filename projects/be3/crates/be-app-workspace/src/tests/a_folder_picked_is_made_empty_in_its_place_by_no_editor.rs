@@ -45,7 +45,7 @@ fn a_folder_picked_is_made_empty_in_its_place_by_no_editor() {
             block_id: made.into_bytes(),
             block_type: FolderContent::CONTENT_TYPE.into_bytes(),
             linked: false,
-            named: false,
+            name: None,
             placed: true,
         }))],
         "the pick is answered with it, to be named where it shows"
