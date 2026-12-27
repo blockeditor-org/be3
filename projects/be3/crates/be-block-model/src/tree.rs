@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
 use be_wasm_schema::Schema;
+use uuid::Uuid;
 
 use crate::items::ItemsState;
 use crate::rebase::Spot;
+use crate::schema::Accepts;
 use crate::{
     Anchor, Change, Encoded, Fields, Items, Kind, Malformed, Object, ObjectId, Objects, Place,
     Sequence, Shape, Touched, Value, stored,
@@ -160,6 +162,11 @@ impl Tree {
         self.objects.get(&id)
     }
 
+    /// Whether `id` holds something this build does not read, so takes no change.
+    pub fn is_locked(&self, id: ObjectId) -> bool {
+        self.object(id).is_some_and(Object::is_locked)
+    }
+
     pub fn fields(&self, id: ObjectId) -> Option<&Fields> {
         self.objects.get(&id).map(|object| &object.fields)
     }
@@ -179,7 +186,7 @@ impl Tree {
         if !stored::sound_change(change, shape) {
             return false;
         }
-        if self.locks(change) {
+        if self.locks(root, change) {
             return false;
         }
         match change {
@@ -203,8 +210,9 @@ impl Tree {
         }
     }
 
-    /// Whether what `change` changes is locked.
-    pub(crate) fn locks(&self, change: &Change) -> bool {
+    /// Whether what `change` changes is locked: the object, or the entry of a map, which its type
+    /// does not read.
+    pub(crate) fn locks(&self, root: fn() -> Kind, change: &Change) -> bool {
         let locked = |id: &ObjectId| self.objects.get(id).is_some_and(Object::is_locked);
         let parent_locked = |id: &ObjectId| {
             self.objects
@@ -216,8 +224,6 @@ impl Tree {
             Change::Set { object, .. }
             | Change::SetIf { object, .. }
             | Change::Add { object, .. }
-            | Change::Put { object, .. }
-            | Change::PutIf { object, .. }
             | Change::Paint { object, .. }
             | Change::Stamp { object, .. }
             | Change::Text { object, .. }
@@ -225,9 +231,60 @@ impl Tree {
             | Change::Unmark { object, .. }
             | Change::Reshape { object, .. }
             | Change::Series { object, .. } => locked(object),
+            Change::Put {
+                object, field, key, ..
+            }
+            | Change::PutIf {
+                object, field, key, ..
+            } => locked(object) || self.locks_entry(root, *object, *field, key),
             Change::Insert { place, .. } | Change::MoveRange { place, .. } => locked(&place.object),
             Change::Remove { object } | Change::RemoveIf { object, .. } => parent_locked(object),
             Change::Move { object, place, .. } => parent_locked(object) || locked(&place.object),
+        }
+    }
+
+    /// Whether a map holds an entry for `key` that its type does not read: writing over it would
+    /// lose what a newer build made.
+    fn locks_entry(&self, root: fn() -> Kind, object: ObjectId, field: u16, key: &[u8]) -> bool {
+        let Some(Value::Map(entries)) = self.value(object, field) else {
+            return false;
+        };
+        entries.get(key).is_some_and(|held| {
+            let accepts = self.map_accepts(root, object, field);
+            accepts.is_some_and(|accepts| accepts(held).is_err())
+        })
+    }
+
+    /// Whether an entry of a map of `object`'s that its type does not read names `block`.
+    pub(crate) fn locks_entry_naming(
+        &self,
+        root: fn() -> Kind,
+        object: ObjectId,
+        block: Uuid,
+    ) -> bool {
+        let Some(held) = self.object(object) else {
+            return false;
+        };
+        held.fields.iter().zip(0..).any(|(value, field)| {
+            let Value::Map(entries) = value else {
+                return false;
+            };
+            let naming = |(key, value): &(&Encoded, &Encoded)| {
+                crate::references::names(key, block) || crate::references::names(value, block)
+            };
+            let mut naming = entries.iter().filter(naming).peekable();
+            naming.peek().is_some()
+                && (self.map_accepts(root, object, field))
+                    .is_some_and(|accepts| naming.any(|(_, value)| accepts(value).is_err()))
+        })
+    }
+
+    /// What says whether the values' type of the map in `field` of `object` reads one.
+    fn map_accepts(&self, root: fn() -> Kind, object: ObjectId, field: u16) -> Option<Accepts> {
+        let kind = self.kind_of(root, object)?;
+        match kind.properties.get(usize::from(field))?.shape {
+            Shape::Map { accepts } => Some(accepts),
+            _ => None,
         }
     }
 
