@@ -8,7 +8,7 @@ use std::{
 };
 
 use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Tape};
-use be_wasm_ops::{MethodId, Secrecy, secrecy};
+use be_wasm_ops::{FrameHead, MethodId, OpId, Secrecy, method_id, secrecy};
 
 use crate::{
     hash::Hash,
@@ -125,6 +125,8 @@ struct Log {
     steps: u64,
     /// When its last step began, by its wall clock.
     last: Duration,
+    /// And when it was last handed input.
+    input: Option<Duration>,
     /// How many bytes the disk holds of it.
     kept: u64,
     left_out: Option<LeftOut>,
@@ -144,8 +146,11 @@ pub struct Recorded {
     /// The files that hold it, each zstd frames: the large frames it was given, then its own in
     /// order. None where nothing is kept.
     pub files: Vec<String>,
-    /// When it last began a step, as `began`: what is in front of the person did just now.
+    /// When it last began a step, as `began`.
     pub last: u64,
+    /// When it last had the pointer or the keyboard, which only an app has: what is in front of the
+    /// person did just now.
+    pub input: Option<u64>,
     /// How many steps it had begun; none where only its files tell.
     pub steps: Option<u64>,
     /// Why it is recorded no further, if it is not.
@@ -208,9 +213,11 @@ impl Guest {
         log.kept + larges.bytes(&log.larges)
     }
 
-    /// The large frames it was given, if anything is kept of it.
+    /// The large frames it was given, if anything is kept of it: another may have had one written
+    /// already that this is yet to name on the disk.
     pub(crate) fn larges(&self) -> BTreeSet<Key> {
-        lock(&self.log).larges.clone()
+        let log = lock(&self.log);
+        log.larges.union(&log.unsettled).copied().collect()
     }
 
     /// Records it no more, unless that is so already, and answers whether this changed why.
@@ -258,27 +265,27 @@ impl Guests {
         self.on.store(false, Ordering::SeqCst);
         let all = held.clone();
         drop(held);
-        let mut unsettled = BTreeSet::new();
         for guest in &all {
             let mut log = lock(&guest.log);
             let marked = log.ends.last().copied();
-            unsettled.append(&mut log.unsettled);
+            let unsettled = std::mem::take(&mut log.unsettled);
             self.cut(&mut log, marked.unwrap_or_default());
+            self.let_go(unsettled);
         }
-        self.let_go(unsettled);
     }
 
     /// Keeps nothing of `guests` here, nor ever will, and answers which large frames go with them.
     fn forget(&self, guests: &[Arc<Guest>]) -> BTreeSet<Key> {
-        let mut larges = BTreeSet::new();
+        let mut gone = BTreeSet::new();
         for guest in guests {
             let mut log = lock(&guest.log);
             log.ends.clear();
-            larges.append(&mut log.larges);
+            let mut larges = std::mem::take(&mut log.larges);
             larges.append(&mut log.unsettled);
             self.cut(&mut log, 0);
+            gone.append(&mut self.let_go(larges));
         }
-        self.let_go(larges)
+        gone
     }
 
     /// The files of `guests` went, to make room.
@@ -294,6 +301,8 @@ impl Guests {
     /// The disk refused the large frame `key`, so whoever was given it is recorded no more, and
     /// answers whether anyone was.
     pub(crate) fn refused(&self, key: Key) -> bool {
+        // First: whoever is given it from here on has it written again.
+        self.wrote_large(self.larges.forget(key));
         let mut changed = false;
         for guest in self.all() {
             let mut log = lock(&guest.log);
@@ -301,7 +310,6 @@ impl Guests {
             drop(log);
             changed |= given && guest.leave_out(LeftOut::Unwritten);
         }
-        self.larges.forget(&BTreeSet::from([key]));
         changed
     }
 
@@ -327,16 +335,11 @@ impl Guests {
         added + larges
     }
 
-    /// Keeps those of `larges` that no guest was given any more no more, and answers which.
-    fn let_go(&self, mut larges: BTreeSet<Key>) -> BTreeSet<Key> {
-        if !larges.is_empty() {
-            for guest in self.all() {
-                let log = lock(&guest.log);
-                larges.retain(|key| !log.larges.contains(key) && !log.unsettled.contains(key));
-            }
-        }
-        self.wrote_large(self.larges.forget(&larges));
-        larges
+    /// A guest's log names `larges` no more: answers those that no other does, which are kept no more.
+    fn let_go(&self, larges: BTreeSet<Key>) -> BTreeSet<Key> {
+        let (gone, settled) = self.larges.let_go(larges);
+        self.wrote_large(settled);
+        gone
     }
 
     /// Each guest that runs and is recorded no more, and why.
@@ -397,6 +400,7 @@ impl Guests {
                 began: nanos(guest.at),
                 files,
                 last: nanos(log.last),
+                input: log.input.map(nanos),
                 steps: Some(log.steps),
                 left_out: log.left_out.map(|why| why.why().to_owned()),
             }
@@ -498,6 +502,7 @@ impl tape::Recorder for Recorder {
             step: began,
             hash: Hash::default(),
             calling: None,
+            input: None,
         }))
     }
 }
@@ -516,7 +521,12 @@ struct Recording {
     hash: Hash,
     /// The import it called, until that is answered.
     calling: Option<MethodId>,
+    /// The call in which it waits for input.
+    input: Option<OpId>,
 }
+
+/// What an app calls for the input of its screens.
+const INPUT: MethodId = method_id("be3:app/host#input.next");
 
 impl Recording {
     fn write(&self, entry: &Entry<'_>) {
@@ -556,12 +566,13 @@ impl Recording {
         if !log.records() {
             return Given::Frame(Default::default());
         }
-        let Some(key) = self.guests.larges.keep(frame) else {
-            drop(log);
-            self.leave_out(LeftOut::Behind);
-            return Given::Frame(Default::default());
-        };
-        if !log.larges.contains(&key) {
+        let key = large::key(frame);
+        if !log.larges.contains(&key) && !log.unsettled.contains(&key) {
+            if !self.guests.larges.keep(key, frame) {
+                drop(log);
+                self.leave_out(LeftOut::Behind);
+                return Given::Frame(Default::default());
+            }
             log.unsettled.insert(key);
         }
         Given::Large(key)
@@ -594,6 +605,15 @@ impl Tape for Recording {
         }
         if frames.iter().any(|frame| secrecy(frame) != Secrecy::Open) {
             return self.hide();
+        }
+        if let Some(input) = self.input
+            && frames.iter().any(|frame| {
+                let head = FrameHead::of(frame);
+                matches!(head, Ok(FrameHead::Complete { op, error: None }) if op == input)
+            })
+        {
+            self.input = None;
+            lock(&self.guest.log).input = Some(self.guest.at + self.began.elapsed());
         }
         let given = frames.iter().map(|frame| self.given(frame));
         self.write(&Entry::Delivered(given.collect()));
@@ -641,6 +661,11 @@ impl Tape for Recording {
             return;
         }
         self.sent = true;
+        if let Ok(FrameHead::Start { op, method, .. }) = FrameHead::of(frame)
+            && method == INPUT
+        {
+            self.input = Some(op);
+        }
         match secrecy(frame) {
             Secrecy::Open => self.hash.sent(frame),
             Secrecy::Ahead => self.hide(),

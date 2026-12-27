@@ -102,10 +102,11 @@ impl Archive {
 }
 
 /// The guests of a report, the one to have first: the root, through which the person did all they
-/// did, then those that stepped last, the one in front before any.
+/// did, then those that had the pointer or the keyboard last, the one in front before any, then
+/// those that stepped last.
 fn by_use(recorded: &[Recorded]) -> Vec<&Recorded> {
     let mut guests: Vec<_> = recorded.iter().collect();
-    guests.sort_by_key(|of| (of.guest != ROOT, std::cmp::Reverse(of.last)));
+    guests.sort_by_key(|of| (of.guest != ROOT, std::cmp::Reverse((of.input, of.last))));
     guests
 }
 
@@ -114,9 +115,10 @@ fn by_use(recorded: &[Recorded]) -> Vec<&Recorded> {
 const ALWAYS: usize = 2;
 
 /// One file with every file of `reports`, of those in `directory`, and the recordings they name
-/// (`named`). One that would be larger than a chat takes goes without some of those: a report's
-/// before any of a newer one, and in each those of the guests of the least use (`by_use`). If it
-/// would be too large without any of them, the pictures of the oldest are those of the list.
+/// (`named`). One that would be larger than a chat takes (`FULL`) goes without some of those, though
+/// never the `ALWAYS` first of the newest, which may make it larger still: a report's before any of
+/// a newer one, and in each those of the guests of the least use (`by_use`). If it would be too
+/// large without any of them, the pictures of the oldest are those of the list.
 pub(crate) fn write(
     directory: &Path,
     reports: &[u64],

@@ -75,6 +75,9 @@ fn a_report_replays_from_its_zip_alone_to_what_the_app_painted_at_the_mark() {
         guests.clone().find(|guest| guest.guest == name).cloned()
     };
     let text = find(first, "be3.text").expect("the app is in it");
+    let recorded = &first.about.as_ref().unwrap().recordings;
+    let front = recorded.iter().max_by_key(|guest| guest.input).unwrap();
+    assert_eq!(front.guest, "be3.text", "the app typed in is the one in front");
     let recording = archive.recording(&text).unwrap();
     assert_eq!(recording.cut, None);
     let recording = recording.recording;

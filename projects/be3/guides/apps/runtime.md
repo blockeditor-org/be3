@@ -1159,6 +1159,9 @@ to all who carry it, so a kind of content that may hold a secret says so where i
   (`takes_secret`, which its text area calls where it masks what is typed, and a view whose field
   shows a secret as typed calls itself), an app with another framework sets it itself. The root
   passes it on for its own surfaces and its apps' (`asked-of-window.masked`).
+- Once an app was given a frame that holds a secret, each it sends from then on says that it holds one
+  (`be_wasm_ops::given`): what it copies, describes to assistive technology or tells may come of it,
+  and nothing at a field says so. So the root, which hears all that, is recorded up to there too.
 - Frames handed on for others are `be_wasm_ops::Frames` (`Instance::send` and `next`, a `Served`'s),
   which is as secret as the most secret of them. What instances send each other that is no call, a
   worker's jobs and answers, is a frame with no head (`Carried::alone`), which says so too.
@@ -1181,8 +1184,9 @@ Then every guest is recorded (Recording a guest), and:
 - **The strip** is the top 20 points of the host's window under its safe area. A tap on it marks a
   moment, and so does Ctrl+Shift+F12 in any of be-host's windows; its end opens the list. The root's
   window is the rest, and it hears nothing of the strip (be-host's `root/reports.rs`).
-  The window is first seen once the strip is drawn and the root has something to show; the strip
-  alone is nothing to see, and the list is (`frame-done.shows`), though the root never drew.
+  The window is first seen once the root has something to show and the strip is drawn, which it waits
+  3 s for at most; the strip alone is nothing to see, and the list is (`frame-done.shows`), though the
+  root never drew.
 - **be-reports** draws the strip and the list: a root of its own over `be3:root/reports`, on a thread
   of its own (`be_host_root::aside`), so it answers whatever an app or be-root does, and what is
   typed in it is in no recording. While the list is open it has the host's main window and all its
@@ -1201,10 +1205,10 @@ Then every guest is recorded (Recording a guest), and:
 - **A root that stopped** leaves be-host running: the list then fills the window until the person
   closes it.
 - **Saving** makes one `reports.zip`, which goes through the save dialog, or in `reports/` where that
-  fails, where it stays until a report is deleted or the next is asked for. Past 25 MB it leaves out recordings one
-  by one, those of the older reports first and in each of the guests that stepped last the longest ago,
-  but never the root's nor that of the guest in front at the newest; `without-recordings.txt` names
-  them. If the rest is too large, it holds the pictures of the oldest as the list shows them.
+  fails, where it stays until a report is deleted or the next is asked for. Past 25 MB it leaves out
+  recordings one by one, those of the older reports first and in each of the guests that had the
+  pointer or the keyboard the longest ago, but never the root's nor that of the app in front at the
+  newest, however large these make it; `without-recordings.txt` names them. If the rest is too large, it holds the pictures of the oldest as the list shows them.
 
 The performance report's `recorder:` line says what recording costs. Reports are directories of
 `reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the

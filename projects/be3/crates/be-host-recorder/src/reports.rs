@@ -226,7 +226,10 @@ impl Writes for Hand {
             let found = logs::found(&shared.logs()).into_iter();
             let theirs = found.filter(|file| of(file.name.guest()));
             let run = shared.guests.run;
-            let larges = larges.into_iter().map(|key| large::file(run, key));
+            // One given to another guest since is written again, or was by now.
+            let larges = larges.into_iter();
+            let larges = larges.filter(|key| !shared.guests.larges.written(*key));
+            let larges = larges.map(|key| large::file(run, key));
             let gone: BTreeSet<String> =
                 theirs.map(|file| file.name.file()).chain(larges).collect();
             for file in &gone {

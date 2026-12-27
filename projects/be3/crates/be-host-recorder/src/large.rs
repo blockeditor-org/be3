@@ -39,9 +39,16 @@ const BEHIND: usize = 32 << 20;
 pub(crate) struct Larges(Mutex<State>);
 
 #[derive(Default)]
+struct Kept {
+    /// How many logs name it: it goes with the last.
+    holders: usize,
+    /// How many bytes the disk holds of it: none while it waits.
+    bytes: u64,
+}
+
+#[derive(Default)]
 struct State {
-    /// How many bytes the disk holds of each: none of one that waits.
-    kept: BTreeMap<Key, u64>,
+    kept: BTreeMap<Key, Kept>,
     waiting: Vec<Waiting>,
     /// How many bytes those that wait have.
     bytes: usize,
@@ -56,26 +63,31 @@ struct Waiting {
 }
 
 impl Larges {
-    /// Keeps `frame`, unless too many wait.
-    pub(crate) fn keep(&self, frame: &[u8]) -> Option<Key> {
-        let key = key(frame);
+    /// Keeps `frame`, whose key is `key`, for one more log to name, and answers whether it does: not
+    /// if too many wait.
+    pub(crate) fn keep(&self, key: Key, frame: &[u8]) -> bool {
         let mut state = lock(&self.0);
-        if state.kept.contains_key(&key) {
-            return Some(key);
+        if let Some(kept) = state.kept.get_mut(&key) {
+            kept.holders += 1;
+            return true;
         }
         if state.bytes >= BEHIND {
-            return None;
+            return false;
         }
         let mut entry = Vec::with_capacity(frame.len() + 16);
         Entry::Large(frame.into()).write(&mut entry);
         state.bytes += entry.len();
-        state.kept.insert(key, 0);
+        let first = Kept {
+            holders: 1,
+            bytes: 0,
+        };
+        state.kept.insert(key, first);
         state.waiting.push(Waiting {
             key,
             entry,
             settled: false,
         });
-        Some(key)
+        true
     }
 
     /// Has `keys` written, and answers how many bytes wait for the disk with that.
@@ -108,23 +120,50 @@ impl Larges {
     /// The disk holds `bytes` of `key`.
     pub(crate) fn wrote(&self, key: Key, bytes: u64) {
         if let Some(kept) = lock(&self.0).kept.get_mut(&key) {
-            *kept = bytes;
+            kept.bytes = bytes;
         }
     }
 
     /// How many bytes the disk holds of `keys`.
     pub(crate) fn bytes(&self, keys: &BTreeSet<Key>) -> u64 {
         let state = lock(&self.0);
-        keys.iter().filter_map(|key| state.kept.get(key)).sum()
+        let kept = keys.iter().filter_map(|key| state.kept.get(key));
+        kept.map(|kept| kept.bytes).sum()
     }
 
-    /// Keeps `keys` no more, and answers how many bytes wait no longer that were to be written: one
-    /// given again is written again.
-    pub(crate) fn forget(&self, keys: &BTreeSet<Key>) -> usize {
+    /// Whether the disk holds `key` for a log that names it.
+    pub(crate) fn written(&self, key: Key) -> bool {
+        let state = lock(&self.0);
+        state.kept.get(&key).is_some_and(|kept| kept.bytes > 0)
+    }
+
+    /// One log names `keys` no more. Answers those that no other does, which are kept no more, and
+    /// how many bytes wait no longer that were to be written.
+    pub(crate) fn let_go(&self, mut keys: BTreeSet<Key>) -> (BTreeSet<Key>, usize) {
         let mut state = lock(&self.0);
-        state.kept.retain(|key, _| !keys.contains(key));
+        keys.retain(|key| {
+            let kept = state.kept.get_mut(key);
+            kept.is_some_and(|kept| {
+                kept.holders -= 1;
+                kept.holders == 0
+            })
+        });
+        let settled = state.forget(&keys);
+        (keys, settled)
+    }
+
+    /// Keeps `key` no more, whatever names it, and answers as `let_go`: given again it is written
+    /// again.
+    pub(crate) fn forget(&self, key: Key) -> usize {
+        lock(&self.0).forget(&BTreeSet::from([key]))
+    }
+}
+
+impl State {
+    fn forget(&mut self, keys: &BTreeSet<Key>) -> usize {
+        self.kept.retain(|key, _| !keys.contains(key));
         let (mut bytes, mut settled) = (0, 0);
-        state.waiting.retain(|waiting| {
+        self.waiting.retain(|waiting| {
             let kept = !keys.contains(&waiting.key);
             if !kept {
                 bytes += waiting.entry.len();
@@ -132,7 +171,7 @@ impl Larges {
             }
             kept
         });
-        state.bytes -= bytes;
+        self.bytes -= bytes;
         settled
     }
 }
