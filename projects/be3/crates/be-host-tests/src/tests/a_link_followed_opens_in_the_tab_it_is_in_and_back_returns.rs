@@ -97,5 +97,25 @@ fn a_link_followed_opens_in_the_tab_it_is_in_and_back_returns() {
         };
         assert_eq!(open_tabs(&mut host), there, "{held}, once back returned");
     }
+
+    // Back to the files takes what the link brought with the document it was in.
+    close(&mut host);
+    host.run(&["click", "Tab \"Notes\"", "right"]);
+    host.click("MenuItem \"Close tab\"");
+    host.gone("Tab \"Notes\"");
+    phone(&mut host, true);
+    host.click("TreeItem \"Notes\"");
+    host.wait("Toolbar \"Notes tools\"");
+    host.pause(600);
+    follow(&mut host);
+    host.wait("Toolbar \"Source tools\"");
+    host.run(&["back"]);
+    host.pause(600);
+    host.wait("Toolbar \"Notes tools\"");
+    host.run(&["back"]);
+    host.pause(600);
+    host.gone("Toolbar \"Notes tools\"");
+    phone(&mut host, false);
+    assert_eq!(open_tabs(&mut host), Vec::<String>::new());
     host.close();
 }

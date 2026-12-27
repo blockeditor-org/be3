@@ -223,8 +223,9 @@ impl DockSnap {
 pub enum DockRequest {
     /// Shows a tab as one gone to: back does what it did there before.
     Show(TabId),
-    /// Shows a tab as one opened from the tab shown, which back returns to (`DockState::open`).
-    Open(TabId),
+    /// Shows a tab as one opened from the other, else from the tab shown, which back returns to
+    /// (`DockState::open`).
+    Open(TabId, Option<TabId>),
     Restore(DockState),
     Fullscreen(Option<TabId>),
     PlaceBar(TabId, Option<DockBarPlacement>),
@@ -780,7 +781,9 @@ impl JoinedLink {
     fn forwarded(&self, request: DockRequest) -> Option<DockRequest> {
         Some(match request {
             DockRequest::Show(tab) => DockRequest::Show(self.outer(tab)?),
-            DockRequest::Open(tab) => DockRequest::Open(self.outer(tab)?),
+            DockRequest::Open(tab, from) => {
+                DockRequest::Open(self.outer(tab)?, from.and_then(|from| self.outer(from)))
+            }
             DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(self.outer(tab)?)),
             DockRequest::Fullscreen(None) => {
                 let ours = self.registry.above.with_untracked(|above| {

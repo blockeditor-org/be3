@@ -5,14 +5,6 @@ use super::*;
 #[test]
 fn a_document_a_link_opens_is_added_to_the_tab_of_the_one_it_was_in() {
     let mut state = DockState::default();
-    let linked = |declared: &[u64], links: &[(u64, u64)]| {
-        let mut spec = spec(pane("editors", declared));
-        let links = links.iter();
-        spec.opens_in = links
-            .map(|(tab, from)| (TabId::new(*tab), TabId::new(*from)))
-            .collect();
-        spec
-    };
     state.reconcile(&linked(&[1, 2], &[]));
     state.show(TabId::new(1));
     let leaf = leaf_of(&state, 1);

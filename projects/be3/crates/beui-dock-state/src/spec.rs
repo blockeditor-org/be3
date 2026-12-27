@@ -415,11 +415,15 @@ impl DockState {
         self.normalize();
         self.settle_focus();
         self.forget_gone_pages();
-        // A tab just declared that came to the front was opened from the one shown.
-        if let (Some(tab), Some(from)) = (self.stacked_tab(), before)
-            && !known.contains(&self.page_beside(tab, from))
-        {
-            self.opened(tab, from, false);
+        // A tab just declared that came to the front was opened from the document with the link
+        // followed, else from the tab shown.
+        if let (Some(tab), Some(before)) = (self.stacked_tab(), before) {
+            let page = self.page_beside(tab, before);
+            let from = spec.opens_in.get(&page).map(|from| self.shown_of(*from));
+            let from = from.filter(|from| self.contains(*from)).unwrap_or(before);
+            if !known.contains(&page) {
+                self.opened(tab, from, super::DockGoingBack::Closes);
+            }
         }
     }
 

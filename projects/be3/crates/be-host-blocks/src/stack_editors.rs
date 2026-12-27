@@ -233,13 +233,13 @@ impl StackEditors {
     /// Has the editor that handles show requests from `from` (the root's instance and the
     /// editor, or none for the session's) show `request`: the nearest of it and the editors
     /// placing it whose manifest accepts them, else the session's editor, the one showing
-    /// `showing` that nothing places. That one hears which of what it places a link was
-    /// followed in (`followed`).
+    /// `showing` that nothing places. That one hears which of what it places holds the editor
+    /// `link` was followed in.
     fn show_block(
         &mut self,
         from: Option<(u64, u64)>,
         request: be_sdk_api::blocks::OpenRequest,
-        followed: bool,
+        link: Option<(u64, u64)>,
         showing: Option<Uuid>,
     ) {
         let shell = self.shell(showing);
@@ -252,11 +252,10 @@ impl StackEditors {
         ) else {
             return;
         };
-        let way = std::iter::successors(from, |key| placers.get(key).copied());
+        let way = std::iter::successors(link, |key| placers.get(key).copied());
         let link = way
             .take(placers.len() + 1)
             .find(|key| placers.get(key) == Some(&(instance, editor)))
-            .filter(|_| followed)
             .and_then(|key| self.opened.get(&key)?.block)
             .map(Uuid::into_bytes);
         // Where it is opened at (a search hit), which its editor is told once it opens.
@@ -876,7 +875,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             editor: None,
             at,
         };
-        self.show_block(from, request, false, showing);
+        self.show_block(from, request, None, showing);
     }
 
     fn want_listed(&mut self, block: Uuid) {
@@ -1310,7 +1309,7 @@ struct Acting<'a> {
 
 impl RaisedTargets for Acting<'_> {
     fn show_block(&mut self, from: Option<(u64, u64)>, request: be_sdk_api::blocks::OpenRequest) {
-        self.editors.show_block(from, request, true, self.showing);
+        self.editors.show_block(from, request, from, self.showing);
     }
 
     fn show_dialog(
@@ -1484,7 +1483,7 @@ impl crate::transfers::TransferHost for Acting<'_> {
                 editor: None,
                 at: None,
             },
-            true,
+            from,
             self.showing,
         );
     }

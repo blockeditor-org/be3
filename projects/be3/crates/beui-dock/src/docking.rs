@@ -87,10 +87,17 @@ struct LayoutInner {
     arranged: RefCell<Option<(u64, DockState)>>,
     dialogs: RefCell<HashMap<TabId, ForeignDialog>>,
     place: Cell<Option<RenderFn<TabId, NodeId>>>,
-    /// The tab asked for before the dock had it, and whether to open it rather than show it.
-    awaited: RefCell<Option<(DockId, bool)>>,
+    /// The tab asked for before the dock had it.
+    awaited: RefCell<Option<(DockId, Asked)>>,
     /// Whether a layout was restored since the host's was last heard.
     restoring: Cell<bool>,
+}
+
+/// How a tab is asked for (`DockRequest`).
+#[derive(Clone)]
+enum Asked {
+    Show,
+    Open { from: Option<DockId> },
 }
 
 /// The caller's handle on a dock: where everything is, keyed by the caller's `DockKey`. `Copy`, and
@@ -252,14 +259,22 @@ impl<K: DockKey> DockingLayout<K> {
     /// Switches to its tab: at once, or as it is declared, unless the person goes to another tab
     /// first. Back goes from it where it did before.
     pub fn show(&self, key: &K) {
-        self.any.ask_for(DockId::of(key), false);
+        self.any.ask_for(DockId::of(key), Asked::Show);
     }
 
     /// Shows its tab as `show` does, as one opened from the tab shown, which back returns to. A tab
     /// whose declaration appears in an open dock is opened by itself, so this is for one the dock
     /// has, and for one declared together with a layout restored.
     pub fn open(&self, key: &K) {
-        self.any.ask_for(DockId::of(key), true);
+        self.any
+            .ask_for(DockId::of(key), Asked::Open { from: None });
+    }
+
+    /// Opens its tab as `open` does, from the tab `from`, which holds the link followed: the focus
+    /// may be elsewhere since.
+    pub fn open_from(&self, key: &K, from: &K) {
+        let from = Some(DockId::of(from));
+        (self.any).ask_for(DockId::of(key), Asked::Open { from });
     }
 
     pub fn bar_placement(&self, key: &K) -> Option<DockBarPlacement> {
@@ -394,19 +409,20 @@ impl AnyDockingLayout {
         }
     }
 
-    fn ask_for(&self, id: DockId, opens: bool) {
+    fn ask_for(&self, id: DockId, asked: Asked) {
         let tab = self.tab_of_id(&id);
         let held = tab.filter(|tab| untrack(|| self.contains_tab(Some(*tab))));
-        self.inner().awaited.replace(match held {
-            Some(_) => None,
-            None => Some((id, opens)),
+        let Some(tab) = held else {
+            self.inner().awaited.replace(Some((id, asked)));
+            return;
+        };
+        self.inner().awaited.take();
+        self.ask(match asked {
+            Asked::Show => DockRequest::Show(tab),
+            Asked::Open { from } => {
+                DockRequest::Open(tab, from.and_then(|from| self.tab_of_id(&from)))
+            }
         });
-        if let Some(tab) = held {
-            self.ask(match opens {
-                true => DockRequest::Open(tab),
-                false => DockRequest::Show(tab),
-            });
-        }
     }
 
     /// Forgets the tab asked for before it was declared once the person goes to another of the tabs
@@ -928,8 +944,8 @@ impl AnyDockingLayout {
             self.ask(DockRequest::Restore(grafted));
         }
         let awaited = inner.awaited.take();
-        if let Some((id, opens)) = awaited {
-            self.ask_for(id, opens);
+        if let Some((id, asked)) = awaited {
+            self.ask_for(id, asked);
         }
     }
 

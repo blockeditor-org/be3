@@ -19,5 +19,8 @@ fn a_document_open_before_a_link_to_it_stays_open_going_back() {
     assert!(!state.stays_going_back(step), "opened just now, it goes");
     state.show(notes);
     state.open(step.to);
-    assert!(!state.stays_going_back(step), "its link pressed again");
+    assert!(
+        state.stays_going_back(step),
+        "gone back from by hand and opened again, it was open before"
+    );
 }
