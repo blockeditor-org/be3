@@ -120,7 +120,6 @@ impl Material {
         let plate = (self == Material::Plate).then_some(background);
         // `held` counts on these: what is written on a pane is to be readable over any page.
         let stain = match (self, light) {
-            (Material::Plate, _) => GlassStain::None,
             (Material::Active, false) => GlassStain::AtMost(0.012),
             (_, false) => GlassStain::AtMost(0.026),
             (Material::Active, true) => GlassStain::AtLeast(0.60),
