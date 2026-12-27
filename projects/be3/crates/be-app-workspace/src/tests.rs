@@ -506,6 +506,7 @@ fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
         block_type: SHOWN_TYPE,
         via,
         editor: None,
+        from: None,
     });
     fixture.settle();
 }

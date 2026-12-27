@@ -1604,12 +1604,14 @@ pub mod types {
         pub openers: Vec<DockOpener>,
     }
 
-    /// `tab` was opened from the tab `from`, where back goes from it.
+    /// `tab` was opened from the tab `from`, where back goes from it. One that `stays` was open
+    /// before, and back leaves it open.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockOpener {
         pub tab: DockTabPath,
         pub from: DockTabPath,
+        pub stays: bool,
     }
 
     /// How a compact dock arranges a tree with a bare stage pane, by the
@@ -3524,6 +3526,16 @@ pub mod blocks {
         pub at: Option<SearchLocation>,
     }
 
+    /// A block to show, asked for in the editor of `from`, one the shell shows
+    /// itself, or in what that places: a link there. None for one opened
+    /// otherwise.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ShowBlock {
+        pub open: OpenRequest,
+        pub from: Option<BlockId>,
+    }
+
     /// A block's version history, at a commit when named.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
@@ -3536,7 +3548,7 @@ pub mod blocks {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ShowRequest {
-        Block(OpenRequest),
+        Block(ShowBlock),
         Panel(HostPanel),
         History(HistoryRequest),
     }

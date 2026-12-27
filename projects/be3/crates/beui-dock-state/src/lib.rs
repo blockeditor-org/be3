@@ -27,7 +27,7 @@ pub use joined::{
     DockMapping, DockOutside, DockOutsidePlace, joined_host, joined_key, joined_prefix,
 };
 pub use names::is_made;
-pub use openers::DockStep;
+pub use openers::{DockOpener, DockStep};
 pub use spec::{
     DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
     DockWindowOpening,
@@ -514,7 +514,7 @@ pub struct DockState {
     declared_in: BTreeMap<TabId, String>,
     focus: Option<LeafId>,
     recent: Vec<TabId>,
-    openers: BTreeMap<TabId, TabId>,
+    openers: BTreeMap<TabId, DockOpener>,
     opens: u64,
     next: u64,
     seeded: bool,
@@ -1174,7 +1174,8 @@ impl DockState {
         let index = index.min(target.entries.len());
         target.entries.insert(index, entry);
         target.active = index;
-        self.focus(leaf);
+        let shown = self.shown_tab(entry).and_then(|tab| self.find(tab));
+        self.focus(shown.map_or(leaf, |shown| shown.leaf));
     }
 
     pub fn push_to_focused(&mut self, tab: TabId) {

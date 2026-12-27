@@ -19,6 +19,7 @@ fn a_shown_folder_takes_no_tab_and_is_reported_as_focused_in_the_files() {
         block_type: FolderContent::CONTENT_TYPE,
         via: Some(holder),
         editor: None,
+        from: None,
     });
     fixture.settle();
 

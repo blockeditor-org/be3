@@ -23,6 +23,7 @@ fn open(fixture: &mut Fixture, id: Uuid) {
         block_type: BOOK_TYPE,
         via: None,
         editor: None,
+        from: None,
     });
     fixture.settle();
 }

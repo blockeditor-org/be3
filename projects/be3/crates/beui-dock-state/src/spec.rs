@@ -20,7 +20,9 @@ pub struct DockSpec {
     pub windows: Vec<DockSpecWindow>,
     pub focus: Option<TabId>,
     /// What each page was opened from (`DockState::openers`).
-    pub openers: BTreeMap<TabId, TabId>,
+    pub openers: BTreeMap<TabId, super::DockOpener>,
+    /// The tab that each declared here goes in as it is added: that of the document named, after it.
+    pub opens_in: BTreeMap<TabId, TabId>,
     pub see_through: Vec<TabId>,
     pub bars: Vec<DockSpecBar>,
     pub outside: Vec<DockOutside>,
@@ -399,7 +401,14 @@ impl DockState {
         self.sync(spec, &sites);
         self.restore_kept(&sites);
         match restored {
-            Restored::None => self.place_missing(&sites),
+            Restored::None => {
+                for (tab, from) in &spec.opens_in {
+                    if declared.contains(tab) && !self.contains(*tab) {
+                        self.place_in_tab_of(*tab, *from);
+                    }
+                }
+                self.place_missing(&sites);
+            }
             restored => self.place_behind(&sites, spec.focus, &restored),
         }
         self.settle_areas(&sites);
@@ -410,7 +419,7 @@ impl DockState {
         if let (Some(tab), Some(from)) = (self.stacked_tab(), before)
             && !known.contains(&self.page_beside(tab, from))
         {
-            self.opened(tab, from);
+            self.opened(tab, from, false);
         }
     }
 
@@ -1015,6 +1024,20 @@ impl DockState {
         let key = self.made();
         self.add_window(rect, key, Node::Leaf(leaf));
         self.focus(id);
+    }
+
+    /// Puts `tab` in the tab `from` is in, after it, unless `from` is gone.
+    fn place_in_tab_of(&mut self, tab: TabId, from: TabId) {
+        let from = self.hosted_by(from).map_or(Entry::Tab(from), Entry::Group);
+        let Some((leaf, at)) = self.locate(from) else {
+            return;
+        };
+        match self.document_group_of(leaf) {
+            Some(_) => self.insert_entry(leaf, at + 1, Entry::Tab(tab)),
+            None => {
+                self.join(from, vec![Entry::Tab(tab)], Some(Entry::Tab(tab)));
+            }
+        }
     }
 
     fn neighbour_index(&self, leaf: LeafId, pane: &DockSpecPane, position: usize) -> usize {

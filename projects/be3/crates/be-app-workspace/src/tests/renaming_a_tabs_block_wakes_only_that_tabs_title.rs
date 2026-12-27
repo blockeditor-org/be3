@@ -68,6 +68,7 @@ fn renaming_a_tabs_block_wakes_only_that_tabs_title() {
             block_type: SHOWN_TYPE,
             via: None,
             editor: None,
+            from: None,
         });
         test.run();
     }

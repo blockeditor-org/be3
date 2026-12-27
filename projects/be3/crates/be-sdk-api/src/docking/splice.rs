@@ -122,7 +122,11 @@ fn arranged_as(
     let openers = arranged.openers.iter().filter_map(|opener| {
         let (tab, from) = (tab(&opener.tab)?, tab(&opener.from)?);
         // Two tabs of a dock joined in place of one are both that one here.
-        (tab != from).then_some(DockOpener { tab, from })
+        (tab != from).then_some(DockOpener {
+            tab,
+            from,
+            stays: opener.stays,
+        })
     });
     DockArranged {
         bars: bars.collect(),
