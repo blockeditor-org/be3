@@ -1163,7 +1163,12 @@ its own thread makes the copy as a step ends, which is the one that may be felt;
 line says how long the longest took. None is made while what came last may still go for a secret. The
 copy begins a new file, with the header before it, and the files before the last copy but one go, so
 a report holds one to two such spans of each guest. A replay links the same modules, writes the
-memory over theirs and goes on, and holds the guest's memory to each further copy it comes to.
+memory over theirs and goes on, and holds the guest's memory to each further copy it comes to. After
+the copy come the standing calls the guest had open, by the head of the frame that started each and
+not what it carried, for a replay to answer one (`Replay::open`).
+
+Each recording's header says which guest it is by the ops of the `Instance`s from the root to it
+(`tape::Heard::path`), so a replay of the root knows whose recording an instance's is.
 
 **A frame says how secret it is** (`be_wasm_ops::secrecy`, two bits of its first byte), so whoever
 keeps frames can tell without decoding them. What it carries says so by its type, as it is encoded,

@@ -8,6 +8,7 @@ use be_wasm_host::tape::{Answer, Call};
 fn an_entry_reads_back_as_it_was_written() {
     let header = Header {
         name: "text".to_owned(),
+        path: vec![1 << 63, 2],
         module: [7; 32],
         memory_limit: Some(1 << 30),
         at: Duration::from_micros(1_772_444_460_000_123),
@@ -20,6 +21,7 @@ fn an_entry_reads_back_as_it_was_written() {
     };
     let entries = [
         Entry::Memory(vec![1, 2, 3].into()),
+        Entry::Open(vec![vec![4; 9], Vec::new()]),
         Entry::Delivered(vec![
             Given::Frame(vec![1; 300].into()),
             Given::Frame(Vec::new().into()),
@@ -62,7 +64,7 @@ fn an_entry_reads_back_as_it_was_written() {
 
     let (mut reader, _) = Reader::new(&written[..written.len() - 1]).unwrap();
     let read = std::iter::from_fn(|| reader.next().unwrap()).count();
-    assert_eq!(read, 7, "one cut short is the end");
+    assert_eq!(read, 8, "one cut short is the end");
 
     // A large frame, written before all that name it.
     let frame = vec![7; crate::large::LEAST];

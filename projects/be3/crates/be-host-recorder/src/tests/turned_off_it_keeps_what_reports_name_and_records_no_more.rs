@@ -8,7 +8,7 @@ fn turned_off_it_keeps_what_reports_name_and_records_no_more() {
     let recorder = run.recorder();
     let start = || {
         let host = Host::on_demand(|| Err("no gpu".to_owned())).unwrap();
-        let host = host.with_recorder(Some(Arc::clone(&recorder)));
+        let host = host.with_recorder(Some(Arc::clone(&recorder).into()));
         let mut app = host.load_bytes(&guest("(call $random)")).unwrap();
         app.start().unwrap();
         app

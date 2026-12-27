@@ -22,7 +22,7 @@ fn only_what_the_root_spawns_is_recorded() {
     let asked = Arc::new(Asked::default());
     let mut pump = Pump::holding(Holds {
         host: Host {
-            recorder: Some(Arc::clone(&asked) as Arc<dyn Recorder>),
+            recorder: Some((Arc::clone(&asked) as Arc<dyn Recorder>).into()),
             ..holds().host
         },
         ..networked()
