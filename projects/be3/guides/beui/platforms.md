@@ -64,13 +64,15 @@ web's hidden textarea, Android's editable) even when the program rejects it;
 those platforms resync their copy when the program's text changes.
 
 **What a window has to see.** The main window's `Appearance::readiness` (a program's
-`<Root ready=...>`) is `Nothing`, `Loading` or `Ready`; a further window shows as it opens. It is `Nothing` until the program's first frame and `Ready` from then on for
-a program that says nothing of it. While it is `Nothing` the runner runs the program's frames, which
+`<Root ready=...>`) is `Nothing`, `Loading` or `Ready`; a further window shows as it opens. It is
+`Nothing` until the program's first frame and `Ready` from then on for a program that says nothing
+of it. While it is `Nothing` the runner runs the program's frames, which
 count as seen so its apps draw, and presents none; the first presented after is whole, and a window
 that was seen stays. What shows meanwhile is the platform's: winit shows its window only then (on
 Wayland a window is there from its first buffer on), running its frames as they are due, since
 Windows and macOS give a hidden window no redraws; Android's activity lets nothing be drawn over the
-system's splash screen (`BeuiActivity.keepUnseen`); under DRM the displays keep what they show. In a
+system's splash screen (`BeuiActivity.keepUnseen`), which is as light or dark as the system is;
+under DRM the displays keep what they show. In a
 browser nothing holds back the page's first paint for long (Chrome keeps the page before it only
 within one origin, and until the first contentful paint or a timeout), so the page paints its
 background at once and may say itself that it loads, until the canvas dispatches `beui-ready`, once
