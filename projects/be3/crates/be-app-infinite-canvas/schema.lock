@@ -18,3 +18,25 @@ struct ImageExport
   2 background
   3 items
   4 theme
+
+struct NewerCanvas
+  1 entities
+
+struct NewerEntity
+  1 shape
+  2 center
+  3 size
+
+enum NewerShape
+  1 Rectangle
+  2 Ellipse
+  3 Diamond
+  4 Path
+  5 Freehand
+  6 Text
+  7 Image
+  8 Block
+  9 Editor
+  10 Frame
+  11 Raster
+  12 Star

@@ -5,7 +5,9 @@ use be_sdk_beui::be_block_content;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::be_block_content::be_block_model::{BlockRef, Touched};
 pub use be_sdk_ui_database::ValueLabels;
-use be_sdk_ui_database::{DatabaseValueChange, block_reference_text, field_type_label};
+use be_sdk_ui_database::{
+    DatabaseValueChange, block_reference_text, database_value_text, field_type_label,
+};
 use be_type_database::database::{
     Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, Inverse, RowRef,
     inverse_fields, inverses_of, short_id,
@@ -46,6 +48,9 @@ pub struct DatabaseBlockPickRequest {
 pub fn DatabaseValueEditor(
     fields: Prop<Vec<DatabaseField>>,
     values: Prop<RowValues>,
+    /// The fields whose value this build does not read: each says so in its place.
+    #[prop(default = Vec::new())]
+    unread: Prop<Vec<Uuid>>,
     #[prop(default = Reader::new(ValueLabels::new))] labels: Reader<ValueLabels>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = String::new())] prefix: Prop<String>,
@@ -57,6 +62,7 @@ pub fn DatabaseValueEditor(
     let headings = create_memo(move || headings.get());
     let fields = create_memo(move || fields.get());
     let values = create_memo(move || values.get());
+    let unread = create_memo(move || unread.get());
     let disabled = create_memo(move || disabled.get());
     let prefix = create_memo(move || prefix.get());
     let keys = create_memo(move || {
@@ -67,11 +73,13 @@ pub fn DatabaseValueEditor(
             <ForEach value={keys}>|id: Uuid| {
                 let field = field_of(fields, id);
                 let value = value_of(values, id);
+                let unread = create_memo(move || unread.with(|unread| unread.contains(&id)));
                 let test_id = format!("{}.field.{id}", prefix.get_untracked());
                 view! {
                     <DatabaseValueRow
                         field={field}
                         value={value}
+                        unread={unread}
                         labels={labels}
                         headings={headings}
                         disabled={disabled}
@@ -90,6 +98,7 @@ pub fn DatabaseValueEditor(
 fn DatabaseValueRow(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<DatabaseValue>>,
+    unread: Memo<bool>,
     labels: Reader<ValueLabels>,
     headings: Memo<bool>,
     disabled: Memo<bool>,
@@ -105,7 +114,9 @@ fn DatabaseValueRow(
             })
         })
     });
-    let set = create_memo(move || headings.get() && value.with(Option::is_some) && !disabled.get());
+    let set = create_memo(move || {
+        headings.get() && value.with(Option::is_some) && !disabled.get() && !unread.get()
+    });
     let control_id = id.clone();
     let clear = move || {
         if let Some(field_id) = field.with_untracked(|field| field.as_ref().map(|field| field.id)) {
@@ -140,6 +151,7 @@ fn DatabaseValueRow(
             <DatabaseValueControl
                 field={field}
                 value={value}
+                unread={unread}
                 labels={labels}
                 disabled={disabled}
                 id={control_id}
@@ -151,10 +163,18 @@ fn DatabaseValueRow(
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Control {
+    Of(DatabaseFieldType),
+    Links,
+    Unread,
+}
+
 #[component]
 fn DatabaseValueControl(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<DatabaseValue>>,
+    unread: Memo<bool>,
     labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
     id: String,
@@ -165,23 +185,30 @@ fn DatabaseValueControl(
     view! {
         <Dynamic
             value={move || {
+                let unread = unread.get();
                 field.with(|field| {
                     field.as_ref().map(|field| match field.field_type {
-                        DatabaseFieldType::Relation if field.relation_options.multiple => None,
-                        other => Some(other),
+                        _ if unread => Control::Unread,
+                        DatabaseFieldType::Relation if field.relation_options.multiple => {
+                            Control::Links
+                        }
+                        other => Control::Of(other),
                     })
                 })
             }}
             fallback={|| view! {
                 <Frame />
             }}
-        >|kind: Option<DatabaseFieldType>| {
+        >|control: Control| {
             let test_id = id.clone();
             let on_change = forward(on_change);
             let on_pick = forward(on_pick);
             let on_submit = forward(on_submit);
-            match kind {
-                Some(DatabaseFieldType::String) => view! {
+            match control {
+                Control::Unread => view! {
+                    <UnreadValue field={field} value={value} labels={labels} id={test_id} />
+                },
+                Control::Of(DatabaseFieldType::String) => view! {
                     <StringValue
                         field={field}
                         value={value}
@@ -191,7 +218,7 @@ fn DatabaseValueControl(
                         on_submit={on_submit}
                     />
                 },
-                Some(DatabaseFieldType::Number) => view! {
+                Control::Of(DatabaseFieldType::Number) => view! {
                     <NumberValue
                         field={field}
                         value={value}
@@ -200,7 +227,7 @@ fn DatabaseValueControl(
                         on_change={on_change}
                     />
                 },
-                Some(DatabaseFieldType::Enum) => view! {
+                Control::Of(DatabaseFieldType::Enum) => view! {
                     <EnumValue
                         field={field}
                         value={value}
@@ -209,7 +236,7 @@ fn DatabaseValueControl(
                         on_change={on_change}
                     />
                 },
-                Some(DatabaseFieldType::Boolean) => view! {
+                Control::Of(DatabaseFieldType::Boolean) => view! {
                     <BooleanValue
                         field={field}
                         value={value}
@@ -218,7 +245,7 @@ fn DatabaseValueControl(
                         on_change={on_change}
                     />
                 },
-                Some(DatabaseFieldType::Color) => view! {
+                Control::Of(DatabaseFieldType::Color) => view! {
                     <ColorValue
                         field={field}
                         value={value}
@@ -227,7 +254,7 @@ fn DatabaseValueControl(
                         on_change={on_change}
                     />
                 },
-                Some(DatabaseFieldType::Datetime) => view! {
+                Control::Of(DatabaseFieldType::Datetime) => view! {
                     <DatetimeValue
                         field={field}
                         value={value}
@@ -236,7 +263,7 @@ fn DatabaseValueControl(
                         on_change={on_change}
                     />
                 },
-                None => view! {
+                Control::Links => view! {
                     <LinksValue
                         field={field}
                         value={value}
@@ -246,7 +273,7 @@ fn DatabaseValueControl(
                         on_change={on_change}
                     />
                 },
-                Some(DatabaseFieldType::Relation) => view! {
+                Control::Of(DatabaseFieldType::Relation) => view! {
                     <RelationValue
                         field={field}
                         value={value}
@@ -256,7 +283,7 @@ fn DatabaseValueControl(
                         on_change={on_change}
                     />
                 },
-                Some(DatabaseFieldType::Block) => view! {
+                Control::Of(DatabaseFieldType::Block) => view! {
                     <BlockValue
                         field={field}
                         value={value}
@@ -268,6 +295,25 @@ fn DatabaseValueControl(
                 },
             }
         }</Dynamic>
+    }
+}
+
+/// A value this build may not change: what it reads of it, or that a newer version made it.
+#[component]
+fn UnreadValue(
+    field: Memo<Option<DatabaseField>>,
+    value: Memo<Option<DatabaseValue>>,
+    labels: Reader<ValueLabels>,
+    id: String,
+) -> NodeId {
+    let text = create_memo(move || {
+        let (Some(field), Some(value)) = (field.get(), value.get()) else {
+            return be_sdk_beui::be_block_content::NEWER.to_owned();
+        };
+        labels.with(|labels| database_value_text(&value, &field, labels))
+    });
+    view! {
+        <Text color=TextColor::Muted @test_id={id}>{text}</Text>
     }
 }
 

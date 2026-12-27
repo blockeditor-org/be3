@@ -4,6 +4,19 @@
 
 newtype LineNumbers
 
+enum NewerIndentation
+  1 Tabs
+  2 Spaces
+  3 Elastic
+
+struct NewerIndentation#Spaces
+  1 width
+
+struct NewerText
+  1 language
+  2 indentation
+  3 body
+
 struct Place
   1 byte
   2 before

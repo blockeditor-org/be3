@@ -71,6 +71,12 @@ impl DatabaseRow {
         self.values.get(&field)
     }
 
+    /// Whether `field`'s cell holds what this build does not read: a newer one made it, and it
+    /// takes no change here.
+    pub fn is_unread(&self, field: Uuid) -> bool {
+        self.values.is_unread(&field)
+    }
+
     pub fn page(&self) -> Option<Uuid> {
         self.page.map(|page| page.0)
     }
@@ -233,6 +239,7 @@ impl Inverse {
                 inverse: String::new(),
             },
             default_option: None,
+            unread: false,
         }
     }
 

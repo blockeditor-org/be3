@@ -84,6 +84,9 @@ impl fmt::Display for ContentError {
 
 impl Error for ContentError {}
 
+/// What is shown in place of a value only a newer build reads (`Misread::Newer`).
+pub const NEWER: &str = "From a newer version";
+
 /// What the person is told when a change to `what` is not made because a newer build changed it
 /// into what this one does not read (`LiveEdit::refuses`).
 pub fn changed_by_newer(what: &str) -> String {
@@ -101,6 +104,14 @@ pub fn unopened(misread: Option<Misread>, gone: bool) -> &'static str {
         Some(Misread::Damaged) => "This is damaged, so it can't be read.",
         None if gone => "Part of this was lost, so it can't be opened.",
         None => "Not all of this is available on this device, so it can't be opened.",
+    }
+}
+
+/// What the person is told above a block some of whose content does not read, as `misread` says.
+pub fn partly_unread(misread: Misread) -> String {
+    match misread {
+        Misread::Newer => changed_by_newer("some of this"),
+        Misread::Damaged => "Some of this is damaged, so it can't be read.".to_owned(),
     }
 }
 

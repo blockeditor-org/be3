@@ -34,6 +34,7 @@ struct CanvasColor#Rgba
 struct CanvasComponent
   1 schema_id
   2 values
+  3 unread
 
 struct CanvasEntity
   1 id
@@ -53,6 +54,7 @@ struct CanvasEntity
   15 group_id
   16 locked
   17 components
+  18 unread
 
 enum CanvasFill
   1 None

@@ -29,6 +29,7 @@ fn a_canvas_copy_names_its_blocks_only_in_refs() {
                 }]),
             ),
         ]),
+        unread: Default::default(),
     });
     let mut source = editor(std::slice::from_ref(&copied));
     source.click(source.rect_of("infinite-canvas.canvas").center());
