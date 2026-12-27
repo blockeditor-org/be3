@@ -174,33 +174,27 @@ pub type TagContent = Document<Tag>;
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct Tags {
-    pub tags: Map<Uuid, ()>,
+    pub tags: Map<BlockRef, ()>,
 }
 
 impl Tags {
     pub fn tags(&self) -> Vec<Uuid> {
-        self.tags.keys().copied().collect()
+        self.tags.keys().map(|block| block.0).collect()
     }
 
     pub fn add(tag: Uuid) -> Edit {
-        Self::TAGS.put(ObjectId::ROOT, &tag, Some(&())).into()
+        Self::TAGS
+            .put(ObjectId::ROOT, &BlockRef(tag), Some(&()))
+            .into()
     }
 
     pub fn remove(tag: Uuid) -> Edit {
-        Self::TAGS.put(ObjectId::ROOT, &tag, None).into()
+        Self::TAGS.put(ObjectId::ROOT, &BlockRef(tag), None).into()
     }
 }
 
 impl Root for Tags {
     const CONTENT_TYPE: Uuid = TAGS_TYPE;
-
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        document
-            .field(ObjectId::ROOT, Self::TAGS)
-            .keys()
-            .copied()
-            .collect()
-    }
 
     fn child_edit(_: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
         match change {
@@ -209,8 +203,8 @@ impl Root for Tags {
             ChildChange::Delete(tag) => Some(Self::remove(tag)),
             ChildChange::Replace { old, new } => Some(
                 [
-                    Self::TAGS.put(ObjectId::ROOT, &old, None),
-                    Self::TAGS.put(ObjectId::ROOT, &new, Some(&())),
+                    Self::TAGS.put(ObjectId::ROOT, &BlockRef(old), None),
+                    Self::TAGS.put(ObjectId::ROOT, &BlockRef(new), Some(&())),
                 ]
                 .into_iter()
                 .collect(),
@@ -255,17 +249,17 @@ pub fn retagged(metadata: &be_block_content::BlockMetadata, tag: Uuid, on: bool)
 #[schema(unfrozen)]
 pub struct Home {
     pub landing: Option<BlockRef>,
-    pub pinned: Map<Uuid, ()>,
-    pub templates: Map<Uuid, ()>,
+    pub pinned: Map<BlockRef, ()>,
+    pub templates: Map<BlockRef, ()>,
 }
 
 impl Home {
     pub fn pinned(&self) -> Vec<Uuid> {
-        self.pinned.keys().copied().collect()
+        self.pinned.keys().map(|block| block.0).collect()
     }
 
     pub fn templates(&self) -> Vec<Uuid> {
-        self.templates.keys().copied().collect()
+        self.templates.keys().map(|block| block.0).collect()
     }
 
     pub fn set_landing(block: Option<Uuid>) -> Edit {
@@ -276,33 +270,19 @@ impl Home {
 
     pub fn pin(block: Uuid, pinned: bool) -> Edit {
         Self::PINNED
-            .put(ObjectId::ROOT, &block, pinned.then_some(&()))
+            .put(ObjectId::ROOT, &BlockRef(block), pinned.then_some(&()))
             .into()
     }
 
     pub fn keep_template(block: Uuid, kept: bool) -> Edit {
         Self::TEMPLATES
-            .put(ObjectId::ROOT, &block, kept.then_some(&()))
+            .put(ObjectId::ROOT, &BlockRef(block), kept.then_some(&()))
             .into()
     }
 }
 
 impl Root for Home {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x686f_6d65_2d6b_696e_642d_6265_3364_3031);
-
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        let held = document.root();
-        let mut references: Vec<Uuid> = held
-            .landing
-            .iter()
-            .map(|landing| landing.0)
-            .chain(held.pinned())
-            .chain(held.templates())
-            .collect();
-        references.sort_unstable();
-        references.dedup();
-        references
-    }
 }
 
 impl Layered for Home {

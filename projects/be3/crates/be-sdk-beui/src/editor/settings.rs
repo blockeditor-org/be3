@@ -174,7 +174,7 @@ impl Editor {
                     .content_of::<SettingsContent>(settings)
                     .read(|content| content.root().kinds.clone())
                     .unwrap_or_default();
-                for (kind, set) in kinds.iter() {
+                for (kind, BlockRef(set)) in kinds.iter() {
                     if !self.held_by(*set, *kind, settings) {
                         continue;
                     }

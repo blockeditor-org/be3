@@ -1,4 +1,4 @@
-use be_block_model::{Anchor, Document, Edit, List, Model, ObjectId};
+use be_block_model::{Anchor, BlockRef, Document, Edit, List, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -59,7 +59,7 @@ impl GameModuleFile {
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct DeterministicGame {
-    pub module: Option<Uuid>,
+    pub module: Option<BlockRef>,
     pub moves: List<GameMove>,
 }
 
@@ -73,7 +73,7 @@ pub struct GameMove {
 impl DeterministicGame {
     pub fn of(module: Uuid) -> Self {
         Self {
-            module: Some(module),
+            module: Some(BlockRef(module)),
             moves: List::default(),
         }
     }
@@ -88,13 +88,6 @@ impl DeterministicGame {
 
 impl Root for DeterministicGame {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6465_742d_6761_6d65_2d62_6c6f_636b_0001);
-
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        document
-            .field(ObjectId::ROOT, Self::MODULE)
-            .into_iter()
-            .collect()
-    }
 }
 
 pub type DeterministicGameContent = Document<DeterministicGame>;

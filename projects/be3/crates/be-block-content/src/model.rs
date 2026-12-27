@@ -23,7 +23,8 @@ pub trait Root: Model + Send + Sync + 'static {
     }
 
     /// The blocks it references besides those its fields hold as `BlockRef`s, which the document
-    /// lists itself: those within `organization`, or all.
+    /// lists itself: those within `organization`, or all. A type whose blocks have an order lists
+    /// them all here, in it.
     fn references(document: &Document<Self>, organization: Option<Uuid>) -> Vec<Uuid> {
         let _ = (document, organization);
         Vec::new()

@@ -547,7 +547,7 @@ impl State {
             terminals
                 .iter()
                 .filter(|(_, terminal)| terminal.sandbox == sandbox)
-                .filter_map(|(block, _)| Uuid::parse_str(block).ok())
+                .map(|(block, _)| *block)
                 .find(|block| visible.contains(block))
                 .map(|block| Shown { block, own: false })
         })
@@ -748,7 +748,7 @@ impl State {
         self.set_status(block, None);
         let referenced = self
             .content_terminals
-            .with_untracked(|terminals| terminals.contains_key(&block.to_string()));
+            .with_untracked(|terminals| terminals.contains_key(&block));
         if referenced && !self.read_only.get_untracked() {
             self.content.operate(Boat::remove_terminal(block));
         }
@@ -932,7 +932,7 @@ impl State {
     fn forget_terminal(&self, block: Uuid) {
         let referenced = self
             .content_terminals
-            .with_untracked(|terminals| terminals.contains_key(&block.to_string()));
+            .with_untracked(|terminals| terminals.contains_key(&block));
         if referenced && !self.read_only.get_untracked() {
             self.content.operate(Boat::remove_terminal(block));
         }

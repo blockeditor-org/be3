@@ -87,7 +87,7 @@ impl BlockGame {
                     action: played.action.to_vec(),
                 })
                 .collect();
-            (game.module, actions)
+            (game.module.map(Uuid::from), actions)
         });
         let (module, actions) = match read {
             Ok(read) => read,

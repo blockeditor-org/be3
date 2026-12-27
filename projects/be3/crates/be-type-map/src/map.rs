@@ -1,6 +1,4 @@
-use std::collections::HashSet;
-
-use be_block_model::{Anchor, Change, Document, Edit, List, Model, ObjectId};
+use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -97,7 +95,7 @@ pub struct Map {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct MapPlace {
-    pub block: Option<Uuid>,
+    pub block: Option<BlockRef>,
     pub position: MapCoordinate,
     pub color: MapColor,
 }
@@ -109,7 +107,7 @@ impl Map {
             .filter_map(|place| {
                 Some(MapPoint {
                     id: place.id.as_uuid(),
-                    block_id: place.block?,
+                    block_id: place.block?.0,
                     position: place.position,
                     color: place.color,
                 })
@@ -133,7 +131,7 @@ impl Map {
                 ObjectId::ROOT,
                 Anchor::End,
                 &MapPlace {
-                    block: Some(point.block_id),
+                    block: Some(BlockRef(point.block_id)),
                     position: point.position,
                     color: point.color,
                 },
@@ -148,7 +146,7 @@ impl Map {
                 let point = normalized_point(*point);
                 let id = ObjectId::from_uuid(point.id);
                 [
-                    MapPlace::BLOCK.set(id, &Some(point.block_id)),
+                    MapPlace::BLOCK.set(id, &Some(BlockRef(point.block_id))),
                     MapPlace::POSITION.set(id, &point.position),
                     MapPlace::COLOR.set(id, &point.color),
                 ]
@@ -178,16 +176,6 @@ impl Map {
 
 impl Root for Map {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6d61_7076_6965_7762_6c6f_636b_0000_0001);
-
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        let held = document.root();
-        let mut seen = HashSet::new();
-        held.points()
-            .into_iter()
-            .map(|point| point.block_id)
-            .filter(|block| seen.insert(*block))
-            .collect()
-    }
 
     fn child_edit(document: &Document<Self>, change: ChildChange, _: u64) -> Option<Edit> {
         let held = document.root();

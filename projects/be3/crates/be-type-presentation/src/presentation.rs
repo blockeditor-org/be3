@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use be_block_model::{Anchor, Change, Document, Edit, List, Model, ObjectId};
+use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Model, ObjectId};
 use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root};
@@ -14,8 +14,8 @@ pub struct Presentation {
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct Slide {
-    pub block: Option<Uuid>,
-    pub notes: Option<Uuid>,
+    pub block: Option<BlockRef>,
+    pub notes: Option<BlockRef>,
 }
 
 impl Presentation {
@@ -41,7 +41,7 @@ impl Presentation {
                 ObjectId::ROOT,
                 self.anchor_at(index, None),
                 &Slide {
-                    block: Some(block),
+                    block: Some(BlockRef(block)),
                     notes: None,
                 },
             )
@@ -59,11 +59,11 @@ impl Presentation {
     }
 
     pub fn set_block(slide: ObjectId, block: Uuid) -> Edit {
-        Slide::BLOCK.set(slide, &Some(block)).into()
+        Slide::BLOCK.set(slide, &Some(BlockRef(block))).into()
     }
 
     pub fn set_notes(slide: ObjectId, notes: Option<Uuid>) -> Edit {
-        Slide::NOTES.set(slide, &notes).into()
+        Slide::NOTES.set(slide, &notes.map(BlockRef)).into()
     }
 }
 
@@ -77,6 +77,7 @@ impl Root for Presentation {
             .iter()
             .flat_map(|slide| [slide.block, slide.notes])
             .flatten()
+            .map(|BlockRef(block)| block)
             .filter(|block| seen.insert(*block))
             .collect()
     }
@@ -86,12 +87,12 @@ impl Root for Presentation {
         let showing = |block: Uuid| {
             held.slides
                 .iter()
-                .filter(move |slide| slide.block == Some(block))
+                .filter(move |slide| slide.block == Some(BlockRef(block)))
         };
         let noting = |block: Uuid| {
             held.slides
                 .iter()
-                .filter(move |slide| slide.notes == Some(block))
+                .filter(move |slide| slide.notes == Some(BlockRef(block)))
         };
         Some(match change {
             ChildChange::Reorder { .. } => return None,
@@ -100,7 +101,7 @@ impl Root for Presentation {
                 .map(|slide| Change::remove(slide.id))
                 .chain(
                     noting(block)
-                        .filter(|slide| slide.block != Some(block))
+                        .filter(|slide| slide.block != Some(BlockRef(block)))
                         .flat_map(|slide| Self::set_notes(slide.id, None).0),
                 )
                 .collect(),

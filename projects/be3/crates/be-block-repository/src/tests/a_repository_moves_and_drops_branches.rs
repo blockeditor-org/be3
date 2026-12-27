@@ -6,7 +6,7 @@ fn a_repository_moves_and_drops_branches() {
     let first = be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"first"));
     let upstream = Uuid::from_u128(7);
     let repository = Repository {
-        upstream: Some(upstream),
+        upstream: Some(upstream.into()),
         ..Repository::default()
     }
     .with_branch(MAIN_BRANCH, Some(first))

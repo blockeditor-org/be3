@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use be_block_client::{BlockRead, ClientError, NewContent, Peer, Saved, Write};
 use be_block_commit::CommitId;
-use be_block_content::{BlockContent, BlockMetadata, ChildChange, LiveEdit, ObjectId};
+use be_block_content::{
+    BlockContent, BlockMetadata, ChildChange, LiveEdit, ObjectId, be_block_model::BlockRef,
+};
 use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, Listing};
 use be_block_store::ObjectStore;
@@ -734,6 +736,7 @@ impl<S: ObjectStore> Tracker<S> {
                 .unwrap_or_default();
             return view
                 .database
+                .map(Uuid::from)
                 .ok_or_else(|| format!("{} shows no database yet", entry.label()));
         }
         Err(format!(
@@ -773,7 +776,7 @@ impl<S: ObjectStore> Tracker<S> {
             .map(|content| content.root())
             .unwrap_or_default();
         let schema = match database.schema {
-            Some(schema) => self
+            Some(BlockRef(schema)) => self
                 .read::<DatabaseSchemaContent>(schema)
                 .await?
                 .map(|content| content.root())
@@ -1123,6 +1126,7 @@ impl<S: ObjectStore> Tracker<S> {
         let schema = loaded
             .database
             .schema
+            .map(Uuid::from)
             .ok_or_else(|| format!("{} has no schema", loaded.name))?;
         let field_type = match kind.trim().to_ascii_lowercase().as_str() {
             "text" | "string" => DatabaseFieldType::String,
@@ -1178,6 +1182,7 @@ impl<S: ObjectStore> Tracker<S> {
         let schema = loaded
             .database
             .schema
+            .map(Uuid::from)
             .ok_or_else(|| format!("{} has no schema", loaded.name))?;
         let field = loaded
             .schema
@@ -1630,6 +1635,7 @@ impl<S: ObjectStore> Tracker<S> {
         let schema = loaded
             .database
             .schema
+            .map(Uuid::from)
             .ok_or_else(|| format!("{} has no schema", loaded.name))?;
         let column_values = |index: usize| -> Vec<String> {
             let mut values: Vec<String> = Vec::new();

@@ -182,7 +182,7 @@ impl Slides {
                     .root()
                     .slides
                     .get(ObjectId::from_uuid(id))
-                    .map(|slide| (slide.block, slide.notes))
+                    .map(|slide| (slide.block.map(Uuid::from), slide.notes.map(Uuid::from)))
             })
             .ok()
             .flatten()
@@ -285,7 +285,11 @@ impl Slides {
                 .root()
                 .slides
                 .iter()
-                .map(|slide| (slide.id.as_uuid(), slide.block, slide.notes))
+                .map(|slide| {
+                    let (block, notes) = (slide.block, slide.notes);
+                    let id = slide.id.as_uuid();
+                    (id, block.map(Uuid::from), notes.map(Uuid::from))
+                })
                 .collect::<Vec<_>>()
         }) else {
             return;

@@ -1,4 +1,4 @@
-use be_block_model::{Change, Document, Edit, Map, Model, ObjectId};
+use be_block_model::{BlockRef, Change, Document, Edit, Map, Model, ObjectId};
 use be_wasm_schema::{Decode, Encode, Schema};
 use uuid::Uuid;
 
@@ -48,6 +48,7 @@ impl RepeatRate {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct RemapperChoice {
+    #[schema(with = BlockRef)]
     pub block: Uuid,
     pub editor: Uuid,
 }
@@ -464,11 +465,6 @@ impl Layered for InputSettings {
 
 impl Root for InputSettings {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x696e_7075_742d_7365_7474_696e_6773_2d31);
-
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        let held = document.root();
-        held.remapper.iter().map(|choice| choice.block).collect()
-    }
 }
 
 pub type InputSettingsContent = Document<InputSettings>;

@@ -10,9 +10,9 @@ fn a_conflict_is_resolved_by_taking_a_side() {
             block: note,
             content_type: TEXT,
             kind: ConflictKind::Content,
-            base: Some(Uuid::from_u128(10)),
-            ours: Some(Uuid::from_u128(11)),
-            theirs: Some(Uuid::from_u128(12)),
+            base: Some(Uuid::from_u128(10).into()),
+            ours: Some(Uuid::from_u128(11).into()),
+            theirs: Some(Uuid::from_u128(12).into()),
         }]
         .into_iter()
         .collect(),

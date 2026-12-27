@@ -159,13 +159,13 @@ pub fn read_from(graph: &dyn SettingsGraph, client: Uuid) -> Vec<(Uuid, Uuid)> {
         let Some(settings) = graph.settings(block) else {
             continue;
         };
-        found.extend(settings.kinds.iter().map(|(kind, block)| (*block, *kind)));
+        found.extend(settings.kinds.iter().map(|(kind, block)| (block.0, *kind)));
         let Some(profile) = settings.profile(client) else {
             continue;
         };
         found.push((profile, SettingsProfile::CONTENT_TYPE));
         if let Some(profile) = graph.settings_profile(profile) {
-            found.extend(profile.kinds.iter().map(|(kind, block)| (*block, *kind)));
+            found.extend(profile.kinds.iter().map(|(kind, block)| (block.0, *kind)));
         }
     }
     found

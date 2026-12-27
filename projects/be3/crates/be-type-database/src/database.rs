@@ -49,7 +49,7 @@ pub struct RowLink {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct Database {
-    pub schema: Option<Uuid>,
+    pub schema: Option<BlockRef>,
     pub prefix: String,
     pub rows: List<DatabaseRow>,
 }
@@ -318,13 +318,15 @@ fn short_code(text: &str) -> String {
 impl Database {
     pub fn with_schema(schema: Uuid) -> Self {
         Self {
-            schema: Some(schema),
+            schema: Some(BlockRef(schema)),
             ..Self::default()
         }
     }
 
     pub fn set_schema(schema: Uuid) -> Edit {
-        Self::SCHEMA.set(ObjectId::ROOT, &Some(schema)).into()
+        Self::SCHEMA
+            .set(ObjectId::ROOT, &Some(BlockRef(schema)))
+            .into()
     }
 
     pub fn set_prefix(prefix: impl Into<String>) -> Edit {
@@ -586,11 +588,6 @@ impl Root for Database {
             &be_block_content::metadata::ROW_PREFIX,
             &be_block_content::metadata::clip_name(prefix.trim()).to_owned(),
         );
-    }
-
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        let schema = document.field(ObjectId::ROOT, Self::SCHEMA);
-        schema.into_iter().collect()
     }
 }
 

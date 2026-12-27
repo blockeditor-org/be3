@@ -39,5 +39,5 @@ fn a_database_view_given_content_references_its_database() {
         shared.blocks.get(&view).cloned()
     });
     let shown = DatabaseViewContent::decode(held.bytes()).expect("a database view");
-    assert_eq!(shown.root().database, Some(database));
+    assert_eq!(shown.root().database, Some(database.into()));
 }

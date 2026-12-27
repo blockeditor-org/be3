@@ -64,7 +64,7 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
         state.with(|state| {
             state
                 .repository
-                .map(|repository| ChildTarget::new(repository, Repository::CONTENT_TYPE))
+                .map(|repository| ChildTarget::new(repository.into(), Repository::CONTENT_TYPE))
         })
     };
     let blocked = create_memo(move || !editable.get() || status.with(|status| status.busy));
@@ -103,9 +103,9 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
                         conflict.block,
                         conflict.content_type,
                         conflict_label(conflict.kind),
-                        conflict.base,
-                        conflict.ours,
-                        conflict.theirs,
+                        conflict.base.map(Uuid::from),
+                        conflict.ours.map(Uuid::from),
+                        conflict.theirs.map(Uuid::from),
                     )
                 })
                 .collect::<Vec<_>>()

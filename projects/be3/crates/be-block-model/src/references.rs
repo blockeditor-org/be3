@@ -25,6 +25,12 @@ impl From<Uuid> for BlockRef {
     }
 }
 
+impl From<BlockRef> for Uuid {
+    fn from(block: BlockRef) -> Self {
+        block.0
+    }
+}
+
 /// As a `Reference`, which `be_wasm_schema::references` finds in any value.
 impl Encode for BlockRef {
     const WIRE: Wire = Wire::Reference;

@@ -124,7 +124,9 @@ the `KnowExists` access a member gets to a block something they can see
 refers to.
 
 Override `Root::references` only for references not held as ids, such as the
-block URLs in a text body; return each block once, in a deterministic order.
+block URLs in a text body, or to give those of a type whose blocks have an order,
+such as a presentation's slides, in it; return each block once, in a
+deterministic order.
 References serve navigation and access, not liveness: a block stays alive
 because its parent chain reaches the root.
 

@@ -4,6 +4,7 @@ use be_type_database::database_schema::DatabaseSchemaContent;
 use be_type_database::database_view::DatabaseViewContent;
 
 use super::*;
+use be_sdk_beui::be_block_content::be_block_model::BlockRef;
 
 #[test]
 fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
@@ -20,9 +21,9 @@ fn the_clock_lists_the_days_events_and_opens_the_full_calendar() {
         .test
         .content::<DatabaseViewContent>(Some(calendar))
         .root();
-    let database = view.database.expect("the calendar shows a database");
+    let BlockRef(database) = view.database.expect("the calendar shows a database");
     let starts = view.calendar_start.expect("the calendar has a start field");
-    let schema = fixture
+    let BlockRef(schema) = fixture
         .test
         .content::<DatabaseContent>(Some(database))
         .root()

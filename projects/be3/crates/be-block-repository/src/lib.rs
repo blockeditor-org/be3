@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use be_block_commit::CommitId;
-use be_block_model::{Document, List, Map, Model, ObjectId};
+use be_block_model::{BlockRef, Document, List, Map, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -19,7 +19,7 @@ pub const OPERATION_LIMIT: usize = 200;
 #[schema(unfrozen)]
 pub struct Repository {
     pub branches: Map<String, CommitId>,
-    pub upstream: Option<Uuid>,
+    pub upstream: Option<BlockRef>,
     pub operations: List<Operation>,
 }
 
@@ -180,13 +180,6 @@ impl Repository {
 impl Root for Repository {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6be3_7c5e_0a1d_4f6e_9c20_7265_706f_0001);
 
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        document
-            .field(ObjectId::ROOT, Self::UPSTREAM)
-            .into_iter()
-            .collect()
-    }
-
     /// A branch both sides moved, each to its own commit, keeps both: their commit at the
     /// branch's name, which the others already see, and ours at a new branch beside it
     /// (`kept_beside`), so no snapshot falls off every branch. A moved branch is otherwise one
@@ -245,10 +238,10 @@ pub enum ConflictKind {
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct Checkout {
-    pub repository: Option<Uuid>,
+    pub repository: Option<BlockRef>,
     pub branch: String,
     pub working: Option<CommitId>,
-    pub root: Option<Uuid>,
+    pub root: Option<BlockRef>,
     pub clean: Map<Uuid, CommitId>,
     pub conflicts: List<CheckoutConflict>,
 }
@@ -259,31 +252,20 @@ pub struct CheckoutConflict {
     pub block: Uuid,
     pub content_type: Uuid,
     pub kind: ConflictKind,
-    pub base: Option<Uuid>,
-    pub ours: Option<Uuid>,
-    pub theirs: Option<Uuid>,
+    pub base: Option<BlockRef>,
+    pub ours: Option<BlockRef>,
+    pub theirs: Option<BlockRef>,
 }
 
 impl CheckoutConflict {
     pub fn versions(&self) -> impl Iterator<Item = Uuid> + '_ {
-        [self.base, self.ours, self.theirs].into_iter().flatten()
+        let versions = [self.base, self.ours, self.theirs].into_iter();
+        versions.flatten().map(|BlockRef(version)| version)
     }
 }
 
 impl Root for Checkout {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6be3_7c5e_0a1d_4f6e_9c20_636b_6f75_0001);
-
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
-        let held = document.root();
-        let mut references: Vec<Uuid> = held.repository.into_iter().chain(held.root).collect();
-        references.extend(
-            held.conflicts
-                .iter()
-                .flat_map(|conflict| conflict.versions()),
-        );
-        references.dedup();
-        references
-    }
 }
 
 pub type CheckoutContent = Document<Checkout>;

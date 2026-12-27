@@ -14,6 +14,7 @@ use be_block_commit::{
 };
 use be_block_content::{
     BlockContent, BlockMetadata, Root,
+    be_block_model::BlockRef,
     be_block_model::{Document, Model},
 };
 use be_block_graph::BlockParent;
@@ -492,6 +493,7 @@ fn tagged(metadata: &BlockMetadata, block: Uuid, local: Uuid) -> BlockMetadata {
 fn attached(state: &Checkout) -> Result<Uuid, String> {
     state
         .repository
+        .map(|repository| repository.0)
         .ok_or_else(|| "This checkout is not attached to a repository.".to_owned())
 }
 
@@ -677,7 +679,7 @@ impl Versions {
         let scanned = with_graph(context.shared, |graph| scan(graph, checkout, state, &saved));
         let root = state.root.map(|root| {
             with_graph(context.shared, |graph| {
-                graph.to_local(scope(checkout), root)
+                graph.to_local(scope(checkout), root.0)
             })
         });
         let working = self
@@ -864,7 +866,9 @@ impl Versions {
     ) -> Result<(), String> {
         let (heads, real) = materialize(context, checkout, tree, from).await?;
         let conflicts = conflict_views(context, checkout, state, &from.tree, tree, &real).await?;
-        let root = tree.root.and_then(|root| real.get(&root).copied());
+        let root = tree
+            .root
+            .and_then(|root| real.get(&root).copied().map(BlockRef));
         let branch = branch.to_owned();
         change::<Checkout>(context, checkout, |held| {
             held.working = Some(to);
@@ -1023,9 +1027,9 @@ impl Versions {
         )
         .await?;
         let state = Checkout {
-            repository: Some(repository),
+            repository: Some(BlockRef(repository)),
             branch: MAIN_BRANCH.to_owned(),
-            root: Some(root),
+            root: Some(BlockRef(root)),
             ..Checkout::default()
         };
         save_new(context, checkout, &state).await?;
@@ -1069,10 +1073,12 @@ impl Versions {
         let (heads, real) = materialize(context, checkout, &tree, &Working::default()).await?;
         let working = self.start_change(context, repository, head).await?;
         let state = Checkout {
-            repository: Some(repository),
+            repository: Some(BlockRef(repository)),
             branch: branch.to_owned(),
             working: Some(working),
-            root: tree.root.and_then(|root| real.get(&root).copied()),
+            root: tree
+                .root
+                .and_then(|root| real.get(&root).copied().map(BlockRef)),
             clean: heads.into_iter().collect(),
             ..Checkout::default()
         };
@@ -1587,7 +1593,7 @@ impl Versions {
                 .iter()
                 .map(|(name, head)| (name.clone(), *head))
                 .collect(),
-            upstream: Some(repository),
+            upstream: Some(BlockRef(repository)),
             ..Repository::default()
         };
         save_new(context, fork, &state).await?;
@@ -1597,7 +1603,7 @@ impl Versions {
 
     async fn pull(&mut self, context: &mut Context<'_>, repository: Uuid) -> Result<(), String> {
         let held = read::<Repository>(context.peer, repository).await?.0;
-        let upstream = held.upstream.ok_or("This repository has no upstream.")?;
+        let BlockRef(upstream) = held.upstream.ok_or("This repository has no upstream.")?;
         let theirs = read::<Repository>(context.peer, upstream).await?.0;
         self.carry(context, &theirs, repository, Action::Pulled)
             .await
@@ -1605,7 +1611,7 @@ impl Versions {
 
     async fn push(&mut self, context: &mut Context<'_>, repository: Uuid) -> Result<(), String> {
         let held = read::<Repository>(context.peer, repository).await?.0;
-        let upstream = held.upstream.ok_or("This repository has no upstream.")?;
+        let BlockRef(upstream) = held.upstream.ok_or("This repository has no upstream.")?;
         self.carry(context, &held, upstream, Action::Pushed).await
     }
 
@@ -1781,7 +1787,9 @@ impl Versions {
                         .and_then(|block| held.blocks.get(&block))
                         .map_or(0, |content| content.revision)
                 };
-                let repository = checkout_of(&held, block).and_then(|state| state.repository);
+                let repository = checkout_of(&held, block)
+                    .and_then(|state| state.repository)
+                    .map(|repository| repository.0);
                 (
                     held.graph.revision,
                     revision_of(Some(block)),
@@ -1863,7 +1871,7 @@ impl Versions {
             });
         }
         let Some((state, repository_id)) = checkout.and_then(|state| {
-            let repository = state.repository?;
+            let BlockRef(repository) = state.repository?;
             Some((state, repository))
         }) else {
             if self.followed.remove(&block).is_some() {
@@ -1926,13 +1934,13 @@ impl Versions {
             )
             .await;
         let mut blocks: HashSet<Uuid> = [checkout, repository].into_iter().collect();
-        if let Some(root) = state.root {
+        if let Some(BlockRef(root)) = state.root {
             blocks.extend(with_graph(context.shared, |graph| graph.subtree(root)));
         }
         self.followed.insert(
             checkout,
             Followed {
-                root: state.root,
+                root: state.root.map(|root| root.0),
                 blocks,
             },
         );
@@ -2029,7 +2037,7 @@ pub(super) fn with_graph<T>(shared: &Arc<Mutex<Shared>>, read: impl FnOnce(&Grap
 
 /// The blocks of the checkout's tree as they are now.
 fn scan(graph: &Graph, checkout: Uuid, state: &Checkout, saved: &Tree) -> Vec<Scanned> {
-    let Some(root) = state.root else {
+    let Some(BlockRef(root)) = state.root else {
         return Vec::new();
     };
     let scope = scope(checkout);
@@ -2176,9 +2184,9 @@ async fn conflict_views(
                     None => None,
                 });
             }
-            recorded.base = made[0];
-            recorded.ours = made[1];
-            recorded.theirs = made[2];
+            recorded.base = made[0].map(BlockRef);
+            recorded.ours = made[1].map(BlockRef);
+            recorded.theirs = made[2].map(BlockRef);
         }
         views.push(recorded);
     }
