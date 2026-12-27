@@ -719,7 +719,8 @@ impl Document {
     }
 
     /// The panes in `window` of the effects its host draws, as last painted, by their frames and
-    /// with their effects' names, in its points: what the host draws under it. In no order.
+    /// with their effects' names, in its points: what the host draws under it. In no order. An opacity
+    /// or a turn of what a pane is in reaches none of it.
     pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, &'static str, EffectPane)> {
         // With none drawn, none is looked for.
         let hosted = !self.painted_effects.is_empty();

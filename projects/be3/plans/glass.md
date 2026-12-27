@@ -1,10 +1,9 @@
 # Glass
 
-Depends on: none at the plan level; see each step.
-
 **Waiting, so start none of it unasked.** Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md,
-which rewrites the types every view would report its glass in. Steps 4 and 5 wait for the design of the phone that the user is
-working on, which replaces "How a phone is laid out" below where they differ. Until step 5 Android's host offers no glass
+which rewrites the types every view would report its glass in. Steps 4 to 6 wait for the bars that float over a phone's page, which are
+being built apart from this plan, with the page behind the bar and told its insets, whether or not there is glass: what
+they come to replaces "How a phone is laid out" below where they differ. Until step 6 Android's host offers no glass
 (`HostEffects::None`).
 
 Windows, title bars, tabs, tool bars and popups can be slabs of refracting glass, after
@@ -40,14 +39,16 @@ tilt, which leans the eye with the device, is not part of this plan.
 - **Glass casts no shadows.** Shadows between windows were tried and did not add enough. Edges tell layers apart.
 - **Glass takes the colour of what is behind it.** Nothing is laid over what shows through; only its brightness is held to
   where text can be read, so a picture scrolling under a bar shows its colours, and black stays black.
-- **Two designs of the chrome, no third.** A window on the desktop, a Space panel and the ordinary app window are
-  one design, the dock's tiled one, from the same faces. The phone's is the other, the stacked one.
-  Nothing is laid out differently to show glass off.
+- **One design of the chrome.** A window on the desktop, a Space panel, the ordinary app window and a phone's are made of
+  the same faces and the same code, a tab with tabs of its own too: a phone's dock is laid out differently, stacked, and
+  looks no different. Nothing is laid out differently to show glass off.
 - **The glass depends on where the window is.** On a screen, one eye sits in front of the middle of
   each display, so a window's edges bend differently as it moves. A look that ignores the
   position loses the effect.
 - **In Space it is real 3D,** drawn from each eye for whatever angle it is seen from, never a
   picture made for one viewpoint and put on a panel.
+- **What is written on glass can be read over any page:** at least 4.5 : 1. A material's stain bounds how light or dark the
+  glass gets, and its text is drawn in a colour that holds against that (`held`), the same with glass on or off.
 - **Content is never on curved glass.** It is clipped where the flat face ends and the bevel
   begins, which gives a small inset by itself. There is no fixed inset, and content shows its exact
   colours, with no reflection over them (OLED black stays black).
@@ -224,24 +225,25 @@ theme's `Background`, as today.
    paintings of the desktop with a wallpaper, on one display and on two of different shapes, and with the
    setting naming a block that is gone. projects/be3/guides/apps/children.md describes `Behind`. Depends on: none; it looks right
    without glass too. Crates: be-sdk-api, be-sdk-beui, be-sdk-root, be-app-desktop, be-block, be-app-settings.
-4. **The phone's bars over the page.** Still solid: the stacked dock laid out as above, the page's child over the
-   whole body with its insets, `in_title` bars and the files' controls as one, the chat's message box as a `DockBar`,
-   and every `Beside` bar drawn over the page while the dock is stacked. Apps report the scrims under their overlays
+4. **What a phone's bars leave open.** Still solid, over the bars that float over the page: `in_title` bars and the files' controls as one,
+   and every `Beside` bar drawn over the page while the dock is stacked, as laid out above.
+   Done when: paintings in every theme of the files, of a canvas, of a sheet, and of the format bar over the keyboard; a test finds one
+   that focusing a field or finding text under a bar scrolls it clear. projects/be3/guides/apps/editor.md
+   (Phones) and projects/be3/guides/beui/docking.md (Modes) describe it. Depends on: the floating bars.
+   Crates: be-sdk-root, beui-dock-host, beui-dock, beui-components-styled, be-app-workspace, beui-dock-state, be-app-file-tree,
+   be-app-text, be-app-infinite-canvas.
+5. **The chat's message box and scrims.** The chat's message box as a `DockBar`. Apps report the scrims under their overlays
    (`FrameReport.scrims`), but nothing on the root's side reads them: the root lists each as a fill over the
-   view and its children, under the overlay's own view.
-   Done when: paintings in every theme of a page at rest at its top and bottom and scrolled half way, of the files, of a canvas, of a
-   sheet, and of the format bar over the keyboard; a test finds an app that takes no insets laid out clear
-   of the bars, and one that focusing a field or finding text under a bar scrolls it clear. projects/be3/guides/apps/editor.md
-   (Phones) and projects/be3/guides/beui/docking.md (Modes) describe it. Depends on: projects/be3/plans/a_smaller_app_protocol.md, and the user's design of the phone. Crates: be-sdk-api, be-sdk-app-host, be-sdk-root, be-sdk-beui-platform-api,
-   be-sdk-beui-platform, be-sdk-beui, beui-dock-host, beui-dock, beui-components-unstyled, beui-components-styled, be-app-workspace,
-   beui-dock-state, be-app-chat, be-app-file-tree, be-app-text, be-app-infinite-canvas.
-5. **Glass on the phone.** The dock marks the stacked bar as over the children (`AboveEmbeds`), the
+   view and its children, under the overlay's own view. Done when: paintings of a chat at a phone's size and of a sheet over it,
+   and a test in be-sdk-root finds a scrim's fill between the view and its overlay. Depends on: step 4 for the box, and
+   projects/be3/plans/a_smaller_app_protocol.md for the scrims. Crates: be-sdk-api, be-sdk-app-host, be-sdk-root, be-app-chat.
+6. **Glass on the phone.** The dock marks the stacked bar as over the children (`AboveEmbeds`), the
    root offers glass to a phone's shell, bars and sheets, and Android's host says it can draw it. Done when: a host test at a
    phone's size finds the stacked bar's and the format bar's panes over the page and a sheet's over both; scrolling
    the page redraws the page and the bars within their reach, and lays neither bar out; lavapipe images of a page scrolled under both bars
    in the light, dark and OLED themes; and the Android build compiles with it. Record here, from lavapipe, a frame of scrolling
-   against the same with glass off. Depends on: steps 1 and 4. Crates: beui-dock-host, be-sdk-root, be-host.
-6. **Glass in Space.** The host composites an offscreen window with its lowest glass layer left out and hands back
+   against the same with glass off. Depends on: steps 1, 4 and 5. Crates: beui-dock-host, be-sdk-root, be-host.
+7. **Glass in Space.** The host composites an offscreen window with its lowest glass layer left out and hands back
    that layer's panes with the texture. Any glass above it in the same window is drawn into the
    texture as from the front, since a window's layers are not drawn apart in 3D
    (projects/be3/plans/space_in_a_guest.md); floating windows and popups are windows of their own there. Space draws each panel's glass with be-lib-glass at the panel's
@@ -251,3 +253,7 @@ theme's `Background`, as today.
    behind, and a second panel seen through its edge. Measure one eye against two and record it here
    against a 90 Hz frame. Depends on: projects/be3/plans/space_in_a_guest.md step 1. Crates: be-host,
    be-wasm-root-api, be-lib-glass, the Space guest.
+8. **The system's own settings.** Automatic is solid too while the system asks for less transparency or more contrast, where the
+   platform says so (macOS, Windows, GNOME and KDE by the desktop portal): each platform reports it as it reports the system's
+   theme and motion. Done when: a host test turns the report on and finds plain fills, and On still draws glass; the platforms'
+   code compiles. Depends on: none. Crates: be-lib-ui-preferences, the beui-platform crates, be-sdk-root, be-host.

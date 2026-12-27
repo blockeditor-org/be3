@@ -433,7 +433,7 @@ impl Surfaces {
                     anchored: true,
                 },
                 // Program windows run only natively, a layer of no surface shows its fill alone, and
-                // a page draws no effects (`Device::effects`).
+                // a page draws no effects (`Root::effects`).
                 Surface::Host(_) | Surface::Fill => continue,
             };
             let Some(style) = super::canvases::canvas_style(&layer, scale, 2 * order + 1) else {

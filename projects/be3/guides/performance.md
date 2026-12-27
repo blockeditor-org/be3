@@ -33,6 +33,8 @@ while working on it.
   measures the host's work and not a software GPU, against a be-server in its own process 15 ms
   away each way (`BE_LATENCY=30`), the server pinned to one core. Every wait is one the host
   answers (`drive wait`, `settle`), never a poll, and every command passes `--changes=0`.
+- A headless host with a renderer composes its window only when it is asked for a shot. To time
+  what composing costs (glass, a window dragged over others), ask for a shot of every frame.
 - "Save" is how long `hurry on` takes to settle after an edit shows: the seal a person's edit
   would wait 750 ms for, published to the server.
 - The pen stroke (`drive pen draw`) sends its first and last 400 samples at 4 a frame, as a

@@ -952,7 +952,7 @@ impl BeuiSurface {
         let windows = self.runner.context().windows();
         if windows.hosted_effects() != effects {
             windows.set_hosted_effects(effects);
-            self.due = Some(Duration::ZERO);
+            self.due = Some(Due::Now);
         }
     }
 
