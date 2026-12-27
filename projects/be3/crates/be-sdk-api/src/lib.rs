@@ -3181,6 +3181,9 @@ pub mod blocks {
         /// The host is offline and holds no version of the block's content whole, so the block
         /// can be neither opened nor changed until it reconnects.
         pub out_of_reach: bool,
+        /// What the block holds cannot be read here, as when another version saved it: its
+        /// editors show nothing, and only resetting it (`block-command.reset`) has it open.
+        pub unreadable: bool,
         /// How many things in the block's content this account has not read, for a type
         /// that counts them (a chat's new messages); zero otherwise.
         pub unread: u32,
@@ -3271,6 +3274,9 @@ pub mod blocks {
             linked: bool,
         },
         Restore,
+        /// Gives a block that cannot be read (`block-info.unreadable`) its type's default
+        /// content. Refused for any other.
+        Reset,
         Version(VersionCommand),
         Share,
         /// Shows the block's Export dialog, from the instance that draws the

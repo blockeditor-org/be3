@@ -45,27 +45,18 @@ fn a_block_another_build_saved_is_offered_for_reset_and_a_held_one_is_reset() {
     wait_until("found the block unreadable", |shared| {
         shared.unreadable.contains_key(&shown)
     });
-    assert!(matches!(staleness(shown), Some(Stale::Unreadable(_))));
-
-    try_anyway(shown);
-    assert!(
-        matches!(staleness(shown), Some(Stale::Unreadable(_))),
-        "an unreadable block was shown anyway, with nothing to show"
-    );
+    let told = || {
+        let info = crate::app_graph::answer(be_sdk_api::BlockQuery::Block(shown.into_bytes()));
+        info.first().is_some_and(|info| info.unreadable)
+    };
+    assert!(told(), "apps are told the block cannot be read");
 
     reset(shown);
     wait_for_count(shown, 0);
     wait_until("forgot the block was unreadable", |shared| {
         !shared.unreadable.contains_key(&shown)
     });
-    wait_until("restamped the reset block", |shared| {
-        shared
-            .graph
-            .get(shown)
-            .and_then(|node| node.metadata.get(&be_block_content::SCHEMA))
-            == Some(be_block_content::schema_fingerprint::<CounterContent>())
-    });
-    assert_eq!(staleness(shown), None);
+    assert!(!told());
 
     hold(held, CounterContent::CONTENT_TYPE);
     wait_for_count(held, 0);

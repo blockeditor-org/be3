@@ -52,6 +52,10 @@ fn an_editor_at_view_changes_no_block() {
         own.denied(|| blocks::act(mine.into_bytes(), adopt)),
         "adopted it"
     );
+    assert!(
+        own.denied(|| blocks::act(mine.into_bytes(), BlockCommand::Reset)),
+        "reset a block that reads"
+    );
 
     assert_eq!(
         editor.create(Uuid::now_v7(), inside(), Vec::new()),

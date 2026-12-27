@@ -1,15 +1,10 @@
-use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::icons::{ICON_ROTATE_CCW_CLOCK, ICON_TRASH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
+use super::notice::NoticeBar;
 use super::panel::{Deleted, TabInfo};
 use super::workspace::Workspace;
-use beui::{Align, Direction, Overflow};
-
-const PADDING_HORIZONTAL: Space = Space::Md;
-const PADDING_VERTICAL: Space = Space::Xs;
-const SPACING: Space = Space::Md;
 
 #[component]
 pub(crate) fn DeletedBar(
@@ -42,32 +37,20 @@ pub(crate) fn DeletedBar(
     });
     view! {
         <Show value={deleted}>|deleted: ReadSignal<Deleted>|
-            <Frame
-                fill=ColorRole::Surface
-                padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}
+            <NoticeBar
                 @test_id={"workspace.deleted"}
+                glyph=ICON_TRASH
+                title="Deleted block"
+                caption
             >
-                <List direction=Direction::Horizontal wrap=true align=Align::Center spacing=SPACING>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <Text size=TextSize::Xs align=TextAlign::Center>
-                            <Icon glyph=ICON_TRASH />
-                        </Text>
-                        <Text>"Deleted block"</Text>
-                        <ListItem shrink=1.0>
-                            <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
-                                {caption}
-                            </Text>
-                        </ListItem>
-                    </List>
-                    <Button
-                        @test_id={"workspace.deleted.restore"}
-                        label="Restore"
-                        glyph=ICON_ROTATE_CCW_CLOCK
-                        disabled={locked}
-                        on_click={move || workspace.host().restore_block(deleted.with_untracked(|deleted| deleted.root))}
-                    />
-                </List>
-            </Frame>
+                <Button
+                    @test_id={"workspace.deleted.restore"}
+                    label="Restore"
+                    glyph=ICON_ROTATE_CCW_CLOCK
+                    disabled={locked}
+                    on_click={move || workspace.host().restore_block(deleted.with_untracked(|deleted| deleted.root))}
+                />
+            </NoticeBar>
         </Show>
     }
 }

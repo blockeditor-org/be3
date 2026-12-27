@@ -272,6 +272,7 @@ impl BlockCommand {
             | Self::History(_)
             | Self::Artifact { .. }
             | Self::Restore
+            | Self::Reset
             | Self::Share
             | Self::Export(_)
             | Self::Leave
@@ -303,13 +304,14 @@ impl BlockCommand {
             Self::Delete { source, .. } | Self::Move { source, .. } => block(source),
             Self::SetParent(parent) => block(parent),
             Self::Version(command) => command.may_be_made_by_a_host(),
-            // An account-wide membership change, a person's dialog or editor, artifacts made
-            // where the service places them, and a Join member's side of the channel.
+            // An account-wide membership change, a person's dialog or editor, a person's choice to
+            // give up what a block holds, artifacts made where the service places them, and a Join member's side of the channel.
             Self::Leave
             | Self::Share
             | Self::Export(_)
             | Self::CloseEditor
             | Self::Artifact { .. }
+            | Self::Reset
             | Self::TellHost(_)
             | Self::KeepHosting(_) => false,
         }
