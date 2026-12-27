@@ -19,7 +19,9 @@ fn a_block_moved_out_of_a_folder_a_newer_build_wrote_stays_in_it() {
     });
     wait_lists(files, &[note]);
     step_until(&mut transfers, &mut host, "put it back", str::is_empty);
-    assert!(refused("A newer version of be-host changed Newer folder"));
+    assert!(refused(
+        "Note wasn't moved: a newer version of be-host changed Newer folder. Update this device, then try again."
+    ));
     wait_lists(files, &[]);
     wait_lists(newer, &[note]);
     assert_eq!(parent_now(note), Some(BlockParent::Block(newer)));

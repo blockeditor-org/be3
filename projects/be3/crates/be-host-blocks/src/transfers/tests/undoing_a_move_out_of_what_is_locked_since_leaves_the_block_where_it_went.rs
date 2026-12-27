@@ -45,7 +45,9 @@ fn undoing_a_move_out_of_what_is_locked_since_leaves_the_block_where_it_went() {
     let locking = DatabaseContent::encode_operation(&locking.into());
     be_host_stack::operate(from, locking);
     step_back(from, false, &mut transfers, &mut host);
-    assert!(refused("A newer version of be-host changed Rows"));
+    assert!(refused(
+        "Note wasn't moved: a newer version of be-host changed Rows. Update this device, then try again."
+    ));
     be_host_stack::flush();
     wait_lists(to, &[note]);
     assert_eq!(parent_now(note), Some(BlockParent::Block(to)));
