@@ -43,6 +43,7 @@ fn a_drag_given_again_to_a_replica_opened_again_is_one_undo_step() {
         sim.send_from_editor(0, 1, message);
     }
     sim.with_replica(0, |replica, host| replica.resent(host, 1));
+    sim.with_replica(0, |replica, host| replica.all_resent(host));
     sim.settle();
     assert_eq!(texts(&sim.content(0)), made);
     let mut seen = Vec::new();
