@@ -1,19 +1,20 @@
 use crate::Rect;
 
-/// As many as the edges of two outlines, one taking over from the other.
-const REGIONS: usize = 8;
-
 const MERGE_WASTE: f32 = 2.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Region {
-    rects: [Rect; REGIONS],
+    rects: [Rect; Region::MOST],
     count: usize,
 }
 
 impl Region {
+    /// How many rects one keeps before it joins some: the edges of two outlines, one taking over
+    /// from the other.
+    pub const MOST: usize = 8;
+
     pub const NOTHING: Self = Self {
-        rects: [Rect::NOTHING; REGIONS],
+        rects: [Rect::NOTHING; Region::MOST],
         count: 0,
     };
 
@@ -47,7 +48,7 @@ impl Region {
             .find(|region| region.intersects(rect) && !wasteful(**region, rect))
         {
             *region = region.union(rect);
-        } else if self.count < REGIONS {
+        } else if self.count < Region::MOST {
             self.rects[self.count] = rect;
             self.count += 1;
         } else {
