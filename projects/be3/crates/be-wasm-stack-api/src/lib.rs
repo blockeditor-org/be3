@@ -1684,8 +1684,9 @@ pub mod stack {
         /// index answered; every block it holds, by name, for no text.
         async fn find_blocks(text: String) -> Vec<OpenableBlock>;
         /// The kept thumbnail of `block`, placed as a preview, if it has one
-        /// (projects/be3/guides/blocks/host.md, "Thumbnails").
-        async fn thumbnail(block: BlockId) -> ThumbnailRead;
+        /// (projects/be3/guides/blocks/host.md, "Thumbnails"), or why it could not be read, such
+        /// as its content not being on this device while it is offline.
+        async fn thumbnail(block: BlockId) -> Result<ThumbnailRead, String>;
         /// The heads of the blocks shown as previews, once they differ from the generation
         /// `seen`: at once for any other generation, such as 0.
         #[standing]

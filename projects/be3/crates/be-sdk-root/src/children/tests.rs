@@ -23,6 +23,7 @@ mod a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own;
 mod a_dialog_child_runs_in_an_editor_of_its_own;
 mod a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet;
 mod a_docked_childs_main_view_has_the_size_of_what_its_dock_shows_of_it;
+mod a_folder_of_blocks_whose_content_does_not_come_keeps_few_editors_until_the_stack_connects;
 mod a_frame_drawn_again_asks_its_apps_in_the_rounds_it_has_left;
 mod a_frame_waits_for_an_editor_its_settling_opens_though_it_told_no_app;
 mod a_joined_docks_body_is_its_owners_dock_view_framed_where_it_holds_the_content;
@@ -362,4 +363,28 @@ fn looked_at(count: u64, place: Place) -> Visits {
             described: after.described - before.described,
         }
     })
+}
+
+/// A preview of block `[id; 16]` whose thumbnail waits to be drawn, queued in turn.
+fn queued(id: u64) -> Child {
+    let mut placement = placed(rect((0.0, 0.0), (100.0, 100.0)), ChildMode::Preview);
+    placement.child = ChildId(id);
+    if let ChildContent::Block { block_id, .. } = &mut placement.content {
+        *block_id = [id as u8; 16];
+    }
+    let child = wanted(placement);
+    let app = be_wasm_stack_api::EditorApp {
+        app: "be3.canvas".to_owned(),
+        module: "canvas.wasm".to_owned(),
+        editor: [4; 16],
+        name: "Canvas".to_owned(),
+        preview: true,
+        pan_and_zoom: false,
+        pan: be_wasm_stack_api::PanMode::TwoFinger,
+        hosts_windows: false,
+        extensions: Vec::new(),
+    };
+    let thumb = thumbnails::queue(&Rc::downgrade(&child.editor), None, app, vec![id as u8]);
+    *child.editor.thumbnail.borrow_mut() = thumb;
+    child
 }
