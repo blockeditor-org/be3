@@ -26,7 +26,7 @@ use crate::{
     large::{self, Key},
     log::Header,
     logs,
-    recorder::{Guest, Guests, LeftOut, Recorded, Recorder, Writes, hex, lock, nanos},
+    recorder::{Guest, Guests, LeftOut, Limits, Recorded, Recorder, Writes, hex, lock, nanos},
 };
 
 /// The directory of the reports in a host's data directory.
@@ -41,8 +41,13 @@ pub(crate) const LOGS: &str = "logs";
 
 /// The most pixels a picture is high and wide in the list.
 const SMALL_SIZE: u32 = 480;
-/// The most bytes the disk holds of one guest from its start, past which it is recorded no more.
-const LONG: u64 = 32 << 20;
+/// Those of a person's host.
+const LIMITS: Limits = Limits {
+    due: 8 << 20,
+    rests: Duration::from_secs(2),
+    must: 16 << 20,
+    long: 32 << 20,
+};
 /// How many reports that a fault marked are kept while nobody wrote in them.
 const FAULTS: usize = 10;
 /// How long `finish` waits for the disk.
@@ -69,6 +74,7 @@ enum Asked {
 struct Shared {
     directory: PathBuf,
     guests: Arc<Guests>,
+    limits: Limits,
     state: Mutex<State>,
 }
 
@@ -107,7 +113,6 @@ pub struct About {
     pub fault: Option<String>,
     pub on: Ran,
     pub recordings: Vec<Recorded>,
-    pub(crate) root_memory: Option<MemoryCost>,
 }
 
 /// What a run is of.
@@ -130,19 +135,14 @@ impl Ran {
     }
 }
 
-/// What keeping a copy of the root's memory would cost on this device.
-#[derive(serde::Deserialize, serde::Serialize)]
-pub(crate) struct MemoryCost {
-    bytes: usize,
-    copied_in_ms: f64,
-    hashed_in_ms: f64,
-    compressed_in_ms: f64,
-    compressed_bytes: usize,
-}
-
 impl Reports {
     /// Those of the host whose data directory is `data`, which it records in if it was to.
     pub fn open(data: &Path) -> Arc<dyn Keeper> {
+        Self::within(data, LIMITS)
+    }
+
+    /// The same, whose guests' memories are copied as `limits` say.
+    pub fn within(data: &Path, limits: Limits) -> Arc<dyn Keeper> {
         let directory = data.join(REPORTS);
         let now = directory.join(RECORDING).exists();
         let run = std::time::SystemTime::UNIX_EPOCH.elapsed();
@@ -151,6 +151,7 @@ impl Reports {
             shared: Arc::new(Shared {
                 directory,
                 guests: Arc::new(Guests::new(run, now)),
+                limits,
                 state: Mutex::default(),
             }),
             next: AtomicBool::new(now),
@@ -345,11 +346,13 @@ impl Keeper for Reports {
         let megabytes = state.written as f64 / 1e6;
         format!(
             "recorder: {steps} steps, written in {:.0} us each on its thread; {megabytes:.1} MB on \
-             the disk in {} s, {:.0} MB an hour; at most {} KB waited\n",
+             the disk in {} s, {:.0} MB an hour; at most {} KB waited, and a step {:.1} ms for its \
+             guest's memory\n",
             state.worked.as_secs_f64() * 1e6 / steps.max(1) as f64,
             ran.as_secs(),
             megabytes * 3600.0 / ran.as_secs_f64().max(1.0),
             most / 1000,
+            self.shared.guests.held().as_secs_f64() * 1000.0,
         )
     }
 
@@ -397,7 +400,7 @@ impl Keeper for Reports {
             state.recordings.insert(id, recordings.clone());
             (id, state.drop_faults())
         });
-        let (performance, memory) = (moment.performance, moment.memory);
+        let performance = moment.performance;
         let on = Ran::on(&moment.device);
         self.ask(move |shared| {
             shared.write_out(true);
@@ -406,7 +409,6 @@ impl Keeper for Reports {
                 fault,
                 on,
                 recordings,
-                root_memory: memory.map(|(memory, copied)| MemoryCost::of(&memory, copied)),
             };
             let directory = shared.of(id);
             let about = serde_json::to_vec_pretty(&about).unwrap_or_default();
@@ -695,8 +697,12 @@ impl Shared {
                     writes = Some(writes.map_or(at, |before| before.min(at)));
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    writes = None;
                     self.write_out(false);
+                    let (copied, again) = self.guests.copy_due(self.limits);
+                    if copied {
+                        self.write_out(false);
+                    }
+                    writes = again.map(|again| Instant::now() + again);
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,
             }
@@ -710,7 +716,7 @@ impl Shared {
     /// Writes what is recorded so far (`Guests::take`).
     fn write_out(&self, all: bool) {
         let started = Instant::now();
-        let (mut added, mut changed) = (0, false);
+        let (mut added, mut changed, mut needless) = (0, false, false);
         for (key, entry) in self.guests.larges.take() {
             let path = self.logs().join(large::file(self.guests.run, key));
             match logs::append(&path, &entry) {
@@ -719,13 +725,16 @@ impl Shared {
             }
             self.guests.wrote(entry.len());
         }
-        self.guests.take(all, |guest, part, bytes| {
+        self.guests.take(all, |guest, part, bytes, copied| {
+            needless |= copied;
             let path = self.logs().join(logs::file(&guest.id, part));
             let appended = logs::append(&path, bytes);
             changed |= match &appended {
                 Ok(kept) => {
                     added += kept;
-                    guest.kept(*kept) > LONG && guest.leave_out(LeftOut::Long)
+                    !copied
+                        && guest.kept(*kept) > self.limits.long
+                        && guest.leave_out(LeftOut::Long)
                 }
                 Err(why) => {
                     eprintln!("be-host: a recording was not written: {why}");
@@ -738,9 +747,9 @@ impl Shared {
         state.worked += started.elapsed();
         state.written += added;
         state.logs += added;
-        let too_many = logs::too_many(state.logs, state.left);
+        needless |= logs::too_many(state.logs, state.left);
         drop(state);
-        if too_many {
+        if needless {
             self.tidy();
         }
         if changed {
@@ -756,7 +765,7 @@ impl Shared {
         }
         let guests = self.guests.all();
         let ours = guests.iter();
-        let ours = ours.filter_map(|guest| Some((guest.id.clone(), guest.runs()?)));
+        let ours = ours.filter_map(|guest| Some((guest.id.clone(), guest.needs()?)));
         let recordings = lock(&self.state).recordings.clone();
         let named = recordings.into_values().flatten();
         let named = named.flat_map(|recorded| recorded.files).collect();
@@ -797,7 +806,7 @@ impl Shared {
                     let header = header.map_or_else(Recorded::default, |header| Recorded {
                         guest: header.name,
                         module: hex(&header.module),
-                        began: nanos(header.at),
+                        began: nanos(header.at + header.from.unwrap_or_default()),
                         ..Recorded::default()
                     });
                     Recorded {
@@ -816,7 +825,6 @@ impl Shared {
                     device: String::new(),
                 }),
                 recordings: recordings.into_values().collect(),
-                root_memory: None,
             };
             let about = serde_json::to_vec_pretty(&about).unwrap_or_default();
             let id = nanos(last) / 1_000_000;
@@ -889,24 +897,6 @@ impl Shared {
         });
         self.delete(&dropped);
         self.tidy();
-    }
-}
-
-impl MemoryCost {
-    fn of(memory: &[u8], copied: Duration) -> Self {
-        let ms = |time: Duration| time.as_secs_f64() * 1000.0;
-        let started = Instant::now();
-        std::hint::black_box(xxhash_rust::xxh3::xxh3_64(memory));
-        let hashed = started.elapsed();
-        let started = Instant::now();
-        let compressed = zstd::bulk::compress(memory, 1).map_or(0, |compressed| compressed.len());
-        Self {
-            bytes: memory.len(),
-            copied_in_ms: ms(copied),
-            hashed_in_ms: ms(hashed),
-            compressed_in_ms: ms(started.elapsed()),
-            compressed_bytes: compressed,
-        }
     }
 }
 

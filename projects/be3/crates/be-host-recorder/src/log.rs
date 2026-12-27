@@ -1,7 +1,8 @@
 //! How a guest's recording is written: a header, then entries as they happened. Numbers are
 //! LEB128, but for hashes. A step is what lies between a `Began` and its `Ended`; a recording that
 //! ends within one holds as much of it as was written, and one cut off within an entry ends before
-//! it. The large frames it names come before its header (`large`).
+//! it. One of a long run begins with the guest's memory between two steps instead of its start
+//! (`Entry::Memory`). The large frames it names come before its header (`large`).
 
 use std::{borrow::Cow, collections::HashMap, time::Duration};
 
@@ -22,10 +23,16 @@ pub struct Header {
     pub memory_limit: Option<usize>,
     /// When it began, since the epoch.
     pub at: Duration,
+    /// How long after that the recording begins, with the guest's memory as it was then
+    /// (`Entry::Memory`), if not with its start.
+    pub from: Option<Duration>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Entry<'a> {
+    /// The guest's memory between two steps. A recording can begin here, so its header comes
+    /// before it again.
+    Memory(Cow<'a, [u8]>),
     Delivered(Vec<Given<'a>>),
     Began {
         call: Call,
@@ -66,6 +73,7 @@ const WRITTEN: u8 = 4;
 const TRAP: u8 = 5;
 const ENDED: u8 = 6;
 const LARGE: u8 = 7;
+const MEMORY: u8 = 8;
 
 /// The calls by their place here.
 const CALLS: [Call; 3] = [Call::Start, Call::Step, Call::Shutdown];
@@ -99,12 +107,26 @@ impl Header {
         into.extend_from_slice(&self.module);
         number(into, self.memory_limit.map_or(0, |limit| limit as u64 + 1));
         time(into, self.at);
+        number(
+            into,
+            self.from.map_or(0, |from| from.as_micros() as u64 + 1),
+        );
     }
+}
+
+/// Writes all of an `Entry::Memory` but its `length` bytes.
+pub(crate) fn before_memory(into: &mut Vec<u8>, length: usize) {
+    into.push(MEMORY);
+    number(into, length as u64);
 }
 
 impl Entry<'_> {
     pub(crate) fn write(&self, into: &mut Vec<u8>) {
         match self {
+            Self::Memory(memory) => {
+                before_memory(into, memory.len());
+                into.extend_from_slice(memory);
+            }
             Self::Delivered(frames) => {
                 into.push(DELIVERED);
                 number(into, frames.len() as u64);
@@ -214,28 +236,35 @@ impl<'a> Reader<'a> {
             at: 0,
             large: HashMap::new(),
         };
-        match reader.header() {
+        match reader.begins() {
             Ok(header) => Ok((reader, header)),
             Err(Unread::Cut) => Err("the recording ends before it began".to_owned()),
             Err(Unread::Broken(why)) => Err(why),
         }
     }
 
-    fn header(&mut self) -> Result<Header, Unread> {
+    fn begins(&mut self) -> Result<Header, Unread> {
         while self.bytes.get(self.at) == Some(&LARGE) {
             self.at += 1;
             let frame = self.bytes()?.to_vec();
             self.large.insert(large::key(&frame), frame);
         }
-        if self.take(MAGIC.len())? != MAGIC {
-            return Err("this is no recording of a guest".into());
+        let header = self.header()?;
+        header.ok_or_else(|| "this is no recording of a guest".into())
+    }
+
+    fn header(&mut self) -> Result<Option<Header>, Unread> {
+        if !self.bytes[self.at..].starts_with(MAGIC) {
+            return Ok(None);
         }
-        Ok(Header {
+        self.at += MAGIC.len();
+        Ok(Some(Header {
             name: text(self.bytes()?).into_owned(),
             module: self.array()?,
             memory_limit: (self.number()? as usize).checked_sub(1),
             at: self.time()?,
-        })
+            from: self.number()?.checked_sub(1).map(Duration::from_micros),
+        }))
     }
 
     /// The next entry, or None where the recording ends.
@@ -271,8 +300,10 @@ impl<'a> Reader<'a> {
     }
 
     fn entry(&mut self) -> Result<Entry<'static>, Unread> {
+        self.header()?;
         let [kind] = self.array()?;
         Ok(match kind {
+            MEMORY => Entry::Memory(self.bytes()?.to_vec().into()),
             DELIVERED => {
                 let mut frames = Vec::new();
                 for _ in 0..self.number()? {

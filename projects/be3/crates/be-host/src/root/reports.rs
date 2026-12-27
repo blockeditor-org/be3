@@ -558,11 +558,6 @@ impl RootShell {
     ) {
         let since = context.clock().now().saturating_duration_since(at);
         let at = beui::reactive::wall_clock().saturating_sub(since);
-        let memory = self.root.as_ref().map(|root| {
-            let started = Instant::now();
-            let memory = root.copy_memory();
-            (memory, started.elapsed())
-        });
         let report = reports.keeper.mark(Moment {
             at,
             fault,
@@ -571,7 +566,6 @@ impl RootShell {
                 &(self.threads.line() + &reports.keeper.cost()),
             ),
             device: self.device(),
-            memory,
         });
         reports.shots.push(report);
         reports.reporting.marked = Some(super::nanos(at));

@@ -178,15 +178,15 @@ pub(crate) struct Tidied {
     pub(crate) lost: BTreeSet<String>,
 }
 
-/// Deletes what nobody has a use for: the files `named` does not hold of guests that are not
-/// `ours`, which says whether each still runs, and of large frames of another run than `run`; then,
-/// past `LARGEST`, those of the guests that ended first, but the ones none of whose are named
-/// before any.
+/// Deletes what nobody has a use for: the files `named` does not hold, but for those `ours` need,
+/// which says of each guest whether it still runs and the first of its files it needs, and the
+/// large frames of another run than `run`; then, past `LARGEST`, those of the guests that ended
+/// first, but the ones none of whose are named before any.
 pub(crate) fn tidy(
     directory: &Path,
     named: &BTreeSet<String>,
     run: u64,
-    ours: &BTreeMap<String, bool>,
+    ours: &BTreeMap<String, (bool, usize)>,
 ) -> Tidied {
     let gone = |file: &str| {
         let deleted = std::fs::remove_file(directory.join(file));
@@ -197,14 +197,14 @@ pub(crate) fn tidy(
     let mut of_runs = BTreeMap::<u64, usize>::new();
     for file in found(directory) {
         let guest = file.name.guest();
-        let runs = ours.get(&guest);
-        if runs.is_none() && !named.contains(&file.name.file()) {
+        let needs = ours.get(&guest).filter(|needs| file.name.part >= needs.1);
+        if needs.is_none() && !named.contains(&file.name.file()) {
             gone(&file.name.file());
             continue;
         }
         left += file.bytes;
         *of_runs.entry(file.name.run).or_default() += 1;
-        if runs != Some(&true) {
+        if ours.get(&guest).is_none_or(|needs| !needs.0) {
             let (is_named, at, files) = ended.entry(guest).or_default();
             *is_named |= named.contains(&file.name.file());
             *at = file.at.max(*at);

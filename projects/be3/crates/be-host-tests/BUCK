@@ -83,6 +83,7 @@ APPS = {
     "a_menu_moves_with_its_view_before_its_app_lays_it_out_again": ["infinite-canvas", "checklist"],
     "a_menu_that_blocks_its_owner_keeps_presses_from_the_children_placed_in_it": ["infinite-canvas", "checklist"],
     "a_message_sent_in_a_chat_kept_on_the_device_shows_at_once": ["chat"],
+    "a_long_run_replays_from_copies_of_its_guests_memories_and_none_holds_a_secret": ["text"],
     "a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zip": ["text"],
     "a_new_folder_is_named_in_the_files_and_opens_no_tab": [],
     "a_new_image_asks_for_its_file_in_the_image_editors_own_dialog": ["image"],

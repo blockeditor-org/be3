@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use be_host_root::keeper::Keeper;
 use be_wasm_host::{App, Host};
@@ -7,6 +10,7 @@ use super::*;
 use crate::log::{Entry, Given, Reader};
 
 mod a_changed_answer_is_noticed_at_the_step_that_took_it;
+mod a_copy_of_a_guests_memory_takes_the_place_of_what_came_before;
 mod a_file_cut_short_is_read_up_to_its_last_whole_frame;
 mod a_guest_that_calls_every_shape_of_the_gpu_replays_without_one;
 mod a_large_frame_is_written_once_for_all_it_is_given_to;
@@ -57,11 +61,23 @@ struct Run {
 
 impl Run {
     fn new(name: &str) -> Self {
+        Self::within(
+            name,
+            Limits {
+                due: u64::MAX,
+                rests: Duration::ZERO,
+                must: u64::MAX,
+                long: u64::MAX,
+            },
+        )
+    }
+
+    fn within(name: &str, limits: Limits) -> Self {
         let data = Directory::new(name);
         std::fs::create_dir_all(data.0.join("reports")).expect("a directory");
         std::fs::write(data.0.join("reports/recording"), b"").expect("the switch is on");
         Self {
-            reports: Reports::open(&data.0),
+            reports: Reports::within(&data.0, limits),
             data,
         }
     }

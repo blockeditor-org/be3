@@ -21,7 +21,10 @@ fn past_what_all_may_hold_the_recordings_that_ended_first_go() {
         let after = Duration::from_secs(10 - ended as u64);
         file.set_modified(start + after).expect("it has a time");
     }
-    let ours = BTreeMap::from([("2-0".to_owned(), true), ("2-1".to_owned(), false)]);
+    let ours = BTreeMap::from([
+        ("2-0".to_owned(), (true, 0)),
+        ("2-1".to_owned(), (false, 0)),
+    ]);
     let kept: BTreeSet<String> = named[..3].iter().map(|name| (*name).to_owned()).collect();
     for large in ["1-large-0a", "2-large-0a", "3-large-0a"] {
         std::fs::write(directory.0.join(large), b"0123456789").expect("a file");

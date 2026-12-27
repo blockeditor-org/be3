@@ -1824,6 +1824,7 @@ dependencies = [
  "be-host-root",
  "be-lib-build-id",
  "be-wasm-canonical",
+ "be-wasm-dylink",
  "be-wasm-host",
  "be-wasm-ops",
  "be-wasm-root-api",
