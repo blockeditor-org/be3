@@ -94,14 +94,14 @@ impl<P> Surface<P> {
         &mut self,
         target: &PaintTarget<'_>,
         paint: impl FnOnce(&mut P, &PaintTarget<'_>, (u32, u32), Damage) -> Option<Vec<SurfaceRect>>,
-    ) -> Vec<SurfaceRect> {
+    ) -> Option<Vec<SurfaceRect>> {
         let pending = self.pending.take();
-        match target.behind {
-            Some(_) => pending,
-            None => Some(Damage::Everything),
-        }
-        .and_then(|damage| paint(&mut self.painter, target, self.size, damage))
-        .unwrap_or_default()
+        let damage = match target.behind {
+            // With nothing of its own to paint, it still paints what the texture lacks.
+            Some(_) => pending.unwrap_or(Damage::Region(Region::NOTHING)),
+            None => Damage::Everything,
+        };
+        paint(&mut self.painter, target, self.size, damage)
     }
 }
 

@@ -43,8 +43,8 @@ impl ViewHandler for StillViews {
         &mut self,
         _region: ViewRef,
         target: &crate::PaintTarget<'_>,
-    ) -> Vec<be_sdk_api::SurfaceRect> {
-        target.whole()
+    ) -> Option<Vec<be_sdk_api::SurfaceRect>> {
+        Some(target.whole())
     }
 }
 

@@ -194,12 +194,13 @@ impl Panes {
                 buffer: &texture,
                 behind: behind.as_ref(),
             };
-            let mut drawn = session.paint(placement.view, &target);
-            match &behind {
-                None => drawn = target.whole(),
-                Some(behind) if drawn.is_empty() => bring_up(device, queue, behind, &texture),
-                Some(_) => {}
+            let drawn = session.paint(placement.view, &target);
+            if drawn.is_none() && behind.is_some() {
+                clear(device, queue, &texture);
             }
+            let drawn = drawn
+                .filter(|_| behind.is_some())
+                .unwrap_or_else(|| target.whole());
             let changed: Vec<[u32; 4]> = drawn
                 .iter()
                 .map(|rect| [rect.x, rect.y, rect.width, rect.height])
@@ -214,31 +215,6 @@ fn hidden(screens: &mut Screens, instance: EditorInstanceId) -> bool {
     screens
         .session(instance)
         .is_some_and(|session| session.hidden())
-}
-
-/// Makes `texture`, which nothing was painted on, show what is shown.
-fn bring_up(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    behind: &be_wasm_gpu_guest::Behind,
-    texture: &wgpu::Texture,
-) {
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-    for &[x, y, width, height] in &behind.lacks {
-        let at = |texture| wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d { x, y, z: 0 },
-            aspect: wgpu::TextureAspect::All,
-        };
-        let extent = wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        };
-        encoder.copy_texture_to_texture(at(&behind.shown), at(texture), extent);
-    }
-    queue.submit([encoder.finish()]);
 }
 
 fn clear(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) {
