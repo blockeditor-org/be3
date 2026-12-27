@@ -30,7 +30,7 @@ use std::{
 
 use be_block_store::{ChunkerConfig, first_chunk};
 use be_lib_parts::{Hash, LoadedPart, PartRef};
-use be_wasm_schema::{Error, Key, MAX_DEPTH, Reader, Wire, Writer};
+use be_wasm_schema::{Error, MAX_DEPTH, Reader, Wire, Writer};
 use uuid::Uuid;
 
 use crate::Malformed;
@@ -650,31 +650,54 @@ impl<'a> Joining<'a> {
         if depth >= MAX_DEPTH as usize {
             return Err(Malformed);
         }
-        let mut out = Writer::new();
+        // None while all read so far is as it was, as it is wherever nothing moved.
+        let mut out: Option<Writer> = None;
+        let copied = |read: usize| {
+            let mut out = Writer::new();
+            out.bytes(&contents[..read]);
+            out
+        };
         if wire == Wire::Message {
             let mut fields = Reader::new(contents);
             while !fields.is_empty() {
-                let (key, wire, contents) = fields.raw_field().map_err(|_| Malformed)?;
-                self.field(key, wire, contents, depth, named, &mut out)?;
+                let read = contents.len() - fields.remaining();
+                let (key, wire, held) = fields.raw_field().map_err(|_| Malformed)?;
+                let (found, whole) = match wire {
+                    Wire::Parts => self.named(held, depth + 1, named)?,
+                    _ => (wire, self.join(wire, held, depth + 1, named)?),
+                };
+                // A message of no fields is written as nothing (`Writer::raw_field`).
+                let nothing = found == Wire::Message && whole.is_empty();
+                if wire == Wire::Parts || nothing || matches!(whole, Cow::Owned(_)) {
+                    out.get_or_insert_with(|| copied(read));
+                }
+                if let Some(out) = &mut out {
+                    out.raw_field(key, found, &whole).map_err(|_| Malformed)?;
+                }
             }
         } else {
             let List { wire, mut items } = List::of(contents).ok_or(Malformed)?;
-            let header = &contents[..LIST_HEADER];
-            let count = u32::from_le_bytes(header[1..].try_into().map_err(|_| Malformed)?);
+            let count = &contents[1..LIST_HEADER];
+            let count = u32::from_le_bytes(count.try_into().map_err(|_| Malformed)?);
             if let Some(size) = wire.fixed_size() {
                 return match (count as usize).checked_mul(size) == Some(items.remaining()) {
                     true => Ok(Cow::Borrowed(contents)),
                     false => Err(Malformed),
                 };
             }
-            out.bytes(header);
             for _ in 0..count {
+                let read = contents.len() - items.remaining();
                 let item = items.raw_value(wire).map_err(|_| Malformed)?;
                 match wire {
                     Wire::Parts => return Err(Malformed),
                     _ if wire.nests() => {
                         let item = self.join(wire, item, depth + 1, named)?;
-                        out.raw_value(wire, &item).map_err(|_| Malformed)?;
+                        if matches!(item, Cow::Owned(_)) {
+                            out.get_or_insert_with(|| copied(read));
+                        }
+                        if let Some(out) = &mut out {
+                            out.raw_value(wire, &item).map_err(|_| Malformed)?;
+                        }
                     }
                     _ => {}
                 }
@@ -682,27 +705,11 @@ impl<'a> Joining<'a> {
             if !items.is_empty() {
                 return Err(Malformed);
             }
-            if !wire.nests() {
-                return Ok(Cow::Borrowed(contents));
-            }
         }
-        Ok(Cow::Owned(out.into_bytes()))
-    }
-
-    fn field(
-        &mut self,
-        key: Key,
-        wire: Wire,
-        contents: &'a [u8],
-        depth: usize,
-        named: &mut Named<'a>,
-        out: &mut Writer,
-    ) -> Result<(), Malformed> {
-        let (wire, contents) = match wire {
-            Wire::Parts => self.named(contents, depth + 1, named)?,
-            _ => (wire, self.join(wire, contents, depth + 1, named)?),
-        };
-        out.raw_field(key, wire, &contents).map_err(|_| Malformed)
+        Ok(match out {
+            Some(out) => Cow::Owned(out.into_bytes()),
+            None => Cow::Borrowed(contents),
+        })
     }
 
     /// The value the parts `names` (a `Wire::Parts` value's contents) name hold together: its

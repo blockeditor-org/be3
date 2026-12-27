@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 mod carry;
 mod diff;
+mod encoded;
 mod field;
 mod fields;
 mod grid;
@@ -32,6 +33,7 @@ mod tree;
 pub use be_block_model_derive::Model;
 pub use be_lib_sequence::marks;
 pub use be_lib_sequence::{LOADED, Pos, SeqOp, Sequence, Span, Splice};
+pub use encoded::Encoded;
 pub use field::{Count, Field, FieldRef, Item, List, Map, MergesAppends, Register};
 pub use fields::Fields;
 pub use grid::{Bounds, Cell, Cells, Grid, Paint};
@@ -110,15 +112,15 @@ pub enum Touched {
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Value {
-    Register(Vec<u8>),
+    Register(Encoded),
     Count(i64),
     List(Box<Items>),
-    Map(BTreeMap<Vec<u8>, Vec<u8>>),
+    Map(BTreeMap<Encoded, Encoded>),
     Grid(Cells),
-    Latest(BTreeMap<Vec<u8>, Stamped>),
+    Latest(BTreeMap<Encoded, Stamped>),
     Text(Box<Sequence<u8>>),
     Rich(Box<marks::Rich>),
-    Series(Box<Sequence<Vec<u8>>>),
+    Series(Box<Sequence<Encoded>>),
 }
 
 /// What an object's stored form held that this build could not read, by its field's id, written
@@ -133,7 +135,7 @@ pub struct Kept {
 #[schema(unfrozen)]
 struct KeptField {
     /// A message of the field as field 1, with its flags.
-    bytes: Vec<u8>,
+    bytes: Encoded,
     /// Whether the object may not be changed while it holds it: the field is one a newer build
     /// says must be understood (`#[schema(critical)]`), or one this build knows and could not
     /// decode, which a change would write over.
@@ -194,13 +196,13 @@ pub enum Change {
     Set {
         object: ObjectId,
         field: u16,
-        value: Vec<u8>,
+        value: Encoded,
     },
     SetIf {
         object: ObjectId,
         field: u16,
-        expected: Vec<u8>,
-        value: Vec<u8>,
+        expected: Encoded,
+        value: Encoded,
     },
     Add {
         object: ObjectId,
@@ -216,15 +218,15 @@ pub enum Change {
     Put {
         object: ObjectId,
         field: u16,
-        key: Vec<u8>,
-        value: Option<Vec<u8>>,
+        key: Encoded,
+        value: Option<Encoded>,
     },
     PutIf {
         object: ObjectId,
         field: u16,
-        key: Vec<u8>,
-        expected: Option<Vec<u8>>,
-        value: Option<Vec<u8>>,
+        key: Encoded,
+        expected: Option<Encoded>,
+        value: Option<Encoded>,
     },
     Paint {
         object: ObjectId,
@@ -265,7 +267,7 @@ pub enum Change {
     Stamp {
         object: ObjectId,
         field: u16,
-        key: Vec<u8>,
+        key: Encoded,
         stamped: Stamped,
     },
     Text {
@@ -286,7 +288,7 @@ pub enum Change {
     Series {
         object: ObjectId,
         field: u16,
-        op: SeqOp<Vec<u8>>,
+        op: SeqOp<Encoded>,
     },
 }
 
@@ -646,7 +648,7 @@ impl<R: Model> Document<R> {
         &self,
         object: ObjectId,
         field: FieldRef<M, Series<T>>,
-    ) -> Option<&Sequence<Vec<u8>>> {
+    ) -> Option<&Sequence<Encoded>> {
         match self
             .tree
             .object(object)?

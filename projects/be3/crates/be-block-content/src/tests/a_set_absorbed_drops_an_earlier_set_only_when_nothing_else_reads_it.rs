@@ -104,7 +104,7 @@ fn a_set_absorbed_drops_an_earlier_set_only_when_nothing_else_reads_it() {
     let count = |value: u8| Change::Set {
         object: row,
         field: Row::COUNT.index(),
-        value: vec![value],
+        value: vec![value].into(),
     };
     let added = absorbed(&start, vec![count(5), Row::COUNT.add(row, 1), count(6)]);
     assert!(added.0.contains(&count(5)));

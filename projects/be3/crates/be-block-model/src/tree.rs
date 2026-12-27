@@ -5,8 +5,8 @@ use be_wasm_schema::Schema;
 use crate::items::ItemsState;
 use crate::rebase::Spot;
 use crate::{
-    Anchor, Change, Fields, Items, Kind, Malformed, Object, ObjectId, Objects, Place, Sequence,
-    Shape, Touched, Value, stored,
+    Anchor, Change, Encoded, Fields, Items, Kind, Malformed, Object, ObjectId, Objects, Place,
+    Sequence, Shape, Touched, Value, stored,
 };
 use be_lib_sequence::State;
 use be_lib_sequence::marks::{Rich, RichState};
@@ -1179,8 +1179,8 @@ impl Tree {
         object: ObjectId,
         field: u16,
         key: &[u8],
-        expected: Option<Option<&Vec<u8>>>,
-        value: Option<&Vec<u8>>,
+        expected: Option<Option<&Encoded>>,
+        value: Option<&Encoded>,
     ) -> bool {
         let Some(Value::Map(entries)) = self.value(object, field) else {
             return false;
@@ -1193,7 +1193,7 @@ impl Tree {
             return false;
         };
         match value {
-            Some(value) => entries.insert(key.to_vec(), value.clone()),
+            Some(value) => entries.insert(key.into(), value.clone()),
             None => entries.remove(key),
         };
         true
@@ -1205,14 +1205,14 @@ fn conditional(object: ObjectId, field: u16, before: &[u8], after: &[u8]) -> (Ch
         Change::SetIf {
             object,
             field,
-            expected: after.to_vec(),
-            value: before.to_vec(),
+            expected: after.into(),
+            value: before.into(),
         },
         Change::SetIf {
             object,
             field,
-            expected: before.to_vec(),
-            value: after.to_vec(),
+            expected: before.into(),
+            value: after.into(),
         },
     )
 }
@@ -1221,21 +1221,21 @@ fn conditional_entry(
     object: ObjectId,
     field: u16,
     key: &[u8],
-    before: Option<&Vec<u8>>,
-    after: Option<&Vec<u8>>,
+    before: Option<&Encoded>,
+    after: Option<&Encoded>,
 ) -> (Change, Change) {
     (
         Change::PutIf {
             object,
             field,
-            key: key.to_vec(),
+            key: key.into(),
             expected: after.cloned(),
             value: before.cloned(),
         },
         Change::PutIf {
             object,
             field,
-            key: key.to_vec(),
+            key: key.into(),
             expected: before.cloned(),
             value: after.cloned(),
         },

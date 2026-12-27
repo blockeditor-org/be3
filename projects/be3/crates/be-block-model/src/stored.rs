@@ -4,7 +4,7 @@
 //! as field 1 of a message (`encode`), so the bytes say what they are and a field a newer build
 //! added is written back as it was read.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_wasm_schema::{
     Decode, Encode, Error, ErrorKind, Key, ListForm, MAX_DEPTH, Reader, Schema, Wire, Writer,
@@ -12,7 +12,7 @@ use be_wasm_schema::{
 use uuid::Uuid;
 
 use crate::{
-    Change, Fields, Items, Kept, KeptField, Kind, Malformed, Object, ObjectId, Objects, Place,
+    Change, Encoded, Fields, Items, Kept, KeptField, Kind, Malformed, Object, ObjectId, Place,
     SeqOp, Sequence, Shape, Tree, Value,
     latest::{Stamp, Stamped},
     marks,
@@ -40,8 +40,10 @@ struct Held<T> {
 pub(crate) const ENCODES: &str = "a value is under 4 GiB and nests as its type does";
 
 /// `value` as the field it is stored as, whatever holds it: a register, a key, a map's value.
-pub(crate) fn encode<T: Encode>(value: &T) -> Vec<u8> {
-    be_wasm_schema::encode(&Held { value }).expect(ENCODES)
+pub(crate) fn encode<T: Encode>(value: &T) -> Encoded {
+    be_wasm_schema::encode(&Held { value })
+        .expect(ENCODES)
+        .into()
 }
 
 pub(crate) fn decode<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
@@ -52,8 +54,8 @@ pub(crate) fn decode<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
 
 /// `value` as an item that is there even when it holds nothing: a series' item, or what a
 /// `Latest` holds.
-pub(crate) fn encode_item<T: Encode>(value: &T) -> Vec<u8> {
-    be_wasm_schema::encode(&Some(value)).expect(ENCODES)
+pub(crate) fn encode_item<T: Encode>(value: &T) -> Encoded {
+    be_wasm_schema::encode(&Some(value)).expect(ENCODES).into()
 }
 
 pub(crate) fn decode_item<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
@@ -66,10 +68,8 @@ fn held(bytes: &[u8]) -> Option<(Key, Wire, &[u8])> {
 }
 
 /// A field as `encode` and `encode_item` give it.
-fn hold(key: Key, wire: Wire, contents: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut w = Writer::new();
-    w.raw_field(Key { id: 1, ..key }, wire, contents)?;
-    Ok(w.into_bytes())
+fn hold(key: Key, wire: Wire, contents: &[u8]) -> Result<Encoded, Error> {
+    Encoded::field(Key { id: 1, ..key }, wire, contents)
 }
 
 /// Whether `bytes` are what `encode` gives of some value: nothing, or the one field, which walks
@@ -108,7 +108,7 @@ fn sound_mark(value: &marks::Value) -> bool {
 
 /// Whether `items` can be a series' written as `form` and `wire` say.
 fn sound_items<'a>(
-    mut items: impl Iterator<Item = &'a Vec<u8>>,
+    mut items: impl Iterator<Item = &'a Encoded>,
     form: ListForm,
     wire: Wire,
 ) -> bool {
@@ -464,7 +464,7 @@ fn list<T>(
 }
 
 /// A series as a list of its items, or their packed numbers or bytes when they are those.
-fn series(items: &Sequence<Vec<u8>>, shape: &Shape, key: Key, w: &mut Writer) -> Result<(), Error> {
+fn series(items: &Sequence<Encoded>, shape: &Shape, key: Key, w: &mut Writer) -> Result<(), Error> {
     let Shape::Series { form, wire } = shape else {
         return Ok(());
     };
@@ -496,7 +496,9 @@ pub(crate) fn load(bytes: &[u8], kind: Kind) -> Result<Tree, Malformed> {
 
 #[derive(Default)]
 struct Loading {
-    objects: Objects,
+    /// In the order the bytes hold them.
+    objects: Vec<(ObjectId, Object)>,
+    taken: HashSet<ObjectId>,
 }
 
 /// The items of a list of messages, each its fields' bytes.
@@ -515,8 +517,8 @@ fn messages(wire: Wire, contents: &[u8]) -> Option<Vec<&[u8]>> {
 fn entries<T>(
     wire: Wire,
     contents: &[u8],
-    read: impl Fn(&[u8]) -> Option<(Vec<u8>, T)>,
-) -> Option<BTreeMap<Vec<u8>, T>> {
+    read: impl Fn(&[u8]) -> Option<(Encoded, T)>,
+) -> Option<BTreeMap<Encoded, T>> {
     let items = messages(wire, contents)?;
     let count = items.len();
     let entries: BTreeMap<_, _> = items.into_iter().map(read).collect::<Option<_>>()?;
@@ -557,8 +559,8 @@ impl<'a> Listing<'a> {
 
 /// A message's fields by id, each as `encode` gives it, keeping only `N` first ids. None when
 /// one is given twice.
-fn fields<const N: usize>(message: &[u8]) -> Option<[Vec<u8>; N]> {
-    let mut out: [Vec<u8>; N] = std::array::from_fn(|_| Vec::new());
+fn fields<const N: usize>(message: &[u8]) -> Option<[Encoded; N]> {
+    let mut out: [Encoded; N] = std::array::from_fn(|_| Encoded::default());
     let mut reader = Reader::new(message);
     while !reader.is_empty() {
         let (key, wire, contents) = reader.raw_field().ok()?;
@@ -655,14 +657,12 @@ impl Loading {
         if !kept_fits(&kept, depth) {
             return Err(Malformed);
         }
-        self.objects.insert(
-            id,
-            Object {
-                parent,
-                fields,
-                kept,
-            },
-        );
+        let object = Object {
+            parent,
+            fields,
+            kept,
+        };
+        self.objects.push((id, object));
         Ok(())
     }
 
@@ -708,11 +708,10 @@ impl Loading {
                 }
             }
             let id = id
-                .filter(|id| *id != ObjectId::ROOT && !self.objects.contains_key(id))
+                .filter(|id| *id != ObjectId::ROOT && !self.taken.contains(id))
                 .unwrap_or_else(|| self.derived(place, index));
             // Taken while what it holds loads, so nothing inside takes its id.
-            self.objects
-                .insert(id, Object::new(Some(place), Vec::new()));
+            self.taken.insert(id);
             self.object(
                 value.unwrap_or_default(),
                 &layout,
@@ -737,7 +736,7 @@ impl Loading {
                 ^ attempt;
             state = mix(state);
             let id = ObjectId::from_uuid(Uuid::from_u128(state));
-            if id != ObjectId::ROOT && !self.objects.contains_key(&id) {
+            if id != ObjectId::ROOT && !self.taken.contains(&id) {
                 return id;
             }
             attempt += 1;
@@ -747,7 +746,7 @@ impl Loading {
 
 /// A series' items, each as `encode_item` gives it, from the list `series` wrote of items of
 /// wire type `item`.
-fn load_series(wire: Wire, contents: &[u8], form: ListForm, item: Wire) -> Option<Vec<Vec<u8>>> {
+fn load_series(wire: Wire, contents: &[u8], form: ListForm, item: Wire) -> Option<Vec<Encoded>> {
     if wire != form.wire() {
         return None;
     }
@@ -772,7 +771,7 @@ fn load_series(wire: Wire, contents: &[u8], form: ListForm, item: Wire) -> Optio
 }
 
 /// An entry of a `Latest` or a `LatestMap` (`latest::Written`): its key, stamp and value.
-fn load_stamped(entry: &[u8]) -> Option<(Vec<u8>, Stamped)> {
+fn load_stamped(entry: &[u8]) -> Option<(Encoded, Stamped)> {
     let [key, time, origin, value] = fields::<4>(entry)?;
     Some((
         key,

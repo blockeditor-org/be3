@@ -2,7 +2,9 @@ use std::ops::Deref;
 
 use crate::field::{Field, Register};
 use crate::stored::{decode_item, encode_item};
-use crate::{Change, FieldRef, Object, ObjectId, Pos, SeqOp, Sequence, Shape, Tree, Value};
+use crate::{
+    Change, Encoded, FieldRef, Object, ObjectId, Pos, SeqOp, Sequence, Shape, Tree, Value,
+};
 
 #[derive(Clone, Debug)]
 pub struct Series<T> {
@@ -125,7 +127,7 @@ impl<T: Register> Field for Series<T> {
 }
 
 impl<M, T: Register> FieldRef<M, Series<T>> {
-    pub fn edit(self, object: ObjectId, op: SeqOp<Vec<u8>>) -> Change {
+    pub fn edit(self, object: ObjectId, op: SeqOp<Encoded>) -> Change {
         Change::Series {
             object,
             field: self.index(),
@@ -133,7 +135,7 @@ impl<M, T: Register> FieldRef<M, Series<T>> {
         }
     }
 
-    pub fn append(self, object: ObjectId, held: &Sequence<Vec<u8>>, items: &[T]) -> Option<Change> {
+    pub fn append(self, object: ObjectId, held: &Sequence<Encoded>, items: &[T]) -> Option<Change> {
         let op = held.insert(
             crate::local_client(),
             held.len(),
@@ -145,10 +147,10 @@ impl<M, T: Register> FieldRef<M, Series<T>> {
     pub fn update(
         self,
         object: ObjectId,
-        held: &Sequence<Vec<u8>>,
+        held: &Sequence<Encoded>,
         wanted: &[T],
     ) -> Option<Change> {
-        let wanted: Vec<Vec<u8>> = wanted.iter().map(encode_item).collect();
+        let wanted: Vec<Encoded> = wanted.iter().map(encode_item).collect();
         let kept = held
             .iter()
             .zip(&wanted)
