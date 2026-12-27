@@ -12,7 +12,6 @@ mod tests;
 mod window;
 
 use std::{
-    cell::RefCell,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -23,6 +22,7 @@ use beui_paint_format::{Painting, ScreenPaintings};
 use beui_paint_snapshot::Snapshot;
 
 pub use frames::Names;
+use frames::libraries;
 pub use modules::Modules;
 pub use window::{Window, window};
 
@@ -263,12 +263,9 @@ fn play(
 ) -> Result<Played, String> {
     let header = Header::read(&recording)?;
     let module = module(&recording, changed, modules)?;
-    let libraries = RefCell::new(Vec::new());
     let load = || {
         Replay::load(recording.clone(), &module, |identity| {
-            let library = modules.find(identity)?;
-            libraries.borrow_mut().push(library.clone());
-            Ok(library)
+            modules.find(identity)
         })
     };
     if let (Some(from), Some(to)) = (header.from, to)
@@ -281,7 +278,9 @@ fn play(
         ));
     }
     let mut replay = load()?;
-    let libraries = libraries.take();
+    let libraries = libraries(&module)?;
+    let libraries = libraries.iter().map(|identity| modules.find(identity));
+    let libraries = libraries.collect::<Result<Vec<_>, _>>()?;
     let mut names = Names::of(libraries.iter().chain([&module]).map(Vec::as_slice));
     let (mut steps, mut instances) = (Vec::new(), painting::Instances::default());
     while !(replay.next_at()?).is_none_or(|at| to.is_some_and(|to| at > to)) {
