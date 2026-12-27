@@ -39,7 +39,7 @@ What a window's frame, title bar, tab or menu is made of is a `Material` (`Plate
 
 Colours on primitives are `beui::Color`: a literal, or a reference to a `ColorVar` (`beui::color_var!`) that whoever uses it defines per scheme with `define_colors`. The HTML core writes references as CSS variables with light and dark definitions, so a prerendered page shows the browser's scheme before any script runs. Code that picks a colour by reading the theme kind or scheme renders a prerendered page wrong, since server and browser can disagree; pick a reference whose definitions differ per scheme ([decision](../../decisions/beui_colours_are_scheme_references.md)), and call `resolve_color` only where a `Color32` is needed (a `Drawing`).
 
-`styled::Theme` (`theme.rs`) is the one place theme colours live. Read it with `use_theme()`, one signal per token, so a component wakes only for colours it uses. `ThemeProvider` gives a subtree literal colours; `define_themed_colors` and `theme.themed(..)` give a caller's own per-theme colours the same scheme treatment.
+`styled::Theme` (`theme.rs`) is the one place theme colours live. Read it with `use_theme()`, one signal per token, so a component wakes only for colours it uses. What else differs by theme is a token of it too (`lined`: every piece of a window is one white, told apart by lines), never a check of its `kind`. `ThemeProvider` gives a subtree literal colours; `define_themed_colors` and `theme.themed(..)` give a caller's own per-theme colours the same scheme treatment.
 
 ## Pages and forms
 
