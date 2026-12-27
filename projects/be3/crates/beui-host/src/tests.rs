@@ -192,6 +192,7 @@ mod a_document_drawn_on_two_surfaces_tells_each_only_what_changed_of_its_own;
 mod a_document_held_is_not_handed_out_again;
 mod a_document_is_lent_on_and_back_whatever_runs_inside_it;
 mod a_document_that_hands_tab_on_says_which_end_tab_went_past;
+mod a_document_whose_link_is_followed_stays_until_the_one_it_opens_is_whole;
 mod a_double_tap_on_the_simulated_trackpad_locks_the_left_button_until_the_next_tap;
 mod a_double_tap_shows_a_toolbar_that_copies_the_word_and_a_tap_inside_drops_it;
 mod a_drag_begun_beside_a_control_scrolls_and_presses_nothing;
@@ -336,6 +337,7 @@ mod a_grid_in_a_scroll_lays_out_only_the_cells_near_the_view;
 mod a_grid_lines_its_cells_up_in_shared_columns;
 mod a_grid_moves_by_rows_and_pastes_into_the_focused_tile;
 mod a_grip_touch_cancelled_by_a_second_finger_lets_the_sheet_go;
+mod a_group_a_pane_leaves_stays_as_it_is_until_the_next_tab_is_whole;
 mod a_grouped_section_rules_between_the_rows_it_shows;
 mod a_growing_child_stops_at_its_max_and_hands_the_rest_on;
 mod a_half_typed_date_field_goes_back_to_its_value_when_the_focus_leaves;
@@ -488,6 +490,7 @@ mod a_pager_wheels_and_keys_back_between_its_stops;
 mod a_palette_keeps_the_order_its_source_ranked_over_its_own_scoring;
 mod a_palette_says_nothing_matches_once_nothing_is_pending;
 mod a_pan_zoom_follows_the_view_its_caller_sets;
+mod a_pane_shows_what_it_did_until_the_tab_opened_in_it_is_whole;
 mod a_pane_whose_every_tab_is_closable_shows_its_close_even_with_one_tab;
 mod a_panel_between_two_damaged_ones_is_left_alone;
 mod a_panel_taken_out_of_its_list_gives_up_its_rectangle_and_damages_it;
@@ -750,6 +753,7 @@ mod a_tab_carried_over_an_empty_pane_is_shown_in_it;
 mod a_tab_carried_to_a_panes_edge_parts_the_dock_when_measurement_comes_late;
 mod a_tab_carried_up_through_a_panes_edge_joins_the_bar_it_is_over;
 mod a_tab_clicked_within_one_frame_does_not_start_a_drag;
+mod a_tab_closed_or_moved_away_is_no_longer_shown_by_the_pane_it_left;
 mod a_tab_dragged_from_one_hosted_dock_window_onto_anothers_bar_joins_it;
 mod a_tab_dragged_from_one_window_onto_another_windows_bar_joins_it;
 mod a_tab_dragged_into_another_pane_hears_its_content_take_the_keyboard;
@@ -1156,6 +1160,8 @@ mod focusing_the_focused_node_again_keeps_a_pointer_focus_unringed;
 mod for_each_reuses_nodes_for_keys_that_persist_across_an_update;
 mod forwarded_input_reaches_only_the_topmost_catcher_under_it;
 mod fuzzy_ranking_puts_names_above_keywords_and_comments;
+mod going_back_to_a_document_whose_link_was_followed_is_at_once;
+mod going_back_to_what_a_pane_still_shows_is_at_once;
 mod grabbing_a_color_areas_thumb_off_centre_drags_it_from_where_it_was;
 mod grabbing_the_bar_between_two_panes_off_centre_moves_it_only_as_far_as_the_pointer;
 mod growing_children_land_on_whole_device_pixels;
@@ -1463,6 +1469,9 @@ mod web_codes_and_typed_characters_name_the_same_keys;
 mod what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement;
 mod what_a_frame_left_as_it_was_is_not_drawn_anew_at_another_scale;
 mod what_a_node_removed_during_layout_changes_is_laid_out_in_the_same_frame;
+mod what_a_pane_showed_stays_for_no_more_than_a_moment_however_many_tabs_go_by;
+mod what_a_pane_shows_beside_a_new_document_is_not_what_it_left;
+mod what_a_pane_still_shows_follows_its_size;
 mod what_an_invisible_frame_holds_is_no_overflow;
 mod what_grows_in_a_canvas_seen_small_is_painted_to_its_edge;
 mod what_is_paused_asks_for_no_frames_and_goes_on_after;
@@ -4363,6 +4372,8 @@ struct Stack {
     open: Signal<Vec<u64>>,
     /// The tabs that have their picture.
     whole: Signal<Vec<u64>>,
+    /// Which page's tab the next one opens in.
+    opens_in: Signal<Option<dock::DockOpensIn<u64>>>,
     closed: Signal<Vec<TabId>>,
     pressed: Signal<usize>,
     _root: crate::reactive::RootScope,
@@ -4370,9 +4381,14 @@ struct Stack {
 /// A stacked dock of the files and whatever `open` names, each with a page yet to open until `whole`
 /// names it.
 fn stack() -> Stack {
+    pages(VIEWPORT)
+}
+/// The dock of `stack` in a window of `size`.
+fn pages(size: Vec2) -> Stack {
     let root = crate::reactive::RootScope::new();
     let open = create_signal(Vec::<u64>::new());
     let whole = create_signal(Vec::<u64>::new());
+    let opens_in = create_signal(None::<dock::DockOpensIn<u64>>);
     let closed = create_signal(Vec::new());
     let pressed = create_signal(0);
     let built = Rc::new(std::cell::Cell::new(None));
@@ -4391,6 +4407,9 @@ fn stack() -> Stack {
                             <DockTab
                                 id
                                 title={format!("Page {id}")}
+                                opens_in={opens_in
+                                    .get_untracked()
+                                    .map(|opens| opens.map(|from| dock::DockId::of(&from)))}
                                 on_close={move || {
                                     closed.update(|closed| closed.push(TabId::new(id)));
                                     open.update(|open| open.retain(|other| *other != id));
@@ -4404,13 +4423,14 @@ fn stack() -> Stack {
             </dock_host::styled::DockHost>
         }
     });
-    let mut harness = Harness::sized(document, VIEWPORT);
+    let mut harness = Harness::sized(document, size);
     harness.settle();
     Stack {
         harness,
         layout: built.get().expect("the dock was built"),
         open,
         whole,
+        opens_in,
         closed,
         pressed,
         _root: root,
@@ -4432,6 +4452,27 @@ impl Stack {
     fn change(&mut self, change: impl FnOnce(&Self)) {
         change(self);
         self.harness.frame(Vec::new());
+    }
+
+    /// The pages drawn, the lowest first.
+    fn shown(&self) -> Vec<u64> {
+        let document = self.harness.document();
+        let order = |id: u64| {
+            let node = document.find_test_id(&format!("content.{id}"))?;
+            document.node_rect(node)?;
+            Some((document.paint_order(node), id))
+        };
+        let mut shown: Vec<_> = (1..=9).filter_map(order).collect();
+        shown.sort();
+        shown.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Opens the page `id`, whole from the start or not.
+    fn open(&mut self, id: u64, whole: bool) {
+        if whole {
+            self.whole.update(|held| held.push(id));
+        }
+        self.change(|pages| pages.open.update(|open| open.push(id)));
     }
 
     /// Where the page `id` starts across the window, where it shows.

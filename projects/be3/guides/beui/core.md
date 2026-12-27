@@ -37,7 +37,9 @@ nothing to show:
   becomes the one that holds and kept while it stays so, however the value
   changes.
 - `Dynamic` builds its body from `value`, again when it changes to one that
-  differs (`PartialEq`).
+  differs (`PartialEq`). The new body is built before the old one is let go, so
+  one that claims something there is one of (a dock tab a joined dock takes the
+  place of) finds it taken: keep such a body with a keyed `ForEach`.
 - `Keyed` builds once per `key={|value: &V| ..}` and hands its body a signal.
 - `ForEach` builds a row per item of `value`, in order, and keeps a row while
   its item stays. Without a `key` an item is its own key; with

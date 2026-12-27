@@ -32,12 +32,11 @@ fn on_a_phone_back_leaves_each_document_opened_from_the_files() {
     host.run(&["back", "0.5"]);
     host.pause(16);
     let (document_x, _, _, _) = host.place("Pane \"Text\"");
-    let (files_x, _, _, _) = host.place("Pane \"Files\"");
     assert!(
-        document_x > 0.0 && files_x < document_x,
-        "the document slides off to the right over the files it goes back to: the document at \
-         {document_x}, the files at {files_x}"
+        document_x > 0.0,
+        "the document slides off to the right: {document_x}"
     );
+    host.gone("Pane \"Files\"");
     assert!(
         host.shown("Button \"Rename\""),
         "the page sliding away is the document under its own bar, not a copy of the files"

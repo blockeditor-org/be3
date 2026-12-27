@@ -2,8 +2,8 @@
 //! together, once it has its whole picture. Until then it is covered, but no longer than a moment after
 //! it slid in: from then on the app says itself what it waits for.
 
+use super::patience::waited;
 use super::*;
-use beui_components_unstyled::settle::LOADING_GRACE;
 
 pub(super) struct Arriving {
     /// Whether the page shown has yet to be uncovered.
@@ -21,34 +21,22 @@ pub(super) fn arriving(dock: State, stacked: Memo<Option<TabId>>) -> Arriving {
         let tab = stacked.get()?;
         Some(state.with(|state| state.standing_in(tab)))
     });
-    let seen = create_signal(None);
-    let covered = create_memo(move || {
-        let page = page.get();
-        page.is_some() && seen.get() != page && !stacked.get().is_none_or(|tab| dock.whole(tab))
-    });
-    create_effect(move || {
-        if !covered.get() {
-            seen.set(page.get());
-        }
-    });
+    let covered = waited(
+        page,
+        move || stacked.get().is_none_or(|tab| dock.whole(tab)),
+        dock.holding_page,
+    );
 
     // The page waited for that slid in.
     let slid = create_signal(None);
-    let patience = create_timer(move || {
-        seen.set(page.get_untracked());
-        None
-    });
     create_effect_on(
         move || {
             let waits = page.get().filter(|_| covered.get());
             (waits, dock.holding_page.get())
         },
         move |&(waits, slides), _| {
-            patience.stop();
-            match (waits, slides) {
-                (None, _) => slid.set(None),
-                (Some(_), true) => slid.set(waits),
-                (Some(_), false) => patience.start(LOADING_GRACE),
+            if waits.is_none() || slides {
+                slid.set(waits);
             }
         },
     );
