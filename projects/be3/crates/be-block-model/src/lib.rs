@@ -362,16 +362,22 @@ pub enum Misread {
     /// It is not as this build or a newer one writes it: damaged, or of a build whose types were
     /// others.
     Damaged,
-    /// It holds a variant or a field that must be understood which this build does not know: a
-    /// newer build reads it.
+    /// It holds a variant, a field that must be understood or a form of value which this build
+    /// does not know: a newer build reads it.
     Newer,
+}
+
+impl From<be_wasm_schema::Error> for Misread {
+    fn from(error: be_wasm_schema::Error) -> Self {
+        Self::of(&error)
+    }
 }
 
 impl Misread {
     pub fn of(error: &be_wasm_schema::Error) -> Self {
-        use be_wasm_schema::ErrorKind::{NotUnderstood, UnknownVariant};
+        use be_wasm_schema::ErrorKind::{NotUnderstood, UnknownForm, UnknownVariant};
         match error.kind {
-            NotUnderstood(_) | UnknownVariant(_) => Self::Newer,
+            NotUnderstood(_) | UnknownForm | UnknownVariant(_) => Self::Newer,
             _ => Self::Damaged,
         }
     }

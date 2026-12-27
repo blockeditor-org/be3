@@ -340,6 +340,24 @@ struct NewerLook
   1 theme
   2 scale
 
+struct NewerName
+  1 key
+  2 value
+  3 until
+
+struct NewerNow
+  1 key
+  2 time
+  3 origin
+  4 value
+  5 until
+
+struct NewerSigns
+  1 names
+  2 now
+  3 points
+  4 title
+
 enum NewerTheme
   1 Light
   2 Dim
@@ -434,6 +452,12 @@ struct Shelf
   2 label
   3 owner
   4 under
+
+struct Signs
+  1 names
+  2 now
+  3 points
+  4 title
 
 struct SnapshotNote
   1 body

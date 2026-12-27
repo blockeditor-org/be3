@@ -7,8 +7,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_wasm_schema::{
-    Decode, Encode, Error, ErrorKind, Items as RawItems, Key, ListForm, MAX_DEPTH, Reader, Schema,
-    Wire, Writer,
+    Decode, Encode, Error, ErrorKind, Items as RawItems, Key, ListForm, MAX_DEPTH, Number, Reader,
+    Schema, Wire, Writer,
 };
 use uuid::Uuid;
 
@@ -194,10 +194,18 @@ pub(crate) fn sound_rich(rich: &marks::Rich) -> bool {
 /// Whether what was kept for a newer build in an object `depth` below the root can be written
 /// back there.
 pub(crate) fn kept_fits(kept: &Kept, depth: usize) -> bool {
-    kept.fields.values().all(|field| {
-        be_wasm_schema::levels(&field.bytes)
-            .is_ok_and(|levels| 3 * depth as u32 + 1 + levels <= MAX_DEPTH)
-    })
+    fits(kept, depth).is_ok()
+}
+
+/// `kept_fits`, or why not.
+fn fits(kept: &Kept, depth: usize) -> Result<(), Misread> {
+    for field in kept.fields.values() {
+        let levels = be_wasm_schema::levels(&field.bytes)?;
+        if 3 * depth as u32 + 1 + levels > MAX_DEPTH {
+            return Err(Misread::Damaged);
+        }
+    }
+    Ok(())
 }
 
 /// Whether `objects`, an insert's, the first of them a `kind` put `depth` below the root, are
@@ -505,7 +513,7 @@ fn series(items: &Sequence<Encoded>, shape: &Shape, key: Key, w: &mut Writer) ->
 
 /// A document from its stored whole (`document`).
 pub(crate) fn load(bytes: &[u8], kind: Kind) -> Result<Tree, Misread> {
-    match be_wasm_schema::Value::outermost(bytes).map_err(|error| Misread::of(&error))? {
+    match be_wasm_schema::Value::outermost(bytes)? {
         be_wasm_schema::Value::Message(fields) => load_root(fields.bytes, kind),
         be_wasm_schema::Value::Empty => load_root(&[], kind),
         _ => Err(Misread::Damaged),
@@ -527,27 +535,28 @@ struct Loading {
 }
 
 /// The items of a list of messages, each its fields' bytes.
-fn messages(wire: Wire, contents: &[u8]) -> Option<Vec<&[u8]>> {
-    let mut items =
-        listing(contents).filter(|items| wire == Wire::List && items.wire == Wire::Message)?;
+fn messages(wire: Wire, contents: &[u8]) -> Result<Vec<&[u8]>, Misread> {
+    let mut items = listing(wire, contents, Wire::Message)?;
     let mut out = Vec::new();
     while let Some(item) = items.next()? {
         out.push(item);
     }
-    Some(out)
+    Ok(out)
 }
 
-/// The entries of a map, each as `read` gives it. None when one is unreadable, or a key is given
-/// twice.
+/// The entries of a map, each as `read` gives it. Refused when one is unreadable, or a key is
+/// given twice.
 fn entries<T>(
     wire: Wire,
     contents: &[u8],
-    read: impl Fn(&[u8]) -> Option<(Encoded, T)>,
-) -> Option<BTreeMap<Encoded, T>> {
+    read: impl Fn(&[u8]) -> Result<(Encoded, T), Misread>,
+) -> Result<BTreeMap<Encoded, T>, Misread> {
     let items = messages(wire, contents)?;
     let count = items.len();
-    let entries: BTreeMap<_, _> = items.into_iter().map(read).collect::<Option<_>>()?;
-    (entries.len() == count).then_some(entries)
+    let entries: BTreeMap<_, _> = items.into_iter().map(read).collect::<Result<_, _>>()?;
+    (entries.len() == count)
+        .then_some(entries)
+        .ok_or(Misread::Damaged)
 }
 
 /// Reads a list's contents item by item.
@@ -557,9 +566,16 @@ struct Listing<'a> {
     left: usize,
 }
 
-fn listing(contents: &[u8]) -> Option<Listing<'_>> {
-    let items = RawItems::of(contents).ok()?;
-    Some(Listing {
+/// The items of a list of `item`, a value of type `wire`.
+fn listing(wire: Wire, contents: &[u8], item: Wire) -> Result<Listing<'_>, Misread> {
+    if wire != Wire::List {
+        return Err(Misread::Damaged);
+    }
+    let items = RawItems::of(contents)?;
+    if items.wire != item {
+        return Err(Misread::Damaged);
+    }
+    Ok(Listing {
         reader: Reader::new(items.bytes),
         wire: items.wire,
         left: items.count,
@@ -567,39 +583,38 @@ fn listing(contents: &[u8]) -> Option<Listing<'_>> {
 }
 
 impl<'a> Listing<'a> {
-    /// The next item, `Some(None)` after the last, or `None` when what is left is no list.
-    #[allow(clippy::option_option)]
-    fn next(&mut self) -> Option<Option<&'a [u8]>> {
-        if self.left == 0 {
-            return self.reader.is_empty().then_some(None);
-        }
+    /// The next item, `None` after the last, refused when what is left is no list.
+    fn next(&mut self) -> Result<Option<&'a [u8]>, Misread> {
         // Also refuses items that take no bytes, of which a few bytes could claim billions.
-        if self.reader.is_empty() {
-            return None;
+        if (self.left == 0) != self.reader.is_empty() {
+            return Err(Misread::Damaged);
+        }
+        if self.left == 0 {
+            return Ok(None);
         }
         self.left -= 1;
-        self.reader.raw_value(self.wire).ok().map(Some)
+        Ok(Some(self.reader.raw_value(self.wire)?))
     }
 }
 
-/// A message's fields by id, each as `encode` gives it, keeping only `N` first ids. None when
-/// one is given twice.
-fn fields<const N: usize>(message: &[u8]) -> Option<[Encoded; N]> {
+/// A message's fields by id, each as `encode` gives it, keeping only `N` first ids. Refused when
+/// one is given twice, or another must be understood.
+fn fields<const N: usize>(message: &[u8]) -> Result<[Encoded; N], Misread> {
     let mut out: [Encoded; N] = std::array::from_fn(|_| Encoded::default());
     let mut reader = Reader::new(message);
     while !reader.is_empty() {
-        let (key, wire, contents) = reader.raw_field().ok()?;
+        let (key, wire, contents) = reader.raw_field()?;
         match (key.id as usize)
             .checked_sub(1)
             .and_then(|slot| out.get_mut(slot))
         {
-            Some(slot) if !slot.is_empty() => return None,
+            Some(slot) if !slot.is_empty() => return Err(Misread::Damaged),
             Some(slot) => *slot = hold(Key::new(1), wire, contents),
-            None if key.critical => return None,
+            None if key.critical => return Err(Misread::Newer),
             None => {}
         }
     }
-    Some(out)
+    Ok(out)
 }
 
 /// The value of a field of `shape`, but for a list of objects, or why this build cannot read it.
@@ -617,17 +632,12 @@ fn plain(wire: Wire, contents: &[u8], shape: &Shape) -> Result<Value, Misread> {
         Shape::Rich => Value::Rich(Box::new(alone(wire, contents)?)),
         Shape::Grid => Value::Grid(alone(wire, contents)?),
         Shape::Series { form, wire: item } => Value::Series(Box::new(Sequence::from_items(
-            load_series(wire, contents, *form, *item).ok_or(Misread::Damaged)?,
+            load_series(wire, contents, *form, *item)?,
         ))),
-        Shape::Map => Value::Map(
-            entries(wire, contents, |entry| {
-                fields::<2>(entry).map(|[key, value]| (key, value))
-            })
-            .ok_or(Misread::Damaged)?,
-        ),
-        Shape::Latest => {
-            Value::Latest(entries(wire, contents, load_stamped).ok_or(Misread::Damaged)?)
-        }
+        Shape::Map => Value::Map(entries(wire, contents, |entry| {
+            fields::<2>(entry).map(|[key, value]| (key, value))
+        })?),
+        Shape::Latest => Value::Latest(entries(wire, contents, load_stamped)?),
         Shape::List(_) => return Err(Misread::Damaged),
     })
 }
@@ -635,7 +645,7 @@ fn plain(wire: Wire, contents: &[u8], shape: &Shape) -> Result<Value, Misread> {
 /// Why this build does not read a stored field of `shape`, if it does not.
 fn misread(wire: Wire, contents: &[u8], shape: &Shape) -> Option<Misread> {
     match shape {
-        Shape::List(_) => (messages(wire, contents).is_none()).then_some(Misread::Damaged),
+        Shape::List(_) => messages(wire, contents).err(),
         _ => plain(wire, contents, shape).err(),
     }
 }
@@ -657,7 +667,7 @@ impl Loading {
         let mut seen = vec![false; fields.len()];
         let mut reader = Reader::new(message);
         while !reader.is_empty() {
-            let (key, wire, contents) = reader.raw_field().map_err(|error| Misread::of(&error))?;
+            let (key, wire, contents) = reader.raw_field()?;
             if layout.kind.retired.contains(&key.id) {
                 continue;
             }
@@ -690,9 +700,7 @@ impl Loading {
                 return Err(Misread::Damaged);
             }
         }
-        if !kept_fits(&kept, depth) {
-            return Err(Misread::Damaged);
-        }
+        fits(&kept, depth)?;
         let object = Object {
             parent,
             fields,
@@ -719,8 +727,9 @@ impl Loading {
                 false => Err(Misread::Damaged),
             };
         };
-        let Some(items) = messages(wire, contents) else {
-            return Ok(Err(Misread::Damaged));
+        let items = match messages(wire, contents) {
+            Ok(items) => items,
+            Err(why) => return Ok(Err(why)),
         };
         let layout = Layout::of(child());
         let mut ids = Vec::with_capacity(items.len());
@@ -729,7 +738,7 @@ impl Loading {
             let mut identified = false;
             let mut reader = Reader::new(item);
             while !reader.is_empty() {
-                match reader.raw_field().map_err(|error| Misread::of(&error))? {
+                match reader.raw_field()? {
                     (Key { id: 1, .. }, wire, contents) if !identified => {
                         identified = true;
                         id = alone(wire, contents).ok();
@@ -783,39 +792,48 @@ impl Loading {
 
 /// A series' items, each as `encode_series_item` gives it, from the list `series` wrote of items of
 /// wire type `item`.
-fn load_series(wire: Wire, contents: &[u8], form: ListForm, item: Wire) -> Option<Vec<Encoded>> {
+fn load_series(
+    wire: Wire,
+    contents: &[u8],
+    form: ListForm,
+    item: Wire,
+) -> Result<Vec<Encoded>, Misread> {
     if wire != form.wire() {
-        return None;
+        return Err(Misread::Damaged);
     }
     let held = |contents: &[u8]| hold(Key::new(1), item, contents);
     match form {
         ListForm::Items => {
-            let mut items = listing(contents).filter(|items| items.wire == item)?;
+            let mut items = listing(wire, contents, item)?;
             let mut out = Vec::new();
             while let Some(contents) = items.next()? {
                 out.push(held(contents));
             }
-            Some(out)
+            Ok(out)
         }
         ListForm::Packed(number) => {
-            let (&found, numbers) = contents.split_first()?;
+            let (&found, numbers) = contents.split_first().ok_or(Misread::Damaged)?;
+            if Number::of(found).is_none() {
+                return Err(Misread::Newer);
+            }
             let items = numbers.chunks_exact(number.size());
             (found == number as u8 && items.remainder().is_empty())
                 .then(|| items.map(held).collect())
+                .ok_or(Misread::Damaged)
         }
-        ListForm::Bytes => Some(contents.chunks_exact(1).map(held).collect()),
+        ListForm::Bytes => Ok(contents.chunks_exact(1).map(held).collect()),
     }
 }
 
 /// An entry of a `Latest` or a `LatestMap` (`latest::Written`): its key, stamp and value.
-fn load_stamped(entry: &[u8]) -> Option<(Encoded, Stamped)> {
+fn load_stamped(entry: &[u8]) -> Result<(Encoded, Stamped), Misread> {
     let [key, time, origin, value] = fields::<4>(entry)?;
-    Some((
+    Ok((
         key,
         Stamped {
             stamp: Stamp {
-                time: decode(&time).ok()?,
-                origin: decode(&origin).ok()?,
+                time: decode(&time)?,
+                origin: decode(&origin)?,
             },
             value: (!value.is_empty()).then_some(value),
         },

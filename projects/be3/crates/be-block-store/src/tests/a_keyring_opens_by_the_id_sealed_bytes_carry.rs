@@ -27,10 +27,13 @@ fn a_keyring_opens_by_the_id_sealed_bytes_carry() {
         Err(StoreError::MissingKey(missing)) if missing == id(3)
     ));
     assert!(matches!(
-        keyring.open(&first[4..]),
+        keyring.open(&first[..12]),
         Err(StoreError::Corrupt)
     ));
     let mut untagged = first.clone();
     untagged[0] = b'x';
-    assert!(matches!(keyring.open(&untagged), Err(StoreError::Corrupt)));
+    assert!(
+        matches!(keyring.open(&untagged), Err(StoreError::Newer)),
+        "a later build seals in another form under another tag"
+    );
 }

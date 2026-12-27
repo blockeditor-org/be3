@@ -78,7 +78,13 @@ fn associated(id: Uuid, block: Uuid) -> [u8; HEADER_LEN + 16] {
 }
 
 pub fn sealed_key(sealed: &[u8]) -> Result<Uuid, StoreError> {
-    let rest = sealed.strip_prefix(TAG).ok_or(StoreError::Corrupt)?;
+    let (tag, rest) = sealed
+        .split_first_chunk::<{ TAG.len() }>()
+        .ok_or(StoreError::Corrupt)?;
+    // A later build seals in another form under a tag of its own.
+    if tag != TAG {
+        return Err(StoreError::Newer);
+    }
     let id: [u8; 16] = rest
         .get(..16)
         .and_then(|id| id.try_into().ok())
