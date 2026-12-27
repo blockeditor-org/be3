@@ -223,6 +223,7 @@ impl InProcess {
         let opening = Opening {
             hears: secrets.clone(),
             keeper: keeper.clone(),
+            copies: options.copies,
             data_dir: data_dir.clone(),
             net,
             pacer: world.seams.pacer(),
@@ -503,6 +504,8 @@ struct Opening {
     arguments: be_host_root::Arguments,
     /// The root that shows its windows in space (`Options::space`).
     over: Option<String>,
+    /// Whether its guests' memories are copied as `OFTEN` says (`Options::copies`).
+    copies: bool,
     /// Whether its window is drawn (`Options::gpu`).
     gpu: bool,
     /// Whether it is an e-paper tablet (`Options::epaper`).
@@ -520,6 +523,14 @@ struct Opening {
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
 }
 
+/// As soon as a guest was given anything: while it rests, or as its next step ends if it does not.
+const OFTEN: be_host_recorder::Limits = be_host_recorder::Limits {
+    due: 4 << 10,
+    rests: Duration::ZERO,
+    must: 4 << 10,
+    long: u64::MAX,
+};
+
 impl Opening {
     fn open(&mut self) -> Result<be_host::testing::InProcess, String> {
         if let Some(before) = self.before.take() {
@@ -534,7 +545,10 @@ impl Opening {
             keeper: match (&self.hears, &self.keeper) {
                 (Some(hears), _) => Some(Arc::new(hears.clone())),
                 (None, Some(kept)) => {
-                    let keeper = be_host_recorder::Reports::open(&self.data_dir);
+                    let keeper = match self.copies {
+                        false => be_host_recorder::Reports::open(&self.data_dir),
+                        true => be_host_recorder::Reports::within(&self.data_dir, OFTEN),
+                    };
                     let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
                     Some(Arc::clone(kept.insert(keeper)))
                 }

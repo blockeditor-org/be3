@@ -17,7 +17,7 @@ use crate::{
 
 /// A guest stepped through its recording, alone.
 pub struct Replay {
-    app: App,
+    pub(crate) app: App,
     playing: Playing,
     /// What it draws on (`drawn`).
     device: Option<wgpu::Device>,
@@ -75,7 +75,8 @@ pub enum End {
 impl Replay {
     /// Loads the guest of `recording` from its `module` and the libraries it names. A module whose
     /// SHA-256 is not the header's is another build of the guest, whose replay holds only for as
-    /// long as it calls its host alike.
+    /// long as it calls its host alike, and which cannot go on with the memory of the recorded one,
+    /// if that is what the recording begins with.
     pub fn load(
         recording: Vec<u8>,
         module: &[u8],
@@ -102,12 +103,28 @@ impl Replay {
         drawn: Option<Drawn>,
     ) -> Result<Self, String> {
         let (mut reader, header) = Reader::new(recording)?;
-        let Some(Entry::Began {
-            call: Call::Start,
-            at,
-        }) = reader.next()?
-        else {
-            return Err("the recording does not begin with its guest's start".to_owned());
+        let same = be_wasm_dylink::sha256(module) == header.module;
+        let (started, resumes) = match reader.next()? {
+            Some(Entry::Began {
+                call: Call::Start,
+                at,
+            }) => (Some(at), None),
+            Some(Entry::Memory(_)) if !same => {
+                return Err(
+                    "the recording begins with its guest's memory, which no other module can go on \
+                     with"
+                        .to_owned(),
+                );
+            }
+            Some(Entry::Memory(_)) if drawn.is_some() => {
+                return Err(
+                    "the recording begins with its guest's memory, and what that had on its gpu by \
+                     then is in none, so what it draws cannot be checked"
+                        .to_owned(),
+                );
+            }
+            Some(Entry::Memory(memory)) => (None, Some(memory.into_owned())),
+            _ => return Err("the recording does not begin with its guest".to_owned()),
         };
         let playing = Playing(Arc::new(Mutex::new(Reading {
             reader,
@@ -116,7 +133,10 @@ impl Replay {
             hash: Hash::default(),
             called: Vec::new(),
             ended: None,
-            over: false,
+            // What it does as it is linked again is in no recording that begins later.
+            alone: resumes.is_some(),
+            resumes,
+            same,
             last: HashMap::new(),
             delivered: Vec::new(),
             drawn_whole: drawn.as_ref().map(|drawn| drawn.whole),
@@ -136,12 +156,15 @@ impl Replay {
             Some(Ended::Differs(differs)) => differs,
             _ => why,
         })?;
+        if started.is_none() {
+            playing.reading().alone = false;
+        }
         Ok(Self {
             app,
             playing,
             device,
             interrupter,
-            started: Some(at),
+            started,
             differs: None,
         })
     }
@@ -150,7 +173,7 @@ impl Replay {
     /// sent. This ends the replay: from here on each import answers as it last did, so its clock
     /// stands.
     pub fn ask(&mut self, frames: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, String> {
-        self.playing.reading().over = true;
+        self.playing.reading().alone = true;
         self.app.deliver(frames);
         self.app.step()?;
         Ok(self.app.take_outbound())
@@ -184,6 +207,14 @@ impl Replay {
                     }
                 }
                 Some(Entry::Began { at, .. }) => return Ok(Some(*at)),
+                Some(Entry::Memory(_)) => {
+                    let memory = reading.take()?;
+                    // Another gpu answers one that draws otherwise.
+                    let alike = reading.same && reading.drawn_whole.is_none();
+                    if alike && memory != Some(Entry::Memory(self.app.copy_memory().into())) {
+                        return Err("the guest's memory differs from what it was".to_owned());
+                    }
+                }
                 Some(entry) => {
                     return Err(format!("the recording has {entry:?} between two steps"));
                 }
@@ -296,8 +327,12 @@ struct Reading {
     called: Vec<MethodId>,
     /// How the step ended, once it did.
     ended: Option<Ended>,
-    /// Whether the guest is on its own (`Replay::ask`).
-    over: bool,
+    /// Whether the guest does what is in no recording: as it is linked, or for `Replay::ask`.
+    alone: bool,
+    /// The memory the recording begins with, until the guest has it.
+    resumes: Option<Vec<u8>>,
+    /// Whether the guest is of the module recorded.
+    same: bool,
     /// What each import last answered, but for those that answered nothing.
     last: HashMap<MethodId, Answer<'static>>,
     /// The frames the next step is given, as far as they were read.
@@ -452,6 +487,10 @@ impl Recorder for Playing {
 }
 
 impl Tape for Playing {
+    fn resumes(&mut self) -> Option<Vec<u8>> {
+        self.reading().resumes.take()
+    }
+
     fn delivered(&mut self, _: &[Vec<u8>]) {}
 
     fn began(&mut self, _: Call) {
@@ -462,7 +501,7 @@ impl Tape for Playing {
 
     fn called(&mut self, called: &Called<'_>) -> Option<Answer<'static>> {
         let mut reading = self.reading();
-        if reading.over {
+        if reading.alone {
             let last = reading.last.get(&called.import).cloned();
             return Some(last.unwrap_or(Answer::Nothing));
         }
@@ -490,7 +529,7 @@ impl Tape for Playing {
 
     fn ended(&mut self, returned: bool, failure: Option<&str>) {
         let mut reading = self.reading();
-        if reading.ended.is_none() && !reading.over {
+        if reading.ended.is_none() && !reading.alone {
             let ended = reading.end(returned, failure);
             reading.ended = Some(ended.unwrap_or_else(Ended::Differs));
         }

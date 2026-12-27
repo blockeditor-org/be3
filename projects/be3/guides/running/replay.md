@@ -45,6 +45,9 @@ that step), and neither does the root of a recording made while `drive` held the
   commit with the lines you need and read what it says. `./scripts/buck build -m release
   --show-output //projects/be3/crates/be-app-text:module` builds the text app and prints where its
   `.wasm` is.
+- **A long run** is there from a copy of the guest's memory on, up to minutes before the mark rather
+  than from the guest's start. Only the recorded module can go on from one, so `--module` refuses
+  such a recording.
 - **A hang**: the step the recording ends within is run for two seconds, and the tool says that it
   hangs if it does; the painting is that of the step before.
 - **A recording that is missing** says why: the guest held a secret, is the stack,
