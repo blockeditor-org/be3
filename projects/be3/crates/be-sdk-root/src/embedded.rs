@@ -439,7 +439,8 @@ struct State {
     /// often it answered.
     put_away: (u64, u64),
     /// Whether it was told what it shows changed (its screens, a `SurfaceEvent`) since its last
-    /// frame was asked for.
+    /// frame was asked for, or said itself that it needs another (`Heard::FrameNeeded`), as for
+    /// what the stack or another app told it.
     retold: bool,
     /// Stops the task hearing the app once the state goes.
     stop: Rc<Stop>,
@@ -1623,7 +1624,7 @@ impl Embedded {
         shows
     }
 
-    /// Whether the root told it something its last frame was laid out without: another frame asked
+    /// Whether it was told something its last frame was laid out without: another frame asked
     /// of it now shows that a frame of the root's earlier. Never while the root's host takes
     /// presents in late, as each frame asked for then takes in what the one before kept.
     pub fn retold(&self) -> bool {
@@ -3432,7 +3433,10 @@ impl State {
                     commit.input_waiting,
                 );
             }
-            Heard::FrameNeeded => self.run.pacing.app_needs(),
+            Heard::FrameNeeded => {
+                self.run.pacing.app_needs();
+                self.retold |= self.run.pacing.needs();
+            }
             Heard::MissingCharacters(characters) => self.ask_fallbacks(characters),
             Heard::Paintings(painted) => {
                 self.painted_answer = Some(painted);

@@ -108,6 +108,14 @@ impl Pacing {
         self.requested_at.is_some() && self.asked_in == pass && !self.painting
     }
 
+    /// Whether a frame is needed that none in flight meets.
+    pub fn needs(&self) -> bool {
+        match self.requested_at {
+            Some(_) => self.needed_again,
+            None => self.needed,
+        }
+    }
+
     /// Whether a frame is needed or in flight.
     pub fn drawing(&self) -> bool {
         self.needed || self.requested_at.is_some()
