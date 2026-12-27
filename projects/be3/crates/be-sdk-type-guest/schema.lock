@@ -6,7 +6,8 @@ struct BaseState
   1 content
   2 part
   3 origins
-  4 restarts
+  4 retired restarts
+  5 positions
 
 newtype Caret
 

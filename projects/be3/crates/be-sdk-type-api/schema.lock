@@ -79,9 +79,10 @@ struct HostInStepAtArgs
 
 struct HostKeepCarriedArgs
   1 epoch
-  2 restarts
+  2 retired restarts
   3 retired submissions
   4 carried
+  5 positions
 
 struct HostLetGoRefusedArgs
   1 id
@@ -212,8 +213,8 @@ struct Opening
   7 origin
   8 retired taken_before
   9 doubtful_through
-  10 kept_restart
-  11 kept_through
+  10 retired kept_restart
+  11 retired kept_through
   12 kept_submitted
   13 retired kept_submissions
   14 head
@@ -231,6 +232,7 @@ struct Opening
   26 first_run
   27 numbering
   28 carried
+  29 kept_on
 
 enum Plain
   1 None
@@ -304,6 +306,8 @@ struct ReplicasReplayArgs
   5 held
   6 commits
   7 organization
+
+struct ReplicasReplicaAllResentArgs
 
 struct ReplicasReplicaAttachArgs
   1 editor
@@ -401,7 +405,7 @@ newtype SessionTag
 struct Status
   1 head
   2 holder
-  3 restarts
+  3 retired restarts
   4 clean
   5 journaled
   6 unjournaled
@@ -415,6 +419,7 @@ struct Status
   14 journaled_taken
   15 epoch
   16 reads_in_part
+  17 positions
 
 struct Submission
   1 origin
@@ -529,3 +534,4 @@ interface replicas
   30 apply
   31 of_stored_file
   32 replica.close
+  33 replica.all_resent

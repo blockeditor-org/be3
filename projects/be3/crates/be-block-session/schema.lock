@@ -14,6 +14,10 @@ enum Payload
   1 Inline
   2 Part
 
+struct Positions
+  1 commit
+  2 restarts
+
 enum Resume
   1 Empty
   2 UpToDate

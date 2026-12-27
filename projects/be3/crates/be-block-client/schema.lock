@@ -253,11 +253,12 @@ struct OpenEdits
   1 origin
   2 retired given_up
   3 submitted_through
-  4 restarts
+  4 retired restarts
   5 edits
   6 retired submissions
   7 numbering
   8 carried
+  9 positions
 
 struct OpenedNotification
   1 organization
