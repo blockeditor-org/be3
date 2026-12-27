@@ -10,6 +10,7 @@
     {"name": "homes", "file": "life/homes.js"},
     {"name": "traces", "file": "life/traces.js"},
     {"name": "weather", "file": "player/weather.js"},
+    {"name": "weather-seen", "file": "page/weather.mjs"},
     {"name": "animals", "file": "player/animals.js"},
     {"name": "gestures", "file": "life/gestures.js"},
     {"name": "power", "file": "life/power.js"},
