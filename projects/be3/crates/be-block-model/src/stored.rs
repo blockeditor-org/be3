@@ -62,12 +62,15 @@ pub(crate) fn decode_item<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
     be_wasm_schema::decode(bytes).ok()
 }
 
-/// `value` as a series' item: a number at its type's width, as a list packs it.
+/// `value` as a series' item, as `load_series` reads it back: a number at its type's width, as a
+/// list packs it, and a message of only defaults as one that is empty.
 pub(crate) fn encode_series_item<T: Encode>(value: &T) -> Encoded {
     let mut w = Writer::new();
     w.key(Key::new(1), T::WIRE);
     w.value(value).expect(ENCODES);
-    w.into_bytes().into()
+    let bytes = w.into_bytes();
+    let (key, wire, contents) = held(&bytes).expect("the field just written");
+    hold(key, wire, contents)
 }
 
 /// The one field `bytes` (as `encode` and `encode_item` give) holds, if any.
