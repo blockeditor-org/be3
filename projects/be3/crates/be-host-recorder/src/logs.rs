@@ -132,13 +132,13 @@ pub fn unpack(files: impl IntoIterator<Item = Vec<u8>>) -> Vec<u8> {
     whole
 }
 
-/// Deletes what nobody has a use for: the files `named` does not hold of guests that are not
-/// `ours`, which says whether each still runs; then, past `LARGEST`, those of the guests that ended
+/// Deletes what nobody has a use for: the files `named` does not hold, but for those `ours` need,
+/// which says of each guest whether it still runs and the first of its files it needs; then, past `LARGEST`, those of the guests that ended
 /// first. Answers how many bytes are left.
 pub(crate) fn tidy(
     directory: &Path,
     named: &BTreeSet<String>,
-    ours: &BTreeMap<String, bool>,
+    ours: &BTreeMap<String, (bool, usize)>,
 ) -> u64 {
     let gone = |file: &Found| {
         let deleted = std::fs::remove_file(directory.join(file.name.file()));
@@ -147,13 +147,13 @@ pub(crate) fn tidy(
     let (mut left, mut ended) = (0, BTreeMap::<String, (Duration, Vec<Found>)>::new());
     for file in found(directory) {
         let guest = file.name.guest();
-        let runs = ours.get(&guest);
-        if runs.is_none() && !named.contains(&file.name.file()) {
+        let needs = ours.get(&guest).filter(|needs| file.name.part >= needs.1);
+        if needs.is_none() && !named.contains(&file.name.file()) {
             gone(&file);
             continue;
         }
         left += file.bytes;
-        if runs != Some(&true) {
+        if ours.get(&guest).is_none_or(|needs| !needs.0) {
             let (at, files) = ended.entry(guest).or_default();
             *at = file.at.max(*at);
             files.push(file);

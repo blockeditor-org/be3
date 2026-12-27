@@ -1115,11 +1115,6 @@ impl Root {
             .unwrap_or_default()
     }
 
-    /// The root's memory as it is now, between its steps.
-    pub fn copy_memory(&self) -> Vec<u8> {
-        self.core.guest.app.copy_memory()
-    }
-
     /// Says how the host stands with recording (`host.recording`), as one that can record does.
     pub fn can_record(&mut self, recording: be_wasm_root_api::Recording) {
         self.core.recording = Some(recording);

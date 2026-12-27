@@ -1,6 +1,7 @@
 //! How a guest's recording is written: a header, then entries as they happened. Numbers are
 //! LEB128, but for hashes. A step is what lies between a `Began` and its `Ended`; a recording that
-//! ends within one holds as much of it as was written.
+//! ends within one holds as much of it as was written, and one of a long run begins with the guest's
+//! memory between two steps instead of its start (`Entry::Memory`).
 
 use std::{borrow::Cow, time::Duration};
 
@@ -19,10 +20,16 @@ pub struct Header {
     pub memory_limit: Option<usize>,
     /// When it began, since the epoch.
     pub at: Duration,
+    /// How long after that the recording begins, with the guest's memory as it was then
+    /// (`Entry::Memory`), if not with its start.
+    pub from: Option<Duration>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Entry<'a> {
+    /// The guest's memory between two steps. A recording can begin here, so its header comes
+    /// before it again.
+    Memory(Cow<'a, [u8]>),
     Delivered(Vec<Cow<'a, [u8]>>),
     Began {
         call: Call,
@@ -52,6 +59,7 @@ const NUMBER: u8 = 3;
 const WRITTEN: u8 = 4;
 const TRAP: u8 = 5;
 const ENDED: u8 = 6;
+const MEMORY: u8 = 7;
 
 /// The calls by their place here.
 const CALLS: [Call; 3] = [Call::Start, Call::Step, Call::Shutdown];
@@ -85,12 +93,23 @@ impl Header {
         into.extend_from_slice(&self.module);
         number(into, self.memory_limit.map_or(0, |limit| limit as u64 + 1));
         time(into, self.at);
+        number(into, self.from.map_or(0, |from| from.as_micros() as u64 + 1));
     }
+}
+
+/// Writes all of an `Entry::Memory` but its `length` bytes.
+pub(crate) fn before_memory(into: &mut Vec<u8>, length: usize) {
+    into.push(MEMORY);
+    number(into, length as u64);
 }
 
 impl Entry<'_> {
     pub(crate) fn write(&self, into: &mut Vec<u8>) {
         match self {
+            Self::Memory(memory) => {
+                before_memory(into, memory.len());
+                into.extend_from_slice(memory);
+            }
             Self::Delivered(frames) => {
                 into.push(DELIVERED);
                 number(into, frames.len() as u64);
@@ -170,16 +189,24 @@ const CUT: &str = "the recording is cut off within an entry";
 impl Reader {
     pub(crate) fn new(bytes: Vec<u8>) -> Result<(Self, Header), String> {
         let mut reader = Self { bytes, at: 0 };
-        if reader.take(MAGIC.len()) != Ok(MAGIC) {
-            return Err("this is no recording of a guest".to_owned());
+        match reader.header()? {
+            Some(header) => Ok((reader, header)),
+            None => Err("this is no recording of a guest".to_owned()),
         }
-        let header = Header {
-            name: text(reader.bytes()?).into_owned(),
-            module: reader.array()?,
-            memory_limit: (reader.number()? as usize).checked_sub(1),
-            at: reader.time()?,
-        };
-        Ok((reader, header))
+    }
+
+    fn header(&mut self) -> Result<Option<Header>, String> {
+        if !self.bytes[self.at..].starts_with(MAGIC) {
+            return Ok(None);
+        }
+        self.at += MAGIC.len();
+        Ok(Some(Header {
+            name: text(self.bytes()?).into_owned(),
+            module: self.array()?,
+            memory_limit: (self.number()? as usize).checked_sub(1),
+            at: self.time()?,
+            from: self.number()?.checked_sub(1).map(Duration::from_micros),
+        }))
     }
 
     /// The next entry, or None where the recording ends.
@@ -187,8 +214,10 @@ impl Reader {
         if self.at == self.bytes.len() {
             return Ok(None);
         }
+        self.header()?;
         let [kind] = self.array()?;
         Ok(Some(match kind {
+            MEMORY => Entry::Memory(self.bytes()?.to_vec().into()),
             DELIVERED => {
                 let mut frames = Vec::new();
                 for _ in 0..self.number()? {

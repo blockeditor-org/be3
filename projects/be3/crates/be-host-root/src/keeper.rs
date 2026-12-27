@@ -37,8 +37,6 @@ pub struct Moment {
     /// How the host's last frames went (`host.performance-report`).
     pub performance: String,
     pub device: Device,
-    /// The memory of the root, copied between its steps, and how long that took.
-    pub memory: Option<(Vec<u8>, Duration)>,
 }
 
 /// A guest that stopped by itself.

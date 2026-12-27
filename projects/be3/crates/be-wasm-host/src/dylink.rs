@@ -80,7 +80,7 @@ pub(crate) fn place(
 
 /// Grows `memory` by `pages`, as `memory.grow` does, answering the pages it had, or
 /// none if it could not.
-fn grow(
+pub(crate) fn grow(
     scope: &mut v8::PinScope<'_, '_>,
     memory: v8::Local<v8::Object>,
     pages: u32,

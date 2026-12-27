@@ -1128,7 +1128,19 @@ again only once it starts again. The strip says which guests are not recorded an
 - It sends a secret with no such word before: the person typed or pasted it as ordinary input. Then
   nothing is kept of it and of the root, through which its input came, nor any picture of this run,
   earlier marks included.
-- 32 MB are kept of it, 32 MB wait for the thread, or the disk refuses it.
+- 32 MB wait for the thread, the disk refuses it, or 32 MB are kept of it since its memory was last
+  copied (below), as where V8 has no trap handler and nothing may read a memory beside its guest.
+
+**A long recording goes on from a copy of its guest's memory**, which is all of a guest that changes
+once it is linked (a host test holds every staged module to that). The limits are `reports.rs`'s
+`LIMITS`: past 8 MB on the disk since the last copy the recorder's thread copies it once the guest
+rested for 2 s. It takes no lock: a guest that is called meanwhile goes on, and the copy is thrown
+away and made again when it rests (`tape::Memory::copy`). For a guest that never rests, past 16 MB, its own thread
+makes the copy as a step ends, which is the one that may be felt; the `recorder:` line says how
+long the longest took. The copy begins a new file, with the header before it, and the files before
+the last copy but one go, so a report holds one to two such spans of each guest. A replay links the
+same modules, writes the memory over theirs and goes on, and holds the guest's memory to each
+further copy it comes to.
 
 **A frame says how secret it is** (`be_wasm_ops::secrecy`, two bits of its first byte), so whoever
 keeps frames can tell without decoding them. What it carries says so by its type, as it is encoded,
@@ -1164,7 +1176,7 @@ Then every guest is recorded (Recording a guest), and:
   of its own (`be_host_root::aside`), so it answers whatever an app or be-root does, and what is
   typed in it is in no recording. While the list is open it has the window and all its input.
 - **A mark** keeps the time of the press, the performance report, the device, the build, each
-  guest's recording so far with its module's SHA-256 and its step, what copying, hashing and compressing the root's memory cost, and what the window
+  guest's recording so far with its module's SHA-256 and its step, and what the window
   showed (`Program::wants_capture`). A guest that stops by itself marks one too, once a module a run.
 - **A run that ended by itself in front of the person** is a report at the next start: `Keeper::in_front`
   keeps `reports/logs/{run}.json` until the host closes or goes to the background, where a phone's
