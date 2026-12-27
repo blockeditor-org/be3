@@ -160,7 +160,7 @@ fn Sidebar(model: Model) -> NodeId {
     });
     let failed = create_memo(move || !error.with(String::is_empty));
     let query = create_memo(move || model.query.get().to_lowercase());
-    let visible = model.pull_requests.filter(move |pull_request| {
+    let visible = model.pull_requests.filter(move |_, pull_request| {
         query.with(|query| query.is_empty() || matches(pull_request, query))
     });
     let empty = create_memo(move || visible.with(Vec::is_empty) && !loading.get() && !failed.get());
