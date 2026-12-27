@@ -43,7 +43,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::text::Phrase;
 use beui::{
-    Align, Align2, Direction, InsetSides, Justify, KeyPhase, NodeId, Overflow, Pos2, Rect, Sides,
+    Align, Align2, Direction, Justify, KeyPhase, NodeId, Overflow, Pos2, Rect, Sides,
     TextAlign, vec2,
 };
 

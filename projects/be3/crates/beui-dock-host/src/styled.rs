@@ -1,7 +1,7 @@
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::MenuNode;
-use beui_view::types::{AboveEmbeds, InsetSides};
+use beui_view::types::AboveEmbeds;
 use beui_view::types::Overflow;
 use beui_view::types::icons::Glyph;
 mod stack;
@@ -133,7 +133,7 @@ pub fn DockHost(
             }}
             content={move || content.call()}
             frame={move |body: NodeId| view! {
-                <Frame fill={fill} takes_insets={InsetSides::ALL}>{body}</Frame>
+                <Frame fill={fill} fill_insets=true>{body}</Frame>
             }}
             fullscreen={move |body: NodeId| view! {
                 <Frame fill=ColorRole::Background>{body}</Frame>
@@ -142,7 +142,7 @@ pub fn DockHost(
                 <DockAwayFace handle />
             }}
             loading={move |late: Memo<bool>| view! {
-                <Frame fill=ColorRole::Background takes_insets={InsetSides::ALL}>
+                <Frame fill=ColorRole::Background fill_insets=true>
                     <List spacing=Space::None>
                         <Show value={late}>
                             <ListItem grow=1.0>
@@ -519,7 +519,7 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
     };
     view! {
         <Frame
-            takes_insets={InsetSides::ALL}
+            fill_insets=true
             fill={fill}
             border=outline
             radius={if framed { Radius::Lg } else { Radius::None }}

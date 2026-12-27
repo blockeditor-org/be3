@@ -21,7 +21,8 @@ const LAYOUT: [&str; 9] = [
 ];
 
 /// The unstyled pieces that are `beui::canvas`'s, not styled's.
-const CANVAS: [&str; 5] = [
+const CANVAS: [&str; 6] = [
+    "Bleed",
     "Overlay",
     "PanZoom",
     "PanZoomApi",

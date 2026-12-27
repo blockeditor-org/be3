@@ -17,7 +17,7 @@ mod tab_menu;
 mod tests;
 
 use be_lib_stable_hash::HashMap;
-use beui_view::types::AboveEmbeds;
+use beui_view::types::{AboveEmbeds, InsetSides};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -2517,7 +2517,10 @@ fn DockStack(dock: State) -> NodeId {
                 view! {
                     <Layers>
                         <BackPreview dock />
-                        <Frame fill={move || dock.back_shade.get().scale_alpha(cover.get())} />
+                        <Frame
+                            takes_insets={InsetSides::ALL}
+                            fill={move || dock.back_shade.get().scale_alpha(cover.get())}
+                        />
                     </Layers>
                 }
             }}

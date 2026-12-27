@@ -1,5 +1,5 @@
-use be_sdk_beui::beui::{CanvasView, InsetSides};
-use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Drawing, Interactive};
+use be_sdk_beui::beui::CanvasView;
+use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Drawing, Interactive};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -413,7 +413,7 @@ pub(crate) fn Stage(
                     <Layers @node_ref=&stage>
                         <List spacing=Space::None>
                             <ListItem grow=1.0>
-                                <Frame @node_ref={&content}><Frame takes_insets={InsetSides::ALL}><Canvas view={canvas} @node_ref=&table>
+                                <Frame @node_ref={&content}><Bleed><Canvas view={canvas} @node_ref=&table>
                                     <ForEach value={item_keys}>|id: ItemId|
                                         <TableItem
                                             id
@@ -436,7 +436,7 @@ pub(crate) fn Stage(
                                     >
                                         <Drawing draw={marks_draw} />
                                     </CanvasItem>
-                                </Canvas></Frame></Frame>
+                                </Canvas></Bleed></Frame>
                             </ListItem>
                             <HandBar hand bar play={play} hidden />
                         </List>

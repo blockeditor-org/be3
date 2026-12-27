@@ -1,12 +1,12 @@
 use be_sdk_beui::Fit;
-use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
+use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, SplitSize};
 use be_sdk_beui::beui::icons::ICON_PANEL_LEFT_OPEN;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{CursorIcon, InsetSides, NodeId, Rect, Vec2, pos2, vec2};
+use be_sdk_beui::beui::{CursorIcon, NodeId, Rect, Vec2, pos2, vec2};
 use be_sdk_beui::{Editor, ZoomBar};
 
 const STAGE: &str = "stage";
@@ -199,13 +199,13 @@ fn Stage(editor: Editor, selected: Signal<Option<usize>>) -> NodeId {
     editor.name_canvas(&canvas);
     view! {
         <Frame>
-            <Frame takes_insets={InsetSides::ALL}>
+            <Bleed>
                 <Canvas @node_ref=&canvas view={editor.canvas()} @test_id={"pan_zoom.stage"}>
                     <ForEach value={card_indices()}>|index: usize|
                         <CardView index scale={scale} selected={selected} />
                     </ForEach>
                 </Canvas>
-            </Frame>
+            </Bleed>
         </Frame>
     }
 }

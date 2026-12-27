@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::CanvasView;
-use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Drawing, Interactive};
+use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Drawing, Interactive};
 use be_sdk_beui::beui::{FingerClaim, PointerId};
 use std::rc::Rc;
 
@@ -31,7 +31,7 @@ use super::text::{EntityText, text_region, writes};
 use crate::freehand::LiveStroke;
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
-use beui::{ClipItem, InsetSides, Sides};
+use beui::{ClipItem, Sides};
 
 const ITEM_MARGIN: f32 = 2.0;
 
@@ -148,7 +148,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         );
     let reaching = NodeRef::new();
     let built = view! {
-        <Frame><Frame @node_ref=&reaching takes_insets={InsetSides::ALL}><CanvasMenu disabled={previewing}>
+        <Frame><Bleed @node_ref=&reaching><CanvasMenu disabled={previewing}>
             <Frame padding={inset} fill={outside_frames}>
                 <CanvasSurface state={state}>
                     <Canvas
@@ -184,7 +184,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                     </Canvas>
                 </CanvasSurface>
             </Frame>
-        </CanvasMenu></Frame></Frame>
+        </CanvasMenu></Bleed></Frame>
     };
     create_effect(move || {
         if let Some(shown) = follow_window_rect(built) {

@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
+use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Interactive};
 use std::rc::Rc;
 
 use be_sdk_beui::Arrival;
@@ -18,7 +18,7 @@ use crate::tiles::TileId;
 use super::labels::{self, MapLabel};
 use super::state::MapState;
 use super::tiles::{self, Tile};
-use beui::{ClipItem, InsetSides};
+use beui::ClipItem;
 use beui::clipboard::formats;
 use beui::styled::gestures;
 
@@ -106,7 +106,7 @@ pub(crate) fn MapCanvas(state: MapState) -> NodeId {
         <List spacing=Space::None>
             <ListItem grow=1.0>
                 <MapSurface state={state} @node_ref={&content}>
-                    <Frame takes_insets={InsetSides::ALL}><Canvas @node_ref=&canvas view={camera} @test_id={"map.canvas"}>
+                    <Bleed><Canvas @node_ref=&canvas view={camera} @test_id={"map.canvas"}>
                         <ForEach value={covering}>|tile: TileId| {
                             let world = world;
                             let scale = scale;
@@ -133,7 +133,7 @@ pub(crate) fn MapCanvas(state: MapState) -> NodeId {
                             }
                         }</ForEach>
                         <ArrivingMarker state canvas world scale />
-                    </Canvas></Frame>
+                    </Canvas></Bleed>
                 </MapSurface>
             </ListItem>
             <Attribution />

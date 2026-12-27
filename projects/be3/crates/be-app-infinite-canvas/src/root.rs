@@ -127,16 +127,12 @@ fn CanvasEditor(editor: Editor) -> NodeId {
             <DockSplit size={SplitSize::Second(INSPECTOR_WIDTH)}>
                 <DockPane stage=true>
                     <DockTab id=STAGE>
-                        <List @node_ref=&scope spacing=Space::None>
+                        <Layers @node_ref=&scope>
                             <TouchSetting editor choice={touch} />
                             <RasterDialogs state />
-                            <ListItem grow=1.0>
-                                <Layers>
-                                    <CanvasStage @node_ref={&content} state={state} />
-                                    <SelectionDock state layout open bar={bar_size.read_only()} />
-                                </Layers>
-                            </ListItem>
-                        </List>
+                            <CanvasStage @node_ref={&content} state={state} />
+                            <SelectionDock state layout open bar={bar_size.read_only()} />
+                        </Layers>
                     </DockTab>
                 </DockPane>
                 <Show

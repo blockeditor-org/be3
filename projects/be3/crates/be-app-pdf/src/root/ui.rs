@@ -1,13 +1,13 @@
 use be_sdk_beui::Fit;
 use be_sdk_beui::beui::CanvasView;
-use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
+use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_ARROW_RIGHT};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Color32, ImageFit, InsetSides, NodeId, PointerPress, Pos2, Rect, Vec2};
+use be_sdk_beui::beui::{Color32, ImageFit, NodeId, PointerPress, Pos2, Rect, Vec2};
 use be_sdk_beui::{ContentFileReplace, Editor};
 
 use super::pages::{Pages, Shown, Viewport};
@@ -252,7 +252,7 @@ fn Viewer(editor: Editor, content: NodeRef, shown: Memo<Shown>) -> NodeId {
                 on_pointer={press.on_pointer()}
                 on_wheel={pan.wheel}
             >
-                <Frame takes_insets={InsetSides::ALL}><PageCanvas shown={shown} view={editor.canvas()} canvas /></Frame>
+                <Bleed><PageCanvas shown={shown} view={editor.canvas()} canvas /></Bleed>
             </Interactive>
         </Frame>
     }
