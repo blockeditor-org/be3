@@ -64,10 +64,10 @@ pub fn Interactive(
     /// rest (projects/be3/decisions/beui_touch_claims_are_core_arbitration.md).
     #[prop(default = FingerClaim::none())]
     takes: Prop<FingerClaim>,
-    /// Whether a finger landing on it hits it directly, rather than the touch reach picking the
-    /// nearest control: off for a catcher that only watches a region.
-    #[prop(default = true)]
-    touch_target: Prop<bool>,
+    /// Where a finger landing on it hits it directly, rather than the touch reach picking the
+    /// nearest control: nowhere for a catcher that only watches a region.
+    #[prop(default = Area::Whole)]
+    touch_target: Prop<Area>,
     /// Hears every pointer sample, uncoalesced, so a short pen stroke keeps every point
     /// (`unstyled::Drag::every_sample` drags from the first).
     #[prop(default = false)]
@@ -174,7 +174,7 @@ pub(crate) struct InteractiveProps {
     pub(crate) leaves_controls: bool,
     pub(crate) presses: Prop<Presses>,
     pub(crate) takes: Prop<FingerClaim>,
-    pub(crate) touch_target: Prop<bool>,
+    pub(crate) touch_target: Prop<Area>,
     pub(crate) every_sample: Prop<bool>,
     pub(crate) grabs_pointer: Prop<bool>,
     pub(crate) takes_wheel: Prop<bool>,

@@ -3,10 +3,12 @@ use std::rc::Rc;
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use beui_core::base::interactive::InteractiveNode;
 use beui_core::document::Document;
+use beui_core::interact::hit;
 use beui_core::program::accessibility_dump::{Rendered, TestIds};
 use beui_types::input::typing;
-use beui_types::{Key, Modifiers, NodeId, PointerButton, TouchPhase};
+use beui_types::{Key, Modifiers, NodeId, PointerButton, TouchPhase, WindowId};
 use beui_types::{Pos2, Rect, Vec2};
 
 use super::{FRAME_INTERVAL, Target, assert_fits, button_name};
@@ -41,6 +43,9 @@ impl Wakes {
         );
     }
 }
+
+/// The furthest a finger's reach is looked for from the middle of what it presses.
+const FURTHEST: usize = 60;
 
 /// What a test drives and reads a beui program through, whichever harness runs it: beui's
 /// `Stepped` (and `be_sdk_test::DocumentTest` over it) or an editor's `be_sdk_test::BeuiTest`.
@@ -165,6 +170,39 @@ pub trait Gui {
     /// Whether a node at `rect` needs no scrolling to be clicked.
     fn shows_whole(&self, rect: Rect) -> bool {
         self.rect().contains_rect(rect)
+    }
+
+    /// What a finger presses in the main window and how much room it has for it, up and down
+    /// through its middle: its own height and what is nearest to it beyond that. What is cut
+    /// short is left out.
+    fn finger_heights(&mut self) -> Vec<(NodeId, f32)> {
+        let mut document = self.document_mut();
+        let document = &mut *document;
+        let rects = Rc::clone(&document.rects);
+        let mut found = Vec::new();
+        let mut waiting: Vec<NodeId> = document.root().into_iter().collect();
+        while let Some(id) = waiting.pop() {
+            waiting.extend(document.children(id));
+            if !hit::interactive(document, id).is_some_and(InteractiveNode::is_touch_target) {
+                continue;
+            }
+            let Some(rect) = (rects.get(&id)).filter(|rect| rects.visible(&id) == Some(*rect))
+            else {
+                continue;
+            };
+            let mut reach = |way: f32| {
+                let mut points = (0..FURTHEST).map(|by| Vec2::new(0.0, by as f32 * way));
+                let mut pressed = |by: Vec2| {
+                    let at = rect.center() + by;
+                    let hit = hit::hit(document, &rects, WindowId::MAIN, at, true);
+                    hit.path.contains(&id)
+                };
+                points.position(|by| !pressed(by)).unwrap_or(FURTHEST)
+            };
+            let (up, down) = (reach(-1.0), reach(1.0));
+            found.push((id, (up + down).saturating_sub(1) as f32));
+        }
+        found
     }
 
     /// Scrolls the node into view, as a person would before clicking it, when a scroll hides

@@ -156,6 +156,7 @@ pub fn ContextMenu(
             @node_ref=&holder
             presses={press.presses()}
             on_pointer={press.on_pointer()}
+            touch_target=false
             on_press_outside
         >
             {content.call()}

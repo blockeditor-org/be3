@@ -24,11 +24,11 @@ use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
-use beui_view::types::Claim;
 use beui_view::types::KeyPhase;
 use beui_view::types::Placement;
 use beui_view::types::Pos2;
 use beui_view::types::insets::{CLEAR_LEFT, CLEAR_TOP};
+use beui_view::types::{Area, Claim};
 use beui_view::types::{
     AutoscrollGesture, CursorIcon, DragGesture, Key, KeyPress, PointerPress, ScrollGesture, Vec2,
     WheelInput,
@@ -1489,7 +1489,7 @@ fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
             grabs_pointer={autoscroll.active}
             @node_ref=&catcher
             claims={coasting}
-            touch_target={move || coasting.with(|claims| !claims.is_empty())}
+            touch_target={move || Area::when(coasting.with(|claims| !claims.is_empty()))}
             presses={press.presses()}
             on_pointer={press.on_pointer()}
             on_hover_move={move |press: PointerPress| {

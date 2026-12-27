@@ -658,6 +658,7 @@ pub fn ToastEntry(
         <Interactive
             presses={gesture.presses()}
             on_pointer={gesture.on_pointer()}
+            touch_target=false
             press_focus=false
             children={Some(view! {
                 <Frame translate={translate} opacity={opacity}>{face.call(handle)}</Frame>
