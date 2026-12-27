@@ -1,0 +1,26 @@
+[package]
+name = "be-tool-replay"
+description = "Replays the recordings in a file of reports, a guest at a time, and paints what it showed"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-host-base = { path = "../be-host-base" }
+be-host-recorder = { path = "../be-host-recorder" }
+be-lib-git = { path = "../../../monorepo/crates/be-lib-git" }
+be-sdk-api = { path = "../be-sdk-api" }
+be-tool-build-helper-protocol = { path = "../be-tool-build-helper-protocol" }
+be-wasm-dylink = { path = "../be-wasm-dylink" }
+be-wasm-ops = { path = "../be-wasm-ops" }
+be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
+beui-paint-format = { path = "../beui-paint-format" }
+beui-paint-raster = { path = "../beui-paint-raster" }
+beui-paint-snapshot = { path = "../beui-paint-snapshot" }
+serde_json.workspace = true
+wasmparser.workspace = true
+zip = { workspace = true, features = ["deflate"] }
+
+[lints]
+workspace = true
