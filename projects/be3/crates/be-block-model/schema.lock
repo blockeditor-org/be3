@@ -185,6 +185,10 @@ struct Column
   1 name
   2 cards
 
+struct Corner
+  1 x
+  2 y
+
 struct CroppedPicture
   1 pixels
 
@@ -343,6 +347,11 @@ struct Older
 
 struct OlderNote
   1 text
+
+struct Outline
+  1 name
+  2 closed
+  3 corners
 
 struct Paint
   1 x
