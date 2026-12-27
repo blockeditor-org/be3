@@ -1,5 +1,7 @@
 use be_sdk_beui::be_block::LinkSharing;
-use be_sdk_beui::{AccessGrant, AccessLevel, AccessListing, LinkAdmits, OfferedLevel, ShareLink};
+use be_sdk_beui::{
+    AccessGrant, AccessLevel, AccessListing, LinkAdmits, OfferedLevel, SecretText, ShareLink,
+};
 use uuid::Uuid;
 
 /// What the share dialog offers. `KnowExists` is not among them: a reference
@@ -185,7 +187,7 @@ pub(crate) struct Share {
     /// What the people being added are granted, once the person chose (`Share::pending_access`).
     pub(crate) chosen_access: Option<AccessLevel>,
     pub(crate) inviting: Option<u64>,
-    pub(crate) invite_link: Option<String>,
+    pub(crate) invite_link: Option<SecretText>,
     /// The member whom the person asked to offer ownership to, until they confirm or cancel.
     pub(crate) transferring: Option<Uuid>,
     /// What the next share link grants, once the person chose (`Share::link_access`), and
