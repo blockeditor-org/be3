@@ -150,6 +150,7 @@ mod a_replica_that_gains_the_lease_takes_a_head_it_heard_of_before;
 mod a_replica_that_gave_up_on_the_journal_opens_again_once_the_holder_seals;
 mod a_replica_that_loads_only_the_header_reads_the_payload_on_demand;
 mod a_replica_whose_content_does_not_decode_tells_its_editors_it_failed;
+mod a_replica_whose_journal_is_not_yet_to_be_had_tells_its_editors_nothing;
 mod a_replica_whose_opening_is_not_yet_to_be_had_runs_nothing_on_default_content;
 mod a_replica_whose_opening_is_not_yet_to_be_had_says_the_order_lacks_its_edits;
 mod a_restart_in_flight_as_a_head_moves_leaves_every_replica_in_the_same_run;
@@ -209,6 +210,7 @@ mod an_editor_cancels_a_gesture_the_replica_ended_so_its_late_frames_never_count
 mod an_editor_is_not_told_again_a_snapshot_it_holds_when_its_replica_reopens;
 mod an_editor_joins_with_a_snapshot_and_follows_operations;
 mod an_editor_keeps_its_landed_edits_through_a_replica_reopened_under_it;
+mod an_editor_long_after_the_opening_is_not_sent_the_stored_bytes;
 mod an_editor_reads_content_its_replica_could_not_open_as_failed;
 mod an_editor_several_reloads_behind_a_reopening_types_where_it_shows;
 mod an_editor_that_detaches_mid_group_leaves_its_group_as_a_step_where_it_left;
@@ -798,6 +800,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     fail_reads: usize,
     /// Loads answered `LoadError::NotYet`, as a host answers one of a commit not to be had yet.
     not_yet_loads: usize,
+    /// A commit whose every load is answered so.
+    not_yet_commit: Option<CommitId>,
     /// Asks what to resume from answered with an error.
     fail_resumes: usize,
     /// Publishes answered with an error, as a device's seal fails offline when its block's key
@@ -916,6 +920,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             fail_puts: 0,
             fail_reads: 0,
             not_yet_loads: 0,
+            not_yet_commit: None,
             fail_resumes: 0,
             fail_publishes: 0,
             failed_publishes: 0,
@@ -2041,9 +2046,9 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 reply,
                 commit,
                 first_part,
-            } if self.not_yet_loads > 0 => {
-                self.not_yet_loads -= 1;
-                let _ = (commit, first_part);
+            } if self.not_yet_loads > 0 || self.not_yet_commit == Some(commit) => {
+                self.not_yet_loads = self.not_yet_loads.saturating_sub(1);
+                let _ = first_part;
                 let result: Result<be_sdk_type_api::Loaded, _> = Err(
                     be_sdk_type_api::LoadError::NotYet("not to be had yet".to_owned()),
                 );
@@ -2571,4 +2576,56 @@ fn waiting_module() -> Module {
     let mut registration = Registration::of::<ChecklistContent>().undo::<ChecklistContent>();
     registration.replica_merge = Some(Rc::new(waiting_merge as crate::replica::PartsMerge<_>));
     Module::new(vec![registration])
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct Measured {
+    width: f64,
+    height: f64,
+}
+
+impl Root for Measured {
+    const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6d65_6173_7572_6564_2d66_6978_7475_0001);
+}
+
+type MeasuredContent = Document<Measured>;
+
+fn measured_module() -> Module {
+    Module::new(vec![Registration::of::<MeasuredContent>()])
+}
+
+/// The bytes of the one snapshot `device`'s `editor` was sent.
+fn snapshot_sent(sim: &mut Sim<MeasuredContent>, device: usize, editor: EditorId) -> Vec<u8> {
+    let sent = sim.take_received(device, editor);
+    let snapshots = sent.into_iter().filter_map(|message| match message {
+        ToEditor::Snapshot(snapshot) => Some(snapshot.bytes),
+        _ => None,
+    });
+    let [snapshot] = <[Vec<u8>; 1]>::try_from(snapshots.collect::<Vec<_>>())
+        .expect("an editor is sent one snapshot");
+    snapshot
+}
+
+fn measured(width: f64, height: f64) -> Vec<u8> {
+    MeasuredContent::new(&Measured { width, height }).encode()
+}
+
+/// Devices with a block at a head stored otherwise than this build writes it, open on the first:
+/// what is stored, and `measured(1.5, 2.5)`, which is what it holds.
+fn opened_on_a_form_of_its_own(devices: usize) -> (Sim<MeasuredContent>, Vec<u8>) {
+    // The two fields in the other order, which reads the same and which this build writes in the
+    // order of their ids.
+    let (wide, tall) = (measured(1.5, 0.0), measured(0.0, 2.5));
+    let head = [wide[0], 2 * wide[1]];
+    let stored = [&head, &tall[2..], &wide[2..]].concat();
+    let anew = MeasuredContent::decode(&stored)
+        .expect("this build reads it")
+        .encode();
+    assert_eq!(anew, measured(1.5, 2.5));
+    assert_ne!(stored, anew, "this build writes it otherwise");
+    let mut sim = Sim::<MeasuredContent>::new(devices, measured_module);
+    sim.head = Some(sim.write(stored.clone(), Vec::new()));
+    sim.open(0);
+    (sim, stored)
 }
