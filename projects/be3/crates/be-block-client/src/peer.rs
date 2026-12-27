@@ -4918,12 +4918,7 @@ impl<S: ObjectStore> Peer<S> {
                 })
                 .transpose()?
                 .or_else(|| trims.clone());
-            self.commits.vault().store().sync()?;
-            #[cfg(test)]
-            if tries == 0 {
-                self.paused_before_queue().await;
-            }
-            let pushed = self.refs.push_publish(Pending {
+            let pending = Pending {
                 block,
                 commit: id,
                 expected,
@@ -4936,7 +4931,13 @@ impl<S: ObjectStore> Peer<S> {
                 journal,
                 journaled,
                 numbered: Vec::new(),
-            })?;
+            };
+            self.commits.vault().store().sync(&pending.objects())?;
+            #[cfg(test)]
+            if tries == 0 {
+                self.paused_before_queue().await;
+            }
+            let pushed = self.refs.push_publish(pending)?;
             match pushed {
                 crate::refs::Pushed::Queued(_) => break id,
                 // Discarded while it was sealed: as if the discard had come first.
@@ -5143,7 +5144,6 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Result<Option<Vec<Vec<u8>>>, ClientError> {
         let vault = self.commits.vault();
         let store = vault.store();
-        store.sync()?;
         let sent: HashSet<Hash> = previous
             .and_then(|previous| vault.objects(&previous.manifest).ok())
             .unwrap_or_default()
@@ -5151,6 +5151,7 @@ impl<S: ObjectStore> Peer<S> {
             .collect();
         let mut hashes = vec![commit.hash()];
         hashes.extend(vault.objects_besides(manifest, &sent)?);
+        store.sync(&hashes)?;
         let mut room = CARRIED_BYTES;
         let mut carried = Vec::with_capacity(hashes.len());
         for hash in hashes {

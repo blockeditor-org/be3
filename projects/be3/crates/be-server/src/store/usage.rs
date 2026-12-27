@@ -330,7 +330,7 @@ impl ServerStore {
         let store = self.objects().clone();
         let hashes = crate::store::blocking(self.outside(), move || {
             let hashes = store.put_many(&objects)?;
-            store.sync()?;
+            store.sync(&hashes)?;
             Ok(hashes)
         })
         .await?;

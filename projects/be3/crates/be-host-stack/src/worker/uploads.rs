@@ -113,6 +113,12 @@ impl Uploads {
         });
     }
 
+    /// Whether nothing is left that a stop would lose or cut short: with the line down (`up`),
+    /// what is kept on this device waits there to be sent.
+    pub(super) fn done(&self, up: bool) -> bool {
+        self.is_empty() || (!up && self.queue.borrow().unkept.is_empty())
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.queue.borrow().above.is_empty() && self.deferred.is_empty()
     }
@@ -176,6 +182,7 @@ impl Queue {
             self.unkept.remove(&block.id);
         }
         self.report();
+        let _ = self.finished.send(());
     }
 
     fn finish(&mut self, block: Uuid) {

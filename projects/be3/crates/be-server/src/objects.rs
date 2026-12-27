@@ -390,10 +390,10 @@ impl ObjectStore for Objects {
         }
     }
 
-    fn sync_some(&self) -> Result<bool, StoreError> {
+    fn sync(&self, objects: &[Hash]) -> Result<(), StoreError> {
         match self {
-            Self::Local(store) => store.sync_some(),
-            Self::Bucket(_) => Ok(false),
+            Self::Local(store) => store.sync(objects),
+            Self::Bucket(_) => Ok(()),
         }
     }
 

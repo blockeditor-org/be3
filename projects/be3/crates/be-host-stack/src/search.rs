@@ -1566,6 +1566,9 @@ async fn index(
                         && search.moved_from(peer, top).is_none()
                 });
         }
+        if held.search.dirty.is_empty() {
+            held.search.reading = None;
+        }
         if held.search.dirty.is_empty() && held.search.gathered.is_empty() {
             let settles = match held.search.writing.is_empty() {
                 true => held.search.settled(),
@@ -1774,9 +1777,7 @@ async fn index(
             }
             let last = blocks.is_empty();
             held.search.dirty.extend(blocks);
-            if !held.search.dirty.is_empty() {
-                held.search.reading = reading;
-            }
+            held.search.reading = reading;
             if gathered.blocks.is_empty() {
                 held.search.writing.remove(&index);
                 tasks.next_pass();

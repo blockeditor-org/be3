@@ -11,7 +11,9 @@ use uuid::Uuid;
 use super::{Drained, Peer, Reconciled, scope_of};
 use crate::{
     ClientError,
-    refs::{Creation, Defining, Holding, Moving, Op, Pending, PendingCounts, UnsentBlock},
+    refs::{
+        Creation, Defining, Holding, Moving, Op, Pending, PendingCounts, UnsentBlock, batch::Batch,
+    },
 };
 
 impl<S: ObjectStore> Peer<S> {
@@ -253,7 +255,7 @@ impl<S: ObjectStore> Peer<S> {
         objects: &[Hash],
         hold: be_block_protocol::Hold,
     ) -> Result<(), ClientError> {
-        self.commits.vault().store().sync()?;
+        self.commits.vault().store().sync(objects)?;
         self.refs.push(Op::Hold(Holding {
             block,
             objects: objects.to_vec(),
@@ -508,10 +510,10 @@ impl<S: ObjectStore> Peer<S> {
         creation: Creation,
         made: crate::peer::MadeRoot<'_>,
     ) -> Result<BlockSummary, ClientError> {
-        let summary = self.record_creation(&creation)?;
-        // Its keys are kept on the device already: failing here, they are kept as unmade, or
-        // the next start would pin the root they carry (`forget_made`).
-        if let Err(error) = self.refs.push(Op::Create(creation.clone())) {
+        let mut batch = self.refs.batch();
+        let summary = self.record_creation(&mut batch, &creation);
+        batch.push(vec![Op::Create(creation.clone())]);
+        if let Err(error) = batch.write() {
             made.hold();
             self.forget_made(&creation)?;
             return Err(error.into());
@@ -522,16 +524,15 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Keeps on the device the log made with `creation` (`new_log`), once the outbox keeps it.
-    pub(super) fn keep_made_log(&self, creation: &Creation) -> Result<(), ClientError> {
+    pub(super) fn keep_made_log(&self, batch: &mut Batch<'_>, creation: &Creation) {
         let Some(root) = crate::peer::made_root(creation) else {
-            return Ok(());
+            return;
         };
         if let Some(kept) = self.keys.kept_log(creation.block)
             && kept.head == root
         {
-            self.refs.keep_log(creation.block, kept)?;
+            batch.keep_new_log(creation.block, kept);
         }
-        Ok(())
     }
 
     /// Lets go of the root and log made with `creation` (`new_log`), on the device and in
@@ -735,7 +736,11 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.refs.restore_unsent(block)?)
     }
 
-    pub(super) fn record_creation(&self, creation: &Creation) -> Result<BlockSummary, ClientError> {
+    pub(super) fn record_creation(
+        &self,
+        batch: &mut Batch<'_>,
+        creation: &Creation,
+    ) -> BlockSummary {
         let scope = match creation.parent {
             BlockParent::Block(_) if creation.owner_only => Some(creation.block),
             BlockParent::Block(parent) => {
@@ -775,12 +780,11 @@ impl<S: ObjectStore> Peer<S> {
             tree_size: 0,
             owner_only: creation.owner_only,
         };
-        self.refs.add_keys(&creation.keys)?;
+        batch.add_keys(&creation.keys);
         self.recorded(&creation.keys);
-        self.refs
-            .add_to_listing(Listing::Children(creation.parent), &summary)?;
-        self.note(std::slice::from_ref(&summary));
-        Ok(summary)
+        batch.add_to_listing(Listing::Children(creation.parent), &summary);
+        self.make_current(creation.block, creation.key);
+        summary
     }
 
     pub(super) async fn read_contents_cached(
