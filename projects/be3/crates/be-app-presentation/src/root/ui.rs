@@ -199,6 +199,7 @@ fn Stage(
     report_size: bool,
 ) -> NodeId {
     let target = create_memo(move || slides.target(selected.get()));
+    let empty = create_memo(move || slides.count() == 0);
     let ratio = create_signal(DEFAULT_RATIO);
     let report = move |_state: ChildState| {
         let aspect = DEFAULT_RATIO;
@@ -222,7 +223,14 @@ fn Stage(
                 on_state={report}
                 @test_id={"presentation.stage"}
             >|handle: ChildBlockHandle|
-                <SlideStatus editor state={handle.state} />
+                <Show
+                    value={empty}
+                    fallback={move || view! {
+                        <SlideStatus editor state={handle.state} />
+                    }}
+                >
+                    <EmptyState title="No slides yet" />
+                </Show>
             </ChildBlock>
         </Frame>
     }
@@ -460,6 +468,9 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
                                     @test_id={"presentation.notes.status"}
                                 >
                                     {create_memo(move || match notes.with(|notes| matches!(notes, Notes::Loading)) {
+                                        true if slides.count() == 0 => {
+                                            "Each slide has notes of its own.".to_owned()
+                                        }
                                         true => "Loading the notes…".to_owned(),
                                         false => "This slide's notes could not be found.".to_owned(),
                                     })}

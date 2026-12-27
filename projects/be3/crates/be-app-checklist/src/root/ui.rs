@@ -140,8 +140,10 @@ pub fn Checklist(editor: Editor) -> NodeId {
                     <ForEach
                         value={visible}
                         view={rows}
-                        fallback={|| view! {
-                            <EmptyState title="No tasks match this view." />
+                        fallback={move || view! {
+                            <Show value={move || total.get() > 0}>
+                                <EmptyState title="No tasks match this view." />
+                            </Show>
                         }}
                     />
                 </List>
