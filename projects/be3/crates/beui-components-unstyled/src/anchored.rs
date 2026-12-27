@@ -110,7 +110,18 @@ pub fn Anchored(
     view! {
         <Show value={built}>||
             <AnchoredLayer
-                anchor={anchor.clone()} at placement beak open built sheet contains_focus policy trigger overlay face
+                anchor={anchor.clone()}
+                at
+                placement
+                beak
+                open
+                built
+                sheet
+                contains_focus
+                policy
+                trigger
+                overlay
+                face
             />
         </Show>
     }

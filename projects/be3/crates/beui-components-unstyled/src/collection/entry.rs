@@ -344,13 +344,7 @@ const MENU_BUTTON_LABEL: &str = "More actions";
 #[component]
 pub fn CollectionEntryMenuButton(#[prop(children)] face: Render<ButtonHandle, NodeId>) -> NodeId {
     view! {
-        <Button
-            opens=Opens::Menu
-            label=MENU_BUTTON_LABEL
-            icon_only=true
-            tab_stop=false
-            face
-        />
+        <Button opens=Opens::Menu label=MENU_BUTTON_LABEL icon_only=true tab_stop=false face />
     }
 }
 

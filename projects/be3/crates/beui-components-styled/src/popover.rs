@@ -27,16 +27,16 @@ pub fn PopoverPopup(
     view! {
         <unstyled::Popover label open>||
             <List spacing=Space::None>
-            <Anchored
-                anchor=over
-                placement=Placement::CenterOn
-                policy=LayerPolicy::Pass
-                open
-            >|popup: PopupHandle|
-                <PopupFace popup max_width={max_width}>||
-                    <unstyled::PopoverContent>{content.call(popup)}</unstyled::PopoverContent>
-                </PopupFace>
-            </Anchored>
+                <Anchored
+                    anchor=over
+                    placement=Placement::CenterOn
+                    policy=LayerPolicy::Pass
+                    open
+                >|popup: PopupHandle|
+                    <PopupFace popup max_width={max_width}>||
+                        <unstyled::PopoverContent>{content.call(popup)}</unstyled::PopoverContent>
+                    </PopupFace>
+                </Anchored>
             </List>
         </unstyled::Popover>
     }
