@@ -171,6 +171,7 @@ impl Host {
             wasi,
             initialize: false,
             tape: None,
+            resumes: None,
         };
         let mut running = Running::new(
             self,
