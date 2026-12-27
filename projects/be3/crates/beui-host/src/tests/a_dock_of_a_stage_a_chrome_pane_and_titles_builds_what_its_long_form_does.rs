@@ -4,7 +4,7 @@ use crate::dock::{
     provide_dock_chrome,
 };
 use crate::dock_host::unstyled::DockApi;
-use crate::styled::{ColorRole, Frame as PanelFrame, Scroll, Space};
+use crate::styled::{Frame as PanelFrame, Scroll, Space};
 
 /// The short form: a stage, a pane the frame's chrome hides, titles, and nothing else.
 fn short(chrome: Signal<bool>, dock: NodeRef) -> Document {
@@ -47,13 +47,11 @@ fn long(chrome: Signal<bool>, dock: NodeRef) -> Document {
                         <Show value={chrome}>
                             <DockPane id="0.1" locked=true>
                                 <DockTab id="0.1/Panel" title="Panel">
-                                    <PanelFrame fill=ColorRole::Surface>
-                                        <Scroll>
-                                            <PanelFrame padding=Space::Lg>
-                                                <Text>"Panel content"</Text>
-                                            </PanelFrame>
-                                        </Scroll>
-                                    </PanelFrame>
+                                    <Scroll>
+                                        <PanelFrame padding=Space::Lg>
+                                            <Text>"Panel content"</Text>
+                                        </PanelFrame>
+                                    </Scroll>
                                 </DockTab>
                             </DockPane>
                         </Show>
