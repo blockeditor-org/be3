@@ -4993,7 +4993,7 @@ impl<S: ObjectStore> Peer<S> {
             && bookmark.is_none()
             && let Some(previous) = &previous
             && previous.manifest == manifest
-            && previous.references == references
+            && same_blocks(&previous.references, &references)
             && previous.metadata == encoded
             && !self
                 .refs
@@ -6685,6 +6685,15 @@ fn bounded(references: Vec<Uuid>) -> Result<Vec<Uuid>, ClientError> {
             ),
         )),
     }
+}
+
+/// Whether two lists of references without repeats name the same blocks. Their order says nothing
+/// the content does not: a list a document keeps up to date holds what was added last at its end,
+/// and one read anew holds it where it stands.
+fn same_blocks(before: &[Uuid], now: &[Uuid]) -> bool {
+    before == now
+        || before.len() == now.len()
+            && before.iter().collect::<HashSet<_>>() == now.iter().collect()
 }
 
 fn deduplicated(references: Vec<Uuid>) -> Vec<Uuid> {
