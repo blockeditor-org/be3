@@ -651,20 +651,26 @@ fn DockPlateFace(handle: DockPlateHandle) -> NodeId {
             past(edges.bottom),
         )
     });
+    // What reaches past the dock is offered on to the body, but not the plate's edge, which
+    // nothing lies over: given a fill, a frame passes on its own padding alone.
+    let reached = create_signal(Sides::ZERO);
     view! {
-        <Pane
-            material={move || match see_through.get() {
-                true => Material::None,
-                false => Material::Plate,
-            }}
-            radius=WINDOW_RADIUS
-            corners
-            padding
-            reach
-            fill_insets=true
-        >
-            {body}
-        </Pane>
+        <unstyled::Bleed on_insets={move |sides| reached.set(sides)}>
+            <Pane
+                material={move || match see_through.get() {
+                    true => Material::None,
+                    false => Material::Plate,
+                }}
+                radius=WINDOW_RADIUS
+                corners
+                padding
+                reach
+            >
+                <primitives::Frame fill={move || Color::TRANSPARENT} padding={reached}>
+                    {body}
+                </primitives::Frame>
+            </Pane>
+        </unstyled::Bleed>
     }
 }
 

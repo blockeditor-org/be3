@@ -1,8 +1,8 @@
 # Glass
 
-**Where it stands.** Steps 4 to 6, glass on the phone, are next: they start once the bars that float over a phone's page
-have landed, which are being built apart from this plan, with the page behind the bar and told its insets, whether or not
-there is glass. What they come to replaces "How a phone is laid out" below where they differ. Until step 6 Android's host
+**Where it stands.** Steps 4 to 6, glass on the phone, are next. The stacked bar floats over a phone's page already, opaque, and
+the page behind it is told its insets (projects/be3/guides/beui/docking.md, Modes); "How a phone is laid out" is what the
+other bars and the bar's pieces are still to become. Until step 6 Android's host
 offers no glass (`HostEffects::None`). Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md, which
 rewrites the types every view would report its glass in.
 
@@ -84,10 +84,9 @@ In points, in every theme and with glass on or off:
 ### How a phone is laid out
 
 The stacked dock (`DockMode::Stacked`), in points, in every theme and with glass on or off. The page has the
-whole window. Its bars float over it, and it scrolls under them, clear of them at rest:
+whole window, and the stacked bar floats over it at the top. Still to come:
 
-- The stacked bar is 46 high, 8 from the window's sides and from the safe area's top, with round ends. It is one
-  slab of `Chrome` cut 0.5 apart into Back (50 wide), the icon and name (what is left), the
+- The stacked bar is one slab of `Chrome` cut 0.5 apart into Back (50 wide), the icon and name (what is left), the
   tab's pinned actions with More (44 each, one piece), and the count of open tabs (50). A button whose menu or
   sheet is open, and a chosen tool, is `Active` and a piece of its own.
 - On the files, the bar's middle holds the files' own controls in place of a name: the filter, then Add and the
@@ -106,11 +105,8 @@ whole window. Its bars float over it, and it scrolls under them, clear of them a
   from the stage by a seam, as a tiled panel is.
 - The compact dock and the tiled dock on a wide phone or tablet are laid out as a tiled window.
 
-A page needs the room its bars cover. The dock places the tab's child over the whole body and tells it that room
-(`ChildPlacement.insets`, which the root hands on as `ScreenRequest.insets`), and the app's window offers it on as beui's insets
-(projects/be3/guides/beui/core.md), joined to the safe area and the keyboard. A scroll takes them; a canvas fits what
-it fits inside them and draws edge to edge; and content that takes none is placed inside them, so an app that does
-nothing has its bars over its own background, clear of its content. Insets are for bars that take a whole edge, the
+A page needs the room its bars cover: the dock places the tab's child over the whole body and tells it that room, as it does
+for the stacked bar. Insets are for bars that take a whole edge, the
 stacked bar and any bar drawn over the page in place of a band. A small bar floated over a part of an edge is
 still told as `covers`, which `keep_clear` keeps a canvas's fitted content out of.
 
