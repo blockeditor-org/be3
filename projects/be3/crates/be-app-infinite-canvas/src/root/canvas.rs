@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::CanvasView;
-use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Drawing, Interactive};
+use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Drawing, Interactive};
 use be_sdk_beui::beui::{FingerClaim, PointerId};
 use std::rc::Rc;
 
@@ -37,13 +37,16 @@ const ITEM_MARGIN: f32 = 2.0;
 
 #[component]
 pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
+    // The stage, and where its canvas is laid out: beyond the stage, beneath what covers its edges.
+    let clear = create_signal(Rect::ZERO);
     let placed = create_signal(Rect::ZERO);
     let parent = state.editor().placed_content();
     let shown = create_memo(move || match parent.get() {
         Some(parent) => parent.intersect(placed.get()),
         None => placed.get(),
     });
-    create_effect(move || state.set_stage(shown.get()));
+    let clear_shown = create_memo(move || clear.get().intersect(shown.get()));
+    create_effect(move || state.set_stage(clear_shown.get(), shown.get()));
 
     // The camera is in the canvas's own points, and the canvas is laid out at `shown`.
     let canvas = NodeRef::new();
@@ -51,9 +54,10 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     let seen = create_memo(move || Rect::from_min_size(Pos2::ZERO, shown.get().size()));
     let view = state.editor().canvas();
     let world = state.editor().world();
+    let within = move |rect: Rect| rect.translate(-shown.get().min.to_vec2());
+    let clear_seen = create_memo(move || within(clear_shown.get()));
     let camera = create_memo(move || {
-        let stage = placed.get().translate(-shown.get().min.to_vec2());
-        super::state::camera_view(view.get(), world.get(), stage, state.framed())
+        super::state::camera_view(view.get(), world.get(), within(clear.get()), state.framed())
     });
     let viewed = create_memo(move || {
         let camera = camera.get().filter(|_| seen.get().is_positive())?;
@@ -144,47 +148,57 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                 false => ColorRole::None,
             },
         );
+    let reaching = NodeRef::new();
     let built = view! {
-        <CanvasMenu disabled={previewing}>
-            <Frame padding={inset} fill={outside_frames}>
-                <CanvasSurface state={state}>
-                    <Canvas
-                        @node_ref=&canvas
-                        view={camera}
-                        on_reveal={reveal_by(state.editor())}
-                        @test_id={"infinite-canvas.canvas"}
-                    >
-                        <ForEach value={frame_ids}>|id: Uuid| {
-                            let camera = camera;
-                            view! {
-                                <FrameBackdropItem state id camera />
-                            }
-                        }</ForEach>
-                        <ForEach value={tiles}>|tile: GridTile|
-                            <GridTileItem tile look={grid} frames />
-                        </ForEach>
-                        <ForEach
-                            value={pieces}
-                            key={|piece: &Piece| piece.key()}
-                        >|piece: ReadSignal<Piece>|
-                            <PieceItem state piece />
-                        </ForEach>
-                        <ForEach value={embedding}>|id: Uuid|
-                            <EntityEmbed state id scale />
-                        </ForEach>
-                        {(!previewing).then(|| view! {
-                            <CanvasHint state={state} camera={camera} stage={seen} />
-                            <ArrivingCard state={state} />
-                            <CanvasOverlay state={state} camera={camera} />
-                            <LiveOverlay state={state} camera={camera} stage={seen} />
-                        })}
-                    </Canvas>
-                </CanvasSurface>
-            </Frame>
-        </CanvasMenu>
+        <Frame>
+            <Bleed @node_ref=&reaching>
+                <CanvasMenu disabled={previewing}>
+                    <Frame padding={inset} fill={outside_frames}>
+                        <CanvasSurface state={state}>
+                            <Canvas
+                                @node_ref=&canvas
+                                view={camera}
+                                on_reveal={reveal_by(state.editor())}
+                                @test_id={"infinite-canvas.canvas"}
+                            >
+                                <ForEach value={frame_ids}>|id: Uuid| {
+                                    let camera = camera;
+                                    view! {
+                                        <FrameBackdropItem state id camera />
+                                    }
+                                }</ForEach>
+                                <ForEach value={tiles}>|tile: GridTile|
+                                    <GridTileItem tile look={grid} frames />
+                                </ForEach>
+                                <ForEach
+                                    value={pieces}
+                                    key={|piece: &Piece| piece.key()}
+                                >|piece: ReadSignal<Piece>|
+                                    <PieceItem state piece />
+                                </ForEach>
+                                <ForEach value={embedding}>|id: Uuid|
+                                    <EntityEmbed state id scale />
+                                </ForEach>
+                                {(!previewing).then(|| view! {
+                                    <CanvasHint state={state} camera={camera} stage={clear_seen} />
+                                    <ArrivingCard state={state} />
+                                    <CanvasOverlay state={state} camera={camera} />
+                                    <LiveOverlay state={state} camera={camera} stage={seen} />
+                                })}
+                            </Canvas>
+                        </CanvasSurface>
+                    </Frame>
+                </CanvasMenu>
+            </Bleed>
+        </Frame>
     };
     create_effect(move || {
         if let Some(shown) = follow_window_rect(built) {
+            clear.set(shown);
+        }
+    });
+    create_effect(move || {
+        if let Some(shown) = follow_window_rect(reaching.get()) {
             placed.set(shown);
         }
     });

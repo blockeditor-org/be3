@@ -21,7 +21,7 @@ pub(crate) fn Player(state: VideoState) -> NodeId {
     let empty = create_memo(move || visible.get().is_empty());
 
     view! {
-        <Frame fill={ColorRole::Custom(STAGE.into())} padding=Space::Md>
+        <Frame fill={ColorRole::Custom(STAGE.into())} padding=Space::Md fill_insets=true>
             <List spacing=Space::None>
                 <Show
                     value={empty}

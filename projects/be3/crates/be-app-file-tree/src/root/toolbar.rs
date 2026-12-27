@@ -40,7 +40,7 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
         <KeepAlive>
             <Show value={shown}>
                 <Kept>
-                    <Frame fill=ColorRole::Surface>
+                    <Frame fill=ColorRole::Surface fill_insets=true>
                         <List spacing=Space::None>
                             <Toolbar label="Files">||
                                 <ListItem grow=1.0>

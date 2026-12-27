@@ -599,6 +599,9 @@ struct CanvasCells {
     written_points: Cell<usize>,
     drafting: Cell<Option<Uuid>>,
     color: Cell<Option<PresenceColor>>,
+    /// The stage, clear of what covers its canvas's edges.
+    clear: Signal<Rect>,
+    /// Where its canvas is laid out.
     stage: Signal<Rect>,
     /// The canvas point a block is picked for, and where the frame shows it.
     picking_at: Signal<CanvasPoint>,
@@ -811,6 +814,7 @@ impl CanvasState {
             written_points: Cell::new(0),
             drafting: Cell::new(None),
             color: Cell::new(None),
+            clear: create_signal(Rect::ZERO),
             stage,
             picking_at,
             picking_from,
@@ -905,7 +909,8 @@ impl CanvasState {
         self.cells.is_alive()
     }
 
-    pub(crate) fn set_stage(&self, stage: Rect) {
+    pub(crate) fn set_stage(&self, clear: Rect, stage: Rect) {
+        self.cells.value().clear.set(clear);
         self.cells.value().stage.set(stage);
     }
 
@@ -939,14 +944,15 @@ impl CanvasState {
         camera_view(
             self.editor.canvas().get_untracked(),
             self.editor.world().get_untracked(),
-            self.seen(),
+            self.clear(),
             self.framed(),
         )
     }
 
     /// The stage in its canvas's own points, which the camera is in.
-    fn seen(&self) -> Rect {
-        Rect::from_min_size(Pos2::ZERO, self.cells.value().stage.get_untracked().size())
+    fn clear(&self) -> Rect {
+        let clear = self.cells.value().clear.get_untracked();
+        clear.translate(-self.stage_corner())
     }
 
     /// Where the stage's canvas is in the frame, whose points the pointer and drops are in.
@@ -971,10 +977,10 @@ impl CanvasState {
         Some(CanvasPoint::new(canvas.x, canvas.y))
     }
 
-    /// The world the stage shows: nothing, at the origin, with no camera.
+    /// The world the stage shows, clear of what covers its canvas: nothing, at the origin, with no camera.
     pub(crate) fn visible_world(&self) -> Rect {
         self.camera()
-            .map_or(Rect::ZERO, |camera| camera.rect_to_canvas(self.seen()))
+            .map_or(Rect::ZERO, |camera| camera.rect_to_canvas(self.clear()))
     }
 
     pub(crate) fn viewport_center(&self) -> CanvasPoint {
@@ -3924,7 +3930,7 @@ impl CanvasState {
             return;
         };
         let shown = camera.rect_to_screen(bounds.rect());
-        let stage = self.cells.value().stage.get_untracked();
+        let stage = self.cells.value().clear.get_untracked();
         self.editor.fit(
             view.rect_to_canvas(shown),
             stage.expand(-FIT_MARGIN),
