@@ -1,11 +1,12 @@
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::styled::calendar::use_calendar_width;
 use be_sdk_beui::beui::styled::popover::PANEL_PADDING;
 use be_sdk_beui::beui::styled::*;
 
 use be_sdk_shell::Workspace;
 
-use super::calendar::{CALENDAR_WIDTH, DesktopCalendar};
+use super::calendar::DesktopCalendar;
 use super::notifications::{DesktopNotifications, LIST_HEIGHT, NotificationList};
 use super::popup::BarPopup;
 use beui::{Align, Direction};
@@ -14,7 +15,7 @@ const SPACING: Space = Space::Xl;
 const COUNT_SPACING: Space = Space::Sm;
 const COUNT_PADDING: Padding = Padding::symmetric(Space::Sm, Space::None);
 const HISTORY: Size = Size::Popover;
-const BESIDE_WIDTH: f32 = CALENDAR_WIDTH + HISTORY.px() + SPACING.px() + 2.0 * PANEL_PADDING.px();
+const AROUND: f32 = SPACING.px() + 2.0 * PANEL_PADDING.px();
 const HISTORY_SHARE: f32 = 0.6;
 
 fn hour_and_minute(shown: &str) -> (&str, &str) {
@@ -40,9 +41,11 @@ pub(crate) fn ClockButton(
     let counted = create_memo(move || count.get().to_string());
     let screen = container_size();
     let room = create_memo(move || screen.as_ref().map(|screen| screen.get()));
+    let (calendar, history) = (use_calendar_width(), use_text_room(HISTORY));
+    let beside_width = create_memo(move || calendar.get().px() + history.get().px() + AROUND);
     let beside = create_memo(move || {
         room.get()
-            .is_none_or(|room| room.x <= 0.0 || room.x >= BESIDE_WIDTH + 2.0 * SPACING.px())
+            .is_none_or(|room| room.x <= 0.0 || room.x >= beside_width.get() + 2.0 * SPACING.px())
     });
     view! {
         <BarPopup
@@ -53,8 +56,8 @@ pub(crate) fn ClockButton(
             }}
             icon_only=true
             width={move || match offered.get() && beside.get() {
-                true => Size::Custom(BESIDE_WIDTH),
-                false => Size::Custom(CALENDAR_WIDTH),
+                true => Size::Custom(beside_width.get()),
+                false => calendar.get(),
             }}
             @test_id={"desktop.clock"}
             open={notifications.browsing()}

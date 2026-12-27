@@ -1165,9 +1165,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     /// Gives the editor's window this size in points, as the host does when its frame or
-    /// window changes size. One the shape of a phone is pressed with a finger.
+    /// window changes size. One the shape of a phone, upright or on its side, is pressed with a
+    /// finger.
     pub fn set_size(&mut self, size: Vec2) {
-        let phone = |size: Vec2| (340.0..480.0).contains(&size.x) && size.y > 1.5 * size.x;
+        let phone = |size: Vec2| {
+            let (short, long) = (size.x.min(size.y), size.x.max(size.y));
+            let least = if size.y > size.x { 1.5 } else { 2.0 };
+            (340.0..480.0).contains(&short) && long > least * short
+        };
         let before = std::mem::replace(&mut self.size, size);
         match (phone(before), phone(size)) {
             (false, true) => self.main_pointer(be_sdk_api::MainPointer::Coarse),

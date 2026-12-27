@@ -39,6 +39,7 @@ mod a_docked_page_shown_fullscreen_covers_the_dock_until_escape;
 mod a_dragged_task_lifts_parts_its_neighbours_and_settles_where_it_is_dropped;
 mod a_fade_shows_what_it_holds_at_its_opacity;
 mod a_failure_shows_retry_and_retrying_waits_for_the_next_answer;
+mod a_finger_has_48_points_for_everything_it_presses;
 mod a_fitted_sheet_holding_more_than_half_the_screen_rests_at_the_middle_stop;
 mod a_fitted_sheet_pulled_past_its_top_carries_its_surface_to_the_bottom;
 mod a_fixed_side_pane_keeps_its_width_when_the_window_resizes;
@@ -143,6 +144,7 @@ mod swiping_back_on_a_phone_shows_the_catalog_behind_the_page;
 mod tabbing_through_every_page_shows_each_focus_ring_whole;
 mod text_breaks_end_lines_and_breaking_anywhere_fills_them;
 mod text_in_a_drawing_lands_where_a_text_node_puts_it;
+mod text_twice_as_large_fits_what_holds_it;
 mod the_arrow_keys_move_across_a_menu_grid_and_on_to_the_rows_below;
 mod the_back_button_sample_goes_back_with_the_system;
 mod the_backdrop_sample_dims_the_window_behind_its_panel;
@@ -260,6 +262,18 @@ fn alone(size: Vec2, page: Page) -> DocumentTest {
     test
 }
 
+/// `page` by itself, or in the demo's dock where it needs one around it.
+fn shown(size: Vec2, page: Page) -> DocumentTest {
+    match page {
+        Page::Docking => {
+            let mut test = demo(size);
+            open(&mut test, page);
+            test
+        }
+        _ => alone(size, page),
+    }
+}
+
 fn drop_bar(test: &mut DocumentTest, from: Pos2, to: Pos2) {
     use beui_host::native::testing::Target;
     test.down(Target::point(from), beui::PointerButton::Primary);
@@ -343,14 +357,7 @@ fn dialog_id(index: u64) -> String {
 fn paint_every_page(size: Vec2, suffix: &str) {
     for page in PAGES {
         let name = format!("{}{suffix}", page.title().to_lowercase().replace(' ', "_"));
-        let mut test = match page {
-            Page::Docking => {
-                let mut test = demo(size);
-                open(&mut test, page);
-                test
-            }
-            _ => alone(size, page),
-        };
+        let mut test = shown(size, page);
         test.snapshot(&name);
     }
 }

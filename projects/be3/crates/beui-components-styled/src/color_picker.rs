@@ -6,6 +6,7 @@ use crate::list::{Grid, List};
 use crate::number_input::NumberInput;
 use crate::text::{Text, TextStyle};
 use crate::text_input::TextInput;
+use crate::theme::use_tap_height;
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled::ValueDrag;
 use beui_components_unstyled::{
@@ -353,15 +354,18 @@ fn SwatchFace(color: Color32, handle: ChoiceOptionHandle) -> NodeId {
                 .offset(Stroke::Focus)
         })
     });
+    let room = use_tap_height();
     view! {
-        <Frame border={ring} focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
-            <Frame
-                width=SWATCH_SIZE
-                height=SWATCH_SIZE
-                fill={ColorRole::custom(color)}
-                border={Border::new(ColorRole::Custom(OUTLINE_DARK.into()))}
-                radius=Radius::Sm
-            />
+        <Frame width=room height=room align=Align2::CENTER>
+            <Frame border={ring} focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
+                <Frame
+                    width=SWATCH_SIZE
+                    height=SWATCH_SIZE
+                    fill={ColorRole::custom(color)}
+                    border={Border::new(ColorRole::Custom(OUTLINE_DARK.into()))}
+                    radius=Radius::Sm
+                />
+            </Frame>
         </Frame>
     }
 }

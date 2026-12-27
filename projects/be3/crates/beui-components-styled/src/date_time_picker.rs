@@ -3,14 +3,14 @@ use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 
 use crate::button::Button;
-use crate::calendar::{CALENDAR_WIDTH, Calendar};
+use crate::calendar::{Calendar, use_calendar_width};
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
-use crate::text::{Icon, Text, TextColor};
-use crate::theme::{field_border, use_field_height};
+use crate::text::{Icon, Text, TextColor, use_text_room};
+use crate::theme::{field_border, use_tap_height, use_tap_room};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use be_lib_datetime::{Date, DateTime, Time};
@@ -23,7 +23,6 @@ use beui_components_unstyled::{
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::MainPointer;
 use beui_view::types::icons::{ICON_CALENDAR_DAYS, ICON_CLOCK};
 use beui_view::types::{Align, Direction, Justify, TextAlign};
 use beui_view::types::{Align2, Extent, Placement};
@@ -34,15 +33,15 @@ const SEGMENT_RADIUS: Radius = Radius::Sm;
 const TRIGGER_PADDING: Space = Space::Xs;
 const TRIGGER_GAP: Space = Space::Xs;
 const PANEL_SPACING: Space = Space::Lg;
-const TIME_LIST_WIDTH: f32 = 128.0;
+const TIME_LIST_WIDTH: Size = Size::Custom(128.0);
 const TIME_LIST_HEIGHT: f32 = 300.0;
 const TIME_GRID_HEIGHT: f32 = 264.0;
-const TIME_GRID_MIN_WIDTH: f32 = 280.0;
+const TIME_GRID_MIN_WIDTH: Size = Size::Custom(280.0);
 const TIME_GRID_SPACING: Space = Space::Xs;
 const GRID_COLUMNS: usize = 4;
-const CALENDAR_MAX_WIDTH: f32 = 420.0;
+const CALENDAR_MAX_WIDTH: Size = Size::Custom(420.0);
 const TIME_ROW_HEIGHT: Size = Size::Lg;
-const STACK_BREAKPOINT: f32 = 460.0;
+const STACK_BREAKPOINT: Size = Size::Custom(460.0);
 
 #[component]
 pub fn DateTimePicker(
@@ -53,7 +52,8 @@ pub fn DateTimePicker(
     #[prop(default = None)] min: Prop<Option<Date>>,
     #[prop(default = None)] today: Prop<Option<Date>>,
 ) -> NodeId {
-    let narrow = narrower_than(STACK_BREAKPOINT);
+    let breakpoint = use_text_room(STACK_BREAKPOINT);
+    let narrow = narrower_than(create_memo(move || breakpoint.get().px()));
     view! {
         <unstyled::DateTimePicker value parts label disabled min today>||
             <List spacing=Space::None>
@@ -110,7 +110,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
     view! {
         <FocusRing focused={move || outer && focused.get()} offset=Stroke::Focus>
             <Frame
-                height={use_field_height()}
+                height={use_tap_room(Size::Field)}
                 fill={fill}
                 border={border}
                 radius=Radius::Md
@@ -119,7 +119,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <ListItem grow=1.0>
                         <Frame
-                            height={use_field_height()}
+                            height={use_tap_room(Size::Field)}
                             padding={Padding::horizontal(PADDING_HORIZONTAL)}
                         >
                             <unstyled::DateTimePickerSegments>|handle: DateTimePickerSegmentHandle|
@@ -202,10 +202,18 @@ fn PickerTrigger(handle: ButtonHandle, parts: DateTimeParts) -> NodeId {
         DateTimeParts::Time => ICON_CLOCK,
         DateTimeParts::Date | DateTimeParts::DateTime => ICON_CALENDAR_DAYS,
     };
+    let room = use_tap_height();
     view! {
         <Tooltip label={tooltip}>
             <FocusRing focused radius=SEGMENT_RADIUS offset=Stroke::Hairline>
-                <Frame fill={fill} radius=SEGMENT_RADIUS padding=TRIGGER_PADDING>
+                <Frame
+                    width=room
+                    height=room
+                    align=Align2::CENTER
+                    fill={fill}
+                    radius=SEGMENT_RADIUS
+                    padding=TRIGGER_PADDING
+                >
                     <Text color={ink} align=TextAlign::Center>
                         <Icon glyph={glyph} />
                     </Text>
@@ -230,18 +238,23 @@ fn PickerPanel(
         now_label,
         ..
     } = handle;
-    let spacing = PANEL_SPACING.px();
+    let calendar_width = use_calendar_width();
+    let (list_width, grid_width) = (
+        use_text_room(TIME_LIST_WIDTH),
+        use_text_room(TIME_GRID_MIN_WIDTH),
+    );
     let panel_width = create_memo(move || {
+        let calendar = calendar_width.get().px();
         let least = match parts {
-            DateTimeParts::Date => CALENDAR_WIDTH,
-            DateTimeParts::Time => TIME_GRID_MIN_WIDTH,
-            DateTimeParts::DateTime if narrow.get() => CALENDAR_WIDTH,
-            DateTimeParts::DateTime => CALENDAR_WIDTH + spacing + TIME_LIST_WIDTH,
+            DateTimeParts::Date => calendar,
+            DateTimeParts::Time => grid_width.get().px(),
+            DateTimeParts::DateTime if narrow.get() => calendar,
+            DateTimeParts::DateTime => calendar + PANEL_SPACING.px() + list_width.get().px(),
         };
         least.max(field_width.get())
     });
     view! {
-        <Frame width={move || Length::Size(Size::Custom(panel_width.get()))}>
+        <Frame width={move || Length::AtMost(Size::Custom(panel_width.get()))}>
             <List spacing=PANEL_SPACING>
                 <List direction=Direction::Horizontal spacing=Space::None>
                     <Frame width={move || Length::Size(Size::Custom(field_width.get()))}>
@@ -274,9 +287,13 @@ fn PanelBody(
     width: Memo<f32>,
 ) -> NodeId {
     let spacing = PANEL_SPACING.px();
+    let (list_width, most) = (
+        use_text_room(TIME_LIST_WIDTH),
+        use_text_room(CALENDAR_MAX_WIDTH),
+    );
     let beside =
-        create_memo(move || (width.get() - spacing - TIME_LIST_WIDTH).min(CALENDAR_MAX_WIDTH));
-    let alone = create_memo(move || width.get().min(CALENDAR_MAX_WIDTH));
+        create_memo(move || (width.get() - spacing - list_width.get().px()).min(most.get().px()));
+    let alone = create_memo(move || width.get().min(most.get().px()));
     let body = match parts {
         DateTimeParts::DateTime if !narrow => view! {
             <List direction=Direction::Horizontal spacing=PANEL_SPACING>
@@ -352,7 +369,7 @@ fn CalendarPane(handle: DateTimePickerCalendarHandle, width: Memo<f32>) -> NodeI
             today
             focused
             show={shown}
-            width={move || Length::Size(Size::Custom(width.get()))}
+            width={move || Length::AtMost(Size::Custom(width.get()))}
         />
     }
 }
@@ -383,22 +400,13 @@ fn TimePane(handle: DateTimePickerTimesHandle, columns: usize, height: f32) -> N
     }
 }
 
-/// How tall a time of a list is: tall enough to tap under `MainPointer::Coarse`.
-fn use_time_row() -> Memo<Size> {
-    let pointer = use_main_pointer();
-    create_memo(move || match pointer.get() {
-        MainPointer::Fine => TIME_ROW_HEIGHT,
-        MainPointer::Coarse => Size::Touch,
-    })
-}
-
 #[component]
 fn TimeRows(times: TimeListHandle, centred: bool) -> NodeId {
     let spacing = match centred {
         true => TIME_GRID_SPACING,
         false => Space::None,
     };
-    let row = use_time_row();
+    let row = use_tap_room(TIME_ROW_HEIGHT);
     view! {
         <Scroll offset={move || times.first.get() as f32 * (row.get().px() + spacing.px())}>
             <List spacing>
@@ -442,7 +450,7 @@ fn TimeListOptionFace(handle: TimeListOptionHandle, centred: bool) -> NodeId {
     });
     view! {
         <Frame
-            height={use_time_row()}
+            height={use_tap_room(TIME_ROW_HEIGHT)}
             fill={fill}
             radius=Radius::Md
             focus={focused}
