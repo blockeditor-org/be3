@@ -50,7 +50,7 @@ use engine::{Kind, Module};
 use instance::{Answers, Role};
 use interrupt::Interrupt;
 use state::{Device, Memory};
-use tape::{Call, Loading, Recorder, Tape};
+use tape::{Call, Heard, Loading, Tape};
 use wake::Wake;
 use wasi::Wasi;
 
@@ -100,7 +100,7 @@ pub struct Host {
     /// The clock the clocks of an app it loads read (`with_clock`).
     clock: Clock,
     /// What gives the apps it loads their tapes (`with_recorder`).
-    recorder: Option<Arc<dyn Recorder>>,
+    recorder: Option<Heard>,
 }
 
 /// The number the next app takes (`App::epoch`).
@@ -205,7 +205,7 @@ impl Host {
     }
 
     /// Has the apps this host loads heard by `recorder`, or played by it. A pure guest never is.
-    pub fn with_recorder(mut self, recorder: Option<Arc<dyn Recorder>>) -> Self {
+    pub fn with_recorder(mut self, recorder: Option<Heard>) -> Self {
         self.recorder = recorder;
         self
     }
@@ -932,8 +932,9 @@ impl App {
         let wake: Arc<Wake> = Arc::default();
         let recorder = host.recorder.as_ref().filter(|_| !host.is_pure());
         let mut tape = recorder.and_then(|recorder| {
-            recorder.tape(Loading {
+            recorder.by.tape(Loading {
                 name: host.name.as_deref().unwrap_or("root"),
+                path: &recorder.path,
                 module: match &code {
                     Code::Bytes(bytes) => be_wasm_dylink::sha256(bytes),
                     Code::Compiled(id, _) => *id,

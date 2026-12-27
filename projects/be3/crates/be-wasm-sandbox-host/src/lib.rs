@@ -123,7 +123,7 @@ pub struct Host {
     pub platform: Platform,
     /// What gives the apps their tapes, if anything does (be-wasm-host's tape.rs).
     #[cfg(not(target_arch = "wasm32"))]
-    pub recorder: Option<Arc<dyn be_wasm_host::tape::Recorder>>,
+    pub recorder: Option<be_wasm_host::tape::Heard>,
     /// Reaches the page's sound for an instance granted it: natively the grant is the output.
     #[cfg(target_arch = "wasm32")]
     pub sound: web::ReachSound,
@@ -1192,7 +1192,7 @@ impl Server {
                 config,
             } => {
                 let op = resource.op();
-                let served = self.spawn(module, config);
+                let served = self.spawn(op, module, config);
                 self.instances.insert(op, served);
             }
             Call::InstanceSend { this, frames, .. } => {
@@ -1262,8 +1262,13 @@ impl Server {
         connection.outbound_len() > before
     }
 
-    /// An instance of `module`, or why it could not start.
-    fn spawn(&self, module: api::Module, config: api::Config) -> Served {
+    /// An instance of `module`, whose op is `op`, or why it could not start.
+    fn spawn(
+        &self,
+        #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] op: OpId,
+        module: api::Module,
+        config: api::Config,
+    ) -> Served {
         #[cfg(not(target_arch = "wasm32"))]
         let number = {
             static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1326,7 +1331,12 @@ impl Server {
                         #[cfg(not(target_arch = "wasm32"))]
                         shipped: Arc::clone(&self.holds.host.shipped),
                         #[cfg(not(target_arch = "wasm32"))]
-                        recorder: self.holds.host.recorder.clone(),
+                        recorder: self
+                            .holds
+                            .host
+                            .recorder
+                            .as_ref()
+                            .map(|heard| heard.spawned(op)),
                         #[cfg(not(target_arch = "wasm32"))]
                         waited_for: Arc::clone(&self.waited_for),
                         #[cfg(target_arch = "wasm32")]
