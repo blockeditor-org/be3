@@ -36,7 +36,6 @@ pub struct SkrifaFonts {
     icons: Vec<usize>,
     glyphs: HashMap<GlyphId, Rc<GlyphRaster>>,
     rasterizer: Rc<Rasterizer>,
-    shaped: ShapedLines,
     covering: HashMap<(FontFamily, char), Option<usize>>,
 }
 
@@ -52,7 +51,6 @@ impl SkrifaFonts {
             icons: Vec::new(),
             glyphs: HashMap::default(),
             rasterizer: Rc::default(),
-            shaped: ShapedLines::default(),
             covering: HashMap::default(),
         };
         backend.load_families();
@@ -78,7 +76,6 @@ impl SkrifaFonts {
         }
         self.generation = generation;
         self.close_faces();
-        self.shaped = ShapedLines::default();
         self.load_families();
     }
 
@@ -89,9 +86,6 @@ impl SkrifaFonts {
         let added = self.fonts.fallback_from(self.fallbacks);
         self.fallbacks += added.len();
         let loaded = self.load_chain(&added);
-        if !loaded.is_empty() {
-            self.shaped = ShapedLines::default();
-        }
         for index in &loaded {
             for family in [&mut self.proportional, &mut self.monospace] {
                 if !family.contains(index) {
@@ -162,7 +156,7 @@ impl SkrifaFonts {
         let (ascent, descent) = self.metrics(family, pixel_size);
         let line_height = shape.line();
         let baseline = ((line_height - (ascent - descent)) / 2.0).round() + ascent;
-        let shaped = self.shaped(text, family, pixel_size);
+        let shaped = self.shape_line(text, family, pixel_size);
         let mut placed = Vec::with_capacity(shaped.len());
         let mut cursors = Vec::with_capacity(shaped.len() + 1);
         let mut pen = 0.0;
@@ -318,15 +312,6 @@ impl SkrifaFonts {
             .unwrap_or(fallback)
     }
 
-    fn shaped(&mut self, line: &str, family: FontFamily, pixel_size: u32) -> Rc<[ShapedGlyph]> {
-        if let Some(glyphs) = self.shaped.get(line, family, pixel_size) {
-            return glyphs;
-        }
-        let glyphs: Rc<[ShapedGlyph]> = self.shape_line(line, family, pixel_size).into();
-        self.shaped.insert(line, family, pixel_size, glyphs.clone());
-        glyphs
-    }
-
     fn shape_line(&mut self, text: &str, family: FontFamily, pixel_size: u32) -> Vec<ShapedGlyph> {
         let mut glyphs = Vec::new();
         if self.faces.is_empty() {
@@ -471,43 +456,6 @@ impl FontBackend for SkrifaFonts {
 }
 
 const SUBPIXEL_POSITIONS: u32 = 4;
-const SHAPED_LINE_LIMIT: usize = 4096;
-
-type Lines = HashMap<String, Rc<[ShapedGlyph]>>;
-
-#[derive(Default)]
-struct ShapedLines {
-    recent: HashMap<(FontFamily, u32), Lines>,
-    cooling: HashMap<(FontFamily, u32), Lines>,
-    count: usize,
-}
-
-impl ShapedLines {
-    fn get(&mut self, line: &str, family: FontFamily, size: u32) -> Option<Rc<[ShapedGlyph]>> {
-        if let Some(glyphs) = self
-            .recent
-            .get(&(family, size))
-            .and_then(|lines| lines.get(line))
-        {
-            return Some(glyphs.clone());
-        }
-        let glyphs = self.cooling.get_mut(&(family, size))?.remove(line)?;
-        self.insert(line, family, size, glyphs.clone());
-        Some(glyphs)
-    }
-
-    fn insert(&mut self, line: &str, family: FontFamily, size: u32, glyphs: Rc<[ShapedGlyph]>) {
-        if self.count >= SHAPED_LINE_LIMIT {
-            self.cooling = std::mem::take(&mut self.recent);
-            self.count = 0;
-        }
-        self.recent
-            .entry((family, size))
-            .or_default()
-            .insert(line.to_owned(), glyphs);
-        self.count += 1;
-    }
-}
 
 fn split_subpixel(x: f32) -> (f32, u32) {
     let positions = SUBPIXEL_POSITIONS as f32;
