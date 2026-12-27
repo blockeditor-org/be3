@@ -6,7 +6,7 @@ use std::{
 
 use be_wasm_host::{
     App, Host, Interrupter,
-    tape::{Answer, Call, Called, Loading, Recorder, Tape},
+    tape::{self, Answer, Call, Called, Loading, Recorder, Tape},
 };
 use be_wasm_ops::MethodId;
 
@@ -45,6 +45,9 @@ pub struct Step {
     pub sent: Vec<Vec<u8>>,
     /// The imports it called that a recording answers, in order.
     pub called: Vec<MethodId>,
+    /// Each reading of a clock, which and what it said, and the random bytes it drew.
+    pub clocks: Vec<(u64, u64)>,
+    pub random: Vec<Vec<u8>>,
     pub end: End,
 }
 
@@ -99,6 +102,8 @@ impl Replay {
             passing: 0,
             hash: Hash::default(),
             called: Vec::new(),
+            clocks: Vec::new(),
+            random: Vec::new(),
             ended: None,
             // What it does as it is linked again is in no recording that begins later.
             alone: resumes.is_some(),
@@ -244,13 +249,17 @@ impl Replay {
                 }
             },
         };
+        let sent = self.app.take_outbound();
+        let mut reading = self.playing.reading();
         Ok(Some(Step {
             call,
             at,
             took,
             delivered,
-            sent: self.app.take_outbound(),
-            called: std::mem::take(&mut self.playing.reading().called),
+            sent,
+            called: std::mem::take(&mut reading.called),
+            clocks: std::mem::take(&mut reading.clocks),
+            random: std::mem::take(&mut reading.random),
             end,
         }))
     }
@@ -283,6 +292,8 @@ struct Reading {
     passing: u64,
     hash: Hash,
     called: Vec<MethodId>,
+    clocks: Vec<(u64, u64)>,
+    random: Vec<Vec<u8>>,
     /// How the step ended, once it did.
     ended: Option<Ended>,
     /// Whether the guest does what is in no recording: as it is linked, or for `Replay::ask`.
@@ -434,14 +445,23 @@ impl Tape for Playing {
         }
         reading.hash.called(called);
         reading.called.push(called.import);
-        Some(reading.answer(called.import).unwrap_or_else(|ended| {
+        let answer = reading.answer(called.import).unwrap_or_else(|ended| {
             let why = match &ended {
                 Ended::Differs(differs) => differs.clone(),
                 _ => "the recording ends here".to_owned(),
             };
             reading.ended.get_or_insert(ended);
             Answer::Trap(why.into())
-        }))
+        });
+        match (called.import, &answer) {
+            (tape::CLOCK, Answer::Number(said)) => {
+                let clock = called.arguments.first().copied();
+                reading.clocks.push((clock.unwrap_or_default(), *said));
+            }
+            (tape::RANDOM, Answer::Written { head, .. }) => reading.random.push(head.to_vec()),
+            _ => {}
+        }
+        Some(answer)
     }
 
     fn answered(&mut self, _: Answer<'_>) {}

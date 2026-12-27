@@ -15,12 +15,15 @@ be-host-server = { path = "../be-host-server" }
 be-sim = { path = "../be-sim" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-host = { path = "../be-wasm-host" }
+be-wasm-pure-wasi = { path = "../be-wasm-pure-wasi" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 tokio = { workspace = true, features = ["io-util", "rt"] }
 uuid = { workspace = true, features = ["default", "v4"] }
 wgpu = { workspace = true, features = ["noop"] }

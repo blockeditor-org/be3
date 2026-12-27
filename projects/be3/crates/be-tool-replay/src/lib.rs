@@ -3,6 +3,7 @@
 //! recording, `frames` names what came and went, `painting` asks the guest what it paints where it
 //! stopped, and `window` puts together what all of them did.
 
+mod fixture;
 mod frames;
 mod modules;
 mod painting;
@@ -21,6 +22,7 @@ use be_wasm_ops::MethodId;
 use beui_paint_format::{Painting, ScreenPaintings};
 use beui_paint_snapshot::Snapshot;
 
+pub use fixture::fixture;
 pub use frames::Names;
 pub use modules::Modules;
 pub use window::{Window, window};
@@ -30,10 +32,11 @@ const PAINTED: &str = "target/replays";
 const ROOT: &str = "root";
 const WINDOW: &str = "window";
 const USAGE: &str = "usage: be-tool-replay REPORTS.zip [REPORT [GUEST|window [--to SECONDS]]]
-    [--build APK|FOLDER]... [--module FILE]
+    [--build APK|FOLDER]... [--module FILE | --test DIR]
 
 lists the reports, the guests of one by their numbers, or each step of one guest and what it paints
-at the end; `window` is what the window showed, of all of them; projects/be3/guides/running/replay.md";
+at the end; `window` is what the window showed, of all of them; `--test` writes what the guest was
+given as a fixture for be-sim-host; projects/be3/guides/running/replay.md";
 
 #[derive(Default)]
 struct Options {
@@ -43,6 +46,7 @@ struct Options {
     to: Option<Duration>,
     build: Vec<PathBuf>,
     module: Option<PathBuf>,
+    test: Option<PathBuf>,
 }
 
 fn parsed(arguments: &[String]) -> Result<Options, String> {
@@ -58,6 +62,7 @@ fn parsed(arguments: &[String]) -> Result<Options, String> {
             }
             "--build" => options.build.push(value()?.into()),
             "--module" => options.module = Some(value()?.into()),
+            "--test" => options.test = Some(value()?.into()),
             option if option.starts_with("--") => return Err(USAGE.to_owned()),
             _ => named.push(argument),
         }
@@ -101,7 +106,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let modules = Modules::of(&about.on.build, options.build);
     std::fs::create_dir_all(PAINTED).map_err(|why| format!("{PAINTED}: {why}"))?;
     if guest == WINDOW {
-        if options.module.is_some() {
+        if options.module.is_some() || options.test.is_some() {
             return Err(USAGE.to_owned());
         }
         let shown = window(&mut archive, guests, &modules, options.to);
@@ -125,6 +130,21 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         println!("the recording is cut short: {file} is not whole");
     }
     let recording = recorded.recording;
+    if let Some(directory) = options.test {
+        if options.module.is_some() {
+            return Err(USAGE.to_owned());
+        }
+        let path = directory.join(format!("{}-{}.json", report.id, guest.guest));
+        let fixture = fixture(recording, &modules, options.to);
+        let fixture = fixture
+            .map_err(|why| why + &other_build(&about.on.build))?
+            .json();
+        let written =
+            std::fs::create_dir_all(&directory).and_then(|()| std::fs::write(&path, fixture));
+        written.map_err(|why| format!("{}: {why}", path.display()))?;
+        println!("{}", path.display());
+        return Ok(());
+    }
     let changed = options
         .module
         .map(|path| std::fs::read(&path).map_err(|why| format!("{}: {why}", path.display())));

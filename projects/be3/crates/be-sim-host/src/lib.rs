@@ -17,6 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub mod fixture;
 mod web;
 
 pub use web::{Answer, Web};
