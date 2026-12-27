@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
@@ -8,7 +8,7 @@ use std::{
 };
 
 use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Memory, Tape};
-use be_wasm_ops::{FrameHead, MethodId, OpId, Secrecy, method_id, secrecy};
+use be_wasm_ops::{Carried, FrameHead, MethodId, OpId, OpKind, Secrecy, method_id, secrecy};
 
 use crate::{
     hash::Hash,
@@ -167,6 +167,8 @@ struct Log {
     room: Option<Vec<u8>>,
     /// What `last` begins with, until that is written.
     copied: Option<Vec<u8>>,
+    /// The standing calls it has open, each by the frame that started it, without what that carried.
+    open: BTreeMap<OpId, Vec<u8>>,
     left_out: Option<LeftOut>,
     /// Nothing more is kept of it, and only what reports are of is still written.
     gone: bool,
@@ -177,6 +179,9 @@ struct Log {
 #[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
 pub struct Recorded {
     pub guest: String,
+    /// The ops of the `Instance`s it runs in, from the root's: none for the root.
+    #[serde(default)]
+    pub path: Vec<u64>,
     /// The SHA-256 of its module.
     pub module: String,
     /// When what is kept of it begins, in nanoseconds since the Unix epoch.
@@ -211,7 +216,8 @@ impl Log {
 
     /// Goes on in a new file, after `copied`, which holds the guest's memory as it is now, and
     /// answers the large frames its files name no more.
-    fn go_on(&mut self, copied: Vec<u8>, at: Duration) -> BTreeSet<Key> {
+    fn go_on(&mut self, mut copied: Vec<u8>, at: Duration) -> BTreeSet<Key> {
+        Entry::Open(self.open.values().cloned().collect()).write(&mut copied);
         if self.begun {
             self.ends.push(self.written.len());
             self.part += 1;
@@ -271,6 +277,7 @@ impl Guest {
         };
         let header = Header {
             name: loading.name.to_owned(),
+            path: loading.path.to_vec(),
             module: loading.module,
             memory_limit: loading.memory_limit,
             at: loading.at,
@@ -552,6 +559,7 @@ impl Guests {
             }
             Recorded {
                 guest: guest.name.clone(),
+                path: guest.header.path.clone(),
                 module: guest.module.clone(),
                 began: nanos(guest.since(&log)),
                 files,
@@ -691,6 +699,8 @@ impl tape::Recorder for Recorder {
             hash: Hash::default(),
             calling: None,
             input: None,
+            opened: Vec::new(),
+            closed: Vec::new(),
         }))
     }
 }
@@ -710,6 +720,9 @@ struct Recording {
     calling: Option<MethodId>,
     /// The call in which it waits for input.
     input: Option<OpId>,
+    /// The standing calls it opened in its step, and those over since its last ended (`Log::open`).
+    opened: Vec<(OpId, Vec<u8>)>,
+    closed: Vec<OpId>,
 }
 
 /// What an app calls for the input of its screens.
@@ -807,6 +820,8 @@ impl Tape for Recording {
             self.input = None;
             lock(&self.guest.log).input = Some(self.guest.header.at + self.guest.began.elapsed());
         }
+        self.closed
+            .extend(frames.iter().filter_map(|frame| over(frame)));
         let given = frames.iter().map(|frame| self.given(frame));
         self.write(&Entry::Delivered(given.collect()));
     }
@@ -859,7 +874,19 @@ impl Tape for Recording {
             self.input = Some(op);
         }
         match secrecy(frame) {
-            Secrecy::Open => self.hash.sent(frame),
+            Secrecy::Open => {
+                self.hash.sent(frame);
+                match FrameHead::of(frame) {
+                    Ok(
+                        head @ FrameHead::Start {
+                            op,
+                            kind: OpKind::Standing,
+                            ..
+                        },
+                    ) => self.opened.push((op, head.frame(&Carried::default()))),
+                    _ => self.closed.extend(over(frame)),
+                }
+            }
             Secrecy::Ahead => self.hide(),
             Secrecy::Held => {
                 // Nothing said that one would come: it was typed or pasted as anything else is,
@@ -897,6 +924,10 @@ impl Tape for Recording {
             return;
         }
         let mut log = lock(&self.guest.log);
+        log.open.extend(self.opened.drain(..));
+        for op in self.closed.drain(..) {
+            log.open.remove(&op);
+        }
         log.rests = Some(Instant::now());
         if log.is_settled()
             && log.records()
@@ -929,6 +960,14 @@ impl Drop for Recording {
         if said {
             self.writes.left_out();
         }
+    }
+}
+
+/// The op that `frame` ends, if it ends one.
+fn over(frame: &[u8]) -> Option<OpId> {
+    match FrameHead::of(frame) {
+        Ok(FrameHead::Complete { op, .. } | FrameHead::Cancel { op }) => Some(op),
+        _ => None,
     }
 }
 
