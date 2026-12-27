@@ -257,6 +257,13 @@ pub(crate) fn mentions(value: &Value, id: Uuid) -> bool {
     })
 }
 
+/// Whether an encoded value references `block`.
+pub(crate) fn names(bytes: &[u8], block: Uuid) -> bool {
+    let mut found = Vec::new();
+    walk_bytes(bytes, &mut found);
+    found.contains(&block)
+}
+
 fn walk_bytes(bytes: &[u8], found: &mut Vec<Uuid>) {
     let references = be_wasm_schema::references(bytes).unwrap_or_default();
     found.extend(references.into_iter().map(Uuid::from));
