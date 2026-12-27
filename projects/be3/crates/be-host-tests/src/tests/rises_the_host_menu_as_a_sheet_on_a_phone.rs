@@ -4,7 +4,7 @@ use super::*;
 /// `painted`, then closes it with Escape, as
 /// `on_a_phone_the_host_menu_rises_as_a_sheet_it_draws_itself` does.
 fn rise_the_host_menu(host: &mut HostTest, painted: &str) {
-    host.run(&["resize", "390x800"]);
+    host.become_a_phone("390x800");
     host.click("#file-tree.host-menu");
     host.wait("#host.menu.status");
     host.wait_still("#sheet.handle");

@@ -110,6 +110,8 @@ says `impl Wraps for Fixture {}` to be one too.
   failure prints the steps as `drive` commands. The pointer stays where the last gesture left
   it, as in drive, so a painting after a click shows the clicked control hovered. After a
   `tap`, keep touching: a mouse arriving after a finger can change what a phone layout shows.
+- A phone is a small window pointed at by finger (`MainPointer::Coarse`): `BeuiTest::set_size` to a
+  phone's size and `HostTest::become_a_phone("390x844")` say both, a drive `resize` only the size.
 
 ### Waiting and time
 

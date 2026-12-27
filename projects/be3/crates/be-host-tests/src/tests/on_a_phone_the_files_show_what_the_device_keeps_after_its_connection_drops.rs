@@ -11,7 +11,7 @@ fn on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops() 
     phone.click("#text.surface");
     phone.type_text("Recipes");
     phone.synced();
-    phone.run(&["resize", "390x844"]);
+    phone.become_a_phone("390x844");
     phone.run(&["settle"]);
 
     phone.unreachable();

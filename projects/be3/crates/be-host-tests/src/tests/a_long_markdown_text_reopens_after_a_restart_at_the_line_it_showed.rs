@@ -33,7 +33,7 @@ fn top_row(host: &mut HostTest) -> (String, f32) {
 fn a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.click("#text.surface");
     let text = (1..=SECTIONS)
         .map(|section| {
@@ -61,7 +61,7 @@ fn a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed() {
     host.pause(600);
     host.wait("Pane \"Files\"");
     host.restart();
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.wait("TreeItem \"## Section 1\"");
     host.click("TreeItem \"## Section 1\"");
     host.wait("#text.surface");

@@ -17,7 +17,7 @@ fn on_a_phone_every_kind_of_page_runs_on_beneath_the_bar() {
     for (kind, name) in KINDS {
         host.run(&["resize", "1200x800"]);
         add_to_my_files(&mut host, kind);
-        host.run(&["resize", "390x600"]);
+        host.become_a_phone("390x600");
         host.wait(&format!("Pane \"{kind}\""));
         host.pause(900);
         host.run(&["settle"]);

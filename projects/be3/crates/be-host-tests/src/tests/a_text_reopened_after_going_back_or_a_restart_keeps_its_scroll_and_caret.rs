@@ -52,7 +52,7 @@ fn back(host: &mut HostTest) {
 fn a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
-    host.run(&["resize", "390x800"]);
+    host.become_a_phone("390x800");
     host.click("#text.surface");
     let text = (1..=LINES)
         .map(|line| format!("Line {line}"))
@@ -91,7 +91,7 @@ fn a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret() {
 
     back(&mut host);
     host.restart();
-    host.run(&["resize", "390x800"]);
+    host.become_a_phone("390x800");
     host.wait("TreeItem \"Line 1\"");
     reopen(&mut host);
     assert_eq!(

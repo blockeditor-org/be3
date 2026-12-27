@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn on_a_phone_back_from_more_blocks_goes_to_the_menu_as_its_back_button_does() {
     let mut host = HostTest::start(Options::default());
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     open_add_to_my_files(&mut host);
     for leave in ["#picker.back", "back"] {
         host.wait("#picker.more");

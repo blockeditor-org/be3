@@ -6,7 +6,7 @@ use beui_layer_drive::Reply;
 #[test]
 fn on_a_phone_back_at_the_accounts_leaves_the_app() {
     let mut host = HostTest::signed_out();
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.wait("Button \"Add account\"");
     assert!(
         matches!(host.driven().request(&["back"]), Ok(Reply::Error(_))),

@@ -6,7 +6,7 @@ use super::*;
 fn on_a_phone_back_from_a_document_with_tabs_of_its_own_closes_it() {
     let mut host = HostTest::start(Options::default());
     open_beui_demo(&mut host);
-    host.run(&["resize", "390x800"]);
+    host.become_a_phone("390x800");
     host.wait("#demo.catalog.Docking");
     host.run(&["back"]);
     host.pause(1000);

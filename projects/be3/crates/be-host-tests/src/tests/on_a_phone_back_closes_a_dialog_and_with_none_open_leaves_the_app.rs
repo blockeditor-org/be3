@@ -6,7 +6,7 @@ use beui_layer_drive::Reply;
 #[test]
 fn on_a_phone_back_closes_a_dialog_and_with_none_open_leaves_the_app() {
     let mut host = HostTest::start(Options::default());
-    host.run(&["resize", "390x844"]);
+    host.become_a_phone("390x844");
     host.wait("Pane \"Files\"");
     assert!(
         matches!(host.driven().request(&["back"]), Ok(Reply::Error(_))),

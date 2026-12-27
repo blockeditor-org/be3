@@ -7,7 +7,7 @@ fn on_a_phone_renaming_a_canvas_opens_a_sheet() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.dock");
-    host.run(&["resize", "480x800"]);
+    host.become_a_phone("480x800");
     host.run(&["settle"]);
     // The stacked bar names the file and counts it, not the canvas's own stage tab.
     host.crop("#dock.stack");
