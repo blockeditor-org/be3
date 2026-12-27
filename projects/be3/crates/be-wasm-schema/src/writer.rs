@@ -3,6 +3,18 @@
 use crate::wire::{Key, Wire};
 use crate::{Encode, Error, ErrorKind, MAX_DEPTH};
 
+/// Whether what is written is for those alone it is written to, the more so the later in this
+/// order. A newtype says so of its values, `#[schema(secrecy = ...)]`.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Secrecy {
+    #[default]
+    Open,
+    /// It tells that what comes after it may hold a secret.
+    Ahead,
+    /// It holds a secret.
+    Held,
+}
+
 /// Where encoding writes: bytes, or, counting, only how many there would be. Every byte goes
 /// where it ends up; a length is written as a placeholder and set once its contents are.
 pub struct Writer {
@@ -10,7 +22,7 @@ pub struct Writer {
     len: usize,
     /// How many messages and lists the value being written is inside.
     depth: u32,
-    secret: bool,
+    secrecy: Secrecy,
 }
 
 impl Writer {
@@ -19,7 +31,7 @@ impl Writer {
             bytes: Some(Vec::new()),
             len: 0,
             depth: 0,
-            secret: false,
+            secrecy: Secrecy::Open,
         }
     }
 
@@ -38,7 +50,7 @@ impl Writer {
             bytes: None,
             len: 0,
             depth: 0,
-            secret: false,
+            secrecy: Secrecy::Open,
         }
     }
 
@@ -49,18 +61,18 @@ impl Writer {
             bytes: Some(Vec::new()),
             len: 0,
             depth: self.depth,
-            secret: false,
+            secrecy: Secrecy::Open,
         }
     }
 
-    /// Says that what is written holds a secret, as a type marked `#[schema(secret = ..)]` does.
-    pub fn secret(&mut self) {
-        self.secret = true;
+    /// Says that what is written is at least as secret as `secrecy`.
+    pub fn mark(&mut self, secrecy: Secrecy) {
+        self.secrecy = self.secrecy.max(secrecy);
     }
 
-    /// Whether what is written holds a secret.
-    pub fn is_secret(&self) -> bool {
-        self.secret
+    /// How secret what is written is.
+    pub fn secrecy(&self) -> Secrecy {
+        self.secrecy
     }
 
     pub fn len(&self) -> usize {

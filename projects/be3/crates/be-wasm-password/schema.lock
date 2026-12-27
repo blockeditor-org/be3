@@ -5,3 +5,5 @@
 newtype Masked
 
 newtype Password
+
+newtype SecretText

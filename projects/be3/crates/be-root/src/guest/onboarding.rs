@@ -230,6 +230,8 @@ pub(super) fn UnlockCard(
     let code = create_memo(move || {
         secret.with(|secret| secret.as_ref().and_then(Held::code).map(str::to_owned))
     });
+    // Shown as typed, and a secret all the same.
+    takes_secret(create_memo(|| true));
     let phrase = create_signal(String::new());
     let cannot = create_memo(move || phrase.with(|phrase| phrase.trim().is_empty()));
     let unlock = move || {
@@ -523,6 +525,8 @@ fn OrganizationsPlaceholder(listed: Memo<OrganizationsListed>) -> NodeId {
 #[component]
 fn JoinOrganization(area: Memo<OrganizationsArea>, busy: Memo<bool>) -> NodeId {
     let joining = create_memo(move || area.with(|area| area.joining.clone()));
+    // Shown as typed, and a secret all the same.
+    takes_secret(create_memo(|| true));
     let link = create_signal(String::new());
     let cannot = create_memo(move || busy.get() || link.with(|link| link.trim().is_empty()));
     let open = move || {
