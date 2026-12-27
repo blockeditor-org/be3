@@ -690,8 +690,8 @@ pub enum EarlyJoin {
 
 /// A replica opening beside the host's commands while its join is out (`Replicas::open`): what
 /// was asked of it meanwhile, which it takes once it opens.
-#[derive(Default)]
 struct EarlyOpening {
+    content_type: Uuid,
     /// Whether the host reads it (`open`'s `reader`).
     reader: bool,
     /// The editors attached meanwhile, each whether it may edit.
@@ -699,12 +699,41 @@ struct EarlyOpening {
     /// What editors sent it meanwhile, in order, each with the app that sent it (none for the
     /// host's own), which reaches it once it opens.
     sent: Vec<(EditorId, Option<String>, Vec<u8>, Instant)>,
+    /// Whether an edit is among what they sent.
+    edited: bool,
     /// What the session told it meanwhile, in order, which it hears once it opens: the join
     /// answered beside the command loop, so the session's events can come before the loop
     /// takes the open.
     heard: Vec<Told>,
     /// Whether it was closed meanwhile, unless opened again since.
     closing: bool,
+}
+
+impl EarlyOpening {
+    fn new(content_type: Uuid, reader: bool) -> Self {
+        Self {
+            content_type,
+            reader,
+            editors: BTreeMap::new(),
+            sent: Vec::new(),
+            edited: false,
+            heard: Vec::new(),
+            closing: false,
+        }
+    }
+
+    fn sent(&mut self, editor: EditorId, app: Option<String>, bytes: Vec<u8>, at: Instant) {
+        self.edited |= matches!(
+            FromEditor::decode(&bytes),
+            Some(
+                FromEditor::Operate { .. }
+                    | FromEditor::Gesture { .. }
+                    | FromEditor::Replace(_)
+                    | FromEditor::Append { .. }
+            )
+        );
+        self.sent.push((editor, app, bytes, at));
+    }
 }
 
 /// A part writer's call, in the order the module made them.
@@ -1855,6 +1884,30 @@ pub struct Owing {
 }
 
 impl Owing {
+    /// A block sent edits before it opened (`EarlyOpening::edited`), which wait in memory for it.
+    fn opening(block: Uuid, opening: &EarlyOpening, now: u64) -> Self {
+        Self {
+            block,
+            content_type: opening.content_type,
+            publish_error: None,
+            journaled: false,
+            clean: true,
+            owes_seal: false,
+            holder: false,
+            diverged: false,
+            unjournaled: None,
+            now,
+            unreported: true,
+            publishing: 0,
+            joining: true,
+            leaving: false,
+            rejoin_held: None,
+            closing: opening.closing,
+            keep_error: None,
+            heard: Vec::new(),
+        }
+    }
+
     fn of(open: &Open, now: u64) -> Self {
         Self {
             block: open.block,
@@ -3144,13 +3197,8 @@ impl<H: Host> Replicas<H> {
             // (`early_opened`).
             let joining = joining(peer, block, content_type, tag);
             let waited = self.modules.clock().sleep(EARLY_OPEN);
-            self.opening.insert(
-                block,
-                EarlyOpening {
-                    reader,
-                    ..EarlyOpening::default()
-                },
-            );
+            self.opening
+                .insert(block, EarlyOpening::new(content_type, reader));
             let (io, sent) = (self.io.clone(), Arc::clone(&self.early_sent));
             H::spawn(async move {
                 let early = match futures_util::future::select(joining, waited).await {
@@ -4487,7 +4535,7 @@ impl<H: Host> Replicas<H> {
         at: Instant,
     ) {
         if let Some(opening) = self.opening.get_mut(&block) {
-            opening.sent.push((editor, Some(app.to_owned()), bytes, at));
+            opening.sent(editor, Some(app.to_owned()), bytes, at);
             return;
         }
         let Some(message) = FromEditor::decode(&bytes) else {
@@ -4523,7 +4571,7 @@ impl<H: Host> Replicas<H> {
         at: Instant,
     ) {
         if let Some(opening) = self.opening.get_mut(&block) {
-            opening.sent.push((editor, None, bytes, at));
+            opening.sent(editor, None, bytes, at);
             return;
         }
         let Some(replica) = self.blocks.get(&block).copied() else {
@@ -5048,19 +5096,22 @@ impl<H: Host> Replicas<H> {
 
     /// Whether the order lacks a local edit sent to a replica in a live session, which it may have
     /// yet to load, to submit or to be told the number of, or one joining its session has local
-    /// edits to submit once it has: a seal now would leave them out. A replica whose head is not
+    /// edits to submit once it has, or one still opening (`EarlyOpening`) was sent some: a seal
+    /// now would leave them out. A replica whose head is not
     /// to be had yet (`not_yet`) may never load, so nothing waits for it.
     pub fn ordering(&self) -> bool {
-        self.open.values().any(|open| {
-            let edits_to_give = open.joining && open.replay.iter().any(Replayed::local_edit);
-            edits_to_give
-                || (!open.made_up
-                    && !open.joining
-                    && open.sent > open.status.journaled_taken
-                    && !self.not_yet(open.block)
-                    && !open.status.incompatible
-                    && !open.status.diverged)
-        })
+        let opening = self.opening.values().any(|opening| opening.edited);
+        opening
+            || self.open.values().any(|open| {
+                let edits_to_give = open.joining && open.replay.iter().any(Replayed::local_edit);
+                edits_to_give
+                    || (!open.made_up
+                        && !open.joining
+                        && open.sent > open.status.journaled_taken
+                        && !self.not_yet(open.block)
+                        && !open.status.incompatible
+                        && !open.status.diverged)
+            })
     }
 
     pub fn reported(&self) -> bool {
@@ -9150,6 +9201,12 @@ impl<H: Host> Replicas<H> {
                     && (open.unreported() || (!open.status.clean && !open.status.journaled))
             })
             .map(|open| Owing::of(open, now))
+            .chain(
+                self.opening
+                    .iter()
+                    .filter(|(_, opening)| opening.edited)
+                    .map(|(block, opening)| Owing::opening(*block, opening, now)),
+            )
             .collect();
         (unsealed, owing, undurable)
     }
