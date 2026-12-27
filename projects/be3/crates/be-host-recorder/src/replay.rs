@@ -1,5 +1,6 @@
 use std::{
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
     time::Duration,
 };
 
@@ -82,6 +83,9 @@ impl Replay {
             hash: Hash::default(),
             called: Vec::new(),
             ended: None,
+            over: false,
+            last: HashMap::new(),
+            delivered: Vec::new(),
         })));
         let mut host = Host::on_demand(|| Err("a replay has no gpu".to_owned()))?
             .with_recorder(Some(Arc::new(playing.clone())));
@@ -103,31 +107,71 @@ impl Replay {
         })
     }
 
-    /// Stops the step under way: for one that hangs, as it did when it was recorded.
-    pub fn interrupter(&self) -> Interrupter {
-        self.interrupter.clone()
+    /// Gives the guest `frames` nobody gave it as it was recorded, steps it once and answers what it
+    /// sent. This ends the replay: from here on each import answers as it last did, so its clock
+    /// stands.
+    pub fn ask(&mut self, frames: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, String> {
+        self.playing.reading().over = true;
+        self.app.deliver(frames);
+        self.app.step()?;
+        Ok(self.app.take_outbound())
+    }
+
+    /// When the next step begins, since the guest did, or None once the recording ends.
+    pub fn next_at(&mut self) -> Result<Option<Duration>, String> {
+        if self.started.is_some() {
+            return Ok(self.started);
+        }
+        let mut reading = self.playing.reading();
+        loop {
+            match reading.peek()? {
+                Some(Entry::Delivered(_)) => {
+                    let Some(Entry::Delivered(frames)) = reading.take()? else {
+                        unreachable!("the entry peeked at");
+                    };
+                    for frame in frames {
+                        if let Given::Frame(frame) = frame {
+                            reading.delivered.push(frame.into_owned());
+                        }
+                    }
+                }
+                Some(Entry::Began { at, .. }) => return Ok(Some(*at)),
+                Some(entry) => {
+                    return Err(format!("the recording has {entry:?} between two steps"));
+                }
+                None => return Ok(None),
+            }
+        }
     }
 
     /// Runs the next step, or None once the recording ends. An error is where the guest did
     /// something else than it did when it was recorded, and what, and nothing after it is run.
     pub fn step(&mut self) -> Result<Option<Step>, String> {
-        let mut delivered = Vec::new();
-        let (call, at) = match self.started.take() {
-            Some(at) => (Call::Start, at),
-            None => loop {
-                let entry = self.playing.reading().take()?;
-                match entry {
-                    None => return Ok(None),
-                    Some(Entry::Delivered(frames)) => {
-                        delivered.extend(frames.into_iter().map(|frame| frame.into_owned()));
-                    }
-                    Some(Entry::Began { call, at }) => break (call, at),
-                    Some(entry) => {
-                        return Err(format!("the recording has {entry:?} between two steps"));
-                    }
-                }
+        if let Some(differs) = &self.differs {
+            return Err(differs.clone());
+        }
+        let step = self.run();
+        self.differs = step.as_ref().err().cloned();
+        step
+    }
+
+    /// The imports the guest called in the step that differs, up to the one it differs at.
+    pub fn differing(&self) -> Vec<MethodId> {
+        self.playing.reading().called.clone()
+    }
+
+    fn run(&mut self) -> Result<Option<Step>, String> {
+        let Some(at) = self.next_at()? else {
+            return Ok(None);
+        };
+        let call = match self.started.take() {
+            Some(_) => Call::Start,
+            None => match self.playing.reading().take()? {
+                Some(Entry::Began { call, .. }) => call,
+                _ => unreachable!("the step that begins at a time"),
             },
         };
+        let delivered = std::mem::take(&mut self.playing.reading().delivered);
         self.app.deliver(delivered.clone());
         let app = &mut self.app;
         let run = || match call {
@@ -200,6 +244,12 @@ struct Reading {
     called: Vec<MethodId>,
     /// How the step ended, once it did.
     ended: Option<Ended>,
+    /// Whether the guest is on its own (`Replay::ask`).
+    over: bool,
+    /// What each import last answered, but for those that answered nothing.
+    last: HashMap<MethodId, Answer<'static>>,
+    /// The frames the next step is given, as far as they were read.
+    delivered: Vec<Vec<u8>>,
 }
 
 enum Ended {
@@ -262,6 +312,7 @@ impl Reading {
                     let Some(Entry::Answered { answer, .. }) = self.next.take() else {
                         unreachable!("the entry peeked at");
                     };
+                    self.last.insert(import, answer.clone());
                     return Ok(answer);
                 }
                 Some(_) => {
@@ -328,6 +379,10 @@ impl Tape for Playing {
 
     fn called(&mut self, called: &Called<'_>) -> Option<Answer<'static>> {
         let mut reading = self.reading();
+        if reading.over {
+            let last = reading.last.get(&called.import).cloned();
+            return Some(last.unwrap_or(Answer::Nothing));
+        }
         reading.hash.called(called);
         reading.called.push(called.import);
         Some(reading.answer(called.import).unwrap_or_else(|ended| {
@@ -348,7 +403,7 @@ impl Tape for Playing {
 
     fn ended(&mut self, returned: bool, failure: Option<&str>) {
         let mut reading = self.reading();
-        if reading.ended.is_none() {
+        if reading.ended.is_none() && !reading.over {
             let ended = reading.end(returned, failure);
             reading.ended = Some(ended.unwrap_or_else(Ended::Differs));
         }

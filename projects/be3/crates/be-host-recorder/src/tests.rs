@@ -9,20 +9,23 @@ use crate::log::{Entry, Given, Reader};
 mod a_changed_answer_is_noticed_at_the_step_that_took_it;
 mod a_file_cut_short_is_read_up_to_its_last_whole_frame;
 mod a_guest_that_calls_every_shape_of_the_gpu_replays_without_one;
+mod a_large_frame_is_written_once_for_all_it_is_given_to;
+mod a_module_built_again_replays_while_it_calls_its_host_alike;
 mod a_module_marks_its_faults_once_a_run;
 mod a_panic_replays_as_it_was_recorded;
 mod a_recording_read_within_a_step_replays_up_to_there;
-mod a_zip_too_large_leaves_the_oldest_recordings_out;
+mod a_run_its_system_closes_ended_by_no_fault;
 mod a_secret_sent_once_recording_is_off_takes_what_reports_hold_of_its_guest;
+mod a_zip_too_large_leaves_the_oldest_recordings_out;
 mod an_entry_reads_back_as_it_was_written;
 mod an_interrupted_step_replays_into_its_hang;
 mod past_what_all_may_hold_the_recordings_that_ended_first_go;
 mod reports_are_read_back_as_they_were_kept;
 mod turned_off_it_keeps_what_reports_name_and_records_no_more;
-
-/// A guest whose `step` is `body`, which may read the clock (`$clock`), draw 8 random bytes
 mod what_a_guest_given_a_secret_said_as_it_stopped_is_left_out;
 mod what_came_since_a_guest_last_sent_anything_goes_as_it_says_a_secret_may_follow;
+
+/// A guest whose `step` is `body`, which may read the clock (`$clock`), draw 8 random bytes
 /// (`$random`), and send both as a frame with no head (`$send`).
 fn guest(body: &str) -> Vec<u8> {
     let module = format!(
