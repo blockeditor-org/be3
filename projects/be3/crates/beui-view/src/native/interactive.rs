@@ -1,4 +1,5 @@
 use crate::components::interactive::InteractiveProps;
+use crate::native::reactive::bind_prop;
 use crate::reactive::Callback;
 use crate::reactive::Get;
 use crate::reactive::create_binding;
@@ -6,6 +7,7 @@ use crate::reactive::create_effect_on;
 use crate::reactive::on_cleanup;
 use beui_core::base::interactive::InteractiveNode;
 use beui_core::current::with_document;
+use beui_core::document::Document;
 use beui_types::NodeId;
 
 use std::cell::Cell;
@@ -147,18 +149,17 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
             },
         );
     }
-    create_binding(move || {
-        let locked = pointer_locked.get();
-        with_document(|document| document.set_interactive_locks_pointer(interactive, locked));
-    });
-    create_binding(move || {
-        let cursor = cursor.get();
-        with_document(|document| document.set_interactive_cursor(interactive, cursor))
-    });
-    create_binding(move || {
-        let image = cursor_image.get();
-        with_document(|document| document.set_interactive_cursor_image(interactive, image))
-    });
+    bind_prop(
+        interactive,
+        pointer_locked,
+        Document::set_interactive_locks_pointer,
+    );
+    bind_prop(interactive, cursor, Document::set_interactive_cursor);
+    bind_prop(
+        interactive,
+        cursor_image,
+        Document::set_interactive_cursor_image,
+    );
     create_binding(move || {
         let pressing = press_focus.get();
         let (target, grabs) = (touch_target.get(), grabs_pointer.get());

@@ -4,6 +4,8 @@ use std::rc::Rc;
 use crate::types::{KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, NodeRef};
 use beui_tree::reactive::*;
 
+use beui_core::document::Document;
+use beui_core::node::NodeOf;
 use beui_types::Vec2;
 
 pub(crate) use beui_core::timer::{
@@ -14,6 +16,24 @@ pub(crate) use beui_core::current::{
     close_keyboard, request_typed_paste, toggle_keyboard, try_with_document, type_events,
     with_document,
 };
+
+/// Sets `prop` on `node`, now and each time it changes. A fixed prop is set once, with no binding
+/// made to find that out.
+pub(crate) fn bind_prop<N: 'static, T: Clone + 'static>(
+    node: NodeOf<N>,
+    prop: Prop<T>,
+    set: fn(&mut Document, NodeOf<N>, T),
+) {
+    match prop {
+        Prop::Static(value) => with_document(|document| set(document, node, value)),
+        Prop::Dynamic(read) => {
+            create_binding(move || {
+                let value = read.get();
+                with_document(|document| set(document, node, value));
+            });
+        }
+    }
+}
 
 pub(crate) fn copy(clip: be_lib_window_system::clip::Clip) {
     with_document(|document| document.requests().copy(clip));

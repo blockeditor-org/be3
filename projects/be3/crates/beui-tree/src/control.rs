@@ -15,10 +15,8 @@ use crate::children::{
     Branch, ChildSlot, Children, Count, Counted, DynamicSegment, Fallback, FormOf, NestedHost, Or,
     SlotChild, SlotHost, ValueFallback,
 };
-use crate::component::{Build, BuildFn, MissingProp, RenderFn};
+use crate::component::{Build, MissingProp, RenderFn};
 use crate::prop::Prop;
-
-type Built<C> = BuildFn<Children<C>>;
 
 pub(crate) fn built<C: SlotChild, H: 'static, B: Branch<C>>(
     render: RenderFn<H, B>,
@@ -111,54 +109,53 @@ where
     F: Fallback<C>,
     <B as Counted>::Count: Or<F::Count>,
 {
-    let then = built(then);
     let fallback = fallback.into_render();
-    let value = store(value);
-    let handed = StoredCell::new(None::<Signal<V::Inner>>);
-    let shown = BuildFn::new(move || {
-        let inner = V::split(value.with(Prop::get_untracked))
-            .expect("a `Show` builds its children while it has a value");
-        let (handed_now, signal) = V::hand(inner);
-        handed.set(signal);
-        then.call(handed_now)
-    });
-    let visible = Prop::dynamic(move || V::split(value.with(Prop::get)).is_some());
-    let refresh = move || {
-        if let (Some(signal), Some(inner)) =
-            (handed.get(), V::split(value.with(Prop::get_untracked)))
-        {
-            V::refresh(signal, inner);
-        }
-    };
     <<<B as Counted>::Count as Or<F::Count>>::Count as Count>::form(DynamicSegment::new(
-        move |slot: ChildSlot<C>| show(visible, [fallback, Some(shown)], refresh, slot),
+        move |slot: ChildSlot<C>| {
+            let held = store(RefCell::new(None::<ShownBranch<V>>));
+            create_binding(move || {
+                let next = V::split(value.get());
+                let held = held.value();
+                let mut held = held.borrow_mut();
+                let showing = held.as_ref().is_some_and(|shown| shown.value);
+                if held.is_some() && showing == next.is_some() {
+                    if let (Some(shown), Some(inner)) = (held.as_ref(), next)
+                        && let Some(signal) = shown.handed
+                    {
+                        untrack(|| V::refresh(signal, inner));
+                    }
+                    return;
+                }
+                let value = next.is_some();
+                let mut handed = None;
+                let built = match next {
+                    Some(inner) => Some(mount(&slot, || {
+                        let (given, signal) = V::hand(inner);
+                        handed = signal;
+                        then.call(given).into_children()
+                    })),
+                    None => fallback.map(|fallback| mount(&slot, || fallback.call())),
+                };
+                if built.is_none() {
+                    slot.fill(Vec::new());
+                }
+                drop(held.replace(ShownBranch {
+                    value,
+                    handed,
+                    _scope: built,
+                }));
+            });
+        },
     ))
 }
 
-/// `refresh` gives what is shown its value again when the value changes and it stays shown.
-fn show<C: SlotChild>(
-    condition: Prop<bool>,
-    branches: [Option<Built<C>>; 2],
-    refresh: impl Fn() + 'static,
-    slot: ChildSlot<C>,
-) {
-    let held = store(RefCell::new(None::<(bool, Option<Scope>)>));
-    create_binding(move || {
-        let visible = condition.get();
-        let held = held.value();
-        let mut held = held.borrow_mut();
-        if held.as_ref().is_some_and(|(shown, _)| *shown == visible) {
-            if visible {
-                untrack(&refresh);
-            }
-            return;
-        }
-        let built = branches[usize::from(visible)].map(|branch| mount(&slot, || branch.call()));
-        if built.is_none() {
-            slot.fill(Vec::new());
-        }
-        drop(held.replace((visible, built)));
-    });
+/// What a `Show` shows now.
+struct ShownBranch<V: ShowValue> {
+    /// Its children rather than its fallback.
+    value: bool,
+    /// The signal its children were handed, which keeps up with the value.
+    handed: Option<Signal<V::Inner>>,
+    _scope: Option<Scope>,
 }
 
 /// Builds `content` at once but hidden, shows `fallback` while anything it made is
