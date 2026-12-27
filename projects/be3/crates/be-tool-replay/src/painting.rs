@@ -2,9 +2,7 @@ use std::collections::BTreeMap;
 
 use be_host_recorder::{Replay, Step};
 use be_sdk_api::debug::paintings as of_an_app;
-use be_wasm_ops::{
-    Carried, Connection, FrameHead, Frames, Method, OpId, OpKind, Side, Started,
-};
+use be_wasm_ops::{Carried, Connection, FrameHead, Frames, Method, OpId, OpKind, Side, Started};
 use be_wasm_root_api::paintings as of_the_root;
 use be_wasm_sandbox_api::sandbox::embed::Call;
 use beui_paint_format::ScreenPaintings;
@@ -106,14 +104,17 @@ pub fn painted(
             let Some((instance, handed)) = instances.sent(&frame) else {
                 continue;
             };
-            let asked = handed.0.iter().filter_map(|frame| match FrameHead::of(frame) {
-                Ok(FrameHead::Start { op, method, .. }) if method == of_an_app.id => {
-                    let head = FrameHead::Complete { op, error: None };
-                    let nothing = ScreenPaintings::default().encode();
-                    Some(head.frame(&Carried::of(&nothing)))
-                }
-                _ => None,
-            });
+            let asked = handed
+                .0
+                .iter()
+                .filter_map(|frame| match FrameHead::of(frame) {
+                    Ok(FrameHead::Start { op, method, .. }) if method == of_an_app.id => {
+                        let head = FrameHead::Complete { op, error: None };
+                        let nothing = ScreenPaintings::default().encode();
+                        Some(head.frame(&Carried::of(&nothing)))
+                    }
+                    _ => None,
+                });
             let answers: Vec<Vec<u8>> = asked.collect();
             if !answers.is_empty() {
                 frames.extend(instances.says(instance, Frames(answers)));

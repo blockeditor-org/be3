@@ -83,9 +83,18 @@ fn a_report_replays_from_its_zip_alone_to_what_the_app_painted_at_the_mark() {
     });
     let replayed = replayed.unwrap();
     let live = be_tool_replay::replay(later, None, &modules, None, |_| ()).unwrap();
-    assert!(replayed.steps.len() < live.steps.len(), "it ends at the mark");
-    assert!(replayed.painted.unwrap() == told(&live.steps), "it paints the same");
-    assert!(!said.contains("method 0x") && !said.contains("op 0x"), "{said}");
+    assert!(
+        replayed.steps.len() < live.steps.len(),
+        "it ends at the mark"
+    );
+    assert!(
+        replayed.painted.unwrap() == told(&live.steps),
+        "it paints the same"
+    );
+    assert!(
+        !said.contains("method 0x") && !said.contains("op 0x"),
+        "{said}"
+    );
 
     let root = find(second, "root").expect("the root is in it");
     let root = archive.recording(&root).unwrap();

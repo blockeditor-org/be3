@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use be_tool_build_helper_protocol::{self as protocol, Manifest, PUBLIC, Refusal, Status, platform};
+use be_tool_build_helper_protocol::{
+    self as protocol, Manifest, PUBLIC, Refusal, Status, platform,
+};
 
 use crate::net::{Http, get};
 
