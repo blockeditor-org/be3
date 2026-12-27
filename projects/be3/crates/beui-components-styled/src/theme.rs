@@ -538,11 +538,12 @@ fn tree_theme_store() -> ThemeStore {
 
 /// How tall something of one line that is pressed is, a field or a row: `compact`, or under
 /// `MainPointer::Coarse` tall enough to tap, and with the room the person's larger text needs.
-pub fn use_tap_room(compact: Size) -> Memo<Size> {
+pub fn use_tap_room(compact: impl IntoProp<Size>) -> Memo<Size> {
+    let compact = compact.into_prop();
     let pointer = use_main_pointer();
-    use_text_room(create_memo(move || match pointer.get() {
-        MainPointer::Coarse if compact.px() < Size::Touch.px() => Size::Touch,
-        _ => compact,
+    use_text_room(create_memo(move || match (pointer.get(), compact.get()) {
+        (MainPointer::Coarse, compact) if compact.px() < Size::Touch.px() => Size::Touch,
+        (_, compact) => compact,
     }))
 }
 
