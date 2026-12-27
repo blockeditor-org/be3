@@ -207,7 +207,8 @@ impl<'de> Items<'de> {
 
     fn within(contents: &'de [u8], depth: u32) -> Result<Self, Error> {
         let mut reader = Reader::new(contents);
-        let wire = Wire::of(reader.array::<1>()?[0]).ok_or(Error::new(ErrorKind::BadList))?;
+        let wire =
+            Wire::of(reader.array::<1>()?[0]).ok_or_else(|| Error::new(ErrorKind::BadList))?;
         let count = reader.length()?;
         Ok(Items {
             wire,
@@ -284,7 +285,7 @@ impl<'de> Value<'de> {
                 }
             }
         }
-        found.ok_or(Error::new(ErrorKind::Missing))
+        found.ok_or_else(|| Error::new(ErrorKind::Missing))
     }
 
     /// A value from its wire type and bytes alone (`Reader::raw_value`).
@@ -310,8 +311,8 @@ impl<'de> Value<'de> {
             Wire::Packed => {
                 let (&number, bytes) = bytes
                     .split_first()
-                    .ok_or(Error::new(ErrorKind::Truncated))?;
-                let number = Number::of(number).ok_or(Error::new(ErrorKind::BadList))?;
+                    .ok_or_else(|| Error::new(ErrorKind::Truncated))?;
+                let number = Number::of(number).ok_or_else(|| Error::new(ErrorKind::BadList))?;
                 if bytes.len() % number.size() != 0 {
                     return Err(Error::new(ErrorKind::Truncated));
                 }
@@ -387,7 +388,7 @@ impl<'de> Reader<'de> {
                 depth: nested
                     .depth
                     .checked_sub(1)
-                    .ok_or(Error::new(ErrorKind::TooDeep))?,
+                    .ok_or_else(|| Error::new(ErrorKind::TooDeep))?,
             }),
             Value::Empty => Ok(Reader {
                 bytes: &[],
@@ -415,11 +416,11 @@ impl<'de> Reader<'de> {
         let end = self
             .at
             .checked_add(length)
-            .ok_or(Error::new(ErrorKind::Truncated))?;
+            .ok_or_else(|| Error::new(ErrorKind::Truncated))?;
         let bytes = self
             .bytes
             .get(self.at..end)
-            .ok_or(Error::new(ErrorKind::Truncated))?;
+            .ok_or_else(|| Error::new(ErrorKind::Truncated))?;
         self.at = end;
         Ok(bytes)
     }
@@ -485,9 +486,9 @@ impl<'de> Reader<'de> {
     }
 
     fn tag(&mut self) -> Result<(Key, Wire), Error> {
-        let bad = Error::new(ErrorKind::BadKey);
+        let bad = || Error::new(ErrorKind::BadKey);
         let first = self.array::<1>()?[0];
-        let wire = Wire::of(first & 0xf).ok_or(bad.clone())?;
+        let wire = Wire::of(first & 0xf).ok_or_else(bad)?;
         if first >> 4 != 0 {
             return Ok((Key::new((first >> 4).into()), wire));
         }
@@ -500,17 +501,17 @@ impl<'de> Reader<'de> {
                 continue;
             }
             let key = Key {
-                id: u32::try_from(bits >> 2).map_err(|_| bad.clone())?,
+                id: u32::try_from(bits >> 2).map_err(|_| bad())?,
                 critical: bits & 1 != 0,
                 no_copy: bits & 2 != 0,
             };
             let shortest = byte != 0 || shift == 0;
             return match key.id != 0 && !key.is_short() && shortest {
                 true => Ok((key, wire)),
-                false => Err(bad),
+                false => Err(bad()),
             };
         }
-        Err(bad)
+        Err(bad())
     }
 }
 
@@ -539,7 +540,7 @@ impl<'de> ItemsReader<'de> {
         let depth = items
             .depth
             .checked_sub(1)
-            .ok_or(Error::new(ErrorKind::TooDeep))?;
+            .ok_or_else(|| Error::new(ErrorKind::TooDeep))?;
         // Each item but an empty one takes at least a byte, so a count past what the bytes
         // could hold is refused before anything is allocated for it.
         if items.wire != Wire::Empty && items.count > items.bytes.len() {
