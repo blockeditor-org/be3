@@ -8,6 +8,7 @@ use crate::{
     create_effect, create_memo, create_selector, create_set_selector, create_signal, flush,
     on_cleanup, owner_scope, store, untrack,
 };
+use crate::{KeyedStore, Signal, create_binding, enter_zone};
 
 mod a_binding_hears_a_memo_that_its_first_run_changed;
 mod a_binding_inside_an_effect_tracks_for_itself;
@@ -58,8 +59,9 @@ mod a_reader_reads_a_signal_a_memo_or_a_closure_alike;
 mod a_rerun_async_memo_drops_its_last_future_and_keeps_its_last_answer;
 mod a_reset_asks_again_only_what_failed_under_its_errored;
 mod a_resumed_effect_runs_when_what_it_read_changed_and_changed_back;
-mod a_row_that_goes_is_disposed_before_what_it_reads_through_a_memo;
 mod a_row_handed_on_shows_no_answer_of_its_last_item;
+mod a_row_in_another_zone_is_disposed_before_it_reads_an_item_freed_since;
+mod a_row_that_goes_is_disposed_before_what_it_reads_through_a_memo;
 mod a_scope_opened_inside_an_effect_lives_until_its_handle_drops;
 mod a_scope_pausing_effects_still_runs_its_bindings;
 mod a_selector_forgets_keys_whose_watchers_were_disposed;
@@ -197,5 +199,40 @@ mod executor {
                 None => Poll::Pending,
             }
         }
+    }
+}
+
+struct List {
+    _scope: Scope,
+    items: KeyedStore<u32, u32>,
+    name: Signal<u32>,
+    shown: Rc<RefCell<Vec<(u32, u32)>>>,
+}
+/// A row for each item, as a `ForEach` makes them: each holds the handle to its item and shows it
+/// with `name`, both through a memo.
+fn list() -> List {
+    let scope = Scope::new();
+    let shown = Rc::new(RefCell::new(Vec::new()));
+    let (items, name) = scope.run(|| {
+        let items = KeyedStore::<u32, u32>::new();
+        items.reconcile_owned([(1, 10), (2, 20)]);
+        let name = create_signal(0);
+        let shown = shown.clone();
+        let rows = KeyedItems::new(move |key: u32| {
+            let held = items.get(&key);
+            let label = create_memo(move || (held.get(), name.get()));
+            let shown = shown.clone();
+            create_binding(move || shown.borrow_mut().push(label.get()));
+        });
+        create_binding(move || {
+            rows.map(items.keys().get());
+        });
+        (items, name)
+    });
+    List {
+        _scope: scope,
+        items,
+        name,
+        shown,
     }
 }

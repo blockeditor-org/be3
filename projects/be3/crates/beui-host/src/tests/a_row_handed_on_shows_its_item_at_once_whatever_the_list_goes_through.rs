@@ -40,7 +40,10 @@ fn a_row_handed_on_shows_its_item_at_once_whatever_the_list_goes_through() {
                         eased.value().borrow_mut().insert(item.get(), place.get());
                     });
                     view! {
-                        <Frame height={create_memo(move || tall(item.get()))} @test_id={move || format!("item.{}", item.get())}>
+                        <Frame
+                            height={create_memo(move || tall(item.get()))}
+                            @test_id={move || format!("item.{}", item.get())}
+                        >
                             <Text>{create_memo(move || format!("item {}", item.get()))}</Text>
                         </Frame>
                     }

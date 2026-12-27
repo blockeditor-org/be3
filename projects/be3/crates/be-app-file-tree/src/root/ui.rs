@@ -685,12 +685,7 @@ fn TreeRow(
                 </Tooltip>
             </Show>
             <Show value={move || row.with(|row| row.as_ref().is_some_and(has_actions))}>
-                <RowActions
-                    editor={editor}
-                    row={row}
-                    key={item.key}
-                    row_focused={row_focused}
-                />
+                <RowActions editor={editor} row={row} key={item.key} row_focused={row_focused} />
             </Show>
         </List>
     }
@@ -744,12 +739,7 @@ fn SectionRow(
             </ListItem>
             <SortMark row />
             <Show value={move || row.with(|row| row.as_ref().is_some_and(has_actions))}>
-                <RowActions
-                    editor={editor}
-                    row={row}
-                    key={item.key}
-                    row_focused={row_focused}
-                />
+                <RowActions editor={editor} row={row} key={item.key} row_focused={row_focused} />
             </Show>
         </List>
     }

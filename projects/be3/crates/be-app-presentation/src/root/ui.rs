@@ -696,7 +696,9 @@ fn SlideTile(editor: Editor, slides: Slides, direction: Memo<Direction>, id: Mem
                 <ListItem grow=1.0>
                     <Text overflow=Overflow::Ellipsis style=TextStyle::CAPTION>{name}</Text>
                 </ListItem>
-                <CollectionEntryMenuButton @test_id={move || format!("presentation.slide.{}.more", id.get())} />
+                <CollectionEntryMenuButton
+                    @test_id={move || format!("presentation.slide.{}.more", id.get())}
+                />
             </List>
         </List>
     }

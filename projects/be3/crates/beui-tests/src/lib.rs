@@ -840,7 +840,9 @@ fn TextHooksFixture() -> NodeId {
                 <Offset>
                     <VirtualList @node_ref=&rows value={keys} item_size=20.0>|row: ReadSignal<u32>|
                         <Frame height=20.0 fill={BLUE}>
-                            <Text color={PAPER}>{create_memo(move || format!("Item {}", row.get()))}</Text>
+                            <Text color={PAPER}>
+                                {create_memo(move || format!("Item {}", row.get()))}
+                            </Text>
                         </Frame>
                     </VirtualList>
                 </Offset>
@@ -1590,7 +1592,9 @@ fn VirtualListFixture() -> NodeId {
                             fill={move || Color::from(if row.get().is_multiple_of(2) { BLUE } else { GREEN })}
                             @test_id={move || format!("rows.row{}", row.get())}
                         >
-                            <Text color={PAPER}>{create_memo(move || format!("Row {}", row.get()))}</Text>
+                            <Text color={PAPER}>
+                                {create_memo(move || format!("Row {}", row.get()))}
+                            </Text>
                         </Frame>
                     </VirtualList>
                 </Offset>

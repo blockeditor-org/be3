@@ -282,6 +282,7 @@ mod a_focused_node_scrolled_far_away_stays_laid_out;
 mod a_focused_node_whose_portal_is_removed_is_told_it_lost_the_focus;
 mod a_focused_password_input_asks_for_a_keyboard_that_keeps_nothing_until_it_is_shown;
 mod a_focused_program_keeps_its_keys_from_global_actions_that_do_not_intercept;
+mod a_focused_row_out_of_view_still_answers_the_arrows;
 mod a_focused_text_input_asks_for_the_keyboard;
 mod a_focused_text_input_panned_out_of_a_canvas_keeps_the_keyboard;
 mod a_focused_virtual_row_scrolled_out_of_view_keeps_the_focus;
@@ -4685,4 +4686,96 @@ fn LongTreeRow(key: Memo<usize>) -> NodeId {
             <Checkbox label="Done" @test_id={id("done")} />
         </List>
     }
+}
+
+const FAR: f32 = 6000.0;
+type Use = fn(&mut LongTree);
+const USES: [(&str, Use, Use); 7] = [
+    (
+        "a press",
+        |tree| {
+            let at = tree.part(1, "row");
+            tree.harness.down(at, PointerButton::Primary);
+        },
+        |tree| {
+            tree.harness.up(pos2(500.0, 300.0), PointerButton::Primary);
+            leave_focus(tree);
+        },
+    ),
+    (
+        "a drag begun",
+        |tree| {
+            let at = tree.part(1, "row");
+            tree.harness.down(at, PointerButton::Primary);
+            tree.harness.hover(at + Vec2::new(0.0, 20.0));
+        },
+        |tree| {
+            tree.harness.up(pos2(500.0, 300.0), PointerButton::Primary);
+            leave_focus(tree);
+        },
+    ),
+    (
+        "a popover open",
+        |tree| {
+            let at = tree.part(1, "card");
+            tree.harness.click(at);
+            tree.harness.settle();
+        },
+        |tree| {
+            tree.harness.key(Key::Escape, Modifiers::NONE);
+            leave_focus(tree);
+        },
+    ),
+    (
+        "its menu open",
+        |tree| {
+            let at = tree.part(1, "row");
+            tree.harness.click_with(at, PointerButton::Secondary);
+            tree.harness.settle();
+        },
+        |tree| {
+            tree.harness.key(Key::Escape, Modifiers::NONE);
+            leave_focus(tree);
+        },
+    ),
+    (
+        "the focus",
+        |tree| {
+            let at = tree.part(1, "row");
+            tree.harness.click(at);
+        },
+        leave_focus,
+    ),
+    (
+        "its name being edited",
+        |tree| {
+            tree.editing.set(Some(1));
+            tree.harness.settle();
+            tree.harness.type_text("another");
+        },
+        |tree| {
+            tree.harness.key(Key::Enter, Modifiers::NONE);
+            assert_eq!(tree.editing.get_untracked(), None);
+            leave_focus(tree);
+        },
+    ),
+    (
+        "text selected",
+        |tree| {
+            let at = tree.part(1, "text");
+            tree.harness.double_click(at);
+            leave_focus(tree);
+        },
+        |tree| {
+            tree.scroll_to(0.0);
+            let at = tree.part(1, "text");
+            tree.harness.advance(Duration::from_secs(2));
+            tree.harness.click(at);
+            leave_focus(tree);
+        },
+    ),
+];
+fn leave_focus(tree: &mut LongTree) {
+    tree.harness.document_mut().blur();
+    tree.harness.frame(Vec::new());
 }

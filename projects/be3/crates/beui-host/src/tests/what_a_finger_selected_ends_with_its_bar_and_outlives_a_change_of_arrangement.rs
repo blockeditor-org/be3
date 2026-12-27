@@ -140,9 +140,13 @@ fn Arranged(shown: Signal<Vec<usize>>, tiles: Signal<bool>) -> NodeId {
                     >|row: CollectionEntryHandle<usize>|
                         <List direction=Direction::Horizontal spacing=0.0>
                             <ListItem grow=1.0>
-                                <Text>{create_memo(move || format!("item {}", row.key.get()))}</Text>
+                                <Text>
+                                    {create_memo(move || format!("item {}", row.key.get()))}
+                                </Text>
                             </ListItem>
-                            <CollectionEntryMenuButton @test_id={move || format!("more.{}", row.key.get())} />
+                            <CollectionEntryMenuButton
+                                @test_id={move || format!("more.{}", row.key.get())}
+                            />
                         </List>
                     </CollectionList>
                 },

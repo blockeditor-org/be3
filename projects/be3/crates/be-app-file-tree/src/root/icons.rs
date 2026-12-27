@@ -69,7 +69,11 @@ pub(crate) fn IconGrid(
                     padding=PADDING
                     entry_test_id={|key: RowKey| row_test_id(&key)}
                     leading={move |tile: CollectionEntryHandle<RowKey>| view! {
-                        <TilePicture editor={tools.editor} row={tools.tree.row(move || tile.key.get())} size />
+                        <TilePicture
+                            editor={tools.editor}
+                            row={tools.tree.row(move || tile.key.get())}
+                            size
+                        />
                     }}
                 >|tile: CollectionEntryHandle<RowKey>|
                     <TileName row={tools.tree.row(move || tile.key.get())} item={tile.item} size />

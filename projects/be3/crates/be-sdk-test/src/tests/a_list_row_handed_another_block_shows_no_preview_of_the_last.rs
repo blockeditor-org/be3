@@ -17,7 +17,10 @@ impl BeuiRoot for PreviewsRoot {
         view! {
             <Root>
                 <Scroll>
-                    <VirtualList value={(1..=ROWS).collect::<Vec<_>>()} item_size=ROW>|row: ReadSignal<u128>|
+                    <VirtualList
+                        value={(1..=ROWS).collect::<Vec<_>>()}
+                        item_size=ROW
+                    >|row: ReadSignal<u128>|
                         <PreviewRow editor row />
                     </VirtualList>
                 </Scroll>
@@ -46,7 +49,9 @@ fn PreviewRow(editor: Editor, row: ReadSignal<u128>) -> NodeId {
                     />
                 </Frame>
                 <Show value={pictured}>
-                    <Text @test_id={move || format!("row.{}.pictured", row.get())}>"has a picture"</Text>
+                    <Text @test_id={move || format!("row.{}.pictured", row.get())}>
+                        "has a picture"
+                    </Text>
                 </Show>
             </List>
         </Frame>

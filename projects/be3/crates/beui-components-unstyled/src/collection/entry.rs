@@ -117,7 +117,6 @@ where
             view! {
                 <List spacing=0.0>
                     <Dynamic value={kind}>|of: (bool, bool)| {
-                        // A face is asked about no item of another kind, however late it is taken away.
                         let key = while_of(key, move || kind.get() == of);
                         let item = while_of(item, move || kind.get() == of);
                         view! {

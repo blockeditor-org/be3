@@ -30,7 +30,9 @@ fn clicking_a_tree_marker_expands_the_row_without_opening_it() {
                     keys
                     on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
                 >|row: CollectionEntryHandle<usize>|
-                    <Text @test_id={move || format!("row.{}", row.key.get())}>{create_memo(move || format!("row {}", row.key.get()))}</Text>
+                    <Text @test_id={move || format!("row.{}", row.key.get())}>
+                        {create_memo(move || format!("row {}", row.key.get()))}
+                    </Text>
                 </CollectionTree>
             </Collection>
         }
