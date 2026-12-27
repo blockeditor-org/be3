@@ -230,6 +230,7 @@ impl Document {
             self.paint_cache.get_mut().clear();
         }
         self.raise_handled();
+        self.hang_handles();
         let released = self.arena.take_released();
         for id in self.arena.take_changed() {
             self.accessibility_tree.get_mut().mark(id, &self.arena);

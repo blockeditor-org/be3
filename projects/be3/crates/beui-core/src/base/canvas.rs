@@ -525,6 +525,7 @@ impl Element for CanvasNode {
                 crate::paint::paint(doc, painter, rects, *item);
             }
         }
+        doc.paint_hung_handles(host, painter);
     }
 
     fn children(&self) -> Vec<NodeId> {
