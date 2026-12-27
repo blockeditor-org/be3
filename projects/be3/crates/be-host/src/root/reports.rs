@@ -22,7 +22,7 @@ use std::{
 
 use be_host_root::{
     aside::{Aside, Ask, Handed, Pace, Serves, Start},
-    keeper::{Fault, Keeper, Moment, Shot},
+    keeper::{self, Fault, Keeper, Kept, Moment, Shot, Told, Zip},
 };
 use be_lib_layers::Surface;
 use be_lib_ui_types::{ClipItem, window::WindowId};
@@ -80,8 +80,8 @@ struct Left {
 }
 
 enum Answer {
-    Zipped(Result<Vec<u8>, String>),
-    Saved(Result<SavedReports, String>),
+    Zipped(Result<Zip, String>),
+    Saved(Result<Option<SavedReports>, String>),
     Picture(u64, Option<ReportPicture>),
 }
 
@@ -260,6 +260,9 @@ impl Reports {
     }
 
     pub(super) fn stopped(&mut self, app: &str, why: &str) {
+        if !self.strip() {
+            return;
+        }
         self.keeper.fault(Fault {
             guest: app.to_owned(),
             why: why.to_owned(),
@@ -290,6 +293,11 @@ impl Reports {
             return None;
         }
         let to = self.routes.route(window, input, top * scale, locked);
+        if let Input::Key(key) = input
+            && key.pressed
+        {
+            self.pressed = None;
+        }
         let mut hears = |input| {
             let taken = Taken::Input(WindowId::MAIN, input, scale, time);
             self.input.push(taken);
@@ -374,34 +382,72 @@ impl Reports {
         self.aside.as_ref()?.next()
     }
 
+    /// The host is in front on `device`, or, with none, closes or may be ended by its system.
+    pub(super) fn in_front(&mut self, device: Option<&be_wasm_root_api::Device>) {
+        self.behind = device.is_none();
+        self.keeper.in_front(device);
+    }
+
+    /// The root starts, where the host is.
+    pub(super) fn root_starts(&self, device: &be_wasm_root_api::Device) {
+        if !self.behind {
+            self.keeper.in_front(Some(device));
+        }
+    }
+
+    /// What recording costs, for the performance report.
+    pub(super) fn cost(&self) -> String {
+        self.keeper.cost()
+    }
+
+    /// The system may end the host from here on: what was recorded is on the disk, or `finish`
+    /// waited long enough.
+    pub(super) fn leave(&mut self) {
+        self.in_front(None);
+        self.keeper.finish();
+    }
+
+    /// The host ends as its frame panicked: by itself.
     pub(super) fn finish(&self) {
         self.keeper.finish();
     }
 
     /// Asks the person where to put the file of reports, or says why there is none.
-    fn zipped(&self, zipped: Result<Vec<u8>, String>) {
+    fn zipped(&self, zipped: Result<Zip, String>) {
         let left = Arc::clone(&self.left);
-        let zip = match zipped {
+        let Zip {
+            bytes,
+            without,
+            small,
+        } = match zipped {
             Ok(zip) => zip,
             Err(why) => return left.answer(Answer::Saved(Err(why))),
         };
-            name: keeper::ZIP.to_owned(),
+        let keeper = Arc::clone(&self.keeper);
         let file = SavedFile {
-            name: ZIP.to_owned(),
+            name: keeper::ZIP.to_owned(),
             mime_type: "application/zip".to_owned(),
-            data: zip.clone(),
+            data: bytes.clone(),
         };
         be_host_base::host::save_file(file, move |saved| {
-            left.answer(Answer::Saved(match saved {
-                FileSave::Saved => Ok(SavedReports::Saved),
-                FileSave::Cancelled => Ok(SavedReports::Cancelled),
-                FileSave::Failed(why) => keeper.keep(zip).map(|path| {
-                    SavedReports::Kept(KeptReports {
-                        path: path.display().to_string(),
-                        why,
-                    })
-                }),
-            }));
+            let with = |kept| SavedReports {
+                kept,
+                without,
+                small,
+            };
+            match saved {
+                FileSave::Saved => left.answer(Answer::Saved(Ok(Some(with(None))))),
+                FileSave::Cancelled => left.answer(Answer::Saved(Ok(None))),
+                FileSave::Failed(why) => {
+                    let kept = move |path: Result<std::path::PathBuf, String>| {
+                        left.answer(Answer::Saved(path.map(|path| {
+                            let path = path.display().to_string();
+                            Some(with(Some(KeptReports { path, why })))
+                        })));
+                    };
+                    keeper.keep(bytes, Box::new(kept));
+                }
+            }
         });
     }
 }
@@ -520,7 +566,10 @@ impl RootShell {
         let report = reports.keeper.mark(Moment {
             at,
             fault,
-            performance: self.report.text(Instant::now(), &self.threads.line()),
+            performance: self.report.text(
+                Instant::now(),
+                &(self.threads.line() + &reports.keeper.cost()),
+            ),
             device: self.device(),
             memory,
         });
@@ -605,7 +654,10 @@ impl RootShell {
             return Ok(());
         };
         if take(&mut reports.tells) {
+            let Kept { since, left_out } = reports.keeper.kept();
             let reporting = Reporting {
+                since,
+                left_out,
                 reports: reports.keeper.reports(),
                 ..reports.reporting.clone()
             };

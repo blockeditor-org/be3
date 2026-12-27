@@ -145,6 +145,9 @@ impl World {
     }
 }
 
+/// What a host keeps its reports with, once it started.
+type Kept = Arc<Mutex<Option<Arc<dyn be_host_root::keeper::Keeper>>>>;
+
 /// A be-host in process, in a world.
 pub(crate) struct InProcess {
     // The worker goes first, then the world, which others may share.
@@ -152,8 +155,9 @@ pub(crate) struct InProcess {
     world: Rc<World>,
     /// Its own network to the server, for a device (`Server::link`).
     link: Option<Arc<be_host_server::testing::Link>>,
-    /// What records its guests (`Options::recording`), over a restart too.
-    recorder: Option<Arc<be_host_recorder::Recorder>>,
+    /// What it keeps its reports with (`Options::reports`), each time it starts another.
+    keeper: Option<Kept>,
+    data_dir: PathBuf,
     /// Hears its guests' secrets (`Options::secrets`), over a restart too.
     secrets: Option<Secrets>,
     /// How many frames a command may run before it is given up (`set_timeout`).
@@ -182,10 +186,10 @@ impl InProcess {
     }
 
     /// Starts a device of `account` on its server, in the server's world, signed in with a
-    /// token of its own over a network of its own, drawn when `gpu`.
+    /// token of its own over a network of its own, as `options` says.
     pub(crate) fn device(
         account: &be_host_server::testing::Account,
-        gpu: bool,
+        options: &Options,
     ) -> Result<Self, String> {
         let world = World::of(&account.server)
             .ok_or("the account's server was not made in process: make it with server()")?;
@@ -195,11 +199,7 @@ impl InProcess {
         };
         let link = account.server.link();
         let net = world.seams.net_through(Arc::clone(&link));
-        let options = Options {
-            gpu,
-            ..Options::default()
-        };
-        Self::open(world, net, Some(link), BE_ROOT, arguments, &options)
+        Self::open(world, net, Some(link), BE_ROOT, arguments, options)
     }
 
     fn open(
@@ -210,7 +210,6 @@ impl InProcess {
         arguments: be_host_root::Arguments,
         options: &Options,
     ) -> Result<Self, String> {
-        let recorder = options.recording.then(Arc::default);
         let data_dir = world.directory();
         if options.reports {
             let reports = be_host_recorder::Reports::open(&data_dir);
@@ -218,13 +217,11 @@ impl InProcess {
             reports.finish();
         }
         let secrets = options.secrets.then(Secrets::default);
+        let keeper = options.reports.then(Kept::default);
         let opening = Opening {
-            recorder: match &secrets {
-                Some(secrets) => Some(Arc::new(secrets.clone()) as _),
-                None => recorder.clone().map(|recorder| recorder as _),
-            },
-            reports: options.reports,
-            data_dir,
+            hears: secrets.clone().map(|secrets| Arc::new(secrets) as _),
+            keeper: keeper.clone(),
+            data_dir: data_dir.clone(),
             net,
             pacer: world.seams.pacer(),
             advance: Arc::new(Mutex::new(Box::new(world.seams.advance()))),
@@ -246,7 +243,8 @@ impl InProcess {
             worker,
             world,
             link,
-            recorder,
+            keeper,
+            data_dir,
             secrets,
             frames: frames(be_tool_drive::TIMEOUT),
         })
@@ -269,10 +267,19 @@ impl InProcess {
         self.world.seams.rounds().sent()
     }
 
-    /// Each guest it loaded and its recording so far (`Options::recording`).
+    /// Each guest it loaded since it started and its recording so far (`Options::reports`).
     pub(crate) fn recordings(&self) -> Vec<(String, Vec<u8>)> {
-        let recorder = self.recorder.as_ref();
-        recorder.map_or_else(Vec::new, |recorder| recorder.recordings())
+        if let Some(kept) = &self.keeper
+            && let Some(keeper) = &*kept.lock().unwrap_or_else(PoisonError::into_inner)
+        {
+            keeper.finish();
+        }
+        be_host_recorder::recordings(&self.data_dir())
+    }
+
+    /// Where it keeps everything.
+    pub(crate) fn data_dir(&self) -> PathBuf {
+        self.data_dir.clone()
     }
 
     /// The frames that said they are secret since this was last asked (`Options::secrets`).
@@ -345,6 +352,11 @@ impl InProcess {
         self.done(Job::TypeLeaveAndEnd(text.to_owned()))
     }
 
+    /// Ends it with no word, and starts it again on the data it kept.
+    pub(crate) fn end_and_start(&mut self) -> Result<(), String> {
+        self.done(Job::EndAndStart)
+    }
+
     pub(crate) fn start_again(&mut self) -> Result<(), String> {
         self.done(Job::StartAgain(self.frames))
     }
@@ -407,10 +419,10 @@ fn step_others(hosts: &Mutex<Vec<Weak<Worker>>>, not: Option<std::thread::Thread
 struct Opening {
     data_dir: PathBuf,
     net: be_lib_net::Native,
-    /// What records its guests, or hears their secrets.
-    recorder: Option<Arc<dyn be_wasm_host::tape::Recorder>>,
-    /// Whether it can record (`Options::reports`).
-    reports: bool,
+    /// What hears its guests' secrets, in place of recording them.
+    hears: Option<Arc<dyn be_wasm_host::tape::Recorder>>,
+    /// Where what it keeps its reports with is left, if it can record (`Options::reports`).
+    keeper: Option<Kept>,
     pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
     advance: Arc<Mutex<Box<dyn FnMut(Duration) + Send>>>,
     /// The module the root is.
@@ -438,10 +450,12 @@ impl Opening {
             over: self.over.clone(),
             data_dir: self.data_dir.clone(),
             net: self.net.clone(),
-            recorder: self.recorder.clone(),
-            keeper: self
-                .reports
-                .then(|| be_host_recorder::Reports::open(&self.data_dir)),
+            recorder: self.hears.clone(),
+            keeper: self.keeper.as_ref().map(|kept| {
+                let keeper = be_host_recorder::Reports::open(&self.data_dir);
+                let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+                Arc::clone(kept.insert(keeper))
+            }),
             pacer: Arc::clone(&self.pacer),
             advance: Box::new(move |to| {
                 // Commit times in this process follow the host's pinned wall clock: the server
@@ -495,6 +509,8 @@ enum Job {
     /// Types into it and puts it in the background at once
     /// (`be_host::testing::InProcess::type_and_leave`), ends it there, and starts it again.
     TypeLeaveAndEnd(String),
+    /// Ends it with no word, and starts it again.
+    EndAndStart,
     /// Waits for it to exit on its own, and starts it again.
     StartAgain(usize),
     /// Opens with a share sheet from its next start on.
@@ -651,6 +667,13 @@ fn run(
                 Some(mut left) => {
                     left.type_and_leave(&text);
                     drop(left);
+                    opening.open().map(|opened| host = Some(opened))
+                }
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::EndAndStart => Answer::Done(match host.take() {
+                Some(ended) => {
+                    drop(ended);
                     opening.open().map(|opened| host = Some(opened))
                 }
                 None => Err("the host is not running".to_owned()),
