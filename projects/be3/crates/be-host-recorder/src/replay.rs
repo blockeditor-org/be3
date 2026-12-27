@@ -145,8 +145,7 @@ impl Replay {
                 Some(Entry::Began { at, .. }) => return Ok(Some(*at)),
                 Some(Entry::Memory(_)) => {
                     let memory = reading.take()?;
-                    if reading.same
-                        && memory != Some(Entry::Memory(self.app.copy_memory().into()))
+                    if reading.same && memory != Some(Entry::Memory(self.app.copy_memory().into()))
                     {
                         return Err("the guest's memory differs from what it was".to_owned());
                     }

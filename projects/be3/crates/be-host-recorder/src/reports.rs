@@ -34,7 +34,9 @@ pub(crate) const TEXT: &str = "text.txt";
 const PERFORMANCE: &str = "performance.txt";
 const PICTURE: &str = "picture.png";
 const SMALL: &str = "small.png";
-pub(crate) const LOGS: &str = "logs";
+const LOGS: &str = "logs";
+/// Where the one file reports are saved as holds the recordings (`logs::pack`).
+pub(crate) const PACKED: &str = "recordings.zst";
 /// Where the one file reports are saved as says which have no recordings in it.
 const WITHOUT: &str = "without-recordings.txt";
 /// The one file reports are saved as.
@@ -769,23 +771,20 @@ impl Shared {
             true => SMALL,
             false => PICTURE,
         };
-        let mut bytes = sizes(picture);
-        let (mut recordings, mut without) = (BTreeSet::new(), Vec::new());
         let mut newest = reports.to_vec();
         newest.sort_unstable_by(|one, other| other.cmp(one));
         let named = lock(&self.state).recordings.clone();
-        for report in newest {
-            let files = named.get(&report).into_iter().flatten();
-            let files: BTreeSet<&String> = files.flat_map(|recorded| &recorded.files).collect();
-            let more = files.difference(&recordings);
-            let more: u64 = more.map(|file| size(self.logs().join(file))).sum();
-            if !without.is_empty() || bytes + more > LARGEST {
-                without.push(report);
-            } else {
-                bytes += more;
-                recordings.extend(files);
-            }
-        }
+        let files = newest.iter().map(|report| {
+            let recorded = named.get(report).into_iter().flatten();
+            recorded
+                .flat_map(|recorded| recorded.files.clone())
+                .collect()
+        });
+        let files: Vec<BTreeSet<String>> = files.collect();
+        let room = LARGEST.saturating_sub(sizes(picture));
+        let packed = logs::pack(&self.logs(), &files, room);
+        let (recordings, fitted) = packed.map_err(|why| why.to_string())?;
+        let without = newest.split_off(fitted);
 
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         let packed = zip::write::SimpleFileOptions::default()
@@ -810,9 +809,8 @@ impl Shared {
                 )?;
             }
         }
-        for file in recordings {
-            add(format!("{LOGS}/{file}"), self.logs().join(file), stored)?;
-        }
+        zip.start_file(PACKED, stored).map_err(told)?;
+        zip.write_all(&recordings).map_err(|why| why.to_string())?;
         if !without.is_empty() {
             let said: Vec<String> = without.iter().map(u64::to_string).collect();
             zip.start_file(WITHOUT, packed).map_err(told)?;
