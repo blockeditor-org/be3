@@ -8,7 +8,7 @@ use super::{
 
 /// Whether the recording begins with a copy of its guest's memory.
 fn copied(recording: &[u8]) -> bool {
-    let header = Header::read(recording.to_vec()).expect("a header");
+    let header = Header::read(recording).expect("a header");
     header.from.is_some()
 }
 

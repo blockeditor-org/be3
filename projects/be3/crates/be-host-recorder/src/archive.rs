@@ -14,7 +14,11 @@ use crate::{
 };
 
 /// The one file a person saves reports as (`Keeper::zip`).
-pub struct Archive(ZipArchive<Cursor<Vec<u8>>>);
+pub struct Archive {
+    zip: ZipArchive<Cursor<Vec<u8>>>,
+    /// The files of its recordings, once one was asked for.
+    recordings: Option<BTreeMap<String, Unpacked>>,
+}
 
 /// A report of an `Archive`.
 pub struct Marked {
@@ -28,6 +32,8 @@ pub struct Marked {
 /// The most bytes of one file in it that are read, several times what any holds.
 const LARGEST: u64 = 256 << 20;
 
+/// Where it holds the recordings (`logs::pack`).
+const PACKED: &str = "recordings.zst";
 /// Where it says which reports have no recordings in it, and which only small pictures.
 const WITHOUT: &str = "without-recordings.txt";
 const SMALL_ONES: &str = "small-pictures.txt";
@@ -38,12 +44,15 @@ impl Archive {
     pub fn open(zip: Vec<u8>) -> Result<Self, String> {
         let archive = ZipArchive::new(Cursor::new(zip));
         archive
-            .map(Self)
+            .map(|zip| Self {
+                zip,
+                recordings: None,
+            })
             .map_err(|why| format!("this is no file of reports: {why}"))
     }
 
     fn read(&mut self, name: &str) -> Result<Option<Vec<u8>>, String> {
-        let mut file = match self.0.by_name(name) {
+        let mut file = match self.zip.by_name(name) {
             Ok(file) => file,
             Err(ZipError::FileNotFound) => return Ok(None),
             Err(ZipError::Io(why)) if why.kind() == ErrorKind::NotFound => return Ok(None),
@@ -60,7 +69,7 @@ impl Archive {
 
     /// The reports in it, the oldest first.
     pub fn reports(&mut self) -> Result<Vec<Marked>, String> {
-        let names = self.0.file_names();
+        let names = self.zip.file_names();
         let mut ids: Vec<u64> = names
             .filter_map(|name| name.strip_suffix(ABOUT)?.strip_suffix('/')?.parse().ok())
             .collect();
@@ -82,35 +91,45 @@ impl Archive {
 
     /// The recording of a guest of one of its reports, up to that report's mark.
     pub fn recording(&mut self, of: &Recorded) -> Result<Unpacked, String> {
-        let mut files = Vec::new();
+        if of.files.is_empty() {
+            let why = of.left_out.as_deref().unwrap_or("nothing of it was kept");
+            return Err(format!("{} was not recorded: {why}", of.guest));
+        }
+        let files = match self.recordings.take() {
+            Some(files) => files,
+            None => {
+                let packed = self.read(PACKED)?.unwrap_or_default();
+                logs::packed(&packed).map_err(|why| format!("{PACKED}: {why}"))?
+            }
+        };
+        let files = self.recordings.insert(files);
+        let mut whole = Unpacked::default();
         for name in &of.files {
-            let file = self.read(&format!("{LOGS}/{name}"))?.ok_or_else(|| {
+            let file = files.get(name).ok_or_else(|| {
                 format!(
                     "the file holds no recordings of this report, or not all of {}'s",
                     of.guest
                 )
             })?;
-            files.push((name.clone(), file));
+            whole.recording.extend_from_slice(&file.recording);
+            if file.cut.is_some() {
+                whole.cut.clone_from(&file.cut);
+                break;
+            }
         }
-        if files.is_empty() {
-            let why = of.left_out.as_deref().unwrap_or("nothing of it was kept");
-            return Err(format!("{} was not recorded: {why}", of.guest));
-        }
-        Ok(logs::unpack(files))
+        Ok(whole)
     }
 }
 
 /// One file with every file of `reports`, of those in `directory`, and the recordings they name
-/// (`named`). Of one that would be
-/// larger than a chat takes, the recordings of the oldest are left out, and if it would be
-/// without any of them, the pictures of the oldest are those of the list.
+/// (`named`). Of one that would be larger than a chat takes, the recordings of the oldest are left
+/// out, and if it would be without any of them, the pictures of the oldest are those of the list.
 pub(crate) fn write(
     directory: &Path,
     reports: &[u64],
     named: &BTreeMap<u64, Vec<Recorded>>,
 ) -> Result<Zip, String> {
     let of = |report: u64| directory.join(report.to_string());
-    let logs = directory.join(LOGS);
     let told = |why: zip::result::ZipError| why.to_string();
     let size = |path: PathBuf| std::fs::metadata(path).map_or(0, |about| about.len());
     let mut newest = reports.to_vec();
@@ -132,19 +151,15 @@ pub(crate) fn write(
     if bytes > FULL {
         return Err("they are too many for one file, so save fewer at once".to_owned());
     }
-    let (mut recordings, mut without) = (BTreeSet::new(), Vec::new());
-    for report in newest {
-        let files = named.get(&report).into_iter().flatten();
-        let files: BTreeSet<&String> = files.flat_map(|recorded| &recorded.files).collect();
-        let more = files.difference(&recordings);
-        let more: u64 = more.map(|file| size(logs.join(file))).sum();
-        if !without.is_empty() || bytes + more > FULL {
-            without.push(report);
-        } else {
-            bytes += more;
-            recordings.extend(files);
-        }
-    }
+    let files = newest.iter().map(|report| {
+        let recorded = named.get(report).into_iter().flatten();
+        let files = recorded.flat_map(|recorded| recorded.files.clone());
+        files.collect()
+    });
+    let files: Vec<BTreeSet<String>> = files.collect();
+    let recordings = logs::pack(&directory.join(LOGS), &files, FULL - bytes);
+    let (recordings, fitted) = recordings.map_err(|why| why.to_string())?;
+    let without = newest.split_off(fitted);
 
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let packed = zip::write::SimpleFileOptions::default()
@@ -169,9 +184,8 @@ pub(crate) fn write(
             add(format!("{report}/{name}"), of(*report).join(name), options)?;
         }
     }
-    for file in recordings {
-        add(format!("{LOGS}/{file}"), logs.join(file), stored)?;
-    }
+    zip.start_file(PACKED, stored).map_err(told)?;
+    zip.write_all(&recordings).map_err(|why| why.to_string())?;
     for (name, of) in [(WITHOUT, &without), (SMALL_ONES, &small)] {
         if !of.is_empty() {
             let said: Vec<String> = of.iter().map(u64::to_string).collect();

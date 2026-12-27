@@ -683,7 +683,13 @@ impl Running {
         let made = made.and_then(|exports| {
             // the instance is made, and nothing of the guest runs.
             // unsafe(memory)
-            Self::resume(scope, unsafe { state.as_ref() }, setup.resumes, memory, exports)?;
+            Self::resume(
+                scope,
+                unsafe { state.as_ref() },
+                setup.resumes,
+                memory,
+                exports,
+            )?;
             Ok(exports)
         });
         match made {
