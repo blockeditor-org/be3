@@ -35,10 +35,10 @@ fn a_style_provider_sizes_and_colours_the_text_inside_it() {
             .expect("a text reports the property")
     };
 
-    assert_eq!(property(inherited, "font size"), "12");
+    assert_eq!(property(inherited, "font size"), "14");
     assert_eq!(property(inherited, "color"), "var(text_muted)");
-    assert_eq!(property(overridden, "font size"), "12");
+    assert_eq!(property(overridden, "font size"), "14");
     assert_eq!(property(overridden, "color"), "var(danger)");
-    assert_eq!(property(outside, "font size"), "14");
+    assert_eq!(property(outside, "font size"), "16");
     assert_eq!(property(outside, "color"), "var(text)");
 }

@@ -795,7 +795,7 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                     on_click={move || ask_core(CoreCommand::NewSession(area.with_untracked(|area| area.session_type)))}
                 />
             </Section>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
                 <Button
                     label="Keep the current session"
                     @test_id={"sessions.keep"}

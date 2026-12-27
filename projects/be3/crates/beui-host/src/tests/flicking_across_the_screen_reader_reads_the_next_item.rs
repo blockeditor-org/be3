@@ -4,7 +4,7 @@ use crate::styled::*;
 
 #[test]
 fn flicking_across_the_screen_reader_reads_the_next_item() {
-    let (document, [_heading, _body]) = toolbar_of(|| {
+    let (document, [heading, _body]) = toolbar_of(|| {
         [
             view! {
                 <Text style=TextStyle::HEADING>"Settings"</Text>
@@ -18,8 +18,9 @@ fn flicking_across_the_screen_reader_reads_the_next_item() {
     harness.enable_screen_reader();
     harness.frame(Vec::new());
 
-    harness.touch(TouchPhase::Start, pos2(100.0, 40.0));
-    harness.touch(TouchPhase::End, pos2(240.0, 40.0));
+    let y = harness.rect(heading).center().y;
+    harness.touch(TouchPhase::Start, pos2(100.0, y));
+    harness.touch(TouchPhase::End, pos2(240.0, y));
     harness.frame(Vec::new());
 
     assert_eq!(harness.reading().as_deref(), Some("Pick a theme, text"));

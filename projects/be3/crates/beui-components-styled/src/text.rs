@@ -288,7 +288,7 @@ impl TextStyle {
     }
 }
 
-/// `size`, a height that holds text, as tall as the person's larger text needs
+/// `size`, a height or a width that holds text, with the room the person's larger text needs
 /// (`use_text_scale`).
 pub fn use_text_room(size: impl IntoProp<Size>) -> Memo<Size> {
     let size = size.into_prop();

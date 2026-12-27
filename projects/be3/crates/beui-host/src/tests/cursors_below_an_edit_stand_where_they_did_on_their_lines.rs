@@ -97,9 +97,8 @@ fn cursors_below_an_edit_stand_where_they_did_on_their_lines() {
     harness.click(pos2(caret.min.x + 0.25, caret.center().y));
     assert_eq!(state.caret_indices(), [line], "a click lands on its byte");
 
-    let marker = at(state, "[ ]");
-    let checkbox = text_caret(&mut harness, state, marker);
-    harness.click(pos2(checkbox.min.x + 9.0, checkbox.center().y));
+    let checkbox = harness.center(harness.find("text.checkbox.3"));
+    harness.click(checkbox);
     harness.frame(Vec::new());
     assert_eq!(
         String::from_utf8(state.bytes().to_vec()).expect("the text is text"),

@@ -10,6 +10,7 @@ use crate::list::List;
 use crate::place::{Place, Placed};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize};
+use crate::theme::{Density, use_density};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -47,8 +48,11 @@ impl Place {
         Padding::symmetric(horizontal, vertical)
     }
 
-    pub(crate) fn width(self, icon_only: bool) -> Length {
+    pub(crate) fn width(self, icon_only: bool, density: Density) -> Length {
         match (self, icon_only) {
+            (Place::Page | Place::Line, true) if density == Density::Comfortable => {
+                Length::AtLeast(Size::Touch)
+            }
             (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, true) => Length::AtLeast(MIN_HIT),
             (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
@@ -56,8 +60,11 @@ impl Place {
         }
     }
 
-    pub(crate) fn height(self, icon_only: bool) -> Length {
+    pub(crate) fn height(self, icon_only: bool, density: Density) -> Length {
         match (self, icon_only) {
+            (Place::Page | Place::Line, _) if density == Density::Comfortable => {
+                Length::AtLeast(Size::Touch)
+            }
             (Place::Bar, _) => Length::AtLeast(Size::Toolbar),
             (Place::Row, _) => Length::AtLeast(MIN_HIT),
             (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
@@ -404,8 +411,9 @@ pub fn ButtonFace(
         }
         (place, icon_only) => place.padding(icon_only),
     });
-    let width = create_memo(move || place.get().width(icon_only.get()));
-    let height = create_memo(move || place.get().height(icon_only.get()));
+    let density = use_density();
+    let width = create_memo(move || place.get().width(icon_only.get(), density.get()));
+    let height = create_memo(move || place.get().height(icon_only.get(), density.get()));
     view! {
         <Tooltip label={tooltip}>
             <FocusRing

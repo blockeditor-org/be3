@@ -7,7 +7,6 @@ use beui_text_editor_core::{EditorCommand, TextBuffer, TextLanguage};
 use std::sync::Arc;
 
 const TEXT: &str = "- [ ] buy milk\nplain line";
-const HALF_CHECKBOX: f32 = 9.0;
 
 fn text(state: &TextAreaState) -> String {
     String::from_utf8_lossy(&state.bytes()).into_owned()
@@ -40,7 +39,6 @@ fn clicking_a_markdown_checkbox_in_a_text_area_toggles_it_without_moving_the_car
     harness.frame(Vec::new());
     let state = held.get_untracked().expect("the text area was built");
     let plain = TEXT.find("plain").expect("the text has a plain line") + 3;
-    let marker = TEXT.find('[').expect("the text has a checkbox");
 
     let caret = text_caret(&mut harness, state, plain);
     harness.click(pos2(caret.min.x + 0.25, caret.center().y));
@@ -49,8 +47,7 @@ fn clicking_a_markdown_checkbox_in_a_text_area_toggles_it_without_moving_the_car
     assert!(focused.is_some(), "the text area took the focus");
     assert_eq!(checkbox_toggled(&harness), vec![Some(Toggled::False)]);
 
-    let checkbox = text_caret(&mut harness, state, marker);
-    let checkbox = pos2(checkbox.min.x + HALF_CHECKBOX, checkbox.center().y);
+    let checkbox = harness.center(harness.find("text.checkbox.0"));
     harness.click(checkbox);
     harness.frame(Vec::new());
     assert_eq!(text(&state), "- [x] buy milk\nplain line");
