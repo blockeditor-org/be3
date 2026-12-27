@@ -1,7 +1,8 @@
 // be-root on the web: the root runs on the page and shows the signed-in workspace, its tree
-// reaches drive, and the page shows its frame in canvases of its own in #layers over the host's
-// canvas: the root's own surface, which it draws on the page's device, and the screens of the
-// apps it embeds (the workspace's files among them), which their workers draw. drive's `paint`
+// reaches drive, and the page shows its frame in elements of its own in #layers over the host's
+// canvas: the fill under everything, and the screens of the apps it embeds (the workspace's files
+// among them), which their workers draw. A surface of the root's own has a canvas only while it
+// shows something. drive's `paint`
 // reads the frame as the root and its apps painted it, placed where its layers show them. Then,
 // with nothing left to do, the page under the root runs no frames: the host asks the root for
 // none while nothing wants one.
@@ -12,29 +13,26 @@ export default async function (test) {
     // The harness opened the page and found the workspace's files in the root's tree.
     const { drive, page } = test;
 
-    // The colour at the middle of each canvas the page shows the root's frame in, by its kind,
-    // once each kind shows something there.
-    const shown = await test.until(
+    // Once the root's fill covers the page and an app's screen shows something at its middle.
+    await test.until(
         () =>
             page.evaluate(() => {
-                const shows = {};
-                for (const canvas of document.querySelectorAll("#layers canvas")) {
+                const fill = document.querySelector("#layers [data-kind=fill]")?.getBoundingClientRect();
+                if (!fill || Math.round(fill.right) !== innerWidth || Math.round(fill.bottom) !== innerHeight) return false;
+                for (const canvas of document.querySelectorAll("#layers canvas[data-kind=screen]")) {
                     const { width, height } = canvas;
                     if (width === 0 || height === 0) continue;
                     const reader = new OffscreenCanvas(width, height).getContext("2d");
                     reader.drawImage(canvas, 0, 0);
                     const [, , , alpha] = reader.getImageData(width >> 1, height >> 1, 1, 1).data;
-                    if (alpha !== 0) shows[canvas.dataset.kind] = true;
+                    if (alpha !== 0) return true;
                 }
-                return shows.root && shows.screen ? shows : undefined;
+                return false;
             }),
-        "the root's canvas and an app's screen to show something",
+        "the root's fill and an app's screen to show",
     );
-    if (!shown.root || !shown.screen) {
-        throw new Error(`the page shows the root's frame in ${JSON.stringify(shown)}`);
-    }
 
-    // The window's painting holds the root's own surface and the workspace's screens, with their
+    // The window's painting holds the root's own surfaces and the workspace's screens, with their
     // text, where a painting of the host's canvas alone, which shows only the background, is a
     // few dozen bytes.
     const painting = await drive("paint", "root.paint");

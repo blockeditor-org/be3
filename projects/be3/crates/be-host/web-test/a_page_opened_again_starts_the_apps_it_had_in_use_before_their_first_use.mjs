@@ -19,6 +19,11 @@ export default async function (test) {
     await drive("synced");
     await press('Button "Close tab"');
     await drive("wait", "No file open");
+    // The tabs a page has are kept once they were still for a second
+    // (projects/be3/decisions/view_state_is_sent_once_it_is_still.md). Not `synced`, which waits
+    // 30 s for the edit to be sealed: as long as the text's app idles before it stops.
+    await drive("pause", "1100");
+    await drive("settle");
     await test.close();
 
     // What the page starts a worker with, from its first: an app started and stopped again counts.

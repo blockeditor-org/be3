@@ -56,8 +56,15 @@ export default async function (test) {
             return picture.filter((pixel) => Math.max(...pixel) < 96).length > 50;
         }, `the tile to show the rectangle ${when}`);
     };
-    const noneRuns = (when) =>
-        test.until(async () => !(await drive("running")).includes("infinite-canvas"), `no canvas editor to run ${when}`);
+    // `running` lists the apps that stopped too.
+    const noneRuns = async (when) => {
+        let running;
+        await test
+            .until(async () => !/infinite-canvas .* in \d/.test((running = await drive("running"))), "no canvas editor to run")
+            .catch((error) => {
+                throw new Error(`${error.message} ${when}:\n${running}`);
+            });
+    };
 
     const display = async (name) => {
         await press("#file-tree.view");
@@ -105,9 +112,11 @@ export default async function (test) {
             };
         });
     }
+    const stopped = test.page.waitForEvent("console", (line) =>
+        line.text().includes("be3.infinite-canvas stopped: stopped by the test"),
+    );
     await drive("--no-settle", "drag", at(0.6, 0.6).join(","), at(0.6, 0.7).join(","));
-    await drive("wait", 'Alert "Canvas stopped');
-    await press('Button "Dismiss"');
+    await stopped;
     await drive("settle");
     await drive("wait", "#infinite-canvas.canvas");
     await display("tree");

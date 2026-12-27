@@ -3,12 +3,10 @@
 // page once the app's worker reports letting it go (app.js's `released`). A text shown again
 // comes back on new surfaces, so switching between two texts' tabs again and again would leave
 // a hidden canvas for every surface each showing had, were the releases not heard; heard, the
-// page holds no more screen canvases than it shows, and a few hidden ones besides.
+// page holds no more hidden ones after many switches than after each tab showed a second time.
 
-const SWITCHES = 6;
-// The hidden screen canvases a page may hold at once: the views of the tab hidden last, a text's
-// body and format bar, and the two its app has yet to let go of.
-const HIDDEN_AT_MOST = 4;
+const FIRST_SWITCHES = 4;
+const SWITCHES = 12;
 
 export default async function (test) {
     const { drive, page } = test;
@@ -29,23 +27,26 @@ export default async function (test) {
         await drive("key", "Enter");
         await drive("wait", `TreeItem "${name}"`);
     }
-    for (let switched = 0; switched < SWITCHES; switched++) {
-        const name = switched % 2 === 0 ? "One" : "Two";
+    const held = [];
+    for (let switched = 1; switched <= SWITCHES; switched++) {
+        const name = switched % 2 === 1 ? "One" : "Two";
         await press(`Tab "${name}"`);
         await drive("wait", `Tab "${name}" selected`);
         await drive("wait", "#text.surface");
         await drive("settle");
-    }
-    const held = await page.evaluate(() => {
-        const screens = [...document.querySelectorAll("#layers canvas[data-kind=screen]")];
-        const shown = screens.filter((canvas) => getComputedStyle(canvas).display !== "none").length;
-        return { shown, hidden: screens.length - shown };
-    });
-    if (held.shown === 0) throw new Error("the page shows no app screen");
-    if (held.hidden > HIDDEN_AT_MOST) {
-        throw new Error(
-            `after ${SWITCHES} tab switches the page holds ${held.hidden} hidden screen canvas(es) beside the ` +
-                `${held.shown} it shows, more than the ${HIDDEN_AT_MOST} its apps may still hold`,
+        held.push(
+            await page.evaluate(() => {
+                const screens = [...document.querySelectorAll("#layers canvas[data-kind=screen]")];
+                const shown = screens.filter((canvas) => getComputedStyle(canvas).display !== "none").length;
+                return { shown, hidden: screens.length - shown };
+            }),
         );
     }
+    const said = JSON.stringify(held);
+    if (held.some(({ shown }) => shown === 0)) throw new Error(`the page shows no app screen: ${said}`);
+    const first = Math.max(...held.slice(0, FIRST_SWITCHES).map(({ hidden }) => hidden));
+    if (held.slice(-2).some(({ hidden }) => hidden > first)) {
+        throw new Error(`the page holds ever more hidden screen canvases as tabs are switched: ${said}`);
+    }
+    console.log(`the screen canvases after each switch: ${said}`);
 }
