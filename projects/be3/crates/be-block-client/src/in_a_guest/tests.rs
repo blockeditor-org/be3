@@ -15,6 +15,7 @@ use be_wasm_host::{
 use be_block_client_guest_testing::{Ask, ENTRY, Told};
 
 mod a_guest_peer_reaches_the_server_through_its_granted_network_and_keeps_its_refs_in_its_directory;
+mod a_guest_seals_content_to_the_object_a_native_build_seals_it_to;
 
 const GUEST: &[u8] = include_bytes!(env!("BLOCK_CLIENT_GUEST_WASM"));
 

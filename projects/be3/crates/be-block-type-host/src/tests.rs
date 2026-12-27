@@ -5,7 +5,7 @@ use be_block_client::{ClientError, Credentials, Peer, PeerConfig, RefsDb};
 use be_block_commit::CommitId;
 use be_block_content::BlockContent;
 use be_block_graph::BlockParent;
-use be_block_store::{Manifest, MemoryStore};
+use be_block_store::Manifest;
 use be_sdk_type_api::{Description, EditorId};
 use be_sdk_type_testing::ledger::Ledger;
 use be_sdk_type_testing::probe::{self, Probe};
@@ -15,6 +15,7 @@ use std::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{Host, Replicas, in_process, started};
+use memory_store::MemoryStore;
 
 mod a_block_closed_while_its_rejoin_is_held_and_opened_online_again_holds_its_journaled_edits;
 mod a_block_closed_while_its_rejoin_is_held_lets_go_of_the_join_and_closes;
@@ -39,7 +40,9 @@ mod a_closing_block_of_a_stopped_module_refuses_a_change;
 mod a_dropped_file_is_written_into_a_part_pinned_until_its_replica_goes;
 mod a_first_join_that_fails_while_connected_is_made_again;
 mod a_followers_offline_edit_merges_against_the_holders_seal_the_server_pruned;
+mod a_head_a_newer_version_saved_is_unreadable_and_not_reset;
 mod a_head_gone_everywhere_opens_once_more_then_is_unreadable;
+mod a_head_that_does_not_open_is_reset;
 mod a_head_written_on_a_seal_with_no_replica_open_is_merged_into_what_this_device_numbered;
 mod a_head_written_with_no_replica_open_is_merged_into_what_this_device_numbered;
 mod a_held_block_locked_as_it_loads_reads_once_its_key_comes_and_is_not_reset;
@@ -161,6 +164,7 @@ mod edits_typed_offline_beside_a_commit_kept_here_reach_the_server_with_it;
 mod edits_typed_offline_into_a_session_of_another_build_are_sealed_before_the_replica_diverges;
 mod edits_typed_offline_whose_seal_before_joining_fails_reach_the_server;
 mod fleet;
+mod memory_store;
 mod news_of_a_block_whose_head_stayed_moves_no_replica;
 mod only_the_types_own_app_writes_in_its_blocks_log;
 mod search_text_of_a_type_that_loads_whole_is_narrowed_to_the_keys_asked_for;
@@ -879,6 +883,48 @@ async fn block(peer: &Peer<MemoryStore>) -> Uuid {
     peer.create::<Sections>(BlockParent::Root)
         .await
         .expect("the block is made")
+}
+
+/// Opens a block of `Sections` once `spoil` did something to the first chunk of its head's
+/// content, which a replica loads: why it is unreadable, or `None` once a blank is written over it.
+async fn opened_on_a_spoiled_head(
+    (peer, shared): (&Arc<Peer<MemoryStore>>, &Arc<Mutex<Quiet>>),
+    replicas: &mut Replicas<Quiet>,
+    spoil: impl FnOnce(&MemoryStore, be_lib_parts::Hash),
+) -> Option<String> {
+    let block = block(peer).await;
+    let saved = peer
+        .save(block, &base(), None)
+        .await
+        .expect("the block is written");
+    let be_block_client::Saved::Published(head) = saved else {
+        panic!("the head reached the server: {saved:?}");
+    };
+    let loaded = peer.load_head(block, head).await.expect("the head loads");
+    let objects = peer.objects_of(&loaded.manifest).await;
+    let [root, chunk, ..] = objects.expect("its nodes read")[..] else {
+        panic!("its content is a chunk or more under a node");
+    };
+    assert_eq!(root, loaded.manifest.root.expect("it has content").hash());
+    let store = DEVICE_STORE.take().expect("a device signed in");
+    spoil(&store, chunk);
+    DEVICE_STORE.set(Some(store));
+
+    replicas
+        .open((peer, shared), block, Sections::CONTENT_TYPE, true)
+        .await
+        .expect("the block opens");
+    loop {
+        let unreadable = replicas.status(block).and_then(|status| status.unreadable);
+        if peer.remote_head(block).await.expect("the server answers") != Some(head) {
+            return None;
+        }
+        if unreadable.is_some() {
+            return unreadable;
+        }
+        replicas.woken().await;
+        replicas.pump((peer, shared)).await;
+    }
 }
 
 /// A block of `Sections` at a published head, with a definition naming it "Renamed" kept in the

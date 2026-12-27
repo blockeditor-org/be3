@@ -18,6 +18,8 @@ fn a_seal_made_by_a_newer_version_says_so() {
         assert!(matches!(keyring.open(&flipped), Err(StoreError::Corrupt)));
     }
 
-    let refused = packing::unpack(2, b"packed".to_vec(), 6);
-    assert!(matches!(refused, Err(StoreError::Newer)));
+    for length in [6, packing::LONGEST + 1] {
+        let refused = packing::unpack(2, b"packed".to_vec(), length);
+        assert!(matches!(refused, Err(StoreError::Newer)));
+    }
 }

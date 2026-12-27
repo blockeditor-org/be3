@@ -21,7 +21,7 @@ fn a_chunk_that_is_not_as_long_as_it_is_named_is_refused() {
 
     // As long as it says, but too long for a chunk.
     let zeros = vec![0; LONGEST + 1];
-    let (mark, packed) = pack(&zeros);
+    let (mark, packed) = pack(&zeros).unwrap();
     assert_eq!(mark, ZSTD);
     let refused = unpack(mark, packed.into_owned(), zeros.len());
     assert!(matches!(refused, Err(StoreError::Corrupt)));
@@ -30,7 +30,7 @@ fn a_chunk_that_is_not_as_long_as_it_is_named_is_refused() {
 
     // A frame that names fewer bytes than it unpacks to: its length is the two bytes after its
     // magic and its descriptor, less 256.
-    let (_, packed) = pack(&[0; 1_000]);
+    let (_, packed) = pack(&[0; 1_000]).unwrap();
     let mut packed = packed.into_owned();
     assert_eq!(packed[5..7], (1_000u16 - 256).to_le_bytes());
     packed[5..7].copy_from_slice(&(600u16 - 256).to_le_bytes());

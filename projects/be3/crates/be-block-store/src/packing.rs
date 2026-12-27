@@ -21,41 +21,60 @@ const LEVEL: i32 = 1;
 pub(crate) const LONGEST: usize = ChunkerConfig::DEFAULT.maximum;
 
 /// `plain` as it is to be sealed, with its mark: packed when that is smaller, else as it is.
-pub(crate) fn pack(plain: &[u8]) -> (u8, Cow<'_, [u8]>) {
-    let mut packed = vec![0; plain.len().saturating_sub(1)];
-    // An error is what does not get smaller, and so does not fit.
-    match bulk::compress_to_buffer(plain, packed.as_mut_slice(), LEVEL) {
-        Ok(length) => {
-            packed.truncate(length);
-            (ZSTD, Cow::Owned(packed))
-        }
-        Err(_) => (PLAIN, Cow::Borrowed(plain)),
-    }
+/// Fails only for want of memory: sealed as it is, the chunk would be another object for it.
+pub(crate) fn pack(plain: &[u8]) -> Result<(u8, Cow<'_, [u8]>), StoreError> {
+    let packed = bulk::compress(plain, LEVEL)?;
+    Ok(match packed.len() < plain.len() {
+        true => (ZSTD, Cow::Owned(packed)),
+        false => (PLAIN, Cow::Borrowed(plain)),
+    })
 }
 
 /// The `length` bytes that `packed`, marked `mark`, was made from. Anything that unpacks to
 /// another length is refused.
 pub(crate) fn unpack(mark: u8, packed: Vec<u8>, length: usize) -> Result<Vec<u8>, StoreError> {
+    if !matches!(mark, PLAIN | ZSTD) {
+        return Err(StoreError::Newer);
+    }
     if length > LONGEST {
         return Err(StoreError::Corrupt);
     }
     let plain = match mark {
         PLAIN => packed,
-        ZSTD => {
-            let named = zstd_safe::get_frame_content_size(&packed);
-            if !matches!(named, Ok(Some(named)) if named == length as u64) {
+        _ => {
+            if !is_one_frame(&packed, length) {
                 return Err(StoreError::Corrupt);
             }
+            let mut unpacker = bulk::Decompressor::new()?;
             let mut plain = vec![0; length];
-            let unpacked = bulk::decompress_to_buffer(&packed, plain.as_mut_slice());
+            let unpacked = unpacker.decompress_to_buffer(&packed, plain.as_mut_slice());
             let unpacked = unpacked.map_err(|_| StoreError::Corrupt)?;
             plain.truncate(unpacked);
             plain
         }
-        _ => return Err(StoreError::Newer),
     };
     match plain.len() == length {
         true => Ok(plain),
         false => Err(StoreError::Corrupt),
     }
+}
+
+/// Whether `packed` is one zstd frame and nothing else, which says it holds `length` bytes, names
+/// no dictionary and needs no window longer than a chunk: zstd itself reads any number of frames,
+/// skipping those that hold no content, and allows longer windows on some machines than others.
+fn is_one_frame(packed: &[u8], length: usize) -> bool {
+    // The magic number, the descriptor, then the window's, unless the frame is a single segment,
+    // whose window is its content (RFC 8878, 3.1.1).
+    let &[0x28, 0xb5, 0x2f, 0xfd, descriptor, window, ..] = packed else {
+        return false;
+    };
+    let single_segment = descriptor & 0x20 != 0;
+    let names_dictionary = descriptor & 0x3 != 0;
+    let base = 1_u64 << (10 + (window >> 3));
+    let window = base + base / 8 * u64::from(window & 0x7);
+    let named = zstd_safe::get_frame_content_size(packed);
+    !names_dictionary
+        && (single_segment || window <= LONGEST as u64)
+        && matches!(named, Ok(Some(named)) if named == length as u64)
+        && zstd_safe::find_frame_compressed_size(packed) == Ok(packed.len())
 }

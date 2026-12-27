@@ -34,7 +34,7 @@ fn a_guest_peer_reaches_the_server_through_its_granted_network_and_keeps_its_ref
         .expect("the guest takes the ask");
     let block = match told(&mut guest, &woken) {
         Told::Made { block } => block,
-        Told::Failed(why) => panic!("the guest made no note: {why}"),
+        other => panic!("the guest made no note: {other:?}"),
     };
 
     let reader = runtime.block_on(peer(&url, identity, &token, Some(organization)));
