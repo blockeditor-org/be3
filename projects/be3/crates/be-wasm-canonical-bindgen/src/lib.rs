@@ -69,8 +69,8 @@ impl Parse for Options {
 /// - `exports`, a module per interface the world exports, with the name each function has in the
 ///   guest;
 /// - `<world>_imports!`, which hands a macro every import: its glue, its module and name, the two
-///   as `module#name`, whether its result may hold lists (`be_wasm_canonical::Guest::owe`), and
-///   its core signature.
+///   as `module#name`, whether its result may hold lists (`be_wasm_canonical::Guest::owe`), which
+///   of its core parameters are or may be pointers, a bit each, and its core signature.
 ///
 /// A function that waits is left out, as `guest!` leaves it out.
 #[proc_macro]
