@@ -167,9 +167,11 @@ pub const BUDGET_PER_BYTE: u64 = 64;
 pub enum ErrorKind {
     /// The input ended inside a value, or packed numbers ended inside one.
     Truncated,
-    /// A key longer than its varint can be, with a wire type the format does not have, or with
-    /// id zero.
+    /// A key with a wire type the format does not have or with id zero, or not in its shortest
+    /// form.
     BadKey,
+    /// A length or a list's count not in its shortest form.
+    BadLength,
     Wire {
         expected: Wire,
         found: Wire,
@@ -278,6 +280,36 @@ pub enum ListForm {
     Packed(Number),
 }
 
+/// How an integer's bytes are widened: a field's integer is written in the fewest of 1, 2, 4, 8 or
+/// 16 bytes that hold it, from which widening gives it back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Integer {
+    /// With zeros.
+    Unsigned,
+    /// With its sign bit.
+    Signed,
+}
+
+impl Integer {
+    /// The wire type of the fewest bytes that hold the integer `bytes` are, little-endian.
+    pub(crate) fn narrowest(self, bytes: &[u8]) -> Wire {
+        let filled = match (self, bytes.last()) {
+            (Integer::Signed, Some(last)) if last & 0x80 != 0 => 0xff,
+            _ => 0,
+        };
+        let used = bytes.iter().rposition(|byte| *byte != filled);
+        // A signed one's highest bit is its sign.
+        let signed = |at: usize| self == Integer::Signed && (bytes[at] ^ filled) & 0x80 != 0;
+        match used.map_or(1, |at| at + 1 + usize::from(signed(at))) {
+            0..=1 => Wire::Fixed8,
+            2 => Wire::Fixed16,
+            3..=4 => Wire::Fixed32,
+            5..=8 => Wire::Fixed64,
+            _ => Wire::Fixed128,
+        }
+    }
+}
+
 impl ListForm {
     pub const fn wire(self) -> Wire {
         match self {
@@ -298,6 +330,10 @@ pub trait Encode {
 
     /// How its values sit in a list.
     const LIST: ListForm = ListForm::Items;
+
+    /// Which integer it is, if it is one: a field's is written narrow (`Integer`). In a list it
+    /// keeps its type's width.
+    const INTEGER: Option<Integer> = None;
 
     /// What the derive checks at compile time, forced by `encode`: that a frozen type holds only
     /// frozen types.
@@ -344,7 +380,7 @@ pub trait Encode {
     where
         Self: Sized,
     {
-        w.list_header(Self::WIRE, items.len())?;
+        w.list_header(Self::WIRE, items.len());
         for item in items {
             w.value(item)?;
         }
@@ -361,7 +397,7 @@ pub fn encode_items<'a, T: Encode + 'a>(
 ) -> Result<(), Error> {
     match T::LIST {
         ListForm::Items => {
-            w.list_header(T::WIRE, items.len())?;
+            w.list_header(T::WIRE, items.len());
             for item in items {
                 w.value(item)?;
             }
@@ -519,31 +555,41 @@ pub fn examples_within<T>(examples: impl FnOnce() -> Vec<T>) -> Vec<T> {
     found
 }
 
-/// `value` encoded alone, as `decode` reads it.
+/// `value` encoded alone, as `decode` reads it: field 1 of a message (`Value::outermost`).
 pub fn encode<T: Encode + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
-    let mut w = Writer::new().outermost(T::WIRE);
-    value.encode(&mut w)?;
+    let mut w = Writer::new();
+    w.field(Key::new(1), value)?;
     Ok(w.into_bytes())
 }
 
 /// How many bytes `encode` gives, found without writing them.
 pub fn encoded_len<T: Encode + ?Sized>(value: &T) -> Result<usize, Error> {
-    let mut w = Writer::counting().outermost(T::WIRE);
-    value.encode(&mut w)?;
+    let mut w = Writer::counting();
+    w.field(Key::new(1), value)?;
     Ok(w.len())
 }
 
 /// A `T` from exactly `bytes`, as `encode` wrote it, allocating at most `BUDGET_BASE` plus
 /// `BUDGET_PER_BYTE` for each byte.
 pub fn decode<'de, T: Decode<'de>>(bytes: &'de [u8]) -> Result<T, Error> {
-    let budget = BUDGET_BASE.saturating_add(BUDGET_PER_BYTE.saturating_mul(bytes.len() as u64));
-    decode_with_budget(bytes, budget)
+    decode_with_budget(bytes, budget_for(bytes))
+}
+
+fn budget_for(bytes: &[u8]) -> u64 {
+    BUDGET_BASE.saturating_add(BUDGET_PER_BYTE.saturating_mul(bytes.len() as u64))
+}
+
+/// A `T` from a value's wire type and bytes alone (`Reader::raw_field`), allocating as `decode`
+/// does.
+pub fn decode_raw<'de, T: Decode<'de>>(wire: Wire, bytes: &'de [u8]) -> Result<T, Error> {
+    let _budget = Budget::start(budget_for(bytes));
+    T::decode(Value::of_raw(wire, bytes)?)
 }
 
 /// As `decode`, allocating at most `budget` bytes.
 pub fn decode_with_budget<'de, T: Decode<'de>>(bytes: &'de [u8], budget: u64) -> Result<T, Error> {
     let _budget = Budget::start(budget);
-    T::decode(Value::outermost(T::WIRE, bytes)?)
+    T::decode(Value::outermost(bytes)?)
 }
 
 /// As `decode`, refusing any bytes but the ones encoding the value gives: for bytes that are

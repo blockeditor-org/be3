@@ -187,6 +187,8 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                     encode: quote!(#s::Encode::encode(&self.0, w)),
                     extra_encode: quote! {
                         const LIST: #s::ListForm = <#inner as #s::Encode>::LIST;
+                        const INTEGER: ::std::option::Option<#s::Integer> =
+                            <#inner as #s::Encode>::INTEGER;
                         fn is_absent(&self) -> bool { #s::Encode::is_absent(&self.0) }
                         fn encode_list(
                             items: &[Self],
