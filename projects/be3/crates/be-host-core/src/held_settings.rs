@@ -251,18 +251,33 @@ impl<R: Kind> HeldSettings<R> {
 
     /// Writes `edit`, made of what it lands on, to `layer`: one for every device lands on this
     /// device's while only that one has a block, and one for a layer whose block is not read yet
-    /// waits for it. Refused where that layer is `locked`.
+    /// waits for it. Refused where that layer is `locked`, which the person is told of.
     pub fn write(&mut self, layer: SettingsLayer, edit: impl FnOnce(&R) -> Edit) {
+        self.put(layer, edit, true);
+    }
+
+    /// `write` of what the host itself keeps, not asked for by the person, who is not told if it
+    /// is refused.
+    pub fn keep(&mut self, layer: SettingsLayer, edit: impl FnOnce(&R) -> Edit) {
+        self.put(layer, edit, false);
+    }
+
+    fn put(&mut self, layer: SettingsLayer, edit: impl FnOnce(&R) -> Edit, asked: bool) {
         self.changed = true;
         let read = self
             .contents
             .as_mut()
             .and_then(|contents| Some((contents.target(layer)?, contents)));
         let layer = match read {
-            Some((target, _)) if self.outboxes[slot(target)].locked => return refuse::<R>(),
+            Some((target, _)) if self.outboxes[slot(target)].locked => {
+                if asked {
+                    refuse::<R>();
+                }
+                return;
+            }
             Some((target, contents)) => {
                 let own = contents.own(target);
-                let write = LayerWrite::editing(&own, &edit(&own));
+                let write = LayerWrite::editing(&own, &edit(&own), asked);
                 contents.set(target, write.wanted.clone());
                 self.outboxes[slot(target)].queue(write);
                 target
@@ -274,7 +289,7 @@ impl<R: Kind> HeldSettings<R> {
                     .last()
                     .map(|write| write.wanted.clone())
                     .unwrap_or_default();
-                let write = LayerWrite::editing(&own, &edit(&own));
+                let write = LayerWrite::editing(&own, &edit(&own), asked);
                 if let Some(contents) = &mut self.contents {
                     contents.set(layer, write.wanted.clone());
                 }
@@ -328,16 +343,19 @@ fn refuse<R: Layered>() {
 struct LayerWrite<R> {
     base: R,
     wanted: R,
+    /// Whether the person asked for it (`HeldSettings::write`).
+    asked: bool,
 }
 
 impl<R: Root + Clone> LayerWrite<R> {
     /// The write that makes `base` into `edit` applied to it.
-    fn editing(base: &R, edit: &Edit) -> Self {
+    fn editing(base: &R, edit: &Edit, asked: bool) -> Self {
         let mut document = Document::new(base);
         document.apply(edit);
         Self {
             base: base.clone(),
             wanted: document.root(),
+            asked,
         }
     }
 
@@ -467,13 +485,15 @@ impl<R> Default for Outbox<R> {
 }
 
 impl<R: Kind> Outbox<R> {
-    /// Drops what waits for a `locked` block, which would never hold it, and says so.
+    /// Drops what waits for a `locked` block, which would never hold it, and says so of what the
+    /// person asked for.
     fn drop_refused(&mut self) {
-        if self.locked && !(self.unwritten.is_empty() && self.sent.is_empty()) {
-            self.unwritten.clear();
-            self.sent.clear();
+        if self.locked {
+            let dropped = self.unwritten.drain(..).chain(self.sent.drain(..));
+            if dropped.fold(false, |any, write| any | write.asked) {
+                refuse::<R>();
+            }
             self.sent_at = None;
-            refuse::<R>();
         }
     }
 

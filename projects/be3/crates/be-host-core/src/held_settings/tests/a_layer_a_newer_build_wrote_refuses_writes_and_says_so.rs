@@ -29,7 +29,8 @@ impl LayerBlocks for Locked {
 }
 
 /// Settings a newer build changed in a way this one can't read take no write: none is sent, now or
-/// again, the settings show as they were, and the person is told at each try.
+/// again, the settings show as they were, and the person is told at each try, though not of what the
+/// host itself keeps.
 #[test]
 fn a_layer_a_newer_build_wrote_refuses_writes_and_says_so() {
     let (block, blocks) = (Uuid::new_v4(), Locked::default());
@@ -81,5 +82,9 @@ fn a_layer_a_newer_build_wrote_refuses_writes_and_says_so() {
 
     write(&mut held);
     tries(&mut held);
+    held.keep(SettingsLayer::EveryDevice, |own| {
+        own.set_mode(MONITOR, Some(SLOW))
+    });
+    assert_eq!(told(), 0);
     assert_eq!(*blocks.sent.borrow(), 0);
 }

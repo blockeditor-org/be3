@@ -99,11 +99,11 @@ pub fn change_displays(held: &mut HeldSettings<DisplaySettings>, change: &Displa
         let (was, is) = (from.display(id), to.display(id));
         if was.mode != is.mode {
             let setting = DisplaySettings::mode_setting(id);
-            let layer = match fallen_back.contains(id) {
-                true => SettingsLayer::ThisDevice,
-                false => setting.layer(&held.this_device()),
-            };
-            held.write(layer, |own| setting.set(own, is.mode));
+            let set = |own: &DisplaySettings| setting.set(own, is.mode);
+            match fallen_back.contains(id) {
+                true => held.keep(SettingsLayer::ThisDevice, set),
+                false => held.write(setting.layer(&held.this_device()), set),
+            }
         }
         if was.used != is.used {
             let setting = DisplaySettings::used_setting(id);
