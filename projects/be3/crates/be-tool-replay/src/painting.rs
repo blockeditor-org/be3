@@ -1,11 +1,14 @@
 use std::collections::BTreeMap;
 
-use be_host_recorder::{Replay, Step};
+use be_host_recorder::Step;
 use be_sdk_api::debug::paintings as of_an_app;
 use be_wasm_ops::{Carried, Connection, FrameHead, Frames, Method, OpId, OpKind, Side, Started};
-use be_wasm_root_api::paintings as of_the_root;
+use be_wasm_root_api::paintings::{self as of_the_root, WholeWindow};
 use be_wasm_sandbox_api::sandbox::embed::Call;
+use be_wasm_schema::Decode;
 use beui_paint_format::ScreenPaintings;
+
+use crate::Played;
 
 /// The op a guest is asked by, which no host came to.
 const ASKED: OpId = 1 << 62;
@@ -30,7 +33,7 @@ impl Instances {
     }
 
     /// Notes `frame`, and answers what it hands an instance, if it does, and which.
-    fn sent(&mut self, frame: &[u8]) -> Option<(OpId, Frames)> {
+    pub fn sent(&mut self, frame: &[u8]) -> Option<(OpId, Frames)> {
         let Ok((
             FrameHead::Start {
                 op, parent, method, ..
@@ -67,18 +70,37 @@ fn method(of: &'static [Method], name: &str) -> Method {
     *named.expect("the interface has the method")
 }
 
-/// What `guest` paints where its replay stands, which ends it: every screen of an app; of the root
-/// the surfaces it draws itself, as none of the instances it spawned is there to answer it.
+/// What a guest paints where its replay stands, which ends it. The root asks its apps, each of which
+/// `app` answers for, by its instance.
 pub fn painted(
-    replay: &mut Replay,
-    root: bool,
-    instances: &mut Instances,
+    guest: &mut Played,
+    app: impl FnMut(OpId) -> Option<ScreenPaintings>,
 ) -> Result<ScreenPaintings, String> {
-    let of_an_app = method(of_an_app::METHODS, "#paintings");
-    let asks = match root {
-        true => method(of_the_root::METHODS, "#paintings"),
-        false => of_an_app,
+    let asks = match guest.root {
+        true => of_the_root::METHODS,
+        false => of_an_app::METHODS,
     };
+    let painted: Vec<u8> = asked(guest, method(asks, "#paintings"), app)?;
+    match painted.is_empty() {
+        true => Ok(ScreenPaintings::default()),
+        false => ScreenPaintings::decode(&painted),
+    }
+}
+
+/// What the root says its window is where its replay stands, which ends it.
+pub fn window(root: &mut Played) -> Result<WholeWindow, String> {
+    let window: Option<WholeWindow> =
+        asked(root, method(of_the_root::METHODS, "#window"), |_| None)?;
+    window.ok_or_else(|| "the root had drawn no frame".to_owned())
+}
+
+/// What a guest answers `asks`, a call without arguments.
+fn asked<T: for<'any> Decode<'any>>(
+    guest: &mut Played,
+    asks: Method,
+    mut app: impl FnMut(OpId) -> Option<ScreenPaintings>,
+) -> Result<T, String> {
+    let of_an_app = method(of_an_app::METHODS, "#paintings");
     let start = FrameHead::Start {
         op: ASKED,
         parent: None,
@@ -87,21 +109,17 @@ pub fn painted(
     };
     let mut frames = vec![start.frame(&Carried::default())];
     for _ in 0..ROUNDS {
-        for frame in replay.ask(std::mem::take(&mut frames))? {
-            if let (FrameHead::Complete { op: ASKED, error }, painted) =
+        for frame in guest.replay.ask(std::mem::take(&mut frames))? {
+            if let (FrameHead::Complete { op: ASKED, error }, answer) =
                 FrameHead::split(&frame).map_err(|why| why.to_string())?
             {
-                if let Some(error) = error {
-                    return Err(format!("it did not say what it paints: {error:?}"));
-                }
-                let painted: Vec<u8> =
-                    be_wasm_ops::decode(painted).ok_or("what it paints cannot be read")?;
-                return match painted.is_empty() {
-                    true => Ok(ScreenPaintings::default()),
-                    false => ScreenPaintings::decode(&painted),
+                return match error {
+                    Some(error) => Err(format!("it did not answer {}: {error:?}", asks.name)),
+                    None => be_wasm_ops::decode(answer)
+                        .ok_or_else(|| format!("what it answers {} cannot be read", asks.name)),
                 };
             }
-            let Some((instance, handed)) = instances.sent(&frame) else {
+            let Some((instance, handed)) = guest.instances.sent(&frame) else {
                 continue;
             };
             let asked = handed
@@ -110,16 +128,16 @@ pub fn painted(
                 .filter_map(|frame| match FrameHead::of(frame) {
                     Ok(FrameHead::Start { op, method, .. }) if method == of_an_app.id => {
                         let head = FrameHead::Complete { op, error: None };
-                        let nothing = ScreenPaintings::default().encode();
-                        Some(head.frame(&Carried::of(&nothing)))
+                        let painted = app(instance).unwrap_or_default().encode();
+                        Some(head.frame(&Carried::of(&painted)))
                     }
                     _ => None,
                 });
             let answers: Vec<Vec<u8>> = asked.collect();
             if !answers.is_empty() {
-                frames.extend(instances.says(instance, Frames(answers)));
+                frames.extend(guest.instances.says(instance, Frames(answers)));
             }
         }
     }
-    Err("it did not say what it paints".to_owned())
+    Err(format!("it did not answer {}", asks.name))
 }

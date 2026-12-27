@@ -8,11 +8,18 @@ often as you like:
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 3 --to 41.5
+    ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 window --to 41.5
 
 The first lists the reports with what the person wrote or what stopped, the second the guests of
 report 2, the third each step of its guest 3 up to 41.5 seconds after that guest began: when, how
 long it took on the person's device, the frames in and out by method and size, and the calls of its
 host. Start with the report's `picture.png`, `text.txt` and `performance.txt` in the zip.
+
+`window` in a guest's place plays the root and every app it showed to one time, that long after the
+root began, and writes what the window showed to `target/replays/REPORT-window.png`, `.paint` and
+`.tree`, which is what `drive tree` prints of the root: search it for a test id or a label and where
+it is. An app that could not be replayed is an empty box, and the tool says which and why. Pictures
+the host kept for the root (its thumbnails) are in no recording, so they are missing.
 
 At the end of the recording, or at `--to`, the tool asks the guest what it paints and writes each screen to
 `target/replays/REPORT-GUEST-SCREEN.png` and `.paint` (`rasterize` and the paint tools read it). There
