@@ -2,6 +2,7 @@ use beui::datetime::{Date, DateTime, Time};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::unstyled::DateTimeParts;
+use beui::{Pos2, Rect, Vec2};
 
 const NODES: [(&str, usize); 5] = [
     ("src", 0),
@@ -45,6 +46,17 @@ pub fn TreeFixture() -> NodeId {
             keys.with(Vec::len)
         )
     });
+    let dropped = create_signal("nothing");
+    let dropping = create_memo(move || format!("Dropped {}", dropped.get()));
+    let bin = NodeRef::new();
+    let _site = use_drop_site(
+        Func::new(|_: usize| true),
+        Func::new(move |_: usize| {
+            let rest = Rect::from_min_size(Pos2::ZERO, Vec2::new(40.0, 20.0));
+            beui::drag::fixed(beui::drag::Candidate::new((), rest, bin))
+        }),
+        Callback::new(move |(row, ()): (usize, ())| dropped.set(NODES[row].0)),
+    );
     view! {
         <List spacing=Space::Md>
             <Frame width=Size::Custom(240.0) height=Size::Custom(200.0)>
@@ -57,6 +69,9 @@ pub fn TreeFixture() -> NodeId {
                         ..CollectionItem::default()
                     }}
                     current={selected}
+                    drag={Func::new(|rows: Vec<usize>| {
+                        rows.first().map(|row| beui::drag::Carry::new(*row))
+                    })}
                     menu={|_: usize| Some(ItemMenu::new(move || view! {
                         <MenuItem label="Rename" />
                         <MenuItem label="Delete" />
@@ -80,6 +95,9 @@ pub fn TreeFixture() -> NodeId {
                 </Collection>
             </Frame>
             <Text>{report}</Text>
+            <Frame @node_ref=&bin width=Size::Custom(240.0) @test_id="tree.bin">
+                <Text>{dropping}</Text>
+            </Frame>
         </List>
     }
 }

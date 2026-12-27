@@ -89,7 +89,9 @@ where
     let viewport = NodeRef::new();
     let density = use_density();
     let spacing = create_memo(move || spacing.get());
-    let row_size = create_memo(move || metrics(density.get()).row + spacing.get().px());
+    let sized = create_memo(move || metrics(density.get()));
+    let height = create_memo(move || Size::Custom(sized.get().row));
+    let row_size = create_memo(move || sized.get().row + spacing.get().px());
     // A row of a `VirtualList` has the space after it as its own.
     let margin = create_memo(move || Padding::ZERO.bottom(spacing.get()));
     let row = RenderFn::new(move |key: Prop<K>| {
@@ -98,7 +100,7 @@ where
                 let named = entry_test_id.call(handle.key.clone());
                 view! {
                     <Frame padding={margin}>
-                        <TreeRow handle named leading content />
+                        <TreeRow handle named sized height leading content />
                     </Frame>
                 }
             }</unstyled::CollectionEntry>
@@ -155,6 +157,8 @@ fn RevealButton(handle: CollectionRevealHandle, named: String) -> NodeId {
 fn TreeRow<K>(
     handle: CollectionEntryHandle<K>,
     named: String,
+    sized: Memo<Metrics>,
+    height: Memo<Size>,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     content: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
@@ -171,9 +175,6 @@ where
         has_menu,
         ..
     } = handle.clone();
-    let density = use_density();
-    let sized = create_memo(move || metrics(density.get()));
-    let height = create_memo(move || Size::Custom(sized.get().row));
     let (fill, border) = highlight(&handle);
     let renaming = store(part_id(&named, "rename"));
     let lead = {
@@ -185,14 +186,12 @@ where
     let area = view! {
         <LeadingAnd leading>{shown}</LeadingAnd>
     };
-    let field_height =
-        create_memo(move || Size::Custom(sized.get().row - 2.0 * OUTLINE_WIDTH.px()));
     let field = move || {
         view! {
             <LeadingAnd leading={lead()}>
                 <RenameField
                     @test_id={renaming.with(String::clone)}
-                    height={field_height}
+                    height={move || Size::Custom(sized.get().row - 2.0 * OUTLINE_WIDTH.px())}
                     padding={Space::Custom(PADDING_HORIZONTAL.px() - OUTLINE_WIDTH.px())}
                 />
             </LeadingAnd>
@@ -232,7 +231,8 @@ where
                 <Chevron
                     item={item}
                     marked={buries_current}
-                    sized={sized}
+                    sized
+                    height
                     named={part_id(&named, "chevron")}
                 />
                 <ListItem grow=1.0>
@@ -269,6 +269,7 @@ fn Chevron(
     item: Memo<CollectionItem>,
     marked: Memo<bool>,
     sized: Memo<Metrics>,
+    height: Memo<Size>,
     named: String,
 ) -> NodeId {
     let zone = create_memo(move || {
@@ -281,7 +282,7 @@ fn Chevron(
                 <unstyled::CollectionTreeToggle
                     button_test_id=named
                 >|handle: CollectionTreeToggleHandle|
-                    <ChevronFace handle item marked={marked} sized={sized} />
+                    <ChevronFace handle item marked={marked} sized height />
                 </unstyled::CollectionTreeToggle>
             </List>
         </Frame>
@@ -294,6 +295,7 @@ fn ChevronFace(
     item: Memo<CollectionItem>,
     marked: Memo<bool>,
     sized: Memo<Metrics>,
+    height: Memo<Size>,
 ) -> NodeId {
     let CollectionTreeToggleHandle {
         button:
@@ -322,7 +324,6 @@ fn ChevronFace(
     });
     let indent = create_memo(move || Space::Custom(item.get().depth as f32 * sized.get().indent));
     let width = create_memo(move || Size::Custom(sized.get().chevron));
-    let height = create_memo(move || Size::Custom(sized.get().row));
     let glyph_size = create_memo(move || sized.get().glyph);
     view! {
         <Tooltip label={label}>
