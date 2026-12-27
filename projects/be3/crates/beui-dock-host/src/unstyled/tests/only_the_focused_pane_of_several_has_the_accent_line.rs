@@ -27,6 +27,33 @@ fn only_the_focused_pane_of_several_has_the_accent_line() {
     );
     assert!(!lines_focus(&state, right));
 
+    let mut grouped = state.clone();
+    grouped.drop_entry(
+        Entry::Tab(tab(4)),
+        DockDrop::Group {
+            leaf: window,
+            onto: Entry::Tab(tab(3)),
+        },
+    );
+    let page = grouped.find(tab(4)).expect("in the window's tab").leaf;
+    assert_ne!(page, window);
+    grouped.focus(page);
+    assert_eq!(grouped.focused_bar(), Some(page));
+    assert!(
+        !lines_focus(&grouped, page),
+        "nor has the only pane of the window's only tab a line"
+    );
+    grouped.drop_entry(
+        Entry::Tab(tab(4)),
+        DockDrop::Split {
+            leaf: page,
+            side: Side::Right,
+        },
+    );
+    let half = grouped.find(tab(4)).expect("in the window's tab").leaf;
+    grouped.focus(half);
+    assert!(lines_focus(&grouped, half), "one of two there has it");
+
     state.drop_entry(
         Entry::Tab(tab(4)),
         DockDrop::Split {
