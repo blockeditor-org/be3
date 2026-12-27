@@ -4408,8 +4408,8 @@ fn pages(size: Vec2) -> Stack {
                                 id
                                 title={format!("Page {id}")}
                                 opens_in={opens_in
-                                    .get_untracked()
-                                    .map(|opens| opens.map(|from| dock::DockId::of(&from)))}
+                                .get_untracked()
+                                .map(|opens| opens.map(|from| dock::DockId::of(&from)))}
                                 on_close={move || {
                                     closed.update(|closed| closed.push(TabId::new(id)));
                                     open.update(|open| open.retain(|other| *other != id));
