@@ -697,15 +697,6 @@ impl Document {
         if self.arena.get_as::<FrameNode>(frame).inert != inert {
             self.arena.get_mut_as::<FrameNode>(frame).inert = inert;
             self.arena.changed_above(frame.id(), self.root);
-            // Every node within is described again: what the tree kept of them while the
-            // frame was inert (or was not) no longer holds.
-            let mut within = vec![frame.id()];
-            while let Some(node) = within.pop() {
-                self.accessibility_tree.get_mut().mark(node, &self.arena);
-                self.arena
-                    .get(node)
-                    .for_each_child(&mut |child| within.push(child));
-            }
         }
     }
 

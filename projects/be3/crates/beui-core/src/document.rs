@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use accesskit::Node;
 
-use crate::accessibility::{self, AccessibilityTree};
+use crate::accessibility::{self, AccessibilityTree, Mark};
 use crate::child_list::{ChildHost, NodeChildren};
 use crate::context::Context;
 use crate::damage::Damage;
@@ -735,14 +735,14 @@ impl Document {
             return;
         }
         if self.test_ids.set(id, test_id) {
-            self.arena.touch(id);
+            self.arena.describe_again(id);
         }
     }
 
     pub fn clear_test_id(&mut self, id: NodeId, test_id: &str) {
         self.test_ids.clear(id, test_id);
         if self.arena.contains(id) {
-            self.arena.touch(id);
+            self.arena.describe_again(id);
         }
     }
 
@@ -864,7 +864,7 @@ impl Document {
         self.accessibility_ranks.insert(id, rank);
         if self.accessibility.get(&id) != Some(&node) {
             self.accessibility.insert(id, node);
-            self.arena.touch(id);
+            self.arena.describe_again(id);
         }
     }
 
@@ -878,7 +878,7 @@ impl Document {
             && previous != id
             && self.descriptions.remove(&previous).is_some()
         {
-            self.arena.touch(previous);
+            self.arena.describe_again(previous);
         }
         if self.descriptions.get(&id) == description.as_ref() {
             return;
@@ -887,7 +887,7 @@ impl Document {
             Some(description) => self.descriptions.insert(id, description),
             None => self.descriptions.remove(&id),
         };
-        self.arena.touch(id);
+        self.arena.describe_again(id);
     }
 
     /// The description `set_description` gave `id`.
@@ -1498,7 +1498,7 @@ impl Document {
         }
         let children = self.placements.drop(id);
         if out.remove(&id).is_some() {
-            self.accessibility_tree.get_mut().mark(id, &self.arena);
+            self.accessibility_tree.get_mut().forget(id, &self.arena);
             self.tell_anew(id);
         }
         dropped.push(id);
@@ -1601,9 +1601,8 @@ impl Document {
         let moved = previous != Some(placed);
         out.set_space(SpaceId::of(id), given.space, rect.min.to_vec2(), given.clip);
         if moved {
-            self.accessibility_tree.get_mut().mark(id, &self.arena);
-        }
-        if moved {
+            let accessibility = self.accessibility_tree.get_mut();
+            accessibility.mark(id, Mark::MOVED, &self.arena);
             self.repaint_painter_of(id);
         }
         self.tell_placed(id, previous, placed);
@@ -1650,7 +1649,7 @@ impl Document {
             .placements
             .insert(id, held)
             .map(|held| (held.given.clip, held.culled));
-        if previous != Some(placed) || previous_held.map(|(_, was)| was) != Some(culled) {
+        if previous != Some(placed) {
             let parent = self.layout_parent;
             self.accessibility_tree
                 .get_mut()

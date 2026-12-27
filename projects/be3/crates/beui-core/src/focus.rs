@@ -794,7 +794,7 @@ impl Document {
         if !self.contains(id) {
             return;
         }
-        self.arena.touch_mut(id);
+        self.arena.describe_again(id);
         self.call_focusable_handler(id, focused, |node| &node.on_focus_change);
     }
 
