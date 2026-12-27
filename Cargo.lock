@@ -1254,7 +1254,6 @@ dependencies = [
  "futures-util",
  "js-sys",
  "rusqlite",
- "serde",
  "sha2 0.11.1",
  "tokio",
  "tracing",

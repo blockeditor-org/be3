@@ -42,8 +42,11 @@ fn a_key_searched_for_in_vain_is_searched_for_again_after_reconnecting() {
             payload: phone
                 .commits()
                 .vault()
-                // Framed as a module's relay (`Peer::relay`).
-                .seal(key, &[&[0][..], text].concat())
+                .seal(
+                    key,
+                    &be_wasm_schema::encode(&be_block_client::Relayed::Module(text.to_vec()))
+                        .expect("a relay always encodes"),
+                )
                 .expect("the phone seals with its key"),
             received: 0,
         };

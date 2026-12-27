@@ -23,10 +23,12 @@ fn a_relayed_message_sealed_with_a_key_another_search_awaits_waits_for_it() {
             replicas.pump((&peer, &shared)).await;
         }
 
+        let relayed = be_block_client::Relayed::Module(b"from the phone".to_vec());
+        let relayed = be_wasm_schema::encode(&relayed).expect("a relay always encodes");
         let payload = phone
             .commits()
             .vault()
-            .seal(key, b"\0from the phone")
+            .seal(key, &relayed)
             .expect("the phone seals with its key");
         // A search for it is on its way already.
         assert!(peer.first_search_for(key));
