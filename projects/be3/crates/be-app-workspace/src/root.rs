@@ -110,7 +110,7 @@ impl Shell {
     /// Shows a block's version history, at a commit when the request names one, as the
     /// frame's "Can't undo past here" asks.
     fn show_history(self, request: be_sdk_beui::HistoryRequest) {
-        self.workspace.layout().show(&REVISIONS);
+        self.workspace.layout().open(&REVISIONS);
         if let Some(commit) = request.commit {
             self.history.show_at(request.block_id, commit);
         }
@@ -180,7 +180,7 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
         <Frame @node_ref={&surface}>
             <List spacing=Space::None>
                 <ListItem grow=1.0>
-                    <Docking layout root=FILES>
+                    <Docking layout>
                         <DockSplit id="workspace" size={SplitSize::First(FILES_WIDTH)}>
                             <DockPane id="files" locked=true>
                                 <DockTab id=FILES title="Files" icon=ICON_FOLDER>
@@ -240,7 +240,7 @@ fn workspace_actions(workspace: Workspace) {
     .shortcut(Chord::ctrl(Key::P))
     .register();
     Action::new("workspace.settings", "Settings", move || {
-        workspace.show(SETTINGS)
+        workspace.layout().open(&SETTINGS)
     })
     .glyph(ICON_SETTINGS)
     .register();

@@ -231,8 +231,8 @@ impl Model {
     }
 
     #[cfg(not(target_os = "android"))]
-    pub(crate) fn show_tab(&self, tab: Tab) {
-        self.layout.show(&tab);
+    pub(crate) fn open_tab(&self, tab: Tab) {
+        self.layout.open(&tab);
     }
 
     pub(crate) fn open(&self, url: &str) {

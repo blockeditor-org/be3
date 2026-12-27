@@ -3,8 +3,8 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_lib_geometry::Rect;
 
 use super::{
-    Bar, DockBarPane, DockCompact, DockLock, DockSpecNode, DockState, DockVisit, Entry, Group,
-    GroupId, LeafId, Node, Restored, Split, SplitId, TabId, Tree, names::is_made,
+    Bar, DockBarPane, DockCompact, DockLock, DockSpecNode, DockState, Entry, Group, GroupId,
+    LeafId, Node, Restored, Split, SplitId, TabId, Tree, names::is_made,
 };
 
 const JOINED: &str = "joined:";
@@ -50,6 +50,13 @@ impl DockMapping<'_> {
             DockLock::Area(area) => DockLock::Area((self.key)(area)?),
             DockLock::Group(group) => DockLock::Group((self.key)(group)?),
         })
+    }
+
+    fn openers(&self, from: &DockState) -> Vec<(TabId, TabId)> {
+        let openers = from.openers().iter();
+        let mapped =
+            openers.filter_map(|(page, opener)| Some(((self.tab)(*page)?, (self.tab)(*opener)?)));
+        mapped.collect()
     }
 
     fn pane(&self, pane: &DockBarPane) -> Option<DockBarPane> {
@@ -264,7 +271,6 @@ impl DockState {
 
     fn forget_hosting_tab(&mut self, tab: TabId) {
         self.recent.retain(|other| *other != tab);
-        self.forget_visits(tab);
         if self.fullscreen == Some(tab) {
             self.fullscreen = None;
         }
@@ -370,7 +376,7 @@ impl DockState {
 
     fn forget_tab(&mut self, tab: TabId) {
         self.recent.retain(|other| *other != tab);
-        self.forget_visits(tab);
+        self.forget_page(tab);
         if self.fullscreen == Some(tab) {
             self.fullscreen = None;
         }
@@ -392,23 +398,13 @@ impl DockState {
             .focus
             .and_then(|focus| copied.leaves.get(&focus).copied())
             .or_else(|| out.leaves(main).first().copied());
-        out.root = self.root.and_then(|tab| (map.tab)(tab));
         out.recent = self
             .recent
             .iter()
             .filter_map(|tab| (map.tab)(*tab))
             .filter(|tab| out.contains(*tab))
             .collect();
-        out.history = self
-            .history
-            .iter()
-            .filter_map(|visit| {
-                Some(DockVisit {
-                    from: (map.tab)(visit.from)?,
-                    to: (map.tab)(visit.to)?,
-                })
-            })
-            .collect();
+        out.set_openers(map.openers(self));
         let host = self.group(group).and_then(|held| joined_host(&held.key));
         out.bars = self
             .bars
@@ -541,6 +537,7 @@ impl DockState {
             }
         }
         self.put_outside(group, from, map);
+        self.set_openers(map.openers(from));
         let host = self.group(group).and_then(|held| joined_host(&held.key));
         for bar in &from.bars {
             let owner = match bar.owner {

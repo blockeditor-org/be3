@@ -70,16 +70,14 @@ impl BackSlideApi {
         untrack(|| self.0.value().arrive());
     }
 
-    /// Goes back, as the system's back with no gesture does.
-    pub fn go_back(&self) {
+    /// Goes back, as the system's back with no gesture does; whether there was anywhere to go.
+    pub fn go_back(&self) -> bool {
         untrack(|| {
             let slide = self.0.value();
-            let taken = !slide.enabled.get() || slide.gesture(BackGesture::Invoked);
-            // It ended the slide of the page before, so it is for the page that one led to.
-            if !taken && slide.enabled.get() {
-                slide.gesture(BackGesture::Invoked);
-            }
-        });
+            // The first may end the slide of the page before, and is then for the page that one led
+            // to.
+            (0..2).any(|_| slide.enabled.get() && slide.gesture(BackGesture::Invoked))
+        })
     }
 }
 

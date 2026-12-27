@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::{DockState, DockVisit, Entry, LeafId, TabId};
+use super::{DockState, Entry, LeafId, TabId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DockSwitch {
@@ -14,7 +14,6 @@ pub struct DockSwitch {
 pub(super) struct DockWalk {
     tabs: Vec<Entry>,
     recent: Vec<TabId>,
-    history: Vec<DockVisit>,
     /// The tabs shown as its last step left them: others once something else showed one, from where
     /// the next press walks anew.
     left: Vec<TabId>,
@@ -72,7 +71,6 @@ impl DockState {
         let mut walk = walked.unwrap_or_else(|| DockWalk {
             tabs: self.neighbouring_tabs(),
             recent: self.recent.clone(),
-            history: self.history.clone(),
             left: Vec::new(),
         });
         let shown = self.tab_leaf().and_then(|leaf| self.active_entry(leaf));
@@ -86,7 +84,7 @@ impl DockState {
             (Some(at), true) => (at + count - 1) % count,
             (Some(at), false) => (at + 1) % count,
         };
-        self.keep_visits(walk.recent.clone(), walk.history.clone());
+        self.keep_recent(walk.recent.iter().copied());
         if let Some(entry) = tabs.get(next) {
             self.show_entry(*entry);
         }

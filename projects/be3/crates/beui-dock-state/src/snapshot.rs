@@ -22,7 +22,7 @@ impl DockState {
             }
         }
         spec.focus = self.focused_tab();
-        spec.root = self.root;
+        spec.openers.clone_from(&self.openers);
         spec.see_through.clone_from(&self.see_through);
         spec.bars = self
             .bars
@@ -86,7 +86,6 @@ impl DockState {
     pub fn from_spec(spec: &DockSpec) -> Self {
         let mut state = DockState::new(Vec::new());
         state.recent.clear();
-        state.history.clear();
         if let Some(main) = &spec.main {
             let root = state.restore_node(main);
             state.surfaces[0].root = root;
@@ -110,7 +109,7 @@ impl DockState {
             }
         }
         state.invalidate();
-        state.root = spec.root;
+        state.openers.clone_from(&spec.openers);
         state.see_through.clone_from(&spec.see_through);
         state.set_bars(&spec.bars);
         state.outside = spec.outside.clone();

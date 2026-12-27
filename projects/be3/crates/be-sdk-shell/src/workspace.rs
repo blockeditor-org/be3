@@ -428,7 +428,7 @@ impl Workspace {
     }
 
     pub fn show(&self, tab: TabId) {
-        self.layout().show(&tab);
+        self.layout().open(&tab);
     }
 
     pub fn open_block(&self, id: Uuid, block_type: Uuid) {
@@ -499,7 +499,7 @@ impl Workspace {
                     .map(|(tab, _)| *tab)
             });
             if let Some(tab) = shown {
-                self.layout().show(&tab);
+                self.layout().open(&tab);
             }
             self.history_request.set(Some(request));
         }
@@ -537,6 +537,7 @@ impl Workspace {
         self.record_type(id, block_type);
         inner.revealed.set(Some((id, self.shown_tab())));
         if let Some(files) = inner.files_tab.get() {
+            // Not opened from the tab shown: nothing is beneath the files, which are under every page.
             self.show(files);
         }
         self.rerouted();
@@ -817,7 +818,7 @@ impl Workspace {
     fn show_panel(&self, panel: HostPanel) {
         let inner = self.state.value();
         match self.panels.with_untracked(|panels| panels.contains(&panel)) {
-            true => inner.layout.show(&panel_tab(panel)),
+            true => inner.layout.open(&panel_tab(panel)),
             false => self.panels.update(|panels| panels.push(panel)),
         }
     }
@@ -1009,7 +1010,7 @@ impl Workspace {
             inner.layout.restore(restored.dock);
             // Opened before the layout was back, over what it showed.
             if let Some(latest) = latest {
-                inner.layout.show(&latest);
+                inner.layout.open(&latest);
             }
         }
     }
@@ -1207,7 +1208,7 @@ impl Workspace {
             if item.editor.is_some() {
                 self.switch_editor(tab, item);
             }
-            self.show(tab);
+            inner.layout.open(&tab);
             inner.active.set(Some(item.id));
             return;
         }

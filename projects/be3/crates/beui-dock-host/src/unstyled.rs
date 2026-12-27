@@ -32,7 +32,7 @@ use beui_components_unstyled::ChoiceOptionHandle;
 use beui_components_unstyled::DragPoint;
 use beui_components_unstyled::PopupHandle;
 use beui_components_unstyled::Window;
-use beui_components_unstyled::back_slide::{BackSlide, Unpressable};
+use beui_components_unstyled::back_slide::{BackSlide, BackSlideApi, Unpressable};
 use beui_components_unstyled::context_menu::ContextMenu;
 use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
@@ -423,6 +423,8 @@ struct State {
     in_motion: Memo<bool>,
     /// Whether a back gesture holds the stacked page (`DockHostLayout::holds_page`).
     holding_page: Signal<bool>,
+    /// The slide of the stacked dock's pages, while it is stacked.
+    slide: ComponentRef<BackSlideApi>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
 }
 
@@ -1263,10 +1265,34 @@ impl State {
 
     /// The tab that going back closes, however it was shown, and the tabs in it
     /// (`DockState::left_going_back`).
-    fn closed_going_back(&self, visit: DockVisit) -> Option<(TabId, Vec<TabId>)> {
+    fn closed_going_back(&self, visit: DockStep) -> Option<(TabId, Vec<TabId>)> {
         let left = self.state.with(|state| state.left_going_back(visit));
         let closes = self.closable.call(left.0) && self.back_closes.call(left.0);
         closes.then_some(left)
+    }
+
+    /// Shows `tab` as one opened from the tab shown (`DockState::open`). A page a stacked dock goes
+    /// back to comes back as by back, past those between, which stay open.
+    fn open(&self, tab: TabId) {
+        let way = match self.slide.try_get() {
+            Some(slide) => self
+                .state
+                .with_untracked(|state| Some((slide, state.way_back(tab)?))),
+            None => None,
+        };
+        let Some((slide, way)) = way else {
+            self.edit(|state| state.open(tab));
+            return;
+        };
+        self.edit(|state| state.shorten(&way));
+        let back = self.state.with_untracked(DockState::back);
+        let slides = back.is_some_and(|back| back.from == tab) && slide.go_back();
+        if !slides {
+            self.show(tab);
+            if let Some(back) = back {
+                self.go_back_from(back);
+            }
+        }
     }
 
     fn go_back(&self) {
@@ -1277,14 +1303,16 @@ impl State {
 
     /// Goes back as `visit` says, which a press may have done already by showing another page: that
     /// one then stays, and what going back closes closes all the same.
-    fn go_back_from(&self, visit: DockVisit) {
+    fn go_back_from(&self, visit: DockStep) {
         if !self.state.with_untracked(|state| state.contains(visit.to)) {
             return;
         }
         let closed = untrack(|| self.closed_going_back(visit));
         self.edit(|state| {
             if state.back() == Some(visit) {
-                state.go_back();
+                state.go_back(closed.is_some());
+            } else if closed.is_none() {
+                state.forget_opener(visit);
             }
         });
         if let Some((closed, _)) = closed {
@@ -2082,6 +2110,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         dragged_splits,
         moving,
         holding_page,
+        slide: ComponentRef::new(),
         in_motion: create_memo(move || moving.get() > 0),
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
@@ -2363,8 +2392,8 @@ fn DockFullscreenView(dock: State) -> NodeId {
 fn DockStack(dock: State) -> NodeId {
     let state = dock.state;
     let stacked = create_memo(move || state.with(DockState::stacked_tab));
-    let slide_api = ComponentRef::new();
-    let Arriving { covered, late } = arriving(dock, stacked, slide_api);
+    let slide_api = dock.slide;
+    let Arriving { covered, late } = arriving(dock, stacked);
     let staged = create_memo(move || {
         let tab = stacked.get()?;
         state.with(|state| state.compact_tree_of(tab))
@@ -2399,7 +2428,7 @@ fn DockStack(dock: State) -> NodeId {
     let occupied = create_memo(move || shown.with(Option::is_some));
     let backward = create_memo(move || state.with(|state| state.back().is_some()));
     // What the page sliding away goes back from. Its slide is over once another page is shown.
-    let leaving = create_signal(None::<DockVisit>);
+    let leaving = create_signal(None::<DockStep>);
     let sliding = create_memo(move || {
         state.with(|state| {
             state.back().is_some_and(|back| {
@@ -2441,7 +2470,9 @@ fn DockStack(dock: State) -> NodeId {
             beneath_page: Func::new(move |tab| page_beneath(dock, tab)),
             cover,
             offered,
-            back: Callback::new(move |()| slide_api.get().go_back()),
+            back: Callback::new(move |()| {
+                slide_api.get().go_back();
+            }),
             open_switcher: Callback::new(move |()| switching.set(true)),
         })
     });
@@ -2548,7 +2579,7 @@ fn page_beneath(dock: State, behind: TabId) -> DockStackPage {
     let mut after = dock.state.get_untracked();
     if let Some(visit) = after.back() {
         let closed = untrack(|| dock.closed_going_back(visit));
-        after.go_back();
+        after.go_back(closed.is_some());
         for tab in closed.into_iter().flat_map(|(_, tabs)| tabs) {
             after.close(tab);
         }
@@ -4551,6 +4582,10 @@ impl DockApi {
         if self.0.panels.is_alive() {
             self.0.ask_bar(request);
         }
+    }
+
+    pub(crate) fn open(&self, tab: TabId) {
+        self.0.open(tab);
     }
 
     pub(crate) fn focused_dialog(&self) -> Option<TabId> {

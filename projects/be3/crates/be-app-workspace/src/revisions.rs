@@ -402,7 +402,7 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
                                             history.choose(revision);
                                             if workspace.phone().get_untracked() && let Some(item) = history.target.get_untracked()
                                                 && let Some(tab) = workspace.tab_showing(item.id) {
-                                                workspace.layout().show(&tab);
+                                                workspace.layout().open(&tab);
                                             }
                                         }
                                     }}

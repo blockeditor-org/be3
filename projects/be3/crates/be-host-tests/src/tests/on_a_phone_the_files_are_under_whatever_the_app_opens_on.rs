@@ -29,10 +29,12 @@ fn on_a_phone_the_files_are_under_whatever_the_app_opens_on() {
     host.wait("Pane \"Text\"");
     host.pause(1000);
     host.run(&["settle"]);
-    host.restart();
-    host.run(&["resize", "390x844"]);
+    host.restart_on_a_phone("#dock.stack");
+    assert!(
+        host.shown("#dock.back"),
+        "back is there with the page, so pressed at once it does not leave the app"
+    );
     host.wait("Pane \"Text\"");
-    host.wait("#dock.back");
     host.run(&["back"]);
     host.pause(600);
     host.gone("Pane \"Text\"");
