@@ -67,7 +67,7 @@ fn spawned(grants: Grants, heard: &Heard) -> sandbox::Instance {
             clock: Clock::default(),
             pure: None,
             shipped: Arc::new(move |_| Ok(Stored::Bytes(module.clone()))),
-            recorder: Some(Arc::new(heard.clone())),
+            recorder: Some((Arc::new(heard.clone()) as Arc<dyn Recorder>).into()),
             waited_for: Arc::new(true.into()),
         },
         Arc::new(|| {}),
