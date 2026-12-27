@@ -1,4 +1,5 @@
 use crate::components::overlay::OverlayProps;
+use crate::native::reactive::bind_prop;
 use crate::reactive::Get;
 use crate::reactive::Scope;
 use crate::reactive::create_binding;
@@ -7,6 +8,7 @@ use crate::reactive::owner_scope;
 use crate::reactive::store;
 use crate::reactive::untrack;
 use beui_core::current::with_document;
+use beui_core::document::Document;
 use beui_types::NodeId;
 use beui_types::Placement;
 use std::cell::RefCell;
@@ -53,38 +55,14 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
     with_document(|document| {
         document.set_overlay_on_closed_with_parent(overlay, on_closed_with_parent)
     });
-    create_binding(move || {
-        let trigger = trigger.get();
-        with_document(|document| document.set_overlay_trigger(overlay, trigger))
-    });
-    create_binding(move || {
-        let anchor = anchor.get();
-        with_document(|document| document.set_overlay_anchor(overlay, anchor))
-    });
-    create_binding(move || {
-        let bounds = bounds.get();
-        with_document(|document| document.set_overlay_bounds(overlay, bounds))
-    });
-    create_binding(move || {
-        let beak = beak.get();
-        with_document(|document| document.set_overlay_beak(overlay, beak))
-    });
-    create_binding(move || {
-        let window = window.get();
-        with_document(|document| document.set_overlay_window(overlay, window))
-    });
-    create_binding(move || {
-        let shuts_out = shuts_out.get();
-        with_document(|document| document.set_overlay_shuts_out(overlay, shuts_out))
-    });
-    create_binding(move || {
-        let radius = scrim_radius.get();
-        with_document(|document| document.set_overlay_scrim_radius(overlay, radius))
-    });
-    create_binding(move || {
-        let shown_in = shown_in.get();
-        with_document(|document| document.set_overlay_shown_in(overlay, shown_in))
-    });
+    bind_prop(overlay, trigger, Document::set_overlay_trigger);
+    bind_prop(overlay, anchor, Document::set_overlay_anchor);
+    bind_prop(overlay, bounds, Document::set_overlay_bounds);
+    bind_prop(overlay, beak, Document::set_overlay_beak);
+    bind_prop(overlay, window, Document::set_overlay_window);
+    bind_prop(overlay, shuts_out, Document::set_overlay_shuts_out);
+    bind_prop(overlay, scrim_radius, Document::set_overlay_scrim_radius);
+    bind_prop(overlay, shown_in, Document::set_overlay_shown_in);
     create_binding(move || {
         let (placement, scrim, contains_focus) =
             (placement.get(), scrim.get(), contains_focus.get());

@@ -1,5 +1,6 @@
 use crate::components::text::TextItemProps;
 use crate::components::text::TextProps;
+use crate::native::reactive::bind_prop;
 use crate::reactive::ChildSegment;
 use crate::reactive::Children;
 use crate::reactive::Get;
@@ -17,6 +18,7 @@ use beui_core::base::text::TextNode;
 use beui_core::base::text::TextPart;
 use beui_core::base::text::TextStyle;
 use beui_core::current::with_document;
+use beui_core::document::Document;
 use beui_core::node::NodeOf;
 use beui_core::tree::ParentKind;
 use beui_types::Color;
@@ -80,18 +82,9 @@ pub(crate) fn text(props: TextProps) -> NodeId {
             with_document(|document| document.set_text(node, string))
         });
     }
-    create_binding(move || {
-        let marks = marks.get();
-        with_document(|document| document.set_text_marks(node, marks))
-    });
-    create_binding(move || {
-        let glyphs = glyphs.get();
-        with_document(|document| document.set_text_glyphs(node, glyphs))
-    });
-    create_binding(move || {
-        let carets = carets.get();
-        with_document(|document| document.set_text_carets(node, carets))
-    });
+    bind_prop(node, marks, Document::set_text_marks);
+    bind_prop(node, glyphs, Document::set_text_glyphs);
+    bind_prop(node, carets, Document::set_text_carets);
     if !on_truncated.is_empty() {
         with_document(|document| document.set_text_on_truncated(node, on_truncated));
     }
