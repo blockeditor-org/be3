@@ -44,10 +44,13 @@ Two props that look like finger claims stay apart from it:
 - `claims` (modifier claims: alt-drag and the like take a press before the controls under it)
   covers any pointer, the mouse and pen as much as a finger, and is decided at the press, not
   when a finger has moved. Folding it in would make a mouse-only rule look like a touch rule.
-- `touch_target` (formerly `claims_touch`) says whether a finger landing near the node, within
-  `TOUCH_REACH`, lands on it. It is about where a finger lands, before it moves; `takes` is about
-  movement after it lands. A region that only watches (a selectable area, a terminal) turns it
-  off and still takes no movement, and a canvas takes all movement and is still a target.
+- `touch_target` (formerly `claims_touch`) says where on the node a finger lands on it rather than
+  on a control within `TOUCH_REACH`: the whole node unless given an `Area`, which for a selectable
+  area is the lines of its text. Only a node that is one whole is reached from beside it. It is
+  about where a finger lands, before it moves; `takes` is about movement after it lands. A region
+  that only watches (a terminal) turns it off and still takes no movement, and a canvas takes all
+  movement and is still a target. What claims the press where the finger is (a selection's handle)
+  and an embedded app under it win over a control beside them too.
 
 ## Why
 

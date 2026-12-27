@@ -53,6 +53,9 @@ fn text_under(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> bool {
     if !doc.arena.contains(id) || doc.is_culled(id) || doc.is_inert(id) {
         return false;
     }
+    if !bounds(doc, rects, id).contains_half_open(pos) {
+        return false;
+    }
     let Some(visible) = rects.visible(&id) else {
         return false;
     };
@@ -342,11 +345,15 @@ fn reach(
     walked: Walk,
 ) -> Option<Hit> {
     let direct = match &walked {
-        Walk::Found(path, _) => path.iter().any(|id| {
-            interactive(doc, *id).is_some_and(|node| {
-                node.takes_presses() && covers(doc, rects, *id, &node.touch_target, pos)
-            })
-        }),
+        // What is in an embedded app is its own to find.
+        Walk::Found(path, embed) => {
+            *embed
+                || path.iter().any(|id| {
+                    interactive(doc, *id).is_some_and(|node| {
+                        node.takes_presses() && covers(doc, rects, *id, &node.touch_target, pos)
+                    })
+                })
+        }
         Walk::Declined | Walk::Nothing => false,
     };
     if touch
@@ -431,25 +438,29 @@ fn walk(doc: &mut Document, rects: &Rects, id: NodeId, pos: Pos2) -> Walk {
     }
 }
 
-fn bounds(doc: &mut Document, rects: &Rects, id: NodeId) -> Rect {
-    if doc.interact_bounds_version != Some(rects.version()) {
-        doc.interact_bounds.clear();
-        doc.interact_bounds_version = Some(rects.version());
-    }
-    if let Some(bounds) = doc.interact_bounds.get(&id) {
-        return *bounds;
+fn bounds(doc: &Document, rects: &Rects, id: NodeId) -> Rect {
+    {
+        let (version, held) = &mut *doc.interact_bounds.borrow_mut();
+        if *version != Some(rects.version()) {
+            held.clear();
+            *version = Some(rects.version());
+        }
+        if let Some(bounds) = held.get(&id) {
+            return *bounds;
+        }
     }
     let Some(rect) = rects.get(&id) else {
         return Rect::NOTHING;
     };
-    doc.interact_bounds.insert(id, rect);
+    let hold = |bounds| doc.interact_bounds.borrow_mut().1.insert(id, bounds);
+    hold(rect);
     let mut bounds = rect;
     for child in doc.arena.get(id).pointer_children(doc) {
         if rects.contains_key(&child) && doc.arena.contains(child) {
             bounds = bounds.union(self::bounds(doc, rects, child));
         }
     }
-    doc.interact_bounds.insert(id, bounds);
+    hold(bounds);
     bounds
 }
 
