@@ -25,6 +25,10 @@ pub struct Theme {
     pub hover: Color32,
     pub pressed: Color32,
     pub border: Color32,
+    /// Between the panes of a window and the pieces of its bars.
+    pub seam: Color32,
+    /// Around a floating window, to tell it from one beneath it.
+    pub window_edge: Color32,
     pub text: Color32,
     pub text_muted: Color32,
     pub accent: Color32,
@@ -53,6 +57,9 @@ pub struct Theme {
     pub track: Color32,
     pub track_hover: Color32,
     pub knob: Color32,
+    /// Whether every piece of a window is the one white, told apart by lines alone: a seam is a
+    /// hairline, and a row of pieces ends in one.
+    pub lined: bool,
     pub control_outline: Option<Color32>,
     pub knob_outline: Option<Color32>,
     pub dim: Color32,
@@ -84,6 +91,8 @@ impl Theme {
         hover: Color32::from_rgb(36, 43, 56),
         pressed: Color32::from_rgb(42, 50, 64),
         border: Color32::from_rgb(42, 50, 64),
+        seam: Color32::from_rgb(42, 50, 64),
+        window_edge: Color32::from_rgb(74, 87, 112),
         text: Color32::from_rgb(230, 235, 243),
         text_muted: Color32::from_rgb(141, 153, 174),
         accent: Color32::from_rgb(82, 137, 255),
@@ -112,6 +121,7 @@ impl Theme {
         track: Color32::from_rgb(48, 57, 73),
         track_hover: Color32::from_rgb(62, 73, 93),
         knob: Color32::from_rgb(226, 232, 244),
+        lined: false,
         control_outline: None,
         knob_outline: None,
         dim: Color32::from_rgba_unmultiplied(0, 0, 0, 96),
@@ -130,6 +140,8 @@ impl Theme {
         hover: Color32::from_rgb(24, 27, 33),
         pressed: Color32::from_rgb(36, 41, 50),
         border: Color32::from_rgb(40, 45, 55),
+        seam: Color32::from_rgb(40, 45, 55),
+        window_edge: Color32::from_rgb(72, 82, 102),
         text: Color32::from_rgb(230, 235, 243),
         text_muted: Color32::from_rgb(141, 153, 174),
         accent: Color32::from_rgb(82, 137, 255),
@@ -158,6 +170,7 @@ impl Theme {
         track: Color32::from_rgb(40, 46, 58),
         track_hover: Color32::from_rgb(54, 62, 78),
         knob: Color32::from_rgb(226, 232, 244),
+        lined: false,
         control_outline: None,
         knob_outline: None,
         dim: Color32::from_rgba_unmultiplied(0, 0, 0, 96),
@@ -176,6 +189,8 @@ impl Theme {
         hover: Color32::from_rgb(228, 232, 238),
         pressed: Color32::from_rgb(214, 219, 228),
         border: Color32::from_rgb(208, 214, 224),
+        seam: Color32::from_rgb(208, 214, 224),
+        window_edge: Color32::from_rgb(150, 160, 178),
         text: Color32::from_rgb(24, 29, 38),
         text_muted: Color32::from_rgb(92, 102, 120),
         accent: Color32::from_rgb(37, 99, 235),
@@ -204,6 +219,7 @@ impl Theme {
         track: Color32::from_rgb(196, 203, 215),
         track_hover: Color32::from_rgb(178, 186, 200),
         knob: Color32::WHITE,
+        lined: false,
         control_outline: None,
         knob_outline: Some(Color32::from_rgb(190, 197, 210)),
         dim: Color32::from_rgba_unmultiplied(16, 24, 40, 40),
@@ -222,6 +238,8 @@ impl Theme {
         hover: Color32::from_gray(232),
         pressed: Color32::from_gray(200),
         border: Color32::BLACK,
+        seam: Color32::BLACK,
+        window_edge: Color32::BLACK,
         text: Color32::BLACK,
         text_muted: Color32::from_gray(80),
         accent: Color32::BLACK,
@@ -250,6 +268,7 @@ impl Theme {
         track: Color32::from_gray(200),
         track_hover: Color32::from_gray(176),
         knob: Color32::WHITE,
+        lined: true,
         control_outline: Some(Color32::BLACK),
         knob_outline: Some(Color32::BLACK),
         dim: Color32::TRANSPARENT,
@@ -338,6 +357,7 @@ macro_rules! color_roles {
         pub struct ThemeTokens {
             pub kind: ThemeKind,
             pub referenced: bool,
+            pub lined: bool,
             $(pub $role: Color,)*
             $(pub $outline: Option<Color>,)*
             pub syntax: SyntaxColors,
@@ -348,6 +368,7 @@ macro_rules! color_roles {
                 Self {
                     kind: theme.kind,
                     referenced: false,
+                    lined: theme.lined,
                     $($role: theme.$role.into(),)*
                     $($outline: theme.$outline.map(Color::from),)*
                     syntax: theme.syntax,
@@ -357,6 +378,7 @@ macro_rules! color_roles {
             pub fn resolve(&self) -> Theme {
                 Theme {
                     kind: self.kind,
+                    lined: self.lined,
                     $($role: resolve_color(self.$role),)*
                     $($outline: self.$outline.map(resolve_color),)*
                     syntax: self.syntax,
@@ -367,6 +389,7 @@ macro_rules! color_roles {
                 Self {
                     kind,
                     referenced: true,
+                    lined: light.lined,
                     $($role: role_vars::$role.color(),)*
                     $($outline: (light.$outline.is_some() || dark.$outline.is_some())
                         .then(|| role_vars::$outline.color()),)*
@@ -404,7 +427,7 @@ pub type ThemeStore = ThemeTokensStore;
 
 color_roles! {
     roles: [
-        background, surface, control, shade, hover, pressed, border, text, text_muted, accent,
+        background, surface, control, shade, hover, pressed, border, seam, window_edge, text, text_muted, accent,
         accent_hover, accent_active, accent_soft, accent_soft_hover, on_accent, danger, danger_fill,
         danger_fill_hover, danger_fill_active, danger_soft, on_danger, warning, success, chart_1,
         chart_2, chart_3, chart_4, chart_5, chart_6,
