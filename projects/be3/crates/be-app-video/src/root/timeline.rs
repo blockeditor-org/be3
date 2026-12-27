@@ -173,9 +173,8 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
                     let offset = offset.get_untracked();
                     stops
                         .iter()
-                        .map(|stop| drag::Stop {
-                            rect: stop.rect.translate(-offset),
-                            label: stop.label.clone(),
+                        .map(|stop| {
+                            drag::Stop::new(stop.rect.translate(-offset), stop.label.clone())
                         })
                         .collect()
                 }

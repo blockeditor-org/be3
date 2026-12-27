@@ -699,7 +699,7 @@ fn step_keys(
         return false;
     }
     let flat = |_| (Vec::new(), WindowId::MAIN);
-    let stepped = driver.step(toward);
+    let stepped = driver.step(toward, true);
     driver.release(PointerId::Keyboard, !stepped, &flat);
     true
 }
@@ -730,7 +730,7 @@ fn held_keys(
     }
     let flat = |_| (Vec::new(), WindowId::MAIN);
     if let Some(toward) = arrow(press.key) {
-        driver.step(toward * shift_steps(modifiers));
+        driver.step(toward * shift_steps(modifiers), false);
         return true;
     }
     match press.key {

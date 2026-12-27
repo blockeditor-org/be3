@@ -168,7 +168,9 @@ pub use popover::{Popover, PopoverApi, PopoverContent, PopoverPopup};
 pub use presence::{Modality, OverlayPresence, OverlaysWithin, use_modal, use_overlay_presence};
 pub use press::Press;
 pub use progress::{Progress, ProgressHandle};
-pub use reorder::{Reorder, ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove};
+pub use reorder::{
+    Reorder, ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove, ReorderPlace, row_places,
+};
 pub use roving::{
     CompositeEntry, CompositeEntryApi, CompositeEntryHandle, ItemMenu, ItemMenus, Navigation,
     Roving, RovingFocus, RovingLayout, RovingOptions,

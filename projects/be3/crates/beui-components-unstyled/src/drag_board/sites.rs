@@ -338,8 +338,9 @@ impl Board {
     }
 
     /// Moves the carry the keyboard holds to the nearest place `toward` from the one it is
-    /// over, aiming at the place's zone when it has one, and says the place then chosen.
-    pub fn step(&self, toward: beui_view::types::Vec2) -> bool {
+    /// over, aiming at the place's zone when it has one, and says the place then chosen. `past` the
+    /// places into something (`Stop::into`).
+    pub fn step(&self, toward: beui_view::types::Vec2, past: bool) -> bool {
         let Some((item, chosen, drawn, last, aimed)) = self
             .placing
             .borrow()
@@ -364,6 +365,9 @@ impl Board {
         let from = chosen
             .and_then(|chosen| at_chosen(&rests, chosen, aimed.as_ref(), last.pos))
             .map_or(drawn, |at| rests[at].aim());
+        let rests: Vec<_> = (rests.into_iter())
+            .filter(|rest| !(past && rest.into))
+            .collect();
         let aims: Vec<_> = rests
             .iter()
             .map(|rest| {
