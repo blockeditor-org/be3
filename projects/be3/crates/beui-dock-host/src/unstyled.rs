@@ -3278,31 +3278,37 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
     // The document there takes its place in the row its pane would have, which it slides out from under.
     let kept = create_memo(move || dock.kept_within(leaf));
     let slide = ComponentRef::new();
+    // The canvas passes on no insets (`fluid::DockHeldSize`).
+    let covers = create_signal(Sides::ZERO);
     let parted = view! {
-        <Canvas arrangement>
-            <CanvasItem arranged={leaf_key(leaf)} clip=false>
-                <List spacing=0.0>
-                    <Show value={move || kept.with(Option::is_some)}>
-                        <ListItem sticky=true>
-                            <Dynamic
-                                value={kept}
-                                fallback={|| view! {
-                                    <Frame />
-                                }}
-                            >|kept: LeafId|
-                                <fluid::DockRowAfter dock leaf=kept />
-                            </Dynamic>
-                        </ListItem>
-                    </Show>
-                    <ListItem grow=1.0>
-                        <Glide api=slide on={kept}>
-                            <DockPage dock leaf />
-                        </Glide>
-                    </ListItem>
-                </List>
-            </CanvasItem>
-            <fluid::DockOpenings dock shape target parting />
-        </Canvas>
+        <Frame takes_insets={InsetSides::ALL} on_insets={covers}>
+            <Canvas arrangement>
+                <CanvasItem arranged={leaf_key(leaf)} clip=false>
+                    <Frame padding={covers}>
+                        <List spacing=0.0>
+                            <Show value={move || kept.with(Option::is_some)}>
+                                <ListItem sticky=true>
+                                    <Dynamic
+                                        value={kept}
+                                        fallback={|| view! {
+                                            <Frame />
+                                        }}
+                                    >|kept: LeafId|
+                                        <fluid::DockRowAfter dock leaf=kept />
+                                    </Dynamic>
+                                </ListItem>
+                            </Show>
+                            <ListItem grow=1.0>
+                                <Glide api=slide on={kept}>
+                                    <DockPage dock leaf />
+                                </Glide>
+                            </ListItem>
+                        </List>
+                    </Frame>
+                </CanvasItem>
+                <fluid::DockOpenings dock shape target parting />
+            </Canvas>
+        </Frame>
     };
     let moves = dock.counts_moving();
     let slide: GlideApi = slide.get();
