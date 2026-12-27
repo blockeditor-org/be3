@@ -600,6 +600,7 @@ struct HostStyle {
     dialog_chrome: Option<RenderFn<DockDialogHandle, NodeId>>,
     dialog_sheet: Option<RenderFn<DockDialogSheetHandle, NodeId>>,
     curves: DockCurves,
+    window_border: f32,
     bar_margin: f32,
     bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
 }
@@ -702,6 +703,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         dialog_chrome,
         dialog_sheet,
         curves,
+        window_border,
         bar_margin,
         bar_band,
     } = style;
@@ -908,6 +910,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 dialog_chrome,
                 dialog_sheet,
                 curves,
+                window_border,
                 bar_margin,
                 bar_band,
                 covers: layout.covers,
@@ -1026,6 +1029,7 @@ pub fn DockHost(
     dialog_chrome: Option<RenderFn<DockDialogHandle, NodeId>>,
     dialog_sheet: Option<RenderFn<DockDialogSheetHandle, NodeId>>,
     curves: DockCurves,
+    #[prop(default = 0.0)] window_border: f32,
     #[prop(default = 0.0)] bar_margin: f32,
     bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     #[prop(children)] content: Build<NodeId>,
@@ -1068,6 +1072,7 @@ pub fn DockHost(
         dialog_chrome,
         dialog_sheet,
         curves,
+        window_border,
         bar_margin,
         bar_band,
     };

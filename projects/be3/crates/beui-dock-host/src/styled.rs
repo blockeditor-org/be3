@@ -153,6 +153,7 @@ pub fn DockHost(
             splitter_reach=SPLITTER_REACH
             icon_sidebar_width={create_memo(move || row.get().px())}
             tab_spacing={GAP.px()}
+            window_border={WINDOW_OUTLINE.px()}
             back_shade={back_shade}
             menu={|popup: PopupHandle| view! {
                 <MenuFace popup />
