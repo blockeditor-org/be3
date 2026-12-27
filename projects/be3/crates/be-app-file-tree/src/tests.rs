@@ -409,6 +409,7 @@ fn containers(fixture: &mut Fixture, children: be_sdk_beui::ChildOperations) {
         children,
         press: Press::Zoom,
         plain_file: false,
+        frozen: true,
     };
     fixture.test.catalog(Catalog {
         types: vec![

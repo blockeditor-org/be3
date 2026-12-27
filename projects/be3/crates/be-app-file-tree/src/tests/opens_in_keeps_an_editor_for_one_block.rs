@@ -29,6 +29,7 @@ fn opens_in_keeps_an_editor_for_one_block() {
             children: ChildOperations::default(),
             press: be_sdk_beui::Press::Open,
             plain_file: false,
+            frozen: true,
         }],
         templates: Vec::new(),
         editors: vec![edits(list, "List"), edits(board, "Board")],

@@ -69,9 +69,6 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 3. **A field's blank is recorded.** A field equal to its blank is not saved, so changing the blank
    changes every old document that never set it, and nothing would notice (`TextIndentation`'s two
    spaces are in a hand-written `Default`). Record each `Model` field's blank in `schema.frozen`.
-4. **The warning.** A block of an unfrozen type shows a standing badge that it may not survive an
-   update, and so does its entry in the add menu; the host knows which types are frozen
-   (`kind.frozen`).
 5. **Text, tidied** while its bytes may still change: hold the language as a name rather than an enum of
    five.
 6. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server

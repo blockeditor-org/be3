@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::picker::PickerRoot;
 use crate::rename::RenameRoot;
 use crate::root::WorkspaceUiRoot;
+use be_sdk_beui::BlockLocation;
 
 mod a_block_in_a_tab_points_its_dialogs_at_the_tab;
 mod a_block_opened_before_the_layout_is_back_is_shown_over_it;
@@ -68,6 +69,8 @@ mod a_shown_folder_takes_no_tab_and_is_reported_as_focused_in_the_files;
 mod a_template_copied_with_no_place_is_made_in_unfiled;
 mod a_template_of_the_workspace_is_copied_into_place;
 mod a_template_without_a_dialog_is_created_and_answers_the_pick;
+mod a_type_that_is_not_frozen_is_marked_in_its_tab_and_where_it_is_offered;
+mod a_type_that_is_not_frozen_is_marked_on_a_phone;
 mod a_window_tab_is_locked_to_the_blocks_area_like_a_block_tab;
 mod a_window_tab_never_shown_is_named_and_shown_when_its_program_raises_it;
 mod a_window_tab_shows_the_icon_its_program_set;
@@ -609,6 +612,7 @@ fn catalog() -> be_sdk_beui::Catalog {
                 false => be_sdk_api::Press::Open,
             },
             plain_file: false,
+            frozen: true,
         }
     };
     be_sdk_beui::Catalog {
@@ -784,4 +788,24 @@ fn whole(revisions: Vec<be_sdk_beui::Revision>) -> be_sdk_beui::RevisionsPage {
         revisions,
         removed: Vec::new(),
     }
+}
+
+const EARLY: &str = "Early: blocks of this type may not survive an update";
+/// A catalog whose templates' type is not frozen, among types that are.
+fn early_catalog() -> be_sdk_beui::Catalog {
+    let mut types = catalog();
+    types
+        .types
+        .iter_mut()
+        .find(|entry| entry.block_type == TEMPLATE_TYPE.into_bytes())
+        .expect("the catalog lists it")
+        .frozen = false;
+    types
+}
+/// How many controls a screen reader hears the mark's words of, past their own names.
+fn described<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(fixture: &Fixture<A>) -> usize {
+    let document = fixture.test.document();
+    let tree = document.accessibility_view().expect("it is read out");
+    let said = tree.nodes().filter_map(|node| node.description());
+    said.filter(|said| said.contains(EARLY)).count()
 }

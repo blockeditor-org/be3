@@ -7,7 +7,6 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
-use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
     DockEntry, DockId, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, DockWindowPlace,
     DockingLayout, TabId,
@@ -15,11 +14,12 @@ use be_sdk_beui::beui::dock::{
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::beui::{Badge, NodeId};
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
     FailedChild, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
     LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
-    SecretText, ShareLink, ShellDialog, WindowsWatch,
+    SecretText, ShareLink, ShellDialog, WindowsWatch, early_badge,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -324,6 +324,15 @@ impl Workspace {
                 .tab(tab)
                 .and_then(|item| workspace.info(item.id))
                 .map_or(0, |info| info.unread)
+        })
+    }
+
+    /// What marks a tab whose block is of a type that is not frozen (`early_badge`).
+    pub fn tab_badge(&self, tab: TabId) -> Memo<Option<Badge>> {
+        let workspace = *self;
+        create_memo(move || {
+            let item = workspace.tab(tab)?;
+            early_badge(&workspace.types(), item.block_type)
         })
     }
 
@@ -1546,6 +1555,7 @@ pub fn BlockTab(
     let title = workspace.tab_title(tab);
     let icon = workspace.tab_glyph(tab);
     let unread = workspace.tab_unread(tab);
+    let badge = workspace.tab_badge(tab);
     let bar = RenderFn::new(move |()| match bar {
         Some(bar) => bar.call(),
         None => view! {
@@ -1565,12 +1575,20 @@ pub fn BlockTab(
             title
             icon
             unread
+            badge
             group
             may_hide
             opens_in
             on_close={move || workspace.close(tab)}
         >
-            <BlockPanel workspace={workspace} tab bar={move || bar.call(())} preview on_details on_history />
+            <BlockPanel
+                workspace={workspace}
+                tab
+                bar={move || bar.call(())}
+                preview
+                on_details
+                on_history
+            />
         </DockTab>
     }
 }

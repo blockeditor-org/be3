@@ -30,6 +30,7 @@ fn open_with_offers_the_programs_that_open_a_files_extension() {
             children: ChildOperations::default(),
             press: be_sdk_beui::Press::Open,
             plain_file: true,
+            frozen: true,
         }],
         templates: Vec::new(),
         editors: vec![

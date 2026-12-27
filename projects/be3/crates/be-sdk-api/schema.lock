@@ -600,6 +600,10 @@ struct DockArranged
   3 auto_hidden
   4 openers
 
+struct DockBadge
+  1 glyph
+  2 label
+
 struct DockBand
   1 display
   2 edge
@@ -914,6 +918,8 @@ struct DockTab
   14 may_hide
   15 node
   16 within
+  17 side_pane_of
+  18 badge
 
 enum DockTabHold
   1 Loose

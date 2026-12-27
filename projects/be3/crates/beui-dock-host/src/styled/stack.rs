@@ -7,6 +7,7 @@ use beui_view::types::{AboveEmbeds, InsetSides, Overflow, Sides};
 use crate::styled::DockMenu;
 use crate::unstyled::{DockStackHandle, DockStackPage, DockSwitcherCardHandle, DockSwitcherHandle};
 use beui_components_styled::action_row::ActionRow;
+use beui_components_styled::badge_icon::BadgeIcon;
 use beui_components_styled::button::Button;
 use beui_components_styled::empty_state::EmptyState;
 use beui_components_styled::pressable::Pressable;
@@ -25,7 +26,7 @@ use beui_view::reactive::*;
 use beui_view::types::Align2;
 use beui_view::types::Track;
 use beui_view::types::icons::{Glyph, ICON_ARROW_LEFT, ICON_ELLIPSIS_VERTICAL, ICON_X};
-use beui_view::types::{Align, Direction, TextAlign};
+use beui_view::types::{Align, Badge, Direction, TextAlign};
 
 /// What the bar leaves around it, over the page.
 const BAR_MARGIN: Space = Space::Md;
@@ -164,6 +165,7 @@ fn DockStackFace(
         title,
         notice,
         icon,
+        badge,
         backward,
         menu,
         ..
@@ -194,11 +196,11 @@ fn DockStackFace(
                             value={titled}
                             fallback={move || view! {
                                 <Frame padding={Padding::horizontal(TITLE_PADDING)}>
-                                    <DockTitle title icon noticed />
+                                    <DockTitle title icon badge noticed />
                                 </Frame>
                             }}
                         >
-                            <DockTitleButton action title icon noticed />
+                            <DockTitleButton action title icon badge noticed />
                         </Show>
                     </List>
                 </Frame>
@@ -222,6 +224,7 @@ fn DockTitleButton(
     action: Memo<Option<Action>>,
     title: Memo<String>,
     icon: Memo<Option<Glyph>>,
+    badge: Memo<Option<Badge>>,
     noticed: Memo<bool>,
 ) -> NodeId {
     let disabled = create_memo(move || {
@@ -260,7 +263,7 @@ fn DockTitleButton(
                     padding={Padding::horizontal(TITLE_PADDING)}
                     align={Align2::new(Align::Stretch, Align::Center)}
                 >
-                    <DockTitle title icon noticed />
+                    <DockTitle title icon badge noticed />
                 </Frame>
             }
         }</unstyled::Button>
@@ -268,7 +271,12 @@ fn DockTitleButton(
 }
 
 #[component]
-fn DockTitle(title: Memo<String>, icon: Memo<Option<Glyph>>, noticed: Memo<bool>) -> NodeId {
+fn DockTitle(
+    title: Memo<String>,
+    icon: Memo<Option<Glyph>>,
+    badge: Memo<Option<Badge>>,
+    noticed: Memo<bool>,
+) -> NodeId {
     let label = create_memo(move || match noticed.get() {
         true => TextColor::Accent,
         false => TextColor::Default,
@@ -283,6 +291,9 @@ fn DockTitle(title: Memo<String>, icon: Memo<Option<Glyph>>, noticed: Memo<bool>
             <ListItem shrink=1.0>
                 <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
             </ListItem>
+            <Show value={badge}>|badge: ReadSignal<Badge>|
+                <BadgeIcon badge />
+            </Show>
         </List>
     }
 }

@@ -19,6 +19,7 @@ fn zoom_in_is_offered_on_every_row_even_one_with_nothing_inside() {
             children,
             press,
             plain_file: false,
+            frozen: true,
         }
     };
     let holds = ChildOperations {

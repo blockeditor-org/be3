@@ -18,6 +18,7 @@ fn described(block_type: Uuid, name: &str) -> BlockTypeDescriptor {
         children: Default::default(),
         press: Default::default(),
         plain_file: false,
+        frozen: true,
     }
 }
 

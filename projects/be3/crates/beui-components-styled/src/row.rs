@@ -1,9 +1,11 @@
+use crate::badge_icon::BadgeIcon;
 use crate::context_menu::MenuTreeLead;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::picture::Picture;
 use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_text_room};
 use beui_view::reactive::NodeId;
+use beui_view::types::Badge;
 use beui_view::types::Image;
 use beui_view::types::MainPointer;
 use beui_view::types::icons::{Glyph, ICON_CHECK, ICON_CHEVRON_RIGHT, ICON_DOT};
@@ -122,6 +124,7 @@ pub(crate) fn RowFace(
     size: Prop<RowSize>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] detail: Prop<String>,
+    #[prop(default = None)] badge: Prop<Option<Badge>>,
     #[prop(default = String::new())] lead: Prop<String>,
     #[prop(default = String::new())] shortcut: Prop<String>,
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
@@ -164,6 +167,7 @@ pub(crate) fn RowFace(
     let image = create_memo(move || image.get());
     let pictured = create_memo(move || image.with(Option::is_some));
     let lead = create_memo(move || lead.get());
+    let badge = create_memo(move || badge.get());
     let shortcut = create_memo(move || shortcut.get());
     let trailing = create_memo(move || trailing.get());
     let trailing_glyph = create_memo(move || trailing.get().glyph());
@@ -210,6 +214,9 @@ pub(crate) fn RowFace(
                         <RowLabel size label detail color={text_color} />
                     </Frame>
                 </ListItem>
+                <Show value={badge}>|badge: ReadSignal<Badge>|
+                    <BadgeIcon badge />
+                </Show>
                 <Show value={move || !shortcut.with(String::is_empty)}>
                     <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
                         {shortcut}

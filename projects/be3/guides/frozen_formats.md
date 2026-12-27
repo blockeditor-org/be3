@@ -36,7 +36,8 @@ only by adding to it:
 - **`Schema` types** (commits, manifests, metadata, the refs database's rows, documents and
   their registers). Mark them `#[schema(frozen)]`; what they may change then is
   be-wasm-schema's to say and check. A frozen type holds only frozen types, so freezing a
-  document's root freezes all it holds.
+  document's root freezes all it holds. A block type's manifest says `frozen` too, or its tabs and
+  the add menu mark it as early (`be_sdk_beui::early_badge`); a be-tool-cli test holds it to the type.
 - **Keys and sealing.** Never change how an existing key is derived, a nonce
   is chosen or bytes are sealed. A new scheme needs a way to tell its data
   from the old, and the old stays readable.
