@@ -13,19 +13,10 @@ use super::*;
 /// How long the strip says that a moment was marked.
 const MARKED: Duration = Duration::from_secs(4);
 
-/// What is in the reports, whose recordings reach back to `since`.
-fn privacy(since: Option<String>) -> String {
-    let since = since.map_or_else(String::new, |since| format!(" since {since}"));
-    format!(
-        "Each report holds a picture of the window, what you write here, how fast the app ran, the \
-         device and the app's version, why anything stopped, and what you did and what was \
-         open{since}: whatever the workspace holds, its keys and links, contacts' names and emails, \
-         what you copied or pasted, and what a terminal showed, passwords typed there or in ordinary \
-         text included. So record in a workspace meant for testing. Left out are password fields and \
-         your account's keys. The reports stay on this device until you save them somewhere or \
-         delete them."
-    )
-}
+/// What is in the reports (projects/be3/guides/apps/runtime.md, Reports, says it in full).
+const HOLDS: &str = "A report holds a picture, what you did and the whole workspace with its keys \
+                     and links, but no account keys, nor what you type in password fields. It \
+                     stays on this device unless you save it.";
 
 /// The moment `nanos` since the Unix epoch, by its day and time.
 fn moment(nanos: u64, offset: i32) -> String {
@@ -179,10 +170,6 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
         1 => "Save 1 report".to_owned(),
         count => format!("Save {count} reports"),
     });
-    let holds = create_memo(move || {
-        let since = reporting.with(|reporting| reporting.since);
-        privacy(since.map(|since| moment(since, shown.utc_offset.get())))
-    });
     view! {
         <Page
             title={move || match stopped.with(Option::is_some) {
@@ -190,8 +177,8 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
                 false => "Reports".to_owned(),
             }}
             description={move || match stopped.get() {
-                Some(why) => format!("It stopped because {why}. {}", holds.get()),
-                None => holds.get(),
+                Some(why) => format!("It stopped because {why}. {HOLDS}"),
+                None => HOLDS.to_owned(),
             }}
             narrow=true
         >

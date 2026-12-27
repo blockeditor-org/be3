@@ -1199,6 +1199,11 @@ Then every guest is recorded (Recording a guest), and:
   other apps, when it goes; one the host ended before that goes at the next start
   (`reports/deleted.json`). While the session is locked the list does not open, and a moment can still
   be marked.
+- **What a report holds** the list says in short. In full: a picture of the window; what the person
+  writes; how fast the app ran; the device and the build; why anything stopped; and, from each
+  guest's start, all it was given: whatever the workspace holds, its keys and links, contacts' names
+  and emails, what was copied or pasted, and what a terminal showed, with any password typed there or
+  in ordinary text.
 - **A mark** keeps the time of the press, the performance report, the device, the build, each
   guest's recording so far with its module's SHA-256 and its step, and what the window showed
   (`Program::wants_capture`). A guest
