@@ -1,0 +1,631 @@
+//! The names of every block this account may view, by which a person finds one among thousands
+//! (projects/be3/guides/blocks/host.md, "The table of names"): an index in memory over the
+//! summaries this device keeps (`Peer::known_summary`), which it fills from the tree of each
+//! entry point the graph follows, and keeps up as the graph reads what changed in them.
+
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use be_block_client::{ClientError, ListedThrough, Peer};
+use be_block_graph::BlockParent;
+use be_block_protocol::{BlockSummary, ChangeCursor, DEPARTURES_KEPT};
+use uuid::Uuid;
+
+use crate::worker::{Shared, Store, Tasks};
+
+/// The most blocks a find answers.
+const FOUND: usize = 50;
+/// The words of a query looked for: no more fit the bits a row's matches are kept in.
+const WORDS: usize = 32;
+/// The most summaries one pass of the worker reads into the table.
+const READ_AT_ONCE: usize = 500;
+/// How long, in milliseconds, this device may have been away and still be told of everything
+/// that left a tree since: two days less than the server remembers it, one of them for how
+/// seldom it writes when it last was there (`NOTED`).
+const AWAY: i64 = DEPARTURES_KEPT - 2 * NOTED;
+/// How long, in milliseconds, a tree in which nothing changed goes before it is noted again
+/// that this device knows it whole.
+const NOTED: i64 = 24 * 60 * 60 * 1000;
+/// The deepest a block lies that is found: past it, its folders are taken for a loop.
+const DEEPEST: usize = 1_000;
+
+/// A block found by its name or its folders'.
+#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct NamedBlock {
+    pub id: Uuid,
+    pub content_type: Uuid,
+    /// Its own name, else its type's.
+    pub name: String,
+    /// The names of the blocks it lies in, the outermost first.
+    pub folders: Vec<String>,
+}
+
+impl crate::replies::Refusal for Vec<NamedBlock> {
+    fn refused() -> Self {
+        Vec::new()
+    }
+}
+
+struct Row {
+    content_type: Uuid,
+    /// None while its metadata does not open here.
+    name: Option<String>,
+    words: Vec<Arc<str>>,
+    parent: Option<BlockParent>,
+    /// What this account sees of the tree starts at it.
+    entry: bool,
+    /// Its parent holds it, as last heard: else it is in the trash.
+    held: bool,
+}
+
+impl Row {
+    fn of(summary: &BlockSummary, name: Option<String>, types: &HashMap<Uuid, String>) -> Self {
+        let shown = name.as_ref().or_else(|| types.get(&summary.content_type));
+        Self {
+            content_type: summary.content_type,
+            words: shown.map(|name| words(name)).unwrap_or_default(),
+            name,
+            parent: summary.parent,
+            entry: summary.entry == Some(summary.id),
+            held: summary.held || summary.unplaced.is_some(),
+        }
+    }
+
+    /// Which of `asked` start a word of its name, one bit each.
+    fn matches(&self, asked: &[Arc<str>]) -> u32 {
+        let starts = |asked: &Arc<str>| self.words.iter().any(|word| word.starts_with(&**asked));
+        bits(asked.iter().map(starts))
+    }
+}
+
+fn words(text: &str) -> Vec<Arc<str>> {
+    be_lib_search::terms(text).map(Arc::from).collect()
+}
+
+fn bits(set: impl Iterator<Item = bool>) -> u32 {
+    set.enumerate()
+        .fold(0, |bits, (at, set)| bits | u32::from(set) << at)
+}
+
+/// How well a block found matches, the best first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Rank {
+    WholeName,
+    Name,
+    /// Some words only in its folders' names.
+    NameAndFolders,
+    Folders,
+}
+
+#[derive(Default)]
+pub(crate) struct Names {
+    rows: HashMap<Uuid, Row>,
+    /// Every row's words, in order, so those that start alike lie together.
+    words: BTreeSet<(Arc<str>, Uuid)>,
+    /// The rows in each block.
+    below: HashMap<Uuid, BTreeSet<Uuid>>,
+    /// The apps' block types by name, as of `apps`: a block of another is not found.
+    types: HashMap<Uuid, String>,
+    apps: Option<Arc<crate::apps::Apps>>,
+    /// Rows to read again: those that did not open as keys arrive, and those named after
+    /// their type as the apps change.
+    again: HashSet<Uuid>,
+    /// When each block was last opened, by a count of the openings.
+    shown: HashMap<Uuid, u64>,
+    openings: u64,
+    open: HashSet<Uuid>,
+    /// The entry point whose tree is listed now.
+    filling: Option<Uuid>,
+    /// Those the server refused to list, until the next connection.
+    refused: HashSet<Uuid>,
+    /// The graph's revision at which no tree was left to list.
+    settled: Option<u64>,
+    /// The rows and words finds looked at.
+    #[cfg(test)]
+    looked: std::cell::Cell<usize>,
+}
+
+impl Names {
+    fn remove(&mut self, block: Uuid) {
+        let Some(row) = self.rows.remove(&block) else {
+            return;
+        };
+        for word in row.words {
+            self.words.remove(&(word, block));
+        }
+        if let Some(BlockParent::Block(parent)) = row.parent
+            && let Some(held) = self.below.get_mut(&parent)
+        {
+            held.remove(&block);
+            if held.is_empty() {
+                self.below.remove(&parent);
+            }
+        }
+    }
+
+    fn put(&mut self, summary: &BlockSummary, name: Option<String>) {
+        self.remove(summary.id);
+        let row = Row::of(summary, name, &self.types);
+        for word in &row.words {
+            self.words.insert((Arc::clone(word), summary.id));
+        }
+        if let Some(BlockParent::Block(parent)) = row.parent {
+            self.below.entry(parent).or_default().insert(summary.id);
+        }
+        self.rows.insert(summary.id, row);
+    }
+
+    /// Reads again what did not open: keys arrived.
+    pub(crate) fn keys_changed(&mut self) {
+        let unnamed = self.rows.iter().filter(|(_, row)| row.name.is_none());
+        self.again.extend(unnamed.map(|(block, _)| *block));
+    }
+
+    fn retype(&mut self) {
+        let apps = crate::apps::apps();
+        if self
+            .apps
+            .as_ref()
+            .is_some_and(|had| Arc::ptr_eq(had, &apps))
+        {
+            return;
+        }
+        self.types = crate::apps::block_types(apps.manifests())
+            .into_iter()
+            .map(|(content_type, described)| (content_type, described.display_name))
+            .collect();
+        self.apps = Some(apps);
+        self.keys_changed();
+    }
+
+    /// Notes the blocks open now, which a find lists before others that match as well.
+    fn opened(&mut self, open: impl Iterator<Item = Uuid> + Clone) {
+        if open.clone().count() == self.open.len()
+            && open.clone().all(|block| self.open.contains(&block))
+        {
+            return;
+        }
+        let open: HashSet<Uuid> = open.collect();
+        for block in open.difference(&self.open) {
+            self.openings += 1;
+            self.shown.insert(*block, self.openings);
+        }
+        self.open = open;
+    }
+
+    fn look(&self) {
+        #[cfg(test)]
+        self.looked.set(self.looked.get() + 1);
+    }
+
+    /// The rows with a word that starts with `word`, once for each such word.
+    fn starting<'a>(&'a self, word: &'a Arc<str>) -> impl Iterator<Item = Uuid> + 'a {
+        self.words
+            .range((Arc::clone(word), Uuid::nil())..)
+            .take_while(move |(found, _)| found.starts_with(&**word))
+            .map(|(_, block)| {
+                self.look();
+                *block
+            })
+    }
+
+    /// The rows in `blocks`, the nearest first, and not `blocks` themselves.
+    fn beneath(&self, blocks: Vec<Uuid>) -> impl Iterator<Item = Uuid> + '_ {
+        let mut seen: HashSet<Uuid> = blocks.iter().copied().collect();
+        let mut inside = VecDeque::from(blocks);
+        let mut children = None;
+        std::iter::from_fn(move || {
+            loop {
+                if let Some(child) = children.as_mut().and_then(Iterator::next) {
+                    self.look();
+                    if seen.insert(child) {
+                        inside.push_back(child);
+                        return Some(child);
+                    }
+                    continue;
+                }
+                let next = inside.pop_front()?;
+                children = self.below.get(&next).map(|held| held.iter().copied());
+            }
+        })
+    }
+
+    /// The rows that may match all of `asked`, and every one that does unless a row it lies in
+    /// does too. The rarest word gives them: a match has it in its own name, or lies in a block
+    /// that has it, where another word is in its own name. Those are the blocks beneath the
+    /// rarest word's, and among the other words' blocks: whichever are fewer. Each is counted
+    /// out beside the other, so neither is walked past the end of the shorter.
+    fn candidates(&self, asked: &[Arc<str>]) -> HashSet<Uuid> {
+        let mut scans: Vec<_> = asked.iter().map(|word| self.starting(word)).collect();
+        let mut taken: Vec<Vec<Uuid>> = vec![Vec::new(); asked.len()];
+        let rarest = 'rarest: loop {
+            for (at, scan) in scans.iter_mut().enumerate() {
+                match scan.next() {
+                    Some(block) => taken[at].push(block),
+                    None => break 'rarest at,
+                }
+            }
+        };
+        let rare = taken.swap_remove(rarest);
+        drop(scans.swap_remove(rarest));
+        let mut found: HashSet<Uuid> = rare.iter().copied().collect();
+        if taken.is_empty() || rare.is_empty() {
+            return found;
+        }
+        let mut beneath = self.beneath(rare);
+        let mut others = scans.into_iter().flatten();
+        let (mut in_rare, mut of_others) = (Vec::new(), taken.concat());
+        found.extend(loop {
+            // What was already counted out of the others is no more to walk beneath than that.
+            match beneath.next() {
+                Some(block) => in_rare.push(block),
+                None => break in_rare,
+            }
+            if in_rare.len() > of_others.len() {
+                match others.next() {
+                    Some(block) => of_others.push(block),
+                    None => break of_others,
+                }
+            }
+        });
+        found
+    }
+
+    /// The best blocks whose names or folders' names hold a word starting with each word of
+    /// `text`. `held` answers whether a block's parent holds it, where the caller knows better
+    /// than its summary.
+    fn find(&self, text: &str, held: impl FnMut(Uuid) -> Option<bool>) -> Vec<NamedBlock> {
+        let whole = words(text);
+        let mut asked = whole.clone();
+        asked.sort_unstable();
+        asked.dedup();
+        asked.truncate(WORDS);
+        if asked.is_empty() {
+            return Vec::new();
+        }
+        let all = bits(asked.iter().map(|_| true));
+        let mut paths = Paths {
+            names: self,
+            asked: &asked,
+            held,
+            reached: HashMap::new(),
+        };
+        let shows = |row: &Row| self.types.contains_key(&row.content_type);
+        let mut found: Vec<(Rank, Uuid, &Row)> = Vec::new();
+        let mut matching = Vec::new();
+        for block in self.candidates(&asked) {
+            let Some(row) = self.rows.get(&block) else {
+                continue;
+            };
+            let Some(above) = paths.above(block, row) else {
+                continue;
+            };
+            let own = row.matches(&asked);
+            if own | above != all {
+                continue;
+            }
+            matching.push(block);
+            if !shows(row) {
+                continue;
+            }
+            let rank = match own {
+                own if own == all && row.words == whole => Rank::WholeName,
+                own if own == all => Rank::Name,
+                0 => Rank::Folders,
+                _ => Rank::NameAndFolders,
+            };
+            found.push((rank, block, row));
+        }
+        // What lies in a match matches by its folders.
+        if found.len() < FOUND {
+            let missing = FOUND - found.len();
+            let inside: Vec<_> = self
+                .beneath(matching)
+                .filter_map(|block| {
+                    let row = self.rows.get(&block).filter(|row| shows(row))?;
+                    paths.above(block, row)?;
+                    Some((Rank::Folders, block, row))
+                })
+                .take(missing)
+                .collect();
+            found.extend(inside);
+        }
+        let order = |(rank, block, row): &(Rank, Uuid, &Row)| {
+            let shown = self.shown.get(block).copied().unwrap_or_default();
+            (*rank, std::cmp::Reverse(shown), row.words.len(), *block)
+        };
+        if found.len() > FOUND {
+            found.select_nth_unstable_by_key(FOUND, order);
+            found.truncate(FOUND);
+        }
+        found.sort_unstable_by_key(order);
+        found
+            .into_iter()
+            .map(|(_, block, row)| NamedBlock {
+                id: block,
+                content_type: row.content_type,
+                name: self.name(row),
+                folders: self.folders(row),
+            })
+            .collect()
+    }
+
+    fn name(&self, row: &Row) -> String {
+        let named = row.name.as_ref();
+        named
+            .or_else(|| self.types.get(&row.content_type))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn folders(&self, row: &Row) -> Vec<String> {
+        let mut folders = Vec::new();
+        let mut at = row;
+        while let Some(BlockParent::Block(parent)) = at.parent
+            && let Some(row) = self.rows.get(&parent)
+        {
+            folders.push(self.name(row));
+            at = row;
+        }
+        folders.reverse();
+        folders
+    }
+}
+
+/// Which of a query's words the names along each block's path hold, each folder read once.
+struct Paths<'a, H> {
+    names: &'a Names,
+    asked: &'a [Arc<str>],
+    held: H,
+    /// By folder: the words it and what it lies in hold.
+    reached: HashMap<Uuid, Option<u32>>,
+}
+
+impl<H: FnMut(Uuid) -> Option<bool>> Paths<'_, H> {
+    /// The words the names of what `block`, whose row is `row`, lies in hold, None for one that
+    /// is deleted or out of this account's reach, itself or with something it lies in.
+    fn above(&mut self, block: Uuid, row: &Row) -> Option<u32> {
+        let mut path: Vec<(Uuid, &Row)> = Vec::new();
+        let names = self.names;
+        let (mut at, mut lies) = (block, row);
+        let mut above = loop {
+            names.look();
+            if !(self.held)(at).unwrap_or(lies.held) || path.len() > DEEPEST {
+                break None;
+            }
+            match lies.parent {
+                Some(BlockParent::Block(parent)) if let Some(row) = names.rows.get(&parent) => {
+                    if let Some(known) = self.reached.get(&parent) {
+                        break *known;
+                    }
+                    path.push((parent, row));
+                    (at, lies) = (parent, row);
+                }
+                Some(BlockParent::Root) => break Some(0),
+                Some(BlockParent::Block(_)) | None if lies.entry => break Some(0),
+                _ => break None,
+            }
+        };
+        for (folder, row) in path.into_iter().rev() {
+            above = above.map(|above| above | row.matches(self.asked));
+            self.reached.insert(folder, above);
+        }
+        above
+    }
+}
+
+/// Reads into the table what changed of the summaries this device keeps, `READ_AT_ONCE` at most.
+fn read(peer: &Peer<Store>, shared: &Mutex<Shared>) {
+    let mut blocks: Vec<Uuid> = {
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.names.retype();
+        let again = held.names.again.iter().take(READ_AT_ONCE);
+        let again: Vec<Uuid> = again.copied().collect();
+        for block in &again {
+            held.names.again.remove(block);
+        }
+        again
+    };
+    blocks.extend(peer.take_touched(READ_AT_ONCE - blocks.len()));
+    if blocks.is_empty() {
+        return;
+    }
+    // Opened with `shared` let go.
+    let read: Vec<_> = blocks
+        .into_iter()
+        .map(|block| {
+            let summary = peer.known_summary(block).filter(|summary| {
+                summary.access.can_view() && !be_block_graph::held_by_metadata(summary.content_type)
+            });
+            let name = summary
+                .as_ref()
+                .and_then(|summary| peer.metadata(summary).ok()?.name());
+            (block, summary, name)
+        })
+        .collect();
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    for (block, summary, name) in read {
+        match summary {
+            Some(summary) => held.names.put(&summary, name),
+            None => held.names.remove(block),
+        }
+    }
+}
+
+/// The next entry point whose tree this device never listed whole: one the graph follows that is
+/// not in the trash.
+fn due(peer: &Peer<Store>, held: &Shared) -> Option<Uuid> {
+    let mut deletions = held.graph.deletions();
+    held.graph
+        .followed_entries()
+        .into_iter()
+        .filter(|entry| {
+            !held.names.refused.contains(entry)
+                && peer.listed_through(*entry).is_none()
+                && deletions.held(*entry) == Some(true)
+        })
+        .min()
+}
+
+/// Keeps the table up: reads what changed, and lists the trees this device lacks, one at a time
+/// and only once the device has what it shows.
+pub(crate) fn step(
+    peer: &Arc<Peer<Store>>,
+    shared: &Arc<Mutex<Shared>>,
+    tasks: &Tasks,
+    open: impl Iterator<Item = Uuid> + Clone,
+) {
+    {
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.names.opened(open);
+        // What the device shows comes first.
+        if held.connected && (held.arriving || held.graph.fetching()) {
+            return;
+        }
+    }
+    read(peer, shared);
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    if peer.has_touched() || !held.names.again.is_empty() {
+        // Another pass, once what waits had its turn.
+        tasks.spawn(async {});
+    }
+    if held.local || !peer.is_attached() || !held.connected {
+        held.names.refused.clear();
+        held.names.settled = None;
+        return;
+    }
+    let revision = held.graph.revision;
+    if held.names.filling.is_some() || held.names.settled == Some(revision) {
+        return;
+    }
+    let followed: HashSet<Uuid> = held.graph.followed_entries().into_iter().collect();
+    let mut listed = peer.listed_entries().into_iter();
+    let left =
+        listed.find(|entry| !followed.contains(entry) && !held.names.refused.contains(entry));
+    let Some(entry) = left.or_else(|| due(peer, &held)) else {
+        held.names.settled = Some(revision);
+        return;
+    };
+    held.names.filling = Some(entry);
+    let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
+    tasks.spawn(async move {
+        // In the background: nothing shown waits for it.
+        let done = be_block_client::out_of_step(async {
+            match left {
+                Some(entry) => let_go(&peer, entry).await,
+                None => fill(&peer, entry).await,
+            }
+        })
+        .await;
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.names.filling = None;
+        if done.is_err_and(|error| !error.is_unreachable()) {
+            held.names.refused.insert(entry);
+        }
+    });
+}
+
+/// Learns the whole tree of `entry`, a page at a time, and keeps how far it came. One
+/// interrupted starts over: what left the tree is known only once all of it was listed.
+async fn fill(peer: &Peer<Store>, entry: Uuid) -> Result<(), ClientError> {
+    let at = be_block_commit::now_milliseconds();
+    let mut listed = HashSet::new();
+    let mut after = ChangeCursor {
+        changed: 0,
+        block: Uuid::max(),
+    };
+    loop {
+        let most = be_block_protocol::MAX_CHANGES_PER_PAGE;
+        let page = peer.changed_page(entry, after, most, false).await;
+        if let Err(error) = &page
+            && error.is_lost_access()
+        {
+            let_go(peer, entry).await?;
+        }
+        let page = page?;
+        peer.learn(&page.summaries).await?;
+        follow_out(peer, &page.removed).await?;
+        listed.extend(page.summaries.iter().map(|summary| summary.id));
+        crate::changes::wake();
+        if let Some(next) = page.next {
+            after = next;
+            continue;
+        }
+        let mut gone = Vec::from_iter(peer.below(entry));
+        gone.retain(|block| !listed.contains(block));
+        follow_out(peer, &gone).await?;
+        let sequence = page.sequence;
+        return peer.set_listed_through(entry, Some(ListedThrough { sequence, at }));
+    }
+}
+
+/// Reads where those of `blocks` this device takes this account to view went.
+async fn follow_out(peer: &Peer<Store>, blocks: &[Uuid]) -> Result<(), ClientError> {
+    let viewed = peer.viewed(blocks);
+    if !viewed.is_empty() {
+        peer.follow_out(&viewed).await?;
+    }
+    Ok(())
+}
+
+/// Reads where the blocks of the tree of `entry` went, which is no longer an entry point of this
+/// account's: moved, deleted or out of its reach.
+async fn let_go(peer: &Peer<Store>, entry: Uuid) -> Result<(), ClientError> {
+    let mut tree = Vec::from_iter(peer.below(entry));
+    tree.push(entry);
+    follow_out(peer, &tree).await?;
+    peer.set_listed_through(entry, None)
+}
+
+/// Lets go of what this device knows of the tree of `entry` if `error`, the server's answer about
+/// it, says that this account lost it.
+pub(crate) async fn lost(peer: &Peer<Store>, entry: Uuid, error: &ClientError) {
+    if error.is_lost_access() && peer.listed_through(entry).is_some() {
+        let _ = let_go(peer, entry).await;
+    }
+}
+
+/// The sequence to read the tree of `entry` on from, of which the graph read what changed up to
+/// `cursor`: earlier where this device last knew the whole tree. A tree it knew so long ago
+/// that the server may have forgotten what left it since is listed whole again (`step`).
+pub(crate) fn since(peer: &Peer<Store>, shared: &Mutex<Shared>, entry: Uuid, cursor: u64) -> u64 {
+    let Some(known) = peer.listed_through(entry) else {
+        return cursor;
+    };
+    if (0..AWAY).contains(&(be_block_commit::now_milliseconds() - known.at)) {
+        return cursor.min(known.sequence);
+    }
+    let _ = peer.set_listed_through(entry, None);
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    held.names.settled = None;
+    cursor
+}
+
+/// This device learned every change to the tree of `entry` since it was last noted, through `sequence`, and
+/// where what left it went.
+pub(crate) fn followed(peer: &Peer<Store>, entry: Uuid, sequence: u64) {
+    let Some(known) = peer.listed_through(entry) else {
+        return;
+    };
+    let at = be_block_commit::now_milliseconds();
+    let sequence = sequence.max(known.sequence);
+    if sequence != known.sequence || !(0..NOTED).contains(&(at - known.at)) {
+        let _ = peer.set_listed_through(entry, Some(ListedThrough { sequence, at }));
+    }
+}
+
+/// Answers `crate::find_names`, from what this device knows by now.
+pub(crate) fn find(peer: &Peer<Store>, shared: &Mutex<Shared>, text: &str) -> Vec<NamedBlock> {
+    read(peer, shared);
+    found(&shared.lock().unwrap_or_else(PoisonError::into_inner), text)
+}
+
+/// What the table holds of `text`.
+pub(crate) fn found(held: &Shared, text: &str) -> Vec<NamedBlock> {
+    let mut deletions = held.graph.deletions();
+    held.names.find(text, |block| deletions.held(block))
+}
+
+#[cfg(test)]
+mod tests;

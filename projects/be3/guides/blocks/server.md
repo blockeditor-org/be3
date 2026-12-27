@@ -763,12 +763,12 @@ through an open block holds no grant to revoke; removing a member who viewed an 
 kind high in the tree touches and advances most of the organization, which is linear in
 it and correct; a block given a new key) and `touch_moved` (a new
 parent, for the block and everything below it). A block that leaves an entry
-point's tree leaves a row in `block_departures` for that entry, kept a day:
+point's tree leaves a row in `block_departures` for that entry, kept a month:
 `entries_above` (the top of its tree, and each block above it that carries a
 grant or opens to the blocks inside its owner, the only blocks below the top
 where a view starts) before the move, less those above it after, so a move
 within one tree is a departure from a shared subtree it left. That is bounded by
-the grants on one path, not its depth. A reader away for more than a day misses
+the grants on one path, not its depth. A reader away for more than a month misses
 what left in between, moved out, trashed or deleted. A departure names the
 block to every reader of that entry, a reader granted after it left included
 when it reads from a cursor that old; it learns only an id. A size change
@@ -778,7 +778,9 @@ each per summary.
 `Query::Tree { entry, after, limit }` asks about the tree of any
 block the caller may view (an entry point, for its departures to be whole) and
 pages through `blocks_changed` and that entry's departures in one order, oldest
-first: the summaries of blocks in the tree now that changed, and the ids of
+first, walking the tree beside the changes and going on with its blocks alone once
+it has walked it whole, so a small tree costs what it holds and a few new changes
+cost those (`Changes`): the summaries of blocks in the tree now that changed, and the ids of
 blocks that left THAT tree and are not in it now (ids of blocks a reader may not
 view are named too: a reader of a tree is told that a block left it, except
 blocks only their author may read), a cursor, and the organization's current

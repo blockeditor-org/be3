@@ -1012,7 +1012,48 @@ index and search it locally.
 - **Apps** watch a search with `search-watch` (`Editor::search` in
   be-sdk-beui); the file tree's filter lists the hits under "In content", and
   quick open (be-host-blocks' `quick_open`, the stack's instance's `find-blocks`) lists them after the
-  blocks whose names match.
+  blocks whose names match ("The table of names").
+
+## The table of names
+
+`be-host-stack/src/names.rs` finds a block by name among all this account may
+view, shown here or not. `find_names(text, reply)` answers at most 50
+(`NamedBlock`), each with the names of the blocks it lies in, the outermost
+first. Each word of the text must start a word of the block's name or of one
+above it ("bud coast" finds Coast/Budget); words are cut and folded as the
+search index's are. Whole names come first, then blocks with every word in
+their own name, then those a folder's name matches, and among equals the last
+opened here.
+
+- **What it is made of.** The table is in memory: a row per block (name, type,
+  parent), the rows in each block, and every word in order. It is made from the
+  summaries this device keeps anyway (`Table::Summary`), so it works offline
+  and after a restart, and holds what the device made or renamed itself. The
+  refs note each summary kept or dropped (`Refs::take_touched`), and the worker
+  reads those into the table, 500 a pass and only once the listings it shows
+  are in. A row whose key is not here is read again as keys arrive.
+- **What fills it.** The server is asked once for the whole tree of each entry
+  point the graph follows (`Peer::changed_page`), one at a time in the
+  background, and `Peer::listed_through` keeps how far that came
+  (`Table::ListedThrough`). From then on the graph's own reads of what changed
+  in a tree (`read_trees`: on each connection, and as the server says so) keep
+  it up. They start at that sequence where it is earlier (`names::since`) and
+  move it on only once it is read where each block that left went
+  (`names::followed`, `Peer::follow_out`). The server forgets what left a tree
+  after a month (`DEPARTURES_KEPT`), so after an absence nearly that long the
+  whole tree is listed again.
+- **What empties it.** A workspace not kept offline is forgotten as the stack
+  starts and stops (`Peer::forget_offline`), its sequence with it, so it is
+  listed whole on the next start. A block the server says is not there for this
+  account, and every block in a folder taken back (`names::let_go`), leaves no
+  summary, name or key on the device, unless something of it waits unsent.
+- **What a find costs.** It never walks the table. The rarest word gives the
+  candidates: the blocks with it in their names, and those beneath them or
+  with another of the words, whichever are fewer. Each is checked by reading
+  its path upward, every folder once, so a folder renamed or moved is one row
+  changed. The path also leaves out what is deleted, as the mirror says where
+  it holds the block and else as its summary does, and what lies in something
+  this account may no longer view.
 
 ## Thumbnails
 
