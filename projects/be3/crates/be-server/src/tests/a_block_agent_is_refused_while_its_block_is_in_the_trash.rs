@@ -23,6 +23,7 @@ async fn a_block_agent_is_refused_while_its_block_is_in_the_trash() {
                     id: head,
                     parents: Vec::new(),
                     held: objects_change(&[], chunks.clone()),
+                    whole: false,
                     time: 1_000,
                     pinned: false,
                     objects: Vec::new(),

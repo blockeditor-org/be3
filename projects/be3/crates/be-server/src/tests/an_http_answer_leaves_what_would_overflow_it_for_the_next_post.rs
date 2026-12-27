@@ -101,6 +101,7 @@ async fn an_http_answer_leaves_what_would_overflow_it_for_the_next_post() {
                     id: commit,
                     parents: Vec::new(),
                     held: objects_change(&[], chunks),
+                    whole: false,
                     time: 1_000,
                     pinned: false,
                     objects: Vec::new(),

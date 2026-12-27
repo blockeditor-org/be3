@@ -237,7 +237,7 @@ Read in the code, not seen.
   held until its block closed (`Wanted::after_closing`, projects/be3/crates/be-host-stack/src/worker.rs),
   so it reads the source without it. Done when: it goes behind such a change.
 
-## 90. Memory a stored manifest can ask for
+## 90. Stored bytes that are not as they should be
 
 Read in the code, not seen.
 
@@ -247,6 +247,16 @@ Read in the code, not seen.
   gigabytes. It takes a member who holds the block's key, and a reservation that fails is an error,
   but one that succeeds is filled. Done when: reading a block whole is held to a limit, or read a
   piece at a time, and such a manifest is refused by a test.
+- **A block whose head's commit object does not open is not reset.** The reset (`Peer::reset`,
+  projects/be3/crates/be-block-client/src/peer/update.rs) seals its blank with the name and the
+  rest of the metadata the head defines, which it reads from that commit (`prepare_write`), so it
+  fails and the block stays unreadable. Done when: such a block is reset, its name taken from the
+  server's copy of the metadata where that opens.
+- **A blank refused after a restart stays in the outbox.** A reset cut off as it publishes waits
+  there (`Pending::whole`). When another device saved over the damaged head meanwhile, the drain
+  answers `Drained::Diverged`, and the merge needs the damaged commit as its base, so it fails and
+  the block shows the blank here for good. Done when: a commit told whole that is refused is let go
+  of, and the block opens on the head the server has.
 
 ## 92. Layers drawn again though they look the same
 

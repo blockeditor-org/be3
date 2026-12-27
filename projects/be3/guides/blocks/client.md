@@ -110,8 +110,11 @@ each `due()` until it gives up. The fault relay (projects/be3/guides/blocks/serv
   form, for content this device decodes: `ops` answers the `LiveEdit`
   operations to apply to the content as read (the prefix registry, the
   account's block). `force_update` is the force form, for content that
-  replaces the whole block (a reset to blank, a block's bytes replaced): it
-  writes the same content again over whatever head another write left. The CLI's
+  replaces the whole block (a block's bytes replaced): it
+  writes the same content again over whatever head another write left. `reset`
+  writes a blank over the head that does not open, and over no other. What that head holds and
+  references cannot be read to tell a change from, so the commit is told whole
+  (`NewCommit::whole`). No other write goes on a head whose nodes do not open: it fails. The CLI's
   edits, a sync pass listing a folder's children and the host's replacing a
   block's bytes all go through these.
 - `read_contents` reads many heads at once, asking for up to `CONTENTS_BLOCKS`

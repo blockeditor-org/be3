@@ -208,6 +208,7 @@ pub struct Write<'a> {
     /// (`Write::trims_journal_to`).
     trims: Option<JournalSeal>,
     journaled: bool,
+    whole: bool,
 }
 
 /// A seal of a block's live session, as a write carries it (`Write::seals_journal`): the build
@@ -255,6 +256,7 @@ impl<'a> Write<'a> {
             journal: None,
             trims: None,
             journaled: false,
+            whole: false,
         }
     }
 
@@ -307,6 +309,13 @@ impl<'a> Write<'a> {
     /// commit it goes on or brings in (`Pending::journaled`).
     pub fn journaled(mut self, journaled: bool) -> Self {
         self.journaled = journaled;
+        self
+    }
+
+    /// The server is told all the commit holds and references rather than what changed since the
+    /// commit it goes on, whose content is not read (`Peer::reset`).
+    fn whole(mut self, whole: bool) -> Self {
+        self.whole = whole;
         self
     }
 }
@@ -4974,6 +4983,7 @@ impl<S: ObjectStore> Peer<S> {
             journal,
             trims,
             journaled,
+            whole,
             ..
         } = write;
         // The commit it goes on, to tell a write that changes nothing: unknown when it is not to
@@ -5070,6 +5080,7 @@ impl<S: ObjectStore> Peer<S> {
                 chunks,
                 time,
                 pinned,
+                whole,
                 references: listed.clone(),
                 metadata: sealed.clone(),
                 journal,
@@ -5189,6 +5200,7 @@ impl<S: ObjectStore> Peer<S> {
             ref chunks,
             time,
             pinned,
+            whole,
             ref references,
             ref metadata,
             ref journal,
@@ -5203,7 +5215,7 @@ impl<S: ObjectStore> Peer<S> {
         if self.key_outdated(block, key).await? {
             return Err(ClientError::Outdated(block));
         }
-        let previous = match expected {
+        let previous = match expected.filter(|_| !whole) {
             Some(head) => self.commits.try_get(head)?,
             None => None,
         };
@@ -5253,6 +5265,7 @@ impl<S: ObjectStore> Peer<S> {
                             id: id,
                             parents: parents.clone(),
                             held: held.clone(),
+                            whole: whole,
                             time: time,
                             pinned: pinned,
                             objects: objects,

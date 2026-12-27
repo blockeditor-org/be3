@@ -21,6 +21,7 @@ async fn publish_onto(
                     id: commit,
                     parents,
                     held: change,
+                    whole: false,
                     time,
                     pinned: false,
                     objects: Vec::new(),

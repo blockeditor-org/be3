@@ -88,6 +88,7 @@ async fn another_account_cannot_reach_a_block_by_its_id_or_its_objects_by_their_
                     id: commit,
                     parents: Vec::new(),
                     held: objects_change(&[], chunks.clone()),
+                    whole: false,
                     time: 1_000,
                     pinned: false,
                     objects: Vec::new(),

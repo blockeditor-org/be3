@@ -602,8 +602,12 @@ pub enum Op {
 pub struct NewCommit {
     pub id: CommitId,
     pub parents: Vec<CommitId>,
-    /// A change from what `expected` holds.
+    /// A change from what `expected` holds, or, when `whole`, from nothing.
     pub held: ObjectChange,
+    /// Whether `held` and the publish's references are all the commit holds and lists, told from
+    /// nothing: whatever `expected` holds and lists besides them goes. Only where that head cannot
+    /// be read to tell a change from. A commit on no head is told so without it.
+    pub whole: bool,
     pub time: i64,
     pub pinned: bool,
     pub objects: Vec<Vec<u8>>,

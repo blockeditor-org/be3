@@ -1065,6 +1065,7 @@ impl ServerStore {
         expected: Option<CommitId>,
         parents: Vec<CommitId>,
         held: ObjectChange,
+        whole: bool,
         time: i64,
         pinned: bool,
         references: ReferenceChange,
@@ -1191,6 +1192,7 @@ impl ServerStore {
                 return Ok(PublishOutcome::Rejected(current));
             }
             require_descends(expected, &parents)?;
+            let whole = whole || expected.is_none();
             let organization = identity.organization.to_string();
             let base = match expected {
                 Some(expected) => {
@@ -1201,7 +1203,7 @@ impl ServerStore {
                 None => Vec::new(),
             };
             let mut held = vec![commit.hash()];
-            held.extend(change.apply(&base));
+            held.extend(change.apply(if whole { &[] } else { &base }));
             // A search index and a thumbnail are capped by the bytes one commit holds: any
             // editor of their block may write them.
             let cap = match graph.get(block).map(|node| node.content_type) {
@@ -1210,25 +1212,18 @@ impl ServerStore {
                 _ => None,
             };
             if let Some((what, cap)) = cap {
-                // The base's total in one query, then only what the change moves: the
-                // objects it adds that the base lacks, and those it drops that the base
-                // held and it does not add back (`ObjectChange::apply` keeps those). An
-                // object with no size recorded counts as nothing, so the total errs low
-                // only for objects the server does not hold, which the publish refuses.
+                // The base's total in one query, then only the objects held that the base
+                // lacks, and those of the base held no more. An object with no size recorded
+                // counts as nothing, so the total errs low only for objects the server does not
+                // hold, which the publish refuses.
                 let base_set: BTreeSet<Hash> = base.iter().copied().collect();
-                let added_set: BTreeSet<Hash> = change.added.iter().copied().collect();
-                let added: Vec<Hash> = std::iter::once(commit.hash())
-                    .chain(change.added.iter().copied())
-                    .filter(|hash| !base_set.contains(hash))
+                let held_set: BTreeSet<Hash> = held.iter().copied().collect();
+                let added: Vec<Hash> = held_set.difference(&base_set).copied().collect();
+                let removed: Vec<Hash> = expected
+                    .map(CommitId::hash)
+                    .into_iter()
+                    .chain(base_set.difference(&held_set).copied())
                     .collect();
-                let removed: Vec<Hash> =
-                    expected
-                        .map(CommitId::hash)
-                        .into_iter()
-                        .chain(change.removed.iter().copied().filter(|hash| {
-                            base_set.contains(hash) && !added_set.contains(hash)
-                        }))
-                        .collect();
                 let base_bytes = match expected {
                     Some(expected) => {
                         store.commit_bytes(database, identity.organization, block, expected)?
@@ -1242,10 +1237,10 @@ impl ServerStore {
                     return Err(crate::limits::too_many(what, cap));
                 }
             }
-            // A first commit lists every reference, replacing any its block was made with.
-            let listed = match expected {
-                Some(_) => graph.references(block),
-                None => Vec::new(),
+            // Told whole, it replaces every reference, those its block was made with too.
+            let listed = match whole {
+                true => Vec::new(),
+                false => graph.references(block),
             };
             let references = references.apply(&listed).ok_or_else(|| {
                 ServerError::Refused(

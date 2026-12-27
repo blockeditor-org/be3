@@ -56,6 +56,7 @@ mod a_codes_link_opened_in_another_browser_shows_the_code_and_signs_nothing_in;
 mod a_commit_a_journal_entry_names_outlasts_thinning_and_collection;
 mod a_commit_from_the_far_future_is_refused;
 mod a_commit_naming_a_head_its_log_never_had_is_refused;
+mod a_commit_told_whole_lets_go_of_what_its_head_held_and_referenced;
 mod a_connection_follows_a_bounded_number_of_entry_points;
 mod a_connection_hears_only_of_the_trees_it_follows;
 mod a_connection_holds_one_events_stream_and_a_bounded_number_of_sessions;
@@ -1732,6 +1733,7 @@ impl TestClient {
                     id: commit,
                     parents: expected.into_iter().collect(),
                     held: objects_change(&before, chunks),
+                    whole: false,
                     time,
                     pinned: false,
                     objects: Vec::new(),
@@ -1930,6 +1932,7 @@ impl TestClient {
                         id: head,
                         parents: Vec::new(),
                         held: objects_change(&[], chunks),
+                        whole: false,
                         time: 1_000,
                         pinned: false,
                         objects: Vec::new(),

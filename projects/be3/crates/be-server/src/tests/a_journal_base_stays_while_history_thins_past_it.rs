@@ -153,6 +153,7 @@ async fn a_journal_base_stays_while_history_thins_past_it() {
                     id: merged.0,
                     parents: vec![renamed.0, above.0],
                     held: objects_change(&before, held),
+                    whole: false,
                     time: minute + 2_000,
                     pinned: false,
                     objects: Vec::new(),

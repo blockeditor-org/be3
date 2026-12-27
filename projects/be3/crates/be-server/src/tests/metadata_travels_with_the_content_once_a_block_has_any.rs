@@ -40,6 +40,7 @@ async fn metadata_travels_with_the_content_once_a_block_has_any() {
                     id: head,
                     parents: Vec::new(),
                     held: objects_change(&[], chunks),
+                    whole: false,
                     time: 1_000,
                     pinned: false,
                     objects: Vec::new(),

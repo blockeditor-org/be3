@@ -395,8 +395,10 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
   list; a moved one is both). It writes the head, refcounts for its new
   objects and only the edges that changed: `block_edges.position` is spaced
   (`EDGE_SPACING`), so a reference put between two others takes a position
-  between theirs and the rest stay. A first commit (no expected head) lists
-  everything, replacing the references its block was made with. A publish
+  between theirs and the rest stay. A commit told whole (`NewCommit::whole`) lists
+  everything instead, and what the expected head held and referenced besides goes: one over a head
+  its client cannot read (`Peer::reset`). A first commit (no expected head) always does,
+  replacing the references its block was made with. A publish
   with no commit sets the metadata and the reference change alone while the
   head is `expected`, which it leaves the head (`describe`), answered with the
   block's summary; another head rejects it with that head, as a stale commit

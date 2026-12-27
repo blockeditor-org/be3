@@ -27,6 +27,7 @@ fn more_set_aside_onto_an_unsent_block_moves_its_revision() {
         chunks: Vec::new(),
         time: 0,
         pinned: false,
+        whole: false,
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,

@@ -52,6 +52,7 @@ async fn a_summary_names_no_references_and_a_referenced_block_still_reads_as_kno
                         id: commit,
                         parents: Vec::new(),
                         held: objects_change(&[], chunks),
+                        whole: false,
                         time,
                         pinned: false,
                         objects: Vec::new(),

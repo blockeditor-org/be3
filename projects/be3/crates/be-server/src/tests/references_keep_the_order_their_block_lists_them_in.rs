@@ -34,6 +34,7 @@ async fn references_keep_the_order_their_block_lists_them_in() {
                         id: commit,
                         parents: head.into_iter().collect(),
                         held: objects_change(&held_before, chunks.clone()),
+                        whole: head.is_none(),
                         time,
                         pinned: false,
                         objects: Vec::new(),
