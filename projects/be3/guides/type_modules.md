@@ -829,7 +829,9 @@ operations the content the replica opened on holds, and the replica sends the
 editor nothing of the content until `resent`: the host calls it right after
 `attach`, or, for an editor still open across a reopen or restart, after it
 gave the replica again what it kept of the editor's edits, so the snapshot
-counts them all in the editor's own count. `all_resent` follows once every edit kept was
+counts them all in the editor's own count. Its bytes are the content encoded, but the first
+editor of a replica that shows just what it opened on is sent the stored bytes it decoded,
+which the replica then lets go of: content an older build wrote is in that build's form. `all_resent` follows once every edit kept was
 given, which for a replica that waits for its join is once that is answered: until then an edit
 counts as made on the content the host names (`opening.kept-on`). A replica opened again in place of one that
 already told an editor that same snapshot (its block's session joined once its creation was
