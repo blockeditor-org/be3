@@ -1382,6 +1382,13 @@ where
                 order: self.run.order,
                 restarts: self.restarts,
                 applied: self.applied,
+                sealed: (
+                    self.sealed,
+                    self.base,
+                    std::mem::take(&mut self.sealed_state),
+                ),
+                own: self.own_through,
+                positions: !self.visible.session_state().is_empty(),
             });
         }
         Carried {
@@ -4336,20 +4343,32 @@ where
         }
     }
 
-    /// Takes over the steps of the replica before this one, which hold all the journal replayed
-    /// recorded, unless the content is no longer the one they name positions in: the order started
-    /// over, restarted, or replaced the content since.
+    /// Takes over the steps of the replica before this one, unless the content is no longer the
+    /// one they name positions in: the order started over or restarted, or replaced the content
+    /// since. A commit holds no positions, so steps that may name some go on only on the seal
+    /// they were made on, with the session state it had, or a later one of that order. Else only
+    /// what its undos edited is kept, for those given again.
     fn take_past(&mut self) {
-        let Some(past) = self.past.take().filter(|past| {
-            past.order == self.run.order
-                && past.restarts == self.restarts
-                && past.applied >= self.replaced_at
-        }) else {
+        let Some(past) = self.past.take() else {
             return;
         };
-        self.history = past.history;
+        let (sealed, base, state) = &past.sealed;
+        let resumes = self.own_through >= past.own
+            && (self.sealed > *sealed
+                || (self.sealed, self.base, &self.sealed_state) == (*sealed, *base, state));
+        let goes_on = self.starts_over.is_none()
+            && past.order == self.run.order
+            && past.restarts == self.restarts
+            && past.applied >= self.replaced_at
+            && (resumes || !past.positions);
         self.stepped = past.stepped;
-        self.history_through = past.through;
+        self.history_through = match goes_on {
+            true => {
+                self.history = past.history;
+                past.through
+            }
+            false => self.stepped.keys().next_back().copied().unwrap_or(0),
+        };
     }
 
     /// Whether the local edit just taken is one the replica before this one took: `history` holds
@@ -4358,22 +4377,34 @@ where
         self.edit_number() <= self.history_through
     }
 
-    /// Does `step` to the history, or what it answered the replica before this one.
-    fn step(&mut self, step: impl FnOnce(&mut H, &C) -> Stepped<C::Op>) -> Stepped<C::Op> {
+    /// What `step` does to the history edits, or what it edited when the replica before this one
+    /// did it.
+    fn step(
+        &mut self,
+        step: impl FnOnce(&mut Self) -> Option<Stepped<C::Op>>,
+    ) -> Option<Stepped<C::Op>> {
         let number = self.edit_number();
         if self.in_history() {
-            return self.stepped.get(&number).cloned().unwrap_or_default();
+            return self.stepped.get(&number).cloned();
         }
         self.unheld();
-        let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
-        let stepped = step(&mut self.history, content);
+        let stepped = step(self)?;
         // Its editors are told once that their groups ended.
         let again = Stepped {
             committed: Vec::new(),
             ..stepped.clone()
         };
         self.stepped.insert(number, again);
-        stepped
+        Some(stepped)
+    }
+
+    /// `step`, by the history on what it records edits of.
+    fn step_back(&mut self, step: impl FnOnce(&mut H, &C) -> Stepped<C::Op>) -> Stepped<C::Op> {
+        self.step(|replica| {
+            let content = beneath_layers(&replica.beneath, replica.layered(), &replica.visible);
+            Some(step(&mut replica.history, content))
+        })
+        .unwrap_or_default()
     }
 
     /// Applies an entry of the journal opened on, as the order applies it: an operation, or a
@@ -5585,16 +5616,12 @@ where
         into: bool,
         made: Option<Vec<Vec<u8>>>,
     ) -> Option<Vec<C::Op>> {
-        self.unheld();
         let undone = step == MoveStep::Undone;
-        if step != MoveStep::Made {
-            let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
-            if let Some(operations) = self.history.step_move(content, of.id, undone) {
-                for operation in &operations {
-                    self.edit(operation.clone(), None);
-                }
-                return Some(operations);
-            }
+        let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
+        if step != MoveStep::Made
+            && let Some(operations) = self.history.step_move(content, of.id, undone)
+        {
+            return Some(operations);
         }
         // It has no step of it here: another replica of the block made its part.
         let operations = match made {
@@ -5614,13 +5641,12 @@ where
                 operations
             }
         };
-        for operation in &operations {
-            if !undone {
-                self.unheld();
-                let content = beneath_layers(&self.beneath, self.layered(), &self.visible);
-                self.history.record_move(content, operation, of.clone());
+        if !undone {
+            let mut content = content.clone();
+            for operation in &operations {
+                self.history.record_move(&content, operation, of.clone());
+                content.apply(operation);
             }
-            self.edit(operation.clone(), None);
         }
         Some(operations)
     }
@@ -5709,7 +5735,7 @@ where
                         Vec::new()
                     }
                     Gesture::Cancel => {
-                        let cancelled = self.step(|history, content| Stepped {
+                        let cancelled = self.step_back(|history, content| Stepped {
                             operations: history.cancel(content, gesture),
                             ..Stepped::default()
                         });
@@ -6078,28 +6104,20 @@ where
                 into,
                 made,
             } => {
-                let number = self.edit_number();
-                let moved = match self.in_history() {
-                    true => {
-                        let made = self.stepped.get(&number).cloned();
-                        made.map(|made| made.operations).inspect(|operations| {
-                            for operation in operations {
-                                self.edit(operation.clone(), None);
-                            }
-                        })
-                    }
-                    false => self.step_move(of, step, into, made).inspect(|operations| {
-                        let operations = operations.clone();
-                        let made = Stepped {
-                            operations,
-                            ..Stepped::default()
-                        };
-                        self.stepped.insert(number, made);
-                    }),
-                };
+                let moved = self.step(|replica| {
+                    let operations = replica.step_move(of, step, into, made)?;
+                    Some(Stepped {
+                        operations,
+                        ..Stepped::default()
+                    })
+                });
                 let answer = match moved {
-                    Some(operations) => {
-                        Answer::Moved(operations.iter().map(C::encode_operation).collect())
+                    Some(Stepped { operations, .. }) => {
+                        let encoded = operations.iter().map(C::encode_operation).collect();
+                        for operation in operations {
+                            self.edit(operation, None);
+                        }
+                        Answer::Moved(encoded)
                     }
                     None => Answer::Changed(false),
                 };
@@ -6120,11 +6138,11 @@ where
             // The undo cancelled the tentative layer as it was taken (`follow`).
             Change::Undo if self.undo_spent => self.reply(id, Answer::Changed(true)),
             Change::Undo => {
-                let stepped = self.step(|history, content| history.undo(content));
+                let stepped = self.step_back(|history, content| history.undo(content));
                 self.step_history(id, stepped);
             }
             Change::Redo => {
-                let stepped = self.step(|history, content| history.redo(content));
+                let stepped = self.step_back(|history, content| history.redo(content));
                 self.step_history(id, stepped);
             }
         }

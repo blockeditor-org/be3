@@ -13,7 +13,7 @@ fn a_replica_opened_again_as_it_joins_keeps_its_undo_steps() {
         sim.stalled_submits = true;
         // Each local edit, none for the undo, and the content it left.
         let mut kept = Vec::new();
-        let mut heads = vec![sim.content(0).encode()];
+        let mut heads = vec![sim.content(0)];
         let edit = |sim: &mut Sim<ChecklistContent>, text: &str| {
             let message = sim
                 .editors
@@ -27,23 +27,42 @@ fn a_replica_opened_again_as_it_joins_keeps_its_undo_steps() {
         };
         for text in ["one", "two", "three", "undone"] {
             kept.push(Some(edit(&mut sim, text)));
-            heads.push(sim.content(0).encode());
+            heads.push(sim.content(0));
         }
         assert!(sim.change(0, Change::Undo));
         kept.push(None);
-        heads.push(sim.content(0).encode());
+        heads.push(sim.content(0));
         kept.push(Some(edit(&mut sim, "four")));
-        heads.push(sim.content(0).encode());
+        heads.push(sim.content(0));
         assert_eq!(texts(&sim.content(0)), ["one", "two", "three", "four"]);
 
         let held = kept.len() - given_again;
-        let head = sim.write(heads[held].clone(), Vec::new());
+        let head = (held > 0).then(|| sim.write(heads[held].encode(), Vec::new()));
         let mut numbering = be_block_session::Numbering::default();
         numbering.give_up(held as u64);
+        // The seal of them starts the journal.
+        let journal = head.map(|head| Journal {
+            tag: Hash::from_bytes(TAG.0),
+            run: FIRST,
+            base: JournalBase {
+                commit: Some(head),
+                sequence: held as u64,
+                state: crate::wire::BaseState {
+                    content: heads[held].session_state(),
+                    origins: vec![(sim.devices[0].origin, held as u64, held as u64)],
+                    ..Default::default()
+                }
+                .encode(),
+                parts: Vec::new(),
+            },
+            lost: false,
+            entries: Vec::new(),
+        });
         let opening = Opening {
+            journal,
             content_type: ChecklistContent::CONTENT_TYPE,
             numbering,
-            ..opening(sim.devices[0].client, Some(head), sim.lease.clone())
+            ..opening(sim.devices[0].client, head, sim.lease.clone())
         };
         sim.with_replica(0, |replica, host| replica.reopen(host, opening));
         sim.with_replica(0, |replica, host| replica.attach(host, 1, true, 0));

@@ -251,6 +251,7 @@ mod typing_behind_an_unconfirmed_edit_goes_out_as_one_edit;
 mod typing_while_a_seal_waits_for_the_server_shows_at_once;
 mod undo_mid_drag_cancels_it;
 mod undo_reverts_only_this_devices_edit;
+mod undo_steps_name_no_text_of_a_replica_opened_without_its_session_state;
 mod what_is_typed_while_a_seal_waits_on_the_server_is_journaled_at_once;
 mod what_is_typed_while_a_seal_waits_survives_a_crash_before_the_seal_is_answered;
 
@@ -1036,35 +1037,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         self.settle();
         let (journal, local, sealed_head) = self.journal_on(local);
         let settles_on = sealed_head.as_ref().map(|sealed| sealed.commit);
-        let starts_over = journal.is_some() && self.journal_tag != self.devices[device].tag;
-        // A journal by another build comes without its entries, lost if it held any, as a
-        // host hands it over.
-        let tag = Hash::from_bytes(self.devices[device].tag.0);
-        let journal = journal.map(|journal| match starts_over {
-            false => journal,
-            true => Journal {
-                tag,
-                run: journal.run,
-                base: JournalBase {
-                    commit: local,
-                    sequence: journal
-                        .entries
-                        .last()
-                        .map_or(journal.base.sequence, |entry| entry.sequence),
-                    state: crate::wire::BaseState::decode(&journal.base.state)
-                        .map(|state| crate::wire::BaseState {
-                            content: Vec::new(),
-                            part: None,
-                            ..state
-                        })
-                        .unwrap_or_default()
-                        .encode(),
-                    parts: Vec::new(),
-                },
-                lost: journal.lost || !journal.entries.is_empty(),
-                entries: Vec::new(),
-            },
-        });
+        let (journal, starts_over) = self.handed_over(device, journal, local);
         let opening = Opening {
             content_type: C::CONTENT_TYPE,
             tag: self.devices[device].tag,
@@ -1154,9 +1127,48 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         held.status.journaled_taken = 0;
     }
 
+    /// `journal` as a host hands it to the device's replica opening on `local`, and whether that
+    /// starts the order over: one by another build comes without its entries, lost if it held any.
+    fn handed_over(
+        &self,
+        device: usize,
+        journal: Option<Journal>,
+        local: Option<CommitId>,
+    ) -> (Option<Journal>, bool) {
+        let starts_over = journal.is_some() && self.journal_tag != self.devices[device].tag;
+        let tag = Hash::from_bytes(self.devices[device].tag.0);
+        let journal = journal.map(|journal| match starts_over {
+            false => journal,
+            true => Journal {
+                tag,
+                run: journal.run,
+                base: JournalBase {
+                    commit: local,
+                    sequence: journal
+                        .entries
+                        .last()
+                        .map_or(journal.base.sequence, |entry| entry.sequence),
+                    state: crate::wire::BaseState::decode(&journal.base.state)
+                        .map(|state| crate::wire::BaseState {
+                            content: Vec::new(),
+                            part: None,
+                            ..state
+                        })
+                        .unwrap_or_default()
+                        .encode(),
+                    parts: Vec::new(),
+                },
+                lost: journal.lost || !journal.entries.is_empty(),
+                entries: Vec::new(),
+            },
+        });
+        (journal, starts_over)
+    }
+
     fn start_over(&mut self, device: usize) {
         let client = self.devices[device].client;
         let (journal, head, sealed_head) = self.journal_on(self.head);
+        let (journal, starts_over) = self.handed_over(device, journal, head);
         let opening = Opening {
             content_type: C::CONTENT_TYPE,
             tag: self.devices[device].tag,
@@ -1167,6 +1179,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             kept_restart: self.kept_opening.map_or(0, |(restart, _)| restart),
             kept_through: self.kept_opening.take().map_or(0, |(_, through)| through),
             journal,
+            starts_over,
             sealed_head,
             epoch: self.devices[device].status.epoch + 1,
             ..opening(client, head, self.lease.clone())
