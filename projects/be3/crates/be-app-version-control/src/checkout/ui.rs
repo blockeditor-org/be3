@@ -323,7 +323,7 @@ fn ConflictLine(editor: Editor, blocked: Memo<bool>, row: ConflictRow) -> NodeId
     let working = Some(ChildTarget::new(block, block_type));
     view! {
         <List spacing=Space::Md @test_id={format!("checkout.conflict.{block}")}>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
                 <BlockLink editor={editor} block={working} />
                 <Text style=TextStyle::CAPTION>{label}</Text>
             </List>

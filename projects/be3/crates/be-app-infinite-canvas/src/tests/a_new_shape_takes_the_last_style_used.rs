@@ -35,7 +35,7 @@ fn a_new_shape_takes_the_last_style_used() {
     );
 
     editor.click("infinite-canvas.style");
-    editor.click("infinite-canvas.roughness.Clean");
+    editor.click("infinite-canvas.roughness.None");
     editor.click("infinite-canvas.style");
     editor.click("infinite-canvas.dock.tool.Ellipse");
     let from = canvas.center() + Vec2::new(30.0, -40.0);

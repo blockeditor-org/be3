@@ -4,10 +4,12 @@ use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
-use super::{Event, FIRST_DAY, ITEM_PADDING, events_on, forward, today};
+use super::{Event, FIRST_DAY, events_on, forward, today};
 use beui::{Direction, Overflow};
 
 const CELL_SPACING: Space = Space::Xs2;
+/// Little at the sides, so that a day of a narrow month shows the start of each title.
+const ITEM_PADDING: Padding = Padding::symmetric(Space::Xs, Space::Xs);
 const MAX_VISIBLE: usize = 3;
 const WEEKS: i64 = 6;
 
@@ -125,7 +127,7 @@ fn MonthCell(
             fill={fill}
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
             radius=Radius::Sm
-            padding=Space::Xs
+            padding={Padding::symmetric(Space::Xs2, Space::Xs)}
         >
             <List spacing=Space::Xs2>
                 <Pressable
