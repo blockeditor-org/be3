@@ -37,11 +37,20 @@ fn malformed_input_is_refused() {
     assert_eq!(person(&[0x21, 1, 0x21, 2]), ErrorKind::Repeated(2));
     // A name claiming five bytes, with one there.
     assert_eq!(person(&[0x17, 5, b'a']), ErrorKind::Truncated);
-    // A spare wire type, a long key that never ends, id zero, and long keys that are not the
+    // A spare wire type, as a field's and as a list's items', and a spare type of packed numbers.
+    assert_eq!(person(&[0x1c]), ErrorKind::UnknownForm);
+    assert_eq!(
+        kind(decode::<Vec<u16>>(&outermost(Wire::List, &[12, 0]))),
+        ErrorKind::UnknownForm
+    );
+    assert_eq!(
+        kind(decode::<Vec<u16>>(&outermost(Wire::Packed, &[14]))),
+        ErrorKind::UnknownForm
+    );
+    // A long key that never ends, id zero, and long keys that are not the
     // shortest: field 3 with no flag, and field 16 with a byte of nothing after it.
     for key in [
-        &[0x1c][..],
-        &[0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+        &[0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff][..],
         &[0x01, 0, 1],
         &[0x01, 3 << 2, 1],
         &[0x01, 0xc0, 0x00, 1],

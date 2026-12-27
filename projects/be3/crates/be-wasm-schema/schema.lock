@@ -21,10 +21,6 @@ struct ConfigLater
   1 enabled
   2 retries
 
-newtype CountV1
-
-newtype CountV2
-
 struct Drawing
   1 shape
 
@@ -170,6 +166,15 @@ enum ModeV2
   1 Off
   2 On
   3 Strict
+
+enum Named
+  1 Size
+
+struct Named#Size
+  1 w
+  2 key
+  3 value
+  4 reader
 
 struct Narrow
   1 count

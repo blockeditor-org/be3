@@ -3,7 +3,8 @@
 use crate::{Error, ErrorKind, MAX_DEPTH};
 
 /// How a value is laid out, which a reader needs to skip it: the key's low four bits. Values 12
-/// to 15 are spare, for wire types a later build adds (a reader refuses them as `BadKey`).
+/// to 15 are spare, for wire types a later build adds (a reader refuses them as
+/// `UnknownForm`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Wire {
     /// No bytes: a unit variant, or a message whose fields are all left out.
@@ -208,7 +209,7 @@ impl<'de> Items<'de> {
     fn within(contents: &'de [u8], depth: u32) -> Result<Self, Error> {
         let mut reader = Reader::new(contents);
         let wire =
-            Wire::of(reader.array::<1>()?[0]).ok_or_else(|| Error::new(ErrorKind::BadList))?;
+            Wire::of(reader.array::<1>()?[0]).ok_or_else(|| Error::new(ErrorKind::UnknownForm))?;
         let count = reader.length()?;
         Ok(Items {
             wire,
@@ -312,7 +313,8 @@ impl<'de> Value<'de> {
                 let (&number, bytes) = bytes
                     .split_first()
                     .ok_or_else(|| Error::new(ErrorKind::Truncated))?;
-                let number = Number::of(number).ok_or_else(|| Error::new(ErrorKind::BadList))?;
+                let number =
+                    Number::of(number).ok_or_else(|| Error::new(ErrorKind::UnknownForm))?;
                 if bytes.len() % number.size() != 0 {
                     return Err(Error::new(ErrorKind::Truncated));
                 }
@@ -488,7 +490,7 @@ impl<'de> Reader<'de> {
     fn tag(&mut self) -> Result<(Key, Wire), Error> {
         let bad = || Error::new(ErrorKind::BadKey);
         let first = self.array::<1>()?[0];
-        let wire = Wire::of(first & 0xf).ok_or_else(bad)?;
+        let wire = Wire::of(first & 0xf).ok_or_else(|| Error::new(ErrorKind::UnknownForm))?;
         if first >> 4 != 0 {
             return Ok((Key::new((first >> 4).into()), wire));
         }

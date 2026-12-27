@@ -21,6 +21,8 @@ pub enum StoreError {
     MissingObject(Hash),
     MissingKey(uuid::Uuid),
     Corrupt,
+    /// Stored in a form only a newer build knows.
+    Newer,
     ChunkTooLarge,
     Encoding(be_wasm_schema::Error),
     InvalidPath,
@@ -33,6 +35,7 @@ impl fmt::Display for StoreError {
             Self::MissingObject(hash) => write!(formatter, "object {hash} is not in the store"),
             Self::MissingKey(key) => write!(formatter, "key {key} is not on this keyring"),
             Self::Corrupt => formatter.write_str("stored bytes did not decrypt to valid content"),
+            Self::Newer => formatter.write_str("stored bytes are of a newer version of the app"),
             Self::ChunkTooLarge => formatter.write_str("a chunk exceeded the addressable length"),
             Self::Encoding(error) => {
                 write!(formatter, "an object failed to encode or decode: {error}")
