@@ -1204,6 +1204,14 @@ without any delay is drawn once per host frame rather than as fast as its
 process can run. A request left unanswered for a second is asked again. An
 app the host is not drawing is asked for nothing.
 
+A placer can draw over a child's edges, as a dock's bar floats over its page:
+`child-placement.insets` says how far in from each edge of the placed
+rectangle, and the host hands it on as `screen-request.insets`, in the child's
+own points. The child fills its whole view, its background and what scrolls or
+pans running on beneath what is drawn over it, and lays out what is read and
+pressed clear of it. The placed rectangle and the child's size do not change
+with them. A preview is given none.
+
 A child can be placed sized to its content: `child-placement.fit` names the
 most room it may take. The host asks the child's view for that room with
 `screen-request.fit` set, and the child lays the view out once at the smaller

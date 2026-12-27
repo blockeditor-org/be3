@@ -1049,6 +1049,7 @@ fn anchored_request(
         }),
         fit: false,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     }
 }
 
@@ -1105,6 +1106,7 @@ fn opened_window(region: &ShownView, view: ViewId, screen: ScreenId, size: Vec2)
         anchor_space: None,
         fit: false,
         shown: be_sdk_api::EditorShown::default(),
+        insets: Default::default(),
     }
 }
 

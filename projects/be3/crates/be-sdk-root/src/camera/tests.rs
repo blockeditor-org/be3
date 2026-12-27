@@ -80,6 +80,7 @@ fn spec(pan: PanMode) -> CameraSpec {
         }],
         layer: SCREEN,
         area: Rect::from_min_max(pos2(100.0, 0.0), pos2(800.0, 600.0)),
+        reach: Rect::from_min_max(pos2(100.0, 0.0), pos2(800.0, 600.0)),
         floating: vec![Rect::from_min_max(pos2(700.0, 0.0), pos2(800.0, 40.0))],
         pan,
         raster: 1.0,

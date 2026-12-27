@@ -93,6 +93,7 @@ fn shown(instance: u64) -> ShownView {
         host_place: None,
         anchor_space: None,
         origin: None,
+        insets: Default::default(),
     }
 }
 

@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
+use be_lib_stable_hash::HashMap;
 use be_sdk::{
     Artifact, EditorHost, EditorInstanceId, HostView, Instance, ParentView, View as ShownView,
     ViewPlacement,
@@ -52,6 +53,8 @@ struct Parts<A: BeuiRoot> {
     /// What the main view and the preview still wait for (`crate::loading::Loads`).
     main_loads: crate::loading::Loads,
     preview_loads: crate::loading::Loads,
+    /// How far from the edges of each view its placer draws over it (`View::insets`).
+    covers: Rc<RefCell<HashMap<be_sdk::ViewId, beui::reactive::Signal<beui::Sides>>>>,
 }
 
 struct Views<A: BeuiRoot> {
@@ -177,6 +180,33 @@ impl<A: BeuiRoot> Parts<A> {
                 <FrameChrome chrome={Rc::clone(&chrome)} editor docked view />
             }
             .child()
+        })
+    }
+
+    /// `content` in the view `view`, clear of what its placer draws over its edges but for what takes
+    /// that as insets.
+    fn clear_of_covers(
+        &self,
+        view: be_sdk::ViewId,
+        content: RenderFn<WindowHandle, NodeId>,
+    ) -> RenderFn<WindowHandle, NodeId> {
+        let covers = Rc::clone(&self.covers);
+        RenderFn::new(move |window: WindowHandle| {
+            let cover = beui::reactive::create_signal(beui::Sides::ZERO);
+            covers.borrow_mut().insert(view, cover);
+            let covers = Rc::clone(&covers);
+            beui::reactive::on_cleanup(move || {
+                let mut covers = covers.borrow_mut();
+                if covers.get(&view) == Some(&cover) {
+                    covers.remove(&view);
+                }
+            });
+            let content = content.call(window);
+            beui::reactive::view! {
+                <beui::styled::Frame padding={move || beui::styled::Padding::custom(cover.get())}>
+                    {content}
+                </beui::styled::Frame>
+            }
         })
     }
 
@@ -404,11 +434,13 @@ impl<A: BeuiRoot> Shown for Parts<A> {
 
     fn content(&self, view: ShownView, docked: bool) -> RenderFn<WindowHandle, NodeId> {
         match view.placement {
-            ViewPlacement::Parent(ParentView::Main) => self.frame_content(docked),
+            ViewPlacement::Parent(ParentView::Main) => {
+                self.clear_of_covers(view.id, self.frame_content(docked))
+            }
             ViewPlacement::Parent(ParentView::Preview) => self.preview_content(),
             ViewPlacement::Parent(ParentView::ArtifactSettings) => self.settings_content(),
             ViewPlacement::Host(HostView::Display(display)) => self.display_content(display),
-            ViewPlacement::Dock => self.tab_content(view.id.0),
+            ViewPlacement::Dock => self.clear_of_covers(view.id, self.tab_content(view.id.0)),
             ViewPlacement::Host(HostView::Window) | ViewPlacement::Anchored => empty(),
         }
     }
@@ -441,6 +473,10 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             ratio: view.ratio,
             pixels_per_point: view.pixels_per_point(),
         });
+        let cover = self.covers.borrow().get(&view.id.view).copied();
+        if let Some(cover) = cover.filter(|cover| cover.get_untracked() != view.insets) {
+            beui::native::with_reactive_scope(document, || cover.set(view.insets));
+        }
         let views = self.views.borrow();
         match view.placement {
             ViewPlacement::Parent(ParentView::Main) if views.exporting.is_some() => {
@@ -607,6 +643,7 @@ impl<A: BeuiRoot> BeuiInstance<A> {
                 settings: Rc::default(),
                 settings_control: Rc::default(),
                 scale: Rc::default(),
+                covers: Rc::default(),
                 views: RefCell::new(Views::empty()),
                 generation: beui::reactive::OwnedSignal::new(0),
                 docked: Rc::default(),

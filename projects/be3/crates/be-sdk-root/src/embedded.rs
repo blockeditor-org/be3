@@ -1901,6 +1901,7 @@ impl Embedded {
                     fit: false,
                     origin: None,
                     shown: be_sdk_api::EditorShown::default(),
+                    insets: Default::default(),
                 };
                 let size = (painted.width, painted.height);
                 // It takes presses where its overlays do (`frame-report.floating`), as under

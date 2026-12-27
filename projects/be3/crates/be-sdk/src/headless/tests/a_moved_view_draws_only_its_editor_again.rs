@@ -103,6 +103,7 @@ fn request(instance: EditorInstanceId, view_frame: Option<ViewFrame>) -> ScreenR
             view_frame,
             ..be_sdk_api::EditorShown::default()
         },
+        insets: Default::default(),
     }
 }
 

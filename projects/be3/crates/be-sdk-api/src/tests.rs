@@ -127,6 +127,7 @@ fn view_screen(
         anchor_space: None,
         fit: false,
         shown: crate::EditorShown::default(),
+        insets: Default::default(),
     }
 }
 

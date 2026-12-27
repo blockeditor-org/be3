@@ -29,7 +29,7 @@ use beui_runner::{Incoming, Runner};
 use beui_types::window::{
     HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest, WindowRequests,
 };
-use beui_types::{ActionGroup, Pos2, Rect, Vec2, vec2};
+use beui_types::{ActionGroup, Pos2, Rect, Sides, Vec2, vec2};
 
 use be_sdk_beui_platform_api::{
     AppRuntime, View, ViewRunner, Views, anchored_layer, anchored_view, window_view,
@@ -241,6 +241,12 @@ impl ModuleRunner {
                     spec: region.spec,
                     docked: region.docked,
                     fit: region.fit,
+                    insets: Sides::new(
+                        region.insets.left * ratio,
+                        region.insets.top * ratio,
+                        region.insets.right * ratio,
+                        region.insets.bottom * ratio,
+                    ),
                     hidden: region.hidden,
                 })
                 .collect(),

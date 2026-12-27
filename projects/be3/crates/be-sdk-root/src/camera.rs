@@ -67,6 +67,8 @@ pub(crate) struct CameraSpec {
     pub layer: LayerId,
     /// Where its content shows in that screen, in the screen's points.
     pub area: Rect,
+    /// Where a gesture is over its content: `area`, on beneath what draws over the screen's edges.
+    pub reach: Rect,
     /// Where the screen's floating chrome (dock bars) takes input, in its points: no gesture
     /// over it is the camera's.
     pub floating: Vec<Rect>,
@@ -479,7 +481,7 @@ impl Camera {
     /// its editor's floating chrome, with gestures to read.
     fn grants(&self, at: Pos2) -> bool {
         self.spec.pan != PanMode::None
-            && self.spec.area.contains(at)
+            && self.spec.reach.contains(at)
             && !self.spec.floating.iter().any(|rect| rect.contains(at))
     }
 }

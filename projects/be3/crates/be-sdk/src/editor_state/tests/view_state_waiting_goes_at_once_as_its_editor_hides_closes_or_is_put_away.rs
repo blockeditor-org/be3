@@ -38,6 +38,7 @@ fn screen() -> ScreenRequest {
         anchor_space: None,
         fit: false,
         shown: EditorShown::default(),
+        insets: Default::default(),
     }
 }
 
