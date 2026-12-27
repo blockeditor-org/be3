@@ -40,7 +40,6 @@ pub mod types {
     pub struct TypeInfo {
         pub content_type: uuid::Uuid,
         pub frozen: bool,
-        pub schema: String,
         /// The tag of its blocks' sessions.
         pub tag: crate::SessionTag,
         pub undo: bool,

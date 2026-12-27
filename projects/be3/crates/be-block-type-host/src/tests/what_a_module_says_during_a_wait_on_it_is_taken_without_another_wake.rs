@@ -33,7 +33,6 @@ impl Guest for Talker {
                 let types = vec![TypeInfo {
                     content_type: TYPE,
                     frozen: false,
-                    schema: String::new(),
                     tag: be_sdk_type_api::SessionTag::default(),
                     undo: false,
                     plain: Plain::None,
