@@ -292,6 +292,8 @@ pub struct TextNode {
     since: Cell<Instant>,
     selection: Option<(Range<usize>, Color)>,
     handles: Vec<(usize, CaretHandle, Color)>,
+    /// What scrolls it draws its handles (`Document::hang_handles`).
+    pub(crate) hung: bool,
     placed: Rc<RefCell<Option<Placed>>>,
     shaped: RefCell<Option<Shaped>>,
     galleys: RefCell<Galleys>,
@@ -870,12 +872,16 @@ impl TextNode {
             }
             let area = layout.caret_rect(caret.at, caret.width).translate(origin);
             if let Some(handle) = caret.handle {
-                let (shape, corners, angle) = handle_shape(area, handle);
-                painter.rotated(shape.center(), angle).rect_filled(
-                    shape,
-                    corners,
-                    doc.preferences().resolve_color(caret.color),
-                );
+                if !self.hung {
+                    let color = caret.color;
+                    HungHandle {
+                        caret: area,
+                        scale: 1.0,
+                        handle,
+                        color,
+                    }
+                    .paint(doc, painter);
+                }
                 continue;
             }
             painter.rect_filled(area, 0.0, doc.preferences().resolve_color(caret.color));
@@ -887,15 +893,17 @@ impl TextNode {
                 );
             }
         }
-        if !self.handles.is_empty() {
+        if !self.hung {
             for (index, handle, color) in &self.handles {
                 let caret = layout.caret_rect(*index, 0.0).translate(origin);
-                let (shape, corners, angle) = handle_shape(caret, *handle);
-                painter.rotated(shape.center(), angle).rect_filled(
-                    shape,
-                    corners,
-                    doc.preferences().resolve_color(*color),
-                );
+                let (handle, color) = (*handle, *color);
+                HungHandle {
+                    caret,
+                    scale: 1.0,
+                    handle,
+                    color,
+                }
+                .paint(doc, painter);
             }
         }
     }
@@ -1080,6 +1088,7 @@ impl Document {
             since,
             selection: None,
             handles: Vec::new(),
+            hung: false,
             placed: Rc::new(RefCell::new(None)),
             shaped: RefCell::new(None),
             galleys: RefCell::new(Galleys::default()),
@@ -1555,42 +1564,65 @@ impl TextGeometry {
     }
 }
 
-pub(crate) fn handle_under(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> bool {
-    let texts = doc.handled_texts();
-    for node in texts.filter(|text| doc.is_within(*text, id)) {
-        let text = NodeOf::<TextNode>::assumed(node);
-        let Some(visible) = rects.visible(&node) else {
-            continue;
-        };
-        let state = doc.arena.get_as::<TextNode>(text);
-        let handles = state
-            .carets
-            .iter()
-            .filter_map(|caret| Some((caret.at, caret.width, caret.handle?)))
-            .chain(
-                state
-                    .handles
-                    .iter()
-                    .map(|(at, handle, _)| (*at, 0.0, *handle)),
-            );
-        let Some(geometry) = doc.text_geometry(text) else {
-            continue;
-        };
-        let scale = geometry.scale();
-        for (at, width, handle) in handles {
-            let Some(caret) = geometry.caret_rect(at, width) else {
-                continue;
-            };
-            let shown = caret.max.y > visible.min.y
+/// A handle a text shows, at its `caret`, which is `scale` as large as the text drew it.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct HungHandle {
+    pub caret: Rect,
+    pub scale: f32,
+    pub handle: CaretHandle,
+    pub color: Color,
+}
+
+impl HungHandle {
+    pub(crate) fn paint(&self, doc: &Document, painter: &Painter) {
+        let (shape, corners, angle) = handle_shape(self.caret, self.handle, self.scale);
+        painter.rotated(shape.center(), angle).rect_filled(
+            shape,
+            corners,
+            doc.preferences().resolve_color(self.color),
+        );
+    }
+}
+
+/// The handles `text` shows whose carets are in sight, in window coordinates.
+pub(crate) fn handles_in_sight(doc: &Document, rects: &Rects, text: NodeId) -> Vec<HungHandle> {
+    let node = NodeOf::<TextNode>::assumed(text);
+    let (Some(visible), Some(geometry)) = (rects.visible(&text), doc.text_geometry(node)) else {
+        return Vec::new();
+    };
+    let state = doc.arena.get_as::<TextNode>(node);
+    let carets = state
+        .carets
+        .iter()
+        .filter_map(|caret| Some((caret.at, caret.width, caret.handle?, caret.color)));
+    let ends = state
+        .handles
+        .iter()
+        .map(|(at, handle, color)| (*at, 0.0, *handle, *color));
+    let handles = carets.chain(ends).filter_map(|(at, width, handle, color)| {
+        Some(HungHandle {
+            caret: geometry.caret_rect(at, width)?,
+            scale: geometry.scale(),
+            handle,
+            color,
+        })
+    });
+    handles
+        .filter(|HungHandle { caret, .. }| {
+            caret.max.y > visible.min.y
                 && caret.min.y < visible.max.y
                 && (visible.min.x - HANDLE_SLACK..=visible.max.x + HANDLE_SLACK)
-                    .contains(&caret.min.x);
-            if shown && beui_types::handle_reached(caret, handle, scale, pos).is_some() {
-                return true;
-            }
-        }
-    }
-    false
+                    .contains(&caret.min.x)
+                && !doc.stuck_over(text, caret.center())
+        })
+        .collect()
+}
+
+pub(crate) fn handle_under(doc: &Document, rects: &Rects, id: NodeId, pos: Pos2) -> bool {
+    doc.handled_texts()
+        .filter(|text| doc.is_within(*text, id))
+        .flat_map(|text| handles_in_sight(doc, rects, text))
+        .any(|hung| beui_types::handle_reached(hung.caret, hung.handle, hung.scale, pos).is_some())
 }
 
 const HANDLE_SLACK: f32 = 0.5;
