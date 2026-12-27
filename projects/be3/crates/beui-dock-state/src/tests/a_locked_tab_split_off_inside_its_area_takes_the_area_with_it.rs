@@ -37,7 +37,7 @@ fn a_locked_tab_split_off_inside_its_area_takes_the_area_with_it() {
         TabId::new(10),
         DockDrop::Group {
             leaf: split,
-            index: 0,
+            onto: state.entries(split)[0],
         },
     );
     assert!(

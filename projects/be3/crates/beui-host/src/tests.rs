@@ -185,6 +185,7 @@ mod a_dock_tab_that_offers_fullscreen_enters_and_leaves_it_from_its_menu_and_pan
 mod a_dock_window_lays_its_tab_out_at_the_windows_size_from_the_first_layout;
 mod a_dock_with_no_tabs_shows_the_view_it_was_given_for_nothing_open;
 mod a_docked_pane_lays_its_content_edge_to_edge;
+mod a_document_carried_over_its_own_tab_of_three_panes_is_shown_only_where_it_would_go;
 mod a_document_drawn_on_two_surfaces_tells_each_only_what_changed_of_its_own;
 mod a_document_held_is_not_handed_out_again;
 mod a_document_is_lent_on_and_back_whatever_runs_inside_it;
@@ -230,6 +231,7 @@ mod a_driver_stops_waiting_for_a_clipboard_the_window_never_answers_with;
 mod a_driver_turns_the_wheel_and_answers_without_settling_when_asked;
 mod a_driver_types_into_a_field_found_by_its_test_id;
 mod a_driver_types_key_by_key_and_sends_what_no_key_makes_as_text;
+mod a_drop_goes_into_the_tab_it_was_over_though_one_before_it_closed;
 mod a_drop_may_take_away_the_collection_whose_rows_a_finger_selected;
 mod a_dropped_document_leaves_its_context_no_actions_and_the_runtime_no_zone;
 mod a_dynamic_child_can_fill_its_available_height;
@@ -720,7 +722,9 @@ mod a_tab_asked_for_as_its_dock_is_restored_is_shown_at_once;
 mod a_tab_carried_along_its_bar_stays_in_it_past_the_end_of_the_one_beside_it;
 mod a_tab_carried_by_the_keyboard_steps_into_a_panes_edge_keeping_its_focus;
 mod a_tab_carried_over_a_page_lands_beside_all_tabs_or_inside_its_tab;
+mod a_tab_carried_over_a_pane_is_shown_in_the_kind_of_row_it_has;
 mod a_tab_carried_over_a_windows_bar_parts_it_where_it_would_land;
+mod a_tab_carried_over_an_empty_pane_is_shown_in_it;
 mod a_tab_carried_to_a_panes_edge_parts_the_dock_when_measurement_comes_late;
 mod a_tab_carried_up_through_a_panes_edge_joins_the_bar_it_is_over;
 mod a_tab_clicked_within_one_frame_does_not_start_a_drag;
@@ -4446,36 +4450,41 @@ struct Docks {
 /// Tabs 1 and 2 on the left, 1 shown, and on the right a tab of document 3, or of 3 and 4 side by
 /// side.
 fn docks(several: bool) -> Docks {
+    docks_beside(move || match several {
+        false => view! {
+            <DockPane id="right">{numbered(3)}</DockPane>
+        },
+        true => view! {
+            <DockPane id="right">
+                <DockGroup id="both">
+                    <DockSplit id="beside">
+                        <DockPane id="third">{numbered(3)}</DockPane>
+                        <DockPane id="fourth">{numbered(4)}</DockPane>
+                    </DockSplit>
+                </DockGroup>
+            </DockPane>
+        },
+    })
+}
+
+fn numbered(id: u64) -> dock::DockEntry {
+    view! {
+        <DockTab id title={format!("Tab {id}")}>
+            <Frame @test_id={format!("content.{id}")} />
+        </DockTab>
+    }
+}
+
+/// Tabs 1 and 2 on the left, 1 shown, and `right`.
+fn docks_beside(right: impl Fn() -> dock::DockNode + 'static) -> Docks {
     let document = build_node(move || {
         let layout = DockingLayout::<u64>::new();
-        let tab = move |id: u64| {
-            view! {
-                <DockTab id title={format!("Tab {id}")}>
-                    <Frame @test_id={format!("content.{id}")} />
-                </DockTab>
-            }
-        };
-        let right = match several {
-            false => view! {
-                <DockPane id="right">{tab(3)}</DockPane>
-            },
-            true => view! {
-                <DockPane id="right">
-                    <DockGroup id="both">
-                        <DockSplit id="beside">
-                            <DockPane id="third">{tab(3)}</DockPane>
-                            <DockPane id="fourth">{tab(4)}</DockPane>
-                        </DockSplit>
-                    </DockGroup>
-                </DockPane>
-            },
-        };
         view! {
             <dock_host::styled::DockHost>
                 <dock::Docking layout>
                     <DockSplit id="split">
-                        <DockPane id="left">{tab(1)}{tab(2)}</DockPane>
-                        {right}
+                        <DockPane id="left">{numbered(1)}{numbered(2)}</DockPane>
+                        {right()}
                     </DockSplit>
                 </dock::Docking>
             </dock_host::styled::DockHost>
@@ -4501,6 +4510,20 @@ impl Docks {
 
     fn opening(&self) -> Rect {
         self.harness.rect(self.harness.find("dock.drop"))
+    }
+
+    /// Carries tab 2 to `at` and lets it go, finds every title where it was shown before, and
+    /// answers the opening it was shown in.
+    fn land(&mut self, at: Pos2) -> Rect {
+        self.carry();
+        self.over(at);
+        let (opening, shown) = (self.opening(), self.titles());
+        self.harness.up(at, PointerButton::Primary);
+        self.harness.frames_to_settle();
+        for title in self.titles() {
+            assert!(shown.contains(&title), "{title:?} was not in {shown:?}");
+        }
+        opening
     }
 
     /// Every title drawn, and where.
@@ -4535,17 +4558,13 @@ fn in_from(page: Rect, side: Side, deep: f32) -> Pos2 {
         Side::Below => pos2(middle.x, page.bottom() - deep),
     }
 }
-/// Carries tab 2 to `at`, lets it go, and finds the dock as it was shown before: its panel under a
-/// row of tabs in the opening, and every title where it was.
+/// Carries tab 2 to `at` and lets it go (`Docks::land`): its panel is under a row of tabs in the
+/// opening.
 fn lands(several: bool, at: impl FnOnce(&Docks) -> Pos2) -> Docks {
     let _root = crate::reactive::RootScope::new();
     let mut docks = docks(several);
     let at = at(&docks);
-    docks.carry();
-    docks.over(at);
-    let (opening, shown) = (docks.opening(), docks.titles());
-    docks.harness.up(at, PointerButton::Primary);
-    docks.harness.frames_to_settle();
+    let opening = docks.land(at);
     let content = docks.content(2);
     assert_eq!(content.left_bottom(), opening.left_bottom());
     assert_eq!(content.width(), opening.width(), "as wide as previewed");
@@ -4554,9 +4573,6 @@ fn lands(several: bool, at: impl FnOnce(&Docks) -> Pos2) -> Docks {
         row > 20.0 && row < 60.0,
         "and as high, {row} of it a row of tabs"
     );
-    for title in docks.titles() {
-        assert!(shown.contains(&title), "{title:?} was not in {shown:?}");
-    }
     docks
 }
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Above, Side::Below];

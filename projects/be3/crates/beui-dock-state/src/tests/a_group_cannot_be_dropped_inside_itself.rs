@@ -22,7 +22,7 @@ fn a_group_cannot_be_dropped_inside_itself() {
         Entry::Group(group),
         DockDrop::Group {
             leaf: inner,
-            index: 0,
+            onto: state.entries(inner)[0],
         },
     );
     state.drop_entry(

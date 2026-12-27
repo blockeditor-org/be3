@@ -7,7 +7,7 @@ fn dropping_a_tab_on_a_pane_groups_it_with_the_tab_the_pane_shows() {
     state.set_active_index(leaf, 1);
     let shown = DockDrop::Group {
         leaf,
-        index: state.active_index(leaf),
+        onto: state.entries(leaf)[state.active_index(leaf)],
     };
     assert!(
         !state.admits(Entry::Tab(TabId::new(2)), shown),

@@ -1106,7 +1106,7 @@ fn DockOpening(row: NodeId) -> NodeId {
         <Layers>
             <Frame fill=ColorRole::Background radius=Radius::Md />
             <Frame fill=ColorRole::Accent radius=Radius::Md opacity=DROP_OPACITY />
-            <List spacing=Space::None>{row}</List>
+            {row}
             <Frame @test_id={"dock.drop"} border={Border::FOCUS} radius=Radius::Md />
         </Layers>
     }

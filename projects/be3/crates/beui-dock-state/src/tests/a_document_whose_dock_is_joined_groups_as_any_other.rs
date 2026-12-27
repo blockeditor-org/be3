@@ -6,7 +6,7 @@ fn a_document_whose_dock_is_joined_groups_as_any_other() {
     let at = (state.entries(leaf).iter()).position(|entry| *entry == Entry::Group(group));
     let onto = DockDrop::Group {
         leaf,
-        index: at.unwrap(),
+        onto: state.entries(leaf)[at.unwrap()],
     };
 
     assert!(state.admits(Entry::Tab(TabId::new(1)), onto));
