@@ -24,6 +24,11 @@ wait 'MenuItem "Copy" focused'
 key Enter
 wait 'value="Chose Copy fruit Apple"'
 wait not 'MenuItem "Copy"'
+key Tab Down
+wait 'ListBoxOption "Apple"'
+key Escape
+wait not 'ListBoxOption "Apple"'
+wait 'ComboBox "Fruit" value="Apple" focused'
 click '#menus.fruit'
 wait 'ListBoxOption "Cherry"'
 click 'ListBoxOption "Cherry"'

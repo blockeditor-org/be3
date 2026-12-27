@@ -82,8 +82,9 @@ pub(crate) fn popup_area() -> Prop<Option<Rect>> {
 /// finger did (`touched_by_finger`), unless `sheet` says otherwise. A dismiss writes `open`
 /// false; an `Inert` one (a tooltip) takes no dismissal, so it never claims Back or a press
 /// outside. It is built each time it opens and dropped once its close has finished leaving, so
-/// a closed one costs nothing; a caller keeps its state while closed by wrapping it in a `Kept`.
-/// Bind focus to the handle's `open`, not to its own. `beak` points an arrow at the anchor from the frame the face
+/// a closed one costs nothing; a caller keeps its state while closed by wrapping it in a `Kept`
+/// whose `KeepAlive` is outside the popup, as one inside is dropped with it. Bind focus to the
+/// handle's `open`, not to its own. `beak` points an arrow at the anchor from the frame the face
 /// binds to `PopupHandle::pointer`, as far as the face says.
 #[component]
 pub fn Anchored(
@@ -92,9 +93,6 @@ pub fn Anchored(
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
     #[prop(default = false)] beak: Prop<bool>,
     open: Binding<bool>,
-    /// Whether it is built: from its opening until its close has finished leaving.
-    #[prop(default = create_signal(false))]
-    built: Signal<bool>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
     #[prop(default = true)] contains_focus: Prop<bool>,
     #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
@@ -102,11 +100,8 @@ pub fn Anchored(
     #[prop(default = NodeRef::new())] overlay: NodeRef,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> DynamicSegment<ListItem> {
-    create_effect(move || {
-        if open.get() {
-            untrack(|| built.set(true));
-        }
-    });
+    let built = create_signal(false);
+    build_as_it_opens(open, built);
     view! {
         <Show value={built}>||
             <AnchoredLayer
@@ -116,9 +111,18 @@ pub fn Anchored(
     }
 }
 
+/// Sets `built`, which shows an [`AnchoredLayer`], as `open` does; the layer clears it once gone.
+pub(crate) fn build_as_it_opens(open: Binding<bool>, built: Signal<bool>) {
+    create_effect(move || {
+        if open.get() {
+            untrack(|| built.set(true));
+        }
+    });
+}
+
 /// An `Anchored` while it is built.
 #[component]
-fn AnchoredLayer(
+pub(crate) fn AnchoredLayer(
     anchor: Prop<OverlayAnchor>,
     at: Prop<Option<Pos2>>,
     placement: Prop<Placement>,
@@ -163,11 +167,6 @@ fn AnchoredLayer(
     });
     let dropped = create_memo(move || !as_sheet.get() && open.get());
     let raised = create_memo(move || as_sheet.get() && open.get());
-    let mut ever_raised = false;
-    let sheet_built = create_memo(move || {
-        ever_raised |= raised.get();
-        ever_raised
-    });
     let anchor = create_memo(move || at_point(anchor.get(), at.get()));
     let beside = PopupHandle::beside(anchor, dropped, Callback::new(move |()| open.set(false)));
     let dropdown = view! {
@@ -195,7 +194,7 @@ fn AnchoredLayer(
     view! {
         <List spacing=0.0>
             {dropdown}
-            <Show value={sheet_built}>|| {
+            <Show value={as_sheet}>|| {
                 face.call(PopupHandle { sheet: true, open: raised, ..beside })
             }</Show>
         </List>

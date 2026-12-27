@@ -58,6 +58,7 @@ pub(super) struct CollectionEntryRoot {
     hovered: Signal<bool>,
     active: Signal<bool>,
     finish: Callback<Finish>,
+    has_menu: bool,
 }
 
 impl CollectionEntryRoot {
@@ -194,6 +195,7 @@ where
         hovered,
         active,
         finish: Callback::new(move |finish| finish_edit(root, &key.value(), item, finish)),
+        has_menu,
     });
     let held = match (root.many, has_menu) {
         (true, _) => Held::Selects {
@@ -343,6 +345,10 @@ const MENU_BUTTON_LABEL: &str = "More actions";
 /// A button opening the menu of the [`CollectionEntry`] it is placed in, which has one.
 #[component]
 pub fn CollectionEntryMenuButton(#[prop(children)] face: Render<ButtonHandle, NodeId>) -> NodeId {
+    assert!(
+        CollectionEntryRoot::of("CollectionEntryMenuButton").has_menu,
+        "a `CollectionEntryMenuButton` is placed in an entry that has a menu"
+    );
     view! {
         <Button
             opens=Opens::Menu

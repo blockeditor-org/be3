@@ -8,7 +8,7 @@ use std::rc::Rc;
 use crate as unstyled;
 use crate::button::ButtonHandle;
 use crate::menu::MenuItem;
-use crate::menu_popup::{MenuRoot, OpenedFrom, on_menu_key};
+use crate::menu_popup::{MenuRoot, OpenedFrom, Origin, on_menu_key};
 use crate::registered::Placed;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -120,7 +120,7 @@ pub fn ContextMenu(
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let (open, from) = (create_signal(false), create_signal(OpenedFrom::Keys));
-    let root = MenuRoot::over(items, built, open, from);
+    let root = MenuRoot::new(items, built, open.into(), Origin::Over(from));
     let holder = root.anchor;
     on_menu_key(holder, disabled.clone(), move || {
         from.set(OpenedFrom::Keys);
