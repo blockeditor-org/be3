@@ -103,6 +103,25 @@ impl<R: Model> crate::Document<R> {
         }
         (!carried.is_empty()).then_some(Edit(carried))
     }
+
+    /// Whether this document holds the text and the objects `edit` names: each change of it finds
+    /// what it was made on, though it may change nothing there.
+    pub fn holds(&self, edit: &Edit) -> bool {
+        let mut on = self.clone();
+        edit.0.iter().all(|change| {
+            let found = match change {
+                Change::Text { object, field, op } => {
+                    text_of(on.tree.value(*object, *field)).is_some_and(|text| text.knows(op))
+                }
+                Change::Series { object, field, op } => {
+                    matches!(on.tree.value(*object, *field), Some(Value::Series(held)) if held.knows(op))
+                }
+                change => target(change).is_none_or(|object| on.tree.contains(object)),
+            };
+            on.change(change);
+            found
+        })
+    }
 }
 
 /// The existing object `change` changes, removes or moves, if it names one.

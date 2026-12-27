@@ -42,6 +42,7 @@ fn an_editor_keeps_its_landed_edits_through_a_replica_reopened_under_it() {
         "the editor is sent nothing until what was kept of its edits is in"
     );
     sim.with_replica(0, |replica, host| replica.resent(host, 1));
+    sim.with_replica(0, |replica, host| replica.all_resent(host));
     sim.settle();
     let received = sim.take_received(0, 1);
     let [ToEditor::Snapshot(snapshot)] = received.as_slice() else {

@@ -65,9 +65,7 @@ fn two_edits_carried_over_a_restart_each_go_again_as_they_were_carried() {
         "the carried first holds its own edit alone"
     );
 
-    sim.kept_opening = Some(made_on);
     sim.kept_submitted = held.through;
-    sim.carried = sim.kept_carried[&1].clone();
     sim.given_again = vec![(1, on_its_way), (1, behind)];
     // The submissions taken on their way are never answered: the replica they went from is
     // opened again.

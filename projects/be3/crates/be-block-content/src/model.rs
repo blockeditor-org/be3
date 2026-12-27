@@ -266,6 +266,10 @@ impl<R: Root> LiveEdit for Document<R> {
         Document::carry_over(operation, before, after, client)
     }
 
+    fn holds(&self, operation: &Self::Op) -> bool {
+        Document::holds(self, operation)
+    }
+
     fn session_state(&self) -> Vec<u8> {
         Document::session_state(self)
     }

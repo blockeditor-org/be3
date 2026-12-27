@@ -190,6 +190,8 @@ mod an_edit_carried_over_a_restart_live_sends_its_editor_no_snapshot;
 mod an_edit_given_again_lands_once_though_its_first_copy_comes_late;
 mod an_edit_held_behind_one_whose_order_came_during_a_seal_goes_once_the_seal_lands;
 mod an_edit_is_lacking_until_the_server_holds_it;
+mod an_edit_kept_across_a_stop_lands_where_it_was_made_though_its_editor_was_shown_a_reload;
+mod an_edit_kept_from_before_a_head_was_taken_lands_where_it_was_made;
 mod an_edit_made_before_a_restart_its_editor_was_not_shown_lands_where_it_was_made;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_another_seals_it;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_it_reopens;
@@ -230,12 +232,14 @@ mod edits_on_their_way_when_another_head_lands_land_on_it;
 mod edits_peer_ops_and_a_close_during_a_pending_merge_wait_behind_it_and_land_on_its_result;
 mod edits_waiting_behind_a_merge_undo_as_made_not_as_handled;
 mod frames_a_drag_sends_after_an_undo_cancelled_it_write_nothing;
+mod kept_edits_wait_for_the_commit_they_were_made_on;
 mod of_two_edits_one_submission_held_each_lands_once_whenever_it_comes;
 mod one_editors_two_drags_end_on_their_own;
 mod peer_messages_reach_one_peer_or_all_of_them;
 mod peers_keep_what_the_holder_typed_while_its_seal_was_out;
 mod presence_reaches_late_joiners_and_leaves_with_its_client;
 mod replay_outside_a_session_refuses_a_journal_holding_a_restart;
+mod seeded_edits_land_beside_the_text_they_were_made_beside;
 mod seeded_stops_and_late_copies_land_each_edit_once;
 mod status_cuts_count_a_held_drag_once_it_commits;
 mod tentative;
@@ -671,6 +675,10 @@ struct Device {
     /// The edits its editors sent that the order did not hold as its replica last opened, given
     /// again at each opening once `keeps_edits`.
     kept: Vec<(EditorId, FromEditor)>,
+    /// What those were made on, and what they became as its replica carried them onto it, as the
+    /// host keeps them (`host.keep-carried`): given each opening with them.
+    made_on: be_block_session::Positions,
+    carried: Vec<be_sdk_type_api::CarriedEdit>,
     /// Whether its account may edit the block; a viewer's is not, which the server holds it to.
     may_edit: bool,
     module: Option<Module>,
@@ -741,21 +749,12 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// The parts the journal's base names (`JournalBase::parts`), as the last seal or rebase
     /// that started it said.
     base_parts: Vec<be_sdk_type_api::PartRef>,
-    /// What the next `open` or `reopen` is told the edits it is given again were made on
-    /// (`opening.kept-on`), in place of what the device's replica last reported.
-    kept_opening: Option<be_block_session::Positions>,
     /// What the next `reopen` is told the host submitted for the device's origin
     /// (`opening.kept-submitted`).
     kept_submitted: u64,
-    /// What the next `reopen` is told the edits given again became over a restart
-    /// (`opening.carried`).
-    carried: Vec<be_sdk_type_api::CarriedEdit>,
-    /// What each device's replica last had kept of that (`host.keep-carried`).
-    kept_carried: BTreeMap<usize, Vec<be_sdk_type_api::CarriedEdit>>,
     /// Every opening is given again the edits the order lacks, as a host gives them.
     keeps_edits: bool,
-    /// What the next `reopen` gives each editor's replica again of what it sent before, as the
-    /// host does between attaching the editor and `resent`.
+    /// What the next `open` or `reopen` gives the replica again of what its editors sent before.
     given_again: Vec<(EditorId, FromEditor)>,
     /// The undos and redos it is given again after those.
     steps_again: Vec<Change>,
@@ -832,6 +831,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     origin: 0,
                     numbering: Default::default(),
                     kept: Vec::new(),
+                    made_on: Default::default(),
+                    carried: Vec::new(),
                     may_edit: true,
                     module: None,
                     executor: None,
@@ -878,10 +879,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             largest_submission: usize::MAX,
             largest_base_state: usize::MAX,
             base_parts: Vec::new(),
-            kept_opening: None,
             kept_submitted: 0,
-            carried: Vec::new(),
-            kept_carried: BTreeMap::new(),
             keeps_edits: false,
             given_again: Vec::new(),
             steps_again: Vec::new(),
@@ -1027,7 +1025,11 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             self.give_up_held(device);
             let held = &mut self.devices[device];
             // Those kept are given again first.
-            let given = std::mem::take(&mut held.kept).len() as u64;
+            let given = held.kept.len() as u64;
+            match self.keeps_edits {
+                true => self.given_again = held.kept.clone(),
+                false => held.kept.clear(),
+            }
             held.numbering = std::mem::take(&mut held.numbering).next_run(given);
         }
         let may_edit = self.devices[device].may_edit;
@@ -1042,19 +1044,43 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         let (journal, local, sealed_head) = self.journal_on(local);
         let settles_on = sealed_head.as_ref().map(|sealed| sealed.commit);
         let (journal, starts_over) = self.handed_over(device, journal, local);
+        let given = !self.given_again.is_empty();
+        let held = &mut self.devices[device];
+        if !given {
+            held.made_on = be_block_session::Positions {
+                commit: local,
+                restarts: 0,
+            };
+            held.carried.clear();
+        }
         let opening = Opening {
             content_type: C::CONTENT_TYPE,
-            tag: self.devices[device].tag,
-            origin: self.devices[device].origin,
-            numbering: self.devices[device].numbering.clone(),
+            tag: held.tag,
+            origin: held.origin,
+            numbering: held.numbering.clone(),
             journal,
             starts_over,
             sealed_head,
-            kept_on: self.kept_opening.take(),
+            kept_on: given.then_some(held.made_on),
+            carried: held.carried.clone(),
             ..opening(client, local, self.lease.clone())
         };
         let replica = self.to(device, |host| Replica::new(host, opening));
         self.devices[device].replica = Some(replica);
+        // The editors that made them are gone.
+        let departed: BTreeSet<EditorId> = self.given_again.iter().map(|(from, _)| *from).collect();
+        self.with_replica(device, |replica, host| {
+            for editor in &departed {
+                replica.attach(host, *editor, true, 0);
+            }
+        });
+        self.give_again(device);
+        self.with_replica(device, |replica, host| {
+            for editor in &departed {
+                replica.detach(host, *editor);
+            }
+            replica.all_resent(host);
+        });
         if let Some(head) = self.head
             && local != self.head
             && settles_on != self.head
@@ -1095,6 +1121,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         };
         let replica = self.to(device, |host| Replica::new(host, opening));
         self.devices[device].replica = Some(replica);
+        self.with_replica(device, |replica, host| replica.all_resent(host));
         self.lease_changed(Some(device));
         self.settle();
     }
@@ -1128,6 +1155,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         held.numbering.give_up(journaled);
         held.kept.drain(..held.kept.len().min(journaled as usize));
         held.status.journaled_taken = 0;
+        let gone = held.numbering.number(0);
+        held.carried.retain(|carried| carried.through > gone);
     }
 
     /// `journal` as a host hands it to the device's replica opening on `local`, and whether that
@@ -1172,16 +1201,16 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         let client = self.devices[device].client;
         let (journal, head, sealed_head) = self.journal_on(self.head);
         let (journal, starts_over) = self.handed_over(device, journal, head);
-        let status = &self.devices[device].status;
-        let loaded_on = status.undo.as_ref().map(|_| status.positions);
+        let held = &self.devices[device];
+        let tells = held.status.undo.is_some() || !self.given_again.is_empty();
         let opening = Opening {
             content_type: C::CONTENT_TYPE,
             tag: self.devices[device].tag,
             origin: self.devices[device].origin,
             numbering: self.devices[device].numbering.clone(),
             kept_submitted: std::mem::take(&mut self.kept_submitted),
-            carried: std::mem::take(&mut self.carried),
-            kept_on: self.kept_opening.take().or(loaded_on),
+            carried: held.carried.clone(),
+            kept_on: tells.then_some(held.made_on),
             journal,
             starts_over,
             sealed_head,
@@ -1195,33 +1224,36 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             .filter(|(on, _)| *on == device)
             .map(|(_, editor)| *editor)
             .collect();
-        for editor in editors {
+        for editor in &editors {
             // The journal holds what each editor was told landed, as the host would count it.
-            let acknowledged = self.editors[&(device, editor)].acknowledged();
-            self.attach_again(device, editor, true, acknowledged);
+            let acknowledged = self.editors[&(device, *editor)].acknowledged();
+            self.with_replica(device, |replica, host| {
+                replica.attach(host, *editor, true, acknowledged)
+            });
         }
+        self.give_again(device);
+        self.with_replica(device, |replica, host| {
+            for editor in editors {
+                replica.resent(host, editor);
+            }
+            replica.all_resent(host);
+        });
         self.settle();
     }
 
-    /// Attaches `editor` to the replica and gives that what was kept of its edits
-    /// (`given_again`).
-    fn attach_again(&mut self, device: usize, editor: EditorId, editable: bool, acknowledged: u64) {
+    /// Gives the device's replica what was kept of its edits (`given_again`), as the host does
+    /// between attaching the editors and `resent`.
+    fn give_again(&mut self, device: usize) {
         let now = self.now;
-        let again: Vec<FromEditor> = self
-            .given_again
-            .extract_if(.., |(to, _)| *to == editor)
-            .map(|(_, message)| message)
-            .collect();
+        let again = std::mem::take(&mut self.given_again);
         let steps = std::mem::take(&mut self.steps_again);
         self.with_replica(device, |replica, host| {
-            replica.attach(host, editor, editable, acknowledged);
-            for message in again {
+            for (editor, message) in again {
                 replica.message(host, Endpoint::Editor(editor), message.encode(), now);
             }
             for step in steps {
                 let _ = replica.change(host, step);
             }
-            replica.resent(host, editor)
         });
     }
 
@@ -1237,7 +1269,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     fn attach(&mut self, device: usize, editor: EditorId, editable: bool) {
         self.editors
             .insert((device, editor), EditorMirror::default());
-        self.attach_again(device, editor, editable, 0);
+        self.with_replica(device, |replica, host| {
+            replica.attach(host, editor, editable, 0);
+            replica.resent(host, editor);
+        });
         self.settle();
     }
 
@@ -2038,8 +2073,17 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 });
                 self.log_item(item);
             }
-            Call::KeepCarried { carried, .. } => {
-                self.kept_carried.insert(device, carried);
+            Call::KeepCarried {
+                epoch,
+                positions,
+                carried,
+                ..
+            } => {
+                let held = &mut self.devices[device];
+                if epoch == held.status.epoch {
+                    held.made_on = positions;
+                    held.carried = carried;
+                }
             }
             Call::ReadLog { reply, from, limit } => {
                 let page = be_block_content::LogPage {

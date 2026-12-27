@@ -2,6 +2,7 @@
 //! to a whole state (a document edited as data) travels as ordinary changes: merged, rebased
 //! and undone like any other.
 
+use be_block_commit::merge::{changed_regions, split_lines};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::ops::Range;
 
@@ -310,18 +311,23 @@ fn field_changes(
             out.push(grid_change(object, field, held, wanted));
         }
         (Value::Text(held), Value::Text(wanted)) => {
-            for op in splices(held, &wanted.visible(), char_boundary) {
+            for op in splices(held, &wanted.visible(), text_regions, char_boundary) {
                 out.push(Change::Text { object, field, op });
             }
         }
         (Value::Series(held), Value::Series(wanted)) => {
-            for op in splices(held, &wanted.visible(), |_, _| true) {
+            for op in splices(held, &wanted.visible(), changed_regions, |_, _| true) {
                 out.push(Change::Series { object, field, op });
             }
         }
         // Its marks follow once its text is spliced (`mark_changes`).
         (Value::Rich(held), Value::Rich(wanted)) => {
-            for op in splices(&held.text, &wanted.text.visible(), char_boundary) {
+            for op in splices(
+                &held.text,
+                &wanted.text.visible(),
+                text_regions,
+                char_boundary,
+            ) {
                 out.push(Change::Text { object, field, op });
             }
         }
@@ -333,19 +339,63 @@ fn field_changes(
 /// a word changed in a few places is one replacement, not one per letter.
 const NEAR: usize = 8;
 
-/// The splices that make `held` show `wanted`, one for each region where the two differ (the
-/// regions a diff of the two gives, those `NEAR` each other joined), each region's ends where
+type Region = (Range<usize>, Range<usize>);
+
+/// Where two texts differ: whole lines that one of them lacks, and character by character within
+/// those both have others of, so that no line's end is taken for that of another.
+fn text_regions(old: &[u8], new: &[u8]) -> Vec<Region> {
+    let (old_lines, new_lines) = (split_lines(old), split_lines(new));
+    let (old_starts, new_starts) = (starts(&old_lines), starts(&new_lines));
+    let mut regions = Vec::new();
+    for (lines, others) in changed_regions(&old_lines, &new_lines) {
+        let held = old_starts[lines.start]..old_starts[lines.end];
+        let wanted = new_starts[others.start]..new_starts[others.end];
+        if held.is_empty() || wanted.is_empty() {
+            regions.push((held, wanted));
+            continue;
+        }
+        let within = changed_regions(&old[held.clone()], &new[wanted.clone()]);
+        // Lines alike in no more than how the last ends are other lines.
+        if let [(a, b)] = within.as_slice()
+            && (a.start, b.start) == (0, 0)
+            && old[held.start + a.end..held.end] == *b"\n"
+        {
+            regions.push((held, wanted));
+            continue;
+        }
+        regions.extend(within.into_iter().map(|(a, b)| {
+            let (from, to) = (held.start, wanted.start);
+            (from + a.start..from + a.end, to + b.start..to + b.end)
+        }));
+    }
+    regions
+}
+
+/// Where each line starts, and the last ends.
+fn starts(lines: &[Vec<u8>]) -> Vec<usize> {
+    let mut at = 0;
+    let ends = lines.iter().map(|line| {
+        at += line.len();
+        at
+    });
+    std::iter::once(0).chain(ends).collect()
+}
+
+/// The splices that make `held` show `wanted`, one for each region where the two differ (those
+/// `regions` gives, the ones `NEAR` each other joined), each region's ends where
 /// `boundary` says both may be cut (a text's, between characters). Made from the last region
 /// to the first, each against `held` as the splices before it left it, so applied in order
 /// they leave what lies between the regions untouched.
 fn splices<T: Clone + Eq + std::hash::Hash + Ord>(
     held: &Sequence<T>,
     wanted: &[T],
+    regions: fn(&[T], &[T]) -> Vec<Region>,
     boundary: fn(&[T], usize) -> bool,
 ) -> Vec<be_lib_sequence::SeqOp<T>> {
     let shown = held.visible();
-    let mut regions: Vec<(Range<usize>, Range<usize>)> = Vec::new();
-    for (mut old, mut new) in be_block_commit::merge::changed_regions(&shown, wanted) {
+    let changed = regions(&shown, wanted);
+    let mut regions: Vec<Region> = Vec::new();
+    for (mut old, mut new) in changed {
         // What lies before a region is alike in both, so both its starts move back together.
         while old.start > 0
             && new.start > 0

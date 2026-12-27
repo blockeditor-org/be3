@@ -981,6 +981,7 @@ impl Inner {
         self.on_replica(replica, |replica, host| {
             replica.attach(host, STORE, false, 0);
             replica.resent(host, STORE);
+            replica.all_resent(host);
         });
         self.tell_presence(block);
         for (editor, editable) in self.attached.get(&block).cloned().unwrap_or_default() {
