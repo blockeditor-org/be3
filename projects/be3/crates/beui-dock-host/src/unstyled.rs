@@ -644,13 +644,16 @@ impl State {
         self.dragged_window.set(Some((window, to)));
     }
 
-    /// Lets go of `window` where it was dragged to.
-    fn drop_window(&self, window: SurfaceId) {
+    /// Lets go of `window`, where it was dragged to if it `keeps` that.
+    fn drop_window(&self, window: SurfaceId, keeps: bool) {
         let dragged = self.dragged_window.get_untracked();
-        if let Some((_, rect)) = dragged.filter(|(dragged, _)| *dragged == window) {
+        let Some((_, rect)) = dragged.filter(|(dragged, _)| *dragged == window) else {
+            return;
+        };
+        if keeps {
             self.edit(|state| state.set_window_rect(window, rect));
-            self.dragged_window.set(None);
         }
+        self.dragged_window.set(None);
     }
 
     fn drag_split(&self, split: SplitId, to: SplitSize) {
@@ -4457,7 +4460,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     dock.drag_window(surface, Rect::from_min_size(origin, start.size()));
                                                 }).press(press.on_pressed_change(move |active: bool| {
                                                     if !active {
-                                                        dock.drop_window(surface);
+                                                        dock.drop_window(surface, true);
                                                     }
                                                     if active || handle.is_window() {
                                                         return;
@@ -4615,7 +4618,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                 }
                                             }).on_pressed_change(move |active: bool| {
                                                 if !active {
-                                                    dock.drop_window(surface);
+                                                    dock.drop_window(surface, true);
                                                 }
                                             });
                                 let gesture = beui_components_unstyled::Drag::new().on_drag(move |press: PointerPress| {
