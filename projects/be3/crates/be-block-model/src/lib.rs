@@ -752,6 +752,20 @@ impl<R: Model> Document<R> {
         format!("{}\n\n{}", tree::session_schema(), R::kind().places())
     }
 
+    /// Whether its operations name positions in it: not for a model without a sequence, whose
+    /// session state is always empty. An item's sequences are in a list, one itself.
+    pub fn names_positions() -> bool
+    where
+        R: Model,
+    {
+        R::kind().properties.iter().any(|property| {
+            matches!(
+                property.shape,
+                Shape::Text | Shape::Rich | Shape::List(_) | Shape::Series { .. }
+            )
+        })
+    }
+
     pub fn adopt_session_state(&mut self, bytes: &[u8]) -> Result<(), Malformed> {
         self.tree.adopt_session_state(bytes)
     }
