@@ -305,12 +305,6 @@ pub fn kind_of(content_type: Uuid) -> Option<KnownKind> {
     with_stack(|stack| stack.view.kinds.get(&content_type).cloned().flatten()).flatten()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Stale {
-    Unreadable(String),
-    Reshaped,
-}
-
 pub fn locked(block: Uuid) -> bool {
     with_seen(|seen| {
         seen.locked.contains(&block) || seen.graph.get(block).is_some_and(|node| node.locked)
@@ -318,27 +312,8 @@ pub fn locked(block: Uuid) -> bool {
     .unwrap_or_default()
 }
 
-pub fn staleness(block: Uuid) -> Option<Stale> {
-    let shared = {
-        let mut guard = stack().lock().unwrap_or_else(PoisonError::into_inner);
-        let stack = guard.as_mut()?;
-        if stack.tried.contains(&block) {
-            return None;
-        }
-        stack.view()
-    };
-    let node = shared.graph.get(block)?;
-    let kind = kind_of(node.content_type)?;
-    if kind.frozen {
-        return None;
-    }
-    if let Some(error) = shared.unreadable.get(&block) {
-        return Some(Stale::Unreadable(error.clone()));
-    }
-    let stamped = node.metadata.get(&be_block_content::SCHEMA)?;
-    (stamped != kind.schema).then_some(Stale::Reshaped)
-}
-
+/// Gives a block that cannot be read (`BlockInfo::unreadable`) its type's default content, in
+/// place of what it held.
 pub fn reset(block: Uuid) {
     let Some(node) = node(block) else {
         return;
@@ -346,32 +321,11 @@ pub fn reset(block: Uuid) {
     let Some(kind) = kind_of(node.content_type) else {
         return;
     };
-    if let Some(stack) = stack()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_mut()
-    {
-        stack.tried.remove(&block);
-    }
     replace(
         block,
         node.content_type,
         be_lib_parts::WrittenContent::whole(kind.blank.to_vec()),
     );
-}
-
-pub fn try_anyway(block: Uuid) {
-    if !matches!(staleness(block), Some(Stale::Reshaped)) {
-        return;
-    }
-    if let Some(stack) = stack()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_mut()
-    {
-        stack.tried.insert(block);
-    }
-    be_host_base::host::changed();
 }
 
 /// The stack as the page holds it: only the page reads and writes it. What the worker does
@@ -393,7 +347,6 @@ struct Stack {
     held: std::collections::HashSet<Uuid>,
     /// The blocks whose version status each owner shows (`want_versions`).
     versioned: std::collections::HashMap<Owner, Vec<Uuid>>,
-    tried: std::collections::HashSet<Uuid>,
     /// Where the worker hands over what changed in its `Seen` (`seen::Update`).
     handover: Arc<seen::Handover>,
     /// The worker's `Seen` as of the last update taken from `handover`.
@@ -924,7 +877,6 @@ pub fn start(config: Config) {
         _stopping: stopping,
         held: std::collections::HashSet::new(),
         versioned: std::collections::HashMap::new(),
-        tried: std::collections::HashSet::new(),
         handover,
         base: Seen::default(),
         waiting: std::collections::HashMap::new(),
@@ -2920,8 +2872,12 @@ pub fn node(block: Uuid) -> Option<Node> {
 }
 
 pub fn may_load(block: Uuid) -> bool {
-    node(block).is_none_or(|node| node.access.can_view())
-        && with_seen(|shared| !shared.unreadable.contains_key(&block)).unwrap_or_default()
+    node(block).is_none_or(|node| node.access.can_view()) && !unreadable(block)
+}
+
+/// Whether what `block` holds was had and does not read (`BlockInfo::unreadable`).
+pub fn unreadable(block: Uuid) -> bool {
+    with_seen(|seen| seen.unreadable.contains_key(&block)).unwrap_or_default()
 }
 
 /// What this account may do with `block`'s content now: the graph's access, but at most `View`

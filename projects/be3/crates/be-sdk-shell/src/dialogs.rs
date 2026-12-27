@@ -31,6 +31,8 @@ pub(crate) enum OpenDialog {
     Share(Uuid),
     ArtifactSettings(Uuid),
     Unlink(Uuid),
+    /// Whether to reset a block that cannot be read.
+    Reset(Uuid),
     /// The Export dialog of a block (`ShellDialog::Export`).
     Export(Uuid, ExportRequest),
     /// Whether to end the program of the window a tab shows, which stopped answering.
@@ -45,6 +47,7 @@ pub fn WorkspaceDialogs(workspace: Workspace) -> NodeId {
             <ArtifactSettingsDialog workspace={workspace} />
             <ExportDialog workspace />
             <UnlinkDialog workspace />
+            <ResetDialog workspace />
             <UnreadableLayoutDialog workspace />
             <EndProgramDialog workspace />
         </List>
@@ -121,6 +124,37 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
                 text="This block keeps what was generated for it, but stops being rebuilt from its source and becomes editable."
             />
             <DialogMessage text="The link and its settings cannot be restored." />
+        </Dialog>
+    }
+}
+
+/// Asks whether to reset a block that cannot be read (`EditorHost::reset_block`).
+#[component]
+fn ResetDialog(workspace: Workspace) -> NodeId {
+    let block = opened(&workspace, |dialog| match dialog {
+        OpenDialog::Reset(block) => Some(block),
+        _ => None,
+    });
+    view! {
+        <Dialog
+            open={move || block.with(Option::is_some)}
+            kind=DialogKind::Alert
+            title="Reset this block?"
+            id="workspace.reset"
+            actions={vec![
+                DialogAction::destructive("Reset", move || {
+                    if let Some(block) = block.get_untracked() {
+                        workspace.host().reset_block(block);
+                    }
+                    workspace.close_dialog();
+                }),
+                DialogAction::cancel("Cancel"),
+            ]}
+            on_dismiss={move || workspace.close_dialog()}
+        >
+            <DialogMessage
+                text="It becomes empty for everyone it is shared with, also for a version that can read what it holds now."
+            />
         </Dialog>
     }
 }

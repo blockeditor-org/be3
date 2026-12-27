@@ -71,8 +71,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    spaces are in a hand-written `Default`). Record each `Model` field's blank in `schema.frozen`.
 4. **The warning.** A block of an unfrozen type shows a standing badge that it may not survive an
    update, and so does its entry in the add menu; the host knows which types are frozen
-   (`kind.frozen`). One that no longer reads offers Reset and Delete, and one that reads but was
-   reshaped Try anyway too, which `be_host_stack` still implements and no screen offers.
+   (`kind.frozen`).
 5. **Text, tidied** while its bytes may still change: hold the language as a name rather than an enum of
    five.
 6. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server

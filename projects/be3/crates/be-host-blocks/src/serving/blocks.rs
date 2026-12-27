@@ -243,6 +243,13 @@ impl<H: ServingHost> Store<'_, H> {
                 be_host_stack::set_parent(block, parent);
                 Ok(true)
             }
+            BlockCommand::Reset => {
+                if !be_host_stack::unreadable(block) {
+                    return Err(OpError::Denied);
+                }
+                be_host_stack::reset(block);
+                Ok(true)
+            }
             BlockCommand::Define { key, value } => {
                 let key = Uuid::from_bytes(key);
                 if key == be_block_content::LOCAL_ID.id || key == be_block_content::CREATED_BY.id {

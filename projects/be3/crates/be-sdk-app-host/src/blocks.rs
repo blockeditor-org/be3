@@ -327,6 +327,7 @@ fn may(store: &impl BlockStore, instance: EditorInstanceId, call: &Call) -> bool
             }
             BlockCommand::Undo
             | BlockCommand::Redo
+            | BlockCommand::Reset
             | BlockCommand::Define { .. }
             | BlockCommand::Version(_) => edits(block),
             _ => true,

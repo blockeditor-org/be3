@@ -29,16 +29,12 @@ whose type no module has has no content in the host (`be_host_stack::provided`).
 
 ## Blocks saved by another build
 
-Every save stamps the derived `SCHEMA` metadata with `schema_fingerprint::<C>()` (a hash of
-`BlockContent::schema()`: the be-wasm-schema descriptor of its root, or of a blob's header, which
-begins with the encoding's own version). `be_host_stack::staleness` calls an unfrozen block (every
-block, for now) stale when its replica could not read it (`Status::unreadable`) or its stamp is
-another schema's; no stamp is not stale. `be_host_stack::reset` gives a stale block its type's
-default content and `try_anyway` opens it as it is for the session, but no screen offers either yet
-(projects/be3/plans/freezing_block_types.md). A block the host holds itself (settings, input
-remaps) is reset without asking, with a notice, when it does not read or reads in part
-(`Status::reads_in_part`: a value kept unread takes no change); one whose stamp alone differs, as
-after a field was added, is kept. It is never reset for a commit gone for good (below). Only content
+A block its replica could not read (`Status::unreadable`) is told to apps as `BlockInfo::unreadable`,
+and be-sdk-shell shows a bar above it (`UnreadableBar`) offering Reset, which asks first and gives it
+its type's default content (`BlockCommand::Reset`, `be_host_stack::reset`), and Delete. One saved
+with another schema that still reads, as before a field was added, opens as any other. A block the
+host holds itself (settings, input remaps) is reset without asking, with a notice, when it does not
+read or reads in part (`Status::reads_in_part`: a value kept unread takes no change). It is never reset for a commit gone for good (below). Only content
 that was had and does not read is unreadable (`load-error.unreadable`). A load whose objects are not
 to be had now answers `load-error.not-yet`: the commit is a head another device replaced, which the server drops
 at once (it keeps no history the organization did not ask for, so a device that heard of a head can

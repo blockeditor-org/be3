@@ -4586,7 +4586,13 @@ pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, error: Op
         None => held.unreadable.remove(&block).is_some(),
     };
     if changed {
-        crate::changes::stale();
+        // Apps are told of it (`BlockInfo::unreadable`), so they ask again.
+        held.graph.revision += 1;
+        crate::changes::post(crate::Changes {
+            graph: true,
+            stale: true,
+            ..crate::Changes::default()
+        });
         held.progressed += 1;
         held.touch(block);
         drop(held);

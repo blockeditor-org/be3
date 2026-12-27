@@ -1413,6 +1413,11 @@ impl EditorHost {
         self.command(block_id, BlockCommand::Restore);
     }
 
+    /// Gives a block that cannot be read (`BlockInfo::unreadable`) its type's default content.
+    pub fn reset_block(&self, block_id: Uuid) {
+        self.command(block_id, BlockCommand::Reset);
+    }
+
     pub fn delete_block(&self, block_id: Uuid, block_type: Uuid, source: BlockParent) {
         self.command(
             block_id,

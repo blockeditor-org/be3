@@ -241,6 +241,7 @@ instance closes.
 and `restore_block` are refused up front, with a notice, unless the account may
 edit the blocks they change (the source and destination of a move, the deleted
 block a restore puts back), and the block itself when it gets another parent.
+`reset_block` is refused unless the block cannot be read (`BlockInfo::unreadable`).
 Apps are trusted today, so they are not limited to the blocks the asking editor
 shows or places: any editor may move or delete any block the account may edit.
 Scoping them comes with untrusted apps.
