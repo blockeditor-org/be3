@@ -27,7 +27,7 @@ use crate::{
     large::{self, Key},
     log::Header,
     logs::{self, Ours},
-    recorder::{Guest, Guests, LeftOut, Recorded, Recorder, Writes, hex, lock, nanos},
+    recorder::{Guest, Guests, LeftOut, Limits, Recorded, Recorder, Writes, hex, lock, nanos},
 };
 
 /// The directory of the reports in a host's data directory.
@@ -46,8 +46,13 @@ const PART: &str = "tmp";
 
 /// The most pixels a picture is high and wide in the list.
 const SMALL_SIZE: u32 = 480;
-/// The most bytes the disk holds of one guest from its start, past which it is recorded no more.
-const LONG: u64 = 32 << 20;
+/// Those of a person's host.
+const LIMITS: Limits = Limits {
+    due: 8 << 20,
+    rests: Duration::from_secs(2),
+    must: 16 << 20,
+    long: 32 << 20,
+};
 /// How many reports that a fault marked are kept while nobody wrote in them.
 const FAULTS: usize = 10;
 /// How long `finish` waits for the disk.
@@ -74,6 +79,7 @@ enum Asked {
 struct Shared {
     directory: PathBuf,
     guests: Arc<Guests>,
+    limits: Limits,
     state: Mutex<State>,
 }
 
@@ -135,6 +141,11 @@ impl Ran {
 impl Reports {
     /// Those of the host whose data directory is `data`, which it records in if it was to.
     pub fn open(data: &Path) -> Arc<dyn Keeper> {
+        Self::within(data, LIMITS)
+    }
+
+    /// The same, whose guests' memories are copied as `limits` say.
+    pub fn within(data: &Path, limits: Limits) -> Arc<dyn Keeper> {
         let directory = data.join(REPORTS);
         let now = directory.join(RECORDING).exists();
         let run = std::time::SystemTime::UNIX_EPOCH.elapsed();
@@ -144,6 +155,7 @@ impl Reports {
             shared: Arc::new(Shared {
                 directory,
                 guests: Arc::new(Guests::new(run, now)),
+                limits,
                 state: Mutex::default(),
             }),
             next: AtomicBool::new(now),
@@ -352,11 +364,13 @@ impl Keeper for Reports {
         let megabytes = state.written as f64 / 1e6;
         format!(
             "recorder: {steps} steps, written in {:.0} us each on its thread; {megabytes:.1} MB on \
-             the disk in {} s, {:.0} MB an hour; at most {} KB waited\n",
+             the disk in {} s, {:.0} MB an hour; at most {} KB waited, and a step {:.1} ms for its \
+             guest's memory\n",
             state.worked.as_secs_f64() * 1e6 / steps.max(1) as f64,
             ran.as_secs(),
             megabytes * 3600.0 / ran.as_secs_f64().max(1.0),
             most / 1000,
+            self.shared.guests.held().as_secs_f64() * 1000.0,
         )
     }
 
@@ -745,8 +759,12 @@ impl Shared {
                     writes = Some(writes.map_or(at, |before| before.min(at)));
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    writes = None;
                     self.write_out(false);
+                    let (copied, again) = self.guests.copy_due(self.limits);
+                    if copied {
+                        self.write_out(false);
+                    }
+                    writes = again.map(|again| Instant::now() + again);
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,
             }
@@ -760,7 +778,7 @@ impl Shared {
     /// Writes what is recorded so far (`Guests::take`).
     fn write_out(&self, all: bool) {
         let started = Instant::now();
-        let (mut added, mut changed) = (0, false);
+        let (mut added, mut changed, mut needless) = (0, false, false);
         if all {
             self.guests.settle_all();
         }
@@ -781,13 +799,16 @@ impl Shared {
             }
             self.guests.wrote_large(entry.len());
         }
-        self.guests.take(|guest, part, bytes| {
+        self.guests.take(|guest, part, bytes, copied| {
+            needless |= copied;
             let path = self.logs().join(logs::file(&guest.id, part));
             let appended = logs::append(&path, bytes);
             changed |= match &appended {
                 Ok(kept) => {
                     added += kept;
-                    guest.kept(*kept, larges) > LONG && guest.leave_out(LeftOut::Long)
+                    !copied
+                        && guest.kept(*kept, larges) > self.limits.long
+                        && guest.leave_out(LeftOut::Long)
                 }
                 Err(why) => {
                     eprintln!("be-host: a recording was not written: {why}");
@@ -800,9 +821,9 @@ impl Shared {
         state.worked += started.elapsed();
         state.written += added;
         state.logs += added;
-        let too_many = state.logs > logs::LARGEST;
+        needless |= state.logs > logs::LARGEST;
         drop(state);
-        if too_many {
+        if needless {
             self.tidy();
         }
         if changed {
@@ -820,8 +841,10 @@ impl Shared {
         let run = self.guests.run;
         let ours = guests.iter().filter_map(|guest| {
             let larges = guest.larges().into_iter();
+            let (runs, first) = guest.needs()?;
             let ours = Ours {
-                runs: guest.runs()?,
+                runs,
+                first,
                 larges: larges.map(|key| large::file(run, key)).collect(),
             };
             Some((guest.id.clone(), ours))
@@ -829,7 +852,7 @@ impl Shared {
         let recordings = lock(&self.state).recordings.clone();
         let named = recordings.into_values().flatten();
         let named = named.flat_map(|recorded| recorded.files).collect();
-        let tidied = logs::tidy(&self.logs(), &named, ours.collect());
+        let tidied = logs::tidy(&self.logs(), &named, run, ours.collect());
         self.guests.crowd(&tidied.crowded);
         lock(&self.state).logs = tidied.left;
         if !tidied.lost.is_empty() || !tidied.crowded.is_empty() {
@@ -864,7 +887,7 @@ impl Shared {
                     let header = header.map_or_else(Recorded::default, |header| Recorded {
                         guest: header.name,
                         module: hex(&header.module),
-                        began: nanos(header.at),
+                        began: nanos(header.at + header.from.unwrap_or_default()),
                         ..Recorded::default()
                     });
                     Recorded {
