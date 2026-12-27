@@ -23,7 +23,7 @@ use std::{
 
 use be_host_root::{
     aside::{Aside, Ask, Handed, Pace, Serves, Start},
-    keeper::{Fault, Keeper, Moment, Shot},
+    keeper::{Fault, Keeper, Kept, Moment, Shot, Zip},
 };
 use be_lib_layers::Surface;
 use be_lib_ui_types::{ClipItem, Key, window::WindowId};
@@ -77,8 +77,8 @@ struct Left {
 }
 
 enum Answer {
-    Zipped(Result<Vec<u8>, String>),
-    Saved(Result<SavedReports, String>),
+    Zipped(Result<Zip, String>),
+    Saved(Result<Option<SavedReports>, String>),
     Picture(u64, Option<ReportPicture>),
 }
 
@@ -502,14 +502,24 @@ impl Reports {
         self.aside.as_ref()?.next()
     }
 
+    /// The host is in front on `device`, or, with none, closes or may be ended by its system.
+    pub(super) fn in_front(&self, device: Option<&be_wasm_root_api::Device>) {
+        self.keeper.in_front(device);
+    }
+
+    /// What recording costs, for the performance report.
+    pub(super) fn cost(&self) -> String {
+        self.keeper.cost()
+    }
+
     pub(super) fn finish(&self) {
         self.keeper.finish();
     }
 
     /// Asks the person where to put the file of reports, or says why there is none.
-    fn zipped(&self, zipped: Result<Vec<u8>, String>) {
+    fn zipped(&self, zipped: Result<Zip, String>) {
         let left = Arc::clone(&self.left);
-        let zip = match zipped {
+        let Zip { bytes, without } = match zipped {
             Ok(zip) => zip,
             Err(why) => return left.answer(Answer::Saved(Err(why))),
         };
@@ -517,16 +527,22 @@ impl Reports {
         let file = SavedFile {
             name: ZIP.to_owned(),
             mime_type: "application/zip".to_owned(),
-            data: zip.clone(),
+            data: bytes.clone(),
         };
         be_host_base::host::save_file(file, move |saved| {
             left.answer(Answer::Saved(match saved {
-                FileSave::Saved => Ok(SavedReports::Saved),
-                FileSave::Cancelled => Ok(SavedReports::Cancelled),
-                FileSave::Failed(why) => keeper.keep(zip).map(|path| {
-                    SavedReports::Kept(KeptReports {
-                        path: path.display().to_string(),
-                        why,
+                FileSave::Saved => Ok(Some(SavedReports {
+                    kept: None,
+                    without,
+                })),
+                FileSave::Cancelled => Ok(None),
+                FileSave::Failed(why) => keeper.keep(bytes).map(|path| {
+                    Some(SavedReports {
+                        kept: Some(KeptReports {
+                            path: path.display().to_string(),
+                            why,
+                        }),
+                        without,
                     })
                 }),
             }));
@@ -640,7 +656,10 @@ impl RootShell {
         let report = reports.keeper.mark(Moment {
             at,
             fault,
-            performance: self.report.text(Instant::now(), &self.threads.line()),
+            performance: self.report.text(
+                Instant::now(),
+                &(self.threads.line() + &reports.keeper.cost()),
+            ),
             device: self.device(),
             memory,
         });
@@ -729,7 +748,10 @@ impl RootShell {
             return Ok(());
         };
         if take(&mut reports.tells) {
+            let Kept { since, left_out } = reports.keeper.kept();
             let reporting = Reporting {
+                since,
+                left_out,
                 reports: reports.keeper.reports(),
                 ..reports.reporting.clone()
             };

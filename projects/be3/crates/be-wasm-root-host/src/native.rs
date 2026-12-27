@@ -1090,7 +1090,7 @@ impl Root {
     }
 
     /// Answers the root's calls to save reports (`AskedOfReports::Save`).
-    pub fn answer_saved(&mut self, saved: &Result<SavedReports, String>) {
+    pub fn answer_saved(&mut self, saved: &Result<Option<SavedReports>, String>) {
         self.of_reports(|reports, connection| {
             reports.answer_saved(saved, connection);
             true

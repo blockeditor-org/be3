@@ -1,21 +1,25 @@
 use std::sync::Arc;
 
+use be_host_root::keeper::Keeper;
 use be_wasm_host::{App, Host};
 
 use super::*;
 use crate::log::{Entry, Reader};
 
 mod a_changed_answer_is_noticed_at_the_step_that_took_it;
+mod a_file_cut_short_is_read_up_to_its_last_whole_frame;
 mod a_guest_that_calls_every_shape_of_the_gpu_replays_without_one;
 mod a_module_marks_its_faults_once_a_run;
 mod a_panic_replays_as_it_was_recorded;
 mod a_recording_read_within_a_step_replays_up_to_there;
+mod a_zip_too_large_leaves_the_oldest_recordings_out;
 mod an_entry_reads_back_as_it_was_written;
 mod an_interrupted_step_replays_into_its_hang;
+mod past_what_all_may_hold_the_recordings_that_ended_first_go;
 mod reports_are_read_back_as_they_were_kept;
 
-/// A guest whose `step` is `body`, which may read the clock (`$clock`, into 0), draw 8 random
-/// bytes (`$random`, into 8), and send 16 bytes from 0 (`$send`).
+/// A guest whose `step` is `body`, which may read the clock (`$clock`), draw 8 random bytes
+/// (`$random`), and send both as a frame with no head (`$send`).
 fn guest(body: &str) -> Vec<u8> {
     let module = format!(
         r#"(module
@@ -26,9 +30,9 @@ fn guest(body: &str) -> Vec<u8> {
             (import "be3:guest/host@0.1.0" "send" (func $host_send (param i32 i32)))
             (import "be3:guest/host@0.1.0" "wake" (func $wake))
             (memory (export "memory") 1 4)
-            (func $clock (drop (call $clock_time_get (i32.const 1) (i64.const 1) (i32.const 0))))
-            (func $random (drop (call $random_get (i32.const 8) (i32.const 8))))
-            (func $send (call $host_send (i32.const 0) (i32.const 16)))
+            (func $clock (drop (call $clock_time_get (i32.const 1) (i64.const 1) (i32.const 8))))
+            (func $random (drop (call $random_get (i32.const 16) (i32.const 8))))
+            (func $send (call $host_send (i32.const 7) (i32.const 17)))
             (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32) (i32.const 1024))
             (func (export "be3:guest/program@0.1.0#start") (call $clock) (call $send))
             (func (export "be3:guest/program@0.1.0#shutdown") (call $random) (call $send))
@@ -38,21 +42,49 @@ fn guest(body: &str) -> Vec<u8> {
     wat::parse_str(module).expect("the guest is a module")
 }
 
-/// `module` on a host with a gpu that draws nothing, heard by `recorder`.
-fn recorded(module: &[u8], recorder: &Arc<Recorder>) -> App {
+/// A run that records, in a directory of its own.
+struct Run {
+    data: Directory,
+    reports: Arc<dyn Keeper>,
+}
+
+impl Run {
+    fn new(name: &str) -> Self {
+        let data = Directory::new(name);
+        std::fs::create_dir_all(data.0.join("reports")).expect("a directory");
+        std::fs::write(data.0.join("reports/recording"), b"").expect("the switch is on");
+        Self {
+            reports: Reports::open(&data.0),
+            data,
+        }
+    }
+
+    fn recorder(&self) -> Arc<dyn be_wasm_host::tape::Recorder> {
+        self.reports.recorder().expect("it records")
+    }
+
+    /// The recording of each guest so far.
+    fn recordings(&self) -> Vec<(String, Vec<u8>)> {
+        self.reports.finish();
+        recordings(&self.data.0)
+    }
+
+    /// The recording of the one guest it heard.
+    fn recording(&self) -> Vec<u8> {
+        let mut recordings = self.recordings();
+        assert_eq!(recordings.len(), 1);
+        recordings.remove(0).1
+    }
+}
+
+/// `module` on a host with a gpu that draws nothing, heard by `run`.
+fn recorded(module: &[u8], run: &Run) -> App {
     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
     Host::new(device, queue)
         .expect("the host starts")
-        .with_recorder(Some(Arc::clone(recorder) as _))
+        .with_recorder(Some(run.recorder()))
         .load_bytes(module)
         .expect("the guest loads")
-}
-
-/// The recording of the one guest `recorder` heard.
-fn recording(recorder: &Recorder) -> Vec<u8> {
-    let mut recordings = recorder.recordings();
-    assert_eq!(recordings.len(), 1);
-    recordings.remove(0).1
 }
 
 fn replay(recording: Vec<u8>, module: &[u8]) -> Replay {

@@ -880,6 +880,7 @@ impl App {
                     Code::Compiled(id, _) => *id,
                 },
                 memory_limit: host.memory_limit,
+                at: Duration::from_nanos(wasi::wall(&host.clock)),
             })
         });
         if let Some(tape) = &mut tape {

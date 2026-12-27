@@ -74,6 +74,11 @@ fn time(into: &mut Vec<u8>, time: Duration) {
 }
 
 impl Header {
+    /// What `recording` says of its guest.
+    pub fn read(recording: Vec<u8>) -> Result<Self, String> {
+        Reader::new(recording).map(|(_, header)| header)
+    }
+
     pub(crate) fn write(&self, into: &mut Vec<u8>) {
         into.extend_from_slice(MAGIC);
         bytes(into, self.name.as_bytes());
