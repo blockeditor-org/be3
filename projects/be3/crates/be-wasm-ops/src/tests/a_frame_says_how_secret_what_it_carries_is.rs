@@ -2,9 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 
-/// A code of which only one but 0 is a secret.
+/// A code of which one but 0 is a secret, and 1 says that one may follow.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, secret = |code| code.0 != 0)]
+#[schema(unfrozen, secrecy = |code| match code.0 {
+    0 => Secrecy::Open,
+    1 => Secrecy::Ahead,
+    _ => Secrecy::Held,
+})]
 struct Code(u32);
 
 #[derive(Debug, Default, Schema)]
@@ -26,10 +30,10 @@ enum Either {
     Neither,
 }
 
-/// However deep the secret is, and whatever the frame is; and one side hands on what another
-/// sent it as a secret, alone or among others, with no sight of what is in it.
+/// However deep the secret is, and whatever the frame is; and one side hands on what another sent
+/// it as secret as it was, alone or among others, with no sight of what is in it.
 #[test]
-fn a_frame_says_whether_what_it_carries_holds_a_secret() {
+fn a_frame_says_how_secret_what_it_carries_is() {
     let nested = |code: Code| -> Vec<Nested> {
         let mut nested = vec![
             Nested {
@@ -67,10 +71,14 @@ fn a_frame_says_whether_what_it_carries_holds_a_secret() {
         });
         nested
     };
-    for (code, secret) in [(Code(0), false), (Code(7), true)] {
+    for (code, how) in [
+        (Code(0), Secrecy::Open),
+        (Code(1), Secrecy::Ahead),
+        (Code(7), Secrecy::Held),
+    ] {
         for value in nested(code) {
             let carried = Carried::of(&value);
-            assert_eq!(is_secret(&carried.alone()), secret, "{value:?}");
+            assert_eq!(secrecy(&carried.alone()), how, "{value:?}");
         }
     }
 
@@ -83,13 +91,23 @@ fn a_frame_says_whether_what_it_carries_holds_a_secret() {
         host.complete(op, Outcome::returned(&code));
         (started, host.take_outbound())
     };
-    let (started, answered) = sent(Code(7));
-    let (plain, answered_plain) = sent(Code(0));
-    assert!(is_secret(&started[0]) && is_secret(&answered[0]));
-    assert!(!is_secret(&plain[0]) && !is_secret(&answered_plain[0]));
-    assert!(is_secret(&unparented_start(&started[0]).unwrap()));
+    let (held, answered) = sent(Code(7));
+    let (open, answered_open) = sent(Code(0));
+    let (ahead, _) = sent(Code(1));
+    let how = |frames: &[Vec<u8>]| secrecy(&frames[0]);
+    assert_eq!((how(&held), how(&answered)), (Secrecy::Held, Secrecy::Held));
+    assert_eq!(
+        (how(&open), how(&answered_open)),
+        (Secrecy::Open, Secrecy::Open)
+    );
+    assert_eq!(how(&ahead), Secrecy::Ahead);
+    assert_eq!(secrecy(&unparented_start(&held[0]).unwrap()), Secrecy::Held);
 
-    let relayed = |frames: Vec<Vec<u8>>| is_secret(&Carried::of(&Frames(frames)).alone());
-    assert!(relayed(vec![plain[0].clone(), answered[0].clone()]));
-    assert!(!relayed(vec![plain[0].clone(), answered_plain[0].clone()]));
+    let relayed = |frames: &[&Vec<Vec<u8>>]| {
+        let frames = frames.iter().map(|frames| frames[0].clone()).collect();
+        secrecy(&Carried::of(&Frames(frames)).alone())
+    };
+    assert_eq!(relayed(&[&open, &answered_open]), Secrecy::Open);
+    assert_eq!(relayed(&[&open, &ahead]), Secrecy::Ahead);
+    assert_eq!(relayed(&[&ahead, &answered, &open]), Secrecy::Held);
 }
