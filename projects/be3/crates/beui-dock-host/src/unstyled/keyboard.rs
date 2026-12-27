@@ -49,7 +49,7 @@ impl State {
     /// Hands the keyboard to the tab of a window that opens or is brought forward. A tab opened in
     /// the window already in front takes none, as in a dock with no windows: the keyboard may be
     /// in another of its panes. A dock that joins there shows a tab of its own where the one
-    /// hosting it was, and takes the keyboard that one had.
+    /// hosting it was, and takes the keyboard that one had or was given and has yet to take.
     pub(super) fn bring_forward_when_shown(&self) {
         let dock = *self;
         let shown = create_memo(move || {
@@ -69,7 +69,7 @@ impl State {
                 let forward = shows != shows_before || surface != surface_before;
                 let inherited = || {
                     before.is_some_and(|host| {
-                        dock.content_keyboard.get() == Some(host)
+                        dock.content_has_keyboard(host)
                             && dock.state.with(|state| {
                                 state
                                     .find_group(&joined_key(host))
@@ -93,10 +93,11 @@ impl State {
     /// that tab later would hand on a keyboard it no longer has.
     pub(super) fn forget_content_keyboard_when_taken(&self) {
         let keyboard = self.keyboard;
-        let held = self.content_keyboard;
+        let (held, awaiting) = (self.content_keyboard, self.awaiting);
         create_effect(move || {
             if keyboard.get() {
                 held.set(None);
+                awaiting.set(None);
             }
         });
     }
@@ -157,6 +158,7 @@ impl State {
                 tab
             }
         };
+        self.awaiting.set(Some(given));
         self.given.update(|(count, target)| {
             *count += 1;
             *target = Some(given);
@@ -164,8 +166,9 @@ impl State {
     }
 
     /// Whether the keyboard is in `tab`'s panel, remembering where. That is the focus inside the
-    /// panel, or a view of the tab's content that took it last (`DockTabControl::content_focused`)
-    /// with nothing taking it since (`forget_content_keyboard_when_taken`).
+    /// panel, or a view of the tab's content that took it last (`DockTabControl::content_focused`),
+    /// or is still to take it (`awaiting`), with nothing taking it since
+    /// (`forget_content_keyboard_when_taken`).
     pub(super) fn remember_focus(&self, tab: TabId) -> bool {
         let Some(panel) = self.panel_node(tab) else {
             return false;
@@ -174,10 +177,17 @@ impl State {
         // editor placed) leaves the focus this panel held remembered there.
         let focused = kept_focus_within(panel);
         let Some(focused) = focused else {
-            return self.content_keyboard.get() == Some(tab) && !self.keyboard.get_untracked();
+            return self.content_has_keyboard(tab);
         };
         self.remembered.value().borrow_mut().insert(tab, focused);
         true
+    }
+
+    /// Whether a view of `tab`'s content that this document's focus does not see has the keyboard,
+    /// or was given it and takes it once it shows.
+    fn content_has_keyboard(&self, tab: TabId) -> bool {
+        [self.content_keyboard.get(), self.awaiting.get()].contains(&Some(tab))
+            && !self.keyboard.get_untracked()
     }
 
     fn panel_node(&self, tab: TabId) -> Option<NodeId> {

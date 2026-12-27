@@ -269,6 +269,7 @@ APPS = {
     "on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it": ["text"],
     "on_e_paper_a_chats_message_shows_above_the_keyboard_typing_it": ["chat"],
     "on_e_paper_a_line_parts_the_files_from_the_editors": ["desktop", "settings"],
+    "on_e_paper_making_a_chat_is_drawn_once_whichever_app_hears_of_it_last": ["chat"],
     "on_e_paper_the_desktops_panels_and_a_programs_keys_are_drawn_once": ["desktop"],
     "on_e_paper_the_keyboard_moving_between_texts_is_drawn_once": ["text"],
     "on_e_paper_the_root_shows_white_where_its_session_shows_nothing": ["settings"],

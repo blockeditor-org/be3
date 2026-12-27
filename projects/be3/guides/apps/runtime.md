@@ -773,8 +773,11 @@ An editor's first word is followed by more: its placer's header takes its menu, 
 the placer's, and it draws its tabs and bars in the room those leave. A root's frame waits, until
 its deadline as for its apps' frames, for the stack to open an editor in an app that runs
 (be-sdk-root's `Opening`): the frame it began in alone, so one that opens slowly does not hold
-those after, and wakes the root once it opened. The root asks again those of its apps that an answer had it tell something,
-up to `FRAME_ROUNDS` times (be-sdk-root's `frame_rounds`). What it draws may itself tell an
+those after, and wakes the root once it opened. The root asks again those of its apps that an answer
+had it tell something, and those that said meanwhile that they need another frame (`frame-needed`), as
+for what the stack or another app told them, up to `FRAME_ROUNDS` times (be-sdk-root's
+`frame_rounds`). So an app that animates says so in its present (`animating`,
+`repaint_after_micros`), never by asking for a frame each time it draws. What the root draws may itself tell an
 app something (`Embedded::retold`): the keyboard goes back to one as what had it closes, and from
 that one into the child it was in. The root has those answer in the same frame too and draws it
 anew, in the rounds the frame has left (be-root's `frame`). What the apps then ask of the stack and the

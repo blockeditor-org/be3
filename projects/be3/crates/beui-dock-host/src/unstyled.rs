@@ -376,6 +376,9 @@ struct State {
     forward: Signal<(u64, Option<TabId>)>,
     remembered: Stored<RefCell<HashMap<TabId, NodeId>>>,
     content_keyboard: StoredCell<Option<TabId>>,
+    /// The tab the dock last gave the keyboard (`State::give_keyboard`), until something takes it:
+    /// content that opens still takes it only once it shows.
+    awaiting: StoredCell<Option<TabId>>,
     /// A tab moved while the focus was on it in its bar (`State::focus_on_tab`), by the keyboard
     /// or a pointer whose press focused it, and active in its pane after the move: that pane
     /// gives its panel the keyboard as it shows it, since the tab's row is built again
@@ -522,6 +525,7 @@ impl DockTabDriver for State {
             return;
         }
         self.content_keyboard.set(Some(tab));
+        self.awaiting.set(None);
         DockTabDriver::show(self, tab);
     }
 
@@ -2110,6 +2114,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         forward,
         remembered: store(RefCell::default()),
         content_keyboard: StoredCell::new(None),
+        awaiting: StoredCell::new(None),
         keyboard_after_move: StoredCell::new(None),
         focused_windows: create_signal(Vec::new()),
         keyboard: use_window_keyboard(move || dock_body.try_get()),
