@@ -93,6 +93,16 @@ pub(crate) fn draws(app: &Embedded, children: Vec<ChildPlacements>) {
     state.take_in(sent, false);
 }
 
+/// `app` was told something it draws a frame for.
+pub(crate) fn needs_frame(app: &Embedded) {
+    app.state.borrow_mut().run.pacing.need();
+}
+
+/// How many frames `app` was asked for.
+pub(crate) fn asked_frames(app: &Embedded) -> u64 {
+    app.state.borrow().run.pacing.answered().0
+}
+
 /// What `state`'s app sends as it draws a frame placing `children`, at `raster` pixels a
 /// point.
 fn drawing(state: &State, children: Vec<ChildPlacements>, raster: f32) -> Vec<Heard> {

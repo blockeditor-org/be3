@@ -236,3 +236,12 @@ Read in the code, not seen.
 - **A copy can lack a change its source waits for.** `Command::Duplicate` does not wait for a change
   held until its block closed (`Wanted::after_closing`, projects/be3/crates/be-host-stack/src/worker.rs),
   so it reads the source without it. Done when: it goes behind such a change.
+
+## 90. Layers drawn again though they look the same
+
+- **A row's hit areas have an app's whole layer composited again.** `changed_area`
+  (projects/be3/crates/be-host/src/root/window.rs) compares whole layers, their `input` and
+  `keeps_finger` with the rest, which draw nothing. While a list scrolls, its rows' hit areas move
+  each frame, so the root window draws all of the app's layer again rather than what the app
+  painted. Done when: only what a layer draws counts, with a case in
+  the_root_window_redraws_only_the_layers_a_frame_changed.rs.

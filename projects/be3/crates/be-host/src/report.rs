@@ -106,7 +106,7 @@ struct Frame {
     at: Duration,
     parts: Parts,
     missed: u16,
-    /// Whether an app's picture it waited for came too late for it (`FrameDone::went_without`).
+    /// Whether it showed nothing new of an app whose picture was due (`FrameDone::went_without`).
     went_without: bool,
     cause: Cause,
     core: Option<u8>,
@@ -120,8 +120,8 @@ impl Frame {
         self.apps.iter().filter(|steps| steps.count > 0)
     }
 
-    /// How bad it was: how long it took from its refresh, what an app draws a frame late counting
-    /// as a refresh missed.
+    /// How bad it was: how long it took from its refresh, an app that stood still in it counting as
+    /// a refresh missed.
     fn badness(&self, refresh: u32) -> u64 {
         let missed = u64::from(self.missed) + u64::from(self.went_without);
         u64::from(self.parts.all) + missed * u64::from(refresh)
@@ -231,10 +231,10 @@ impl Report {
         parts.wait += micros(waited);
     }
 
-    /// The frame shows an app as it was, whose next picture it waited for to its deadline: that app
-    /// shows one frame late.
-    pub(crate) fn went_without(&mut self) {
-        self.now.went_without = true;
+    /// Whether the frame, in its last pass so far, shows an app as it was whose next picture was
+    /// due: what that app moves stands still for a refresh.
+    pub(crate) fn went_without(&mut self, without: bool) {
+        self.now.went_without = without;
     }
 
     /// The root's passes of the frame took their thread `cpu`, on `core`.
@@ -364,8 +364,8 @@ impl Report {
         text.push_str(
             "\nTimes in ms. h: finger, pen or button down, m: moving by itself (fling, animation), \
              c: a change. @N: core N.\n\
-             miss: refreshes missed; +N: N frames, or +: this one, that went out without the picture \
-             of an app they had waited for: that app shows one frame late.\n\
+             miss: refreshes missed; +N: N frames, or +: this one, that showed nothing new of an app \
+             whose picture was due: what it moved stood still.\n\
              told: refresh until the system says so; heard: until the frame's thread hears; begun: \
              until the frame starts; input: age of its first input at the start; root, rootcpu: \
              the root's steps in wall and CPU time; wait: on apps; host: input and compositing; \

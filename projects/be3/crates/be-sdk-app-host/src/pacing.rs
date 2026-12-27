@@ -21,6 +21,9 @@ const UNKNOWN_REFRESH: Duration = Duration::from_micros(16_667);
 const UNMEASURED_COMPOSITE: Duration = Duration::from_millis(4);
 const SUBMIT_MARGIN: Duration = Duration::from_millis(1);
 const REMEMBERED_COMPOSITES: usize = 16;
+/// How many of the last 16 frames asked of an app come too late before the host shows each a frame
+/// later (`Pacing::shows_earlier`).
+const MISSES: u32 = 3;
 
 /// One app's frames: whether it needs one, when it was asked and answered, and when it wants
 /// the next.
@@ -43,6 +46,23 @@ pub struct Pacing {
     answered: u64,
     /// The frames in a row that said their input was still waiting.
     waiting: u32,
+    /// Its pictures come too late for the host frames that ask for them, so each host frame shows
+    /// the one asked for in the frame before (`shows_earlier`).
+    behind: bool,
+    /// Which of the last frames asked for came too late for the host frame that asked, a bit each,
+    /// the last lowest.
+    missed: u16,
+    /// It presented since the host's last frame began.
+    came: bool,
+    /// The host frame, by its time, that went on without waiting for the one it asked for.
+    let_go: Option<Duration>,
+    /// The host's last frame, by its time, and whether it shows the picture before.
+    began: Option<(Duration, bool)>,
+    /// Its picture came since a host frame last ended, and the last frame that showed one new.
+    fresh: bool,
+    shown_in: Option<Duration>,
+    /// The host's last frame showed the picture it asked for.
+    own_shown: bool,
 }
 
 /// What `Pacing::ask` decides from.
@@ -173,6 +193,76 @@ impl Pacing {
         }
     }
 
+    /// A host frame for `now` begins. Whether it shows the picture asked for in the frame before,
+    /// asks for the next once that came, and goes on without waiting for it (`let_go`), rather than
+    /// wait for the one it asks for.
+    ///
+    /// An app whose pictures take about as long as a host frame waits would make some and miss
+    /// others, so what moves would stand still in one refresh and leap in the next. So once `MISSES`
+    /// came too late, each shows a steady one refresh later, until a host frame finds that the app
+    /// rested, when nobody sees the change. How fast it draws meanwhile can't end it: what came
+    /// between two host frames is heard as the next begins, however long it was there. Never where
+    /// each frame must show `its_own`.
+    ///
+    /// A picture may still come in its own frame, which waited for another app. It shows in that, so
+    /// the next frame has none left to show and waits for its own too.
+    pub fn shows_earlier(&mut self, now: Duration, its_own: bool) -> bool {
+        // Drawn again, the frame still shows what it did.
+        if let Some((at, earlier)) = self.began
+            && at == now
+            && !its_own
+        {
+            return earlier;
+        }
+        let came = std::mem::take(&mut self.came);
+        self.behind &= !its_own && (came || self.requested_at.is_some());
+        let earlier = self.behind && !self.own_shown;
+        self.began = Some((now, earlier));
+        earlier
+    }
+
+    /// The host frame for `now` ends, or a pass of it. Whether the app had a picture due, asked for
+    /// in this frame or before, and none came since the frame before: what it moves stands still.
+    pub fn frame_ended(&mut self, now: Duration) -> bool {
+        self.own_shown = self.requested_at.is_none() && self.drawn_at == now;
+        if std::mem::take(&mut self.fresh) {
+            self.shown_in = Some(now);
+        }
+        self.requested_at.is_some() && self.shown_in != Some(now)
+    }
+
+    /// The app stopped: it answers no frame asked for.
+    pub fn stopped(&mut self) {
+        self.requested_at = None;
+        self.painting = false;
+        self.behind = false;
+        self.missed = 0;
+    }
+
+    /// The host frame for `now` goes on without the frame it asked for.
+    pub fn let_go(&mut self, now: Duration) {
+        self.let_go = Some(now);
+    }
+
+    /// Whether the host frame for `now` went on so already, and is drawn again.
+    pub fn went_on(&self, now: Duration) -> bool {
+        self.let_go == Some(now)
+    }
+
+    /// Whether each host frame shows the picture asked for in the one before (`shows_earlier`).
+    pub fn behind(&self) -> bool {
+        self.behind
+    }
+
+    /// The host frame for `now` went out at its deadline: without the picture it asked for, unless
+    /// one for that time came before (the app was asked again, for what it was told since).
+    pub fn went_without(&mut self, now: Duration) {
+        if self.requested_at == Some(now) && self.drawn_at != now && !self.behind {
+            self.missed |= 1;
+            self.behind = self.missed.count_ones() >= MISSES;
+        }
+    }
+
     /// Decides whether to ask an app for a frame, and records the request when it does.
     pub fn ask(&mut self, asking: Asking) -> Ask {
         let Asking {
@@ -197,6 +287,9 @@ impl Pacing {
 
     fn request(&mut self, now: Duration, pass: u64) {
         self.asked += 1;
+        if !self.behind {
+            self.missed <<= 1;
+        }
         self.requested_at = Some(now);
         self.animated = pass;
         self.asked_in = pass;
@@ -222,6 +315,8 @@ impl Pacing {
     ) {
         self.animating = animating;
         self.painting = false;
+        self.came = true;
+        self.fresh = true;
         match input_waiting && self.waiting < INPUT_WAITING_FRAMES {
             true => self.waiting += 1,
             false => {
@@ -233,8 +328,8 @@ impl Pacing {
         if self.requested_at.is_some() {
             self.needed = needed_again;
         }
-        self.requested_at = None;
-        self.drawn_at = now;
+        // It drew the time it was asked for, however late it comes.
+        self.drawn_at = self.requested_at.take().unwrap_or(now);
         self.paint_at = repaint_after.map(|delay| now + delay);
     }
 

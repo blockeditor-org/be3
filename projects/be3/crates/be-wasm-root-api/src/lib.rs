@@ -1213,9 +1213,9 @@ pub mod frames {
         /// to finish closing an editor: a close asks the person first, which a host that must
         /// answer at once (a browser tab's) answers from this.
         pub unsaved: bool,
-        /// Whether one the root spawned, which shows something, had yet to draw what the root asked
-        /// of it by the frame's deadline: the frame shows what was there, and that one shows a
-        /// frame late. Not one that starts, or has yet to show its first picture.
+        /// Whether one the root spawned, which shows something, had a picture due, asked for in this
+        /// frame or before, and brought none since the frame before: what it moves stands still. As
+        /// a frame's last pass says.
         pub went_without: bool,
     }
 

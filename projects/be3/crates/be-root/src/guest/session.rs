@@ -588,6 +588,15 @@ impl Root {
         self.session_apps().iter().any(Embedded::retold)
     }
 
+    /// The frame ends, or a pass of it. Whether an app of the session had a picture due and brought
+    /// none since the frame before.
+    pub(super) fn session_ended(&self) -> bool {
+        let apps = self.session_apps();
+        // Each of them hears it, also after one that stood still.
+        let still = apps.iter().filter(|app| app.frame_ended()).count();
+        still > 0
+    }
+
     /// The layers showing the session's editor and the children it places, back to front.
     fn session_layers(&self) -> Vec<Layer> {
         let mut session = self.session.borrow_mut();

@@ -37,7 +37,7 @@ fn an_opening_not_answered_by_the_deadline_holds_up_no_frame() {
         passed.set(true);
         assert_eq!(
             frame.as_mut().poll(&mut context),
-            Poll::Ready(Answers::Late { picture: false }),
+            Poll::Ready(Answers::Late),
             "it goes out without the editor"
         );
     }
