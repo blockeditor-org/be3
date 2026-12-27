@@ -38,6 +38,7 @@ beui-text-editor-core = { path = "../beui-text-editor-core" }
 uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
+be-block-model = { path = "../be-block-model" }
 be-tool-bench = { path = "../be-tool-bench" }
 be-sdk-test = { path = "../be-sdk-test" }
 be-type-example-counter = { path = "../be-type-example-counter" }

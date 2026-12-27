@@ -217,6 +217,8 @@ pub struct Seen {
     pub previewed: Part<HashSet<Uuid>>,
     pub staged: Part<imbl::OrdMap<Uuid, Staged>>,
     pub unreadable: Part<imbl::OrdMap<Uuid, Unopened>>,
+    /// Why the open blocks that hold a value which does not read do (`Status::misread`).
+    pub part_unread: Part<imbl::OrdMap<Uuid, be_block_content::Misread>>,
     pub waiting: usize,
     pub unsent: Part<Vec<be_block_client::UnsentBlock>>,
     pub comparison: Option<Comparison>,

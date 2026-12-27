@@ -73,6 +73,14 @@ impl FilterCondition {
             },
         }
     }
+
+    /// Whether a value this build does not read matches: it is set, and is none this build names.
+    fn matches_unread(&self) -> bool {
+        matches!(
+            self,
+            Self::IsSet | Self::IsNot(_) | Self::NoneOf(_) | Self::IsOpen
+        )
+    }
 }
 
 fn holds(value: Option<&DatabaseValue>, wanted: &DatabaseValue) -> bool {
@@ -89,14 +97,21 @@ fn holds(value: Option<&DatabaseValue>, wanted: &DatabaseValue) -> bool {
 pub struct ViewFilter {
     pub field: Option<Uuid>,
     pub condition: FilterCondition,
+    /// Whether this build does not read all the filter is: it hides nothing.
+    #[schema(unknown)]
+    pub unread: bool,
 }
 
 impl ViewFilter {
     pub fn matches(&self, row: &DatabaseRow, fields: &[DatabaseField]) -> bool {
-        self.field.is_none_or(|field| {
-            let schema = fields.iter().find(|known| known.id == field);
-            self.condition.matches(row.get(field).as_ref(), schema)
-        })
+        self.unread
+            || self.field.is_none_or(|field| {
+                let schema = fields.iter().find(|known| known.id == field);
+                match row.is_unread(field) {
+                    true => self.condition.matches_unread(),
+                    false => self.condition.matches(row.get(field).as_ref(), schema),
+                }
+            })
     }
 }
 
@@ -173,7 +188,11 @@ impl DatabaseView {
     }
 
     pub fn add_filter(field: Option<Uuid>, condition: FilterCondition) -> (ObjectId, Edit) {
-        let filter = ViewFilter { field, condition };
+        let filter = ViewFilter {
+            field,
+            condition,
+            unread: false,
+        };
         let (id, change) = Self::FILTERS.insert(ObjectId::ROOT, Anchor::End, &filter);
         (id, change.into())
     }

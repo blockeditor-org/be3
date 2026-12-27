@@ -526,8 +526,7 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
             .iter()
             .any(|entity| !entity.locked)
     });
-    let cannot_unlock =
-        create_memo(move || !state.selected_entities().iter().any(|entity| entity.locked));
+    let cannot_unlock = create_memo(move || !state.selection_can_unlock());
     let horizontal = move || state.distribute_selection(true);
     let vertical = move || state.distribute_selection(false);
     let group = move || state.run(CanvasCommand::Group);

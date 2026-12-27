@@ -17,6 +17,7 @@ fn a_component_added_to_one_entity_on_both_sides_is_kept_once() {
         entity.components = vec![CanvasComponent {
             schema_id: schema,
             values: [(field, value)].into_iter().collect(),
+            unread: Default::default(),
         }];
         InfiniteCanvasOperation::Update {
             entities: vec![entity],

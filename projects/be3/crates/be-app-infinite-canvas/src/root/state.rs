@@ -6,7 +6,7 @@ use be_sdk_beui::beui::icons::Glyph;
 use be_type_database::DatabaseSchemaContent;
 use be_type_image::BlobFile as _;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::presence::{CanvasCaret, CanvasCursor};
@@ -2320,7 +2320,18 @@ impl CanvasState {
         self.selection.set(selection);
     }
 
+    /// Selects none of what this build does not read all of, before the selection is copied: a
+    /// copy would lack what is not read.
+    fn leave_unread(&self) {
+        let selected = self.selected_entities();
+        if selected.iter().any(|entity| entity.unread) {
+            let read = selected.iter().filter(|entity| !entity.unread);
+            self.selection.set(read.map(|entity| entity.id).collect());
+        }
+    }
+
     pub(crate) fn duplicate_selection(&self) {
+        self.leave_unread();
         let selected = self.selected_entities();
         let rasters = self.rasters_of(&selected);
         let (duplicates, rasters) = duplicate_entities(
@@ -2440,11 +2451,17 @@ impl CanvasState {
         self.record_update(before, after);
     }
 
+    pub(crate) fn selection_can_unlock(&self) -> bool {
+        self.selected_entities()
+            .iter()
+            .any(|entity| entity.locked && !entity.unread)
+    }
+
     pub(crate) fn set_selection_locked(&self, locked: bool) {
         let before = self
             .selected_entities()
             .iter()
-            .filter(|entity| entity.locked != locked)
+            .filter(|entity| entity.locked != locked && !entity.unread)
             .cloned()
             .collect::<Vec<_>>();
         let after = before
@@ -2593,8 +2610,9 @@ impl CanvasState {
             CanvasCommand::Duplicate => self.duplicate_selection(),
             CanvasCommand::Delete => {
                 let ids = self
-                    .selected_unlocked()
+                    .selected_entities()
                     .iter()
+                    .filter(|entity| removable(entity))
                     .map(|entity| entity.id)
                     .collect::<Vec<_>>();
                 if !ids.is_empty() {
@@ -2687,6 +2705,7 @@ impl CanvasState {
     /// pixels of their raster layers, and as a PNG rendered only when a paste
     /// asks for it.
     fn copy_selection(&self) -> bool {
+        self.leave_unread();
         // A text box not written yet is empty and nobody else's: it is not copied.
         let drafted = self.entities.drafted_untracked();
         let entities: Vec<CanvasEntity> = self
@@ -3104,6 +3123,12 @@ pub(crate) fn selected_outlines(
         .collect()
 }
 
+/// Whether deleting takes `entity`: one locked by a person does not go, and one locked as this
+/// build does not read it could not be unlocked first.
+pub(crate) fn removable(entity: &CanvasEntity) -> bool {
+    !entity.locked || entity.unread
+}
+
 pub(crate) fn attach_component(
     entities: &mut [CanvasEntity],
     selected: &HashSet<Uuid>,
@@ -3119,6 +3144,7 @@ pub(crate) fn attach_component(
             entity.components.push(CanvasComponent {
                 schema_id,
                 values: BTreeMap::new(),
+                unread: BTreeSet::new(),
             });
         }
     }
