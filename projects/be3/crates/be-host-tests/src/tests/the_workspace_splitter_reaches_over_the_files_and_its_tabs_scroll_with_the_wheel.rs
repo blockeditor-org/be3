@@ -1,7 +1,7 @@
 use super::*;
 
 const SPLITTER: &str = "#dock.splitter.workspace";
-const FILES_TAB: &str = "#dock.tab.1";
+const SETTINGS_TAB: &str = "#dock.tab.549755813888";
 
 fn at(x: f32, y: f32) -> String {
     format!("{x:.0},{y:.0}")
@@ -24,11 +24,11 @@ fn the_workspace_splitter_reaches_over_the_files_and_its_tabs_scroll_with_the_wh
     );
     host.snapshot("the_workspace_splitter_reaches_over_the_files_hovered");
 
-    let tab = host.place(FILES_TAB);
+    let tab = host.place(SETTINGS_TAB);
     let over_tabs = at(tab.0 + tab.2, tab.1 + tab.3 / 2.0);
     host.run(&["wheel", &over_tabs, "2"]);
     host.run(&["settle"]);
-    let scrolled = host.place(FILES_TAB);
+    let scrolled = host.place(SETTINGS_TAB);
     assert!(
         scrolled.0 < tab.0,
         "a vertical wheel over the tab bar scrolls it sideways, {tab:?} to {scrolled:?}"

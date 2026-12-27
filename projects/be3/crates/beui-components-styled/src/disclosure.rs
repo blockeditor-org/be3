@@ -4,13 +4,14 @@ use beui_view::types::icons::Glyph;
 
 use crate::list::List;
 use crate::text::{Icon, Text, TextColor, TextSize};
+use crate::theme::use_tap_height;
 use crate::tokens::{Padding, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::DisclosureTriggerHandle;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_CHEVRON_DOWN, ICON_CHEVRON_UP};
-use beui_view::types::{Align, Direction};
+use beui_view::types::{Align, Align2, Direction};
 use beui_view::types::{Overflow, TextAlign};
 
 const SPACING: Space = Space::Md;
@@ -69,6 +70,8 @@ fn DisclosureHeader(
             focus={focused}
             focus_offset=Stroke::Focus
             radius=Radius::Md
+            height={use_tap_height()}
+            align={Align2::new(Align::Stretch, Align::Center)}
             padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>

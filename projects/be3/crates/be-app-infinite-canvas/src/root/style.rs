@@ -13,7 +13,7 @@ use super::sidebar::{closed, colored, stroked};
 use super::state::{CanvasState, CommonValue, common_value};
 use beui::{Align, Direction};
 
-const LABEL_WIDTH: f32 = 72.0;
+const LABEL_WIDTH: Size = Size::Custom(84.0);
 const ROW_SPACING: Space = Space::Xs;
 const SECTION_SPACING: Space = Space::Sm;
 
@@ -373,9 +373,9 @@ fn StyleControls(state: CanvasState) -> NodeId {
 fn StyleRow(label: &'static str, #[prop(children)] children: Children<ListItem>) -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-            <ListItem length=LABEL_WIDTH>
+            <Frame width={use_text_room(LABEL_WIDTH)}>
                 <Text style=TextStyle::CAPTION>{label}</Text>
-            </ListItem>
+            </Frame>
             <ListItem grow=1.0 shrink=1.0>
                 <List
                     direction=Direction::Horizontal

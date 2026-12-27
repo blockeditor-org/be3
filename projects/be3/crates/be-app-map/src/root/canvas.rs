@@ -25,7 +25,6 @@ use beui::styled::gestures;
 pub(crate) const REGION_COLOR: Color32 = Color32::from_rgb(245, 180, 60);
 const ATTRIBUTION: &str = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap";
 const HALO: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 200);
-const ATTRIBUTION_HEIGHT: Size = Size::Xs;
 
 #[component]
 pub(crate) fn MapCanvas(state: MapState) -> NodeId {
@@ -228,11 +227,7 @@ fn ArrivingMarker(
 #[component]
 fn Attribution() -> NodeId {
     view! {
-        <Frame
-            height=ATTRIBUTION_HEIGHT
-            fill={ColorRole::Custom(HALO.into())}
-            padding={Padding::horizontal(Space::Sm)}
-        >
+        <Frame fill={ColorRole::Custom(HALO.into())} padding={Padding::horizontal(Space::Sm)}>
             <Text style=TextStyle::CAPTION align=TextAlign::End>{ATTRIBUTION}</Text>
         </Frame>
     }

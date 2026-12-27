@@ -13,8 +13,9 @@ use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
 use crate::place::{Place, Placed};
-use crate::tokens::{Padding, Size, Space};
-use beui_view::types::{Align, Direction};
+use crate::theme::{Density, use_density};
+use crate::tokens::{Length, Padding, Size, Space};
+use beui_view::types::{Align, Align2, Direction};
 
 const SPACING: Space = Space::Xs2;
 const DIVIDER_HEIGHT: Size = Size::Custom(18.0);
@@ -24,7 +25,8 @@ const LABEL_MARGIN: Space = Space::Xs2;
 /// A line of tools: its `children`, then the `actions` pinned to it that it has `room` for and
 /// the rest under More. A press on it leaves the focus where it was (a text field in it takes
 /// it), so its tools act on what is being edited; arrow keys move the focus along it. What it
-/// lies on is its place's to draw.
+/// lies on is its place's to draw. By touch it is as wide as a finger needs while its tools are
+/// drawn no larger, as a finger beside one presses it.
 #[component]
 pub fn Toolbar(
     /// What its tools are for, which every one that is a set of tools says; as on
@@ -49,25 +51,42 @@ pub fn Toolbar(
         (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
     Placed::Changing(place).provide();
+    let density = use_density();
+    let across = move |along: Direction| {
+        create_memo(move || {
+            let touched = place.get() == Place::Bar && density.get() == Density::Comfortable;
+            match touched && direction.get() != along {
+                true => Length::AtLeast(Size::Touch),
+                false => Length::INTRINSIC,
+            }
+        })
+    };
+    let (width, height) = (across(Direction::Horizontal), across(Direction::Vertical));
+    let align = create_memo(move || match direction.get() {
+        Direction::Horizontal => Align2::new(Align::Stretch, Align::Center),
+        Direction::Vertical => Align2::new(Align::Center, Align::Stretch),
+    });
     view! {
         <Interactive press_focus=false>
             <unstyled::Toolbar label direction={direction}>
-                <List direction={direction} align=Align::Center spacing={spacing} wrap>
-                    {children.map_or_else(Children::default, Build::call)}
-                    {actions.map(|actions| view! {
-                        <unstyled::ToolbarActions
-                            actions
-                            direction={direction}
-                            room={room}
-                        >|handle: ToolbarActionsHandle|
-                            <ToolbarActionsFace
-                                handle
-                                direction
-                                test_prefix={test_prefix.clone()}
-                            />
-                        </unstyled::ToolbarActions>
-                    })}
-                </List>
+                <Frame width height align>
+                    <List direction={direction} align=Align::Center spacing={spacing} wrap>
+                        {children.map_or_else(Children::default, Build::call)}
+                        {actions.map(|actions| view! {
+                            <unstyled::ToolbarActions
+                                actions
+                                direction={direction}
+                                room={room}
+                            >|handle: ToolbarActionsHandle|
+                                <ToolbarActionsFace
+                                    handle
+                                    direction
+                                    test_prefix={test_prefix.clone()}
+                                />
+                            </unstyled::ToolbarActions>
+                        })}
+                    </List>
+                </Frame>
             </unstyled::Toolbar>
         </Interactive>
     }
