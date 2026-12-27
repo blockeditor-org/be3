@@ -33,7 +33,10 @@ async fn kept_edits_sealed_with_a_key_not_on_the_device_keep_their_origin_until_
         origin: 7,
         numbering: numbering.clone(),
         submitted_through: 3,
-        restarts: 1,
+        positions: be_block_session::Positions {
+            commit: None,
+            restarts: 1,
+        },
         ..OpenEdits::default()
     };
     let carried = KeptCarried {
@@ -60,7 +63,7 @@ async fn kept_edits_sealed_with_a_key_not_on_the_device_keep_their_origin_until_
             read.origin,
             read.numbering,
             read.submitted_through,
-            read.restarts
+            read.positions.restarts
         ),
         (7, numbering, 3, 1)
     );

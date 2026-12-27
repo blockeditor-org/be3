@@ -15,7 +15,7 @@ fn a_restart_replayed_on_a_journal_from_an_earlier_seal_carries_alike() {
     sim.type_at(0, 1, 0, "start\n");
     sim.advance(crate::QUIET_INTERVAL);
     assert_eq!(
-        sim.devices[0].status.restarts, 0,
+        sim.devices[0].status.positions.restarts, 0,
         "the first seal does not restart"
     );
     let first = sim.head;
@@ -60,7 +60,10 @@ fn a_restart_replayed_on_a_journal_from_an_earlier_seal_carries_alike() {
     sim.type_at(0, 1, 0, "a ");
     sim.type_at(1, 1, 0, "c ");
     sim.settle();
-    assert!(sim.devices[0].status.restarts >= 1, "the restart landed");
+    assert!(
+        sim.devices[0].status.positions.restarts >= 1,
+        "the restart landed"
+    );
     assert_eq!(prose(&sim.content(1)), prose(&sim.content(0)));
 
     sim.open(2);
@@ -72,8 +75,8 @@ fn a_restart_replayed_on_a_journal_from_an_earlier_seal_carries_alike() {
         "the replica opened on the journal holds what the participants hold"
     );
     assert_eq!(
-        sim.devices[2].status.restarts,
-        sim.devices[0].status.restarts
+        sim.devices[2].status.positions.restarts,
+        sim.devices[0].status.positions.restarts
     );
     // And it goes on with them: what it types reaches both.
     sim.type_at(2, 1, 0, "d ");

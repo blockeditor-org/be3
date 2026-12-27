@@ -391,9 +391,20 @@ pub trait LiveEdit: BlockContent {
         be_wasm_schema::decode(bytes).map_err(|_| ContentError::Malformed("operation"))
     }
 
-    /// An operation made on `before`, as `client` applies it to `after`: the same visible
-    /// content loaded afresh when a session restarts, so whatever names positions must move (a
-    /// sequence edit travels as the visible splices it made). None when nothing of it is left.
+    /// This content takes what `other` holds, as changes made to it: what names positions in
+    /// it still finds them, so an operation made on it before carries over onto `other`
+    /// (`carry_over`).
+    fn follow(&mut self, other: &Self)
+    where
+        Self: Clone,
+    {
+        *self = other.clone();
+    }
+
+    /// An operation made on `before`, as `client` applies it to `after`: the same visible content
+    /// with other positions (loaded afresh, as when a session restarts), so whatever names
+    /// positions must move (a sequence edit travels as the visible splices it made). None when
+    /// nothing of it is left.
     /// Content that keeps no session state carries operations over unchanged.
     fn carry_over(
         operation: &Self::Op,
