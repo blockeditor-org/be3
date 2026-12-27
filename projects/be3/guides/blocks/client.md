@@ -498,9 +498,8 @@ taken unproven.
 
 - **Appending.** `Peer::append(block, app, payload)` seals a random
   32-byte salt and the payload under the block's key, signs the entry's id
-  and the hash of `SAID`, the salt and the app's bytes framed by its id
-  (`be_block_protocol::log_signed` over `Said::hash`, under `sign_authored`,
-  so the signature binds the block and the app, verifies wherever the
+  and the hash of the app's id, the salt and its bytes (`Statement::LogEntry` over `Said::hash`,
+  so the signature binds the organization, the block and the app, verifies wherever the
   plaintext and salt go, and confirms no guessed payload to whoever lacks the
   key), and keeps it in the outbox (`refs::Op::Append`). Offline with no key of
   the block here yet (one shared with this account before its join fetched its
@@ -565,8 +564,8 @@ taken unproven.
 - **Comparing heads across devices** (`peer/forks.rs`; projects/be3/guides/blocks/keys.md,
   "Forks"). A server can show two devices two logs, each consistent with itself;
   only comparing their heads catches it. A device hands out the head it kept
-  signed with its account's key in a domain of its own (`signed_log_head`,
-  `RecoverySecret::sign_log_head`; the account's devices share the key, so it
+  signed with its account's key (`signed_log_head`,
+  `Statement::LogHead`; the account's devices share the key, so it
   names the account, not the device). `Peer::compare_log_head(block, theirs,
   via)` takes nothing on the server's word: `theirs` must verify under the key
   this device holds as current for its account (its own, or a contact's newest

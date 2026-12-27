@@ -6056,13 +6056,14 @@ async fn read_references(
 }
 
 /// Whether a read failed for a reason that reading again at the same head will not change: no
-/// key opens it (new keys clear it, `Graph::keys_changed`), it was forged or tampered with, it
-/// does not decode, or the server refuses it.
+/// key opens it (new keys clear it, `Graph::keys_changed`), it was forged or tampered with, a
+/// newer build signed it, it does not decode, or the server refuses it.
 fn lasting(error: &ClientError) -> bool {
     matches!(
         error,
         ClientError::Locked(_)
             | ClientError::Forged(_)
+            | ClientError::Newer(_)
             | ClientError::Tampered(_)
             | ClientError::Withheld(_)
             | ClientError::Content(_)

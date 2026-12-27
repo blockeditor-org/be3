@@ -2,7 +2,7 @@ use super::*;
 
 use be_block_graph::Access;
 use be_block_keys::noise::{Responder, hosted_prologue};
-use be_block_keys::{Entry, Grant, Level, LogKind, Record};
+use be_block_keys::{Entry, Grant, Level, Record};
 use be_block_protocol::MemberKind;
 
 use crate::Event;
@@ -166,13 +166,12 @@ async fn a_join_member_refuses_a_host_the_server_makes_up() {
     let root = Entry::root(
         stranger.keys().identity(),
         stranger.account().into_bytes(),
-        LogKind::Block,
-        world.into_bytes(),
+        owner.block_log(world),
     );
     let grant = Entry::sign(
         stranger.keys().identity(),
         stranger.account().into_bytes(),
-        world.into_bytes(),
+        owner.block_log(world),
         Some(root.hash()),
         false,
         Record::Grant(Grant {

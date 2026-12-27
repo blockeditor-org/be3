@@ -318,9 +318,14 @@ fn messages_in(chat: Uuid, count: usize, author: &Author) -> Vec<ExportedEntry> 
                 salt: Default::default(),
                 bytes: entry.encode(),
             };
-            let signed = be_block_protocol::log_signed(id, said.hash(CHAT_APP));
-            let signature = author.secret.sign_authored(chat.into_bytes(), &signed);
+            let signature = author.secret.sign(&be_block_client::entry_statement(
+                Uuid::nil(),
+                chat,
+                id,
+                said.hash(CHAT_APP),
+            ));
             ExportedEntry {
+                organization: Uuid::nil(),
                 block: chat,
                 seq: message as u64,
                 id,

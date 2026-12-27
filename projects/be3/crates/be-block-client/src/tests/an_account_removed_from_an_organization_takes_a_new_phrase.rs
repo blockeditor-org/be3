@@ -38,7 +38,10 @@ async fn an_account_removed_from_an_organization_takes_a_new_phrase() {
         ),
         "the organization's log ends in the removed member's retirement, of a member: {last:?}"
     );
-    assert_eq!(last.log, organization.into_bytes());
+    assert_eq!(
+        last.log,
+        be_block_keys::LogId::Organization(organization.into_bytes())
+    );
 
     harness.stop().await;
 }

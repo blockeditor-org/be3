@@ -11,28 +11,16 @@ fn a_tail_the_server_makes_up_after_a_proof_path_is_not_kept() {
     let other = RecoveryPhrase::generate().secret();
     let (creator_id, reader_id) = (Uuid::new_v4(), Uuid::new_v4());
     let block = Uuid::new_v4();
-    let root = Entry::root(
-        &creator,
-        creator_id.into_bytes(),
-        LogKind::Block,
-        block.into_bytes(),
-    );
+    let root = Entry::root(&creator, creator_id.into_bytes(), log_of(block));
     let check = |steps: &[Step]| {
-        be_block_keys::check_log(
-            LogKind::Block,
-            block.into_bytes(),
-            root.hash(),
-            steps,
-            &|_| None,
-        )
-        .unwrap()
+        be_block_keys::check_log(log_of(block), root.hash(), steps, &|_| None).unwrap()
     };
     let grant = |steps: &[Step], grantee: Uuid, identity| -> Step {
         check(steps)
             .next(
                 &creator,
                 creator_id.into_bytes(),
-                block.into_bytes(),
+                log_of(block),
                 Record::Grant(Grant {
                     grantee: grantee.into_bytes(),
                     identity,
@@ -63,13 +51,15 @@ fn a_tail_the_server_makes_up_after_a_proof_path_is_not_kept() {
     let made_up = [
         honest[..3].to_vec(),
         vec![Step::Reduced(Reduced {
-            previous: Some(honest[2].hash()),
-            lowers: false,
-            places: false,
-            owns: false,
-            administers: false,
-            retires: false,
-            retires_administrator: false,
+            outline: be_block_keys::AsWritten::new(be_block_keys::Outline {
+                previous: Some(honest[2].hash()),
+                lowers: false,
+                places: false,
+                owns: false,
+                administers: false,
+                retires: false,
+                retires_administrator: false,
+            }),
             digest: [9; 32],
         })],
     ]

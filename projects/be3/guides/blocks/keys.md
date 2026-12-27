@@ -21,8 +21,8 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   metadata, session traffic, journals, notifications and wrapped keys draw one
   (projects/be3/decisions/deterministic_seal_nonce.md). An unknown id is
   `StoreError::MissingKey`. What is sealed to an account, to itself, or with a
-  code or a pairing key has no such header: its key is the recipient's, and a
-  random nonce leads it (`be_block_keys`).
+  code or a pairing key has no such header: its key is the recipient's, and
+  it begins with a byte naming its scheme, which it binds, and a random nonce (`be_block_keys`).
 - **Keys travel with their row, block, root and heads**: what is sealed or
   wrapped is `be_block_keys::CarriedKey`, the key, its own row as its maker
   made it (`Label`: id, kind and epoch), the block it is a key of (the
@@ -193,8 +193,12 @@ they check back to the block's creator
 it, alone or with anyone its managers did not choose, apart from that
 decision's standing exceptions and the limits below ("Accepted limits"). Each
 block has a log of `be_block_keys::Entry`s, each signed with the
-signer's account signing key in a domain of its own (`be3.access.v1`) and
-naming the hash of the entry before it. The first is the root: the block's
+signer's account signing key (`Statement::Access`) and
+naming its organization, its log (`LogId`) and the hash of the entry before it. An
+entry is kept, checked and hashed as the bytes that were signed, so one with a field a newer
+build added checks here too. One of a kind, or with a critical field, this build does not know
+stops the log at it: `KeyError::Newer`, and the device says it needs an update
+(`ClientError::Newer`), never that the log is forged, while keys it holds still read. The first is the root: the block's
 creator and their keys, made by `Peer::creation` (and `import`) and sent with
 `Op::CreateBlock`, also through the outbox. A device takes a root's hash only from
 somewhere the server cannot write: making the block (`KeyBook::pin_root`,
@@ -296,7 +300,7 @@ or as authority for a record below (`Authority::Inherited`), ends there, and
 the acceptance lowers someone (`Checked::lowers`), outdating the epochs before
 it. A proof
 path keeps every owner record whole, and a reduced entry says whether it is one
-(`Reduced::owns`): reduced, it still leaves its signer, the owner then, Edit,
+(`Outline::owns`): reduced, it still leaves its signer, the owner then, Edit,
 and the owner unknown. The server moves the block's author with it (giving the
 new owner a Manage row, since authorship alone gives Manage only while they can
 view the parent) and refuses it for blocks that belong to what holds them
@@ -477,13 +481,13 @@ what each says (projects/be3/decisions/proof_paths_stay_one_step_per_entry.md). 
 served whole to a member with Edit or above (on the block or a block below it;
 the organization's, only to an administrator), who seals, and to anyone else as
 a proof path (`be_block_keys::proof_path`): `Step`s, each an
-entry whole or reduced (`Reduced`: the hash of the entry before it, whether it
+entry whole or reduced (`Reduced`: its `Outline`, the hash of the entry before it, whether it
 lowered anyone, whether it is a parent, owner, administrator or retirement
-record, whether it retires an administrator, and the digest of the rest), which hashes as the whole entry does. Whole on a path: the root; every entry naming the reader or an account
+record and whether it retires an administrator, and the digest of the whole), which hashes as the whole entry does. Whole on a path: the root; every entry naming the reader or an account
 that sealed it a key of the block (of any block, in the organization's log),
 and so on for each whole entry's signer, so each checks at its place; what the
 reader signed (its agents); every opening and parent record (a parent record
-reduced still says it is one, `Reduced::places`, and leaves the block's
+reduced still says it is one, `Outline::places`, and leaves the block's
 placement unknown to the reader, so a server hides no move); and in the
 organization's log every administrator record and every record about anyone
 who ever administered it. A block above one the reader views, which it may not
@@ -495,7 +499,7 @@ keeps whole every entry that lowered anyone and every retirement, and the
 accounts those name (`proof_path`'s `lowerings`), for every reader of that log,
 since the flag is per log. `answer` takes no authority from a path that reduces
 either (`Checked::hides_lowering`, `hides_retirement`; a reduced step says it
-is a retirement, `Reduced::retires`), which could be the signer's own
+is a retirement, `Outline::retires`), which could be the signer's own
 revocation or the retirement of the key they signed with
 (projects/be3/decisions/authority_rests_only_on_paths_that_hide_no_lowering.md). The price,
 accepted: a reader learns every revocation, downgrade and retirement on such a
@@ -507,7 +511,7 @@ log the bit means nothing: `check_log` takes any reduced retirement there as
 hiding one (`hides_retirement`), so no path keeps a block's retirement whole
 because of it, only for the accounts it names, or with `lowerings` (every retirement
 in a block's log is whole then). Its reduced step carries the bit
-(`Reduced::retires_administrator`), an honest organization path keeps one
+(`Outline::retires_administrator`), an honest organization path keeps one
 saying true whole, and `answer` takes no
 authority from an organization path that reduces one, while a path may still
 reduce a member's, whose old key signs nothing on the organization's
@@ -520,14 +524,14 @@ true in every other log, so a server that labels an organization's log a
 block's (`SignedLog::kind`) gains nothing; an organization's log listed
 without a path that proves what it says is forged. A log that reaches that
 head is the real one, and `check_log` refuses a path that reduces an
-administrator record (`Reduced::administers`), which no honest path does, so
+administrator record (`Outline::administers`), which no honest path does, so
 the server cannot hide the account's promotion and pass an administrator off
 as a member. What this
 holds for records naming a head at or after the retirement, in an
 organization's log and a block's alike: one naming an earlier head is stale
 authority (Accepted limits).
 Otherwise a reader learns no other member's grant. Every entry says whether it
-lowered anyone (`Entry::lowers`, covered by its hash outside the digest),
+lowered anyone (`Outline::lowers`),
 which `check_log` refuses unless it is so and devices set by signing through
 `Checked::next`. `check_log` reads a path as a whole log (`Logged`) and marks
 it `partial`. How each check reads one:
@@ -959,8 +963,7 @@ removing an administrator records an escrow rotation, and tells every
 member's devices that key work changed, whose `tend` reads the organization's
 log and rotates every scope under the escrow it may edit (Outdated epochs
 above): the next epoch is signed
-over `EscrowKey::chained` by its maker's identity signing key, in the escrow
-chain's own domain (`RecoverySecret::sign_escrow`, `SigningPublic::verifies_escrow`), an administrator the
+by its maker's identity signing key (`Statement::Escrow`, which names the epoch before), an administrator the
 device's checked organization log names at its current head, and covers the
 organization log's head it was made under (`EscrowKey::head`): the server
 takes it only at its head now, and a device takes an epoch only once its
@@ -1191,21 +1194,17 @@ What a member authors is signed: each entry of a block's signed log
 so nobody with Edit can write as someone else.
 
 - **The key**: `RecoverySecret::signing`, Ed25519 derived from the identity
-  secret, so every device of the account has it. `sign_authored(block, bytes)`
-  signs a domain of its own, the block and the bytes; a signature never
-  verifies in another block (`SigningPublic::verifies_authored`).
-- **Domain separation**: what the key signs is `be3.authorship.v1`, the 16-byte
-  block id, then the bytes, so the prefix is fixed width and the host, not the
-  app, chooses it; a signature never verifies in another block than the one the
-  editor shows, nor as anything else this key or another key signs (escrow, key
-  changes and invitations use other keys or domains). The host signs what a
-  type module appends as the module's app, its manifest id framed ahead of the
-  app's bytes (`by_app`), and only that app's editors may append, so an entry
-  one app wrote never verifies as another's. What it signs of a log's entry
-  starts with whether the account said it or imported it (`SAID`, `IMPORTED`),
-  so an import's signature is never a message's; and it commits to a random
-  salt sealed with the payload (`Said::hash`), so neither the server nor anyone
-  else without the block's key can confirm a guessed entry against its
+  secret, so every device of the account has it.
+- **What is signed** is a `Statement` (be-block-keys' signed.rs), the one enum of all any be3
+  signing key signs (projects/be3/decisions/everything_saved_or_signed_uses_one_format.md, "Signed
+  bytes"), so a signature over one kind never verifies as another. A log's entry is
+  `Statement::LogEntry`: the organization, the block, the entry's id and a hash of what it says
+  (`entry_statement`). The host, not the app, fills it in, so a signature never verifies in another
+  block than the one the editor shows. What the hash is over says whether the account said it or
+  imported it (`Authored`), so an import's signature is never a message's. It names the module's app
+  by its manifest id, and only that app's editors may append, so an entry one app wrote never
+  verifies as another's. And it holds a random salt sealed with the payload (`Said::hash`), so
+  neither the server nor anyone else without the block's key can confirm a guessed entry against its
   signature, before or after a redaction.
 - **Apps** never hold it, nor sign or verify anything themselves: the host
   signs each entry as it goes and hands every entry on with its verdict
@@ -1354,7 +1353,7 @@ who lost access. Cited from code by these names.
   commits and the account's own block (between one person's devices), compared when two
   devices meet (`Peer::compare_log_head`, which keeps
   a verdict per block: projects/be3/guides/blocks/client.md, "Signed logs"). Each head is
-  signed with its account's key (`sign_log_head`) over the organization, the block, the
+  signed with its account's key (`Statement::LogHead`) over the organization, the block, the
   size and the root, since a block id is unique only within its organization (another
   organization can hold a block of the same id), and compared only under the
   key the device holds as current for that account, so a server cannot plant a

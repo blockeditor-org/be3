@@ -96,6 +96,7 @@ async fn a_share_link_grants_view_to_an_account_no_one_granted() {
         .unwrap();
     let forged = be_block_keys::Entry::opened(
         &be_block_keys::InviteCode::generate(),
+        read.organization.into_bytes(),
         team.into_bytes(),
         read.head,
         stranger.account().into_bytes(),

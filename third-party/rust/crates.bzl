@@ -6098,7 +6098,6 @@ third_party = {
                     "std",
                 ],
             },
-            "wasi-guest": {},
             "windows-arm64": {
                 "features": [
                     "default",
@@ -8415,74 +8414,6 @@ third_party = {
             "-Cdebuginfo=0",
         ],
         "version": "0.3.0-pre.1",
-    },
-    "cobs-0.3.0": {
-        "build_script": None,
-        "env": {
-            "CARGO_PKG_AUTHORS": "Allen Welkie <>:James Munns <james@onevariable.com>",
-            "CARGO_PKG_DESCRIPTION": '    This is an implementation of the Consistent Overhead Byte Stuffing (COBS) algorithm.\n    COBS is an algorithm for transforming a message into an encoding where a specific value\n    (the "sentinel" value) is not used. This value can then be used to mark frame boundaries\n    in a serial communication channel. ',
-            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
-            "CARGO_PKG_README": "README.md",
-            "CARGO_PKG_REPOSITORY": "https://github.com/jamesmunns/cobs.rs",
-        },
-        "library": {
-            "crate": "cobs",
-            "crate_root": "src/lib.rs",
-            "edition": "2021",
-            "proc_macro": False,
-        },
-        "name": "cobs",
-        "platforms": {
-            "android-arm64": {
-                "deps": [
-                    ":thiserror-2.0.18",
-                ],
-            },
-            "linux-arm64": {
-                "deps": [
-                    ":thiserror-2.0.18",
-                ],
-            },
-            "linux-x86_64": {
-                "deps": [
-                    ":thiserror-2.0.18",
-                ],
-            },
-            "linux-x86_64-html": {
-                "deps": [
-                    ":thiserror-2.0.18",
-                ],
-            },
-            "macos-arm64": {
-                "deps": [
-                    ":thiserror-2.0.18",
-                ],
-            },
-            "macos-x86_64": {
-                "deps": [
-                    ":thiserror-2.0.18",
-                ],
-            },
-            "wasi-guest": {
-                "deps": [
-                    ":thiserror-2.0.18",
-                ],
-            },
-            "windows-arm64": {
-                "deps": [
-                    ":thiserror-2.0.18",
-                ],
-            },
-            "windows-x86_64": {
-                "deps": [
-                    ":thiserror-2.0.18",
-                ],
-            },
-        },
-        "profile_flags": [
-            "-Cdebuginfo=0",
-        ],
-        "version": "0.3.0",
     },
     "codespan-reporting-0.13.1": {
         "build_script": None,
@@ -21483,74 +21414,6 @@ third_party = {
         ],
         "version": "0.12.0",
     },
-    "hash32-0.2.1": {
-        "build_script": None,
-        "env": {
-            "CARGO_PKG_AUTHORS": "Jorge Aparicio <jorge@japaric.io>",
-            "CARGO_PKG_DESCRIPTION": "32-bit hashing machinery",
-            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
-            "CARGO_PKG_README": "README.md",
-            "CARGO_PKG_REPOSITORY": "https://github.com/japaric/hash32",
-        },
-        "library": {
-            "crate": "hash32",
-            "crate_root": "src/lib.rs",
-            "edition": "2015",
-            "proc_macro": False,
-        },
-        "name": "hash32",
-        "platforms": {
-            "android-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "linux-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "linux-x86_64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "linux-x86_64-html": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "macos-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "macos-x86_64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "wasi-guest": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "windows-arm64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-            "windows-x86_64": {
-                "deps": [
-                    ":byteorder-1.5.0",
-                ],
-            },
-        },
-        "profile_flags": [
-            "-Cdebuginfo=0",
-        ],
-        "version": "0.2.1",
-    },
     "hashbrown-0.14.5": {
         "build_script": None,
         "env": {
@@ -21984,147 +21847,6 @@ third_party = {
             "-Cdebuginfo=0",
         ],
         "version": "0.9.1",
-    },
-    "heapless-0.7.17": {
-        "build_script": {
-            "crate_root": "build.rs",
-            "deps": [
-                ":rustc_version-0.4.1",
-            ],
-            "edition": "2018",
-        },
-        "env": {
-            "CARGO_PKG_AUTHORS": "Jorge Aparicio <jorge@japaric.io>:Per Lindgren <per.lindgren@ltu.se>:Emil Fresk <emil.fresk@gmail.com>",
-            "CARGO_PKG_DESCRIPTION": "`static` friendly data structures that don't require dynamic memory allocation",
-            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
-            "CARGO_PKG_README": "README.md",
-            "CARGO_PKG_REPOSITORY": "https://github.com/japaric/heapless",
-        },
-        "library": {
-            "crate": "heapless",
-            "crate_root": "src/lib.rs",
-            "edition": "2018",
-            "proc_macro": False,
-        },
-        "name": "heapless",
-        "platforms": {
-            "android-arm64": {
-                "deps": [
-                    ":hash32-0.2.1",
-                    ":serde-1.0.228",
-                    ":stable_deref_trait-1.2.1",
-                ],
-                "features": [
-                    "atomic-polyfill",
-                    "cas",
-                    "serde",
-                ],
-            },
-            "linux-arm64": {
-                "deps": [
-                    ":hash32-0.2.1",
-                    ":serde-1.0.228",
-                    ":stable_deref_trait-1.2.1",
-                ],
-                "features": [
-                    "atomic-polyfill",
-                    "cas",
-                    "serde",
-                ],
-            },
-            "linux-x86_64": {
-                "deps": [
-                    ":hash32-0.2.1",
-                    ":serde-1.0.228",
-                    ":spin-0.9.9",
-                    ":stable_deref_trait-1.2.1",
-                ],
-                "features": [
-                    "atomic-polyfill",
-                    "cas",
-                    "serde",
-                ],
-            },
-            "linux-x86_64-html": {
-                "deps": [
-                    ":hash32-0.2.1",
-                    ":serde-1.0.228",
-                    ":spin-0.9.9",
-                    ":stable_deref_trait-1.2.1",
-                ],
-                "features": [
-                    "atomic-polyfill",
-                    "cas",
-                    "serde",
-                ],
-            },
-            "macos-arm64": {
-                "deps": [
-                    ":hash32-0.2.1",
-                    ":serde-1.0.228",
-                    ":stable_deref_trait-1.2.1",
-                ],
-                "features": [
-                    "atomic-polyfill",
-                    "cas",
-                    "serde",
-                ],
-            },
-            "macos-x86_64": {
-                "deps": [
-                    ":hash32-0.2.1",
-                    ":serde-1.0.228",
-                    ":spin-0.9.9",
-                    ":stable_deref_trait-1.2.1",
-                ],
-                "features": [
-                    "atomic-polyfill",
-                    "cas",
-                    "serde",
-                ],
-            },
-            "wasi-guest": {
-                "deps": [
-                    ":hash32-0.2.1",
-                    ":serde-1.0.228",
-                    ":stable_deref_trait-1.2.1",
-                ],
-                "features": [
-                    "atomic-polyfill",
-                    "cas",
-                    "serde",
-                ],
-            },
-            "windows-arm64": {
-                "deps": [
-                    ":hash32-0.2.1",
-                    ":serde-1.0.228",
-                    ":stable_deref_trait-1.2.1",
-                ],
-                "features": [
-                    "atomic-polyfill",
-                    "cas",
-                    "serde",
-                ],
-            },
-            "windows-x86_64": {
-                "deps": [
-                    ":hash32-0.2.1",
-                    ":serde-1.0.228",
-                    ":spin-0.9.9",
-                    ":stable_deref_trait-1.2.1",
-                ],
-                "features": [
-                    "atomic-polyfill",
-                    "cas",
-                    "serde",
-                ],
-            },
-        },
-        "profile_flags": [
-            "-Cdebuginfo=0",
-        ],
-        "version": "0.7.17",
     },
     "heck-0.5.0": {
         "build_script": None,
@@ -30167,15 +29889,6 @@ third_party = {
                 ],
             },
             "linux-x86_64": {
-                "deps": [
-                    ":scopeguard-1.2.0",
-                ],
-                "features": [
-                    "atomic_usize",
-                    "default",
-                ],
-            },
-            "linux-x86_64-html": {
                 "deps": [
                     ":scopeguard-1.2.0",
                 ],
@@ -40222,155 +39935,6 @@ third_party = {
         ],
         "version": "0.9.0",
     },
-    "postcard-1.1.3": {
-        "build_script": None,
-        "env": {
-            "CARGO_PKG_AUTHORS": "James Munns <james@onevariable.com>",
-            "CARGO_PKG_DESCRIPTION": "A no_std + serde compatible message library for Rust",
-            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
-            "CARGO_PKG_README": "README.md",
-            "CARGO_PKG_REPOSITORY": "https://github.com/jamesmunns/postcard",
-        },
-        "library": {
-            "crate": "postcard",
-            "crate_root": "src/lib.rs",
-            "edition": "2021",
-            "proc_macro": False,
-        },
-        "name": "postcard",
-        "platforms": {
-            "android-arm64": {
-                "deps": [
-                    ":cobs-0.3.0",
-                    ":heapless-0.7.17",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "heapless",
-                    "heapless-cas",
-                    "use-std",
-                ],
-            },
-            "linux-arm64": {
-                "deps": [
-                    ":cobs-0.3.0",
-                    ":heapless-0.7.17",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "heapless",
-                    "heapless-cas",
-                    "use-std",
-                ],
-            },
-            "linux-x86_64": {
-                "deps": [
-                    ":cobs-0.3.0",
-                    ":heapless-0.7.17",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "heapless",
-                    "heapless-cas",
-                    "use-std",
-                ],
-            },
-            "linux-x86_64-html": {
-                "deps": [
-                    ":cobs-0.3.0",
-                    ":heapless-0.7.17",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "heapless",
-                    "heapless-cas",
-                    "use-std",
-                ],
-            },
-            "macos-arm64": {
-                "deps": [
-                    ":cobs-0.3.0",
-                    ":heapless-0.7.17",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "heapless",
-                    "heapless-cas",
-                    "use-std",
-                ],
-            },
-            "macos-x86_64": {
-                "deps": [
-                    ":cobs-0.3.0",
-                    ":heapless-0.7.17",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "heapless",
-                    "heapless-cas",
-                    "use-std",
-                ],
-            },
-            "wasi-guest": {
-                "deps": [
-                    ":cobs-0.3.0",
-                    ":heapless-0.7.17",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "heapless",
-                    "heapless-cas",
-                    "use-std",
-                ],
-            },
-            "windows-arm64": {
-                "deps": [
-                    ":cobs-0.3.0",
-                    ":heapless-0.7.17",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "heapless",
-                    "heapless-cas",
-                    "use-std",
-                ],
-            },
-            "windows-x86_64": {
-                "deps": [
-                    ":cobs-0.3.0",
-                    ":heapless-0.7.17",
-                    ":serde-1.0.228",
-                ],
-                "features": [
-                    "alloc",
-                    "default",
-                    "heapless",
-                    "heapless-cas",
-                    "use-std",
-                ],
-            },
-        },
-        "profile_flags": [
-            "-Cdebuginfo=0",
-        ],
-        "version": "1.1.3",
-    },
     "potential_utf-0.1.5": {
         "build_script": None,
         "env": {
@@ -48940,7 +48504,6 @@ third_party = {
                     "use_std",
                 ],
             },
-            "linux-x86_64-html": {},
             "macos-arm64": {
                 "features": [
                     "default",
@@ -53817,36 +53380,17 @@ third_party = {
             },
             "linux-x86_64": {
                 "features": [
-                    "barrier",
-                    "default",
-                    "lazy",
-                    "lock_api",
-                    "lock_api_crate",
                     "mutex",
                     "once",
                     "rwlock",
                     "spin_mutex",
                     "std",
                 ],
-                "named_deps": {
-                    "lock_api_crate": ":lock_api-0.4.14",
-                },
             },
             "linux-x86_64-html": {
                 "features": [
-                    "barrier",
-                    "default",
-                    "lazy",
-                    "lock_api",
-                    "lock_api_crate",
-                    "mutex",
                     "once",
-                    "rwlock",
-                    "spin_mutex",
                 ],
-                "named_deps": {
-                    "lock_api_crate": ":lock_api-0.4.14",
-                },
             },
             "macos-arm64": {
                 "features": [
@@ -53859,20 +53403,12 @@ third_party = {
             },
             "macos-x86_64": {
                 "features": [
-                    "barrier",
-                    "default",
-                    "lazy",
-                    "lock_api",
-                    "lock_api_crate",
                     "mutex",
                     "once",
                     "rwlock",
                     "spin_mutex",
                     "std",
                 ],
-                "named_deps": {
-                    "lock_api_crate": ":lock_api-0.4.14",
-                },
             },
             "wasi-guest": {
                 "features": [
@@ -53893,20 +53429,12 @@ third_party = {
             },
             "windows-x86_64": {
                 "features": [
-                    "barrier",
-                    "default",
-                    "lazy",
-                    "lock_api",
-                    "lock_api_crate",
                     "mutex",
                     "once",
                     "rwlock",
                     "spin_mutex",
                     "std",
                 ],
-                "named_deps": {
-                    "lock_api_crate": ":lock_api-0.4.14",
-                },
             },
         },
         "profile_flags": [

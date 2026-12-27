@@ -16,7 +16,7 @@ fn an_administrators_demotion_commits_to_a_chain_several_levels_below() {
     let eve = RecoveryPhrase::generate().secret();
     let (alice_id, sam_id, bob_id, carol_id, eve_id) =
         ([1; 16], [6; 16], [2; 16], [3; 16], [5; 16]);
-    let (organization, folder, note) = ([9; 16], [10; 16], [12; 16]);
+    let (organization, folder, note) = (ORGANIZATION, [10; 16], [12; 16]);
     let grant = |by: &RecoverySecret,
                  signer,
                  log,
@@ -28,7 +28,7 @@ fn an_administrators_demotion_commits_to_a_chain_several_levels_below() {
         Entry::sign(
             by,
             signer,
-            log,
+            log_of(log),
             Some(previous.hash()),
             false,
             Record::Grant(Grant {
@@ -41,11 +41,11 @@ fn an_administrators_demotion_commits_to_a_chain_several_levels_below() {
     };
 
     // Alice's organization, which Sam administers.
-    let organization_root = Entry::root(&alice, alice_id, LogKind::Organization, organization);
+    let organization_root = Entry::root(&alice, alice_id, LogId::Organization(organization));
     let sam_administers = Entry::sign(
         &alice,
         alice_id,
-        organization,
+        LogId::Organization(organization),
         Some(organization_root.hash()),
         false,
         Record::Administrator(Administrator {
@@ -58,7 +58,7 @@ fn an_administrators_demotion_commits_to_a_chain_several_levels_below() {
 
     // Alice's folder, where Sam, administering, grants Bob Manage; her note in it, where Bob
     // grants Carol View.
-    let folder_root = Entry::root(&alice, alice_id, LogKind::Block, folder);
+    let folder_root = Entry::root(&alice, alice_id, log_of(folder));
     let bob_manages = grant(
         &sam,
         sam_id,
@@ -69,11 +69,11 @@ fn an_administrators_demotion_commits_to_a_chain_several_levels_below() {
         Level::Manage,
         from_sam.clone(),
     );
-    let note_root = Entry::root(&alice, alice_id, LogKind::Block, note);
+    let note_root = Entry::root(&alice, alice_id, log_of(note));
     let note_placed = Entry::sign(
         &alice,
         alice_id,
-        note,
+        log_of(note),
         Some(note_root.hash()),
         false,
         Record::Parent(Parent {
@@ -102,7 +102,7 @@ fn an_administrators_demotion_commits_to_a_chain_several_levels_below() {
     let sam_demoted = Entry::sign(
         &alice,
         alice_id,
-        organization,
+        LogId::Organization(organization),
         Some(sam_administers.hash()),
         true,
         Record::Administrator(Administrator {
@@ -133,7 +133,7 @@ fn an_administrators_demotion_commits_to_a_chain_several_levels_below() {
         };
         let logs = Logs::new(organization, Some(organization_root.hash()), &log);
         let outside = |asked: &Asked| answer(&logs, note, asked);
-        check_log(LogKind::Block, note, note_root.hash(), note_log, &outside)
+        check_log(log_of(note), note_root.hash(), note_log, &outside)
     };
     let honest_folder = [folder_root.clone(), bob_manages.clone()];
     let honest_note = [note_root.clone(), note_placed.clone(), to_carol];

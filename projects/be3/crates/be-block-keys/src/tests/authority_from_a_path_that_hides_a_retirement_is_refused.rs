@@ -3,7 +3,7 @@ use super::*;
 /// A key retired in a block's log signs nothing after its retirement, there or below on
 /// authority from it. A server that reduces the retirement on the path it serves a reader below
 /// would leave the old key looking current there, so `answer` takes no authority from a path
-/// that hides a retirement (`Reduced::retires`). An honest path of a log that records below rest
+/// that hides a retirement (`Outline::retires`). An honest path of a log that records below rest
 /// on keeps every retirement whole (`proof_path`'s `lowerings`): the old key's grant is refused
 /// by it and the new key's checks.
 #[test]
@@ -26,7 +26,7 @@ fn authority_from_a_path_that_hides_a_retirement_is_refused() {
         Entry::sign(
             by,
             signer,
-            log,
+            log_of(log),
             Some(previous.hash()),
             false,
             Record::Grant(Grant {
@@ -39,7 +39,7 @@ fn authority_from_a_path_that_hides_a_retirement_is_refused() {
     };
 
     // Alice's folder: Bob manages it, and then retires his keys; Erin edits it.
-    let folder_root = Entry::root(&alice, alice_id, LogKind::Block, folder);
+    let folder_root = Entry::root(&alice, alice_id, log_of(folder));
     let bob_manages = grant(
         &alice,
         alice_id,
@@ -50,7 +50,14 @@ fn authority_from_a_path_that_hides_a_retirement_is_refused() {
         Level::Manage,
         Authority::Log,
     );
-    let bob_retires = Entry::retirement(&bob, &bob_new, bob_id, folder, bob_manages.hash(), false);
+    let bob_retires = Entry::retirement(
+        &bob,
+        &bob_new,
+        bob_id,
+        log_of(folder),
+        bob_manages.hash(),
+        false,
+    );
     let erin_edits = grant(
         &alice,
         alice_id,
@@ -70,11 +77,11 @@ fn authority_from_a_path_that_hides_a_retirement_is_refused() {
 
     // Alice's note in the folder, which Bob grants Carol as a manager of the folder, signing
     // with `key`.
-    let note_root = Entry::root(&alice, alice_id, LogKind::Block, note);
+    let note_root = Entry::root(&alice, alice_id, log_of(note));
     let note_placed = Entry::sign(
         &alice,
         alice_id,
-        note,
+        log_of(note),
         Some(note_root.hash()),
         false,
         Record::Parent(Parent {
@@ -101,11 +108,10 @@ fn authority_from_a_path_that_hides_a_retirement_is_refused() {
         );
         let log =
             move |_: LogKind, block: [u8; 16]| (block == folder).then(|| folder_steps.clone());
-        let logs = Logs::new([0; 16], None, &log);
+        let logs = Logs::new(ORGANIZATION, None, &log);
         let outside = |asked: &Asked| answer(&logs, note, asked);
         check_log(
-            LogKind::Block,
-            note,
+            log_of(note),
             note_root.hash(),
             &[note_root.clone(), note_placed.clone(), to_carol],
             &outside,
@@ -137,10 +143,7 @@ fn authority_from_a_path_that_hides_a_retirement_is_refused() {
             step => step,
         })
         .collect();
-    let partial = check_log(LogKind::Block, folder, folder_root.hash(), &forged, &|_| {
-        None
-    })
-    .unwrap();
+    let partial = check_log(log_of(folder), folder_root.hash(), &forged, &|_| None).unwrap();
     assert_eq!(
         partial.signers.get(&bob_id),
         Some(&bob.identity().signing),

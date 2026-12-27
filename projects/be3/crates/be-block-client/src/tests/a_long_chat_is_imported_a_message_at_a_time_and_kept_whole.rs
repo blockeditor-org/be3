@@ -12,6 +12,7 @@ async fn a_long_chat_is_imported_a_message_at_a_time_and_kept_whole() {
     let peer = harness.owner("owner@example.com").await;
     let written_in = Uuid::now_v7();
     let log = (0..MESSAGES as u64).map(|seq| crate::ExportedEntry {
+        organization: Uuid::nil(),
         block: written_in,
         seq,
         id: Uuid::now_v7(),

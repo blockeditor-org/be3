@@ -12,7 +12,14 @@ fn a_ban_checks_only_from_an_editor_and_only_a_grant_lifts_it() {
     let block = [7; 16];
     let none = |_: &Asked| None;
     let sign = |by: &RecoverySecret, signer, previous: &Entry, record| {
-        Entry::sign(by, signer, block, Some(previous.hash()), false, record)
+        Entry::sign(
+            by,
+            signer,
+            log_of(block),
+            Some(previous.hash()),
+            false,
+            record,
+        )
     };
     let grant = |grantee, identity, level| {
         Record::Grant(Grant {
@@ -29,7 +36,7 @@ fn a_ban_checks_only_from_an_editor_and_only_a_grant_lifts_it() {
         })
     };
 
-    let root = Entry::root(&creator, creator_id, LogKind::Block, block);
+    let root = Entry::root(&creator, creator_id, log_of(block));
     let pinned = root.hash();
     let editing = sign(
         &creator,
@@ -43,7 +50,7 @@ fn a_ban_checks_only_from_an_editor_and_only_a_grant_lifts_it() {
         &editing,
         grant(player_id, player.identity(), Level::View),
     );
-    let check = |entries: &[Entry]| check_log(LogKind::Block, block, pinned, entries, &none);
+    let check = |entries: &[Entry]| check_log(log_of(block), pinned, entries, &none);
 
     let banned = sign(&editor, editor_id, &viewing, ban(player_id));
     let mut log = vec![
@@ -69,7 +76,7 @@ fn a_ban_checks_only_from_an_editor_and_only_a_grant_lifts_it() {
     let left = Entry::sign(
         &player,
         player_id,
-        block,
+        log_of(block),
         Some(banned.hash()),
         true,
         grant(player_id, player.identity(), Level::None),

@@ -9,33 +9,22 @@ fn a_read_sent_before_a_newer_lowering_leaves_its_log_unsure() {
     let reader = RecoveryPhrase::generate().secret();
     let (creator_id, reader_id) = (Uuid::new_v4(), Uuid::new_v4());
     let block = Uuid::new_v4();
-    let root = Entry::root(
-        &creator,
-        creator_id.into_bytes(),
-        LogKind::Block,
-        block.into_bytes(),
-    );
+    let root = Entry::root(&creator, creator_id.into_bytes(), log_of(block));
     let grant = |steps: &[Step], level: Level| -> Entry {
-        be_block_keys::check_log(
-            LogKind::Block,
-            block.into_bytes(),
-            root.hash(),
-            steps,
-            &|_| None,
-        )
-        .unwrap()
-        .next(
-            &creator,
-            creator_id.into_bytes(),
-            block.into_bytes(),
-            Record::Grant(Grant {
-                grantee: reader_id.into_bytes(),
-                identity: reader.identity(),
-                level,
-                authority: Authority::Log,
-            }),
-        )
-        .unwrap()
+        be_block_keys::check_log(log_of(block), root.hash(), steps, &|_| None)
+            .unwrap()
+            .next(
+                &creator,
+                creator_id.into_bytes(),
+                log_of(block),
+                Record::Grant(Grant {
+                    grantee: reader_id.into_bytes(),
+                    identity: reader.identity(),
+                    level,
+                    authority: Authority::Log,
+                }),
+            )
+            .unwrap()
     };
     let mut log: Vec<Step> = vec![root.clone().into()];
     log.push(grant(&log, Level::View).into());

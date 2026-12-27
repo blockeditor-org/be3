@@ -37,7 +37,7 @@ pub struct LogEntry {
     pub arrival: i64,
     /// The SHA-256 of the sealed payload.
     pub payload_hash: Hash,
-    /// The author's signature (`be_block_protocol::log_signed`).
+    /// The author's signature (`be_block_keys::Statement::LogEntry`).
     pub signature: Vec<u8>,
     /// The sealed payload; none once redacted.
     pub payload: Option<Vec<u8>>,

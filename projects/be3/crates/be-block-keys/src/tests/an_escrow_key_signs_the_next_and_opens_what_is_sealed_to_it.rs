@@ -8,32 +8,26 @@ fn an_escrow_key_signs_the_next_and_opens_what_is_sealed_to_it() {
     assert_eq!(kept.public(), first.public());
     assert_ne!(first.public(), second.public());
 
-    // An epoch is signed by its maker's identity key, in the escrow chain's own domain.
     let maker = RecoveryPhrase::generate().secret();
-    let chained = [b"next".as_slice(), &second.public().0].concat();
-    let signature = maker.sign_escrow(&chained);
-    assert!(maker.signing().verifies_escrow(&chained, &signature));
+    let epoch = |public: RecoveryPublic, previous: u8| Statement::Escrow {
+        organization: ORGANIZATION,
+        previous: [previous; 16],
+        maker: [1; 16],
+        id: [2; 16],
+        epoch: 2,
+        public: public.0,
+        head: [3; 32],
+    };
+    let next = epoch(second.public(), 1);
+    let signature = maker.sign(&next);
+    let signing = maker.signing();
+    assert!(signing.verifies(&next, &signature));
+    let other = RecoveryPhrase::generate().secret().signing();
+    assert!(!other.verifies(&next, &signature));
+    assert!(!signing.verifies(&epoch(first.public(), 1), &signature));
     assert!(
-        !RecoveryPhrase::generate()
-            .secret()
-            .signing()
-            .verifies_escrow(&chained, &signature)
-    );
-    assert!(!maker.signing().verifies_escrow(
-        &[b"next".as_slice(), &first.public().0].concat(),
-        &signature
-    ));
-    assert!(
-        !maker
-            .signing()
-            .verifies_authored([0; 16], &chained, &signature),
-        "an escrow signature verified as something the account wrote"
-    );
-    assert!(
-        !maker
-            .signing()
-            .verifies_escrow(&chained, &maker.sign_authored([0; 16], &chained)),
-        "something the account wrote verified as an escrow epoch"
+        !signing.verifies(&epoch(second.public(), 9), &signature),
+        "it follows the epoch it was chained to"
     );
 
     let sender = RecoveryPhrase::generate().secret();

@@ -8,8 +8,8 @@ change (`seal_key_change`) a new recovery phrase sends each contact. The server 
 the identity key (`recovery_keys.signing`) and names it to members who are not contacts
 (`get-signing-keys`), who pin it on first use.
 
-A signature covers a domain of its own and the block it was made in
-(`RecoverySecret::sign_authored`), and the host signs what an app appends to a log as that
+A signature covers what kind of thing it signs, and the organization and block it was made in
+(`Statement`), and the host signs what an app appends to a log as that
 app: an app never holds the key, and one block's editor cannot make a signature that verifies
 in another.
 

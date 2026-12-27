@@ -39,7 +39,7 @@ marker, with every rule an older build relies on already in place.
   and the frames and answers (`ZeroedBytes`) a secret travels in are zeroed as be-wasm-interface's
   docs say.
 - **Saved and signed data** (decided): all of it is in the format, but for the exceptions
-  projects/be3/decisions/everything_saved_or_signed_uses_one_format.md lists. Steps 11 to 17 move what
+  projects/be3/decisions/everything_saved_or_signed_uses_one_format.md lists. Steps 12 to 17 move what
   is not.
 - **JSON** (decided) stays for source people write and tools' output, never for a type be3 saves.
 - **Ids of a frozen type can collide across branches** (decided: accepted): two branches that
@@ -83,30 +83,12 @@ examples.
    Frames held as `ZeroedBytes` from where they are encoded to where they are decoded do most of
    it, in place of `ZeroedFrames` and the calls of `scrub`.
 
-Steps 11 to 14, 16 and 17 change bytes, so what an earlier build saved is deleted. Steps 11 to 14 come
+Steps 12 to 14, 16 and 17 change bytes, so what an earlier build saved is deleted. Steps 12 to 14 come
 before any storage is frozen (projects/be3/plans/freezing_block_types.md); 16 and 17 may come at any time.
 
-11. **Signed data.** The one enum of all a be3 signing key signs, checked as
-    projects/be3/decisions/everything_saved_or_signed_uses_one_format.md says, in place of:
-    - postcard: access log entries, what of them is signed and the steps a server serves, and the
-      level an opened link's endorsement holds (be-block-keys' access.rs); `NameCard` (its lib.rs);
-      `ExportedEntry::sealed` and `Said::sealed` (be-block-client's peer/log.rs);
-    - bytes joined by hand: escrow epochs, authorship, log heads, log entries (be-block-protocol), and
-      the retirement, invitation and share link endorsements. Authorship gains the organization, which
-      it leaves out today. The app id `by_app` frames becomes a field of what the salted hash is over,
-      never one the server reads;
-    - `Reduced`, the six flag bytes in an entry's hash that its reader works out from its kind: the
-      signer writes them as fields;
-    - what no signature is over, but every key row holds: `CarriedKey` (access.rs), and what a key
-      change seals (be-block-keys' lib.rs);
-    - the log head peers relay (be-block-client's peer/forks.rs).
-
-    Seals to an account, to oneself and to an invitation gain a byte that names their scheme, so a new
-    cipher, or compression, can be told apart. Then drop the postcard dependency.
 12. **Block files.** be-block-client's transfer.rs writes a `.block` file by hand and refuses any
     version but its own. After its magic, make it one message of `SavedBlock`s, which already derives
     `Schema`. It holds content over 4 GiB today, and must after.
-    Depends on: step 11.
 13. **Files and the search index.** Both are a length, a header in the format, then the raw payload
     (be-block-content's blob.rs, be-block-search-index), so a reader finds the payload without loading
     it. Make a file a struct of exactly two fields, the header, a message, and the payload: a field
@@ -118,7 +100,6 @@ before any storage is frozen (projects/be3/plans/freezing_block_types.md); 16 an
 14. **Row keys of the refs database.** One key type a table, encoded, in place of UUIDs joined to
     big-endian numbers and `encode_raw` with a UUID after it. `edits_wait` finds a block's keys by their
     first 16 bytes: block becomes each such key's first field, and it looks for that field's encoding.
-    Depends on: step 11, which changes refs.rs too.
 16. **No JSON for saved types.** Delete be-wasm-schema-json, once neither user is left:
     - a standalone beui program's `preferences.json` (beui-host-window) becomes a file in the format;
     - app manifests are compiled. `ManifestDocument` (the source) gets serde types of its own for the

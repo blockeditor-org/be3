@@ -100,20 +100,23 @@ async fn an_exported_log_verifies_elsewhere_against_the_block_it_was_written_in(
             Some(Signer::Verified),
             "an exported entry verifies against the block it was written in"
         );
-        assert_eq!(
-            elsewhere
-                .verify_exported(
-                    "test.app",
-                    &crate::ExportedEntry {
-                        block: Uuid::new_v4(),
-                        ..entry.clone()
-                    },
-                )
-                .await
-                .unwrap(),
-            Some(Signer::Bad),
-            "and in no other block"
-        );
+        let moved = [
+            crate::ExportedEntry {
+                block: Uuid::new_v4(),
+                ..entry.clone()
+            },
+            crate::ExportedEntry {
+                organization: Uuid::new_v4(),
+                ..entry.clone()
+            },
+        ];
+        for moved in moved {
+            assert_eq!(
+                elsewhere.verify_exported("test.app", &moved).await.unwrap(),
+                Some(Signer::Bad),
+                "and in no other block, nor in the same one of another organization"
+            );
+        }
         assert_eq!(
             elsewhere
                 .verify_exported("another.app", entry)
