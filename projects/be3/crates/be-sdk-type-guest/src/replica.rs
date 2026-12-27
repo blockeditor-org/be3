@@ -5283,6 +5283,9 @@ where
     }
 
     fn edit(&mut self, operation: C::Op, origin: Option<EditorId>) -> bool {
+        if self.visible.refuses(&operation) {
+            return false;
+        }
         self.edited_since.get_or_insert(self.now);
         self.last_edit = Some(self.now);
         if self.diverged {
@@ -5810,7 +5813,9 @@ where
                             _ if self.given.is_some() => self.given_again(operation),
                             _ => self.carried_from(shown, operation),
                         };
-                        let Some(operation) = operation else {
+                        let Some(operation) =
+                            operation.filter(|operation| !self.visible.refuses(operation))
+                        else {
                             return false;
                         };
                         match (editor, self.held_now) {

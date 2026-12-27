@@ -139,6 +139,10 @@ impl<R: Root> LiveEdit for Document<R> {
         Document::apply(self, operation);
     }
 
+    fn refuses(&self, operation: &Self::Op) -> bool {
+        Document::refuses(self, operation)
+    }
+
     fn apply_touching(&mut self, operation: &Self::Op, touched: &mut Vec<Touched>) {
         Document::apply_touching(self, operation, touched);
     }

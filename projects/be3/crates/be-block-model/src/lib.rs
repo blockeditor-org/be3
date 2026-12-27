@@ -662,6 +662,11 @@ impl<R: Model> Document<R> {
         Ok(document)
     }
 
+    /// Whether `edit` changes nothing because all it changes is locked (`is_locked`).
+    pub fn refuses(&self, edit: &Edit) -> bool {
+        !edit.0.is_empty() && edit.0.iter().all(|change| self.tree.locks(change))
+    }
+
     pub fn is_locked(&self, id: ObjectId) -> bool {
         self.tree.object(id).is_some_and(Object::is_locked)
     }
