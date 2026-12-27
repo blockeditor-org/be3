@@ -5,7 +5,7 @@ use be_sdk_beui::beui::dock::{
     DockDialog, DockEntry, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, TabId,
     dock_menu, use_dock_tab,
 };
-use be_sdk_beui::beui::dock_host::styled::WINDOW_CHROME;
+use be_sdk_beui::beui::dock_host::styled::use_window_chrome;
 use be_sdk_beui::beui::icons::{
     ICON_APP_WINDOW, ICON_EXTERNAL_LINK, ICON_MONITOR, ICON_OCTAGON_X, ICON_X,
 };
@@ -722,14 +722,14 @@ impl Workspace {
     /// A placeholder, and a window whose program picked no size, open at the placeholder's size,
     /// and a window filling a placeholder takes that one's place. There is no size negotiation
     /// after that: the dock sizes the window and the host fits the program to it.
-    fn window_opens(&self, tab: TabId) -> DockWindowOpening {
+    fn window_opens(&self, tab: TabId, chrome: Vec2) -> DockWindowOpening {
         let window = self.program_window(tab).filter(|_| !self.is_display(tab));
         let listed = window.and_then(|window| {
             self.windows
                 .with(|windows| windows.iter().find(|listed| listed.id == window).cloned())
         });
         let picked = listed.as_ref().and_then(|listed| listed.size);
-        let size = picked.unwrap_or(PLACEHOLDER_SIZE) + WINDOW_CHROME;
+        let size = picked.unwrap_or(PLACEHOLDER_SIZE) + chrome;
         match listed.is_some_and(|listed| listed.maximized) {
             true => DockWindowOpening::Filling(size),
             false => DockWindowOpening::Sized(size),
@@ -799,7 +799,8 @@ pub fn ProgramWindow(
     #[prop(default = false)]
     may_hide: bool,
 ) -> DockNode {
-    let opens = untrack(|| workspace.window_opens(tab));
+    let chrome = use_window_chrome();
+    let opens = untrack(|| workspace.window_opens(tab, chrome.get()));
     let pane = format!("window.{}", tab.value());
     view! {
         <DockWindow id={pane.clone()} opens>
