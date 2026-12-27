@@ -1,11 +1,12 @@
 //! What a guest is given and what it does with it, for whoever records it or gives it the same
-//! again (projects/be3/plans/reproducible_recordings.md). A step depends on the guest's memory, the frames
-//! delivered to it and what its imports answer, and nothing else, so a `Tape` hears exactly those:
-//! the frames, and each answer the host gives that the guest could not have had from its own state.
+//! again (projects/be3/guides/apps/runtime.md, Recording a guest). A step depends on the guest's
+//! memory, the frames delivered to it and what its imports answer, and nothing else, so a `Tape`
+//! hears exactly those: the frames, and each answer the host gives that the guest could not have
+//! had from its own state.
 //! Those are the gpu's, its clocks' and its randomness. The rest of what it calls (its transport,
 //! its standard error, its empty environment) comes out alike by itself, and is not heard.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, time::Duration};
 
 use be_wasm_canonical::List;
 use be_wasm_ops::{MethodId, method_id};
@@ -30,6 +31,8 @@ pub struct Loading<'a> {
     pub module: [u8; 32],
     /// The most bytes its memory may hold, where its host set one.
     pub memory_limit: Option<usize>,
+    /// What its wall clock says, since the Unix epoch.
+    pub at: Duration,
 }
 
 /// Hears one app as it runs, or, playing back what another heard, answers it (`called`).

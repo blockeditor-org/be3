@@ -24,12 +24,14 @@ be-sim-host = { path = "../be-sim-host" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
 be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 beui = { path = "../beui" }
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 uuid = { workspace = true, features = ["default", "v4"] }
+be-tool-replay = { path = "../be-tool-replay" }
 be-tool-drive = { path = "../be-tool-drive" }
 beui-layer-drive = { path = "../beui-layer-drive" }
 beui-paint-format = { path = "../beui-paint-format" }
@@ -46,7 +48,6 @@ be-space-testing = { path = "../be-space-testing" }
 be-host-shipped = { path = "../be-host-shipped" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
-be-wasm-host = { path = "../be-wasm-host" }
 wat.workspace = true
 wasmparser.workspace = true
 

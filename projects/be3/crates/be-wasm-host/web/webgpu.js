@@ -23,7 +23,7 @@ async function run() {
         }
         const frames = posted.flatMap((report) => report.frames ?? []).map((frame) => new TextDecoder().decode(frame));
         if (frames.length > 0) {
-            return frames[0] === "done"
+            return frames[0] === "\0done"
                 ? { passed: true, message: `every shape of the gpu's WIT crossed in Chromium, in ${step} steps` }
                 : { error: `the app sent ${JSON.stringify(frames)}` };
         }

@@ -56,8 +56,6 @@ pub struct Moment {
     /// How the host's last frames went (`host.performance-report`).
     pub performance: String,
     pub device: Device,
-    /// The memory of the root, copied between its steps, and how long that took.
-    pub memory: Option<(Vec<u8>, Duration)>,
 }
 
 /// A guest that stopped by itself.
@@ -74,6 +72,34 @@ pub struct Shot {
     pub pixels: Vec<u8>,
 }
 
+/// What there is of the recordings.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Kept {
+    /// How far back they reach, in nanoseconds since the Unix epoch.
+    pub since: Option<u64>,
+    /// Each guest that runs and is recorded no more, and why.
+    pub left_out: Vec<String>,
+}
+
+/// One file with all there is of some reports.
+pub struct Zip {
+    pub bytes: Vec<u8>,
+    /// The reports whose recordings it would be too large with, so it has not all of them.
+    pub without: Vec<u64>,
+    /// Those whose pictures it would be too large with, so it has them as the list shows them.
+    pub small: Vec<u64>,
+}
+
+/// What `Keeper::watch` is told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Told {
+    /// What there is to show changed (`Keeper::reports`, `kept`), or a guest stopped
+    /// (`take_faults`).
+    Changed,
+    /// It did all it was asked (`Keeper::busy`).
+    Done,
+}
+
 /// It reads and writes on a thread of its own: only `finish` waits for that. What it is asked for
 /// is answered there.
 pub trait Keeper: Send + Sync {
@@ -82,14 +108,21 @@ pub trait Keeper: Send + Sync {
     fn record(&self, on: bool);
     /// What hears the guests, while it records.
     fn recorder(&self) -> Option<Arc<dyn Recorder>>;
-    /// Reads the reports there are, and calls `changed` as they change (`reports`), as a guest
-    /// stops (`take_faults`) and once it did all it was asked (`busy`).
-    fn watch(&self, changed: Arc<dyn Fn() + Send + Sync>);
+    /// The host is in front on `device`, where only a fault ends it, or, with none, closes or is
+    /// where its system may end it. A run that ended in front is a report at the next start.
+    fn in_front(&self, device: Option<&Device>);
+    fn kept(&self) -> Kept;
+    /// What recording costs, as lines of the performance report: none while it does not.
+    fn cost(&self) -> String;
+    /// Has `tell` hear what becomes of it, on whichever thread that happens.
+    fn watch(&self, tell: Arc<dyn Fn(Told) + Send + Sync>);
+    /// Reads the reports there are, once: `reports` has none of before until then.
+    fn read(&self);
     /// The newest first.
     fn reports(&self) -> Vec<Report>;
-    /// The guests that stopped since the last call: of each module one a run.
     /// The guests that stopped since the last call, of each module one a run: none while it does not
     /// record.
+    fn take_faults(&self) -> Vec<Fault>;
     /// Keeps `fault` for `take_faults`, as it does those its recorder hears.
     fn fault(&self, fault: Fault);
     /// Keeps `moment` as a report, by the id it answers.
@@ -100,11 +133,16 @@ pub trait Keeper: Send + Sync {
     fn picture(&self, report: u64, answer: Box<dyn FnOnce(Option<ReportPicture>) + Send>);
     /// Keeps `text` as what the person wrote of `report`.
     fn write(&self, report: u64, text: String);
+    /// Deletes `reports`, which `restore` brings back until `forget_deleted`, or the next start.
     fn delete(&self, reports: Vec<u64>);
+    fn restore(&self, report: u64);
+    /// Nobody can bring back what was deleted any more: it goes.
+    fn forget_deleted(&self);
     /// Answers one file with all there is of `reports`.
-    fn zip(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>);
-    /// Keeps such a file, which could not be saved elsewhere, beside the reports.
-    fn keep(&self, zip: Vec<u8>) -> Result<PathBuf, String>;
+    fn zip(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<Zip, String>) + Send>);
+    /// Keeps such a file, which could not be saved elsewhere, beside the reports until the next one
+    /// is asked for or the host starts again, and answers where.
+    fn keep(&self, zip: Vec<u8>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>);
     /// Whether it still does what it was asked.
     fn busy(&self) -> bool;
     /// Waits until everything asked is on the disk, but not for long.

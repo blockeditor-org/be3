@@ -252,7 +252,7 @@ impl Surfaces {
         shows: be_wasm_root_api::Shows,
         document: &mut beui::native::Document,
     ) {
-        super::set_shows(self.ready, shows, document);
+        super::set_shows(self.ready, super::readiness(shows), document);
     }
 
     /// The displays the root's windows may open on (`frame-request.displays`): none, as the page

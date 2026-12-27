@@ -44,6 +44,7 @@ Guides:
 - projects/be3/guides/reactive.md: the reactive graph under beui: handles and scopes, when effects run, zones, pausing, loading, block projections, and how beui binds it to nodes
 - projects/be3/guides/repository.md: which crates are the product, tooling, examples, separate projects or unrelated
 - projects/be3/guides/running/drive.md: how to run and test any program; read this first
+- projects/be3/guides/running/replay.md: replaying the recordings in a person's `reports.zip`, step by step, and what each guest painted
 - projects/be3/guides/running/native.md
 - projects/be3/guides/running/web.md
 - projects/be3/guides/running/android.md
