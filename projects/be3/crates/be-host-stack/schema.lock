@@ -765,3 +765,6 @@ enum Update
 struct VersionState
   1 revision
   2 status
+
+struct Worded
+  1 count

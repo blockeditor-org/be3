@@ -1916,6 +1916,7 @@ dependencies = [
  "be-block-graph",
  "be-block-input",
  "be-block-keys",
+ "be-block-model",
  "be-block-protocol",
  "be-block-repository",
  "be-block-search-index",

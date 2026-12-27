@@ -183,6 +183,9 @@ pub mod types {
         pub incompatible: bool,
         pub diverged: bool,
         pub unreadable: Option<String>,
+        /// The content it opened holds a value this build cannot read, kept as it was
+        /// (`BlockContent::reads_whole`), so some of it takes no change.
+        pub reads_in_part: bool,
         /// None until the replica has loaded, and once it was released.
         pub undo: Option<UndoState>,
         /// How many local edits (an editor's messages and the host's changes)
