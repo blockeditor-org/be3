@@ -1,24 +1,19 @@
 use super::*;
 
 #[test]
-fn numbers_are_fixed_width_and_their_lists_are_their_memory() {
-    assert_eq!(bytes(&5u64), 5u64.to_le_bytes());
-    assert_eq!(bytes(&-2i16), (-2i16).to_le_bytes());
-    assert_eq!(bytes(&7u8), [7]);
-    assert_eq!(bytes(&-1i32), [0xff; 4]);
-
+fn a_list_of_numbers_is_their_memory() {
     let numbers: Vec<u16> = (0..500).map(|i| i * 131).collect();
     let encoded = bytes(&numbers);
-    // The numbers' type, then their memory.
-    assert_eq!(encoded[0], Number::U16 as u8);
-    assert_eq!(encoded.len(), 1 + numbers.len() * 2);
+    // A key and a length, the numbers' type, then their memory.
+    assert_eq!(encoded[4], Number::U16 as u8);
+    assert_eq!(encoded.len(), 5 + numbers.len() * 2);
     let wide: Vec<i64> = vec![-1, 0, i64::MAX, 3];
     let floats: Vec<f64> = vec![1.5, -0.0, f64::INFINITY];
     if cfg!(target_endian = "little") {
-        assert_eq!(&encoded[1..], bytemuck::cast_slice::<u16, u8>(&numbers));
-        assert_eq!(&bytes(&wide)[1..], bytemuck::cast_slice::<i64, u8>(&wide));
+        assert_eq!(&encoded[5..], bytemuck::cast_slice::<u16, u8>(&numbers));
+        assert_eq!(&bytes(&wide)[3..], bytemuck::cast_slice::<i64, u8>(&wide));
         assert_eq!(
-            &bytes(&floats)[1..],
+            &bytes(&floats)[3..],
             bytemuck::cast_slice::<f64, u8>(&floats)
         );
     }
@@ -44,7 +39,10 @@ fn numbers_are_fixed_width_and_their_lists_are_their_memory() {
         Ok(vec![true, false])
     );
     assert_eq!(
-        kind(decode::<Vec<bool>>(&[Number::Bool as u8, 1, 2])),
+        kind(decode::<Vec<bool>>(&outermost(
+            Wire::Packed,
+            &[Number::Bool as u8, 1, 2]
+        ))),
         ErrorKind::OutOfRange
     );
 }

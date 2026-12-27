@@ -2,13 +2,17 @@ use super::*;
 
 #[test]
 fn decoding_allocates_within_a_budget() {
-    // A list of four billion units, in nine bytes.
-    let mut units = vec![Wire::Empty as u8];
-    units.extend_from_slice(&u32::MAX.to_le_bytes());
+    let list = |wire, count| {
+        let mut w = Writer::new();
+        w.list_header(wire, count);
+        outermost(Wire::List, &w.into_bytes())
+    };
+    // A list of four billion units, in eight bytes.
+    let units = list(Wire::Empty, u32::MAX as usize);
+    assert_eq!(units.len(), 8);
     assert_eq!(kind(decode::<Vec<()>>(&units)), ErrorKind::OverBudget);
     // A list claiming more items than its bytes could hold is refused before allocating.
-    let mut many = vec![Wire::Message as u8];
-    many.extend_from_slice(&1000u32.to_le_bytes());
+    let many = list(Wire::Message, 1000);
     assert_eq!(kind(decode::<Vec<PersonV1>>(&many)), ErrorKind::BadList);
     // The budget is the caller's to give.
     let list = bytes(&vec![(); 100]);

@@ -15,16 +15,16 @@ pub enum Wire {
     Fixed128 = 5,
     /// A block reference: 16 bytes, which `references` finds without the schema.
     Reference = 6,
-    /// A 4-byte length, then that many bytes: a string, or bytes.
+    /// A length, then that many bytes: a string, or bytes.
     Bytes = 7,
-    /// A 4-byte length, then fields.
+    /// A length, then fields.
     Message = 8,
-    /// A 4-byte length, then the items' wire type (1 byte), their count (4 bytes) and the
+    /// A length, then the items' wire type (1 byte), their count (written as a length is) and the
     /// items, each as a field's value would be.
     List = 9,
-    /// A 4-byte length, then the numbers' type (`Number`, 1 byte) and their little-endian bytes.
+    /// A length, then the numbers' type (`Number`, 1 byte) and their little-endian bytes.
     Packed = 10,
-    /// A value kept elsewhere: a 4-byte length, then the wire type it stands for (1 byte) and
+    /// A value kept elsewhere: a length, then the wire type it stands for (1 byte) and
     /// the SHA-256 of each part whose contents, one after another, are its own. Whoever splits
     /// a value so puts it back before it is decoded (be-block-model's parts.rs).
     Parts = 11,
@@ -49,7 +49,7 @@ impl Wire {
         })
     }
 
-    /// Whether a value of this wire type has a 4-byte length first.
+    /// Whether a value of this wire type has a length first.
     pub const fn has_length(self) -> bool {
         matches!(
             self,
@@ -75,6 +75,13 @@ impl Wire {
         }
     }
 }
+
+/// The longest length written in one byte. Above it the byte says how many follow, holding the
+/// length little-endian: `LENGTH_16` two, `LENGTH_32` four, `LENGTH_64` eight.
+pub(crate) const SHORT: u8 = 0xfc;
+pub(crate) const LENGTH_16: u8 = 0xfd;
+pub(crate) const LENGTH_32: u8 = 0xfe;
+pub(crate) const LENGTH_64: u8 = 0xff;
 
 /// The type of packed numbers: the byte after a packed list's length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,11 +159,9 @@ impl Key {
         }
     }
 
-    pub(crate) fn bits(self, wire: Wire) -> u64 {
-        (u64::from(self.id) << 6)
-            | (u64::from(self.no_copy) << 5)
-            | (u64::from(self.critical) << 4)
-            | wire as u64
+    /// Whether it takes the one byte a key takes when its id is below 16 and it has no flag.
+    pub(crate) const fn is_short(self) -> bool {
+        self.id < 16 && !self.critical && !self.no_copy
     }
 }
 
@@ -187,10 +192,31 @@ pub struct Nested<'de> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Items<'de> {
     pub wire: Wire,
-    pub count: u32,
-    /// The whole contents: the header and the items.
-    pub(crate) payload: &'de [u8],
+    pub count: usize,
+    /// The items one after another, each as a field's value is.
+    pub bytes: &'de [u8],
     pub(crate) depth: u32,
+}
+
+impl<'de> Items<'de> {
+    /// The items of a list's `contents` (`Reader::raw_value`), for what moves them about without
+    /// knowing their types.
+    pub fn of(contents: &'de [u8]) -> Result<Self, Error> {
+        Self::within(contents, MAX_DEPTH)
+    }
+
+    fn within(contents: &'de [u8], depth: u32) -> Result<Self, Error> {
+        let mut reader = Reader::new(contents);
+        let wire =
+            Wire::of(reader.array::<1>()?[0]).ok_or_else(|| Error::new(ErrorKind::BadList))?;
+        let count = reader.length()?;
+        Ok(Items {
+            wire,
+            count,
+            bytes: &contents[reader.at..],
+            depth,
+        })
+    }
 }
 
 /// Packed numbers: their type and little-endian bytes.
@@ -243,9 +269,27 @@ impl<'de> Value<'de> {
         })
     }
 
-    /// The outermost value: `bytes` read as a value of wire type `wire`, as `encode` wrote it
-    /// (a length-prefixed value without its length).
-    pub fn outermost(wire: Wire, bytes: &'de [u8]) -> Result<Self, Error> {
+    /// The value `encode` wrote as `bytes`: field 1 of a message holding nothing else, so that what
+    /// is outermost can change as a field does. A field a newer build put beside it is skipped,
+    /// unless it is marked must-understand.
+    pub fn outermost(bytes: &'de [u8]) -> Result<Self, Error> {
+        let mut found = None;
+        let mut reader = Reader::new(bytes);
+        while !reader.is_empty() {
+            let (key, value) = reader.field()?;
+            match key.id {
+                1 if found.is_some() => return Err(Error::new(ErrorKind::Repeated(1))),
+                1 => found = Some(value),
+                _ => {
+                    crate::understood(key)?;
+                }
+            }
+        }
+        found.ok_or_else(|| Error::new(ErrorKind::Missing))
+    }
+
+    /// A value from its wire type and bytes alone (`Reader::raw_value`).
+    pub(crate) fn of_raw(wire: Wire, bytes: &'de [u8]) -> Result<Self, Error> {
         if wire.has_length() {
             return Value::of_contents(wire, bytes, MAX_DEPTH);
         }
@@ -263,22 +307,12 @@ impl<'de> Value<'de> {
             Wire::Bytes => Value::Bytes(bytes),
             Wire::Parts => Value::Parts(bytes),
             Wire::Message => Value::Message(Nested { bytes, depth }),
-            Wire::List => {
-                let header = bytes.get(..5).ok_or(Error::new(ErrorKind::Truncated))?;
-                let wire = Wire::of(header[0]).ok_or(Error::new(ErrorKind::BadList))?;
-                let count = u32::from_le_bytes(header[1..5].try_into().expect("four bytes"));
-                Value::List(Items {
-                    wire,
-                    count,
-                    payload: bytes,
-                    depth,
-                })
-            }
+            Wire::List => Value::List(Items::within(bytes, depth)?),
             Wire::Packed => {
                 let (&number, bytes) = bytes
                     .split_first()
-                    .ok_or(Error::new(ErrorKind::Truncated))?;
-                let number = Number::of(number).ok_or(Error::new(ErrorKind::BadList))?;
+                    .ok_or_else(|| Error::new(ErrorKind::Truncated))?;
+                let number = Number::of(number).ok_or_else(|| Error::new(ErrorKind::BadList))?;
                 if bytes.len() % number.size() != 0 {
                     return Err(Error::new(ErrorKind::Truncated));
                 }
@@ -354,7 +388,7 @@ impl<'de> Reader<'de> {
                 depth: nested
                     .depth
                     .checked_sub(1)
-                    .ok_or(Error::new(ErrorKind::TooDeep))?,
+                    .ok_or_else(|| Error::new(ErrorKind::TooDeep))?,
             }),
             Value::Empty => Ok(Reader {
                 bytes: &[],
@@ -382,11 +416,11 @@ impl<'de> Reader<'de> {
         let end = self
             .at
             .checked_add(length)
-            .ok_or(Error::new(ErrorKind::Truncated))?;
+            .ok_or_else(|| Error::new(ErrorKind::Truncated))?;
         let bytes = self
             .bytes
             .get(self.at..end)
-            .ok_or(Error::new(ErrorKind::Truncated))?;
+            .ok_or_else(|| Error::new(ErrorKind::Truncated))?;
         self.at = end;
         Ok(bytes)
     }
@@ -395,25 +429,23 @@ impl<'de> Reader<'de> {
         Ok(self.take(N)?.try_into().expect("N bytes"))
     }
 
-    fn key(&mut self) -> Result<u64, Error> {
-        let mut key = 0u64;
-        // An id is at most 32 bits, so a key at most 38: six bytes of seven.
-        for shift in (0..42).step_by(7) {
-            let byte = *self
-                .bytes
-                .get(self.at)
-                .ok_or(Error::new(ErrorKind::Truncated))?;
-            self.at += 1;
-            key |= u64::from(byte & 0x7f) << shift;
-            if byte & 0x80 == 0 {
-                // One key has one form, which holds nothing past its last bits.
-                return match byte != 0 || shift == 0 {
-                    true => Ok(key),
-                    false => Err(Error::new(ErrorKind::BadKey)),
-                };
-            }
+    /// A length as the writer writes one (`Writer::length`), which only its shortest form is read
+    /// from. No longer than this machine can hold.
+    fn length(&mut self) -> Result<usize, Error> {
+        let first = self.array::<1>()?[0];
+        let (length, least) = match first {
+            0..=SHORT => return Ok(first.into()),
+            LENGTH_16 => (
+                u16::from_le_bytes(self.array()?).into(),
+                u64::from(SHORT) + 1,
+            ),
+            LENGTH_32 => (u32::from_le_bytes(self.array()?).into(), 1 << 16),
+            LENGTH_64 => (u64::from_le_bytes(self.array()?), 1 << 32),
+        };
+        if length < least {
+            return Err(Error::new(ErrorKind::BadLength));
         }
-        Err(Error::new(ErrorKind::BadKey))
+        usize::try_from(length).map_err(|_| Error::new(ErrorKind::TooLarge))
     }
 
     /// A value of wire type `wire`, as a field's value or a list's item is written.
@@ -435,7 +467,7 @@ impl<'de> Reader<'de> {
     pub fn raw_value(&mut self, wire: Wire) -> Result<&'de [u8], Error> {
         let length = match wire.fixed_size() {
             Some(size) => size,
-            None => u32::from_le_bytes(self.array()?) as usize,
+            None => self.length()?,
         };
         self.take(length)
     }
@@ -454,18 +486,32 @@ impl<'de> Reader<'de> {
     }
 
     fn tag(&mut self) -> Result<(Key, Wire), Error> {
-        let key = self.key()?;
-        let wire = Wire::of((key & 0xf) as u8).ok_or(Error::new(ErrorKind::BadKey))?;
-        let id = u32::try_from(key >> 6).map_err(|_| Error::new(ErrorKind::BadKey))?;
-        if id == 0 {
-            return Err(Error::new(ErrorKind::BadKey));
+        let bad = || Error::new(ErrorKind::BadKey);
+        let first = self.array::<1>()?[0];
+        let wire = Wire::of(first & 0xf).ok_or_else(bad)?;
+        if first >> 4 != 0 {
+            return Ok((Key::new((first >> 4).into()), wire));
         }
-        let key = Key {
-            id,
-            critical: key & 0x10 != 0,
-            no_copy: key & 0x20 != 0,
-        };
-        Ok((key, wire))
+        let mut bits = 0u64;
+        // An id is at most 32 bits, so with its flags 34: five bytes of seven.
+        for shift in (0..35).step_by(7) {
+            let byte = self.array::<1>()?[0];
+            bits |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 != 0 {
+                continue;
+            }
+            let key = Key {
+                id: u32::try_from(bits >> 2).map_err(|_| bad())?,
+                critical: bits & 1 != 0,
+                no_copy: bits & 2 != 0,
+            };
+            let shortest = byte != 0 || shift == 0;
+            return match key.id != 0 && !key.is_short() && shortest {
+                true => Ok((key, wire)),
+                false => Err(bad()),
+            };
+        }
+        Err(bad())
     }
 }
 
@@ -473,8 +519,8 @@ impl<'de> Reader<'de> {
 pub struct ItemsReader<'de> {
     reader: Reader<'de>,
     wire: Wire,
-    left: u32,
-    count: u32,
+    left: usize,
+    count: usize,
 }
 
 impl<'de> ItemsReader<'de> {
@@ -494,16 +540,15 @@ impl<'de> ItemsReader<'de> {
         let depth = items
             .depth
             .checked_sub(1)
-            .ok_or(Error::new(ErrorKind::TooDeep))?;
+            .ok_or_else(|| Error::new(ErrorKind::TooDeep))?;
         // Each item but an empty one takes at least a byte, so a count past what the bytes
         // could hold is refused before anything is allocated for it.
-        let bytes = &items.payload[5..];
-        if items.wire != Wire::Empty && items.count as usize > bytes.len() {
+        if items.wire != Wire::Empty && items.count > items.bytes.len() {
             return Err(Error::new(ErrorKind::BadList));
         }
         Ok(ItemsReader {
             reader: Reader {
-                bytes,
+                bytes: items.bytes,
                 at: 0,
                 depth,
             },
@@ -514,7 +559,7 @@ impl<'de> ItemsReader<'de> {
     }
 
     pub fn len(&self) -> usize {
-        self.count as usize
+        self.count
     }
 
     pub fn is_empty(&self) -> bool {

@@ -1,22 +1,22 @@
 use super::*;
-use be_wasm_schema::{Error, Key, Writer};
+use be_wasm_schema::{Key, Writer};
 
 /// The stored message of a note saying "hello" with one line, "first", stored without an id.
 fn note_whose_line_has_no_id() -> Vec<u8> {
-    let written = |write: &dyn Fn(&mut Writer) -> Result<(), Error>| {
+    let written = |write: &dyn Fn(&mut Writer)| {
         let mut w = Writer::new();
-        write(&mut w).expect("it encodes");
+        write(&mut w);
         w.into_bytes()
     };
-    let line = written(&|w| w.field(Key::new(1), "first"));
+    let line = written(&|w| w.raw_field(Key::new(1), Wire::Bytes, b"first"));
     let item = written(&|w| w.raw_field(Key::new(2), Wire::Message, &line));
     let lines = written(&|w| {
-        w.list_header(Wire::Message, 1)?;
-        w.raw_value(Wire::Message, &item)
+        w.list_header(Wire::Message, 1);
+        w.raw_value(Wire::Message, &item);
     });
     written(&|w| {
-        w.field(Key::new(1), "hello")?;
-        w.raw_field(Key::new(2), Wire::List, &lines)
+        w.raw_field(Key::new(1), Wire::Bytes, b"hello");
+        w.raw_field(Key::new(2), Wire::List, &lines);
     })
 }
 

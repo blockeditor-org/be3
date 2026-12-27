@@ -9,9 +9,7 @@ fn a_stored_grid_whose_size_overflows_reads_as_blank() {
     grid.field(Key::new(4), &(1_u32 << 31)).expect("it encodes");
     grid.field(Key::new(5), &(1_u32 << 31)).expect("it encodes");
     let mut document = Writer::new();
-    document
-        .raw_field(Key::new(1), Wire::Message, &grid.into_bytes())
-        .expect("it encodes");
+    document.raw_field(Key::new(1), Wire::Message, &grid.into_bytes());
 
     let picture = Document::<Picture>::from_bytes(&part(Wire::Message, &document.into_bytes()))
         .expect("the bytes decode");

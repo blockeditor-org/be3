@@ -224,7 +224,7 @@ copy.
 
 ## The stored form
 
-A document's stored form is one be-wasm-schema message, its root's fields by
+A document's stored form is one be-wasm-schema value, a message of its root's fields by
 the ids `schema.lock` gives them, holding nothing a session needs: a `Model` is
 a `Schema` type (`#[schema(frozen)]` or `#[schema(unfrozen)]`), encoded through
 its tree. An object in a `List` holds its id as the list's item's first field

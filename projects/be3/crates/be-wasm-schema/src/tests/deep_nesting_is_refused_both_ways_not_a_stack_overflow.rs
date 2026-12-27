@@ -18,15 +18,14 @@ fn deep_nesting_is_refused_both_ways_not_a_stack_overflow() {
     // one tree, a thousand times over.
     let mut deeper: Vec<u8> = Vec::new();
     for _ in 0..1000 {
-        let mut list = vec![Wire::Message as u8];
-        list.extend_from_slice(&1u32.to_le_bytes());
-        list.extend_from_slice(&(deeper.len() as u32).to_le_bytes());
-        list.extend_from_slice(&deeper);
-        let mut tree = vec![(2 << 6) | Wire::List as u8, 0x01];
-        tree.extend_from_slice(&(list.len() as u32).to_le_bytes());
-        tree.extend_from_slice(&list);
-        deeper = tree;
+        let mut list = Writer::new();
+        list.list_header(Wire::Message, 1);
+        list.raw_value(Wire::Message, &deeper);
+        let mut tree = Writer::new();
+        tree.raw_field(Key::new(2), Wire::List, &list.into_bytes());
+        deeper = tree.into_bytes();
     }
+    let deeper = outermost(Wire::Message, &deeper);
     assert_eq!(kind(decode::<Tree>(&deeper)), ErrorKind::TooDeep);
-    assert!(references(Wire::Message, &deeper).is_err());
+    assert!(references(&deeper).is_err());
 }
