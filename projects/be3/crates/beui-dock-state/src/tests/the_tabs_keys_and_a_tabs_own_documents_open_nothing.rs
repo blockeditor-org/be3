@@ -18,7 +18,13 @@ fn the_tabs_keys_and_a_tabs_own_documents_open_nothing() {
 
     let leaf = leaf_of(&state, 2);
     let index = state.find(b).expect("it is open").index;
-    state.drop_tab(a, DockDrop::Group { leaf, index });
+    state.drop_tab(
+        a,
+        DockDrop::Group {
+            leaf,
+            onto: state.entries(leaf)[index],
+        },
+    );
     assert_eq!(
         state.top_entry(a),
         state.top_entry(b),

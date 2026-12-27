@@ -37,7 +37,7 @@ fn a_locked_area_inside_a_pinned_group_keeps_the_groups_other_tabs_out() {
         },
         DockDrop::Group {
             leaf: outline,
-            index: 0,
+            onto: state.entries(outline)[0],
         },
         DockDrop::Split {
             leaf: outline,

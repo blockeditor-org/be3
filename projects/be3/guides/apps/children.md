@@ -249,7 +249,7 @@ another kind the placer hears is unavailable.
 ## Drawing order
 
 A child is drawn under the app's own surface with its space cut out, so
-anything drawn after it (a handle, a drag ghost, a dock's ghost of where a
+anything drawn after it (a handle, a drag ghost, a dock's preview of where a
 carried tab lands, a carried tool bar, a menu) covers it. Active, live and
 in-place children are drawn this way too, so feedback an editor draws over its children needs no layer of its
 own: draw it after them. Only two kinds of child go over the app's pixels

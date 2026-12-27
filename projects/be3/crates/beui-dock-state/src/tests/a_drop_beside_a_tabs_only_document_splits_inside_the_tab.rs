@@ -7,7 +7,11 @@ fn a_drop_beside_a_tabs_only_document_splits_inside_the_tab() {
     state.group_with_next(leaf, 3);
     let tab = |tab: u64| Entry::Tab(TabId::new(tab));
     let several = state.entries(leaf)[3];
-    let within = |index: usize, side: Side| DockDrop::Within { leaf, index, side };
+    let within = |index: usize, side: Side| DockDrop::Within {
+        leaf,
+        onto: state.entries(leaf)[index],
+        side,
+    };
 
     assert!(
         !state.admits(tab(1), within(0, Side::Left)),

@@ -12,7 +12,7 @@ fn a_pane_dropped_beside_a_tabs_only_document_goes_into_the_tab() {
     let (onto, carried) = (leaf_of(&state, 1), leaf_of(&state, 2));
     let drop = DockDrop::Within {
         leaf: onto,
-        index: 0,
+        onto: state.entries(onto)[0],
         side: Side::Below,
     };
     assert!(state.admits_leaf(carried, drop));

@@ -40,7 +40,7 @@ fn splitting_off_a_pane_keeps_its_tabs_and_its_sidebar() {
         moved,
         DockDrop::Group {
             leaf: moved,
-            index: 1,
+            onto: state.entries(moved)[1],
         },
     );
     assert_eq!(

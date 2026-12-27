@@ -21,7 +21,7 @@ fn a_locked_tab_dropped_outside_its_area_stays_put() {
         },
         DockDrop::Group {
             leaf: editors,
-            index: 0,
+            onto: state.entries(editors)[0],
         },
         DockDrop::Split {
             leaf: editors,
