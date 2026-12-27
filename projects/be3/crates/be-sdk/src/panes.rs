@@ -15,6 +15,8 @@ pub(crate) struct Panes {
     settling: HashSet<u32>,
     /// The screens last painted while what they show still waited for something.
     loading: HashSet<ScreenId>,
+    /// The views whose old picture was cleared as they painted nothing, which is said once of each.
+    blanked: HashSet<(EditorInstanceId, ViewId)>,
 }
 
 pub(crate) struct Ran {
@@ -196,6 +198,13 @@ impl Panes {
             };
             let drawn = session.paint(placement.view, &target);
             if drawn.is_none() && behind.is_some() {
+                let (instance, view) = (placement.instance, placement.view);
+                if self.blanked.insert((instance, view)) {
+                    eprintln!(
+                        "view {} of editor {} painted nothing, so it is blank",
+                        view.0, instance.0
+                    );
+                }
                 clear(device, queue, &texture);
             }
             let drawn = drawn

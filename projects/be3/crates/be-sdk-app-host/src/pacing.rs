@@ -63,6 +63,9 @@ pub struct Pacing {
     shown_in: Option<Duration>,
     /// The host's last frame showed the picture it asked for.
     own_shown: bool,
+    /// The host frame, by its time, that has a picture due and could not ask for it yet, as the app
+    /// had input to take in first (`Ask::AfterInput`).
+    held_by_input: Option<Duration>,
 }
 
 /// What `Pacing::ask` decides from.
@@ -200,7 +203,9 @@ impl Pacing {
     /// An app whose pictures take about as long as a host frame waits would make some and miss
     /// others, so what moves would stand still in one refresh and leap in the next. So once `MISSES`
     /// came too late, each shows a steady one refresh later, until a host frame finds that the app
-    /// rested, when nobody sees the change. How fast it draws meanwhile can't end it: what came
+    /// rested, when nobody sees the change. A frame the app was too busy to be asked in, its input
+    /// not taken in by the deadline, is one it came too late for, and no rest; the next has no
+    /// picture under way to show, so it waits for its own. How fast it draws meanwhile can't end it: what came
     /// between two host frames is heard as the next begins, however long it was there. Never where
     /// each frame must show `its_own`.
     ///
@@ -215,20 +220,24 @@ impl Pacing {
             return earlier;
         }
         let came = std::mem::take(&mut self.came);
-        self.behind &= !its_own && (came || self.requested_at.is_some());
-        let earlier = self.behind && !self.own_shown;
+        let held = self.held_by_input.take().is_some();
+        let comes = came || self.requested_at.is_some();
+        self.behind &= !its_own && (comes || held);
+        let earlier = self.behind && comes && !self.own_shown;
         self.began = Some((now, earlier));
         earlier
     }
 
     /// The host frame for `now` ends, or a pass of it. Whether the app had a picture due, asked for
-    /// in this frame or before, and none came since the frame before: what it moves stands still.
+    /// in this frame or before or to be asked for once it took in its input, and none came since the
+    /// frame before.
     pub fn frame_ended(&mut self, now: Duration) -> bool {
         self.own_shown = self.requested_at.is_none() && self.drawn_at == now;
         if std::mem::take(&mut self.fresh) {
             self.shown_in = Some(now);
         }
-        self.requested_at.is_some() && self.shown_in != Some(now)
+        let due = self.requested_at.is_some() || self.held_by_input == Some(now);
+        due && self.shown_in != Some(now)
     }
 
     /// The app stopped: it answers no frame asked for.
@@ -237,6 +246,7 @@ impl Pacing {
         self.painting = false;
         self.behind = false;
         self.missed = 0;
+        self.held_by_input = None;
     }
 
     /// The host frame for `now` goes on without the frame it asked for.
@@ -257,7 +267,13 @@ impl Pacing {
     /// The host frame for `now` went out at its deadline: without the picture it asked for, unless
     /// one for that time came before (the app was asked again, for what it was told since).
     pub fn went_without(&mut self, now: Duration) {
-        if self.requested_at == Some(now) && self.drawn_at != now && !self.behind {
+        if self.drawn_at == now || self.behind {
+            return;
+        }
+        // Not asked for, it has no bit of its own yet (`request`).
+        let held = self.held_by_input == Some(now);
+        self.missed <<= u32::from(held);
+        if held || self.requested_at == Some(now) {
             self.missed |= 1;
             self.behind = self.missed.count_ones() >= MISSES;
         }
@@ -272,12 +288,14 @@ impl Pacing {
             held,
             holds_input,
         } = asking;
+        self.held_by_input = None;
         let due = drawing && self.due(now, pass);
         if !due {
             Ask::Nothing
         } else if held || self.asked_in == pass {
             Ask::Later
         } else if holds_input {
+            self.held_by_input = Some(now);
             Ask::AfterInput
         } else {
             self.request(now, pass);
