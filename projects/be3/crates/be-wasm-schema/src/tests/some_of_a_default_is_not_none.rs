@@ -23,6 +23,6 @@ fn some_of_a_default_is_not_none() {
             count: None,
             nested: None
         }),
-        Vec::<u8>::new()
+        outermost(Wire::Empty, &[])
     );
 }

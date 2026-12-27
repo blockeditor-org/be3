@@ -16,8 +16,8 @@ use uuid::Uuid;
 use crate::describe::{Describer, Shape};
 use crate::wire::{ItemsReader, Key, Number, Packed, Reader, Reference, Value, Wire};
 use crate::{
-    Decode, Encode, Error, ErrorKind, Integer, ListForm, Writer, ZeroedBytes, charge, charge_items, example,
-    once, understood,
+    Decode, Encode, Error, ErrorKind, Integer, ListForm, Writer, ZeroedBytes, charge, charge_items,
+    example, once, understood,
 };
 
 /// What a list, option or map holds as its example: one example a level down, or none at the

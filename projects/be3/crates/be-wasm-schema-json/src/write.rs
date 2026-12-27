@@ -1,8 +1,6 @@
 //! A value's bytes as JSON.
 
-use be_wasm_schema::{
-    Definition, Descriptor, Encode, ItemsReader, Key, Reader, Shape, Value,
-};
+use be_wasm_schema::{Definition, Descriptor, Encode, ItemsReader, Key, Reader, Shape, Value};
 
 use crate::json::Json;
 use crate::{Error, read};

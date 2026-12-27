@@ -434,7 +434,10 @@ impl<'de> Reader<'de> {
         let first = self.array::<1>()?[0];
         let (length, least) = match first {
             0..=SHORT => return Ok(first.into()),
-            LENGTH_16 => (u16::from_le_bytes(self.array()?).into(), u64::from(SHORT) + 1),
+            LENGTH_16 => (
+                u16::from_le_bytes(self.array()?).into(),
+                u64::from(SHORT) + 1,
+            ),
             LENGTH_32 => (u32::from_le_bytes(self.array()?).into(), 1 << 16),
             LENGTH_64 => (u64::from_le_bytes(self.array()?), 1 << 32),
         };

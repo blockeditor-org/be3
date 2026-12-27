@@ -18,7 +18,7 @@ fn every_kind_of_value_reads_back() {
         })
     );
     assert_eq!(
-        kind(decode::<std::num::NonZeroU32>(&0u32.to_le_bytes())),
+        kind(decode::<std::num::NonZeroU32>(&bytes(&0u32))),
         ErrorKind::OutOfRange
     );
 }

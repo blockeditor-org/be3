@@ -25,6 +25,10 @@ fn a_later_build_may_change_what_older_builds_still_read() {
     allowed::<PersonV1, PersonV2>();
     allowed::<Narrow, Wide>();
     allowed::<PersonV1, PersonKeeping>();
+    // The outermost value too, which is a field.
+    allowed::<f32, f64>();
+    allowed::<Wrap, Id>();
+    allowed::<std::num::NonZeroU32, u64>();
     // A variant added to an open enum, and a unit variant become a struct variant.
     allowed::<ModeV1, ModeGrown>();
     allowed::<Unit, Grown>();

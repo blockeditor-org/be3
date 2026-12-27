@@ -653,10 +653,11 @@ fn changed_to(
     changed
 }
 
-/// A part as it is stored: its wire type, its length, and its contents.
+/// A part as it is stored: a value of wire type `wire`, of `contents`, encoded alone.
 fn part(wire: Wire, contents: &[u8]) -> Vec<u8> {
-    let length = u32::try_from(contents.len()).expect("a small part");
-    [&[wire as u8], &length.to_le_bytes()[..], contents].concat()
+    let mut w = be_wasm_schema::Writer::new();
+    w.raw_field(be_wasm_schema::Key::new(1), wire, contents);
+    w.into_bytes()
 }
 
 /// What a `Wire::Parts` value standing for one of `wire` holds: the hashes of `parts`.
@@ -671,8 +672,7 @@ fn names(wire: Wire, parts: &[&[u8]]) -> Vec<u8> {
 /// A document's root part whose one field is in the parts `names` name.
 fn root_of(names: Vec<u8>) -> Vec<u8> {
     let mut root = be_wasm_schema::Writer::new();
-    root.raw_field(be_wasm_schema::Key::new(1), Wire::Parts, &names)
-        .expect("it encodes");
+    root.raw_field(be_wasm_schema::Key::new(1), Wire::Parts, &names);
     part(Wire::Message, &root.into_bytes())
 }
 

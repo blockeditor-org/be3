@@ -51,12 +51,13 @@ age 2: 36
 "
     );
     // Empty items take no bytes, so a few bytes may claim billions: only their count is written.
-    let mut units = vec![Wire::Empty as u8];
-    units.extend_from_slice(&u32::MAX.to_le_bytes());
+    let mut units = Writer::new();
+    units.list_header(Wire::Empty, u32::MAX as usize);
+    let units = outermost(Wire::List, &units.into_bytes());
     assert_eq!(dump_as::<Vec<()>>(&units).unwrap(), "[4294967295 Empty]\n");
     // Found by fuzzing.
     assert_eq!(
-        dump(&[0x49, 5, 0, 0, 0, 0, 0, 2, 0xfd, 0x2e]).map(|text| text.len() < 100),
+        dump(&outermost(Wire::List, &[0, 0xfe, 0, 0, 2, 0xfd])).map(|text| text.len() < 100),
         Ok(true)
     );
 }

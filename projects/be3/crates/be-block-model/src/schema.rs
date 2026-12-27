@@ -87,7 +87,8 @@ pub fn decode<M: Model>(value: be_wasm_schema::Value<'_>) -> Result<M, Error> {
             &[]
         }
     };
-    let tree = stored::load_root(fields, M::kind()).map_err(|_| Error::new(ErrorKind::Truncated))?;
+    let tree =
+        stored::load_root(fields, M::kind()).map_err(|_| Error::new(ErrorKind::Truncated))?;
     Ok(M::read(&tree, ObjectId::ROOT))
 }
 

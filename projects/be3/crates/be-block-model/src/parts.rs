@@ -2,10 +2,10 @@
 //! parts holding what changed.
 //!
 //! The stored form is one message, encoded alone (be-wasm-schema's `encode`). A part holds one
-//! value of it, encoded so too. Where a value moved into parts of its own, what held it holds a `Wire::Parts` value instead, of the wire type it
-//! stands for (1 byte) and the SHA-256 of each part's bytes: the value's contents are those of
-//! its parts, one after another. A part named so may itself hold a `Wire::Parts`, an index
-//! level of a long one.
+//! value of it, encoded so too. Where a value moved into parts of its own, what held it holds a
+//! `Wire::Parts` value instead, of the wire type it stands for (1 byte) and the SHA-256 of each
+//! part's bytes: the value's contents are those of its parts, one after another. A part named so
+//! may itself hold a `Wire::Parts`, an index level of a long one.
 //!
 //! What moves:
 //!

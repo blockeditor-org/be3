@@ -2,57 +2,74 @@ use super::*;
 
 #[test]
 fn malformed_input_is_refused() {
+    // Nothing at all, a number cut short, and a value given twice.
+    assert_eq!(kind(decode::<u32>(&[])), ErrorKind::Missing);
+    assert_eq!(kind(decode::<u32>(&[0x12, 1])), ErrorKind::Truncated);
     assert_eq!(
-        kind(decode::<u32>(&[1, 0, 0, 0, 0])),
-        ErrorKind::Trailing(1)
+        kind(decode::<u32>(&[0x11, 1, 0x11, 1])),
+        ErrorKind::Repeated(1)
     );
-    assert_eq!(kind(decode::<u32>(&[1, 0])), ErrorKind::Truncated);
-    assert_eq!(kind(decode::<bool>(&[2])), ErrorKind::OutOfRange);
     assert_eq!(
-        kind(decode::<char>(&0xd800u32.to_le_bytes())),
+        kind(decode::<bool>(&outermost(Wire::Fixed8, &[2]))),
         ErrorKind::OutOfRange
     );
-    assert_eq!(kind(decode::<String>(&[0xff])), ErrorKind::Utf8);
+    assert_eq!(
+        kind(decode::<char>(&outermost(
+            Wire::Fixed32,
+            &0xd800u32.to_le_bytes()
+        ))),
+        ErrorKind::OutOfRange
+    );
+    assert_eq!(
+        kind(decode::<String>(&outermost(Wire::Bytes, &[0xff]))),
+        ErrorKind::Utf8
+    );
+    let person = |fields: &[u8]| kind(decode::<PersonV1>(&outermost(Wire::Message, fields)));
     // PersonV1's name (field 1) as a byte, not a string.
     assert_eq!(
-        kind(decode::<PersonV1>(&[0x41, 1])),
+        person(&[0x11, 1]),
         ErrorKind::Wire {
             expected: Wire::Bytes,
             found: Wire::Fixed8
         }
     );
-    // Its age (field 2, four bytes) twice.
-    assert_eq!(
-        kind(decode::<PersonV1>(&[
-            0x83, 0x01, 1, 0, 0, 0, 0x83, 0x01, 2, 0, 0, 0
-        ])),
-        ErrorKind::Repeated(2)
-    );
+    // Its age (field 2, a byte) twice.
+    assert_eq!(person(&[0x21, 1, 0x21, 2]), ErrorKind::Repeated(2));
     // A name claiming five bytes, with one there.
-    assert_eq!(
-        kind(decode::<PersonV1>(&[0x47, 5, 0, 0, 0, b'a'])),
-        ErrorKind::Truncated
-    );
-    // A spare wire type, a key that never ends, and id zero.
-    assert_eq!(kind(decode::<PersonV1>(&[0x4c])), ErrorKind::BadKey);
-    assert_eq!(kind(decode::<PersonV1>(&[0xff; 7])), ErrorKind::BadKey);
-    assert_eq!(kind(decode::<PersonV1>(&[0x08])), ErrorKind::BadKey);
+    assert_eq!(person(&[0x17, 5, b'a']), ErrorKind::Truncated);
+    // A spare wire type, a long key that never ends, id zero, and long keys that are not the
+    // shortest: field 3 with no flag, and field 16 with a byte of nothing after it.
+    for key in [
+        &[0x1c][..],
+        &[0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+        &[0x01, 0, 1],
+        &[0x01, 3 << 2, 1],
+        &[0x01, 0xc0, 0x00, 1],
+    ] {
+        assert_eq!(person(key), ErrorKind::BadKey, "{key:x?}");
+    }
     assert_eq!(
         kind(decode::<[u8; 2]>(&bytes(&[1u8, 2, 3]))),
         ErrorKind::OutOfRange
     );
     assert_eq!(
-        kind(decode::<Vec<u16>>(&[Number::U16 as u8, 1, 2, 3])),
+        kind(decode::<Vec<u16>>(&outermost(
+            Wire::Packed,
+            &[Number::U16 as u8, 1, 2, 3]
+        ))),
         ErrorKind::Truncated
     );
     let mut w = Writer::new();
-    w.list_header(Wire::Message, 2).unwrap();
+    w.list_header(Wire::Message, 2);
     for _ in 0..2 {
         w.length(Wire::Message, |w| w.field(Key::new(1), "k"))
             .unwrap();
     }
     assert_eq!(
-        kind(decode::<BTreeMap<String, u32>>(&w.into_bytes())),
+        kind(decode::<BTreeMap<String, u32>>(&outermost(
+            Wire::List,
+            &w.into_bytes()
+        ))),
         ErrorKind::RepeatedKey
     );
 }

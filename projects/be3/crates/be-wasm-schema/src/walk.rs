@@ -19,8 +19,9 @@ pub fn references(bytes: &[u8]) -> Result<Vec<Reference>, Error> {
     Ok(found)
 }
 
-/// `bytes` (as `encode` wrote them) with each block reference `references` finds replaced by what `map` makes of it. A reference is as long as any other,
-/// so nothing else moves; only a set or map ordered by one is no longer canonical.
+/// `bytes` (as `encode` wrote them) with each block reference `references` finds replaced by what
+/// `map` makes of it. A reference is as long as any other, so nothing else moves; only a set or
+/// map ordered by one is no longer canonical.
 pub fn map_references(
     bytes: &[u8],
     mut map: impl FnMut(Reference) -> Reference,
@@ -37,9 +38,9 @@ pub fn map_references(
 }
 
 /// How many levels of messages and lists nest in the value `encode` wrote as `bytes`, that one
-/// counted. Refuses what no walk gets through: a value cut short,
-/// a list that does not hold what it claims, one nested past `MAX_DEPTH`, or a `Wire::Parts`,
-/// which only what saves a value in parts writes.
+/// counted. Refuses what no walk gets through: a value cut short, a list that does not hold what
+/// it claims, one nested past `MAX_DEPTH`, or a `Wire::Parts`, which only what saves a value in
+/// parts writes.
 pub fn levels(bytes: &[u8]) -> Result<u32, Error> {
     fn below(value: Value<'_>) -> Result<u32, Error> {
         let mut deepest = 0;
@@ -103,12 +104,22 @@ fn walk<'de>(
     Ok(())
 }
 
-/// `bytes` (a message, as `encode` wrote it) as text, one field a line: its id, its flags, and its value,
+/// `bytes` (as `encode` wrote them) as text, one field a line: its id, its flags, and its value,
 /// for looking at stored or sent bytes with no schema at hand.
 pub fn dump(bytes: &[u8]) -> Result<String, Error> {
     let mut out = String::new();
-    dump_fields(Value::outermost(bytes)?, 0, &mut out)?;
-    Ok(out)
+    match Value::outermost(bytes)? {
+        value @ (Value::Message(_) | Value::Empty) => dump_fields(value, 0, &mut out)?,
+        value => dump_value(value, 0, &mut out)?,
+    }
+    Ok(keyless(out))
+}
+
+/// What was written after a key there is none of.
+fn keyless(text: String) -> String {
+    text.strip_prefix(": ")
+        .map(ToOwned::to_owned)
+        .unwrap_or(text)
 }
 
 fn dump_fields(message: Value<'_>, indent: usize, out: &mut String) -> Result<(), Error> {
@@ -226,7 +237,7 @@ pub fn dump_as<T: Encode + ?Sized>(bytes: &[u8]) -> Result<String, Error> {
         return Ok(out);
     }
     typed.value(value, Some(root), 0)?;
-    Ok(out.strip_prefix(": ").map(ToOwned::to_owned).unwrap_or(out))
+    Ok(keyless(out))
 }
 
 struct Typed<'a> {

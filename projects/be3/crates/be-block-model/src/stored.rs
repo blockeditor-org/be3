@@ -7,7 +7,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use be_wasm_schema::{
-    Decode, Encode, Error, ErrorKind, Items as RawItems, Key, ListForm, MAX_DEPTH, Reader, Wire, Writer,
+    Decode, Encode, Error, ErrorKind, Items as RawItems, Key, ListForm, MAX_DEPTH, Reader, Wire,
+    Writer,
 };
 use uuid::Uuid;
 
@@ -91,9 +92,7 @@ fn sound_item(bytes: &[u8]) -> bool {
     key == Key::new(1)
         && reader.is_empty()
         && match wire.nests() || wire.has_length() {
-            true => {
-                be_wasm_schema::levels(bytes).is_ok_and(|levels| levels <= DEEPEST_VALUE)
-            }
+            true => be_wasm_schema::levels(bytes).is_ok_and(|levels| levels <= DEEPEST_VALUE),
             false => true,
         }
 }

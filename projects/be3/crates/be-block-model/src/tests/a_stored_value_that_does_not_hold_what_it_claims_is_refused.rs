@@ -3,7 +3,7 @@ use be_wasm_schema::{Key, Writer};
 
 fn list(wire: Wire, count: usize, items: &[u8]) -> Vec<u8> {
     let mut w = Writer::new();
-    w.list_header(wire, count).expect("it encodes");
+    w.list_header(wire, count);
     w.bytes(items);
     w.into_bytes()
 }
@@ -12,8 +12,7 @@ fn list(wire: Wire, count: usize, items: &[u8]) -> Vec<u8> {
 fn loads(fields: &[(u32, Wire, Vec<u8>)]) -> bool {
     let mut w = Writer::new();
     for (id, wire, contents) in fields {
-        w.raw_field(Key::new(*id), *wire, contents)
-            .expect("it encodes");
+        w.raw_field(Key::new(*id), *wire, contents);
     }
     let Ok(document) = Document::<Sheet>::from_bytes(&part(Wire::Message, &w.into_bytes())) else {
         return false;
@@ -56,7 +55,7 @@ fn a_stored_value_that_does_not_hold_what_it_claims_is_refused() {
             "strings with bytes after them",
             false,
             Wire::List,
-            list(Wire::Bytes, 1, &[1, 0, 0, 0, b'a', b'b']),
+            list(Wire::Bytes, 1, &[1, b'a', b'b']),
         ),
         ("a message of junk", false, Wire::Message, vec![0xff; 9]),
     ] {

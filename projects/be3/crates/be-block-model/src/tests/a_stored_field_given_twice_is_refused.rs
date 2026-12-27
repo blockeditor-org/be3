@@ -4,18 +4,16 @@ use be_wasm_schema::{Key, Writer};
 fn message(fields: &[(u32, Wire, &[u8])]) -> Vec<u8> {
     let mut w = Writer::new();
     for (id, wire, contents) in fields {
-        w.raw_field(Key::new(*id), *wire, contents)
-            .expect("it encodes");
+        w.raw_field(Key::new(*id), *wire, contents);
     }
     w.into_bytes()
 }
 
 fn list(items: &[&[u8]]) -> Vec<u8> {
     let mut w = Writer::new();
-    w.list_header(Wire::Message, items.len())
-        .expect("it encodes");
+    w.list_header(Wire::Message, items.len());
     for item in items {
-        w.raw_value(Wire::Message, item).expect("it encodes");
+        w.raw_value(Wire::Message, item);
     }
     w.into_bytes()
 }

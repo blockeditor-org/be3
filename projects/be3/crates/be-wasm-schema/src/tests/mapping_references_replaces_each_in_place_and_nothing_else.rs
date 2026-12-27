@@ -12,8 +12,8 @@ fn mapping_references_replaces_each_in_place_and_nothing_else() {
         })),
     };
     let map = |Reference(id): Reference| Reference(id.map(|byte| byte + 10));
-    let mapped = map_references(Wire::Message, &bytes(&linked(0)), map).unwrap();
+    let mapped = map_references(&bytes(&linked(0)), map).unwrap();
     assert_eq!(mapped, bytes(&linked(10)));
-    let alone = map_references(Wire::Reference, &bytes(&Reference([1; 16])), map).unwrap();
+    let alone = map_references(&bytes(&Reference([1; 16])), map).unwrap();
     assert_eq!(alone, bytes(&Reference([11; 16])));
 }

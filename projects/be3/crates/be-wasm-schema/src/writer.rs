@@ -55,7 +55,10 @@ impl Writer {
 
     pub fn into_bytes(self) -> Vec<u8> {
         let Writer {
-            bytes, len, mut long, ..
+            bytes,
+            len,
+            mut long,
+            ..
         } = self;
         let mut out = bytes.unwrap_or_default();
         if long.is_empty() {
