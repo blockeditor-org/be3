@@ -1255,6 +1255,11 @@ pub fn let_go_of_apps(embedding: &mut Embedding) {
     }
 }
 
+/// When a preview being drawn has had its turn and gives it up, on the frame clock (`Children::settle`).
+pub fn renders_next() -> Option<Duration> {
+    thumbnails::next()
+}
+
 /// Stops the apps the root runs that held no editor for a while, as be-host's runtime stopped
 /// its own: answers when on the frame clock the next is due to, which the root wakes for.
 pub fn stop_idle_apps(embedding: &mut Embedding) -> Option<Duration> {
@@ -1800,6 +1805,7 @@ impl Children {
         now: Duration,
     ) {
         windows::watch(&spawning.wake);
+        thumbnails::due(now);
         if self.settled.stands(&(parent.instance(), editor)) {
             return;
         }
@@ -1876,10 +1882,6 @@ impl Children {
             editor.let_go_closed(&docks);
         }
         self.docks = docks;
-        // One being drawn is waited for, or given up on in time.
-        if thumbnails::any_drawn() {
-            changed();
-        }
         let _ = sweep_apps(embedding);
     }
 

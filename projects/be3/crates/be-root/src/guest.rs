@@ -2991,6 +2991,7 @@ impl frames::exports::Guest for Root {
                 .next
                 .into_iter()
                 .chain(idle)
+                .chain(be_sdk_root::renders_next())
                 .chain(root.panels_next())
                 .chain(documents)
                 .chain(dialog)
