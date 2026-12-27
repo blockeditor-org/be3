@@ -116,36 +116,4 @@ impl Arrival {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const START: Duration = Duration::from_secs(40);
-
-    fn at(arrival: &Arrival, after: u64) -> (Shows, bool) {
-        arrival.settle(true, START + Duration::from_millis(after));
-        (arrival.shows(), arrival.stuck())
-    }
-
-    /// Its host's clock runs on as the root starts again on a new GPU.
-    #[test]
-    fn a_root_starting_long_after_its_host_has_a_second_before_it_says_that_it_loads() {
-        let arrival = Arrival::default();
-        assert_eq!(at(&arrival, 0), (Shows::Nothing, false));
-        assert_eq!(at(&arrival, 999), (Shows::Nothing, false));
-        assert_eq!(at(&arrival, 1_000), (Shows::Loading, false));
-        assert_eq!(at(&arrival, 4_999), (Shows::Loading, false));
-        assert_eq!(at(&arrival, 5_000), (Shows::Loading, true));
-    }
-
-    /// Something was on the screen before, so it says so as soon as any page does.
-    #[test]
-    fn a_session_signed_in_to_or_switched_to_has_the_ordinary_grace() {
-        let arrival = Arrival::default();
-        arrival.settle(true, START);
-        arrival.uncover(1);
-        assert_eq!(arrival.shows(), Shows::Opened);
-        assert_eq!(at(&arrival, 2_000), (Shows::Nothing, false));
-        assert_eq!(at(&arrival, 2_249), (Shows::Nothing, false));
-        assert_eq!(at(&arrival, 2_250), (Shows::Loading, false));
-    }
-}
+mod tests;
