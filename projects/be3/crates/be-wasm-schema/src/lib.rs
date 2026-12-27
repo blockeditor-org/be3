@@ -188,9 +188,11 @@ pub const BUDGET_PER_BYTE: u64 = 64;
 pub enum ErrorKind {
     /// The input ended inside a value, or packed numbers ended inside one.
     Truncated,
-    /// A key with a wire type the format does not have or with id zero, or not in its shortest
-    /// form.
+    /// A key with id zero, or not in its shortest form.
     BadKey,
+    /// A wire type or a type of packed numbers this build does not know, which a later one may
+    /// have added.
+    UnknownForm,
     /// A length or a list's count not in its shortest form.
     BadLength,
     Wire {
