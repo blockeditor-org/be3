@@ -440,6 +440,8 @@ nothing but its `Docking`.
   placed in a dock tab's body, with a dock of its own or not, stays open while
   its placer holds the tab (`DockHold`), hidden or shown, and while the placer
   is off screen, so it is never opened again at a switch of tabs.
+  Once its tab names another block, view or editor, the placer lets go of it
+  and its own place is back, for the new child (`bridge_child_dock`).
 - Each docked editor's own layout is saved by be-sdk-beui
   (`docked/saved.rs`) in this device's `DisplaySettings`, keyed by block type
   and dock, and restored whenever the setting changes, so every open

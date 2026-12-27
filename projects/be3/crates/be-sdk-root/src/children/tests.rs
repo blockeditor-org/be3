@@ -23,6 +23,7 @@ mod a_childs_dock_views_keep_their_screens_while_placed;
 mod a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own;
 mod a_dialog_child_runs_in_an_editor_of_its_own;
 mod a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet;
+mod a_docked_child_whose_place_another_editor_takes_closes;
 mod a_docked_childs_main_view_has_the_size_of_what_its_dock_shows_of_it;
 mod a_folder_of_blocks_whose_content_does_not_come_keeps_few_editors_until_the_stack_connects;
 mod a_frame_asks_for_the_next_picture_once_the_late_one_before_came;
@@ -235,6 +236,8 @@ enum Place {
     Tab,
     /// In tabs of its that are hidden: the dock keeps them and places none.
     HiddenTab,
+    /// In the open tabs of its dock, where it then names another editor for each block.
+    TakenTab,
 }
 
 /// What the root looks at in a frame that one of the `count` apps it shows draws anew, as a scroll
@@ -360,6 +363,30 @@ fn looked_at(count: u64, place: Place) -> Visits {
             frame(&mut children, 5);
             let kept = children.shown.iter().filter(|child| !child.placed);
             assert_eq!(kept.count() as u64, count, "the dock keeps them");
+        }
+        if place == Place::TakenTab {
+            let before: Vec<_> = children.shown.iter().filter_map(Child::hosted).collect();
+            let mut others = placements();
+            for child in &mut others[0].children {
+                if let ChildContent::Block { editor, .. } = &mut child.content {
+                    *editor = Some([3; 16]);
+                }
+            }
+            draws(&parent, others);
+            frame(&mut children, 5);
+            assert_eq!(
+                children.shown.len() as u64,
+                count,
+                "one editor in each place"
+            );
+            for (_, editor) in before {
+                assert!(
+                    children
+                        .shown
+                        .iter()
+                        .all(|child| { child.hosted().is_none_or(|(_, shown)| shown != editor) })
+                );
+            }
         }
         frame(&mut children, 6);
         let before = visits();
