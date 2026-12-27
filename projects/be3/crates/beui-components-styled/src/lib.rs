@@ -145,7 +145,7 @@ pub use fullscreen::Fullscreen;
 pub use key_cap::KeyCap;
 pub use link::Link;
 pub use list::{Grid, List, Spacer};
-pub use material::{Material, Pane};
+pub use material::{Material, Pane, has_glass};
 pub use number_input::NumberInput;
 pub use page::{Page, Section};
 pub use picture::Picture;

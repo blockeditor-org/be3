@@ -171,6 +171,9 @@ pub struct Outline {
     pub color: Color,
     pub width: f32,
     pub offset: f32,
+    /// Whether it is drawn where its frame is an effect of its window's host's too, whose own edge
+    /// stands for a plain one.
+    pub over_effect: bool,
 }
 
 impl Outline {
@@ -179,11 +182,19 @@ impl Outline {
             color: color.into(),
             width,
             offset: 0.0,
+            over_effect: false,
         }
     }
 
     pub const fn offset(self, offset: f32) -> Self {
         Self { offset, ..self }
+    }
+
+    pub const fn over_effect(self, over_effect: bool) -> Self {
+        Self {
+            over_effect,
+            ..self
+        }
     }
 }
 

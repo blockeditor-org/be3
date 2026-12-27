@@ -8,6 +8,7 @@ use beui_view::types::{FontFamily, FontId, Overflow, TextAlign};
 use beui_view::types::{TextCaret, TextMark, TextScale};
 
 use crate::frame::ColorRole;
+use crate::material::held;
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Size, Space};
 use beui_view::types::SpanBackground;
@@ -381,7 +382,7 @@ pub fn Text(
     on_truncated: Callback<bool>,
     children: Children<TextChild>,
 ) -> NodeId {
-    let theme = use_theme();
+    let ink = use_ink();
     let style = resolved(style, size, weight, family, italic, color);
     if style.get_untracked().heading.is_some() {
         component_accessibility(create_memo(move || match style.get().heading {
@@ -395,13 +396,7 @@ pub fn Text(
     }
     let scale = use_text_scale();
     let font = create_memo(move || style.get().font(scale.get()));
-    let color = create_memo(move || {
-        style
-            .get()
-            .color
-            .unwrap_or(TextColor::Default)
-            .resolve(&theme)
-    });
+    let color = create_memo(move || ink(style.get().color.unwrap_or(TextColor::Default)));
     view! {
         <primitives::Text
             font
@@ -419,6 +414,29 @@ pub fn Text(
     }
 }
 
+#[derive(Clone, Copy)]
+struct OnGlass(bool);
+
+/// Says whether the text of what the component holds lies on a piece of a window's frame, a bar or
+/// a menu, which may be glass, so that its colours are ones that can be read there (`held`).
+pub fn provide_on_glass(on: bool) {
+    provide_context(OnGlass(on));
+}
+
+/// The colour text of a role is drawn in where it is built.
+fn use_ink() -> impl Fn(TextColor) -> Color + Copy + 'static {
+    let theme = use_theme();
+    let on_glass = use_context::<OnGlass>().is_some_and(|OnGlass(on)| on);
+    move |role| match role {
+        // Faint is for what need not be read.
+        TextColor::None | TextColor::Faint => role.resolve(&theme),
+        role if on_glass => {
+            Color::literal(held(resolve_color(role.resolve(&theme)), theme.kind.get()))
+        }
+        role => role.resolve(&theme),
+    }
+}
+
 fn scaled_part(
     size: Option<Prop<TextSize>>,
     at: fn(TextSize, TextScale) -> f32,
@@ -432,10 +450,11 @@ fn scaled_part(
     }
 }
 
-fn color_part(color: Option<Prop<TextColor>>, theme: ThemeStore) -> Prop<Option<Color>> {
+fn color_part(color: Option<Prop<TextColor>>) -> Prop<Option<Color>> {
+    let ink = use_ink();
     match color {
         None => Prop::Static(None),
-        Some(color) => Prop::dynamic(move || Some(color.get().resolve(&theme))),
+        Some(color) => Prop::dynamic(move || Some(ink(color.get()))),
     }
 }
 
@@ -481,7 +500,7 @@ pub fn Span(
     let bold = part(weight, |weight| weight == Weight::Bold);
     let family = part(family, Family::font);
     let italic = part(italic, |italic| italic);
-    let color = color_part(color, theme);
+    let color = color_part(color);
     let background = match background {
         None => Prop::Static(None),
         Some(fill) => Prop::dynamic(move || {
@@ -516,9 +535,8 @@ pub fn Icon(
     size: Option<Prop<TextSize>>,
     color: Option<Prop<TextColor>>,
 ) -> primitives::Span {
-    let theme = use_theme();
     let size = scaled_part(size, |size, scale| size.at(scale) * ICON_SCALE);
-    let color = color_part(color, theme);
+    let color = color_part(color);
     view! {
         <primitives::Icon glyph size color scale=ICON_SCALE spacing_em=ICON_SPACING_EM />
     }

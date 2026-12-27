@@ -91,6 +91,7 @@ use be_host_base::host_state::Kept;
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_lib_layers::{Affine, LayerList};
 use be_lib_ui_types::ClipItem;
+use be_lib_ui_types::effect::HostEffects;
 use be_lib_ui_types::input::Timed;
 use be_lib_ui_types::window::{WindowReport, WindowRequest};
 use be_lib_window_system::window::{Readiness, SystemBars};
@@ -317,6 +318,9 @@ pub struct RootShell {
     pub(crate) root: Option<Root>,
     /// The background of the host's own window it keeps for its next start (`Kept::Background`).
     background_kept: Option<[u8; 4]>,
+    /// Whether it draws effects in its layers, once it knows its GPU (`effects`).
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    draws_effects: std::cell::OnceCell<HostEffects>,
     /// The root the window shows over it, which shows its windows in space, if any.
     #[cfg(not(target_arch = "wasm32"))]
     over: Option<space::Over>,
@@ -731,6 +735,8 @@ impl RootShell {
         let (document, surfaces) = Surfaces::document(core.desktop, background);
         Self {
             background_kept: background,
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+            draws_effects: std::cell::OnceCell::new(),
             app,
             #[cfg(not(target_arch = "wasm32"))]
             sim: None,
@@ -1018,6 +1024,7 @@ impl RootShell {
         // The root's offscreen windows are drawn on the window's device too, and its windows open
         // on the platform's displays.
         self.surfaces.connect(setup, &self.display);
+        self.draws_effects.take();
         if let Some(root) = &mut self.root {
             window::connect(root, &self.display, setup, simulated);
         }
@@ -1610,6 +1617,22 @@ impl RootShell {
         windows
     }
 
+    /// Whether it draws effects in its layers, once it knows its GPU. On the page each layer is a
+    /// canvas of its own, with nothing to draw an effect over, and a phone's design has no glass
+    /// yet (projects/be3/plans/glass.md).
+    fn effects(&self) -> HostEffects {
+        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        return HostEffects::None;
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        self.draws_effects.get().copied().unwrap_or_else(|| {
+            let Some((device, _)) = self.display.device() else {
+                return HostEffects::None;
+            };
+            let effects = be_lib_glass::drawn_on(&device);
+            *self.draws_effects.get_or_init(|| effects)
+        })
+    }
+
     /// A frame at `time` in `windows`, the host's own first.
     fn request_in(
         &self,
@@ -1621,7 +1644,10 @@ impl RootShell {
             time: nanos(time),
             wall_clock: nanos(beui::reactive::wall_clock()),
             utc_offset: self.utc_offset(),
-            preferences: be_sdk_api::ops::encode(&crate::frame::preference_sources(context)),
+            preferences: be_sdk_api::ops::encode(&crate::frame::preference_sources(
+                context,
+                self.effects(),
+            )),
             windows,
             reports: Vec::new(),
             // What drive asks of the apps the root runs, as of be-host's own (`drive hold`,
@@ -2243,6 +2269,8 @@ impl beui::native::Program for RootShell {
         // count on. What the core asks of the window is read below.
         crate::frame::begin(context);
         self.report.begins();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.surfaces.glaze(&mut self.document);
         // What Android's push receiver asks of the root.
         #[cfg(target_os = "android")]
         crate::android_push::serve(self);
@@ -2538,6 +2566,7 @@ impl beui::native::Program for RootShell {
     fn memory(&self) -> Option<Vec<String>> {
         let mut lines = crate::memory::lines();
         lines.push(format!("pictures {}", window::pictures(&self.layers)));
+        lines.push(format!("glass {}", self.surfaces.glass_bytes()));
         Some(lines)
     }
 
@@ -2614,6 +2643,7 @@ impl beui::native::Program for RootShell {
         match change {
             be_lib_window_system::app::Lifecycle::Background { may_end } => {
                 be_wasm_host::rest_cache(true);
+                self.surfaces.hide();
                 self.threads.rest();
                 if may_end {
                     self.leave();
