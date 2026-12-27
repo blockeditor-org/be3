@@ -3,7 +3,7 @@ use super::*;
 fn connect(ssid: &str, password: Option<&str>) -> WifiRequest {
     WifiRequest::Connect {
         ssid: ssid.to_owned(),
-        password: password.map(str::to_owned),
+        password: password.map(|password| password.to_owned().into()),
     }
 }
 
@@ -11,7 +11,7 @@ fn hidden(ssid: &str, security: WifiSecurity, password: Option<&str>) -> WifiReq
     WifiRequest::JoinHidden {
         ssid: ssid.to_owned(),
         security,
-        password: password.map(str::to_owned),
+        password: password.map(|password| password.to_owned().into()),
     }
 }
 

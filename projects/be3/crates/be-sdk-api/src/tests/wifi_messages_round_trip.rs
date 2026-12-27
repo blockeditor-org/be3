@@ -41,7 +41,7 @@ fn wifi_messages_round_trip() {
         WifiRequest::Scan,
         WifiRequest::Connect {
             ssid: "Home".to_owned(),
-            password: Some("correct horse".to_owned()),
+            password: Some("correct horse".to_owned().into()),
         },
         WifiRequest::Connect {
             ssid: "Cafe".to_owned(),
@@ -50,7 +50,7 @@ fn wifi_messages_round_trip() {
         WifiRequest::JoinHidden {
             ssid: "Attic".to_owned(),
             security: WifiSecurity::Wep,
-            password: Some("abcde".to_owned()),
+            password: Some("abcde".to_owned().into()),
         },
         WifiRequest::Disconnect,
     ] {
