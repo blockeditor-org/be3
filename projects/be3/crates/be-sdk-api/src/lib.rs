@@ -5774,6 +5774,26 @@ impl SentTree {
         (changed || !tree.nodes.is_empty()).then_some(Description { tree, kept })
     }
 
+    /// All of the tree the host holds, for one that holds none of it.
+    pub fn whole(&self) -> Option<Description> {
+        let root = self.root?;
+        let mut nodes: Vec<_> = self
+            .nodes
+            .iter()
+            .map(|(id, node)| (*id, node.clone()))
+            .collect();
+        nodes.sort_unstable_by_key(|(id, _)| id.0);
+        Some(Description {
+            tree: accesskit::TreeUpdate {
+                nodes,
+                tree: Some(accesskit::Tree::new(root)),
+                tree_id: accesskit::TreeId::ROOT,
+                focus: self.focus.unwrap_or(root),
+            },
+            kept: Vec::new(),
+        })
+    }
+
     /// `node`, which changed since the host was sent `held`, less what the host holds of it.
     fn left_out(
         id: accesskit::NodeId,
