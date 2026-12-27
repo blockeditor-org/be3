@@ -71,13 +71,9 @@ recorded: the stack, which holds the account's keys, tokens and files; an app gr
 tell from data; workers and type modules, whose answers the recorded guests hold as frames. The
 recorder reads this from the grants an instance is given, so no list of names needs keeping.
 
-**Secrets are kept out by their type.** Every secret on a protocol is a `Password`
-(be-wasm-password/src/lib.rs:13; its uses: be-wasm-stack-api/src/lib.rs:121, 768-778, 1116-1189;
-be-wasm-root-api/src/lib.rs:500-566, 662).
+**Secrets are kept out by their type.** A frame says whether it holds a `Password`, or that a view
+shows a masked field (projects/be3/guides/apps/runtime.md, Recording a guest).
 
-- Encoding a `Password` sets a `secret` bit in the head of the frame that carries it.
-- So does the frame that says a view shows a masked field, a new part of its window requests sent as
-  the field appears, before it can be typed in.
 - A guest that **receives** a frame with the bit, or sends one for a masked field, is not recorded
   from that step on. What came before is kept and still replays.
 - A guest that **sends** a `Password` with no such warning before it (a link pasted in an ordinary
@@ -155,13 +151,6 @@ recorder drops to marks alone, and says so, when its thread falls 4 MB behind.
 ## Steps
 
 In order, by one builder; each leans on those before.
-
-### 3. Frames that carry secrets say so
-be-wasm-password, be-wasm-schema, be-wasm-ops, be-sdk-api, be-sdk-beui, be-sdk-root, beui-core. The
-`secret` bit, and the masked field's.
-Done when: tests see the bit on every method that carries a `Password`, on a masked field appearing
-in an app and in the root, and on none of an ordinary session's frames, a start with a signed-in
-account among them.
 
 ### 4. Recording
 be-host-recorder, be-host, be-tool-bench. Logs on disk from each guest's start; what is recorded and

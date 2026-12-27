@@ -8,9 +8,11 @@ use beui_paint_snapshot::Snapshot;
 
 mod in_process;
 mod player;
+mod secrets;
 
 pub use be_host_server::testing::{Account, Server};
 pub use player::Player;
+pub use secrets::Secret;
 
 /// A test's own server, in memory in the world its devices run in (`in_process`), on the
 /// test's clock: its devices' clocks start at the test's moment, so the server's does too, since
@@ -105,6 +107,9 @@ pub struct Options {
     pub space: Option<&'static str>,
     /// Records its guests ([`HostTest::recordings`]). In process only.
     pub recording: bool,
+    /// Hears which frames its guests are given and send say they are secret
+    /// ([`HostTest::secrets`]), in place of recording them. In process only.
+    pub secrets: bool,
     /// Records for bug reports, as one whose person turned that on before it started: with the
     /// strip over its root. In process only.
     pub reports: bool,
@@ -836,6 +841,15 @@ impl HostTest {
         match self.driven() {
             Host::InProcess(host) => host.recordings(),
             Host::Process(_) => self.fail("only a host in process keeps its recordings"),
+        }
+    }
+
+    /// The frames that said they are secret since this was last asked, oldest first
+    /// ([`Options::secrets`]).
+    pub fn secrets(&self) -> Vec<Secret> {
+        match self.driven() {
+            Host::InProcess(host) => host.secrets(),
+            Host::Process(_) => self.fail("only a host in process hears its guests' frames"),
         }
     }
 
