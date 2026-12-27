@@ -21,7 +21,7 @@ fn a_component_ref_is_emptied_once_its_component_is_gone() {
                         item={|key: usize| CollectionItem { label: format!("row {key}"), ..CollectionItem::default() }}
                     >||
                         <CollectionTree keys={vec![0usize]}>|row: CollectionEntryHandle<usize>|
-                            <Text>{format!("row {}", row.key)}</Text>
+                            <Text>{create_memo(move || format!("row {}", row.key.get()))}</Text>
                         </CollectionTree>
                     </Collection>
                 </Show>

@@ -33,7 +33,7 @@ fn arrow_keys_walk_a_tree_after_its_chevron_is_clicked_and_enter_selects() {
                     entry_test_id={|key: usize| format!("tree.{key}")}
                     on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
                 >|row: CollectionEntryHandle<usize>|
-                    <Text>{format!("row {}", row.key)}</Text>
+                    <Text>{create_memo(move || format!("row {}", row.key.get()))}</Text>
                 </CollectionTree>
             </Collection>
         }

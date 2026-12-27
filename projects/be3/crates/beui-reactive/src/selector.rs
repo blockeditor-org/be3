@@ -122,9 +122,10 @@ impl<K: Clone + Eq + Hash + 'static, S: Selection<K>> Selector<K, S> {
         read
     }
 
-    pub fn memo(&self, key: K) -> Memo<bool> {
+    /// Whether the key that `key` reads is selected, following both.
+    pub fn memo(&self, key: impl Fn() -> K + 'static) -> Memo<bool> {
         let selector = *self;
-        create_memo(move || selector.is_selected(&key))
+        create_memo(move || selector.is_selected(&key()))
     }
 
     fn keys(&self) -> Keys<K> {

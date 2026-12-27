@@ -63,7 +63,10 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Children<MenuItem> {
             <BlockMenu tools rows one={None} />
         };
     }
-    let row = tree.row(key.clone());
+    let row = tree.row({
+        let key = key.clone();
+        move || key.clone()
+    });
     let zoom = tools.zoom;
     let entered = key.clone();
     let zoom_in = Callback::new(move |()| zoom.enter(entered.clone()));

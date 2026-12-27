@@ -18,6 +18,9 @@ pub(crate) fn focus(node: NodeId) {
     beui_core_html::focus::set_focus(Some(node));
 }
 
+/// No row is handed from one item to another here.
+pub(crate) fn keep_row(_node: NodeId, _kept: bool) {}
+
 pub(crate) fn focus_into(node: NodeId) {
     beui_core_html::nodes::focus_into(node);
 }

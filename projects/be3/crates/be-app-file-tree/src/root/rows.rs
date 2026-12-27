@@ -831,9 +831,10 @@ impl Tree {
         self.outline.read_only()
     }
 
-    pub(crate) fn row(&self, key: RowKey) -> Memo<Option<Row>> {
+    /// The row of what `key` reads.
+    pub(crate) fn row(&self, key: impl Fn() -> RowKey + 'static) -> Memo<Option<Row>> {
         let tree = *self;
-        create_memo(move || tree.find(&key))
+        create_memo(move || tree.find(&key()))
     }
 
     /// Row `key`, read where it tracks: a reader runs again when that row changes, and when the

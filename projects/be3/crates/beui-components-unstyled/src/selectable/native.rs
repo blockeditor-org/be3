@@ -597,6 +597,9 @@ impl State {
     }
 
     fn select(&self, anchor: Option<Caret>, focus: Option<Caret>) {
+        if let Some(region) = self.0.value().region.try_get() {
+            region.keep_row(anchor.is_some() && anchor != focus);
+        }
         *self.0.value().anchor.borrow_mut() = anchor;
         *self.0.value().focus.borrow_mut() = focus;
         self.paint();

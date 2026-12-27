@@ -20,9 +20,9 @@
 //! `TakesBlock`, `TakesClosure`, `TakesUnitClosure` or `TakesWith`, so a failure's notes name
 //! only the slot type and that trait.
 
-use beui_reactive::{Memo, ReadSignal, Reader, Signal, Trackable, Trigger, create_signal};
+use beui_reactive::{Memo, ReadSignal, Reader, Signal, Trackable, Trigger};
 
-use crate::binding::Binding;
+use crate::binding::{Binding, own_signal};
 use crate::callback::Callback;
 use crate::children::{
     ChildSegment, Children, DynamicSegment, IntoChild, IntoSegments, OneChild, Run, SlotChild,
@@ -398,15 +398,15 @@ impl<T: 'static> Takes<Signal<T>, BySignal> for Binding<T> {
     }
 }
 
-impl<T: 'static> Takes<T, ByValue> for Binding<T> {
+impl<T: Clone + 'static> Takes<T, ByValue> for Binding<T> {
     fn take(value: T) -> Self {
-        Binding::from(create_signal(value))
+        Binding::from(own_signal(move || value.clone()))
     }
 }
 
 impl Takes<&'static str, ByInto> for Binding<String> {
     fn take(value: &'static str) -> Self {
-        Binding::from(create_signal(value.to_string()))
+        Binding::from(own_signal(|| value.to_string()))
     }
 }
 
@@ -414,7 +414,7 @@ impl Takes<&'static str, ByInto> for Binding<String> {
 /// asks for it inside the component's scope.
 impl<T: Default + 'static> AbsentProp for Binding<T> {
     fn absent() -> Self {
-        Binding::from(create_signal(T::default()))
+        Binding::from(own_signal(T::default))
     }
 }
 

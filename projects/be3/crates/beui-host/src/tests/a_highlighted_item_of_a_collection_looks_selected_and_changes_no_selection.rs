@@ -54,7 +54,7 @@ fn Looks(row: CollectionEntryHandle<usize>, looks: Signal<[bool; 3]>) -> NodeId 
     let CollectionEntryHandle { key, selected, .. } = row;
     create_effect(move || {
         let selected = selected.get();
-        looks.update(|looks| looks[key] = selected);
+        looks.update(|looks| looks[key.get()] = selected);
     });
     view! {
         <Text>"row"</Text>

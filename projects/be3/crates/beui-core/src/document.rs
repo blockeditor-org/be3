@@ -46,6 +46,8 @@ mod insets;
 mod layout_loop;
 mod measure;
 mod paint_check;
+mod rows;
+pub(crate) use rows::ROWS_READY;
 
 pub use layout_loop::{delay_measurement, fail_unsettled_layout};
 
@@ -141,6 +143,12 @@ pub struct Document {
     anchor_shift: f32,
     /// Whether a list has ever stood something where rows are missing, so that scrolls look for it.
     rows_missing: bool,
+    /// The lists with rows left to make ready (`Document::ready_rows`).
+    rows_to_ready: Vec<NodeId>,
+    /// What keeps the row it is in its item's (`Document::keep_row`).
+    keeps_row: Vec<NodeId>,
+    /// Whether the last frame asked for this one to make a row ready in.
+    readies_row: bool,
     pinned_to_end: Option<beui_types::Direction>,
     /// Each viewer's node to reveal, and the part of it (fractions of its size), if not the
     /// whole.
@@ -331,6 +339,9 @@ impl Document {
             culling: Default::default(),
             anchor_shift: 0.0,
             rows_missing: false,
+            rows_to_ready: Vec::new(),
+            keeps_row: Vec::new(),
+            readies_row: false,
             pinned_to_end: None,
             reveals: HashMap::default(),
             viewport: None,

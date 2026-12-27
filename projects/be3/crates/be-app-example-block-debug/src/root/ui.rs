@@ -88,8 +88,8 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                             });
                         }}
                     >|item: CollectionEntryHandle<String>| {
-                        let path = item.key;
                         let label = create_memo(move || {
+                            let path = item.key.get();
                             rows.with(|rows| {
                                 rows.iter()
                                     .find(|row| row.path == path)

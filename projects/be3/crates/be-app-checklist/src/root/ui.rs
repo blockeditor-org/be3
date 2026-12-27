@@ -106,17 +106,17 @@ pub fn Checklist(editor: Editor) -> NodeId {
                                 >
                                     <ToggleButton
                                         label="All"
-                                        pressed={Binding::new(selected_filter.memo(Filter::All), move |_| filter.set(Filter::All))}
+                                        pressed={Binding::new(selected_filter.memo(|| Filter::All), move |_| filter.set(Filter::All))}
                                         @test_id={"checklist.filter.all"}
                                     />
                                     <ToggleButton
                                         label="Open"
-                                        pressed={Binding::new(selected_filter.memo(Filter::Open), move |_| filter.set(Filter::Open))}
+                                        pressed={Binding::new(selected_filter.memo(|| Filter::Open), move |_| filter.set(Filter::Open))}
                                         @test_id={"checklist.filter.open"}
                                     />
                                     <ToggleButton
                                         label="Done"
-                                        pressed={Binding::new(selected_filter.memo(Filter::Done), move |_| filter.set(Filter::Done))}
+                                        pressed={Binding::new(selected_filter.memo(|| Filter::Done), move |_| filter.set(Filter::Done))}
                                         @test_id={"checklist.filter.done"}
                                     />
                                 </List>

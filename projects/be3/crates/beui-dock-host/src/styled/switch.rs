@@ -63,10 +63,10 @@ pub(crate) fn DockSwitchPanel(handle: DockSwitchHandle) -> NodeId {
                     spacing=ROW_SPACING
                     entry_test_id={move |tab: TabId| format!("dock.switch.{}", test_key.call(tab))}
                     leading={move |row: CollectionEntryHandle<TabId>| {
-                        let glyph = create_memo(move || icon.call(row.key));
+                        let glyph = create_memo(move || icon.call(row.key.get()));
                         let some = create_memo(move || glyph.with(Option::is_some));
                         let shade = glyph_shade.clone();
-                        let color = create_memo(move || shade.call((row.key, TextColor::Accent)));
+                        let color = create_memo(move || shade.call((row.key.get(), TextColor::Accent)));
                         let shown = view! {
                             <Show value={some}>
                                 <Text color={color} align=TextAlign::Center>
@@ -78,8 +78,8 @@ pub(crate) fn DockSwitchPanel(handle: DockSwitchHandle) -> NodeId {
                     }}
                 >|row: CollectionEntryHandle<TabId>| {
                     let (named, shade) = (named.clone(), shade.clone());
-                    let label = create_memo(move || named.call(row.key));
-                    let color = create_memo(move || shade.call((row.key, TextColor::Default)));
+                    let label = create_memo(move || named.call(row.key.get()));
+                    let color = create_memo(move || shade.call((row.key.get(), TextColor::Default)));
                     view! {
                         <Text color={color} align=TextAlign::Start overflow=Overflow::Ellipsis>
                             {label}

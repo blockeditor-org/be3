@@ -366,7 +366,10 @@ where
     let state =
         use_context::<SearchListRoot<K>>().expect("a `SearchListRow` is placed in a `SearchList`");
     let button = NodeRef::new();
-    let highlighted = state.highlight.memo(Some(key.clone()));
+    let highlighted = state.highlight.memo({
+        let key = key.clone();
+        move || Some(key.clone())
+    });
     let enabled = create_memo({
         let key = key.clone();
         move || state.enabled.call(key.clone())

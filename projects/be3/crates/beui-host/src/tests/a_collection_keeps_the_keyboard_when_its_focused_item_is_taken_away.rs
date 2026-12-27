@@ -25,7 +25,7 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
                             keys={rows}
                             entry_test_id={|key: usize| format!("row.{key}")}
                         >|row: CollectionEntryHandle<usize>|
-                            <Text>{format!("row {}", row.key)}</Text>
+                            <Text>{create_memo(move || format!("row {}", row.key.get()))}</Text>
                         </CollectionTree>
                     </Collection>
                 </Frame>
@@ -40,7 +40,7 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
                             size=TileSize::Small
                             leading={|_| Children::default()}
                         >|tile: CollectionEntryHandle<usize>|
-                            <Text>{format!("tile {}", tile.key)}</Text>
+                            <Text>{create_memo(move || format!("tile {}", tile.key.get()))}</Text>
                         </CollectionGrid>
                     </Collection>
                 </Frame>

@@ -216,7 +216,7 @@ fn Links(
                 leading={|row: CollectionEntryHandle<Link>| {
                     Children::from([into_segment(view! {
                         <Text color=TextColor::Muted align=TextAlign::Center>
-                            <Icon glyph={row.key.glyph()} />
+                            <Icon glyph={move || row.key.get().glyph()} />
                         </Text>
                     })])
                 }}

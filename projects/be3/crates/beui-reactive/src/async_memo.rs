@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use crate::computation::{Effect, create_binding};
+use crate::handed_on::on_handed_on;
 use crate::loading::{ErrorBoundary, Pending, Ready};
 use crate::runtime::check_tracked_read;
 use crate::scope::on_cleanup;
@@ -159,7 +160,7 @@ impl<T> std::fmt::Debug for AsyncMemo<T> {
 /// The future runs on the spawner the host installed (`spawn_with`); it ends with a `Ready<T>`,
 /// so `?` on another `Ready` inside it fails or waits the memo with it. Its readiness is part
 /// of the graph, as a `Source`'s is. An `Errored` boundary around where it is made runs it
-/// again on reset.
+/// again on reset. In a row handed another item the last item's answer is dropped at once.
 ///
 /// The future is polled once as it is made, with a waker that does nothing, so an answer
 /// already there lands at once; one still waiting goes to the spawner. A future must therefore
@@ -197,6 +198,11 @@ where
         rerun,
         binding: made,
     };
+    on_handed_on(move || {
+        if pending.get_untracked() {
+            value.set(Err(Pending::Loading));
+        }
+    });
     value.with_node(|node| {
         ErrorBoundary::hold_refresh(node, std::rc::Rc::new(move || memo.refresh()))
     });

@@ -32,7 +32,12 @@ impl Document {
         self.take_input(ctx, &mut measurement, resized);
         measurement.layout_passes =
             FrameMeasurement::measure(&mut measurement.timings.layout, || {
-                self.lay_out_frame(ctx, rect)
+                let passes = self.lay_out_frame(ctx, rect);
+                // Laid out here, what it made leaves nothing to the next frame.
+                match self.ready_a_row(ctx, passes > 0) {
+                    true => self.lay_out_frame(ctx, rect),
+                    false => passes,
+                }
             });
         for embed in embeds {
             embed.release();
@@ -373,6 +378,7 @@ impl Document {
         if self.animations.get() > 0 {
             ctx.note_animating();
         }
+        self.ask_to_ready_rows(ctx);
         ctx.show_painting(&self.painting, rect);
         self.show_windows(ctx, window_damage, window_moves);
         self.publish_escapes(ctx, &|paint| {

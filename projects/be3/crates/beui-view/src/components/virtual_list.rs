@@ -28,13 +28,18 @@ use std::hash::Hash;
 ///   first row in view; where a browser scroll does not anchor (Safari has no
 ///   `overflow-anchor`), the list scrolls it on by as much as the row moved.
 /// - Rows are recycled: `item` runs once per row built and gets a `ReadSignal` of its
-///   key, which is set to a new key when a row that left is reused, and may take its
+///   key, which is set to a new key as soon as a row that left is reused, and may take its
 ///   `index` after it, as a `ForEach` row does (`|key: ReadSignal<K>, index:
 ///   ReadSignal<usize>|`), which follows the key. Derive everything shown from those
-///   signals; wrap content in `<Dynamic value={key}>` for fresh state per key.
+///   signals. State of a row's own that isn't its item's starts anew in `on_handed_on`, or,
+///   where building it is cheap, in a `<Dynamic value={key}>`.
+/// - A row handed on is over nothing, animates nothing and is other nodes to accessibility.
+///   One in use (it holds the focus, a press, a drag, an open layer or selected text) is never handed
+///   another key and stays laid out off screen until it no longer is.
+/// - Once the list has settled, and nothing is pressed or moves, it makes a few rows beyond
+///   those it shows ready, one in each of the next frames; the rows that leave are the next.
 /// - Given a `handle`, it tells it the keys and the rows built (`ForEachRef`): a key not
-///   built has a place but no nodes. A row holding the focus is never handed another key and stays laid out off
-///   screen until the focus leaves it.
+///   built has a place but no nodes.
 /// - Changing `value` keeps every row whose key remains; a key inserted or removed above
 ///   the view moves the offset by the change. A list scrolled to its very top shows a
 ///   row inserted above instead.

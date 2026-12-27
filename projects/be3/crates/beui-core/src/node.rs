@@ -284,6 +284,12 @@ pub trait Element: Any {
         None
     }
 
+    /// Builds the next row a list has ready beyond those it shows, in a frame of its own
+    /// (`Document::ready_rows`). Whether more are left to.
+    fn build_ready(&mut self, _doc: &mut Document, _id: NodeId, _painter: &Painter) -> bool {
+        false
+    }
+
     fn live_children(&self) -> Vec<NodeId> {
         self.children()
     }
@@ -746,6 +752,8 @@ enum Adoption {
 pub struct Arena {
     nodes: Vec<Option<Box<dyn Element>>>,
     generations: Vec<u32>,
+    /// How often each node was handed on (`Arena::renew`) since its slot was last taken.
+    renewals: Vec<u32>,
     kinds: Vec<std::any::TypeId>,
     parents: RefCell<Vec<Option<NodeId>>>,
     owners: Vec<Option<::beui_reactive::ScopeContext>>,
@@ -803,6 +811,7 @@ impl Arena {
                 let index = self.nodes.len() as u32;
                 self.nodes.push(Some(Box::new(element)));
                 self.generations.push(0);
+                self.renewals.push(0);
                 self.kinds.push(std::any::TypeId::of::<T>());
                 self.parents.get_mut().push(None);
                 self.owners.push(None);
@@ -1253,6 +1262,19 @@ impl Arena {
         Some(element)
     }
 
+    /// Makes `id` another node to who knows it by `identity`: it now shows another item.
+    pub(crate) fn renew(&mut self, id: NodeId) {
+        if let Some(slot) = self.slot(id) {
+            self.renewals[slot] = self.renewals[slot].wrapping_add(1);
+        }
+    }
+
+    /// Which of the nodes and items its slot has held `id` stands for now.
+    pub(crate) fn identity(&self, id: NodeId) -> u8 {
+        let renewals = self.slot(id).map_or(0, |slot| self.renewals[slot]);
+        id.generation().wrapping_add(renewals) as u8
+    }
+
     pub fn take_released(&mut self) -> Vec<u32> {
         std::mem::take(&mut self.released)
     }
@@ -1263,7 +1285,9 @@ impl Arena {
             if self.nodes[slot].is_some() {
                 continue;
             }
-            self.generations[slot] = self.generations[slot].wrapping_add(1);
+            // Past every identity the node was described by.
+            let renewals = std::mem::take(&mut self.renewals[slot]);
+            self.generations[slot] = self.generations[slot].wrapping_add(renewals + 1);
             self.free.push(index);
         }
     }

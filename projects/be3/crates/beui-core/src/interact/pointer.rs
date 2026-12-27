@@ -59,6 +59,21 @@ impl Pointers {
         self.hits.clear();
     }
 
+    /// Whether a pointer is down.
+    pub(crate) fn pressed(&self) -> bool {
+        !self.sessions.is_empty()
+    }
+
+    /// Whether a press or a grab under way is one of a node `within` takes.
+    pub(crate) fn holds(&self, within: &mut dyn FnMut(NodeId) -> bool) -> bool {
+        self.sessions
+            .iter()
+            .filter(|session| !session.cancelled)
+            .flat_map(|session| session.owners.iter().chain(&session.drag_target))
+            .chain(&self.grabber)
+            .any(|node| within(*node))
+    }
+
     fn route(&mut self, sink: Option<NodeId>) {
         if let Some(routed) = self.routed.get_mut(self.current) {
             routed.sink = sink;
@@ -1758,6 +1773,36 @@ pub(crate) fn rehover(doc: &mut Document, ctx: &Context, rects: &Rects) -> bool 
     true
 }
 
+/// Tells `id` the pointer is over it no more.
+fn unhover(doc: &mut Document, id: NodeId) {
+    let Some(node) = node_mut(doc, id) else {
+        return;
+    };
+    node.hover_pos = None;
+    if node.hovered {
+        node.hovered = false;
+        let on_change = node.on_hover_change;
+        doc.lend(|| on_change.call(false));
+    }
+    if let Some(node) = node_mut(doc, id)
+        && node.pointed
+    {
+        node.pointed = false;
+        let on_change = node.on_pointed_change;
+        doc.lend(|| on_change.call(false));
+    }
+}
+
+/// Takes the pointer off the nodes `leaves` names, until it is looked at again what is under it.
+pub(crate) fn leave(doc: &mut Document, leaves: &mut dyn FnMut(&Document, NodeId) -> bool) {
+    let hovered = std::mem::take(&mut doc.pointers.hovered);
+    let (left, stay): (Vec<_>, Vec<_>) = hovered.into_iter().partition(|id| leaves(doc, *id));
+    doc.pointers.hovered = stay;
+    for id in left {
+        unhover(doc, id);
+    }
+}
+
 fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
     let path: Vec<NodeId> = match pointer {
         Some((window, pos)) => hit(doc, frame.rects, window, pos, false)
@@ -1775,22 +1820,7 @@ fn hover(doc: &mut Document, frame: &Frame, pointer: Option<(WindowId, Pos2)>) {
         .filter(|id| !path.contains(id))
         .collect();
     for id in left {
-        let Some(node) = node_mut(doc, id) else {
-            continue;
-        };
-        node.hover_pos = None;
-        if node.hovered {
-            node.hovered = false;
-            let on_change = node.on_hover_change;
-            doc.lend(|| on_change.call(false));
-        }
-        if let Some(node) = node_mut(doc, id)
-            && node.pointed
-        {
-            node.pointed = false;
-            let on_change = node.on_pointed_change;
-            doc.lend(|| on_change.call(false));
-        }
+        unhover(doc, id);
     }
     let (rested, pen) = frame
         .ctx

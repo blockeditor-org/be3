@@ -1213,6 +1213,10 @@ pub fn Scroll(
     });
     api.fill(ScrollApi(motion));
     provide_context(ScrollAround((!browser).then_some(motion)));
+    on_handed_on(move || match follow_end.get_untracked() {
+        true => ScrollApi(motion).scroll_to_end(),
+        false => ScrollApi(motion).scroll_to(offset.get_untracked()),
+    });
     let position = create_memo(move || reported.get().unwrap_or_default());
     let focused = create_signal(false);
     provide_context(ScrollRoot {

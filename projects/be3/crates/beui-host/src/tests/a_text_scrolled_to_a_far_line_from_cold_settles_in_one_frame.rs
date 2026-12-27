@@ -33,7 +33,7 @@ fn a_text_scrolled_to_a_far_line_from_cold_settles_in_one_frame() {
         }
     });
     let mut harness = Harness::new(document);
-    let frame = harness.frame(Vec::new());
+    harness.frame(Vec::new());
     let state = held.get_untracked().expect("the text area was built");
     assert_eq!(
         state.pending_scroll(),
@@ -41,9 +41,16 @@ fn a_text_scrolled_to_a_far_line_from_cold_settles_in_one_frame() {
         "the scroll reached line {TO} in the frame that started it"
     );
     assert_eq!(state.scrolled().get_untracked(), Some(anchor));
-    assert!(
-        frame.repaint_after > Duration::ZERO,
-        "nothing due now is left for another frame"
-    );
+    // What it asks for next are the lines made ahead of a scroll, which draw nothing.
+    let mut asked = 0;
+    loop {
+        let next = harness.frame(Vec::new());
+        assert!(next.main().damage().is_none(), "nothing due now was left");
+        if next.repaint_after > Duration::ZERO {
+            break;
+        }
+        asked += 1;
+        assert!(asked <= 3, "it comes to rest");
+    }
     crate::native::fail_unsettled_layout(false);
 }
