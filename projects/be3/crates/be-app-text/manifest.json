@@ -28,7 +28,8 @@
       "color": [203, 91, 125],
       "children": {"replace": true},
       "module": "text_block_types.wasm",
-      "plain_file": true
+      "plain_file": true,
+      "frozen": true
     }
   },
   "entry_point": "text_block.wasm"

@@ -54,6 +54,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
+use beui_view::types::Badge;
 use beui_view::types::Color;
 use beui_view::types::DragGesture;
 use beui_view::types::Image;
@@ -132,6 +133,8 @@ pub struct DockTabHandle {
     pub picture: Memo<Option<Image>>,
     /// An unread count the tab shows beside its title as a badge; zero shows none.
     pub unread: Memo<u32>,
+    /// What marks the tab beside its title.
+    pub badge: Memo<Option<Badge>>,
     pub tabs: Memo<Vec<TabId>>,
     pub has_next: Memo<bool>,
     pub selected: Memo<bool>,
@@ -303,6 +306,7 @@ pub struct DockStackPage {
     pub title: Memo<String>,
     pub notice: Memo<Option<String>>,
     pub icon: Memo<Option<Glyph>>,
+    pub badge: Memo<Option<Badge>>,
     pub backward: Memo<bool>,
     pub menu: Memo<Vec<MenuNode>>,
     pub marks: Memo<Option<DockMarks>>,
@@ -376,6 +380,7 @@ struct State {
     icon: Func<TabId, Option<Glyph>>,
     picture: Func<TabId, Option<Image>>,
     unread: Func<TabId, u32>,
+    badge: Func<TabId, Option<Badge>>,
     closable: Func<TabId, bool>,
     back_closes: Func<TabId, bool>,
     closed: Memo<Vec<DockDeclaredClosed>>,
@@ -916,6 +921,11 @@ impl State {
             .filter_map(|document| self.document_tab(document))
             .map(|tab| self.unread.call(tab))
             .sum()
+    }
+
+    fn entry_badge(&self, entry: Entry) -> Option<Badge> {
+        self.document_tab(entry)
+            .and_then(|tab| self.badge.call(tab))
     }
 
     fn entry_picture(&self, entry: Entry) -> Option<Image> {
@@ -2100,6 +2110,7 @@ pub(crate) struct DockConfig {
     pub(crate) icon: Func<TabId, Option<Glyph>>,
     pub(crate) picture: Func<TabId, Option<Image>>,
     pub(crate) unread: Func<TabId, u32>,
+    pub(crate) badge: Func<TabId, Option<Badge>>,
     pub(crate) notice: Func<TabId, Option<String>>,
     pub(crate) may_fullscreen: Func<TabId, bool>,
     pub(crate) may_hide: Func<TabId, bool>,
@@ -2179,6 +2190,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         may_fullscreen,
         may_hide,
         unread,
+        badge,
         closable,
         back_closes,
         closed,
@@ -2319,6 +2331,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         icon,
         picture,
         unread,
+        badge,
         closable,
         back_closes,
         closed,
@@ -3118,6 +3131,7 @@ fn stack_page(
     });
     let notice = create_memo(move || standing.get().and_then(|tab| dock.notice(tab)));
     let icon = create_memo(move || standing.get().map(|tab| dock.icon(tab)).unwrap_or_default());
+    let badge = create_memo(move || standing.get().and_then(|tab| dock.badge.call(tab)));
     let menus = dock.menus;
     // The tools come with the page they are for.
     let menu = create_memo(move || match covered.get() {
@@ -3128,6 +3142,7 @@ fn stack_page(
         title,
         notice,
         icon,
+        badge,
         backward,
         menu,
         marks,
@@ -4113,6 +4128,10 @@ fn DockTabBar(
                     <List direction spacing={dock.tab_spacing}>
                         <ForEach value={order} handle={reorder.rows}>|entry: Entry| {
                             let dock = dock;
+                            let badge = move || {
+                                let badge = dock.entry_badge(entry);
+                                badge.map(|badge| badge.label).unwrap_or_default()
+                            };
                             view! {
                                 <ListItem
                                     shrink={move || match lone.get() {
@@ -4120,23 +4139,27 @@ fn DockTabBar(
                                         false => 0.0,
                                     }}
                                 >
-                                    <ReorderEntry reorder item=entry>|row: ReorderEntryHandle|
-                                        <ChoiceOption
-                                            value=entry
-                                            label={move || dock.entry_title(entry)}
-                                        >|handle: ChoiceOptionHandle|
-                                            <DockTabView
-                                                dock
-                                                leaf
-                                                entry
-                                                last
-                                                icons_only
-                                                handle
-                                                takes={row.takes}
-                                                vertical
-                                            />
-                                        </ChoiceOption>
-                                    </ReorderEntry>
+                                    <ReorderEntry reorder item=entry>|row: ReorderEntryHandle| {
+                                        let tab = view! {
+                                            <ChoiceOption
+                                                value=entry
+                                                label={move || dock.entry_title(entry)}
+                                            >|handle: ChoiceOptionHandle|
+                                                <DockTabView
+                                                    dock
+                                                    leaf
+                                                    entry
+                                                    last
+                                                    icons_only
+                                                    handle
+                                                    takes={row.takes}
+                                                    vertical
+                                                />
+                                            </ChoiceOption>
+                                        };
+                                        bind_description(tab, badge);
+                                        tab
+                                    }</ReorderEntry>
                                 </ListItem>
                             }
                         }</ForEach>
@@ -4217,6 +4240,7 @@ fn DockTabView(
     });
     let picture = create_memo(move || dock.entry_picture(entry));
     let unread = create_memo(move || dock.entry_unread(entry));
+    let badge = create_memo(move || dock.entry_badge(entry));
     let tabs = create_memo(move || dock.entry_tabs(entry));
     let has_next = create_memo(move || !last.is_selected(&Some(entry)));
     let dragged = create_memo(move || dock.carries(DockDragged::Entry(entry)));
@@ -4246,6 +4270,7 @@ fn DockTabView(
         icons,
         picture,
         unread,
+        badge,
         tabs,
         has_next,
         selected,

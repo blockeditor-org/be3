@@ -1393,6 +1393,15 @@ pub mod types {
         pub pixels: Option<super::types::Picture>,
     }
 
+    /// An icon a tab stands beside its title, a glyph of the host's icon font, and what it says
+    /// in words.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockBadge {
+        pub glyph: String,
+        pub label: String,
+    }
+
     /// How a declared tab looks. `key` names it for good, across runs, in
     /// the declaring instance: what a layout is saved under, which the host
     /// prefixes when it splices. `glyph` is a glyph of the host's icon font,
@@ -1419,6 +1428,7 @@ pub mod types {
         /// The document this tab is a side pane of, such as its history: a tab
         /// that holds both goes by the document alone.
         pub side_pane_of: Option<DockTabPath>,
+        pub badge: Option<DockBadge>,
         /// Names the tabs whose windows belong together, such as one
         /// program's, which the user steps through apart from the others.
         pub group: Option<String>,
@@ -5605,7 +5615,7 @@ pub use types::{
     PickedBlock,
 };
 pub use types::{
-    DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
+    DockAlign, DockArea, DockArranged, DockBadge, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
     DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildEdit,
     DockChildEvent, DockChildHosted, DockChildRequest, DockClosedTab, DockCompact, DockCover,
     DockDeclaration, DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage,

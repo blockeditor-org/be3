@@ -5,6 +5,7 @@ use crate::anchored::popup_area;
 use crate::layer_stack::{Overlay, steps_back};
 use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
+use beui_view::types::Badge;
 use beui_view::types::Dismiss;
 use beui_view::types::Placement;
 use beui_view::types::icons::Glyph;
@@ -70,6 +71,8 @@ pub struct MenuRowHandle {
     pub glyph: Prop<Option<Glyph>>,
     pub glyph_color: Prop<Option<beui_view::types::Color>>,
     pub detail: Prop<String>,
+    /// Marks the row at its end.
+    pub badge: Prop<Option<Badge>>,
     pub checked: Prop<Option<bool>>,
     pub radio: bool,
     pub mark: Memo<MenuMark>,
@@ -104,6 +107,7 @@ pub struct MenuItem {
     pub(crate) glyph: Memo<Option<Glyph>>,
     glyph_color: Memo<Option<beui_view::types::Color>>,
     detail: Memo<String>,
+    badge: Memo<Option<Badge>>,
     checked: Memo<Option<bool>>,
     radio: bool,
     shortcut: Memo<String>,
@@ -151,6 +155,17 @@ impl MenuItem {
         })
     }
 
+    /// What a screen reader says of it past its name.
+    fn described(&self) -> Memo<String> {
+        let (detail, badge) = (self.detail, self.badge);
+        create_memo(move || {
+            let badge = badge.get().map(|badge| badge.label);
+            let said = [Some(detail.get()), badge].into_iter().flatten();
+            let said: Vec<String> = said.filter(|said| !said.is_empty()).collect();
+            said.join(". ")
+        })
+    }
+
     fn toggle(&self) {
         if let Some(expanded) = self.expanded.get_untracked() {
             self.expanded.set(Some(!expanded));
@@ -165,6 +180,7 @@ pub fn MenuItem(
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = None)] glyph_color: Prop<Option<beui_view::types::Color>>,
     #[prop(default = String::new())] detail: Prop<String>,
+    #[prop(default = None)] badge: Prop<Option<Badge>>,
     /// Whether a checkbox or radio item is checked; `None` for a plain item. `Some` or `None`
     /// for the item's life: its row's role is read once, when it is built.
     #[prop(default = None)]
@@ -198,6 +214,7 @@ pub fn MenuItem(
         glyph: glyph.memo(),
         glyph_color: glyph_color.memo(),
         detail: detail.memo(),
+        badge: badge.memo(),
         checked: checked.memo(),
         radio,
         shortcut: shortcut.memo(),
@@ -256,6 +273,7 @@ fn plain(label: Prop<String>, children: Run<MenuItem>) -> MenuItem {
         glyph: create_memo(|| None),
         glyph_color: create_memo(|| None),
         detail: create_memo(String::new),
+        badge: create_memo(|| None),
         checked: create_memo(|| None),
         radio: false,
         shortcut: create_memo(String::new),
@@ -652,6 +670,7 @@ fn quiet_handle(kind: MenuRowKind, label: Prop<String>) -> MenuRowHandle {
         glyph: Prop::Static(None),
         glyph_color: Prop::Static(None),
         detail: Prop::Static(String::new()),
+        badge: Prop::Static(None),
         checked: Prop::Static(None),
         radio: false,
         mark: create_memo(|| MenuMark::None),
@@ -686,6 +705,7 @@ fn item_handle(
         glyph: glyph.into_prop(),
         glyph_color: item.glyph_color.into_prop(),
         detail: item.detail.into_prop(),
+        badge: item.badge.into_prop(),
         checked: checked.into_prop(),
         radio: item.radio,
         mark: create_memo(move || match (glyph.get(), checked.get()) {
@@ -828,7 +848,7 @@ fn MenuTile(
             roving={state.roving}
             item_key=at
             label={item.label}
-            description={item.detail}
+            description={item.described()}
             checked={item.checked}
             radio={item.radio}
             level={item.depth}
@@ -891,7 +911,7 @@ fn MenuRow(state: MenuContentRoot, index: usize, face: RenderFn<MenuRowHandle, N
                 roving={state.roving}
                 item_key=at
                 label={spoken}
-                description={item.detail}
+                description={item.described()}
                 checked={item.checked}
                 radio={item.radio}
                 level={item.depth}
