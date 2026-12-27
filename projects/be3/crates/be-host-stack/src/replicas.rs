@@ -70,16 +70,6 @@ impl be_block_type_host::Host for Shared {
             .contains(&block)
     }
 
-    fn reshaped(shared: &Arc<Mutex<Self>>, block: Uuid, schema: &str) -> bool {
-        shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-            .get(block)
-            .and_then(|node| node.metadata.get(&be_block_content::SCHEMA))
-            .is_some_and(|stamped| stamped != schema)
-    }
-
     fn reset_notice() {
         crate::seen::notice(crate::seen::Notice::Report(
             "Some of this device's settings were saved by another build of be-host, so they were reset."

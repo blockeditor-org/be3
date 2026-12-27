@@ -3080,9 +3080,9 @@ impl<H: Host> Replicas<H> {
         if let Some(reason) = self.refuse_opening.get(&block) {
             return Err(reason.clone());
         }
-        let Some(kind) = self.modules.kind(content_type).await else {
+        if self.modules.kind(content_type).await.is_none() {
             return Err(NO_MODULE.to_owned());
-        };
+        }
         let arrivals = peer.arrivals();
         // Edits this device kept of the block that do not open while its key is not here stay
         // kept, and the block waits for keys as one whose content is locked does: opened
@@ -3125,7 +3125,6 @@ impl<H: Host> Replicas<H> {
                 ),
             );
         }
-        let owned = !kind.frozen && H::owned(shared, block);
         let known = peer
             .known_summary(block)
             .is_some_and(|summary| summary.content_type == content_type);
@@ -3134,11 +3133,7 @@ impl<H: Host> Replicas<H> {
         // and joins once a drain sent the seal (`created`).
         let joins_later = cannot_join(peer, block) || numbered_here(peer, block);
         let tag = self.tag_of(content_type);
-        let joined = if known
-            && peer.is_attached()
-            && !joins_later
-            && !(owned && H::reshaped(shared, block, &kind.schema))
-        {
+        let joined = if known && peer.is_attached() && !joins_later {
             // It opens beside the host's commands, which go on meanwhile: on its join, or, once
             // `EARLY_OPEN` passes with the join still out, on what this device holds
             // (`early_opened`).
@@ -3185,9 +3180,6 @@ impl<H: Host> Replicas<H> {
                 if !peer.is_attached() || joins_later {
                     let client = unjoined_client();
                     return Ok((client, session_of(client), None, true, None));
-                }
-                if owned && H::reshaped(shared, block, &kind.schema) {
-                    reset::<H>(peer, block, &kind).await?;
                 }
                 let tag = tag.ok_or(ClientError::Unexpected)?;
                 let (client, session, head, journal) = entered(peer, block, tag, false).await?;
@@ -7631,22 +7623,26 @@ impl<H: Host> Replicas<H> {
             open.edits_changed = true;
             open.run_kept = false;
         }
-        let became_unreadable = status.unreadable.is_some() && open.status.unreadable.is_none();
+        let unread = |status: &Status| status.unreadable.is_some() || status.reads_in_part;
+        let became_unread = unread(&status) && !unread(&open.status);
         open.status = status.clone();
         // It loaded, or never will: from here its module says what it holds.
         if !open.joining && (status.undo.is_some() || status.unreadable.is_some()) {
             open.leaving = false;
         }
+        // A block this device holds as its own is reset when it does not read, in part too: a
+        // value kept unread would take no change, and nobody would be told why.
+        //
         // A commit gone for good says nothing of the content's format: the block is no more reset
         // for it than for a lost connection. It opens again on its head while that is another
         // commit, and stays unreadable otherwise.
-        let gone = self.gone.get(&block).copied();
-        if became_unreadable && gone.is_some() {
+        let gone = (self.gone.get(&block).copied()).filter(|_| status.unreadable.is_some());
+        if became_unread && gone.is_some() {
             if opens_past(peer, block, gone).is_some() {
                 self.reopen(block);
                 return true;
             }
-        } else if became_unreadable {
+        } else if became_unread {
             let owned = H::owned(shared, block);
             if let Some(kind) = types::kind_of(content_type)
                 && owned
