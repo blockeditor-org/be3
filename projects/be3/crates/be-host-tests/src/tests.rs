@@ -1,5 +1,7 @@
 use crate::{HostTest, Options, Player, server};
 
+mod on_a_phone_a_start_that_records_shows_the_strip_with_the_first_screen;
+mod a_root_that_never_drew_leaves_its_report_to_see;
 mod no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block;
 mod where_there_is_a_share_sheet_reports_are_handed_to_it;
 mod a_reports_file_asked_for_as_the_list_closes_is_saved;
