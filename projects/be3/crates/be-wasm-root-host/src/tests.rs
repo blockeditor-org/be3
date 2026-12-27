@@ -4,7 +4,8 @@ use be_lib_layers::{LayerId, LayerList, Surface};
 use be_wasm_guest_host::thread::paced;
 use be_wasm_host::{Stored, library_file_name};
 use be_wasm_root_testing::{
-    CHILD_LAYER, CHILD_ORIGIN, HANGS_CHILD, HEARD_LAYER, LOOPS, PAINTER_LAYER, PAINTS, ROOT_LAYER, SPINS,
+    CHILD_LAYER, CHILD_ORIGIN, HANGS_CHILD, HEARD_LAYER, LOOPS, PAINTER_LAYER, PAINTS, ROOT_LAYER,
+    SPINS,
 };
 use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules};
 
