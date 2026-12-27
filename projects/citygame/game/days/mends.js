@@ -32,7 +32,7 @@ function mendDay() {
   }
 }
 /** Once the lifts have run: at what times it really all happens. */
-function mendTimes() { for (const c of MENDS.calls) { const r = rng(8400 + c.no), q = c.S[0][3]; c.t0 = q.t0; c.t1 = q.t1; c.D = q.t1 - q.t0; c.since = c.lift ? c.t0 - 66 : c.night ? Math.floor(c.t0 / DAYS) * DAYS + (19.4 + r() * 3.4 - 24) * HOUR : c.t0 - 55 - r() * 110; c.by = Math.ceil((c.t0 + MEND_T(c.D).done) / 10) * 10; } mendsOn(day9); }
+function mendTimes() { for (const c of MENDS.calls) { const r = rng(8400 + c.no), q = c.S[0][3]; c.t0 = q.t0; c.t1 = q.t1; c.D = q.t1 - q.t0; c.since = c.lift ? c.t0 - 66 : c.night ? Math.max(Math.floor(c.t0 / DAYS) * DAYS + (19.4 + r() * 3.4 - 24) * HOUR, c.t1 - DAYS + 12) /* not before the last one is done with */ : c.t0 - 55 - r() * 110; c.by = Math.ceil((c.t0 + MEND_T(c.D).done) / 10) * 10; } mendsOn(day9); }
 /** The one lift of two that takes nobody for a while each day, so that it can be mended if it must: people have the other, or the stairs. */
 const liftRest = () => { const o = new Map(); for (const c of MENDS.calls) if (c.lift) { const q = c.S[0][3]; for (const f of c.L) o.set(carsOf(buildingNo(f.b))[1], [q.t0 - 150, q.t1 + 8]); } return o; }, buildingNo = id => B.find(b => b.id === id);
 /** Is this car out of service now? Not while the player is in it. */
