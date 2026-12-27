@@ -35,10 +35,10 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
     {
         *keeping = true;
     }
-    let late = second + thumbnails::RENDER_TIMEOUT + Duration::from_millis(1);
+    let late = second + thumbnails::RENDER_TIMEOUT;
     assert!(!thumbnails::gave_up(
         &children[0].editor,
-        second + thumbnails::RENDER_TIMEOUT,
+        late - Duration::from_millis(1),
         false
     ));
     assert!(thumbnails::gave_up(&children[0].editor, late, false));
