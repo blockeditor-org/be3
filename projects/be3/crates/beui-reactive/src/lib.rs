@@ -34,7 +34,7 @@ pub use computation::{
     Effect, create_binding, create_effect, create_effect_on, create_effect_on_change,
     create_linked_signal,
 };
-pub use handed_on::{on_handed_on, provide_handed_on};
+pub use handed_on::{HandedOn, before_handed_on, on_handed_on};
 pub use keyed::{KeyedItems, KeyedStore, Mapping, OwnedKeyedStore, SortedItem, numbered};
 pub use loading::{Boundary, ErrorBoundary, Pending, Ready, hold};
 pub use memo::{Compute, Fresh, FromPrevious, Memo, create_memo};

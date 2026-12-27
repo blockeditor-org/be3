@@ -6,7 +6,8 @@ use be_sdk_api::{
     EditorState, InteractionMode, Picture, ResizeMode, ViewState,
 };
 
-use crate::EditorHost;
+use crate::host::Identity;
+use crate::{EditorHost, SubregionContent};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChildState {
@@ -78,6 +79,7 @@ impl ChildState {
 }
 
 struct Slot {
+    shows: RefCell<Option<Identity>>,
     child: Cell<Option<ChildId>>,
     state: RefCell<ChildState>,
     on_state: Box<dyn Fn(&ChildState)>,
@@ -104,6 +106,7 @@ impl Children {
         let key = self.next.get();
         self.next.set(key + 1);
         let slot = Rc::new(Slot {
+            shows: RefCell::default(),
             child: Cell::new(None),
             state: RefCell::default(),
             on_state: Box::new(on_state),
@@ -143,9 +146,15 @@ impl Children {
             if *slot.state.borrow() == state {
                 continue;
             }
-            *slot.state.borrow_mut() = state.clone();
-            (slot.on_state)(&state);
+            slot.tell(state);
         }
+    }
+}
+
+impl Slot {
+    fn tell(&self, state: ChildState) {
+        *self.state.borrow_mut() = state.clone();
+        (self.on_state)(&state);
     }
 }
 
@@ -163,6 +172,19 @@ impl PlacedChild {
 
     pub fn state(&self) -> ChildState {
         self.slot.state.borrow().clone()
+    }
+
+    /// Says what is to be placed here. Another than before starts as one nothing is known of yet, at
+    /// once and not when the host next tells: nothing of the last is shown in its place.
+    pub fn show(&self, content: Option<&SubregionContent>) {
+        let shows = content.map(|content| Identity::of(&content.wire()));
+        if self.slot.shows.replace(shows.clone()) == shows {
+            return;
+        }
+        self.slot.child.set(None);
+        if *self.slot.state.borrow() != ChildState::default() {
+            self.slot.tell(ChildState::default());
+        }
     }
 
     pub fn place(&self, child: Option<ChildId>) {

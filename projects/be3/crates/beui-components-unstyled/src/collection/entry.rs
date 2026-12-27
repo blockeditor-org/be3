@@ -102,30 +102,26 @@ where
         .arranged
         .get_untracked()
         .expect("a `CollectionEntry` is placed in an arrangement of its `Collection`");
-    let shown = match entry_key.clone() {
-        Prop::Static(entry_key) => view! {
-            <KeyedEntry root arrangement key={create_memo(move || entry_key.clone())} face />
+    let named = entry_key.clone();
+    let key = create_memo(move || named.get());
+    let item = create_memo(move || Rc::new(root.item.call(key.get())));
+    let built = match &entry_key {
+        Prop::Static(_) => view! {
+            <KeyedEntry root arrangement key item face />
         },
-        entry_key => {
-            let key = create_memo(move || entry_key.get());
+        Prop::Dynamic(_) => {
             let kind = create_memo(move || {
-                let key = key.get();
-                let heading = root.item.call(key.clone()).heading;
-                (heading, menu_of(root.menu, &key).is_some())
+                let heading = item.with(|item| item.heading);
+                (heading, key.with(|key| menu_of(root.menu, key).is_some()))
             });
             view! {
                 <List spacing=0.0>
-                    <Dynamic value={kind}>|built: (bool, bool)| {
+                    <Dynamic value={kind}>|of: (bool, bool)| {
                         // A face is asked about no item of another kind, however late it is taken away.
-                        let last = RefCell::new(key.get_untracked());
-                        let key = create_memo(move || {
-                            if kind.get() == built {
-                                last.replace(key.get());
-                            }
-                            last.borrow().clone()
-                        });
+                        let key = while_of(key, move || kind.get() == of);
+                        let item = while_of(item, move || kind.get() == of);
                         view! {
-                            <KeyedEntry root arrangement key face />
+                            <KeyedEntry root arrangement key item face />
                         }
                     }</Dynamic>
                 </List>
@@ -133,34 +129,69 @@ where
         }
     };
     match arrangement.parting {
-        None => shown,
+        None => built,
         Some(parting) => view! {
-            <PartingEntry parting item={entry_key}>{shown}</PartingEntry>
+            <PartingEntry parting item={entry_key}>{built}</PartingEntry>
         },
     }
 }
 
-/// The entry of one key after another of a kind.
+/// What `value` is while `holds`, and what it last was then.
+fn while_of<T: Clone + PartialEq + 'static>(
+    value: Memo<T>,
+    holds: impl Fn() -> bool + 'static,
+) -> Memo<T> {
+    let last = RefCell::new(value.get_untracked());
+    create_memo(move || {
+        if holds() {
+            last.replace(value.get());
+        }
+        last.borrow().clone()
+    })
+}
+
+/// What is said of an entry's item elsewhere than in it.
+#[derive(PartialEq)]
+struct Flags {
+    chosen: bool,
+    highlighted: bool,
+    current: bool,
+    buries_current: bool,
+    landing: bool,
+    editing: bool,
+}
+
+/// The entry of one key after another of a kind, with the item of each.
 #[component]
 fn KeyedEntry<K>(
     root: CollectionRoot<K>,
     arrangement: Arrangement<K>,
     key: Memo<K>,
+    item: Memo<Rc<CollectionItem>>,
     face: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let item = create_memo(move || root.item.call(key.get()));
-    let chosen = root.chosen.memo(move || key.get());
-    let named = move || Some(key.get());
-    let current = root.opened.memo(named);
-    let highlighted = root.highlighted.memo(named);
-    let editing = root.editing.memo(named);
-    let buries_current = arrangement.buried.memo(named);
-    let landing = arrangement.landing.memo(named);
+    let item = create_memo(move || item.with(|item| CollectionItem::clone(item)));
+    let flags = create_memo(move || {
+        key.with(|key| {
+            let named = Some(key.clone());
+            Flags {
+                chosen: root.chosen.is_selected(key),
+                highlighted: root.highlighted.is_selected(&named),
+                current: root.opened.is_selected(&named),
+                buries_current: arrangement.buried.is_selected(&named),
+                landing: arrangement.landing.is_selected(&named),
+                editing: root.editing.is_selected(&named),
+            }
+        })
+    });
+    let flag = move |read: fn(&Flags) -> bool| create_memo(move || flags.with(read));
+    let current = flag(|flags| flags.current);
+    let editing = flag(|flags| flags.editing);
     let disabled = create_memo(move || item.with(|item| item.disabled));
-    let selected = create_memo(move || chosen.get() && !disabled.get());
+    let selected = create_memo(move || flags.with(|flags| flags.chosen) && !disabled.get());
     let click = Callback::new(move |press: PointerPress| {
         if !disabled.get_untracked() {
             root.click(&key.get_untracked(), press.clicks, press.modifiers);
@@ -250,8 +281,8 @@ where
                     true => Role::TreeItem,
                     false => Role::ListBoxOption,
                 }}
-                label={move || item.get().label}
-                description={move || item.get().description}
+                label={move || item.with(|item| item.label.clone())}
+                description={move || item.with(|item| item.description.clone())}
                 selected={move || Some(selected.get())}
                 current
                 expanded={move || item.with(|item| item.expandable.then_some(item.expanded))}
@@ -310,10 +341,10 @@ where
                 let handle = CollectionEntryHandle {
                     key,
                     item,
-                    selected: create_memo(move || selected.get() || highlighted.get()),
+                    selected: create_memo(move || selected.get() || flags.with(|flags| flags.highlighted)),
                     current,
-                    buries_current,
-                    landing,
+                    buries_current: flag(|flags| flags.buries_current),
+                    landing: flag(|flags| flags.landing),
                     focused: handle.focused,
                     hovered: hovered.read_only(),
                     active: active.read_only(),

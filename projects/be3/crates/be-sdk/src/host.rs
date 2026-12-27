@@ -433,7 +433,7 @@ impl Drop for PerformanceMeasurementGuard {
 }
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
-enum Identity {
+pub(crate) enum Identity {
     Block([u8; 16]),
     Host(HostPanel),
     Window(HostWindowId),
@@ -446,7 +446,7 @@ enum Identity {
 }
 
 impl Identity {
-    fn of(content: &ChildContent) -> Self {
+    pub(crate) fn of(content: &ChildContent) -> Self {
         match content {
             ChildContent::Block { block_id, .. } => Self::Block(*block_id),
             ChildContent::Host(panel) => Self::Host(*panel),

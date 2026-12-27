@@ -199,7 +199,7 @@ where
         binding: made,
     };
     on_handed_on(move || {
-        if pending.get_untracked() {
+        if pending.get_untracked() || made.is_due() {
             value.set(Err(Pending::Loading));
         }
     });

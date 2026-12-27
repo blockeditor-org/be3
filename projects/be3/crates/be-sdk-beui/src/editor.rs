@@ -122,7 +122,7 @@ struct ChildRecord {
     stands: u32,
     /// The serial of the editor's latest ask that the child take the keyboard (`keyboard-ask`).
     keyboard: ReadSignal<u64>,
-    placed: PlacedChild,
+    placed: Rc<PlacedChild>,
     zone: u64,
     dock_tab: Option<u64>,
     docks: bool,
@@ -1256,6 +1256,12 @@ impl Editor {
             move || details.call(()),
             move || focus.call(()),
         );
+        let placed = Rc::new(placed);
+        let (shown, showing) = (Rc::clone(&placed), content.clone());
+        create_effect(move || {
+            let content = showing.get();
+            untrack(|| shown.show(content.as_ref()));
+        });
         let key = editor_state.next_child.get();
         editor_state.next_child.set(key + 1);
         editor_state.children.borrow_mut().push((

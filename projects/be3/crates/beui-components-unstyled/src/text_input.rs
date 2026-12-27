@@ -122,6 +122,11 @@ pub fn TextInput(
     let geometry = create_memo(move || geometry.get());
     let initial = value.get_untracked();
     let state = plain_text(&initial);
+    on_handed_on(move || {
+        let value = value.get_untracked();
+        state.open(buffer_of(&value));
+        begin_at_end(state, &value);
+    });
     let hovered = create_signal(false);
     let is_focused = create_signal(false);
     let disabled = create_memo(move || disabled.get());
@@ -423,15 +428,22 @@ fn edits(key: &str, command: bool) -> bool {
 }
 
 fn plain_text(value: &str) -> TextAreaState {
-    let buffer = Arc::new(TextBuffer::new(value.as_bytes()));
-    let state = TextAreaState::new(buffer as Arc<dyn beui_text_editor_core::Document>);
+    let state = TextAreaState::new(buffer_of(value));
+    begin_at_end(state, value);
+    state
+}
+
+fn buffer_of(value: &str) -> Arc<dyn beui_text_editor_core::Document> {
+    Arc::new(TextBuffer::new(value.as_bytes()))
+}
+
+fn begin_at_end(state: TextAreaState, value: &str) {
     state.execute(EditorCommand::SetLanguage(TextLanguage::PlainText));
     let end = state.with_core(|core| core.position(value.len()));
     state.execute(EditorCommand::SetSelection {
         anchor: end,
         focus: end,
     });
-    state
 }
 
 #[allow(clippy::single_range_in_vec_init)] // a list of ranges, which here holds one
