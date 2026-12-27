@@ -166,21 +166,25 @@ pub fn inverses(
     )
 }
 
+/// The fields of `schema` that the rows of `target` show the other way round.
+pub fn inverse_fields(
+    target: Uuid,
+    schema: &crate::database_schema::DatabaseSchema,
+) -> impl Iterator<Item = crate::database_schema::DatabaseField> {
+    schema.fields().into_iter().filter(move |field| {
+        field.field_type == crate::database_schema::DatabaseFieldType::Relation
+            && field.relation_options.database == Some(target)
+            && !field.relation_options.inverse.trim().is_empty()
+    })
+}
+
 pub fn inverses_of<'a>(
     target: Uuid,
     source: Uuid,
     rows: impl IntoIterator<Item = (ObjectId, &'a DatabaseRow)>,
     schema: &crate::database_schema::DatabaseSchema,
 ) -> Vec<Inverse> {
-    let fields: Vec<_> = schema
-        .fields()
-        .into_iter()
-        .filter(|field| {
-            field.field_type == crate::database_schema::DatabaseFieldType::Relation
-                && field.relation_options.database == Some(target)
-                && !field.relation_options.inverse.trim().is_empty()
-        })
-        .collect();
+    let fields: Vec<_> = inverse_fields(target, schema).collect();
     if fields.is_empty() {
         return Vec::new();
     }

@@ -14,11 +14,10 @@ use be_type_database::database::{DatabaseValue, RowRef, short_id};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use beui::Overflow;
 use beui::styled::on_back;
-use std::rc::Rc;
 use uuid::Uuid;
 
 use crate::database_view::root::controls::{ChoicePicker, MARK, MARK_SIZE};
-use crate::database_view::root::data::Data;
+use crate::database_view::root::data::{Data, Line};
 use crate::database_view::root::list::{iconic, row_title, visible_groups};
 use be_type_text::TextContent;
 use beui::{Align, Direction};
@@ -28,22 +27,11 @@ const LABEL_WIDTH: f32 = 104.0;
 
 #[component]
 pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
-    let index = create_memo(move || {
-        data.row_ids
-            .with(|ids| ids.iter().position(|id| *id == row))
-    });
+    let entry = create_memo(move || data.row(row));
     let values = create_memo(move || {
-        let Some(index) = index.get() else {
-            return Default::default();
-        };
-        data.rows
-            .with(|rows| rows.get(index).map(|row| row.cells()).unwrap_or_default())
+        entry.with(|entry| entry.as_ref().map(|row| row.cells()).unwrap_or_default())
     });
-    let page = create_memo(move || {
-        let index = index.get()?;
-        data.rows
-            .with(|rows| rows.get(index).and_then(|row| row.page()))
-    });
+    let page = create_memo(move || entry.with(|entry| entry.as_ref()?.page()));
     let title = create_memo(move || {
         let field = data.title_field.get();
         values.with(|values| match field.and_then(|field| values.get(&field)) {
@@ -102,11 +90,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
         }
     };
     let close = move || data.deselect();
-    let open_page = move || {
-        if let Some(index) = index.get_untracked() {
-            data.open_page(index);
-        }
-    };
+    let open_page = move || data.open_page(row);
     let remove = move || data.remove_row(row);
     let add_page = move || {
         data.create_page(row, title.get_untracked());
@@ -244,17 +228,7 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                 .is_some_and(|known| known.field_type == DatabaseFieldType::Enum)
         })
     });
-    let values = create_memo(move || {
-        let index = data
-            .row_ids
-            .with(|ids| ids.iter().position(|id| *id == row));
-        data.rows.with(|rows| {
-            index
-                .and_then(|index| rows.get(index))
-                .map(|row| row.cells())
-                .unwrap_or_default()
-        })
-    });
+    let values = create_memo(move || data.row(row).map(|row| row.cells()).unwrap_or_default());
     let chosen = create_memo(move || {
         values.with(|values| match values.get(&field) {
             Some(DatabaseValue::Enum(option)) => Some(*option),
@@ -267,11 +241,8 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
     let changed = move |change: DatabaseValueChange| {
         data.set_value(row, change.field_id, change.value);
     };
-    let pick_block = move |request: DatabaseBlockPickRequest| {
-        if let Some(index) = data.index_of(row) {
-            data.pick_value(index, request);
-        }
-    };
+    let pick_block =
+        move |request: DatabaseBlockPickRequest| data.pick_value(Line::Row(row), request);
     let labels = data.labels;
     let (choice_off, value_off) = (data.read_only, data.read_only);
     view! {
@@ -318,20 +289,10 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
         data.fields
             .with(|fields| fields.iter().find(|known| known.id == field).cloned())
     });
-    let links = create_memo(move || {
-        let index = data
-            .row_ids
-            .with(|ids| ids.iter().position(|id| *id == row));
-        data.rows.with(|rows| {
-            match index
-                .and_then(|index| rows.get(index))
-                .and_then(|row| row.get(field))
-            {
-                Some(DatabaseValue::Links(links)) => links,
-                Some(DatabaseValue::Relation(link)) => vec![link],
-                _ => Vec::new(),
-            }
-        })
+    let links = create_memo(move || match data.row(row).and_then(|row| row.get(field)) {
+        Some(DatabaseValue::Links(links)) => links,
+        Some(DatabaseValue::Relation(link)) => vec![link],
+        _ => Vec::new(),
     });
     let heading = create_memo(move || {
         known.with(|known| {
@@ -428,11 +389,10 @@ fn LinkedRow(
         if link.database != database {
             return None;
         }
-        data.index_of(ObjectId::from_uuid(link.row))
+        data.row(ObjectId::from_uuid(link.row))
     });
     let option = create_memo(move || {
-        let index = local.get()?;
-        let entry = data.rows.with(|rows| rows.get(index).cloned())?;
+        let entry = local.get()?;
         data.fields.with(|fields| {
             fields
                 .iter()
@@ -449,11 +409,7 @@ fn LinkedRow(
         None => String::new(),
     });
     let label = create_memo(move || match local.get() {
-        Some(index) => {
-            let title = data.title_field.get();
-            data.rows
-                .with(|rows| row_title(rows.get(index).map(Rc::as_ref), title))
-        }
+        Some(entry) => row_title(Some(&entry), data.title_field.get()),
         None => data.labels.with(|labels| labels.row(&link)),
     });
     let open = move || {

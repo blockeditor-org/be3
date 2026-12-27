@@ -1,3 +1,4 @@
+use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -7,7 +8,7 @@ use be_type_database::database_schema::DatabaseField;
 use std::rc::Rc;
 use uuid::Uuid;
 
-use crate::database_view::root::data::Data;
+use crate::database_view::root::data::{Data, Line};
 
 const AXIS_LEFT: f32 = 48.0;
 const AXIS_BOTTOM: f32 = 32.0;
@@ -21,7 +22,7 @@ const LABEL_HEIGHT: f32 = 16.0;
 
 #[derive(Clone, Copy, PartialEq)]
 struct Point {
-    row: usize,
+    row: ObjectId,
     x: f32,
     y: f32,
 }
@@ -57,7 +58,7 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
     let size = create_signal(Vec2::ZERO);
     let bounds = create_memo(move || {
         let (x_field, y_field) = axes.get()?;
-        plot_bounds(&shown_rows(data), x_field.id, y_field.id)
+        plot_bounds(&data.shown_rows(), x_field.id, y_field.id)
     });
     let placed = create_memo(move || {
         let (Some((x_field, y_field)), Some(bounds)) = (axes.get(), bounds.get()) else {
@@ -65,7 +66,7 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
         };
         let area = size.get();
         place_points(
-            &shown_rows(data),
+            &data.shown_rows(),
             x_field.id,
             y_field.id,
             bounds,
@@ -111,7 +112,7 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
     let pick = move |at: Pos2| {
         let chosen = placed.with_untracked(|placed| nearest(placed, at));
         match chosen {
-            Some(row) => data.select(row, None),
+            Some(row) => data.select(Line::Row(row), None),
             None => data.deselect(),
         }
     };
@@ -172,7 +173,7 @@ fn Dot(point: ReadSignal<Point>, data: Data) -> CanvasItem {
     let selected = create_memo(move || {
         data.selected
             .get()
-            .is_some_and(|selection| selection.row == row)
+            .is_some_and(|selection| selection.line == Line::Row(row))
     });
     let side = create_memo(move || match selected.get() {
         true => SELECTED_POINT,
@@ -223,10 +224,14 @@ fn number_value(row: &DatabaseRow, field_id: Uuid) -> Option<f64> {
     }
 }
 
-fn plot_bounds(rows: &[Rc<DatabaseRow>], x: Uuid, y: Uuid) -> Option<(f64, f64, f64, f64)> {
+fn plot_bounds(
+    rows: &[(ObjectId, Rc<DatabaseRow>)],
+    x: Uuid,
+    y: Uuid,
+) -> Option<(f64, f64, f64, f64)> {
     let values: Vec<(f64, f64)> = rows
         .iter()
-        .filter_map(|row| Some((number_value(row, x)?, number_value(row, y)?)))
+        .filter_map(|(_, row)| Some((number_value(row, x)?, number_value(row, y)?)))
         .collect();
     if values.is_empty() {
         return None;
@@ -237,19 +242,18 @@ fn plot_bounds(rows: &[Rc<DatabaseRow>], x: Uuid, y: Uuid) -> Option<(f64, f64, 
 }
 
 fn place_points(
-    rows: &[Rc<DatabaseRow>],
+    rows: &[(ObjectId, Rc<DatabaseRow>)],
     x_field: Uuid,
     y_field: Uuid,
     (x_min, x_max, y_min, y_max): (f64, f64, f64, f64),
     (width, height): (f32, f32),
 ) -> Vec<Point> {
     rows.iter()
-        .enumerate()
         .filter_map(|(row, values)| {
             let x = number_value(values, x_field)?;
             let y = number_value(values, y_field)?;
             Some(Point {
-                row,
+                row: *row,
                 x: AXIS_LEFT + normalize(x, x_min, x_max) as f32 * width,
                 y: AXIS_TOP + height - normalize(y, y_min, y_max) as f32 * height,
             })
@@ -257,7 +261,7 @@ fn place_points(
         .collect()
 }
 
-fn nearest(points: &[Point], at: Pos2) -> Option<usize> {
+fn nearest(points: &[Point], at: Pos2) -> Option<ObjectId> {
     points
         .iter()
         .map(|point| {
@@ -297,15 +301,4 @@ fn format_axis_value(value: f64) -> String {
     } else {
         format!("{value:.2}")
     }
-}
-
-fn shown_rows(data: Data) -> Vec<Rc<DatabaseRow>> {
-    data.rows.with(|rows| {
-        rows.iter()
-            .map(|row| match data.shows(row) {
-                true => Rc::clone(row),
-                false => Rc::default(),
-            })
-            .collect()
-    })
 }

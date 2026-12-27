@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::controls::MARK;
-use crate::database_view::root::data::Data;
+use crate::database_view::root::data::{Data, Line};
 use crate::database_view::root::list::{
     Carried, Parts, group_test_key, row_name, row_parts, row_title,
 };
@@ -238,9 +238,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
             drag={drag}
             drops={vec![drops]}
             on_open={move |CollectionOpen { key: row, .. }: CollectionOpen<ObjectId>| {
-                if let Some(index) = data.index_of(row) {
-                    data.select(index, None);
-                }
+                data.select(Line::Row(row), None);
             }}
         >||
             <Frame
@@ -314,10 +312,7 @@ fn CardFace(data: Data, row: ObjectId) -> NodeId {
 
 #[component]
 fn CardLines(data: Data, row: ObjectId) -> NodeId {
-    let entry = create_memo(move || {
-        let index = data.row_index.with(|indices| indices.get(&row).copied())?;
-        data.rows.with(|rows| rows.get(index).cloned())
-    });
+    let entry = create_memo(move || data.row(row));
     let code = create_memo(move || short_id(&data.prefix.get(), row.as_uuid()));
     let title = create_memo(move || {
         let field = data.title_field.get();

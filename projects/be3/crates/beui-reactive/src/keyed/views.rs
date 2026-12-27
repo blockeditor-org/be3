@@ -6,7 +6,7 @@ use std::ops::{Add, Sub};
 use std::rc::{Rc, Weak};
 
 use super::KeyedStore;
-use crate::computation::{Computation, no_computation};
+use crate::computation::{Computation, State, no_computation};
 use crate::runtime::{Context, leave_component_body};
 use crate::scope::on_cleanup;
 use crate::signal::{Get, ReadSignal, Set, Signal, create_signal};
@@ -20,6 +20,11 @@ pub(crate) enum Change<'a, K, V> {
 
 pub(crate) trait Notify<K, V> {
     fn changed(&self, change: &Change<'_, K, V>);
+
+    /// Has the view leave out the changes told from here on, for `settle` to read every item.
+    fn outdate(&self);
+
+    fn settle(&self);
 }
 
 type Read<'a, K, V> = &'a dyn Fn(&K, &mut dyn FnMut(&V));
@@ -68,10 +73,22 @@ impl<K: 'static, V: 'static, D: Derive<K, V>> Notify<K, V> for View<K, V, D> {
         let _body = leave_component_body();
         self.derive.borrow_mut().apply(change, self.output);
     }
+
+    fn outdate(&self) {
+        if let Some(computation) = self.computation.borrow().upgrade() {
+            computation.invalidate(State::Dirty);
+        }
+    }
+
+    fn settle(&self) {
+        if let Some(computation) = self.computation.borrow().upgrade() {
+            computation.refresh();
+        }
+    }
 }
 
 impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<K, V> {
-    pub fn sum_by<T>(&self, f: impl Fn(&V) -> T + 'static) -> ReadSignal<T>
+    pub fn sum_by<T>(&self, f: impl Fn(&K, &V) -> T + 'static) -> ReadSignal<T>
     where
         T: Clone + Default + PartialEq + Add<Output = T> + Sub<Output = T> + 'static,
     {
@@ -83,7 +100,7 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
 
     pub fn max_by<T: Ord + Clone + 'static>(
         &self,
-        f: impl Fn(&V) -> T + 'static,
+        f: impl Fn(&K, &V) -> T + 'static,
     ) -> ReadSignal<Option<T>> {
         self.derive(Extreme {
             f,
@@ -94,7 +111,7 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
 
     pub fn min_by<T: Ord + Clone + 'static>(
         &self,
-        f: impl Fn(&V) -> T + 'static,
+        f: impl Fn(&K, &V) -> T + 'static,
     ) -> ReadSignal<Option<T>> {
         self.derive(Extreme {
             f,
@@ -105,7 +122,7 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
 
     pub fn sorted_by_key<S: Ord + Clone + 'static>(
         &self,
-        f: impl Fn(&V) -> S + 'static,
+        f: impl Fn(&K, &V) -> S + 'static,
     ) -> ReadSignal<Vec<K>> {
         self.derive(Sorted {
             f,
@@ -115,7 +132,7 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
         })
     }
 
-    pub fn filter(&self, f: impl Fn(&V) -> bool + 'static) -> ReadSignal<Vec<K>> {
+    pub fn filter(&self, f: impl Fn(&K, &V) -> bool + 'static) -> ReadSignal<Vec<K>> {
         self.derive(Filter {
             f,
             items: HashMap::default(),
@@ -167,7 +184,7 @@ struct Sum<F, T> {
 
 impl<K, V, F, T> Derive<K, V> for Sum<F, T>
 where
-    F: Fn(&V) -> T + 'static,
+    F: Fn(&K, &V) -> T + 'static,
     T: Clone + Default + PartialEq + Add<Output = T> + Sub<Output = T> + 'static,
 {
     type Output = T;
@@ -177,7 +194,7 @@ where
         let mut total = T::default();
         for key in keys {
             read(key, &mut |value| {
-                total = std::mem::take(&mut total) + f(value)
+                total = std::mem::take(&mut total) + f(key, value)
             });
         }
         self.total = total.clone();
@@ -188,12 +205,12 @@ where
         let f = &self.f;
         let total = std::mem::take(&mut self.total);
         self.total = match change {
-            Change::Inserted(_, value) => total + f(value),
-            Change::Updated(_, old, new) => {
-                let (old, new) = (f(old), f(new));
+            Change::Inserted(key, value) => total + f(key, value),
+            Change::Updated(key, old, new) => {
+                let (old, new) = (f(key, old), f(key, new));
                 if old == new { total } else { total - old + new }
             }
-            Change::Removed(_, old) => total - f(old),
+            Change::Removed(key, old) => total - f(key, old),
             Change::Reordered(_) => total,
         };
         output.set(self.total.clone());
@@ -231,7 +248,7 @@ impl<F, T: Ord + Clone> Extreme<F, T> {
 
 impl<K, V, F, T> Derive<K, V> for Extreme<F, T>
 where
-    F: Fn(&V) -> T + 'static,
+    F: Fn(&K, &V) -> T + 'static,
     T: Ord + Clone + 'static,
 {
     type Output = Option<T>;
@@ -240,7 +257,7 @@ where
         self.counts.clear();
         for key in keys {
             read(key, &mut |value| {
-                let value = (self.f)(value);
+                let value = (self.f)(key, value);
                 self.add(value);
             });
         }
@@ -249,20 +266,20 @@ where
 
     fn apply(&mut self, change: &Change<'_, K, V>, output: Signal<Option<T>>) {
         match change {
-            Change::Inserted(_, value) => {
-                let value = (self.f)(value);
+            Change::Inserted(key, value) => {
+                let value = (self.f)(key, value);
                 self.add(value);
             }
-            Change::Updated(_, old, new) => {
-                let (old, new) = ((self.f)(old), (self.f)(new));
+            Change::Updated(key, old, new) => {
+                let (old, new) = ((self.f)(key, old), (self.f)(key, new));
                 if old == new {
                     return;
                 }
                 self.take(&old);
                 self.add(new);
             }
-            Change::Removed(_, old) => {
-                let old = (self.f)(old);
+            Change::Removed(key, old) => {
+                let old = (self.f)(key, old);
                 self.take(&old);
             }
             Change::Reordered(_) => return,
@@ -315,7 +332,7 @@ impl<K: Clone + Eq + Hash, F, S: Ord + Clone> Sorted<K, F, S> {
 impl<K, V, F, S> Derive<K, V> for Sorted<K, F, S>
 where
     K: Clone + Eq + Hash + 'static,
-    F: Fn(&V) -> S + 'static,
+    F: Fn(&K, &V) -> S + 'static,
     S: Ord + Clone + 'static,
 {
     type Output = Vec<K>;
@@ -325,7 +342,7 @@ where
         self.next = 0;
         for key in keys {
             read(key, &mut |value| {
-                let sort = (self.f)(value);
+                let sort = (self.f)(key, value);
                 self.items.insert(key.clone(), (sort, self.next));
                 self.next += 1;
             });
@@ -336,7 +353,7 @@ where
     fn apply(&mut self, change: &Change<'_, K, V>, output: Signal<Vec<K>>) {
         match change {
             Change::Inserted(key, value) => {
-                let sort = (self.f)(value);
+                let sort = (self.f)(key, value);
                 let seq = self.next;
                 self.next += 1;
                 let at = self.position(&sort, seq).unwrap_or_else(|at| at);
@@ -345,7 +362,7 @@ where
                 output.update(|keys| keys.insert(at, (*key).clone()));
             }
             Change::Updated(key, _, new) => {
-                let sort = (self.f)(new);
+                let sort = (self.f)(key, new);
                 let Some((held, seq)) = self.items.get_mut(*key) else {
                     return;
                 };
@@ -417,7 +434,7 @@ impl<K: Clone + Eq + Hash, F> Filter<K, F> {
 impl<K, V, F> Derive<K, V> for Filter<K, F>
 where
     K: Clone + Eq + Hash + 'static,
-    F: Fn(&V) -> bool + 'static,
+    F: Fn(&K, &V) -> bool + 'static,
 {
     type Output = Vec<K>;
 
@@ -426,7 +443,7 @@ where
         self.next = 0;
         for key in keys {
             read(key, &mut |value| {
-                let passes = (self.f)(value);
+                let passes = (self.f)(key, value);
                 self.items.insert(key.clone(), (passes, self.next));
                 self.next += 1;
             });
@@ -437,7 +454,7 @@ where
     fn apply(&mut self, change: &Change<'_, K, V>, output: Signal<Vec<K>>) {
         match change {
             Change::Inserted(key, value) => {
-                let passes = (self.f)(value);
+                let passes = (self.f)(key, value);
                 let seq = self.next;
                 self.next += 1;
                 self.items.insert((*key).clone(), (passes, seq));
@@ -447,7 +464,7 @@ where
                 }
             }
             Change::Updated(key, _, new) => {
-                let passes = (self.f)(new);
+                let passes = (self.f)(key, new);
                 let Some((held, seq)) = self.items.get_mut(*key) else {
                     return;
                 };

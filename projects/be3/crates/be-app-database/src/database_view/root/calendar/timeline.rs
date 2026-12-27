@@ -1,3 +1,4 @@
+use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::datetime::{Date, SECONDS_PER_DAY};
@@ -18,7 +19,7 @@ const RULE: f32 = 1.0;
 
 #[derive(Clone, PartialEq)]
 struct Placed {
-    key: (usize, i64),
+    key: (ObjectId, i64),
     event: Event,
     x: f32,
     y: f32,
@@ -32,7 +33,7 @@ pub(super) fn Timeline(
     days: usize,
     events: Memo<Vec<Event>>,
     on_pick_slot: Callback<(i64, u8)>,
-    on_pick_event: Callback<usize>,
+    on_pick_event: Callback<ObjectId>,
 ) -> NodeId {
     let columns = create_memo(move || {
         (0..days as i64)
@@ -85,7 +86,7 @@ fn Grid(
     days: usize,
     events: Memo<Vec<Event>>,
     on_pick_slot: Callback<(i64, u8)>,
-    on_pick_event: Callback<usize>,
+    on_pick_event: Callback<ObjectId>,
 ) -> NodeId {
     let size = create_signal(Vec2::ZERO);
     let column_width =
@@ -139,7 +140,7 @@ fn Grid(
                             </CanvasItem>
                         }
                     }</ForEach>
-                    <ForEach value={keys}>|key: (usize, i64)| {
+                    <ForEach value={keys}>|key: (ObjectId, i64)| {
                         let item = create_memo(move || {
                             placed.with(|placed| placed.iter().find(|item| item.key == key).cloned())
                         });
@@ -156,7 +157,7 @@ fn Grid(
 }
 
 #[component]
-fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<usize>) -> CanvasItem {
+fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> CanvasItem {
     let x = create_memo(move || item.get().map_or(0.0, |item| item.x));
     let y = create_memo(move || item.get().map_or(0.0, |item| item.y));
     let width = create_memo(move || item.get().map_or(0.0, |item| item.width));

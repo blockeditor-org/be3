@@ -172,7 +172,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
                 <DatabaseValueEditor
                     fields={fields}
                     values={values}
-                    labels={labels}
+                    labels={Reader::from(labels)}
                     disabled={read_only}
                     prefix={prefix.clone()}
                     on_change={changed}

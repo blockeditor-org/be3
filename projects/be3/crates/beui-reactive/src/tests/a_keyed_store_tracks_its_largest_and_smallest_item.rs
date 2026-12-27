@@ -12,8 +12,8 @@ fn a_keyed_store_tracks_its_largest_and_smallest_item() {
     ]);
     let runs = Rc::new(Cell::new(0));
     let (largest, smallest) = scope.run(|| {
-        let largest = store.max_by(|(value, _)| *value);
-        let smallest = store.min_by(|(value, _)| *value);
+        let largest = store.max_by(|_, (value, _)| *value);
+        let smallest = store.min_by(|_, (value, _)| *value);
         let runs = runs.clone();
         create_effect(move || {
             largest.with(|_| ());

@@ -28,6 +28,7 @@ fn an_edit_touches_its_field_and_what_holds_it() {
     );
     assert!(touched.contains(&Touched::Field(todo, Column::CARDS.index())));
     assert!(touched.contains(&Touched::Field(done, Column::CARDS.index())));
+    assert!(touched.contains(&Touched::Subtree(write)));
     assert!(!touched.contains(&Touched::Field(write, Card::TEXT.index())));
     assert_eq!(document.ids(done, Column::CARDS), [write]);
 }

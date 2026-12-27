@@ -10,7 +10,7 @@ fn a_keyed_store_view_rebuilds_once_when_a_signal_it_reads_changes() {
         let threshold = create_signal(2);
         let archived = create_signal(false);
         let calls = calls.clone();
-        let visible = store.filter(move |(value, hidden)| {
+        let visible = store.filter(move |_, (value, hidden)| {
             calls.set(calls.get() + 1);
             *value >= threshold.get() && (!hidden || archived.get())
         });

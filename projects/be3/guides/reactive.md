@@ -93,7 +93,8 @@ A memo that builds on what it computed before takes it as an annotated argument,
 
 `KeyedStore` writes one item at a time with `set(key, value)` (a new key goes
 last), `remove(&key)` and `update(&key, |item| ..)`, which edits in place and
-wakes the item's readers only if it changed; `reconcile` writes a whole list.
+wakes the item's readers only if it changed; `arrange(keys)` puts the items in
+another order, forgetting those left out, and `reconcile` writes a whole list.
 A memo that reads `get(&key)` for every key reruns over all of them when one
 changes, so the store keeps derived views itself, told of every insert, update,
 removal and reorder. Each is a `ReadSignal` that wakes only when its result
@@ -109,7 +110,9 @@ changes:
   list is an O(n) memmove, and a write that leaves its result alone wakes
   nothing. A reorder re-sorts from the results they hold.
 
-Each closure is called with the changed item only. A signal it reads is
+Each closure is given the key and the value (`sorted_by_key(|key, item| ..)`) of
+the changed item only. Writes inside `batch` reach the views one by one while
+they are few; past that a view is rebuilt once, as the batch ends. A signal it reads is
 tracked, and a change to one rebuilds the view from every item once, at the
 next flush. A view belongs to the scope that made it, like a memo.
 
@@ -278,8 +281,11 @@ rebuilt from the confirmed content plus pending edits and can move in ways no
 single operation describes. It runs only when an operation touches what it
 watches. On a `be-block-model` document, narrow it:
 `field(object, FIELD)` watches one field, `ids(owner, LIST)` one list's order,
-`object::<T>(id)` one object, `objects(owner, LIST)` a list's objects behind
-`Rc`s replaced only for the objects an edit touched. Reading one field through
+`object::<T>(id)` one object. For the objects of a list, `keyed(owner, LIST)` is
+a `KeyedStore` of them, so an edit costs what it touches and its views keep an
+order or a filter of them; `objects(owner, LIST)` is a memo of the whole list,
+behind `Rc`s replaced only for the objects an edit touched, for a short list
+read whole. Reading one field through
 `root()` decodes the whole document. The checklist's rows each watch their own
 item, so ticking one runs one row.
 

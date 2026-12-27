@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::NodeId;
@@ -8,7 +9,7 @@ use be_sdk_beui::beui::styled::popover::PANEL_PADDING;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_database::{ChoiceMark, DatabaseBlockPickRequest, DatabaseValueEditor};
 use be_sdk_ui_database::{DatabaseValueChange, ValueLabels, database_value_text};
-use be_type_database::database::{DatabaseColor, DatabaseValue, RowRef};
+use be_type_database::database::{DatabaseColor, DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::{DatabaseView, FilterCondition, ViewFilter};
 use uuid::Uuid;
@@ -487,58 +488,59 @@ fn ValueChoices(
         });
         let query = query.get().trim().to_lowercase();
         filter.track();
-        data.rows.with(|rows| {
-            data.fields.with(|fields| {
-                data.labels.with(|labels| {
-                    let kept: Vec<_> = rows
-                        .iter()
-                        .filter(|row| others.iter().all(|other| other.matches(row, fields)))
-                        .collect();
-                    let count = |value: &DatabaseValue| {
-                        kept.iter()
-                            .filter(|row| {
-                                FilterCondition::AnyOf(vec![value.clone()])
-                                    .matches(row.get(field.id).as_ref(), Some(&field))
-                            })
-                            .count()
-                    };
-                    let all: Vec<Choice> = match field.field_type {
-                        DatabaseFieldType::Enum => field
-                            .enum_options
-                            .iter()
-                            .map(|option| {
-                                let value = DatabaseValue::Enum(option.id);
-                                Choice {
-                                    count: count(&value),
-                                    value,
-                                    label: option.name.clone(),
-                                    option: Some(option.clone()),
-                                }
-                            })
-                            .collect(),
-                        _ => field
-                            .relation_options
-                            .database
-                            .map(|database| labels.rows_of(database))
-                            .unwrap_or_default()
-                            .into_iter()
-                            .map(|(link, label)| {
-                                let value = DatabaseValue::Relation(link);
-                                Choice {
-                                    count: count(&value),
-                                    value,
-                                    label,
-                                    option: None,
-                                }
-                            })
-                            .collect(),
-                    };
-                    all.into_iter()
-                        .filter(|choice| {
-                            query.is_empty() || choice.label.to_lowercase().contains(&query)
+        let rows = data.rows.keys().with(|ids| {
+            (ids.iter().filter_map(|id| data.row(*id))).collect::<Vec<Rc<DatabaseRow>>>()
+        });
+        data.fields.with(|fields| {
+            data.labels.with(|labels| {
+                let kept: Vec<_> = rows
+                    .iter()
+                    .filter(|row| others.iter().all(|other| other.matches(row, fields)))
+                    .collect();
+                let count = |value: &DatabaseValue| {
+                    kept.iter()
+                        .filter(|row| {
+                            FilterCondition::AnyOf(vec![value.clone()])
+                                .matches(row.get(field.id).as_ref(), Some(&field))
                         })
-                        .collect()
-                })
+                        .count()
+                };
+                let all: Vec<Choice> = match field.field_type {
+                    DatabaseFieldType::Enum => field
+                        .enum_options
+                        .iter()
+                        .map(|option| {
+                            let value = DatabaseValue::Enum(option.id);
+                            Choice {
+                                count: count(&value),
+                                value,
+                                label: option.name.clone(),
+                                option: Some(option.clone()),
+                            }
+                        })
+                        .collect(),
+                    _ => field
+                        .relation_options
+                        .database
+                        .map(|database| labels.rows_of(database))
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|(link, label)| {
+                            let value = DatabaseValue::Relation(link);
+                            Choice {
+                                count: count(&value),
+                                value,
+                                label,
+                                option: None,
+                            }
+                        })
+                        .collect(),
+                };
+                all.into_iter()
+                    .filter(|choice| {
+                        query.is_empty() || choice.label.to_lowercase().contains(&query)
+                    })
+                    .collect()
             })
         })
     });

@@ -1,5 +1,11 @@
 use super::*;
 
+fn held(data: Data) -> Vec<Rc<DatabaseRow>> {
+    let rows = data.rows;
+    let ids = rows.keys().get_untracked();
+    ids.iter().map(|id| rows.get(id).get_untracked()).collect()
+}
+
 /// How many rows are made anew, and how many nodes a frame places, when another device changes
 /// the first of `count` rows in a view of `kind`.
 fn changed_by_an_edit(count: usize, kind: DatabaseViewKind) -> (usize, usize) {
@@ -25,14 +31,14 @@ fn changed_by_an_edit(count: usize, kind: DatabaseViewKind) -> (usize, usize) {
     fixture.edit_view(DatabaseView::set_kind(kind));
 
     let data = fixture.data();
-    let before = data.rows.get_untracked();
+    let before = held(data);
     let renamed = DatabaseValue::String("Renamed".to_owned());
     fixture.harness.store().edit::<DatabaseContent>(
         Some(database),
         &Database::set_value(fixture.row(0), name, Some(&renamed)),
     );
     fixture.harness.step(Vec::new());
-    let after = data.rows.get_untracked();
+    let after = held(data);
     assert_eq!(after[0].value(name), Some(&renamed));
     let made = before
         .iter()

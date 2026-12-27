@@ -895,6 +895,10 @@ impl Tree {
             Change::Move { object, place, .. } => {
                 if let Some(from) = self.objects.get(object).and_then(|held| held.parent) {
                     self.touch_place(from, out);
+                    // The list it joins has it anew.
+                    if from != *place {
+                        out.push(Touched::Subtree(*object));
+                    }
                 }
                 self.touch_place(*place, out);
             }

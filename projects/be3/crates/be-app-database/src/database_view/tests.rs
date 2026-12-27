@@ -10,9 +10,12 @@ use be_sdk_beui::{BeuiRoot, Creation, EditorHost, OwnedEditor, be_sdk_ui::BlockL
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
-use be_type_database::database::{Database, DatabaseColor, DatabaseContent, DatabaseValue};
+use be_type_database::database::{
+    Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, RowRef,
+};
 use be_type_database::database_schema::{
-    DatabaseField, DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent,
+    DatabaseField, DatabaseFieldType, DatabaseRelationOptions, DatabaseSchema,
+    DatabaseSchemaContent,
 };
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent, DatabaseViewKind};
 use uuid::Uuid;
@@ -21,7 +24,7 @@ use crate::database_view::groups::GroupKey;
 use crate::database_view::root::data::{Data, ViewData};
 use crate::database_view::root::ui::EditorBody;
 use crate::database_view::root::{DatabaseViewRoot, value_block_filter};
-use crate::database_view::sort::{BlockLabels, compare_database_values};
+use crate::database_view::sort::{BlockLabels, sort_value};
 
 mod a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking;
 mod a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked;
@@ -45,6 +48,7 @@ mod a_sorted_kanban_moves_cards_between_columns_but_not_within_one;
 mod a_sorted_view_refuses_manual_ordering;
 mod a_tie_in_a_sorted_column_lands_where_the_list_order_breaks_it;
 mod adding_a_page_links_a_new_text_block_to_the_row;
+mod an_edit_costs_what_it_touches_whatever_the_number_of_rows;
 mod arrow_keys_walk_the_spreadsheet_and_enter_steps_down;
 mod block_values_sort_by_resolved_label_then_reference;
 mod cards_sit_in_the_kanban_column_their_status_names;
@@ -230,6 +234,15 @@ fn open(fields: &[(&str, DatabaseFieldType)], keep_data: bool) -> Fixture {
 
 fn text_editor() -> Fixture {
     editor(&[("Name", DatabaseFieldType::String)])
+}
+
+fn order(
+    a: &DatabaseValue,
+    b: &DatabaseValue,
+    field: &DatabaseField,
+    labels: &BlockLabels,
+) -> Ordering {
+    sort_value(a, field, labels).cmp(&sort_value(b, field, labels))
 }
 
 fn field(field_type: DatabaseFieldType) -> DatabaseField {

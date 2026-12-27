@@ -34,7 +34,7 @@ fn block_values_sort_by_resolved_label_then_reference() {
         unreachable: Default::default(),
     };
     assert_eq!(
-        compare_database_values(
+        order(
             &DatabaseValue::Block(first),
             &DatabaseValue::Block(second),
             &field(DatabaseFieldType::Block),
@@ -55,7 +55,7 @@ fn block_values_sort_by_resolved_label_then_reference() {
         unreachable: Default::default(),
     };
     assert_eq!(
-        compare_database_values(
+        order(
             &DatabaseValue::Block(first),
             &DatabaseValue::Block(second),
             &field(DatabaseFieldType::Block),

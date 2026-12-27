@@ -9,7 +9,7 @@ fn a_keyed_store_filters_its_keys_waking_only_when_one_joins_or_leaves() {
     let runs = Rc::new(Cell::new(0));
     let done = scope.run(|| {
         let calls = calls.clone();
-        let done = store.filter(move |(done, _)| {
+        let done = store.filter(move |_, (done, _)| {
             calls.set(calls.get() + 1);
             *done
         });

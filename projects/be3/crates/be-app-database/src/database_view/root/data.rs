@@ -15,26 +15,59 @@ use be_sdk_beui::{BlockFilter, ContentProjection, Editor, RelatedContent};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{relation_targets, watch_inverses, watch_row_labels};
 use be_type_database::database::Inverse;
-use be_type_database::database::{
-    Database, DatabaseContent, DatabaseRow, DatabaseValue, RowRef, short_id,
-};
+use be_type_database::database::{Database, DatabaseContent, DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseField, DatabaseSchemaContent};
 use be_type_database::database_view::{
     DatabaseView, DatabaseViewContent, DatabaseViewKind, DatabaseViewSort, ViewFilter,
 };
 use uuid::Uuid;
 
-use crate::database_view::groups::{Group, GroupKey, group_rows, matches_search};
-use crate::database_view::sort::{BlockLabels, display_order, sorted_by};
+use crate::database_view::groups::{Arrangement, Group, GroupKey, Place, groupable};
+use crate::database_view::sort::BlockLabels;
 use be_type_text::{TextBlock, TextContent};
 
 pub type Data = ViewData;
 
+/// A line of the table: a row, or one of the blank lines past the last, counted from 0, where
+/// typing makes a row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Line {
+    Row(ObjectId),
+    New(usize),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Selection {
-    pub row: usize,
+    pub line: Line,
     pub field: Option<Uuid>,
-    pub id: Option<ObjectId>,
+}
+
+/// What a row's place in the view is worked out from. It reads the labels and the inverses only
+/// where the arrangement does, so a change to them leaves the order of any other view alone.
+#[derive(Clone, Copy)]
+struct Placing {
+    arrangement: Memo<Arrangement>,
+    inverses: Memo<Vec<Inverse>>,
+    labels: Reader<BlockLabels>,
+}
+
+impl Placing {
+    fn place(&self, id: ObjectId, row: &Rc<DatabaseRow>) -> Place {
+        self.arrangement.with(|arrangement| {
+            let row = match arrangement.reads_inverses {
+                true => shown_row(Rc::clone(row), id, self.inverses),
+                false => Rc::clone(row),
+            };
+            self.with_labels(arrangement, |labels| arrangement.place(id, &row, labels))
+        })
+    }
+
+    fn with_labels<T>(&self, by: &Arrangement, read: impl FnOnce(&BlockLabels) -> T) -> T {
+        match by.reads_labels() {
+            true => self.labels.with(read),
+            false => read(&BlockLabels::default()),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -45,18 +78,16 @@ pub struct ViewData {
     pub schema_id: Memo<Option<Uuid>>,
     pub database_id: Memo<Option<Uuid>>,
     pub inverses: Memo<Vec<Inverse>>,
-    /// Each row as the database's content holds it, shared: a change to one shares the rest.
-    pub rows: Memo<Vec<Rc<DatabaseRow>>>,
-    pub row_ids: Memo<Vec<ObjectId>>,
-    pub row_index: Memo<HashMap<ObjectId, usize>>,
+    /// Each row as the database's content holds it, under a signal of its own.
+    pub rows: KeyedStore<ObjectId, Rc<DatabaseRow>>,
+    placing: Placing,
     pub prefix: Memo<String>,
     pub title_field: Memo<Option<Uuid>>,
     pub fields: Memo<Vec<DatabaseField>>,
-    pub labels: Memo<BlockLabels>,
+    pub labels: Reader<BlockLabels>,
     pub kind: Memo<DatabaseViewKind>,
     pub sort: Memo<Option<DatabaseViewSort>>,
     pub filter_items: Memo<Vec<(ObjectId, ViewFilter)>>,
-    pub filters: Memo<Vec<ViewFilter>>,
     pub group_by: Memo<Option<Uuid>>,
     pub hidden_fields: Memo<Vec<Uuid>>,
     pub show_empty_groups: Memo<bool>,
@@ -66,6 +97,7 @@ pub struct ViewData {
     pub views: Memo<Vec<(Uuid, String)>>,
     pub name: Memo<String>,
     pub groups: Memo<Vec<Group>>,
+    pub lines: Memo<Vec<Line>>,
     pub scatter_x: Memo<Option<Uuid>>,
     pub scatter_y: Memo<Option<Uuid>>,
     pub calendar_start: Memo<Option<Uuid>>,
@@ -86,38 +118,9 @@ impl ViewData {
         let schema_id = create_memo(move || schema_ref.get());
         let schema = editor.related_content::<DatabaseSchemaContent>(schema_id);
 
-        let stored = database.objects(ObjectId::ROOT, Database::ROWS);
-        let row_ids = create_memo(move || {
-            stored.with(|rows| rows.iter().map(|(id, _)| *id).collect::<Vec<ObjectId>>())
-        });
-        let row_index = create_memo(move || {
-            row_ids.with(|ids| {
-                ids.iter()
-                    .enumerate()
-                    .map(|(index, id)| (*id, index))
-                    .collect::<HashMap<ObjectId, usize>>()
-            })
-        });
+        let rows = database.keyed(ObjectId::ROOT, Database::ROWS);
         let found_inverses = watch_inverses(editor, database_id);
         let inverses = create_memo(move || found_inverses.get().unwrap_or_default());
-        let rows = create_memo(move || {
-            inverses.with(|inverses| {
-                stored.with(|rows| {
-                    rows.iter()
-                        .map(|(id, row)| {
-                            let mut row = Rc::clone(row);
-                            let id = id.as_uuid();
-                            for inverse in
-                                inverses.iter().filter(|held| held.rows.contains_key(&id))
-                            {
-                                inverse.show_on(Rc::make_mut(&mut row), id);
-                            }
-                            row
-                        })
-                        .collect::<Vec<Rc<DatabaseRow>>>()
-                })
-            })
-        });
         let prefix = database.field(ObjectId::ROOT, Database::PREFIX);
         let prefix = create_memo(move || prefix.get());
         let sharing_prefix = keep_registered(editor, database_id, prefix);
@@ -169,54 +172,92 @@ impl ViewData {
             })
         });
         let targets = create_memo(move || fields.with(|fields| relation_targets(fields)));
-        let row_labels = watch_row_labels(editor, targets);
-        let labels = watch_labels(editor, database_id, rows, row_labels);
+        let labels = create_signal(BlockLabels::default());
+        watch_row_labels(editor, targets, labels);
+        let linked = watch_database_blocks(
+            editor,
+            database_id,
+            BlockQuery::References,
+            move |references| {
+                let types = editor.block_types();
+                references
+                    .into_iter()
+                    .map(|reference| (reference.id, reference.label(types.as_ref())))
+                    .collect::<HashMap<Uuid, BlockLabel>>()
+            },
+        );
+        create_binding(move || {
+            let linked = linked.get();
+            labels.update(|labels| labels.blocks = linked);
+        });
+        let labels = Reader::from(labels);
 
         let selected = create_signal(None::<Selection>);
-        create_effect(move || {
-            let moved = row_index.with(|indices| {
-                let selection = selected.get_untracked()?;
-                let index = *indices.get(&selection.id?)?;
-                (index != selection.row).then_some(Selection {
-                    row: index,
-                    ..selection
-                })
-            });
-            if let Some(moved) = moved {
-                selected.set(Some(moved));
-            }
-        });
         let search = create_signal(String::new());
         let toggled = create_signal(HashSet::<GroupKey>::new());
         let views = watch_views(editor, database_id);
         let name = watch_name(editor, database_id);
+        let arrangement = create_memo(move || {
+            let table = kind.get() == DatabaseViewKind::Spreadsheet;
+            fields.with(|fields| {
+                let field = |id: Uuid| fields.iter().find(|field| field.id == id).cloned();
+                let sort = sort
+                    .get()
+                    .and_then(|sort| Some((sort.direction, field(sort.field_id)?)));
+                let group = group_by
+                    .get()
+                    .filter(|_| !table)
+                    .and_then(field)
+                    .filter(groupable);
+                let filters = filters.get();
+                let reads = |id: Uuid| {
+                    sort.as_ref().is_some_and(|(_, field)| field.id == id)
+                        || group.as_ref().is_some_and(|field| field.id == id)
+                        || filters.iter().any(|filter| filter.field == Some(id))
+                };
+                Arrangement {
+                    reads_inverses: inverses
+                        .with(|inverses| inverses.iter().any(|inverse| reads(inverse.id))),
+                    fields: fields.clone(),
+                    filters,
+                    sort,
+                    group,
+                    search: search.get(),
+                    title: title_field.get(),
+                    prefix: prefix.get(),
+                }
+            })
+        });
+        let placing = Placing {
+            arrangement,
+            inverses,
+            labels,
+        };
+        let order = rows.sorted_by_key(move |id, row| placing.place(*id, row));
         let groups = create_memo(move || {
-            let search = search.get();
-            let prefix = prefix.get();
-            let ids = row_ids.get();
-            let title = title_field.get();
-            let group_by = group_by.get();
             let show_empty = show_empty_groups.get() || kind.get() == DatabaseViewKind::Kanban;
-            let sort = sort.get();
-            rows.with(|rows| {
-                fields.with(|fields| {
-                    labels.with(|labels| {
-                        filters.with(|filters| {
-                            let shown: Vec<usize> = crate::database_view::sort::display_rows(
-                                rows, None, sort, filters, fields, labels,
-                            )
-                            .into_iter()
-                            .filter(|index| *index < rows.len())
-                            .filter(|index| {
-                                let code = || short_id(&prefix, ids[*index].as_uuid());
-                                matches_search(&rows[*index], title, code, &search)
-                            })
-                            .collect();
-                            let field = group_by.and_then(|id| fields.iter().find(|f| f.id == id));
-                            group_rows(rows, &ids, &shown, field, labels, show_empty)
-                        })
-                    })
+            let place = |id: ObjectId| {
+                let row = rows.try_get(&id)?;
+                Some(row.with(|row| placing.place(id, row)))
+            };
+            arrangement.with(|arrangement| {
+                placing.with_labels(arrangement, |labels| {
+                    order.with(|order| arrangement.groups(order, place, labels, show_empty))
                 })
+            })
+        });
+        let blank = create_memo(
+            move || match selected.get().map(|selection| selection.line) {
+                Some(Line::New(at)) => at + 2,
+                _ => 1,
+            },
+        );
+        let lines = create_memo(move || {
+            groups.with(|groups| {
+                let rows = groups.iter().flat_map(|group| &group.rows).copied();
+                rows.map(Line::Row)
+                    .chain((0..blank.get()).map(Line::New))
+                    .collect::<Vec<Line>>()
             })
         });
 
@@ -231,8 +272,7 @@ impl ViewData {
             database_id,
             inverses,
             rows,
-            row_ids,
-            row_index,
+            placing,
             prefix,
             title_field,
             fields,
@@ -240,13 +280,13 @@ impl ViewData {
             kind,
             sort,
             filter_items,
-            filters,
             group_by,
             hidden_fields,
             show_empty_groups,
             defaults,
             search,
             groups,
+            lines,
             toggled,
             views,
             name,
@@ -265,40 +305,60 @@ impl ViewData {
         self.editor
     }
 
-    pub fn select(&self, row: usize, field: Option<Uuid>) {
-        let id = self.row_ids.with_untracked(|ids| ids.get(row).copied());
-        self.selected.set(Some(Selection { row, field, id }));
+    /// The row as shown, with what rows of other databases put in it.
+    pub fn row(&self, id: ObjectId) -> Option<Rc<DatabaseRow>> {
+        let Some(row) = self.rows.try_get(&id) else {
+            // It may come back, by an undo.
+            self.rows.keys().track();
+            return None;
+        };
+        Some(shown_row(row.get(), id, self.inverses))
     }
 
-    pub fn step_selection(&self, rows: isize) {
-        let Some(selection) = self.selected.get_untracked() else {
-            return;
+    /// Every row the view shows, in order.
+    pub fn shown_rows(&self) -> Vec<(ObjectId, Rc<DatabaseRow>)> {
+        self.groups.with(|groups| {
+            let rows = groups.iter().flat_map(|group| &group.rows);
+            rows.filter_map(|id| Some((*id, self.row(*id)?))).collect()
+        })
+    }
+
+    /// Where a line is among the database's rows and the lines past them.
+    pub fn index(&self, line: Line) -> usize {
+        self.rows.keys().with(|ids| match line {
+            Line::Row(row) => ids.iter().position(|id| *id == row).unwrap_or(ids.len()),
+            Line::New(at) => ids.len() + at,
+        })
+    }
+
+    pub fn select(&self, line: Line, field: Option<Uuid>) {
+        self.selected.set(Some(Selection { line, field }));
+    }
+
+    /// Selects the cell `rows` down and `columns` across, or the first with none selected.
+    pub fn step_selection(&self, rows: isize, columns: isize) {
+        let fields = self.fields.get_untracked();
+        let step = |at: Option<usize>, by: isize, count: usize| match at {
+            Some(at) => at.saturating_add_signed(by).min(count.saturating_sub(1)),
+            None => 0,
         };
-        let display = self.rows.with_untracked(|shown| {
-            self.fields.with_untracked(|fields| {
-                self.labels.with_untracked(|labels| {
-                    self.filters.with_untracked(|filters| {
-                        crate::database_view::sort::display_rows(
-                            shown,
-                            Some(selection.row),
-                            self.sort.get_untracked(),
-                            filters,
-                            fields,
-                            labels,
-                        )
-                    })
-                })
-            })
+        let selected = self.selected.get_untracked();
+        let field = selected.map(|selected| {
+            let column = |id| fields.iter().position(|field| field.id == id);
+            selected.field.and_then(column).unwrap_or(0)
         });
-        if display.is_empty() {
-            return;
+        let line = self.lines.with_untracked(|lines| {
+            let at = selected.map(|selected| {
+                lines
+                    .iter()
+                    .position(|line| *line == selected.line)
+                    .unwrap_or(0)
+            });
+            lines.get(step(at, rows, lines.len())).copied()
+        });
+        if let (Some(line), Some(field)) = (line, fields.get(step(field, columns, fields.len()))) {
+            self.select(line, Some(field.id));
         }
-        let position = display
-            .iter()
-            .position(|row| *row == selection.row)
-            .unwrap_or(0);
-        let next = position.saturating_add_signed(rows).min(display.len() - 1);
-        self.select(display[next], selection.field);
     }
 
     pub fn deselect(&self) {
@@ -307,13 +367,6 @@ impl ViewData {
 
     pub fn operate_view(&self, edit: Edit) {
         self.view.operate(edit);
-    }
-
-    pub fn shows(&self, row: &DatabaseRow) -> bool {
-        self.fields.with(|fields| {
-            self.filters
-                .with(|filters| filters.iter().all(|filter| filter.matches(row, fields)))
-        })
     }
 
     pub fn set_search(&self, query: String) {
@@ -329,14 +382,15 @@ impl ViewData {
     }
 
     pub fn select_row(&self, row: ObjectId) {
-        if let Some(index) = self.index_of(row) {
-            self.select(index, self.title_field.get_untracked());
-        }
+        self.select(Line::Row(row), self.title_field.get_untracked());
     }
 
     pub fn selected_row(&self) -> Option<ObjectId> {
-        let selection = self.selected.get()?;
-        self.row_ids.with(|ids| ids.get(selection.row).copied())
+        let Line::Row(row) = self.selected.get()?.line else {
+            return None;
+        };
+        self.rows.keys().track();
+        self.rows.contains(&row).then_some(row)
     }
 
     pub fn new_row(&self, mut values: Vec<(Uuid, DatabaseValue)>) -> ObjectId {
@@ -345,10 +399,8 @@ impl ViewData {
                 values.push((field, value));
             }
         }
-        let before = self.row_ids.with_untracked(Vec::len);
         let row = self.add_row(values);
-        let index = self.index_of(row).unwrap_or(before);
-        self.select(index, self.title_field.get_untracked());
+        self.select_row(row);
         row
     }
 
@@ -402,19 +454,15 @@ impl ViewData {
         }
     }
 
-    pub fn open_page(&self, index: usize) {
-        let Some(row) = self.row_ids.with_untracked(|ids| ids.get(index).copied()) else {
-            return;
-        };
+    pub fn open_page(&self, row: ObjectId) {
         let page = match self.page_of(row) {
             Some(page) => Some(page),
             None if !self.read_only.get_untracked() => {
                 let title = self.title_field.get_untracked().and_then(|field| {
-                    self.rows
-                        .with_untracked(|rows| match rows.get(index)?.value(field)? {
-                            DatabaseValue::String(text) => Some(text.clone()),
-                            _ => None,
-                        })
+                    match untrack(|| self.row(row))?.value(field)? {
+                        DatabaseValue::String(text) => Some(text.clone()),
+                        _ => None,
+                    }
                 });
                 self.create_page(row, title.unwrap_or_default())
             }
@@ -425,11 +473,6 @@ impl ViewData {
                 .host()
                 .open_block(page, TextContent::CONTENT_TYPE);
         }
-    }
-
-    pub fn index_of(&self, row: ObjectId) -> Option<usize> {
-        self.row_index
-            .with_untracked(|indices| indices.get(&row).copied())
     }
 
     pub fn add_row(&self, values: Vec<(Uuid, DatabaseValue)>) -> ObjectId {
@@ -459,10 +502,7 @@ impl ViewData {
             .filter(|_| group != GroupKey::All);
         let mut edit = Edit::default();
         if let Some(field) = field {
-            let current = self.row_index.with_untracked(|indices| {
-                let index = *indices.get(&row)?;
-                self.rows.with_untracked(|rows| rows.get(index)?.get(field))
-            });
+            let current = untrack(|| self.row(row)).and_then(|row| row.get(field));
             if current != value {
                 match self.is_inverse(field) {
                     true => self.set_value(row, field, value),
@@ -504,39 +544,25 @@ impl ViewData {
                 .collect();
             Some((group.value(), others))
         })?;
-        self.row_index.with_untracked(|indices| {
-            let index = *indices.get(&row)?;
-            self.rows.with_untracked(|rows| {
-                let mut moved = rows.get(index)?.as_ref().clone();
-                moved.values = moved
-                    .values
-                    .iter()
-                    .filter(|(id, _)| **id != field)
-                    .map(|(id, value)| (*id, value.clone()))
-                    .chain(value.map(|value| (field, value)))
-                    .collect();
-                self.fields.with_untracked(|fields| {
-                    let shown = self.filters.with_untracked(|filters| {
-                        filters.iter().all(|filter| filter.matches(&moved, fields))
-                    });
-                    if !shown {
-                        return None;
+        untrack(|| {
+            let mut moved = self.row(row)?.as_ref().clone();
+            moved.values = moved
+                .values
+                .iter()
+                .filter(|(id, _)| **id != field)
+                .map(|(id, value)| (*id, value.clone()))
+                .chain(value.map(|value| (field, value)))
+                .collect();
+            let target = self.placing.place(row, &Rc::new(moved));
+            let index = self.index(Line::Row(row));
+            (!target.hidden).then(|| {
+                others.partition_point(|id| {
+                    let other = self.rows.get(id);
+                    let other = other.with(|other| self.placing.place(*id, other));
+                    match other.sort.cmp(&target.sort) {
+                        Ordering::Equal => self.index(Line::Row(*id)) < index,
+                        order => order.is_lt(),
                     }
-                    let sorted = sorted_by(self.sort.get_untracked(), fields);
-                    self.labels.with_untracked(|labels| {
-                        let before = |other: &ObjectId| {
-                            let at = *indices.get(other)?;
-                            let order =
-                                display_order((rows.get(at)?, at), (&moved, index), sorted, labels);
-                            Some(order == Ordering::Less)
-                        };
-                        Some(
-                            others
-                                .iter()
-                                .filter(|other| before(other).unwrap_or(false))
-                                .count(),
-                        )
-                    })
                 })
             })
         })
@@ -551,7 +577,7 @@ impl ViewData {
         if after == Some(row) {
             return None;
         }
-        self.row_ids.with_untracked(|ids| {
+        self.rows.keys().with_untracked(|ids| {
             let before = |at: usize| ids[..at].iter().rev().copied().find(|id| *id != row);
             let wanted = match after {
                 Some(after) => Some(after),
@@ -624,11 +650,7 @@ impl ViewData {
         if let Some(page) = self.page_of(row) {
             self.editor.blocks().set_parent(page, BlockParent::Detached);
         }
-        if self
-            .selected
-            .get_untracked()
-            .is_some_and(|selection| Some(selection.row) == self.index_of(row))
-        {
+        if untrack(|| self.selected_row()) == Some(row) {
             self.deselect();
         }
         let Some(database) = self.database_id.get_untracked() else {
@@ -662,26 +684,42 @@ impl ViewData {
         }
     }
 
-    pub fn set_cell(&self, row_index: usize, field_id: Uuid, value: Option<DatabaseValue>) {
-        let existing = self
-            .row_ids
-            .with_untracked(|ids| ids.get(row_index).copied());
-        match (existing, &value) {
-            (Some(row), Some(DatabaseValue::Links(_))) => self.set_value(row, field_id, value),
-            (None, Some(DatabaseValue::Links(_))) => {}
-            (existing, _) => {
-                if let Some(row) = existing.filter(|_| value.is_none()) {
-                    let unlinked = self.links_edit(row, field_id, &[]);
-                    if let Some(unlinked) = unlinked.filter(|edit| !edit.0.is_empty()) {
-                        self.database.operate(unlinked);
-                    }
+    pub fn set_cell(&self, line: Line, field_id: Uuid, value: Option<DatabaseValue>) {
+        match (line, value) {
+            (Line::Row(row), Some(value)) => self.set_value(row, field_id, Some(value)),
+            (Line::New(_), Some(DatabaseValue::Links(_)) | None) => {}
+            (Line::Row(row), None) => {
+                let unlinked = self.links_edit(row, field_id, &[]);
+                if let Some(unlinked) = unlinked.filter(|edit| !edit.0.is_empty()) {
+                    self.database.operate(unlinked);
                 }
-                set_cell(&self.database, row_index, field_id, value);
+                self.set_cell_at(line, field_id, None);
+            }
+            (Line::New(_), value) => {
+                let at = untrack(|| self.index(line));
+                self.set_cell_at(line, field_id, value);
+                let made = self.rows.keys().with_untracked(|ids| ids.get(at).copied());
+                let selected = self.selected.get_untracked();
+                if let Some(selected) = selected.filter(|selected| selected.line == line)
+                    && let Some(made) = made
+                {
+                    self.select(Line::Row(made), selected.field);
+                }
             }
         }
     }
 
-    pub fn pick_value(&self, row: usize, request: DatabaseBlockPickRequest) {
+    fn set_cell_at(&self, line: Line, field_id: Uuid, value: Option<DatabaseValue>) {
+        let index = untrack(|| self.index(line));
+        let edit = self
+            .database
+            .read(|database| Database::set_cell(database, index, field_id, value));
+        if let Some(edit) = edit {
+            self.database.operate(edit);
+        }
+    }
+
+    pub fn pick_value(&self, line: Line, request: DatabaseBlockPickRequest) {
         let Some(name) = self.fields.with_untracked(|fields| {
             fields
                 .iter()
@@ -690,33 +728,30 @@ impl ViewData {
         }) else {
             return;
         };
-        let database = self.database;
+        let data = *self;
         self.editor.pick_block(
             value_block_filter(&name, request),
             request.anchor,
             move |picked| {
-                set_cell(
-                    &database,
-                    row,
-                    request.field_id,
-                    Some(DatabaseValue::Block(picked.id())),
-                );
+                let value = DatabaseValue::Block(picked.id());
+                data.set_cell(line, request.field_id, Some(value));
             },
         );
     }
 }
 
-fn set_cell(
-    database: &RelatedContent<DatabaseContent>,
-    row_index: usize,
-    field_id: Uuid,
-    value: Option<DatabaseValue>,
-) {
-    if let Some(edit) =
-        database.read(|database| Database::set_cell(database, row_index, field_id, value))
-    {
-        database.operate(edit);
-    }
+fn shown_row(
+    mut row: Rc<DatabaseRow>,
+    id: ObjectId,
+    inverses: Memo<Vec<Inverse>>,
+) -> Rc<DatabaseRow> {
+    let id = id.as_uuid();
+    inverses.with(|inverses| {
+        for inverse in inverses.iter().filter(|held| held.rows.contains_key(&id)) {
+            inverse.show_on(Rc::make_mut(&mut row), id);
+        }
+    });
+    row
 }
 
 pub fn value_block_filter(field_name: &str, request: DatabaseBlockPickRequest) -> BlockFilter {
@@ -755,37 +790,6 @@ fn watch_database_blocks<T: Clone + PartialEq + Default + 'static>(
         });
     });
     create_memo(move || found.get())
-}
-
-fn watch_labels(
-    editor: Editor,
-    database_id: Memo<Option<Uuid>>,
-    rows: Memo<Vec<Rc<DatabaseRow>>>,
-    row_labels: be_sdk_database::RowLabels,
-) -> Memo<BlockLabels> {
-    let labels = watch_database_blocks(
-        editor,
-        database_id,
-        BlockQuery::References,
-        move |references| {
-            let types = editor.block_types();
-            let known: HashMap<Uuid, BlockLabel> = references
-                .into_iter()
-                .map(|reference| (reference.id, reference.label(types.as_ref())))
-                .collect();
-            rows.with(|rows| {
-                row_references(rows)
-                    .into_iter()
-                    .filter_map(|reference| Some((reference, known.get(&reference)?.clone())))
-                    .collect::<HashMap<Uuid, BlockLabel>>()
-            })
-        },
-    );
-    create_memo(move || BlockLabels {
-        blocks: labels.get(),
-        rows: row_labels.labels.get(),
-        unreachable: row_labels.unreachable.get(),
-    })
 }
 
 fn watch_views(editor: Editor, database_id: Memo<Option<Uuid>>) -> Memo<Vec<(Uuid, String)>> {
@@ -882,14 +886,4 @@ fn keep_registered(
             })
             .unwrap_or_default()
     })
-}
-
-fn row_references(rows: &[Rc<DatabaseRow>]) -> Vec<Uuid> {
-    rows.iter()
-        .flat_map(|row| row.values().values())
-        .filter_map(|value| match value {
-            DatabaseValue::Block(reference) => Some(*reference),
-            _ => None,
-        })
-        .collect()
 }

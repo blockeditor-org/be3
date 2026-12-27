@@ -16,7 +16,7 @@ use be_type_database::database_view::DatabaseViewKind;
 use uuid::Uuid;
 
 use crate::database_view::root::calendar::CalendarView;
-use crate::database_view::root::data::{Data, ViewData};
+use crate::database_view::root::data::{Data, Line, ViewData};
 use crate::database_view::root::header::ViewHeader;
 use crate::database_view::root::kanban::Kanban;
 use crate::database_view::root::list::{ListView, OpenRow};
@@ -201,31 +201,27 @@ fn CellEditor(data: Data) -> NodeId {
             .fields
             .with(|fields| fields.iter().position(|shown| shown.id == field.id));
         match column {
-            Some(column) => format!("{}{}", column_name(column), selection.row + 1),
+            Some(column) => format!("{}{}", column_name(column), data.index(selection.line) + 1),
             None => String::new(),
         }
     });
-    let values = create_memo(move || {
-        let Some(selection) = data.selected.get() else {
-            return Default::default();
-        };
-        data.rows.with(|rows| {
-            rows.get(selection.row)
-                .map(|row| row.cells())
-                .unwrap_or_default()
-        })
-    });
+    let values = create_memo(
+        move || match data.selected.get().map(|selection| selection.line) {
+            Some(Line::Row(row)) => data.row(row).map(|row| row.cells()).unwrap_or_default(),
+            _ => Default::default(),
+        },
+    );
     let changed = move |change: DatabaseValueChange| {
         if let Some(selection) = data.selected.get_untracked() {
-            data.set_cell(selection.row, change.field_id, change.value);
+            data.set_cell(selection.line, change.field_id, change.value);
         }
     };
     let picked = move |request: DatabaseBlockPickRequest| {
         if let Some(selection) = data.selected.get_untracked() {
-            data.pick_value(selection.row, request);
+            data.pick_value(selection.line, request);
         }
     };
-    let submitted = move |_: Uuid| data.step_selection(1);
+    let submitted = move |_: Uuid| data.step_selection(1, 0);
     let labels = data.labels;
     let read_only = data.read_only;
     view! {
@@ -272,6 +268,6 @@ fn spreadsheet_size(data: Data, row: Memo<Size>) -> Vec2 {
                 .map(|field| column_width(field.field_type))
                 .sum::<f32>()
         });
-    let rows = data.rows.with(Vec::len) + 2;
+    let rows = data.rows.keys().with(Vec::len) + 2;
     Vec2::new(width, row.get().px() * rows as f32)
 }

@@ -16,17 +16,19 @@ fn the_scatter_plot_places_and_selects_a_point_for_each_row() {
     fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Scatter));
     fixture.settle();
 
-    let low = fixture.harness.rect_of("database-view.point.0");
-    let high = fixture.harness.rect_of("database-view.point.1");
+    let point = |fixture: &Fixture, row| format!("database-view.point.{}", fixture.row(row));
+    let (first, second) = (point(&fixture, 0), point(&fixture, 1));
+    let low = fixture.harness.rect_of(&first);
+    let high = fixture.harness.rect_of(&second);
     assert!(low.left() < high.left(), "the smaller x sits to the left");
     assert!(low.top() > high.top(), "the smaller y sits lower");
 
-    fixture.harness.click("database-view.point.1");
+    fixture.harness.click(&second);
     fixture.settle();
 
     assert!(fixture.harness.shown("dock.tab.row.close"));
     assert!(
-        fixture.harness.rect_of("database-view.point.1").width() > high.width(),
+        fixture.harness.rect_of(&second).width() > high.width(),
         "the selected point grows"
     );
     fixture
