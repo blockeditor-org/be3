@@ -33,8 +33,8 @@ use super::{SHOWN, WindowRoot};
 
 mod glass;
 
-pub(crate) use glass::Glazier;
-use glass::{Glazed, Step, changed_glass, slab, through_glass};
+pub(crate) use glass::{Cut, Glazier};
+use glass::{Glazed, Step, changed_glass, is_glass, through_glass};
 
 /// What the windows show of the root's frames: the surfaces of the last, drawn into the
 /// document as one drawing per window, the host's own and each the root opened.
@@ -839,7 +839,7 @@ fn shown_of(
             Host::picture(window).map(Shown::Window)
         }
         // Glass is the only effect it draws.
-        Surface::Fill if slab(layer).is_some() => Some(Shown::Glass),
+        Surface::Fill if is_glass(layer) => Some(Shown::Glass(Cut::default())),
         surface => texture(surface),
     };
     // A layer whose surface shows nothing yet (a child its app has not drawn) still shows its
@@ -861,7 +861,7 @@ impl Composited {
     /// Shows `layers` in its window, drawn at `pixels_per_point`, redrawing only where they changed what it shows.
     fn show(
         &mut self,
-        layers: Vec<(Layer, Shown)>,
+        mut layers: Vec<(Layer, Shown)>,
         (paintings, display, glazier): (
             &Rc<RefCell<BTreeMap<u64, Painting>>>,
             &be_wasm_host::Display,
@@ -874,12 +874,8 @@ impl Composited {
         // changed, where it was and where it is, and of a texture presented again in its place
         // what that present changed. The same layers in the same order are redrawn there alone,
         // so an app's frame recomposites what it drew of its own layer and not the whole window.
-        let damage = changed_area(
-            &self.drawn.borrow(),
-            &layers,
-            Shown::change,
-            pixels_per_point,
-        );
+        keep_glass(&self.drawn.borrow(), &mut layers, pixels_per_point);
+        let damage = changed_area(&self.drawn.borrow(), &layers, pixels_per_point);
         if !slabs(&self.drawn.borrow()).eq(slabs(&layers)) {
             self.glazed.borrow_mut().moved();
         }
@@ -1074,14 +1070,40 @@ pub(crate) enum Change {
     Whole,
 }
 
+/// What a layer shows, as far as `changed_area` goes by it.
+pub(crate) trait Shows {
+    /// What it shows anew since `was`.
+    fn change(&self, was: &Self) -> Change;
+
+    /// Its layer's glass, if that is what it shows.
+    fn glass(&self) -> Option<Cut>;
+}
+
+/// Hands on the glass read for `drawn` to those of `layers` that are as they were.
+pub(super) fn keep_glass(
+    drawn: &[(Layer, Shown)],
+    layers: &mut [(Layer, Shown)],
+    pixels_per_point: f32,
+) {
+    for (layer, shown) in layers {
+        let Shown::Glass(cut) = shown else { continue };
+        let was = drawn.iter().find(|(was, _)| was.id == layer.id);
+        if let Some((was, Shown::Glass(read))) = was
+            && read.fits(pixels_per_point)
+            && looks_as(layer, was)
+        {
+            *cut = read.clone();
+        }
+    }
+}
+
 /// Where showing `layers` in place of `drawn` changes a window drawn at `pixels_per_point`, in its points: each
-/// layer that moved, where it was and where it is, and of each in its place what `change` says it
-/// shows anew. Glass shows anew what changed under it near it. None when the layers are not the
+/// layer that moved, where it was and where it is, and of each in its place what it
+/// shows anew (`Shows::change`). Glass shows anew what changed under it near it. None when the layers are not the
 /// same ones in the same order, which redraws the whole window.
-pub(crate) fn changed_area<T>(
+pub(crate) fn changed_area<T: Shows>(
     drawn: &[(Layer, T)],
     layers: &[(Layer, T)],
-    change: impl Fn(&T, &T) -> Change,
     pixels_per_point: f32,
 ) -> Option<beui::native::Region> {
     let same_stack = layers.len() == drawn.len()
@@ -1093,9 +1115,16 @@ pub(crate) fn changed_area<T>(
         layers.iter().zip(drawn).fold(
             beui::native::Region::NOTHING,
             |damage, ((layer, shown), (was, showed))| {
-                let damage = through_glass(damage, layer, pixels_per_point);
+                let glass = shown.glass();
+                let damage = match &glass {
+                    Some(glass) => through_glass(damage, layer, glass, pixels_per_point),
+                    None => damage,
+                };
                 if !looks_as(layer, was) {
-                    if let Some(parts) = changed_glass(was, layer) {
+                    if let (Some(old), Some(new)) = (showed.glass(), glass)
+                        && let Some(parts) =
+                            changed_glass((was, &old), (layer, &new), pixels_per_point)
+                    {
                         return parts
                             .into_iter()
                             .fold(damage, |damage, part| damage.union(around(part)));
@@ -1107,7 +1136,7 @@ pub(crate) fn changed_area<T>(
                 // Where it is drawn, on whole pixels: a part of it shows nowhere else.
                 let within = be_lib_glass::pixels(layer.bounds(), pixels_per_point)
                     .scaled(pixels_per_point.recip());
-                match change(shown, showed) {
+                match shown.change(showed) {
                     Change::Nothing => damage,
                     Change::Whole => damage.union(around(layer.bounds())),
                     Change::Parts(parts) => parts.into_iter().fold(damage, |damage, part| {
@@ -1250,14 +1279,21 @@ pub(super) enum Shown {
     /// yet.
     Fill,
     /// Glass over what lies under it (`Layer::effect`).
-    Glass,
+    Glass(Cut),
 }
 
-impl Shown {
+impl Shows for Shown {
+    fn glass(&self) -> Option<Cut> {
+        match self {
+            Self::Glass(cut) => Some(cut.clone()),
+            _ => None,
+        }
+    }
+
     /// What it shows anew since `was`: nothing for the same present or picture, what a present
     /// changed of the one drawn just before it, and all of it otherwise. Presents are told apart
     /// by their serials, not their textures, since a surface alternates between two.
-    pub(super) fn change(&self, was: &Self) -> Change {
+    fn change(&self, was: &Self) -> Change {
         match (self, was) {
             (Self::Texture(now), Self::Texture(was)) if now.serial == was.serial => Change::Nothing,
             (Self::Texture(now), Self::Texture(was)) if now.previous == Some(was.serial) => {
@@ -1282,7 +1318,7 @@ impl Shown {
             // Its fill is its layer's, which changed only if its layer did.
             (Self::Fill, Self::Fill) => Change::Nothing,
             // Its panes are its layer's. What shows through it is damaged by `changed_area`.
-            (Self::Glass, Self::Glass) => Change::Nothing,
+            (Self::Glass(_), Self::Glass(_)) => Change::Nothing,
             _ => Change::Whole,
         }
     }
@@ -1352,7 +1388,7 @@ fn slabs(
 ) -> impl Iterator<Item = (&Layer, &be_lib_ui_types::effect::EffectSlab)> {
     let glass = layers
         .iter()
-        .filter(|(_, shown)| matches!(shown, Shown::Glass));
+        .filter(|(_, shown)| matches!(shown, Shown::Glass(_)));
     glass.filter_map(|(layer, _)| Some((layer, layer.effect.as_ref()?)))
 }
 
@@ -1556,7 +1592,7 @@ impl Draw for ShownLayers {
                 };
                 steps.push(Step::Quad(pipelines.bind(&pixel), quad));
             }
-            if glass.is_some() && matches!(shown, Shown::Glass) {
+            if glass.is_some() && matches!(shown, Shown::Glass(_)) {
                 steps.push(Step::Glass);
                 continue;
             }
@@ -1622,7 +1658,7 @@ impl Draw for ShownLayers {
                         steps.push(Step::Quad(pipelines.bind(&surface.texture), quad));
                     }
                 }
-                Shown::Painted | Shown::Fill | Shown::Glass => {}
+                Shown::Painted | Shown::Fill | Shown::Glass(_) => {}
             }
         }
         let mut glazed = self.glazed.borrow_mut();

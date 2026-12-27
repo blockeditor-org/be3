@@ -996,6 +996,7 @@ impl RootShell {
         // The root's offscreen windows are drawn on the window's device too, and its windows open
         // on the platform's displays.
         self.surfaces.connect(setup, &self.display);
+        self.draws_effects.take();
         if let Some(root) = &mut self.root {
             window::connect(root, &self.display, setup, simulated);
         }

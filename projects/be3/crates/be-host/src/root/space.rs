@@ -382,7 +382,7 @@ impl Pictured {
     /// Answers the image to offer if it is another than before.
     fn draw(
         &mut self,
-        layers: Vec<(Layer, Shown)>,
+        mut layers: Vec<(Layer, Shown)>,
         size: (u32, u32),
         pixels_per_point: f32,
         glazed: bool,
@@ -390,7 +390,8 @@ impl Pictured {
         images: &mut u64,
     ) -> Option<Offered> {
         let was = self.drawn.borrow();
-        let changed = window::changed_area(&was, &layers, Shown::change, pixels_per_point);
+        window::keep_glass(&was, &mut layers, pixels_per_point);
+        let changed = window::changed_area(&was, &layers, pixels_per_point);
         drop(was);
         let changed = glazed || changed.is_none_or(|area| !area.is_empty());
         *self.drawn.borrow_mut() = layers;

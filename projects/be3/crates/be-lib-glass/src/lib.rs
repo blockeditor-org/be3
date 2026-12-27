@@ -106,6 +106,13 @@ pub fn disjoint(rects: &[Rect]) -> Vec<Rect> {
 }
 
 impl GlassSlab {
+    /// All its panes are in, which is how glass over it meets it: as one plane.
+    pub fn bounds(&self) -> Rect {
+        let panes = self.panes.iter().map(|pane| pane.rect);
+        let whole = panes.reduce(|whole, pane| whole.union(pane));
+        whole.unwrap_or(Rect::ZERO)
+    }
+
     /// The insides of its plates, which show nothing but the plate, each with its pane.
     fn insides(&self, pixels_per_point: f32) -> Vec<(usize, Rect)> {
         let clip = pixels(self.clip, pixels_per_point);
@@ -133,14 +140,22 @@ impl GlassSlab {
     /// panes but the insides of its plates.
     pub fn sees(&self, pixels_per_point: f32) -> Vec<Rect> {
         let insides = self.insides(pixels_per_point).into_iter();
-        self.around(insides.map(|(_, inside)| inside).collect(), pixels_per_point)
+        self.around(
+            insides.map(|(_, inside)| inside).collect(),
+            pixels_per_point,
+        )
     }
 
     /// Its panes but for `insides`.
     fn around(&self, insides: Vec<Rect>, pixels_per_point: f32) -> Vec<Rect> {
-        let panes = self.panes.iter().map(|pane| pixels(pane.rect, pixels_per_point));
+        let panes = self
+            .panes
+            .iter()
+            .map(|pane| pixels(pane.rect, pixels_per_point));
         let panes: Vec<Rect> = panes.filter(Rect::is_positive).collect();
-        let whole = panes.iter().fold(Rect::NOTHING, |whole, pane| whole.union(*pane));
+        let whole = panes
+            .iter()
+            .fold(Rect::NOTHING, |whole, pane| whole.union(*pane));
         let whole = whole.intersect(pixels(self.clip, pixels_per_point));
         let mut without = whole.subtract(&panes);
         without.extend(insides);
@@ -210,6 +225,7 @@ pub struct Picture {
 
 /// The slabs of one frame, where they are in a picture.
 pub struct Laid {
+    device: wgpu::Device,
     scene: wgpu::BindGroup,
     /// The picture's pixels, of which it may have more.
     size: (u32, u32),
@@ -301,7 +317,7 @@ impl Picture {
 impl Glass {
     pub fn new(device: &wgpu::Device, cache: Option<&wgpu::PipelineCache>) -> Self {
         let module = device.create_shader_module(wgpu::include_wgsl!("glass.wgsl"));
-        let stages = wgpu::ShaderStages::VERTEX_FRAGMENT;
+        let stages = wgpu::ShaderStages::FRAGMENT;
         let buffer = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: stages,
@@ -408,6 +424,11 @@ impl Glass {
         self.device == picture.device
     }
 
+    /// Whether `laid` is of its device.
+    pub fn laid(&self, laid: &Laid) -> bool {
+        self.device == laid.device
+    }
+
     /// A picture for frames of `size` pixels, and some larger, so that a window being resized takes
     /// a new one only now and then.
     pub fn picture(&self, size: (u32, u32)) -> Picture {
@@ -498,13 +519,13 @@ impl Glass {
             };
             let first = pieces.len();
             let panes = || slab.panes.iter();
-            let whole = panes().fold(Rect::NOTHING, |whole, pane| whole.union(pane.rect));
             for pane in panes() {
                 let look = &pane.look;
                 let least = pane.rect.width().min(pane.rect.height()).max(0.0) / 2.0;
                 // From the top left clockwise to by rows.
-                let [top_left, top_right, bottom_right, bottom_left] =
-                    pane.radii.map(|radius| radius.max(PIECE_RADIUS).min(least) * unit);
+                let [top_left, top_right, bottom_right, bottom_left] = pane
+                    .radii
+                    .map(|radius| radius.max(PIECE_RADIUS).min(least) * unit);
                 let [red, green, blue] = look.glow;
                 let linear = |channel: u8| (f32::from(channel) / 255.0).powf(2.2);
                 let plate = look.plate.unwrap_or_default().map(linear);
@@ -539,10 +560,7 @@ impl Glass {
             }
             let count = pieces.len() - first;
             placed.push(Slab {
-                rect: rect(match count {
-                    0 => Rect::ZERO,
-                    _ => whole,
-                }),
+                rect: rect(slab.bounds()),
                 depth: [face + half, half, first as f32, count as f32],
             });
             let insides = slab.insides(pixels_per_point);
@@ -559,7 +577,10 @@ impl Glass {
         // A pixel at a level of the copy is made of those of the picture up to two and a half times
         // its own size away from where it is read: that and how far away it is read make the reach.
         let reach = REACH * pixels_per_point;
-        let blurriest = (reach * 0.24).log2().floor().clamp(0.0, LEVELS as f32 - 1.0);
+        let blurriest = (reach * 0.24)
+            .log2()
+            .floor()
+            .clamp(0.0, LEVELS as f32 - 1.0);
         let globals = Globals {
             size: [width, height, size.0 as f32, size.1 as f32],
             reach: [
@@ -602,6 +623,7 @@ impl Glass {
             resource: wgpu::BindingResource::Sampler(&self.sampler),
         });
         Laid {
+            device: self.device.clone(),
             scene: self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("glass"),
                 layout: &self.scene,
