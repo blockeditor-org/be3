@@ -1,6 +1,6 @@
 use be_wasm_schema::Schema;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque, hash_map::Entry},
     error::Error,
     fmt,
 };
@@ -655,16 +655,22 @@ impl BlockGraph {
     }
 
     pub fn subtree(&self, root: Uuid) -> Vec<Uuid> {
-        if !self.blocks.contains_key(&root) {
-            return Vec::new();
-        }
-        let mut collected = vec![root];
-        let mut next = 0;
-        while let Some(id) = collected.get(next).copied() {
-            collected.extend(self.child_ids(id));
-            next += 1;
-        }
-        collected
+        self.walk(root).collect()
+    }
+
+    /// `root` and every block below it, each before those in it, read one at a time.
+    pub fn walk(&self, root: Uuid) -> impl Iterator<Item = Uuid> + '_ {
+        let mut waiting: VecDeque<Uuid> = self
+            .blocks
+            .contains_key(&root)
+            .then_some(root)
+            .into_iter()
+            .collect();
+        std::iter::from_fn(move || {
+            let next = waiting.pop_front()?;
+            waiting.extend(self.child_ids(next));
+            Some(next)
+        })
     }
 
     /// Every block in the subtrees of `roots`, each once, and those of `roots` that lie in no

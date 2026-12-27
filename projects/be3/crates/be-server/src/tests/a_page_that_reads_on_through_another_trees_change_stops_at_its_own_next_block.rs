@@ -18,6 +18,10 @@ async fn a_page_that_reads_on_through_another_trees_change_stops_at_its_own_next
     for _ in 0..20 {
         below.push(owner.create_block(BlockParent::Block(moving)).await);
     }
+    // More than a page looks at, so none walks the tree whole and goes on with its blocks alone.
+    for _ in 0..20 {
+        owner.create_block(BlockParent::Block(work)).await;
+    }
     let start = owner
         .call(|peer| {
             peer.ask::<be_block_protocol::ChangedPage>(

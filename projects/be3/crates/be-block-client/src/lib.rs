@@ -34,7 +34,8 @@ pub use peer::{
 };
 pub use refs::{
     Aside, ForkKind, HeadFrom, KeptCarried, KeptChange, KeptEdit, KeptLogHead, ListedBlock,
-    LogFork, OpenEdits, OpenEditsKept, PendingCounts, RefsDb, Scope, SetAside, UnsentBlock,
+    ListedThrough, LogFork, OpenEdits, OpenEditsKept, PendingCounts, RefsDb, Scope, SetAside,
+    UnsentBlock,
 };
 pub use share_links::ScopeOffer;
 
@@ -251,6 +252,11 @@ impl Error for ClientError {}
 impl ClientError {
     pub fn is_unreachable(&self) -> bool {
         matches!(self, Self::Disconnected(_) | Self::TimedOut(_))
+    }
+
+    /// Whether the server says that what was asked about is not there for this account.
+    pub fn is_lost_access(&self) -> bool {
+        matches!(self, Self::Refused(code, _) if peer::lost_access(*code))
     }
 
     /// Whether asking the same again later may answer: the server is out of reach, or refused
