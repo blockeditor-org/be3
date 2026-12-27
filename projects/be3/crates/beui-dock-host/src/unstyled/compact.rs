@@ -247,10 +247,7 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
         window: false,
         vertical,
         icons_only: create_memo(move || vertical),
-        focused,
-        grip: view! {
-            <Frame />
-        },
+        grip: None,
         tabs: Some(strip),
         title: create_memo(String::new),
         closable: create_memo(|| false),
@@ -276,6 +273,7 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
     let parts = ChromeParts {
         floating: false,
         window: false,
+        focused,
         vertical,
         sidebar_width: create_memo(move || narrow),
         sidebar_splitter: None,

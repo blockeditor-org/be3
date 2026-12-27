@@ -33,6 +33,7 @@ fn a_narrow_dock_gathers_the_panes_beside_its_stage_below_it() {
             && tabs[1].left() < tabs[2].left(),
         "every other pane's tabs share one strip, in the order they are declared: {tabs:?}"
     );
+    assert_eq!(tabs[0].height(), 40.0, "as high as a finger needs");
     assert!(gathered.contains_rect(harness.rect(harness.find("content.2"))));
     assert!(
         harness.document().find_test_id("content.4").is_none()

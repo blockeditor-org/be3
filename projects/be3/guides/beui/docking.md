@@ -275,13 +275,16 @@ cycling a `DockTab`'s `group`, and `window_actions(disabled)`, which returns `do
 `dock.switch.*` actions with no keys, acting on the focused window. The root binds them
 (projects/be3/guides/desktop/window_manager.md); the demo's Window manager page puts them in a menu.
 
-The styled host draws a window, tiled or floating, as one design. A pane's title bar is its row of tabs, 28
-high: the grip, the tabs, the empty rest, the shown tab's menu and the close button, each a `Pane` of its
-own `Material`. The shown tab is one `Plate` with the body it lies on (`DockPlateFace`), which keeps its
-content `PLATE_EDGE` inside its edges. Panes are parted by a seam of
-`SPLITTER_LINE`, held from `SPLITTER_REACH` past either side. Only a floating window (`DockChromeHandle`'s and
-`DockBarHandle`'s `window`) has round corners and a red close button; `DockPlateHandle::shape` says
-which corners a pane's body fills. The focused pane's shown tab has an accent line along its top.
+The styled host draws a window, tiled or floating, as one design. A pane's title bar is its row of tabs, as
+high as `Density::title_bar`: 28 for a pointer, 40 for a finger, which every gathered or stacked dock is sized
+for. The row holds the grip, the tabs, the empty rest, the shown tab's menu and the close button, each a `Pane`
+of its own `Material`, a hairline apart; a button is its whole piece. The shown tab is one `Plate` with the body
+it lies on (`DockPlateFace`), so a tab's content fills itself with no colour of its own. Panes are parted by a
+seam of `SPLITTER_LINE`, held from `SPLITTER_REACH` past either side. Only a floating window
+(`DockChromeHandle`'s and `DockBarHandle`'s `window`) has round corners, a close button red under the pointer,
+and an outline, in the accent while it is focused; `DockPlateHandle::shape` says which edges of it a pane's body
+lies along. The focused pane's shown tab has an accent line along its top. On e-paper, where every material is
+white, a row ends in a line but under its shown tab, and a seam is a hairline.
 
 `DockHost`'s `drag_modifier` makes the dock a window manager while those modifiers are held: a
 primary drag anywhere in a floating window moves it, a secondary drag resizes it (or moves the
