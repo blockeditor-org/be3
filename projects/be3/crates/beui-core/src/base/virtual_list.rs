@@ -125,14 +125,27 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
             .chain(&self.held[split..])
     }
 
-    fn holding(&self, doc: &Document, rows: &[Row<K>]) -> Vec<Row<K>> {
+    /// The built rows laid out beside `rows`, those the window shows: the one the focus is in, and
+    /// `revealed`, which a scroll is about to bring into view and may be among those set aside.
+    fn holding(&self, doc: &Document, revealed: Option<NodeId>, rows: &[Row<K>]) -> Vec<Row<K>> {
+        let aside = self.retained.iter().filter_map(|key| {
+            Some(Row {
+                index: *self.indices.get(key)?,
+                key: key.clone(),
+                node: self.rows.get(key)?,
+                position: 0.0,
+                length: 0.0,
+            })
+        });
         let shown: HashSet<&K> = rows.iter().map(|row| &row.key).collect();
         let mut held: Vec<Row<K>> = self
             .placed
             .iter()
             .chain(&self.held)
-            .filter(|row| !shown.contains(&row.key) && doc.focus_is_within(row.node))
+            .filter(|row| Some(row.node) == revealed || doc.focus_is_within(row.node))
             .cloned()
+            .chain(aside.filter(|row| Some(row.node) == revealed))
+            .filter(|row| !shown.contains(&row.key))
             .collect();
         held.sort_unstable_by_key(|row| row.index);
         held
@@ -223,7 +236,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
     ) -> f32 {
         if self.metrics.count() == 0 || window.1 <= window.0 {
             self.origin = None;
-            let mut held = self.holding(doc, &[]);
+            let mut held = self.holding(doc, doc.revealed_in(list), &[]);
             self.measure_held(doc, list, painter, &mut held, cross);
             for row in &mut held {
                 row.position = self.metrics.position(row.index);
@@ -249,7 +262,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
             let window = (end - (window.1 - window.0), end);
             rows = self.rows_from_end(doc, list, painter, window, end, cross);
         }
-        let mut held = self.holding(doc, &rows);
+        let mut held = self.holding(doc, doc.revealed_in(list), &rows);
         self.measure_held(doc, list, painter, &mut held, cross);
         // The origin, which the next layout lays the rows out from, is the anchor while it is
         // built, else the first row built. The shift is the origin's: how far the rows measured
@@ -508,7 +521,7 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
 
     fn unplaced(&mut self, doc: &mut Document) {
         self.origin = None;
-        let held = self.holding(doc, &[]);
+        let held = self.holding(doc, None, &[]);
         self.keep(doc, Vec::new(), held);
     }
 
@@ -609,7 +622,7 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
             ("direction", format!("{:?}", self.direction)),
             ("rows", self.metrics.count().to_string()),
             ("realized", self.placed.len().to_string()),
-            ("held for focus", self.held.len().to_string()),
+            ("held out of view", self.held.len().to_string()),
             ("estimated row length", self.metrics.estimated().to_string()),
         ]
     }
