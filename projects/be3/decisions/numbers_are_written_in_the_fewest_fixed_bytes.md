@@ -25,7 +25,7 @@ of their type's width), in percent of its size. Compressed is each document by i
 
 All documents in one zstd stream: 108.8 with varints, 102.4 with the fewest fixed bytes.
 
-Sizes, and times to encode and decode in µs (the middle of three runs):
+Sizes, and times to encode and decode in µs (the middle of three runs) of a prototype of each:
 
 | value | before | varints | the fewest fixed bytes |
 |---|---|---|---|
@@ -34,7 +34,14 @@ Sizes, and times to encode and decode in µs (the middle of three runs):
 | 10,000 edits | 1,739 KB, 2,903 / 8,806 | 3,049 / 9,206 | 1,010 KB, 2,445 / 8,897 |
 | a frame of 2,000 draws | 307 KB, 426 / 1,294 | 380 / 1,038 | 209 KB, 363 / 1,053 |
 
-One edit went from 93 to 54 bytes.
+As built, against the layout before: the canvas 4,356 / 8,376 (4,956 / 10,574 before), the
+database 2,334 / 5,663 (2,288 / 6,154), the edits 2,849 / 6,429 (2,818 / 10,338), the frame
+424 / 811 (426 / 1,278). One edit went from 93 to 56 bytes.
+
+The bytes are a small part of what decoding costs. Of the canvas's 1.3 MB, all of it is stepped
+over in 0.33 ms, and a reader written by hand that refuses all that `decode` does takes 0.82 ms;
+the same values without ids take 0.65 ms, and in postcard 1.85. The rest is how the derive builds
+the values.
 
 ## Why
 
@@ -56,3 +63,7 @@ One edit went from 93 to 54 bytes.
   tried.
 - **Fields by position**: each value still needs its wire type so that a reader can skip it, a field
   left out would cost a byte, and ids stay in `schema.lock` regardless.
+- **A table of offsets**, to reach an item without reading those before it: stepping over 10,000
+  items takes 0.04 ms, and the table would add 3 % to the size.
+- **Aligned values**, to read them in place: reading them costs next to nothing as it is, and the
+  padding would be sealed and sent.
