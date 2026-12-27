@@ -609,7 +609,7 @@ impl Module {
                 origin: opening.origin,
                 numbering: opening.numbering.clone(),
                 doubtful_through: opening.doubtful_through,
-                kept_restart: opening.kept_restart,
+                kept_on: opening.kept_on,
                 kept_through: opening.kept_through,
                 kept_submitted: opening.kept_submitted,
                 carried: opening.carried.clone(),
@@ -796,11 +796,12 @@ impl Module {
                 .map(|mut replica| {
                     let epoch = state.epochs.get(&id).copied().unwrap_or_default();
                     // A released replica carries none of what it did for editors (its asks and
-                    // its range reads, `EditorCalls`), though a close releases it with editors
+                    // its range reads, `EditorCalls`) nor what they showed, though a close releases it with editors
                     // still attached: their answers go to its id, which no later replica has.
                     lacking::Carried {
                         editor_calls: lacking::EditorCalls::default(),
                         lost_edits: false,
+                        made_on: None,
                         ..replica.carry(epoch)
                     }
                 })
@@ -1056,9 +1057,9 @@ impl Module {
             Effect::KeepCarried {
                 replica,
                 epoch,
-                restarts,
+                positions,
                 carried,
-            } => ops::with_parent(replica, || host::keep_carried(epoch, restarts, carried)),
+            } => ops::with_parent(replica, || host::keep_carried(epoch, positions, carried)),
             Effect::Rebase {
                 replica,
                 epoch,

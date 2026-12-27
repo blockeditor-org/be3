@@ -954,7 +954,7 @@ impl Inner {
                 origin: self.next_commit + 1,
                 numbering: Default::default(),
                 doubtful_through: 0,
-                kept_restart: 0,
+                kept_on: Default::default(),
                 restart_limit: None,
                 kept_through: 0,
                 kept_submitted: 0,

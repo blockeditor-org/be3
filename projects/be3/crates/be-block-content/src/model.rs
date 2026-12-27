@@ -253,6 +253,10 @@ impl<R: Root> LiveEdit for Document<R> {
         None
     }
 
+    fn follow(&mut self, other: &Self) {
+        Document::follow(self, other);
+    }
+
     fn carry_over(
         operation: &Self::Op,
         before: &Self,

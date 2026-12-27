@@ -21,7 +21,7 @@ fn an_editors_edit_made_before_two_restarts_it_was_not_shown_lands() {
 
     sim.deafen(0, 1);
     let mut round = 0;
-    while sim.devices[0].status.restarts < 2 {
+    while sim.devices[0].status.positions.restarts < 2 {
         for _ in 0..20 {
             sim.type_at(0, 2, 0, &format!("scratch {round} "));
             let typed = sim.typed(0, 2).find("start").expect("the text is there");

@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use be_block_commit::{CommitId, MergeResult, Run};
@@ -7,7 +8,7 @@ use be_block_content::{
 };
 use be_block_protocol::{ClientId, Journal, SessionState};
 use be_block_session::Membership;
-use be_block_session::{OpId, Payload, Resume, SessionMessage, SessionOp, Submission};
+use be_block_session::{OpId, Payload, Positions, Resume, SessionMessage, SessionOp, Submission};
 use be_lib_parts::{Hash, PartRef};
 use be_sdk_type_api::{
     CarriedEdit, Change, EditorId, Endpoint, FileChange, JournalStart, Merging, Recipients,
@@ -163,7 +164,7 @@ pub(crate) struct Opened {
     pub(crate) origin: u64,
     pub(crate) numbering: be_block_session::Numbering,
     pub(crate) doubtful_through: u64,
-    pub(crate) kept_restart: u64,
+    pub(crate) kept_on: Positions,
     pub(crate) kept_through: u64,
     pub(crate) kept_submitted: u64,
     pub(crate) carried: Vec<CarriedEdit>,
@@ -599,6 +600,8 @@ struct Logged<Op> {
 
 enum Then {
     Load,
+    /// The commit the edits kept across a stop were made on (`Opened::kept_on`).
+    KeptOn,
     /// The commits the reloads in the journal opened on name (`load`).
     ReloadCommits {
         commits: Vec<CommitId>,
@@ -806,6 +809,23 @@ struct Reported {
     status: Option<Status>,
 }
 
+/// What a replica opened again in place of another is to carry from: what that one had confirmed,
+/// which the edits given again were made on, and what its positions are counted from.
+struct MadeOn<C> {
+    positions: Positions,
+    content: C,
+    /// The reloads its editors were shown (`Replica::reloads`).
+    reloads: u64,
+}
+
+/// What editors showed before a reload (`Replica::shown_before`).
+struct ShownBefore<C> {
+    content: C,
+    /// Its positions are not those of what is visible now, so that an edit made on it may name
+    /// other text there: each is carried over, not only one that would be lost.
+    renumbered: bool,
+}
+
 pub(crate) struct Replica<C: LiveEdit, H> {
     id: ReplicaId,
     content_type: Uuid,
@@ -988,7 +1008,7 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// of theirs made on it is carried from (`carried_over_a_reload`). Only those some editor
     /// may still be showing are kept (`prune_shown`); none after a replacement, which drops
     /// them.
-    shown_before: BTreeMap<u64, C>,
+    shown_before: BTreeMap<u64, ShownBefore<C>>,
     /// Editors said to have fallen further behind than `shown_before` reaches, each once.
     fell_behind: BTreeSet<EditorId>,
     projected: Settling<C>,
@@ -1058,20 +1078,24 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// before the replica joins.
     doubtful_through: u64,
     /// Those edits, in the order made, with the number of the first.
-    doubtful: Vec<C::Op>,
+    doubtful: Vec<(u64, C::Op)>,
     first_doubtful: Option<u64>,
     /// Whether the local edit being taken is doubtful: `edit` keeps what it makes in `doubtful`.
     doubtful_now: bool,
-    /// How many times the session started over before what this replica applied
-    /// (`status.restarts`, `wire::BaseState::restarts`).
-    restarts: u64,
+    /// What the content's positions are counted from (`status.positions`,
+    /// `wire::BaseState::positions`).
+    positions: Positions,
     /// A merge that waits in this device's outbox.
     merge_kept: Option<CommitId>,
-    /// What the host kept across a stop (`opening.kept-restart`, `opening.kept-through`): once
-    /// loaded on an order restarted since, the local edits through `stale_through` are dropped.
-    kept_restart: u64,
+    /// What the host kept across a stop: what it was made on and the last of it
+    /// (`opening.kept-on`, `opening.kept-through`).
+    kept_on: Positions,
     kept_through: u64,
-    stale_through: u64,
+    /// What the edits this replica is given again were made on, until it loaded.
+    made_on: Option<MadeOn<C>>,
+    /// The reload in `shown_before` that stands for what the edits given again were made on and
+    /// the editors showed as this replica opened, when its positions are others (`carry_given`).
+    given_on: Option<u64>,
     /// The last local edit the host submitted for this origin (`opening.kept-submitted`), and
     /// how far a base that no longer names the origin leaves its edits possibly sent.
     kept_submitted: u64,
@@ -1365,6 +1389,15 @@ where
             snapshots_shown: std::mem::take(&mut self.snapshots_shown),
             editor_calls: crate::lacking::EditorCalls { asks, ranges },
             lost_edits: self.order_dropped,
+            made_on: self
+                .loaded
+                .then(|| MadeOn {
+                    positions: self.positions,
+                    content: std::mem::take(&mut self.confirmed),
+                    reloads: self.reloads,
+                })
+                .or_else(|| self.made_on.take())
+                .map(|made_on| Box::new(made_on) as Box<dyn Any>),
             ..self.lacking.carry()
         }
     }
@@ -1406,6 +1439,13 @@ where
     fn adopt(&mut self, mut carried: Carried) {
         self.snapshots_shown = std::mem::take(&mut carried.snapshots_shown);
         self.lost_edits |= carried.lost_edits;
+        let made_on = carried.made_on.take();
+        self.made_on = made_on
+            .and_then(|made_on| made_on.downcast().ok())
+            .map(|made_on| *made_on);
+        if let Some(MadeOn { reloads, .. }) = &self.made_on {
+            self.reloads = *reloads;
+        }
         let calls = std::mem::take(&mut carried.editor_calls);
         self.ranges_before = calls.ranges;
         self.asked_before = calls
@@ -1519,7 +1559,8 @@ where
             acknowledged: BTreeMap::new(),
             holding: BTreeSet::new(),
             snapshots_shown: BTreeMap::new(),
-            reloads: 0,
+            // Past those of any opening its editors were shown by before.
+            reloads: opened.epoch << 32,
             shown_reloads: BTreeMap::new(),
             shown_before: BTreeMap::new(),
             fell_behind: BTreeSet::new(),
@@ -1556,11 +1597,15 @@ where
             doubtful: Vec::new(),
             first_doubtful: None,
             doubtful_now: false,
-            restarts: 0,
+            positions: Positions {
+                commit: opened.head,
+                restarts: 0,
+            },
             merge_kept: None,
-            kept_restart: opened.kept_restart,
+            kept_on: opened.kept_on,
+            made_on: None,
+            given_on: None,
             kept_through: opened.kept_through,
-            stale_through: 0,
             kept_submitted: opened.kept_submitted,
             uncertain_through: 0,
             aged_out: false,
@@ -1925,7 +1970,7 @@ where
 
     /// The session started over (`restarts`), which starts a new run.
     fn restarted(&mut self) {
-        self.restarts += 1;
+        self.positions.restarts += 1;
         self.run.number += 1;
     }
 
@@ -1995,18 +2040,30 @@ where
             content,
             part,
             origins,
-            restarts: self.restarts,
+            positions: self.positions,
         }
         .encode()
     }
 
-    /// Takes the origins a base or reload carries, this replica's own included, and answers the
-    /// type's session state in it; none when it does not decode.
+    /// Takes the origins a base or reload of `commit` carries, this replica's own included, and
+    /// what its positions are counted from, and answers the type's session state in it; none when
+    /// it does not decode.
     /// `at_most` is the sequence the state is had at: an origin noted past it was numbered in
     /// an order that started over since, and counts as held there.
-    fn adopt_base_state(&mut self, bytes: &[u8], at_most: u64) -> Option<Vec<u8>> {
+    fn adopt_base_state(
+        &mut self,
+        bytes: &[u8],
+        at_most: u64,
+        commit: Option<CommitId>,
+    ) -> Option<Vec<u8>> {
         let state = crate::wire::BaseState::decode(bytes)?;
-        self.restarts = self.restarts.max(state.restarts);
+        self.positions = Positions {
+            commit: match state.content.is_empty() && state.part.is_none() {
+                true => commit,
+                false => state.positions.commit,
+            },
+            restarts: self.positions.restarts.max(state.positions.restarts),
+        };
         let full = state.origins.len() >= crate::wire::BaseState::KEPT_ORIGINS;
         self.aged_out = full
             && !state
@@ -2284,13 +2341,9 @@ where
                 rebuild = true;
                 continue;
             }
-            if number <= self.stale_through || number <= self.uncertain_through {
-                let why = match number <= self.stale_through {
-                    true => STALE_EDIT,
-                    false => UNCERTAIN_EDIT,
-                };
+            if number <= self.uncertain_through {
                 self.lacking.add_dropped(C::encode_operation(&operation));
-                self.error(why);
+                self.error(UNCERTAIN_EDIT);
                 rebuild = true;
                 continue;
             }
@@ -2298,6 +2351,8 @@ where
                 None => operation,
                 Some(carried) => {
                     rebuild = true;
+                    let carried =
+                        carried.and_then(|carried| self.carried_from(self.given_on, carried));
                     match carried {
                         Some(carried) => carried,
                         None => continue,
@@ -2306,7 +2361,7 @@ where
             };
             if number <= self.doubtful_through || self.first_doubtful.is_some() {
                 self.first_doubtful.get_or_insert(number);
-                self.doubtful.push(operation);
+                self.doubtful.push((number, operation));
                 continue;
             }
             let last = number.max(self.carried_through);
@@ -2475,7 +2530,7 @@ where
         for unsent in &self.unsent {
             content.apply(&unsent.operation);
         }
-        for operation in &self.doubtful {
+        for (_, operation) in &self.doubtful {
             content.apply(operation);
         }
         content
@@ -2489,11 +2544,8 @@ where
         if local && self.edit_number() <= self.own_through {
             return self.job_already_ordered(job);
         }
-        if local && self.edit_number() <= self.stale_through {
-            return self.job_stale(job, STALE_EDIT);
-        }
         if local && self.edit_number() <= self.uncertain_through {
-            return self.job_stale(job, UNCERTAIN_EDIT);
+            return self.job_uncertain(job);
         }
         // What follows a doubtful edit waits behind it: numbered here, it would be sealed before
         // the edit it was made on, and given again with it once the replica joins.
@@ -2501,9 +2553,12 @@ where
             local && (self.edit_number() <= self.doubtful_through || self.first_doubtful.is_some());
         if local && let Some(carried) = self.carried_over(self.edit_number()) {
             self.job_already_ordered(job);
-            if let Some(operation) = carried {
+            if let Some(operation) = carried
+                && let Some(operation) = self.carried_from(self.given_on, operation)
+            {
                 self.record_and_edit(operation, None, None, self.now);
             }
+            self.keep_carried_from(self.given_on);
             self.doubtful_now = false;
             return;
         }
@@ -2541,10 +2596,9 @@ where
         )
     }
 
-    /// A local edit kept across a stop and made before a restart of the order since: what it
-    /// was made on is gone, so it is dropped, its editor told it was not sent, and a change
+    /// A local edit the order may hold already: it is dropped, its editor told, and a change
     /// answered as not made.
-    fn job_stale(&mut self, job: Job<C>, why: &str) {
+    fn job_uncertain(&mut self, job: Job<C>) {
         match job {
             Job::Input(Input::Message {
                 from: Endpoint::Editor(editor),
@@ -2554,7 +2608,7 @@ where
                 Some(FromEditor::Operate { operation, .. }) => {
                     *self.acknowledged.entry(editor).or_default() += 1;
                     self.lacking.add_dropped(operation);
-                    self.error(why);
+                    self.error(UNCERTAIN_EDIT);
                 }
                 Some(FromEditor::Gesture { .. } | FromEditor::Break | FromEditor::Replace(_))
                 | None => {}
@@ -2958,7 +3012,7 @@ where
         self.settle_at(head, through);
         self.sealed_state = state;
         self.merge_retry.settled();
-        self.landed_anew(shown);
+        self.landed_anew(shown, false);
     }
 
     /// What every reload does before it lands: peers' layers, made on what it replaces, leave
@@ -2976,8 +3030,12 @@ where
     }
 
     /// Shows the reload that landed, over what the editors showed before (`leave_shown`).
-    fn landed_anew(&mut self, shown: Option<C>) {
-        if let Some(shown) = shown {
+    fn landed_anew(&mut self, shown: Option<C>, renumbered: bool) {
+        if let Some(content) = shown {
+            let shown = ShownBefore {
+                content,
+                renumbered,
+            };
             self.shown_before.insert(self.reloads, shown);
             self.reloads += 1;
             self.prune_shown();
@@ -3140,6 +3198,7 @@ where
                         // Its editors are told it will not open rather than left loading.
                         self.resnapshot = true;
                     }
+                    Then::KeptOn => self.kept_read(C::default()),
                     Then::Sealed(seal) => self.seal_unread(seal, error),
                     Then::FastForwardMerge { .. } | Then::Merge { .. } => self.merge_failed(error),
                     Then::Reload { .. } => self.error(error),
@@ -3197,6 +3256,7 @@ where
                     self.load(loaded);
                 }
             }
+            Then::KeptOn => self.kept_read(next()),
             Then::Reload {
                 op,
                 commit,
@@ -3208,7 +3268,8 @@ where
                 self.seal_read_retry.settled();
                 self.run = seal.run;
                 let state = seal.state.as_deref();
-                match state.map(|state| self.adopt_base_state(state, seal.through)) {
+                match state.map(|state| self.adopt_base_state(state, seal.through, Some(seal.head)))
+                {
                     Some(Some(state)) if !state.is_empty() => {
                         if content.adopt_session_state(&state).is_err() {
                             self.incompatible = true;
@@ -4088,6 +4149,15 @@ where
         if unread.is_empty() {
             let commits = self.journal_reload_commits();
             if commits.is_empty() {
+                // What the edits kept across a stop were made on, which no replica here holds.
+                let kept_on = self
+                    .kept_on
+                    .commit
+                    .filter(|_| self.kept_through > 0 && self.made_on.is_none());
+                if kept_on.is_some() && kept_on != self.base {
+                    self.opened_content = Some(content);
+                    return self.read(vec![kept_on], Then::KeptOn);
+                }
                 return self.loaded(content);
             }
             self.opened_content = Some(content);
@@ -4175,7 +4245,27 @@ where
         commits
     }
 
+    /// The commit the edits kept across a stop were made on, loaded afresh: nothing for one that
+    /// cannot be read, on which those that name positions name none.
+    fn kept_read(&mut self, content: C) {
+        self.made_on = Some(MadeOn {
+            positions: self.kept_on,
+            content,
+            reloads: self.reloads,
+        });
+        if let Some(loaded) = self.opened_content.take() {
+            self.load(loaded);
+        }
+    }
+
     fn loaded(&mut self, content: C) {
+        if self.made_on.is_none() && self.kept_through > 0 {
+            self.made_on = Some(MadeOn {
+                positions: self.kept_on,
+                content: content.clone(),
+                reloads: self.reloads,
+            });
+        }
         self.confirmed = content;
         self.sealed_state = self.confirmed.session_state();
         let journal = self
@@ -4201,7 +4291,8 @@ where
                     .map_or(journal.base.sequence, |entry| entry.sequence)
                     .max(journal.base.sequence);
                 // How often it started over stays, and whose edits it holds.
-                let _ = self.adopt_base_state(&journal.base.state, last);
+                let _ = self.adopt_base_state(&journal.base.state, last, None);
+                self.positions.commit = self.base;
                 self.starts_over = Some(self.run.order);
                 self.applied = last;
                 self.sealed = last;
@@ -4224,7 +4315,11 @@ where
             if reload_of_base && let Some(base) = self.base {
                 self.reload_commits.insert(base, self.confirmed.clone());
             }
-            match self.adopt_base_state(&journal.base.state, journal.base.sequence) {
+            match self.adopt_base_state(
+                &journal.base.state,
+                journal.base.sequence,
+                journal.base.commit,
+            ) {
                 Some(state) if !state.is_empty() => {
                     if self.confirmed.adopt_session_state(&state).is_err() {
                         self.incompatible = true;
@@ -4270,12 +4365,6 @@ where
             }
         }
         self.reload_commits.clear();
-        // Local edits kept across a stop were made before a restart the order had since: what
-        // they were made on is gone.
-        if self.restarts > self.kept_restart {
-            self.stale_through = self.kept_through;
-            self.carried.clear();
-        }
         // The order's base names only its most recent origins: one aged out of it may hold what
         // this origin submitted though no entry says so. Sent again, it could land twice.
         if self.aged_out && !self.own_in_journal && self.kept_submitted > self.own_through {
@@ -4289,10 +4378,7 @@ where
         self.read_on();
         self.check_build();
         self.start_over();
-        // The host keeps its edits under the restarts it is told of, and one goes no sooner.
-        if self.restarts > self.kept_restart {
-            self.report();
-        }
+        self.carry_given();
     }
 
     /// Applies an entry of the journal opened on, as the order applies it: an operation, or a
@@ -4384,6 +4470,7 @@ where
             return;
         };
         self.restarted();
+        self.positions.commit = Some(commit);
         let (carried, any) = self.carried_from_seal(at_seal, fresh, through, sequence);
         self.confirmed = carried;
         // Where it leaves the replica, as `reloaded` leaves it: on the commit, with undo stopped
@@ -4432,7 +4519,7 @@ where
             Payload::Part(part) => self.payloads.get(&part).cloned().unwrap_or_default(),
         };
         let mut content = fresh.clone();
-        match self.adopt_base_state(&state, sequence) {
+        match self.adopt_base_state(&state, sequence, Some(commit)) {
             Some(state) if !state.is_empty() => {
                 if content.adopt_session_state(&state).is_err() {
                     self.incompatible = true;
@@ -4757,7 +4844,7 @@ where
         // A restart's state is its seal's, which the content it loads afresh does not take: it
         // is what the entries numbered after the seal were made on (`carried_from_seal`).
         let mut at_seal = None;
-        match self.adopt_base_state(&state, op.sequence) {
+        match self.adopt_base_state(&state, op.sequence, Some(commit)) {
             Some(state) if restart => {
                 let mut old = content.clone();
                 if old.adopt_session_state(&state).is_err() {
@@ -4792,6 +4879,10 @@ where
         self.replaced_at = op.sequence;
         if restart {
             self.restarted();
+            self.positions.commit = Some(commit);
+            for shown in self.shown_before.values_mut() {
+                shown.renumbered = true;
+            }
             self.carry_pending(before);
             self.history.restart();
             self.restarted_at = Some(commit);
@@ -4841,7 +4932,7 @@ where
         if let Some(id) = sent.and_then(|sent| sent.reply) {
             self.reply(id, Answer::Changed(true));
         }
-        self.landed_anew(shown);
+        self.landed_anew(shown, restart);
     }
 
     /// A restart of this holder's landed, or never will: a head that moved meanwhile is
@@ -5051,7 +5142,7 @@ where
         if self.layered() {
             if self.doubtful_now {
                 self.first_doubtful.get_or_insert(self.edit_number());
-                self.doubtful.push(operation);
+                self.doubtful.push((self.edit_number(), operation));
                 self.rebuild_visible();
                 self.flush();
                 return true;
@@ -5096,7 +5187,7 @@ where
                 origin,
             );
             self.first_doubtful.get_or_insert(self.edit_number());
-            self.doubtful.push(operation);
+            self.doubtful.push((self.edit_number(), operation));
             return true;
         }
         let unsettled = self.unsettled() + 1;
@@ -5562,12 +5653,17 @@ where
                 // The host's own edits are no one's to undo (`HOST_EDITOR`).
                 let took = editable
                     && C::decode_operation(&bytes).is_ok_and(|operation| {
-                        let operation = self.carried_over_a_reload(editor, operation);
                         let operation = match editor {
                             be_sdk_type_api::HOST_EDITOR => {
                                 self.made_on_what_the_host_reads(operation)
                             }
-                            _ => operation,
+                            _ => {
+                                let shown = self.shown_reloads.get(&editor).copied();
+                                self.carried_from(shown, operation)
+                            }
+                        };
+                        let Some(operation) = operation else {
+                            return false;
                         };
                         match (editor, self.held_now) {
                             // Made in its editor's open tentative gesture: held in the layer.
@@ -5585,6 +5681,9 @@ where
                             _ => self.record_and_edit(operation, Some(editor), gesture, at),
                         }
                     });
+                if !matches!(self.held_now, Some(_)) {
+                    self.keep_carried_from(self.shown_reloads.get(&editor).copied());
+                }
                 // A refused operation never lands as the editor's, so it is told what holds
                 // now: otherwise it would take a later one landing as its own for this one.
                 if !took && !voided && !self.holding.contains(&editor) {
@@ -5592,6 +5691,8 @@ where
                 }
             }
             FromEditor::Shown { reloads } => {
+                // Given again, it says what a replica before this one showed.
+                let reloads = reloads.max(self.given_on.unwrap_or(0));
                 self.shown_reloads.insert(editor, reloads);
                 self.fell_behind.remove(&editor);
                 self.prune_shown();
@@ -6082,7 +6183,8 @@ where
         // The host's own editor is shown nothing and says nothing: its edits are made on what the
         // replica holds when it sends them.
         if editor != be_sdk_type_api::HOST_EDITOR {
-            self.shown_reloads.insert(editor, self.reloads);
+            self.shown_reloads
+                .insert(editor, self.given_on.unwrap_or(self.reloads));
         }
         // Its snapshot waits for `resent`, after what the host gives again of its edits.
         self.holding.insert(editor);
@@ -6355,7 +6457,7 @@ where
         let status = Status {
             head: self.base,
             holder: self.is_holder(),
-            restarts: self.restarts,
+            positions: self.positions,
             clean: self.is_clean() && !unconfirmed,
             journaled: !unconfirmed,
             unjournaled: unconfirmed.then(|| self.unjournaled()),
@@ -6485,7 +6587,7 @@ where
         for unsent in &self.unsent {
             visible.apply(&unsent.operation);
         }
-        for operation in &self.doubtful {
+        for (_, operation) in &self.doubtful {
             visible.apply(operation);
         }
         self.beneath = None;
@@ -6713,32 +6815,100 @@ where
             && (self.alone() || state > limit.saturating_mul(RESTART_CEILING))
     }
 
-    /// An edit `editor` made on what it showed before a reload it has not said it was shown
-    /// (`FromEditor::Shown`), carried onto what the reloads left (`carried_if_lost`).
-    fn carried_over_a_reload(&mut self, editor: EditorId, operation: C::Op) -> C::Op {
-        let Some(before) = self
-            .shown_reloads
-            .get(&editor)
-            .filter(|shown| **shown < self.reloads)
-            .and_then(|shown| self.shown_before.get_mut(shown))
-        else {
-            return operation;
+    /// What the edits given again were made on, and the editors still show, is carried from as
+    /// what a reload replaced is, when its positions are not those of the content opened on.
+    fn carry_given(&mut self) {
+        let Some(made_on) = self.made_on.take() else {
+            return;
         };
-        let carried = carried_if_lost(&operation, before, &self.visible, self.client);
-        before.apply(&operation);
-        carried.unwrap_or(operation)
+        if made_on.positions == self.positions {
+            return;
+        }
+        self.given_on = Some(self.reloads);
+        let shown = ShownBefore {
+            content: made_on.content,
+            renumbered: true,
+        };
+        self.shown_before.insert(self.reloads, shown);
+        self.reloads += 1;
+        // The host keeps its edits with the positions it is told of.
+        self.report();
     }
 
-    /// The host's own edit (`HOST_EDITOR`) as it goes on the visible content. The host makes it
-    /// on what it reads of the block (be-host-stack's `content`), the content's stored form,
-    /// whose sequences come back with ids of their own (a text's items as plain bytes): one
-    /// that names items only the live content has would land nowhere, so it is carried over as
-    /// made on that form, as an editor's made before a reload is.
-    fn made_on_what_the_host_reads(&self, operation: C::Op) -> C::Op {
-        let Ok(read) = C::decode(&self.visible.encode()) else {
-            return operation;
+    /// An edit made on what the reload `shown` showed, carried onto what is visible when it was
+    /// reloaded since; none when nothing of it is left. One that names what was never there (an
+    /// edit made on others' of an order that is gone) is told as not sent.
+    fn carried_from(&mut self, shown: Option<u64>, operation: C::Op) -> Option<C::Op> {
+        let Some(before) = shown.and_then(|shown| self.shown_before.get_mut(&shown)) else {
+            return Some(operation);
         };
-        carried_if_lost(&operation, &read, &self.visible, self.client).unwrap_or(operation)
+        if !before.renumbered {
+            let content = &mut before.content;
+            let carried = carried_if_lost(&operation, content, &self.visible, self.client);
+            content.apply(&operation);
+            return Some(carried.unwrap_or(operation));
+        }
+        let mut content = before.content.clone();
+        content.follow(&self.visible);
+        let carried = C::carry_over(&operation, &content, &self.visible, self.client);
+        content.apply(&operation);
+        let made_on = std::mem::replace(&mut before.content, content);
+        if carried.is_none() {
+            let mut made = made_on.clone();
+            made.apply(&operation);
+            if made.encode() == made_on.encode() {
+                self.lacking.add_dropped(C::encode_operation(&operation));
+                self.error(STALE_EDIT);
+            }
+        }
+        carried
+    }
+
+    /// Has the host keep what the edits not yet numbered became, once one made on what the reload
+    /// `shown` showed was carried onto other positions.
+    fn keep_carried_from(&mut self, shown: Option<u64>) {
+        if shown
+            .and_then(|shown| self.shown_before.get(&shown))
+            .is_none_or(|before| !before.renumbered)
+        {
+            return;
+        }
+        let pending = self
+            .pending
+            .iter()
+            .filter_map(|sent| Some((sent.through, sent.operation.as_ref()?)));
+        let unsent = self
+            .unsent
+            .iter()
+            .map(|unsent| (unsent.through, &unsent.operation));
+        let doubtful = self.doubtful.iter().map(|(through, made)| (*through, made));
+        let mut carried: Vec<CarriedEdit> = pending
+            .chain(unsent)
+            .chain(doubtful)
+            .map(|(through, operation)| CarriedEdit {
+                through,
+                operation: Some(C::encode_operation(operation)),
+            })
+            .collect();
+        let through = self.edits_through();
+        if carried.last().is_none_or(|last| last.through < through) {
+            carried.push(CarriedEdit {
+                through,
+                operation: None,
+            });
+        }
+        self.keep_carried(carried);
+    }
+
+    /// The host's own edit (`HOST_EDITOR`) as it goes on the visible content; none when nothing
+    /// of it is left. The host makes it on what it reads of the block (be-host-stack's
+    /// `content`), the content's stored form, which holds no positions: it is carried from that
+    /// form, as an edit made before a restart is.
+    fn made_on_what_the_host_reads(&self, operation: C::Op) -> Option<C::Op> {
+        let Ok(read) = C::decode(&self.visible.encode()) else {
+            return Some(operation);
+        };
+        C::carry_over(&operation, &read, &self.visible, self.client)
     }
 
     /// Lets go of what no editor may still be showing: the content before each reload every
@@ -6852,14 +7022,14 @@ where
             .reported
             .status
             .as_ref()
-            .is_none_or(|status| status.restarts != self.restarts)
+            .is_none_or(|status| status.positions != self.positions)
         {
             self.report();
         }
         self.out.push(Effect::KeepCarried {
             replica: self.id,
             epoch: self.epoch,
-            restarts: self.restarts,
+            positions: self.positions,
             carried,
         });
     }
@@ -7165,8 +7335,8 @@ fn carried_from_seal<'a, C: LiveEdit>(
     (new, any)
 }
 
-/// `operation`, made on `before`, as it goes on `after`, the content a reload left: unchanged
-/// where it still applies, and otherwise as what it visibly did on `before` (`carry_over`), at
+/// `operation`, made on `before`, as it goes on `after`, content a reload left that counts its
+/// positions as `before` does: unchanged where it still applies, and otherwise as what it visibly did on `before` (`carry_over`), at
 /// the same place: the carry is positional, so where the content moved meanwhile it lands where
 /// the edit's place is now, not where its meaning went. None when nothing of it is left. One
 /// that changes nothing on `before` either goes unchanged.

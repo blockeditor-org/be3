@@ -19,7 +19,7 @@ fn a_merge_whose_state_is_too_large_to_go_inline_goes_by_a_part() {
     sim.unstall();
     sim.advance(crate::QUIET_INTERVAL);
 
-    assert_eq!(sim.devices[0].status.restarts, 0, "no restart");
+    assert_eq!(sim.devices[0].status.positions.restarts, 0, "no restart");
     assert!(sim.parts_put > 0, "the state went by a part");
     assert_eq!(prose(&sim.content(0)), "AoBne\ntwo\nTHREE");
     assert_eq!(prose(&sim.head_content()), "AoBne\ntwo\nTHREE");

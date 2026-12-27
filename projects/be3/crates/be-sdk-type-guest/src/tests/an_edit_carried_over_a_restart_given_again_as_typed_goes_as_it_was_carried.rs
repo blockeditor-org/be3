@@ -56,8 +56,8 @@ fn an_edit_carried_over_a_restart_given_again_as_typed_goes_as_it_was_carried() 
         .collect();
     sim.stalled_from = None;
     let [first, carried] = <[_; 2]>::try_from(held).expect("submitted as typed and carried over");
-    let restarts = sim.devices[1].status.restarts;
-    assert!(restarts > 0, "the session restarted");
+    let made_on = sim.devices[1].status.positions;
+    assert!(made_on.restarts > 0, "the session restarted");
     let held = Submitted::decode(&carried.payload).expect("a submission decodes");
     assert!(
         matches!(&held.entry, Entry::Operation(be_block_session::Payload::Inline(bytes))
@@ -65,7 +65,7 @@ fn an_edit_carried_over_a_restart_given_again_as_typed_goes_as_it_was_carried() 
         "carrying it over rewrote the edit"
     );
 
-    sim.kept_opening = Some((restarts, 0));
+    sim.kept_opening = Some((made_on, 0));
     sim.kept_submitted = held.through;
     sim.carried = sim.kept_carried[&1].clone();
     // The submissions taken on their way are never answered: the replica they went from is
