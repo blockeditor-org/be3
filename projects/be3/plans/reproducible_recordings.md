@@ -60,7 +60,11 @@ Built for one guest (projects/be3/guides/running/replay.md; be-tool-replay). Lef
 
 The budget: 0.1 ms of CPU a frame at 120 Hz over all threads, 1 MB of memory, 100 MB written in an
 hour of use, and nothing at all while idle. The performance report's `recorder:` line and
-be-tool-bench's `app-recorder` say what it is.
+be-tool-bench's `app-recorder` say what it is. Measured on a Linux VM with steps 1 to 5, optimised, in
+six passes of nonstop gestures: 4 to 10 µs a step on the recorder's thread, 151 to 152 MB an hour, at
+most 2.1 MB waiting (4.2 MB in one pass), and in a minute left alone one more wakeup for about each
+frame drawn. The disk and the memory are over the budget; the `recorder:` line of a phone in ordinary
+use decides whether they need work.
 
 ## Steps
 
@@ -68,8 +72,7 @@ In order, by one builder; each leans on those before.
 
 ### 6. Snapshots
 be-wasm-host, be-host-recorder. If a phone's copy of the root proves over 30 ms in all, first leave
-out the pages still equal to the module's own data. The root's memory that is copied and measured at
-each mark to tell that (`MemoryCost`) goes once a report from the phone has answered.
+out the pages still equal to the module's own data.
 Done when: a test with a limit of a few KB takes snapshots under typing and scrolling, each replays
 with matching hashes, no frame waits on a copy, the disk stays in its bound, and the secrets' test
 passes with snapshots.
