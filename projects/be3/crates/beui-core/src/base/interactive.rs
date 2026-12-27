@@ -1,6 +1,8 @@
 use beui_types::WindowId;
 use std::any::Any;
 
+use be_lib_stable_hash::HashMap;
+
 use crate::base::overlay::OverlayNode;
 use crate::focus::Focus;
 use crate::painter::Painter;
@@ -445,6 +447,19 @@ impl Document {
         }
     }
 
+    /// What text typed while it has the focus goes to.
+    pub fn set_interactive_on_text(
+        &mut self,
+        id: NodeOf<InteractiveNode>,
+        on_text: Callback<String>,
+    ) {
+        match on_text.is_empty() {
+            true => self.typed_into.remove(&id.id()),
+            false => self.typed_into.insert(id.id()),
+        };
+        self.focus_mut(id).on_text = on_text;
+    }
+
     pub fn set_interactive_press_focus(&mut self, id: NodeOf<InteractiveNode>, press_focus: bool) {
         if self.arena.get_as::<InteractiveNode>(id).press_focus != press_focus {
             self.arena.touch_mut_as::<InteractiveNode>(id).press_focus = press_focus;
@@ -675,23 +690,60 @@ impl Document {
     /// Where a press leaves the focus where it is: the nodes of `window` with `press_focus` off,
     /// but for what is typed into inside them, which takes it (`interact::pointer::focus_target`).
     pub fn press_keeps_focus(&self, window: WindowId) -> Vec<Rect> {
+        let mut above = HashMap::default();
+        let mut typed_into: HashMap<NodeId, Vec<Rect>> = HashMap::default();
+        for id in &self.typed_into {
+            let takes_focus = |node: &InteractiveNode| node.press_focus;
+            if !crate::interact::hit::interactive(self, *id).is_some_and(takes_focus) {
+                continue;
+            }
+            let Some(rect) = self.rects.visible(id) else {
+                continue;
+            };
+            let mut within = *id;
+            while let Some(keeper) = self.keeper_above(within, &mut above) {
+                typed_into.entry(keeper).or_default().push(rect);
+                within = keeper;
+            }
+        }
         self.focus_keepers
             .iter()
             .filter(|id| self.arena.contains(**id) && self.window_of(**id) == window)
-            .filter_map(|id| Some((*id, self.rects.visible(id)?)))
-            .flat_map(|(id, rect)| {
-                let typed_into: Vec<Rect> = self
-                    .focusables_beneath(id)
-                    .into_iter()
-                    .filter(|id| {
-                        crate::interact::hit::interactive(self, *id)
-                            .is_some_and(|node| node.press_focus && node.takes_text())
-                    })
-                    .filter_map(|id| self.rects.visible(&id))
-                    .collect();
-                rect.subtract(&typed_into)
+            .filter_map(|id| Some((id, self.rects.visible(id)?)))
+            .flat_map(|(id, rect)| match typed_into.get(id) {
+                Some(typed_into) => rect.subtract(typed_into),
+                None => vec![rect],
             })
             .collect()
+    }
+
+    /// The nearest node above `node` with `press_focus` off, unless a frame that takes no presses
+    /// is between them. `above` holds the answers so far, for what many nodes are in alike.
+    fn keeper_above(
+        &self,
+        node: NodeId,
+        above: &mut HashMap<NodeId, Option<NodeId>>,
+    ) -> Option<NodeId> {
+        if let Some(known) = above.get(&node) {
+            return *known;
+        }
+        let mut walked = vec![node];
+        let mut at = self.arena.parent(node);
+        let found = loop {
+            let Some(id) = at.filter(|id| self.arena.contains(*id) && !self.is_inert(*id)) else {
+                break None;
+            };
+            if self.focus_keepers.contains(&id) {
+                break Some(id);
+            }
+            if let Some(known) = above.get(&id) {
+                break *known;
+            }
+            walked.push(id);
+            at = self.arena.parent(id);
+        };
+        above.extend(walked.into_iter().map(|node| (node, found)));
+        found
     }
 
     pub fn press_claims(&self, window: WindowId) -> Vec<(Modifiers, Rect)> {

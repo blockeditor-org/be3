@@ -106,6 +106,8 @@ pub struct Document {
     pub(crate) press_claimants: HashSet<NodeId>,
     /// The nodes with `press_focus` off.
     pub(crate) focus_keepers: HashSet<NodeId>,
+    /// The focusable nodes that hear text typed.
+    pub(crate) typed_into: HashSet<NodeId>,
     raised: HashSet<NodeId>,
     /// The texts that show a selection's or a caret's handles.
     handled_texts: HashSet<NodeId>,
@@ -309,6 +311,7 @@ impl Document {
             actions: crate::actions::DocumentActions::new(),
             press_claimants: HashSet::default(),
             focus_keepers: HashSet::default(),
+            typed_into: HashSet::default(),
             raised: HashSet::default(),
             handled_texts: HashSet::default(),
             handled: HashMap::default(),

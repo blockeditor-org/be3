@@ -113,6 +113,7 @@ impl Document {
         self.placed_pass.remove(&id);
         self.press_claimants.remove(&id);
         self.focus_keepers.remove(&id);
+        self.typed_into.remove(&id);
         self.raised.remove(&id);
         self.handled_texts.remove(&id);
         self.drawing_surfaces.remove(&id);

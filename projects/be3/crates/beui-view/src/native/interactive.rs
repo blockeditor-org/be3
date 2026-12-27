@@ -96,7 +96,6 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
             focus.on_activate_change = on_activate_change;
             focus.on_activate = on_activate;
             focus.on_step = on_step;
-            focus.on_text = on_text;
             focus.on_ime = on_ime;
             focus.on_key = on_key;
             focus.on_motion = on_motion;
@@ -109,6 +108,9 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         node.on_wheel = on_wheel;
         node.on_forward = on_forward;
         document.set_interactive_on_press_outside(interactive, on_press_outside);
+        if focusable {
+            document.set_interactive_on_text(interactive, on_text);
+        }
         if let Some(child) = children {
             document.set_interactive_child(interactive, child);
         }
