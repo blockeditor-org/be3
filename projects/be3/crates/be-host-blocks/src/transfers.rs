@@ -1070,7 +1070,7 @@ impl Transfers {
                 Some(ChildAnswer::Refused(why)) => {
                     match why {
                         Refusal::Type => refuse_forgotten(into, &name),
-                        Refusal::Newer => refuse_newer(into),
+                        Refusal::Newer => refuse_newer(into, &name, "moved"),
                     }
                     return;
                 }
@@ -1202,7 +1202,9 @@ impl Transfers {
                 match answer.answer() {
                     None => self.reorders.push(reorder),
                     Some(ChildAnswer::Refused(Refusal::Type)) => refuse_reorder(parent, child),
-                    Some(ChildAnswer::Refused(Refusal::Newer)) => refuse_newer(parent),
+                    Some(ChildAnswer::Refused(Refusal::Newer)) => {
+                        refuse_newer(parent, &name_of(child, "that block"), "moved");
+                    }
                     Some(ChildAnswer::Made) => self.arrivals.extend(reorder.group),
                     Some(ChildAnswer::Lost) => {}
                 }
@@ -1641,7 +1643,7 @@ impl Transfers {
                 Some(ChildAnswer::Refused(why)) => {
                     match why {
                         Refusal::Type => refuse_copy(copy.container),
-                        Refusal::Newer => refuse_newer(copy.container),
+                        Refusal::Newer => refuse_newer(copy.container, "that block", "copied"),
                     }
                     continue;
                 }
@@ -2353,7 +2355,7 @@ pub fn name_of(block: Uuid, otherwise: &str) -> String {
 /// in.
 fn refuse_transfer(container: Uuid, child: &str, into: bool, why: Refusal) {
     if why == Refusal::Newer {
-        return refuse_newer(container);
+        return refuse_newer(container, child, "moved");
     }
     let container = name_of(container, "That block");
     be_host_base::notices::refuse(match into {
@@ -2362,10 +2364,15 @@ fn refuse_transfer(container: Uuid, child: &str, into: bool, why: Refusal) {
     });
 }
 
-/// A newer build changed what `container` would change.
-fn refuse_newer(container: Uuid) {
+/// The block called `child` was not `done` (moved or copied), as a newer build changed what
+/// `container` would change: nothing of it waits.
+fn refuse_newer(container: Uuid, child: &str, done: &str) {
     let container = name_of(container, "that block");
-    be_host_base::notices::refuse(be_block_content::changed_by_newer(&container));
+    let child = capitalized(child);
+    be_host_base::notices::refuse(format!(
+        "{child} wasn't {done}: a newer version of be-host changed {container}. Update this \
+         device, then try again."
+    ));
 }
 
 /// A container cannot put the block called `child` back as it was: it no longer has the step

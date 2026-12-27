@@ -14,7 +14,9 @@ fn a_block_moved_into_a_folder_a_newer_build_wrote_stays_where_it_was() {
     let source = SidebarDragSource::Block(files);
     transfers.queue_move(&mut host, Change::own(), note, NOTE, source, newer, false);
     step_until(&mut transfers, &mut host, "answered it", str::is_empty);
-    assert!(refused("A newer version of be-host changed Newer folder"));
+    assert!(refused(
+        "Note wasn't moved: a newer version of be-host changed Newer folder. Update this device, then try again."
+    ));
     be_host_stack::flush();
     wait_lists(files, &[note]);
     assert_eq!(parent_now(note), Some(BlockParent::Block(files)));
