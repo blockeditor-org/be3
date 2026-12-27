@@ -11,7 +11,7 @@ use be_wasm_ops::MethodId;
 
 use crate::{
     hash::Hash,
-    log::{Entry, Header, Reader},
+    log::{Entry, Given, Reader},
 };
 
 /// A guest stepped through its recording, alone.
@@ -101,11 +101,6 @@ impl Replay {
             started: Some(at),
             differs: None,
         })
-    }
-
-    /// What `recording` says of its guest.
-    pub fn header(recording: &[u8]) -> Result<Header, String> {
-        Reader::new(recording.to_vec()).map(|(_, header)| header)
     }
 
     /// Stops the step under way: for one that hangs, as it did when it was recorded.

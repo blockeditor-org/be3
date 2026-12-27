@@ -15,8 +15,29 @@ use super::*;
 /// How long the strip says that a moment was marked.
 const MARKED: Duration = Duration::from_secs(4);
 
-const PRIVACY: &str = "Each report holds a picture of the window, what you write here and how fast \
-    the app ran. They stay on this device until you save them somewhere or delete them.";
+/// What is in the reports, whose recordings reach back to `since`.
+fn privacy(since: Option<String>) -> String {
+    let since = since.map_or_else(String::new, |since| format!(" since {since}"));
+    format!(
+        "Each report holds a picture of the window, what you write here, how fast the app ran, and \
+         what you did and what was open{since}: its text, names and pictures, contacts' names and \
+         emails, what you pasted, and whatever a terminal showed, passwords typed there or in \
+         ordinary text included. Password fields, your account's keys and the apps that use files \
+         or the network are left out. The reports stay on this device until you save them somewhere \
+         or delete them."
+    )
+}
+
+/// The moment `nanos` since the Unix epoch, by its day and time.
+fn moment(nanos: u64, offset: i32) -> String {
+    let at = local(nanos, offset);
+    format!(
+        "{} {}, {}",
+        at.date.day,
+        at.date.month_name(),
+        at.time.format(HourCycle::H24)
+    )
+}
 
 #[component]
 pub(super) fn Reports(
@@ -60,7 +81,10 @@ fn Strip(shown: Shown) -> NodeId {
                 .time
                 .format(HourCycle::H24)
         ),
-        None => "Tap here when something goes wrong".to_owned(),
+        None => match reporting.with(|reporting| reporting.left_out.join(", ")) {
+            none if none.is_empty() => "Tap here when something goes wrong".to_owned(),
+            left_out => format!("Tap when something goes wrong. Not recorded: {left_out}"),
+        },
     });
     let color = create_memo(move || match says.get() {
         true => TextColor::Success,
@@ -147,7 +171,11 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
             }}
             description={move || match stopped.get() {
                 Some(why) => format!("It stopped because {why}."),
-                None => PRIVACY.to_owned(),
+                None => privacy(
+                    reporting
+                        .with(|reporting| reporting.since)
+                        .map(|since| moment(since, shown.utc_offset.get())),
+                ),
             }}
             narrow=true
         >
@@ -187,7 +215,7 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
                     />
                 </Show>
             </List>
-            <Saved save={shown.save} />
+            <Saved shown />
             <Show
                 value={some}
                 fallback={|| view! {
@@ -209,19 +237,43 @@ fn Listed(shown: Shown, on_pictured: Callback<u64>, on_save: Callback<Vec<u64>>)
 
 /// What came of saving, which offers to delete what was saved.
 #[component]
-fn Saved(save: Signal<Save>) -> NodeId {
+fn Saved(shown: Shown) -> NodeId {
+    let save = shown.save;
     let says = create_memo(move || {
         save.with(|save| match save {
             Save::None | Save::Asked => None,
-            Save::Done { saved, .. } => Some(match saved {
-                SavedReports::Kept(kept) => format!(
-                    "The file could not be saved elsewhere ({}). It is at {}. Delete the reports in it?",
-                    kept.why, kept.path
-                ),
-                SavedReports::Saved | SavedReports::Cancelled => {
-                    "Saved. Delete the saved reports from this device?".to_owned()
+            Save::Done { saved, .. } => {
+                let mut says = match &saved.kept {
+                    Some(kept) => format!(
+                        "The file could not be saved elsewhere ({}). It is at {}.",
+                        kept.why, kept.path
+                    ),
+                    None => "Saved.".to_owned(),
+                };
+                let of = |ids: &[u64]| {
+                    let offset = shown.utc_offset.get();
+                    shown.reporting.with(|reporting| {
+                        let mut reports = reporting.reports.clone();
+                        reports.retain(|report| ids.contains(&report.id));
+                        let of = reports.iter().map(|report| moment(report.marked, offset));
+                        of.collect::<Vec<_>>().join("; ")
+                    })
+                };
+                if !saved.without.is_empty() {
+                    says += &format!(
+                        " To keep the file small it has no recording of what you did in the \
+                         reports of {}: save fewer at once to have it.",
+                        of(&saved.without)
+                    );
                 }
-            }),
+                if !saved.small.is_empty() {
+                    says += &format!(
+                        " It has only small pictures in the reports of {}.",
+                        of(&saved.small)
+                    );
+                }
+                Some(says + " Delete the saved reports from this device?")
+            }
             Save::Failed(why) => Some(format!("The reports could not be saved: {why}")),
         })
     });
@@ -289,13 +341,7 @@ fn Row(
     let picture = create_memo(move || shown.pictures.with(|pictures| pictures.get(&id).cloned()));
     let when = create_memo(move || {
         let marked = report.with(|report| report.as_ref().map_or(0, |report| report.marked));
-        let at = local(marked, shown.utc_offset.get());
-        format!(
-            "{} {}, {}",
-            at.date.day,
-            at.date.month_name(),
-            at.time.format(HourCycle::H24)
-        )
+        moment(marked, shown.utc_offset.get())
     });
     let fault = create_memo(move || report.with(|report| report.as_ref()?.fault.clone()));
     let lost = create_memo(move || of(|report| report.lost));

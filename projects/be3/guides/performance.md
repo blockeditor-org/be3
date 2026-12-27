@@ -73,6 +73,10 @@ scenario is a file of its own beside `gestures.rs`, made of `Host::gesture`, `tw
 does, not for its speed. No scenario lives in the desktop yet: `app-gestures` leaves everything it
 opened alone for a minute, and goes through no session of a person.
 
+The suite's `app-recorder` (`host-bench recorder`) does the same gestures, scrolls far and leaves
+everything alone for a minute with recording for bug reports off and then on, by one host, and prints
+the performance report's `recorder:` line.
+
 The suite's `app-drags` (`host-bench drags`) drags a tab along its bar, into a split, home, to a window
 and onto a further display, a window by its title bar and the splitter, with a mouse and a finger, 90
 moves at 60 a second. For each it says the median and longest frame of a move, the frames and root passes

@@ -53,6 +53,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "be-host at a phone's size, by touch, a server 30 ms away: starting, opening, typing, scrolling and finding notes, put away and brought back, offline and on, and what each costs in CPU and frames",
     },
     Benchmark {
+        name: "app-recorder",
+        program: "host-bench",
+        arguments: &["recorder"],
+        about: "what recording for bug reports costs be-host: gestures and scrolling in large blocks and a minute left alone, with it off and on",
+    },
+    Benchmark {
         name: "app-drags",
         program: "host-bench",
         arguments: &["drags"],

@@ -521,6 +521,8 @@ struct Reporting
   4 stopped
   5 marked
   6 reports
+  7 since
+  8 left_out
 
 struct ReportsCloseArgs
 
@@ -552,10 +554,10 @@ struct SafeArea
   3 right
   4 bottom
 
-enum SavedReports
-  1 Saved
-  2 Cancelled
-  3 Kept
+struct SavedReports
+  1 kept
+  2 without
+  3 small
 
 struct ScreenInput
   1 generation
