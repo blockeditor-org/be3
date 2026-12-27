@@ -52,20 +52,6 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 
 ## Steps
 
-1. **A value this build cannot read is kept and shown.** A document read by a build older than its
-   writer (after a rollback, or from an imported file) keeps a register it cannot read and locks its
-   object, but nothing says so: a text of an unknown language refuses typing without a word, and an
-   entity of an unknown shape is not drawn. A map drops an entry it cannot read (`Map::read`), so a
-   database's cell looks empty and can be written over. Keep such an entry and lock it as a register
-   is, and show both kinds as made by a newer version, with a placeholder where nothing can be drawn.
-2. **Enums that can grow.** Nearly every enum in these types is `#[schema(closed)]`, and one frozen
-   closed can never gain a variant, so no text language, shape, field type, view or filter could ever
-   be added. Add one marker, `#[schema(grows)]`: the enum may gain variants, and only a holder that
-   keeps what it cannot read (a register, a map's entry) may hold it, which the derive checks.
-   `Other(UnknownVariant)` is not for these: it is not `Copy`, and every match would need a case for it.
-   The same is decided for each closed enum beneath the documents (`Admits`, `Placement`, `Level`,
-   `CommitKind`), where a value not understood is refused.
-   Depends on: step 1.
 3. **A field's blank is recorded.** A field equal to its blank is not saved, so changing the blank
    changes every old document that never set it, and nothing would notice (`TextIndentation`'s two
    spaces are in a hand-written `Default`). Record each `Model` field's blank in `schema.frozen`.
@@ -76,9 +62,10 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    five.
 6. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
    snapshot and a `.block` fixture in be-block-frozen. Every frozen struct a build writes back keeps the
-   fields it does not know (`#[schema(unknown)]`), so an older one drops nothing. Update projects/be3/guides/frozen_formats.md and
+   fields it does not know (`#[schema(unknown)]`), so an older one drops nothing, and `PartRef`, by which
+   a manifest names a saved part, is `#[schema(closed)]` until it is decided how it may grow. Update projects/be3/guides/frozen_formats.md and
    the design principle in AGENTS.md that says no format is frozen (the user approves that edit).
-   Depends on: steps 1 to 5.
+   Depends on: steps 3 to 5.
 7. **The database types, tidied and frozen**, with a new snapshot. A relation has three stored forms
    (`DatabaseValue::Relation`, `DatabaseValue::Links` and the `links` map); keep one that a canvas's
    components, which hold values and no such map, can hold too. Make `Database.schema` and

@@ -65,6 +65,8 @@ impl<T: Register> ReadWhole for Series<T> {}
 impl<T: Register> Field for Series<T> {
     type Stored = Vec<T>;
 
+    const DROPS: bool = T::GROWS;
+
     fn from_stored(items: Vec<T>) -> Self {
         Self::new(items)
     }

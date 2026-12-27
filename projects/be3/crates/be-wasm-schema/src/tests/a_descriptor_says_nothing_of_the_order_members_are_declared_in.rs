@@ -4,7 +4,7 @@ use crate::{Definition, Describer, Descriptor, Member, Shape};
 fn declared(variants: [Member; 2]) -> String {
     let mut describer = Describer::default();
     let root = describer.define("Direction".to_owned(), |_| Definition::Enum {
-        open: false,
+        growth: crate::Growth::Never,
         variants: variants.into(),
     });
     let definitions = describer.definitions;

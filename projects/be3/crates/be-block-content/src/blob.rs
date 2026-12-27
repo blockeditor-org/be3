@@ -186,6 +186,12 @@ impl<K: BlobKind> BlockContent for Blob<K> {
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
+        const {
+            assert!(
+                !K::Header::GROWS,
+                "a blob whose header does not read is refused whole"
+            )
+        }
         let (header, data) = decode_streamed(bytes)?;
         let start = (bytes.len() - data.len()) as u64;
         Ok(Self {

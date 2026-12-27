@@ -110,7 +110,7 @@ type HeadReply = Reply<Result<Vec<u8>, String>>;
 type PlainReply = Reply<Result<be_block_type_host::PlainFile, String>>;
 
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub(super) enum Command {
     Unsent {
         block: Uuid,
@@ -829,7 +829,7 @@ type MembersReply = Reply<Result<crate::MemberList, String>>;
 pub type ShareLinks = Vec<(be_block_protocol::ShareLinkRow, String)>;
 
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub(super) enum ShareLinkCommand {
     List(Reply<Result<ShareLinks, String>>),
     Make {
