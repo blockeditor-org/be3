@@ -4,12 +4,7 @@ use crate::connection::{PING_INTERVAL, PONG_WAIT};
 #[tokio::test]
 async fn a_connection_outlives_a_stall_of_this_process() {
     let harness = Harness::start().await;
-    let server = harness
-        .url
-        .trim_start_matches("ws://")
-        .parse()
-        .expect("the server listens on an address");
-    let relay = be_block_fault_relay::Relay::start(server);
+    let relay = harness.relay();
     let clock = Clock::manual();
     let token = harness.server.register("stall@example.com", "Stall").await;
     let (connection, _) = Connection::connect(&relay.url(), &clock, &Credentials::Token(token))

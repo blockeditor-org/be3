@@ -875,7 +875,10 @@ impl<S: ObjectStore> Peer<S> {
                         return Err(error);
                     }
                     Err(error) if self.out_of_reach(&error) => break,
-                    Err(_) => outcomes.push(Drained::Failed { block }),
+                    Err(error) => outcomes.push(Drained::Failed {
+                        block,
+                        why: error.to_string(),
+                    }),
                 }
                 continue;
             }
@@ -949,9 +952,12 @@ impl<S: ObjectStore> Peer<S> {
                         restored: false,
                     }
                 }
-                Err(_) => {
+                Err(error) => {
                     stopped.insert(block);
-                    Drained::Failed { block }
+                    Drained::Failed {
+                        block,
+                        why: error.to_string(),
+                    }
                 }
             };
             match outcome {

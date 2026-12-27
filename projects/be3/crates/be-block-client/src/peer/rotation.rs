@@ -371,7 +371,7 @@ impl<S: ObjectStore> Peer<S> {
         Ok(())
     }
 
-    pub(super) async fn rotate(&self, root: Uuid) -> Result<(), ClientError> {
+    pub(crate) async fn rotate(&self, root: Uuid) -> Result<(), ClientError> {
         // As the server has the tree, without what waits here (`Peer::with_outbox`): it takes a
         // rotation only whole, so a block it has is given its keys though its creation waits
         // here too, its answer lost or its id taken by someone else, or a move of it does, and
@@ -425,11 +425,16 @@ impl<S: ObjectStore> Peer<S> {
             .collect::<Result<Vec<()>, ClientError>>()?;
         // Each new epoch names the heads of the logs it is made under: read
         // now, so they are past the revocation that called for the rotation. A log that does
-        // not check here leaves the head this device last held.
-        let _ = self.checked_organization().await;
+        // not check here leaves the head this device last held; one that cannot be read for now
+        // may lower someone in what was not read, whom the new epoch would be made for.
+        let waits = |read: Result<(), ClientError>| match read {
+            Err(error) if error.is_for_now() => Err(error),
+            _ => Ok(()),
+        };
+        waits(self.checked_organization().await.map(|_| ()))?;
         for node in &walked {
             if !node.owner_only && super::scope_of(node)? == node.id {
-                let _ = self.checked_access(node.id).await;
+                waits(self.checked_access(node.id).await.map(|_| ()))?;
             }
         }
         // A log still short of a lowering this device appended to it, or unsure of one, outdates

@@ -1441,7 +1441,7 @@ pub(crate) fn not_administered(
             &steps,
             &|_| None,
         )
-        .map_err(|_| forged())?;
+        .map_err(|error| crate::peer::unread(organization, error))?;
         // A path that hides a lowering names no one's administering (`Checked::hides_lowering`):
         // an honest server reduces none in an organization's log.
         if checked.hides_lowering || !checked.holds(&head) {

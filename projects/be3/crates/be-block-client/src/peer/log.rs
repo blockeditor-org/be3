@@ -232,9 +232,9 @@ impl<S: ObjectStore> Peer<S> {
         };
         let key = match self.sealing_key(block).await {
             Ok(key) => key,
-            // No key to seal it with, and no server to ask for one: kept as written, sealed
-            // once the key comes (`seal_waiting`).
-            Err(error) if error.is_unreachable() && !self.local => {
+            // No key to seal it with, nor one to ask for now: kept as written, sealed once the
+            // key comes (`seal_waiting`).
+            Err(error) if error.is_for_now() && !self.local => {
                 let plain = said.sealed().len();
                 if plain > be_block_protocol::MAX_LOG_ENTRY_BYTES {
                     return Err(too_large(plain));

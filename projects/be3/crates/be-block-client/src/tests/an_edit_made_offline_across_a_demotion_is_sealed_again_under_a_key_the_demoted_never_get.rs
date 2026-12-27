@@ -67,7 +67,7 @@ async fn an_edit_made_offline_across_a_demotion_is_sealed_again_under_a_key_the_
     let Some(Drained::Published { head, .. }) = drained
         .iter()
         .find(|outcome| matches!(outcome, Drained::Published { block, .. } if *block == note))
-        .copied()
+        .cloned()
     else {
         panic!("the edit sealed again was not sent: {drained:?}");
     };

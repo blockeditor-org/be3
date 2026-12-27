@@ -280,7 +280,11 @@ fn handshake(
         let (joining, first) = loop {
             match peer.join_host(block, host.account).await {
                 Ok(started) => break started,
-                Err(ClientError::Forged(_) | ClientError::Newer(_)) => return,
+                Err(ClientError::Forged(_)) => return,
+                // No try again reads it before this app is updated, which the person is told.
+                Err(error @ ClientError::Newer(_)) => {
+                    return super::worker::record_sync(&shared, error);
+                }
                 Err(_) if tries < JOIN_HOST_TRIES => {
                     tries += 1;
                     peer.connection().clock().sleep(SLOWED * 4).await;

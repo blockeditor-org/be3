@@ -19,9 +19,8 @@ async fn an_edit_whose_log_stays_withheld_after_a_lost_revocation_is_set_aside_a
     let revocation = withhold_newest(&lost.harness, lost.tablet.organization(), Some(lost.team));
     let grant = withhold_newest(&lost.harness, lost.tablet.organization(), Some(lost.team));
     for _ in 1..crate::peer::WITHHELD_DRAINS {
-        assert_eq!(
-            lost.tablet.drain(|_| false).await.unwrap(),
-            [Drained::Failed { block: lost.note }]
+        assert!(
+            matches!(lost.tablet.drain(|_| false).await.unwrap().as_slice(), [Drained::Failed { block, .. }] if *block == lost.note)
         );
         assert!(lost.tablet.unsent().is_empty());
     }

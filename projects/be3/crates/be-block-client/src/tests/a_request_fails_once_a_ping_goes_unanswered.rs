@@ -4,12 +4,7 @@ use crate::connection::{PING_INTERVAL, PONG_WAIT};
 #[tokio::test]
 async fn a_request_fails_once_a_ping_goes_unanswered() {
     let harness = Harness::start().await;
-    let server = harness
-        .url
-        .trim_start_matches("ws://")
-        .parse()
-        .expect("the server listens on an address");
-    let relay = be_block_fault_relay::Relay::start(server);
+    let relay = harness.relay();
     let clock = Clock::manual();
     let connection = harness.connection(&relay.url(), &clock).await;
 

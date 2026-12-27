@@ -9434,7 +9434,7 @@ async fn commit<H: Host>(
             peer.withdraw(block, commit, before)?;
             Ok(Saved::Rejected { head })
         }
-        Err(error) if unreachable(&error) => Ok(Saved::Kept(commit)),
+        Err(error) if error.keeps_waiting() => Ok(Saved::Kept(commit)),
         saved => saved,
     }
 }

@@ -314,7 +314,7 @@ impl<'a> Write<'a> {
 /// `Diverged` stays in the outbox for the replica host to merge. `Refused` drops a move or
 /// define, and keeps a create or publish with the rest of that block waiting for the next
 /// drain; `Failed` is kept likewise.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Drained {
     Created {
         block: Uuid,
@@ -388,6 +388,8 @@ pub enum Drained {
     },
     Failed {
         block: Uuid,
+        /// Why, for the person: what the read or write that failed answered.
+        why: String,
     },
 }
 
@@ -1481,21 +1483,23 @@ impl<S: ObjectStore> Peer<S> {
             let Ok(read) = self.served_access_held(Some(escrowed.block)).await else {
                 continue;
             };
-            let Ok(around) = self.logs_around(escrowed.block, &[&read.steps]).await else {
+            let Ok(mut around) = self.logs_around(escrowed.block, &[&read.steps]).await else {
                 continue;
             };
             let kept = self
                 .keys
                 .kept_checked(escrowed.block, pinned)
                 .filter(|kept| kept.positions.len() <= read.steps.len());
-            let checked = around.check(
-                self.organization,
-                escrowed.block,
-                pinned,
-                kept,
-                &read.steps,
-                read.trusted,
-            );
+            let checked = around
+                .check(
+                    self.organization,
+                    escrowed.block,
+                    pinned,
+                    kept,
+                    &read.steps,
+                    read.trusted,
+                )
+                .ok();
             // Taken as any check of the log is: one short of what an earlier check kept is
             // withheld, and the key waits.
             let checked = checked.and_then(|checked| {
@@ -1557,7 +1561,7 @@ impl<S: ObjectStore> Peer<S> {
                 trusted,
                 &|_| None,
             )
-            .map_err(|_| ClientError::Forged(organization))?;
+            .map_err(|error| self.stopped(organization, unread(organization, error)))?;
         if !checked.partial {
             self.served_checked(organization, &read, served.len());
         }
@@ -2040,6 +2044,14 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(chosen);
         };
         let (outdated, failed) = self.outdated_reading(chosen, scope).await;
+        // Whether a log that stops at what only a newer build knows outdates the key is not known,
+        // and no new epoch can be told to be current by it either (`rotate`).
+        if let Some(error @ ClientError::Newer(_)) = failed {
+            return match outbox {
+                true => Ok(chosen),
+                false => Err(error),
+            };
+        }
         if outdated {
             // A log still short of a lowering this device appended to it, or unsure of one (its
             // read just failed or was withheld), outdates every epoch it judges, a new one too:
@@ -2073,9 +2085,9 @@ impl<S: ObjectStore> Peer<S> {
                 // A person's edit made offline is never refused: it is sealed and kept here,
                 // and judged again before it is sent (`Peer::send_pending`), which sets it aside
                 // rather than send it under an outdated key.
-                Err(error) if outbox && error.is_unreachable() => return Ok(chosen),
-                // Anything else sealed here may be sent at once: it waits for a connection.
-                Err(error) if error.is_unreachable() => return Err(error),
+                Err(error) if outbox && error.is_for_now() => return Ok(chosen),
+                // Anything else sealed here may be sent at once: it waits.
+                Err(error) if error.is_for_now() => return Err(error),
                 Err(_) => return Err(ClientError::Locked(block)),
             }
             let rotated = newest();
@@ -2093,10 +2105,11 @@ impl<S: ObjectStore> Peer<S> {
     /// names a head it does not reach, which may be newer.
     ///
     /// A log whose read fails, or that does not reach what this device kept of it, is judged by
-    /// what was kept (`KeyBook::outdated`); each is read once per key in a run that answers, so a
-    /// key naming a head no log the server serves reaches is not read for on every save, while
-    /// one that failed is asked for again at the next. A local
-    /// account has no server to withhold anything.
+    /// what was kept (`KeyBook::outdated`), but for one that stops at what only a newer build
+    /// knows, which judges nothing (`outdated_reading` answers `ClientError::Newer`); each is
+    /// read once per key in a run that answers, so a key naming a head no log the server serves
+    /// reaches is not read for on every save, while one that failed is asked for again at the
+    /// next. A local account has no server to withhold anything.
     ///
     /// A scope whose creation still waits in the outbox is not read: the server holds nothing
     /// of it to withhold, and what this device kept on making it stands. A read that does not
@@ -2105,7 +2118,7 @@ impl<S: ObjectStore> Peer<S> {
         self.outdated_reading(key, scope).await.0
     }
 
-    /// `outdated`, with the first read that failed only for now, if any: what a seal
+    /// `outdated`, with the read that failed only for now, if any (`read_logs`): what a seal
     /// refused for a log still short of this device's lowering (`awaiting`) answers offline.
     async fn outdated_reading(&self, key: Uuid, scope: Uuid) -> (bool, Option<ClientError>) {
         if self.local {
@@ -2120,7 +2133,8 @@ impl<S: ObjectStore> Peer<S> {
     /// on a connection that it answered; one short of a lowering this device appended, or unsure of one
     /// (`KeyBook::awaiting`), is read every time, as nothing can be sealed under its scope until
     /// it shows the lowering, or a read answers after the dropped append. Answers the first read
-    /// that failed only for now (`ClientError::is_for_now`).
+    /// that failed only for now (`ClientError::is_for_now`), before any other one of a log that
+    /// stops at what only a newer build knows.
     async fn read_logs(&self, key: Uuid, scope: Uuid) -> Option<ClientError> {
         let mut failed = None;
         for log in self.keys.logs_to_read(key, scope) {
@@ -2142,6 +2156,7 @@ impl<S: ObjectStore> Peer<S> {
                         reads.answered.insert((key, log));
                     }
                 }
+                Err(error @ ClientError::Newer(_)) => failed = Some(error),
                 Err(error) if error.is_for_now() => {
                     failed.get_or_insert(error);
                 }
@@ -2211,9 +2226,7 @@ impl<S: ObjectStore> Peer<S> {
     async fn rotate_outdated(&self, scope: Uuid) -> Result<(), ClientError> {
         let top = self.rotation_top(scope).await;
         match Box::pin(self.rotate(top)).await {
-            Err(error) if top != scope && !error.is_unreachable() => {
-                Box::pin(self.rotate(scope)).await
-            }
+            Err(error) if top != scope && !error.is_for_now() => Box::pin(self.rotate(scope)).await,
             rotated => rotated,
         }
     }
@@ -2298,6 +2311,9 @@ impl<S: ObjectStore> Peer<S> {
             }
         };
         let (outdated, failed) = self.outdated_reading(key, scope).await;
+        if let Some(error @ ClientError::Newer(_)) = failed {
+            return Err(error);
+        }
         if outdated {
             // As `sealing_key_for`: no epoch minted now would be current.
             if self.awaiting(key, scope) {
@@ -2305,7 +2321,7 @@ impl<S: ObjectStore> Peer<S> {
             }
             self.rotate_outdated(scope)
                 .await
-                .map_err(|error| match error.is_unreachable() {
+                .map_err(|error| match error.is_for_now() {
                     true => error,
                     false => ClientError::Locked(scope),
                 })?;
@@ -3257,13 +3273,13 @@ impl<S: ObjectStore> Peer<S> {
     /// block's own log, or from outside it (`authority_outside`: administering the organization,
     /// or a block above), never the server's word. The one rule for writing on after the logs
     /// changed: resealing an outdated edit (`reseal`) and rotating a tree a demotion outdated
-    /// (`rotate_demoted`). A log that does not check, or is not served, shows nothing. Offline,
-    /// the error.
+    /// (`rotate_demoted`). A log that does not check, or is not served, shows nothing. One that
+    /// cannot be read for now (`ClientError::is_for_now`) is the error.
     pub(super) async fn may_write_signed(&self, block: Uuid) -> Result<bool, ClientError> {
         use be_block_keys::{Level, LogKind};
         let checked = match self.checked_access(block).await {
             Ok((_, checked)) => checked,
-            Err(error) if error.is_unreachable() => return Err(error),
+            Err(error) if error.is_for_now() => return Err(error),
             Err(_) => return Ok(false),
         };
         let me = self.account.into_bytes();
@@ -3272,7 +3288,7 @@ impl<S: ObjectStore> Peer<S> {
         }
         match self.authority_outside(block, &checked, Level::Edit).await {
             Ok(_) => Ok(true),
-            Err(error) if error.is_unreachable() => Err(error),
+            Err(error) if error.is_for_now() => Err(error),
             Err(_) => Ok(false),
         }
     }
@@ -3350,7 +3366,9 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         pinned: be_block_keys::EntryHash,
     ) -> Result<(Vec<be_block_keys::Step>, be_block_keys::Checked), ClientError> {
-        let (taken, resent) = Box::pin(self.checked_rooted_once(block, pinned, true)).await?;
+        let (taken, resent) = Box::pin(self.checked_rooted_once(block, pinned, true))
+            .await
+            .map_err(|error| self.stopped(block, error))?;
         if !resent {
             return Ok(taken);
         }
@@ -3382,7 +3400,7 @@ impl<S: ObjectStore> Peer<S> {
                 .collect(),
             None => Vec::new(),
         };
-        let around = match cites(&read.steps) || cites(&unsent) {
+        let mut around = match cites(&read.steps) || cites(&unsent) {
             true => self.logs_around(block, &[&read.steps, &unsent]).await?,
             false => Around::default(),
         };
@@ -3393,16 +3411,14 @@ impl<S: ObjectStore> Peer<S> {
             .keys
             .kept_checked(block, pinned)
             .filter(|kept| kept.positions.len() <= read.steps.len());
-        let checked = around
-            .check(
-                self.organization,
-                block,
-                pinned,
-                kept,
-                &read.steps,
-                read.trusted,
-            )
-            .ok_or(ClientError::Forged(block))?;
+        let checked = around.check(
+            self.organization,
+            block,
+            pinned,
+            kept,
+            &read.steps,
+            read.trusted,
+        )?;
         let taken = self.take_checked(block, read, checked)?;
         let resend = self.answered(block, unsure, &taken.1, |entries| {
             around.follows(self.organization, block, &taken.1, entries)
@@ -3625,7 +3641,7 @@ impl<S: ObjectStore> Peer<S> {
             .iter()
             .map(|step| be_block_keys::Step::decode(step))
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| unread(id, error))?;
+            .map_err(|error| self.stopped(id, unread(id, error)))?;
         let steps = extended(
             held.as_ref().map(|held| held.steps.as_slice()),
             page.from,
@@ -3718,9 +3734,9 @@ impl<S: ObjectStore> Peer<S> {
                 let served = match served {
                     Ok(served) => served,
                     // A log the server does not serve this reader is left out.
-                    Err(ClientError::Refused(..)) => continue,
-                    Err(_) => {
-                        around.unread.insert(named);
+                    Err(error @ ClientError::Refused(..)) if !error.is_for_now() => continue,
+                    Err(error) => {
+                        around.unread.insert(named, error);
                         continue;
                     }
                 };
@@ -4826,7 +4842,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Seals the write and publishes it, or offline keeps it in the outbox (`Saved::Kept`):
     /// `seal` then `publish_sealed`. `Kept` when the commit waits in the outbox behind what goes
-    /// first. On `Rejected` it drops the commit from the outbox, since the caller retries or
+    /// first, or for a log to be read (`ClientError::keeps_waiting`). On `Rejected` it drops the commit from the outbox, since the caller retries or
     /// merges.
     pub async fn write(&self, block: Uuid, write: Write<'_>) -> Result<Saved, ClientError> {
         let before = self.local_head(block);
@@ -4838,7 +4854,7 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(Saved::Kept(commit));
         }
         let saved = match self.publish_sealed(block, commit).await {
-            Err(error) if offline::unreachable(&error) => return Ok(Saved::Kept(commit)),
+            Err(error) if error.keeps_waiting() => return Ok(Saved::Kept(commit)),
             saved => saved?,
         };
         if let Saved::Rejected { .. } = saved {
@@ -6312,6 +6328,17 @@ impl<S: ObjectStore> Peer<S> {
         Ok(written?)
     }
 
+    /// `error`, which a read of `log` ended with: noted when the log stops at what only a newer
+    /// build knows (`KeyBook::stopped`), so each key it judges asks for it again until a read
+    /// gets past it.
+    fn stopped(&self, log: Uuid, error: ClientError) -> ClientError {
+        if matches!(error, ClientError::Newer(_)) {
+            self.keys.stopped(log);
+            self.forget_log_reads(log);
+        }
+        error
+    }
+
     /// Drops this run's marks that `log` was read for each key (`log_reads`), so the next
     /// `outdated` reads it again.
     fn forget_log_reads(&self, log: Uuid) {
@@ -6707,8 +6734,9 @@ struct Around {
     organization: Option<(be_block_keys::EntryHash, Vec<be_block_keys::Step>)>,
     held: HashMap<Uuid, Vec<be_block_keys::Step>>,
     /// The logs named that could not be read this time (the server unreachable, or answering
-    /// otherwise than with a refusal): what follows from one of them is not known yet.
-    unread: HashSet<Uuid>,
+    /// otherwise than with a refusal), each with why: what follows from one of them is not known
+    /// yet.
+    unread: HashMap<Uuid, ClientError>,
     /// The peer's logs checked as of a head, which the check takes and adds to.
     kept: Option<Arc<be_block_keys::CheckedAsOf>>,
 }
@@ -6816,7 +6844,7 @@ impl Around {
             .cloned()
             .map(be_block_keys::Step::Entry)
             .collect();
-        match named_blocks(&steps).any(|named| self.unread.contains(&named)) {
+        match named_blocks(&steps).any(|named| self.unread.contains_key(&named)) {
             true => None,
             false => Some(false),
         }
@@ -6868,16 +6896,17 @@ impl Around {
 
     /// `block`'s log checked from `pinned`, or on from `kept`, what this device checked of it
     /// before (whose prefix must be what it served then), with the authority its records name
-    /// read from here.
+    /// read from here. One that does not check while an authority could not be read for now
+    /// (`unread`) is not known to be forged: that is the error.
     fn check(
-        &self,
+        &mut self,
         organization: Uuid,
         block: Uuid,
         pinned: be_block_keys::EntryHash,
         kept: Option<be_block_keys::Checked>,
         entries: &[be_block_keys::Step],
         trusted: usize,
-    ) -> Option<be_block_keys::Checked> {
+    ) -> Result<be_block_keys::Checked, ClientError> {
         let log = |kind, log| self.log(kind, log);
         let mut logs = be_block_keys::Logs::new(
             organization.into_bytes(),
@@ -6889,7 +6918,8 @@ impl Around {
         }
         let outside =
             |asked: &be_block_keys::Asked| be_block_keys::answer(&logs, block.into_bytes(), asked);
-        kept.unwrap_or_else(|| be_block_keys::Checked::unchecked(pinned))
+        let checked = kept
+            .unwrap_or_else(|| be_block_keys::Checked::unchecked(pinned))
             .resume_trusting(
                 be_block_keys::LogId::Block {
                     organization: organization.into_bytes(),
@@ -6898,8 +6928,23 @@ impl Around {
                 entries,
                 trusted,
                 &outside,
-            )
-            .ok()
+            );
+        checked.map_err(|error| match unread(block, error) {
+            ClientError::Forged(_) => self.unknown().unwrap_or(ClientError::Forged(block)),
+            newer => newer,
+        })
+    }
+
+    /// Why an authority named here could not be read for now, if one could not: before any
+    /// other, that its log stops at what only a newer build knows.
+    fn unknown(&mut self) -> Option<ClientError> {
+        let named = self
+            .unread
+            .iter()
+            .filter(|(_, error)| error.is_for_now())
+            .max_by_key(|(_, error)| matches!(error, ClientError::Newer(_)))
+            .map(|(named, _)| *named)?;
+        self.unread.remove(&named)
     }
 }
 

@@ -9,12 +9,7 @@ use crate::Event;
 #[tokio::test]
 async fn the_next_editor_seals_once_the_server_writes_a_lost_holders_leave() {
     let harness = Harness::start().await;
-    let server = harness
-        .url
-        .trim_start_matches("ws://")
-        .parse()
-        .expect("the server listens on an address");
-    let relay = be_block_fault_relay::Relay::start(server);
+    let relay = harness.relay();
     let email = "phone@example.com";
     let phone = Peer::connect(
         PeerConfig::new(
