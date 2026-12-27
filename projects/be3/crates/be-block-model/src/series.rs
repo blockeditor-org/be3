@@ -3,7 +3,8 @@ use std::ops::Deref;
 use crate::field::{Field, Register};
 use crate::stored::{decode_item, encode_series_item};
 use crate::{
-    Change, Encoded, FieldRef, Object, ObjectId, Pos, SeqOp, Sequence, Shape, Tree, Value,
+    Change, Encoded, FieldRef, Object, ObjectId, Pos, ReadWhole, SeqOp, Sequence, Shape, Tree,
+    Value,
 };
 
 #[derive(Clone, Debug)]
@@ -58,6 +59,8 @@ impl<T> Deref for Series<T> {
         &self.items
     }
 }
+
+impl<T: Register> ReadWhole for Series<T> {}
 
 impl<T: Register> Field for Series<T> {
     type Stored = Vec<T>;

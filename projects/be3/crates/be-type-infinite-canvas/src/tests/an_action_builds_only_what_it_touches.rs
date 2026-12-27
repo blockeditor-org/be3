@@ -27,6 +27,8 @@ fn costs<C>(content: &C, actions: &[fn(&C) -> Edit]) -> Vec<usize> {
     actions.iter().map(cost).collect()
 }
 
+// The database's actions are tested here too: this crate has the allocator that counts.
+
 /// The second row links to the first and shows `SHOWN`; the others hold a text.
 fn database(rows: usize) -> DatabaseContent {
     let made: Vec<_> = (0..rows)

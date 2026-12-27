@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use be_wasm_schema::{Decode, Describer, Encode, Error, ErrorKind, Schema, Wire, Writer};
 
-use crate::{Change, FieldRef, Object, ObjectId, Shape, Tree, Value, field::Field};
+use crate::{Change, FieldRef, Object, ObjectId, ReadWhole, Shape, Tree, Value, field::Field};
 
 /// The most bytes a grid's cells take: 4096 by 4096 of four bytes each.
 const LARGEST_GRID: u64 = 1 << 26;
@@ -380,6 +380,8 @@ impl<T: Cell> Grid<T> {
         self.cells.set(x, y, &value.to_bytes());
     }
 }
+
+impl<T: Cell> ReadWhole for Grid<T> {}
 
 impl<T: Cell> Field for Grid<T> {
     type Stored = Cells;
