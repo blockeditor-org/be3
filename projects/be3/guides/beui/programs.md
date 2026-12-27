@@ -103,7 +103,8 @@ is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/run
   installed. An app's platform installs be-sdk's executor over it instead.
 - `close_requested` may refuse a close (to ask about unsaved work, then call
   `Windows::close`).
-- `exiting` runs once, while the GPU device and displays still exist; the
+- `exiting` runs once, told whether a panic of the program's or a renderer that
+  did not load ends it, while the GPU device and displays still exist; the
   program is dropped right after. Anything kept in a `thread_local!` has to be
   taken out here: the main thread's thread-locals are dropped after `main`
   returns, after the GPU is gone, and dropping GPU or reactive state there

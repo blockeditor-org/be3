@@ -26,7 +26,8 @@ impl Program for Failing {
         }
     }
 
-    fn exiting(&mut self) {
+    fn exiting(&mut self, failed: bool) {
+        assert!(failed, "it hears that it did");
         self.log.update(|log| log.push("exiting"));
     }
 }

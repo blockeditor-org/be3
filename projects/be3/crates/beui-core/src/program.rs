@@ -32,7 +32,9 @@ pub trait Program: std::any::Any {
         true
     }
 
-    fn exiting(&mut self) {}
+    /// The last it hears, once. `failed` says that a panic of its own ends it, in whichever of
+    /// these that was, or that its renderer did not load, and not its window's close.
+    fn exiting(&mut self, _failed: bool) {}
 
     /// Whether the program takes `input` for `window` itself, before beui makes the document's
     /// events of it: the platform's input after the layers' (`Layer::input`), each offered once,
