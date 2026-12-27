@@ -143,6 +143,13 @@ impl<R: Model> crate::Document<R> {
             Change::Series { object, field, op } => {
                 matches!(on.tree.value(*object, *field), Some(Value::Series(held)) if held.knows(op))
             }
+            Change::Mark {
+                object,
+                field,
+                mark,
+            } => {
+                matches!(on.tree.value(*object, *field), Some(Value::Rich(rich)) if Marks::span(&rich.text, &mark.op).is_some())
+            }
             change => target(change).is_none_or(|object| on.tree.contains(object)),
         })
     }
