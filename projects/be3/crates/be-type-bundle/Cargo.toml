@@ -33,8 +33,10 @@ be-type-workspace = { path = "../be-type-workspace" }
 
 [dev-dependencies]
 be-block-content = { path = "../be-block-content" }
+be-block-model = { path = "../be-block-model" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-host = { path = "../be-sdk-type-host" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 pollster.workspace = true
 
 [lints]

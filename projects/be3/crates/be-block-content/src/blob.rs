@@ -236,9 +236,7 @@ impl<K: BlobKind> LiveEdit for Blob<K> {
 
     crate::names_no_positions!();
 
-    fn locked(&self, _: &Self::Op) -> crate::Locked {
-        crate::Locked::Nothing
-    }
+    crate::locks_nothing!();
 
     fn apply(&mut self, operation: &Self::Op) {
         match operation {

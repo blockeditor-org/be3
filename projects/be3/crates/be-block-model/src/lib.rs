@@ -199,8 +199,7 @@ impl Object {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Locked {
     Nothing,
-    /// Some of it, or it changes nothing in a document whose root is locked: what it was to
-    /// change may be in what this build does not read.
+    /// Some of it, not all.
     Part,
     All,
 }
@@ -682,7 +681,6 @@ impl<R: Model> Document<R> {
     pub fn locked(&self, edit: &Edit) -> Locked {
         let locked = edit.0.iter().filter(|change| self.tree.locks(change));
         match locked.count() {
-            0 if edit.0.is_empty() && self.is_locked(ObjectId::ROOT) => Locked::Part,
             0 => Locked::Nothing,
             count if count == edit.0.len() => Locked::All,
             _ => Locked::Part,
@@ -691,6 +689,13 @@ impl<R: Model> Document<R> {
 
     pub fn is_locked(&self, id: ObjectId) -> bool {
         self.tree.object(id).is_some_and(Object::is_locked)
+    }
+
+    /// Whether a locked object holds a reference to `block`, which stays there whatever an edit
+    /// asks of it.
+    pub fn locks_in(&self, block: Uuid) -> bool {
+        let mut holders = self.index().holders(block);
+        holders.any(|holder| self.is_locked(holder))
     }
 
     /// Why this build does not read all of it, if some object is locked (`is_locked`): newer when

@@ -299,6 +299,14 @@ pub struct BlockMove {
 }
 
 impl ChildChange {
+    /// The block it takes out, if it takes one out.
+    pub fn leaving(&self) -> Option<Uuid> {
+        match *self {
+            Self::Delete(block) | Self::Replace { old: block, .. } => Some(block),
+            Self::Add(_) | Self::Reorder { .. } => None,
+        }
+    }
+
     /// Every block it names, for a scope to translate
     /// (projects/be3/guides/blocks/version_control.md).
     pub fn block_ids(&mut self) -> impl Iterator<Item = &mut Uuid> {
@@ -312,6 +320,13 @@ impl ChildChange {
 }
 
 impl BlockMove {
+    /// The blocks that leave a container that takes them in (`into`), which are none, or lets
+    /// them go.
+    pub fn leaving(&self, into: bool) -> Vec<Uuid> {
+        let leaving = self.blocks.iter().filter(|_| !into);
+        leaving.map(|moved| moved.block).collect()
+    }
+
     /// The change of each of its blocks in a container that takes them in (`into`) or lets them
     /// go.
     pub fn changes(&self, into: bool) -> impl Iterator<Item = ChildChange> {
@@ -395,12 +410,29 @@ pub trait LiveEdit: BlockContent {
         self.locked(operation) == Locked::All
     }
 
-    /// Whether any of `operations`, which take a child in or let it go, is `locked`: that is done
-    /// whole or not at all, as the host goes on by the answer.
-    fn refuses_child(&self, operations: &[Self::Op]) -> bool {
-        operations
-            .iter()
-            .any(|operation| self.locked(operation) != Locked::Nothing)
+    /// Whether what this build does not read names `block`, and goes on naming it whatever an
+    /// operation asks. No default, as `locked` has none.
+    fn locks_in(&self, block: Uuid) -> bool;
+
+    /// Whether `operations`, which take blocks in or let those of `leaving` go, cannot be made
+    /// whole: some of what they change is `locked`, or a block that leaves would still be listed
+    /// by what is (`locks_in`). They are then not made at all, as the host goes on by the answer.
+    fn refuses_child(&self, operations: &[Self::Op], leaving: &[Uuid]) -> bool
+    where
+        Self: Clone,
+    {
+        let locked = |operation| self.locked(operation) != Locked::Nothing;
+        if operations.iter().any(locked) {
+            return true;
+        }
+        let mut held = leaving.iter().filter(|block| self.locks_in(**block));
+        held.next().is_some() && {
+            let mut after = self.clone();
+            for operation in operations {
+                after.apply(operation);
+            }
+            leaving.iter().any(|block| after.locks_in(*block))
+        }
     }
 
     fn apply_touching(&mut self, operation: &Self::Op, touched: &mut Vec<Touched>) {
@@ -488,6 +520,20 @@ pub trait LiveEdit: BlockContent {
     fn session_schema() -> String;
 
     fn adopt_session_state(&mut self, state: &[u8]) -> Result<(), ContentError>;
+}
+
+/// In an `impl LiveEdit`, says that this build reads all of it, whatever wrote it.
+#[macro_export]
+macro_rules! locks_nothing {
+    () => {
+        fn locked(&self, _: &Self::Op) -> $crate::Locked {
+            $crate::Locked::Nothing
+        }
+
+        fn locks_in(&self, _: ::uuid::Uuid) -> bool {
+            false
+        }
+    };
 }
 
 /// In an `impl LiveEdit`, says that its operations name no positions: they travel unchanged onto

@@ -233,6 +233,10 @@ impl LiveEdit for ChatContent {
         LiveEdit::locked(&self.header, operation)
     }
 
+    fn locks_in(&self, block: Uuid) -> bool {
+        LiveEdit::locks_in(&self.header, block)
+    }
+
     fn child_operations(&self, change: ChildChange, client: u64) -> Option<Vec<Edit>> {
         self.header.child_operations(change, client)
     }

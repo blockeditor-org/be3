@@ -46,6 +46,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 
+mod a_block_that_what_is_locked_does_not_name_leaves_it;
 mod a_break_ends_a_burst_but_not_an_open_gesture;
 mod a_burst_of_view_state_writes_is_journaled_as_one_put_each;
 mod a_cancelled_drag_tells_peers_to_drop_it;
@@ -491,6 +492,10 @@ impl LiveEdit for Logbook {
 
     fn locked(&self, operation: &Edit) -> be_block_content::Locked {
         LiveEdit::locked(&self.counter, operation)
+    }
+
+    fn locks_in(&self, block: Uuid) -> bool {
+        LiveEdit::locks_in(&self.counter, block)
     }
 
     fn apply(&mut self, operation: &Edit) {
