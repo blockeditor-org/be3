@@ -61,8 +61,8 @@ fn an_edit_whose_first_copy_is_passed_over_is_given_again_after_a_crash() {
     // carried copy is lost with the process.
     sim.number(1, first);
     sim.settle();
-    let restarts = sim.devices[1].status.restarts;
-    assert!(restarts > 0, "the session restarted");
+    let made_on = sim.devices[1].status.positions;
+    assert!(made_on.restarts > 0, "the session restarted");
     assert_eq!(
         sim.devices[1].status.journaled_taken, 0,
         "a passed-over copy puts nothing of the edit in the order"
@@ -70,7 +70,7 @@ fn an_edit_whose_first_copy_is_passed_over_is_given_again_after_a_crash() {
 
     // The host gives again what the order does not hold, with what it was carried to.
     let held = Submitted::decode(&carried.payload).expect("a submission decodes");
-    sim.kept_opening = Some((restarts, 0));
+    sim.kept_opening = Some(made_on);
     sim.kept_submitted = held.through;
     sim.carried = sim.kept_carried[&1].clone();
     sim.given_again = vec![(1, typed)];

@@ -347,16 +347,23 @@ the connection a stopping stack closed.
   A replica that carries its edits over a restart of the order (`carry_pending`,
   each carried edit keeping the `through` it had) has the host keep what each
   became (`host.keep-carried`, `Replica::keep_carried`, after reporting the
-  restart, and under it, which the host takes as it would from a status): one
+  positions they are on, which the host takes as it would from a status): one
   given again as typed was made on content the restart replaced, so it would
   apply nowhere. A replica opened again is given those with the edits
   (`opening.carried`) and submits them in their place. A carried edit too large
   to go inline is kept holding its bytes inline all the same, and goes as the
-  part they are put as. Every opening, after a stop or in the same process, is
-  told the most restarts the host saw (`Open::restarts`, which the edits are kept under too)
-  as the restart its edits were made or carried under
-  (`opening.kept-restart`); a replica opened on an order that restarted since
-  drops those edits as stale.
+  part they are put as.
+
+  The ids an edit names text by are counted from the commit its replica loaded afresh, and anew
+  at each restart: `status.positions` says which (`be_block_session::Positions`), the host
+  keeps it with the edits (`Open::positions`, `OpenEdits::positions`), and every opening in place
+  of another, or given edits a stop left, is told it (`opening.kept-on`). A replica whose
+  content counts from elsewhere (one opened early, on the commit this device holds, whose join is
+  answered with a journal; one whose order restarted while the device was away) carries each edit
+  over from the content it was made on (`Replica::carry_given`), handed to it by the replica
+  before it, or read from that commit after a stop: given as typed, it would land in other text.
+  The host keeps what each became, as over a restart. An edit that names what that content does
+  not hold (made in text of an order that is gone) is told to its editor as not sent.
   A reload or a stash names as its `through` only what the order holds already
   (`Replica::entry_through`), never edits still unsent, which a replica opened
   again would take as ordered, except those a replacement from elsewhere
@@ -432,10 +439,7 @@ the connection a stopping stack closed.
   holding the join with `pause_rejoin`). Once joined, the order says which it holds, even after
   a seal trimmed the entries that held them: the journal's base and each reload
   carry each recent origin's highest `through` (`wire::BaseState`, sealed with
-  the rest of the base). Kept edits made before a restart the order had since
-  (`opening.kept-restart`, against the base's last restart) are dropped, each
-  told to its editor as not sent: a restart, the last one out leaving included,
-  makes every edit kept from before it fail visibly.
+  the rest of the base).
 - **A lost entry.** The host tracks the last number of the order it heard per
   open block (`Open::heard_through`); an entry past the next makes the replica
   rejoin and open again on the server's journal. An entry counts as heard, and
