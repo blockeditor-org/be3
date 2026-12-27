@@ -410,6 +410,13 @@ pub trait LiveEdit: BlockContent {
         Some(operation.clone())
     }
 
+    /// Whether all of `operation` does something to this content as it is, as far as the
+    /// positions it names go.
+    fn lands(&self, operation: &Self::Op) -> bool {
+        let _ = operation;
+        true
+    }
+
     /// Whether this content holds what `operation` names: carried over (`carry_over`) from
     /// content that lacks some of it, that part of it is lost.
     fn holds(&self, operation: &Self::Op) -> bool {

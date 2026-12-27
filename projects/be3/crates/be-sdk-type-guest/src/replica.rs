@@ -7097,7 +7097,8 @@ where
     /// names what was never in `on` (it was made on others' edits of an order that is gone) is told
     /// as not sent.
     fn carried_on(&mut self, on: &mut MadeOn<C>, operation: C::Op) -> Option<C::Op> {
-        if !on.renumbered && !lost(&operation, &on.content, &self.visible) {
+        let lost = || !self.visible.lands(&operation) && on.content.lands(&operation);
+        if !on.renumbered && !lost() {
             on.content.apply(&operation);
             return Some(operation);
         }
@@ -7575,13 +7576,4 @@ fn carried_from_seal<'a, C: LiveEdit>(
         any = true;
     }
     (new, any)
-}
-
-/// Whether `operation` does something on `before`, which it was made on, and nothing on `after`,
-/// whose positions are the same: a merge wrote the text it names anew.
-fn lost<C: LiveEdit + Clone>(operation: &C::Op, before: &C, after: &C) -> bool {
-    let (mut made, mut landed) = (before.clone(), after.clone());
-    made.apply(operation);
-    landed.apply(operation);
-    made.encode() != before.encode() && landed.encode() == after.encode()
 }
