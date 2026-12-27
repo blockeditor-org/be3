@@ -22,6 +22,7 @@ fn component(schema: Uuid, values: &[(Uuid, DatabaseValue)]) -> CanvasComponent 
     CanvasComponent {
         schema_id: schema,
         values: values.iter().cloned().collect::<BTreeMap<_, _>>(),
+        unread: Default::default(),
     }
 }
 

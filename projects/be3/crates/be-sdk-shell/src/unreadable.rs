@@ -1,0 +1,80 @@
+use be_sdk_beui::be_block_content::{Misread, NEWER, partly_unread};
+use be_sdk_beui::beui::icons::ICON_TRIANGLE_ALERT;
+use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::{BlockInfo, PickAnchor, Unreadable};
+
+use super::menu::{BlockAction, apply, permissions};
+use super::notice::NoticeBar;
+use super::panel::TabInfo;
+use super::workspace::Workspace;
+
+/// Says a block's content does not all read (`BlockInfo::unreadable`), above its editor, and
+/// offers to delete one that is damaged whole, which can be undone.
+#[component]
+pub(crate) fn UnreadableBar(
+    workspace: Workspace,
+    info: ReadSignal<Option<TabInfo>>,
+) -> DynamicSegment<ListItem> {
+    let shown = create_memo(move || {
+        info.with(|info| {
+            let info = info.as_ref()?;
+            info.unreadable
+                .filter(|_| info.access.can_view() && info.deleted.is_none())
+        })
+    });
+    let block = move || -> Option<(BlockInfo, Option<uuid::Uuid>)> {
+        info.with(|info| {
+            let info = info.as_ref()?;
+            Some((workspace.info(info.item.id)?, info.container))
+        })
+    };
+    let stays = create_memo(move || {
+        block().is_none_or(|(block, container)| !permissions(&workspace, &block, container).delete)
+    });
+    view! {
+        <Match value={shown}>
+            <Case is={Some(Unreadable::Damaged)}>
+                <NoticeBar
+                    @test_id={"workspace.damaged"}
+                    glyph=ICON_TRIANGLE_ALERT
+                    title="Damaged block"
+                    caption="It can't be read."
+                >
+                    <Button
+                        @test_id={"workspace.damaged.delete"}
+                        label="Delete"
+                        disabled={stays}
+                        on_click={move || {
+                            if let Some((block, container)) = untrack(block) {
+                                apply(
+                                    &workspace,
+                                    &block,
+                                    container,
+                                    BlockAction::Delete,
+                                    PickAnchor::Centre,
+                                );
+                            }
+                        }}
+                    />
+                </NoticeBar>
+            </Case>
+            <Case is={Some(Unreadable::PartNewer)}>
+                <NoticeBar
+                    @test_id={"workspace.partly-unread"}
+                    glyph=ICON_TRIANGLE_ALERT
+                    title={NEWER}
+                    caption={partly_unread(Misread::Newer)}
+                />
+            </Case>
+            <Case is={Some(Unreadable::PartDamaged)}>
+                <NoticeBar
+                    @test_id={"workspace.partly-unread"}
+                    glyph=ICON_TRIANGLE_ALERT
+                    title="Partly damaged"
+                    caption={partly_unread(Misread::Damaged)}
+                />
+            </Case>
+        </Match>
+    }
+}

@@ -616,7 +616,10 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
     let live = create_memo(move || {
         entity.get().is_some_and(|entity| {
             writes(&entity)
-                && (entity.shape == CanvasShape::Text || !entity.text.is_empty() || editing.get())
+                && (entity.shape == CanvasShape::Text
+                    || !entity.text.is_empty()
+                    || entity.unread
+                    || editing.get())
         })
     });
     let bounds = create_memo(move || {

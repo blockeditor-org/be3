@@ -3136,6 +3136,7 @@ where
             content.apply(&logged.operation);
         }
         self.confirmed = content;
+        self.misread = self.confirmed.misread();
         self.settle_at(head, through);
         self.sealed_state = state;
         self.merge_retry.settled();
@@ -5083,6 +5084,7 @@ where
         }
         self.applied = op.sequence;
         self.confirmed = content;
+        self.misread = self.confirmed.misread();
         self.replaced_at = op.sequence;
         if restart {
             let positions = self.positions;

@@ -8,6 +8,7 @@ fn attaching_component_fills_only_missing_selected_entities() {
     entities[0].components.push(CanvasComponent {
         schema_id,
         values: BTreeMap::new(),
+        unread: Default::default(),
     });
     let selected = HashSet::from([first_id, second_id]);
 

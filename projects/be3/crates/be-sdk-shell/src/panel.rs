@@ -6,7 +6,9 @@ use be_sdk_beui::beui::dock::{DockJoin, TabId, dock_menu};
 use be_sdk_beui::beui::icons::{ICON_CLOUD_OFF, ICON_LOCK};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{AccessLevel, BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, Pushed};
+use be_sdk_beui::{
+    AccessLevel, BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, Pushed, Unreadable,
+};
 use be_sdk_beui::{
     ArtifactState, ChildBlock, ChildBlockHandle, ChildDockTab, ChildMode, ChildTarget, Editor,
     TopBar,
@@ -15,10 +17,10 @@ use uuid::Uuid;
 
 use super::artifact::ArtifactBar;
 use super::block_menu::with_block_menu;
-use super::damaged::DamagedBar;
 use super::deleted::DeletedBar;
 use super::linked::LinkedBar;
 use super::tab::TabItem;
+use super::unreadable::UnreadableBar;
 use super::workspace::{PanelStatus, Workspace};
 use beui::Align;
 
@@ -67,8 +69,8 @@ pub struct TabInfo {
     pub deleted: Option<Deleted>,
     /// The host is offline and holds no version of the block's content, so it cannot open it.
     pub out_of_reach: bool,
-    /// What the block holds is damaged and does not read (`BlockInfo::damaged`).
-    pub damaged: bool,
+    /// What the block holds that cannot be read here (`BlockInfo::unreadable`).
+    pub unreadable: Option<Unreadable>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -144,7 +146,7 @@ fn read_item_info(
     let ceiling = workspace.ceiling(item.id);
     let own = workspace.info(item.id);
     let out_of_reach = own.as_ref().is_some_and(|info| info.out_of_reach);
-    let damaged = own.as_ref().is_some_and(|info| info.damaged);
+    let unreadable = own.as_ref().and_then(|info| info.unreadable);
     let parent = own.as_ref().and_then(|info| info.parent);
     let parents = refs(watched.parents.as_ref());
     let mut references = refs(watched.references.as_ref());
@@ -192,7 +194,7 @@ fn read_item_info(
         },
         deleted,
         out_of_reach,
-        damaged,
+        unreadable,
     })
 }
 
@@ -251,7 +253,7 @@ pub(crate) fn BlockPanel(
                 {(!session).then(|| view! {
                     <ArtifactBar workspace={workspace} info={info.read_only()} />
                     <DeletedBar workspace={workspace} info={info.read_only()} />
-                    <DamagedBar workspace={workspace} info={info.read_only()} />
+                    <UnreadableBar workspace={workspace} info={info.read_only()} />
                     <LinkedBar workspace={workspace} info={info.read_only()} />
                 })}
                 <TabBar bar={move || bar.call()} own=true />
@@ -400,7 +402,7 @@ fn DockedBlockTab(
             {(!session).then(|| view! {
                 <ArtifactBar workspace={workspace} info={info} />
                 <DeletedBar workspace={workspace} info={info} />
-                <DamagedBar workspace={workspace} info={info} />
+                <UnreadableBar workspace={workspace} info={info} />
                 <LinkedBar workspace={workspace} info={info} />
             })}
             <TabBar bar={move || bar.call()} own />

@@ -22,6 +22,7 @@ memchr.workspace = true
 uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
+be-block-model = { path = "../be-block-model" }
 be-sdk-test = { path = "../be-sdk-test" }
 
 [lints]

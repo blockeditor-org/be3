@@ -621,6 +621,19 @@ struct NewerFolder
   1 entries
   2 pinned
 
+enum NewerIndentation
+  1 Tabs
+  2 Spaces
+  3 Elastic
+
+struct NewerIndentation#Spaces
+  1 width
+
+struct NewerText
+  1 language
+  2 indentation
+  3 body
+
 struct NewsDelta
   1 news
   2 held

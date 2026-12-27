@@ -182,8 +182,15 @@ fn FieldRow(
                 .map_or_else(String::new, |field| field.name.clone())
         })
     });
-    let kind =
-        create_memo(move || field.with(|field| field.as_ref().map(|field| field.field_type)));
+    let kind = create_memo(move || {
+        field.with(|field| {
+            let field = field.as_ref().filter(|field| !field.unread)?;
+            Some(field.field_type)
+        })
+    });
+    let unread =
+        create_memo(move || field.with(|field| field.as_ref().is_some_and(|field| field.unread)));
+    let off = create_memo(move || read_only.get() || unread.get());
     let renamed = move |name: String| {
         schema.operate(DatabaseSchema::rename_field(id, name));
     };
@@ -216,23 +223,32 @@ fn FieldRow(
                             <TextInput
                                 value={Binding::new(name, renamed)}
                                 label="Field name"
-                                disabled={read_only}
+                                disabled={off}
                                 @test_id={format!("database-schema.name.{id}")}
                             />
                         </Frame>
-                        <Select
-                            options={view! {
-                                <ForEach
-                                    value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
-                                >|kind: DatabaseFieldType|
-                                    <ChoiceItem value=kind label={field_type_label(kind)} />
-                                </ForEach>
+                        <Show
+                            value={unread}
+                            fallback={move || view! {
+                                <Select
+                                    options={view! {
+                                        <ForEach
+                                            value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
+                                        >|kind: DatabaseFieldType|
+                                            <ChoiceItem value=kind label={field_type_label(kind)} />
+                                        </ForEach>
+                                    }}
+                                    selected={Binding::new(kind, retyped)}
+                                    label="Field type"
+                                    disabled={read_only}
+                                    @test_id={format!("database-schema.type.{id}")}
+                                />
                             }}
-                            selected={Binding::new(kind, retyped)}
-                            label="Field type"
-                            disabled={read_only}
-                            @test_id={format!("database-schema.type.{id}")}
-                        />
+                        >
+                            <Text color=TextColor::Muted>
+                                {be_sdk_beui::be_block_content::NEWER}
+                            </Text>
+                        </Show>
                     </List>
                 </Interactive>
                 <Spacer />

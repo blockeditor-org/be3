@@ -16,7 +16,7 @@ use beui::styled::{Action, Chord};
 use uuid::Uuid;
 
 use super::grid::{GridActions, grid_actions};
-use super::state::{CanvasCommand, CanvasState, Tool};
+use super::state::{CanvasCommand, CanvasState, Tool, removable};
 use super::touch::TouchChoice;
 use crate::raster::PixelTool;
 
@@ -151,7 +151,8 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
             .iter()
             .any(|entity| !entity.locked)
     });
-    let locked = when(|state| state.selected_entities().iter().any(|entity| entity.locked));
+    let locked = when(CanvasState::selection_can_unlock);
+    let removable = when(|state| state.selected_entities().iter().any(removable));
     let single = when(|state| state.selection.get().len() == 1);
     let grouped = when(|state| {
         state
@@ -218,7 +219,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .enabled(selected)
     .register();
     let delete = command("canvas.delete", "Delete", ICON_TRASH, CanvasCommand::Delete)
-        .enabled(unlocked)
+        .enabled(removable)
         .register();
     let group = command(
         "canvas.group",
