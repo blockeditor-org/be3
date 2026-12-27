@@ -240,12 +240,12 @@ function* chunkBits(b, f, dry, mesher) {
     for (const k of carsOf(b)) box(3.54 + k.dx, 1.08, 1.014, 4.02 + k.dx, 1.76, 1.05, 0x14181c, 11); /* what the panel hangs on: player/cars.js */
     for (const k of carsOf(b)) door(2.8 + k.dx, 1.1, 0, 1.3, 2.25, { lift: k, f, c: 0xd9dcdc, m: 11 });
     if (roof) { if (attic(b)) furnishAttic(b); return; } yield;
-    if (ty[0] === 'priv') yield* roomsFloor(b, f, ty, low); else yield* publicFloor(b, f, ty, low); if (ty[0] === 'priv' && ['flat', 'shared', 'hotel'].includes(ty[1])) homeCurtains(b, f); hangAll(); yield;
+    if (ty[0] === 'priv') yield* roomsFloor(b, f, ty, low); else yield* publicFloor(b, f, ty, low); hangAll(); yield;
     R = b.rooms[f]; for (const d of openings(b, f)) at(d.x, 0, d.z, d.a / HPI, () => { at(0, 2.85, -.306, 2, () => doorBoards(b, f, d)); const lv = levelOf(b, f), o = d.join && b.grp.find(q => q.name === d.to); if (o && (lv === 'open' || lv === levelOf(o, f))) return; /* the corridor runs on */ door(0, -.15, 0, 1.9, 2.5, { c: 0x9fd0ce, m: 0, lock: lv !== 'open' && { level: lv, side: -1, at: 1.07, off: .2 } }); if (lv !== 'open') at(0, 2.38, .06, 0, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22', em: 1 })); });
     if (hasBalcony(b, f)) for (const u of units(b, f)) if (u.balcony !== undefined) at(0, 0, 0, u.r, () => door(u.balcony, side(E, u.r).h - .15, 0, 1.2, 2.5, { c: 0x9fd0ce, m: 0 }));
     if (f === b.g && carsOf(b).length > 1 && !b.sealed) liftStands(b);
   });
-  yield; { const A = roof ? null : pts(b, f, -.3); at(0, f * FH, 0, 0, () => setDown(sp, A && (q => { const [x, z] = toL(b.F, q[0], q[2]), r = Math.min(q[3], q[5]) * .9; return sdPoly(A, x, z) < .02 - Math.min(r, .3); }))); } if (!dry && !roof && typeof belongings === 'function') belongings(b, f, sp); SP = sp0; RBS = null;
+  yield; { const A = roof ? null : pts(b, f, -.3); at(0, f * FH, 0, 0, () => setDown(sp, A && (q => { const [x, z] = toL(b.F, q[0], q[2]), r = Math.min(q[3], q[5]) * .9; return sdPoly(A, x, z) < .02 - Math.min(r, .3); }))); } if (!dry && !roof && typeof belongings === 'function') belongings(b, f, sp); if (!dry && !roof && ty[0] === 'priv' && ['flat', 'shared', 'hotel'].includes(ty[1])) at(0, f * FH, 0, 0, () => homeCurtains(b, f)); /* last, for the timetable knows nothing of them */ SP = sp0; RBS = null;
   if (dry) { FR = F_WORLD; CH = null; SPOTS = null; return ch; } yield;
   if (!roof) { chainRooms(b.rooms[f], ch.rooms[0], ty[0] === 'priv' ? ch.rooms[1] : 0, ch.rooms); for (const d of ch.doors) if (!d.lift) for (const s of [0, 1]) { // each face of a door has the light of its side
     const k = s ? -.16 : .16, [u, w] = toL(b.F, d.x + Math.sin(d.a) * k, d.z + Math.cos(d.a) * k); d[s ? 'back' : 'room'] = sdPoly(pts(b, f), u, w) > 0 ? 0 : lightAt(b.rooms[f], u, d.y + 1, w); }

@@ -33,7 +33,7 @@ const BACKS_AT = n => MILLS[n.chain].rooms.findIndex(q => q.n === n), HUMS = { l
 const operator = (m, pl) => { if (m.op !== undefined) return m.op; let b = null, bd = m.k === 'tumble' ? 4.6 : 2.1; for (const s of pl?.slots || []) if (STORED[m.k] ? s.k === STORED[m.k] : s.k === 'staff' || s.k === 'laundry') { const d = Math.hypot(s.x - m.x, s.z - m.z) + Math.abs(s.y - m.y + .9) * .3; if (d < bd && Math.abs(s.y - m.y) < 2) { bd = d; b = s; } } return m.op = b; };
 const machineOf = s => s.mach9 ??= (s.pl.slots.movers || []).filter(m => !['stock', 'wheel'].includes(m.k) && !STORED[m.k]).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0] || { t: 0 };
 function runs(m, pl) {
-  if (m.k === 'stock') return 0; if (['fire', 'jet', 'falls', 'mill'].includes(m.k)) return 1; if (m.lent > game.time) return 1; if (m.k === 'curtains') return isShut(m) ? 1 : 0; if (STORED[m.k]) return operator(m, pl) && userOf(m) ? 1 : 0; if (pl?.b && isOff(pl)) return 0; if (m.k === 'wheel') return 1; const s = operator(m, pl); if (!s) return 0;
+  if (m.k === 'stock') return 0; if (['fire', 'jet', 'falls', 'mill'].includes(m.k)) return 1; if (m.lent > game.time) return 1; if (m.k === 'curtains') return isShut(m) ? 1 : 0; if (STORED[m.k]) { const c = operator(m, pl) && userOf(m); return c && (m.k !== 'fridge' || (stopTime(c, m.op) ?? 99) % 90 < 5) ? 1 : 0; } if (pl?.b && isOff(pl)) return 0; if (m.k === 'wheel') return 1; const s = operator(m, pl); if (!s) return 0;
   if (m.k === 'wash') { const L = VISITS.runs.get(s), n = mod(clk); return L && L.some(([t, d], i) => (i & 1) === (m.c & 1) && mod(n - t) < d) ? 1 : 0; } return (s.occ ?? -9) >= crowdNow.tick - 1 ? 1 : 0;
 }
 let hum9 = 0; function machines(dt) {
