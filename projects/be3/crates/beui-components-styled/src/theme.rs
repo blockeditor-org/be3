@@ -3,7 +3,8 @@ use beui_view::reactive::*;
 use beui_view::types::{Color, Color32, ColorDefinitions, ColorVar, SchemeColors};
 
 use crate::frame::{Border, ColorRole};
-use crate::tokens::{Size, Space};
+use crate::text::use_text_height;
+use crate::tokens::{Length, Size, Space};
 
 pub use beui_view::types::ThemeKind;
 
@@ -553,6 +554,25 @@ pub fn use_density() -> Memo<Density> {
     use_context::<DensityContext>()
         .map(|DensityContext(density)| density)
         .unwrap_or_else(|| create_memo(|| Density::Compact))
+}
+
+/// How tall a field is: `Size::Field`, or under `Density::Comfortable` tall enough to tap.
+pub(crate) fn use_field_height() -> Memo<Size> {
+    let density = use_density();
+    use_text_height(create_memo(move || match density.get() {
+        Density::Compact => Size::Field,
+        Density::Comfortable => Size::Touch,
+    }))
+}
+
+/// The least height of what is pressed and is otherwise as tall as its content: enough to tap under
+/// `Density::Comfortable`.
+pub(crate) fn use_tap_height() -> Memo<Length> {
+    let density = use_density();
+    create_memo(move || match density.get() {
+        Density::Compact => Length::INTRINSIC,
+        Density::Comfortable => Length::AtLeast(Size::Touch),
+    })
 }
 
 pub const NARROW_WIDTH: f32 = 700.0;

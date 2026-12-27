@@ -7,6 +7,7 @@ use crate::button::ButtonFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::text::{Text, TextColor, TextSize, use_text_height};
+use crate::theme::{Density, use_density};
 use crate::tokens::{Length, Size, Space, Stroke};
 use be_lib_datetime::{Date, Weekday};
 use beui_components_unstyled as unstyled;
@@ -212,11 +213,13 @@ fn CellFace(handle: CalendarCellHandle) -> NodeId {
         active,
         focused,
     } = handle;
-    let height = match kind {
-        CalendarMode::Days => Size::Custom(DAY_SIZE),
-        CalendarMode::Months => Size::Custom(MONTH_HEIGHT),
-        CalendarMode::Years => Size::Custom(YEAR_HEIGHT),
-    };
+    let density = use_density();
+    let height = create_memo(move || match (kind, density.get()) {
+        (CalendarMode::Months, _) => Size::Custom(MONTH_HEIGHT),
+        (_, Density::Comfortable) => Size::Touch,
+        (CalendarMode::Days, Density::Compact) => Size::Custom(DAY_SIZE),
+        (CalendarMode::Years, Density::Compact) => Size::Custom(YEAR_HEIGHT),
+    });
     let fill =
         create_memo(move || cell_fill(selected.get(), disabled.get(), hovered.get(), active.get()));
     let ink = create_memo(move || cell_ink(selected.get(), disabled.get(), outside.get()));

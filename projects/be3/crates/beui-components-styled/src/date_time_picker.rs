@@ -10,7 +10,7 @@ use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
 use crate::text::{Icon, Text, TextColor};
-use crate::theme::field_border;
+use crate::theme::{Density, field_border, use_density, use_field_height};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use be_lib_datetime::{Date, DateTime, Time};
@@ -27,7 +27,6 @@ use beui_view::types::icons::{ICON_CALENDAR_DAYS, ICON_CLOCK};
 use beui_view::types::{Align, Direction, Justify, TextAlign};
 use beui_view::types::{Align2, Extent, Placement};
 
-const HEIGHT: Size = Size::Field;
 const PADDING_HORIZONTAL: Space = Space::Md;
 const SEGMENT_PADDING: Space = Space::Xs2;
 const SEGMENT_RADIUS: Radius = Radius::Sm;
@@ -110,7 +109,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
     view! {
         <FocusRing focused={move || outer && focused.get()} offset=Stroke::Focus>
             <Frame
-                height=HEIGHT
+                height={use_field_height()}
                 fill={fill}
                 border={border}
                 radius=Radius::Md
@@ -118,7 +117,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
             >
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <ListItem grow=1.0>
-                        <Frame height=HEIGHT padding={Padding::horizontal(PADDING_HORIZONTAL)}>
+                        <Frame height={use_field_height()} padding={Padding::horizontal(PADDING_HORIZONTAL)}>
                             <unstyled::DateTimePickerSegments>|handle: DateTimePickerSegmentHandle|
                                 <SegmentFace handle />
                             </unstyled::DateTimePickerSegments>
@@ -380,15 +379,24 @@ fn TimePane(handle: DateTimePickerTimesHandle, columns: usize, height: f32) -> N
     }
 }
 
+/// How tall a time of a list is: tall enough to tap under `Density::Comfortable`.
+fn use_time_row() -> Memo<Size> {
+    let density = use_density();
+    create_memo(move || match density.get() {
+        Density::Compact => TIME_ROW_HEIGHT,
+        Density::Comfortable => Size::Touch,
+    })
+}
+
 #[component]
 fn TimeRows(times: TimeListHandle, centred: bool) -> NodeId {
     let spacing = match centred {
         true => TIME_GRID_SPACING,
         false => Space::None,
     };
-    let row_height = TIME_ROW_HEIGHT.px() + spacing.px();
+    let row = use_time_row();
     view! {
-        <Scroll offset={move || times.first.get() as f32 * row_height}>
+        <Scroll offset={move || times.first.get() as f32 * (row.get().px() + spacing.px())}>
             <List spacing>
                 <ForEach value={times.rows}>|row: usize|
                     <List direction=Direction::Horizontal spacing>
@@ -430,7 +438,7 @@ fn TimeListOptionFace(handle: TimeListOptionHandle, centred: bool) -> NodeId {
     });
     view! {
         <Frame
-            height=TIME_ROW_HEIGHT
+            height={use_time_row()}
             fill={fill}
             radius=Radius::Md
             focus={focused}

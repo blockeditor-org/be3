@@ -219,7 +219,7 @@ fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
     let (extent, glyph) = (
         create_memo(move || match density.get() {
             Density::Compact => Size::Sm,
-            Density::Comfortable => Size::Xl,
+            Density::Comfortable => Size::Touch,
         }),
         create_memo(move || match density.get() {
             Density::Compact => TextSize::Xs,

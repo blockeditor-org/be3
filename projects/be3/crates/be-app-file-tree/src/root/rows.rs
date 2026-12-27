@@ -791,7 +791,7 @@ impl Tree {
                 outline.section(
                     [RowKey::Orphans, RowKey::OrphansNote],
                     folded.orphans_open,
-                    "No recently deleted blocks",
+                    "No deleted blocks",
                     || list(BlockQuery::Detached),
                 );
                 outline.section(

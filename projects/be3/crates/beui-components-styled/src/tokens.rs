@@ -156,6 +156,8 @@ pub enum Size {
     Row,
     Toolbar,
     Field,
+    /// The least a finger is given to tap.
+    Touch,
     TouchRow,
     Menu,
     Popover,
@@ -164,7 +166,7 @@ pub enum Size {
 }
 
 impl Size {
-    pub const ALL: [Size; 15] = [
+    pub const ALL: [Size; 16] = [
         Size::Track,
         Size::Xs,
         Size::Sm,
@@ -176,6 +178,7 @@ impl Size {
         Size::Row,
         Size::Toolbar,
         Size::Field,
+        Size::Touch,
         Size::TouchRow,
         Size::Menu,
         Size::Popover,
@@ -192,9 +195,10 @@ impl Size {
             Size::Xl => 40.0,
             Size::Xl2 => 48.0,
             Size::Xl3 => 64.0,
-            Size::Row => 22.0,
-            Size::Toolbar => 30.0,
-            Size::Field => 34.0,
+            Size::Row => 26.0,
+            Size::Toolbar => 32.0,
+            Size::Field => 36.0,
+            Size::Touch => 48.0,
             Size::TouchRow => 52.0,
             Size::Menu => 200.0,
             Size::Popover => 320.0,
@@ -216,6 +220,7 @@ impl Size {
             Size::Row => "row",
             Size::Toolbar => "toolbar",
             Size::Field => "field",
+            Size::Touch => "touch",
             Size::TouchRow => "touch row",
             Size::Menu => "menu",
             Size::Popover => "popover",
