@@ -421,11 +421,16 @@ pub trait LiveEdit: BlockContent {
     /// content that lacks some of it, that part of it is lost.
     fn holds(&self, operation: &Self::Op) -> bool;
 
+    /// Whether its operations may name positions, which its session state then keeps. One made on
+    /// content whose positions are others is carried over (`carry_over`) if so, and else goes as it
+    /// is.
+    fn names_positions() -> bool;
+
     fn session_state(&self) -> Vec<u8>;
 
-    /// What `session_state`'s bytes are, as `BlockContent::schema` says of `encode`'s: a journal
-    /// is read only by a build whose formats are its writer's. Empty for a type that never has any,
-    /// whose operations name no positions.
+    /// What `session_state`'s bytes are, and whatever else an operation is read by, as
+    /// `BlockContent::schema` says of `encode`'s: a journal is read only by a build whose formats
+    /// are its writer's.
     fn session_schema() -> String;
 
     fn adopt_session_state(&mut self, state: &[u8]) -> Result<(), ContentError>;
@@ -455,6 +460,10 @@ macro_rules! names_no_positions {
 
         fn holds(&self, _operation: &Self::Op) -> bool {
             true
+        }
+
+        fn names_positions() -> bool {
+            false
         }
 
         fn session_state(&self) -> Vec<u8> {

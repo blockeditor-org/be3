@@ -4322,7 +4322,7 @@ where
     /// The commit the edits given again were made on, still to be read: none if the replica
     /// before this one hands it over, this one opens on it, or they name no positions.
     fn kept_on_unread(&self) -> Option<CommitId> {
-        let kept_on = self.kept_on.filter(|_| names_positions::<C>())?;
+        let kept_on = self.kept_on.filter(|_| C::names_positions())?;
         let held = self.kept_content.is_some()
             || self.before.as_ref().is_some_and(|before| {
                 let restarted = before.before_restart.as_ref();
@@ -4345,7 +4345,7 @@ where
 
     fn loaded(&mut self, content: C) {
         let on_base = |kept_on: Positions| kept_on.commit == self.base;
-        if names_positions::<C>()
+        if C::names_positions()
             && self.kept_content.is_none()
             && self.kept_on.is_some_and(on_base)
         {
@@ -4475,7 +4475,7 @@ where
         let goes_on = self.starts_over.is_none()
             && past.order == self.run.order
             && past.applied >= self.replaced_at
-            && (positions == self.positions || !names_positions::<C>());
+            && (positions == self.positions || !C::names_positions());
         if goes_on {
             self.history = past.history;
             self.history_from = past.from;
@@ -7004,7 +7004,7 @@ where
             self.reloads = before.reloads;
             self.shown_before = before.shown_before;
             self.shown_then = before.shown_reloads;
-            if before.positions != self.positions && names_positions::<C>() {
+            if before.positions != self.positions && C::names_positions() {
                 let shown = MadeOn {
                     content: before.visible,
                     renumbered: true,
@@ -7025,7 +7025,7 @@ where
             }
         }
         let on = content
-            .filter(|_| names_positions::<C>())
+            .filter(|_| C::names_positions())
             .map(|content| MadeOn {
                 content,
                 renumbered: kept_on != Some(self.positions),
@@ -7133,7 +7133,7 @@ where
         if !self.loaded
             || self.resending
             || !std::mem::take(&mut self.untold)
-            || !names_positions::<C>()
+            || !C::names_positions()
         {
             return;
         }
@@ -7555,11 +7555,6 @@ impl<C: LiveEdit + Clone> Replaying<'_, C> {
         }
         Ok(())
     }
-}
-
-/// Whether the type's operations may name positions, which its session state then keeps.
-fn names_positions<C: LiveEdit>() -> bool {
-    !C::session_schema().is_empty()
 }
 
 /// `fresh`, a seal's commit loaded afresh, with `numbered`, what the order numbered after the

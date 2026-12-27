@@ -256,6 +256,10 @@ impl LiveEdit for ChatContent {
         LiveEdit::holds(&self.header, operation)
     }
 
+    fn names_positions() -> bool {
+        Document::<ChatHeader>::names_positions()
+    }
+
     fn session_state(&self) -> Vec<u8> {
         self.header.session_state()
     }

@@ -63,6 +63,10 @@ impl LiveEdit for Tally {
         true
     }
 
+    fn names_positions() -> bool {
+        true
+    }
+
     fn session_state(&self) -> Vec<u8> {
         vec![0; self.state]
     }
