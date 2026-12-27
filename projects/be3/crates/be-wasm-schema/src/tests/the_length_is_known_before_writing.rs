@@ -13,6 +13,6 @@ fn the_length_is_known_before_writing() {
                 age: 0
             }
         }),
-        Ok(1)
+        Ok(3)
     );
 }

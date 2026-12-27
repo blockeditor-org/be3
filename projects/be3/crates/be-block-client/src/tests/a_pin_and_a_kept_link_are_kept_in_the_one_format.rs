@@ -25,7 +25,6 @@ fn a_pin_and_a_kept_link_are_kept_in_the_one_format() {
         be_wasm_schema::decode_canonical::<Pinned>(&bytes),
         Ok(pinned)
     );
-    assert_eq!(Pinned::default().encode(), Vec::<u8>::new());
     assert_eq!(Pinned::decode(&[0xff]), None);
 
     for kind in [

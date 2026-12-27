@@ -12,7 +12,7 @@ fn a_canonical_decode_refuses_any_other_bytes() {
     let mut w = Writer::new();
     w.field(Key::new(2), &36u32).unwrap();
     w.field(Key::new(1), "Ada").unwrap();
-    let reordered = w.into_bytes();
+    let reordered = outermost(Wire::Message, &w.into_bytes());
     assert!(decode::<PersonV1>(&reordered).is_ok());
     assert_eq!(
         kind(decode_canonical::<PersonV1>(&reordered)),
@@ -22,7 +22,10 @@ fn a_canonical_decode_refuses_any_other_bytes() {
     let mut w = Writer::new();
     w.field(Key::new(1), "").unwrap();
     assert_eq!(
-        kind(decode_canonical::<PersonV1>(&w.into_bytes())),
+        kind(decode_canonical::<PersonV1>(&outermost(
+            Wire::Message,
+            &w.into_bytes()
+        ))),
         ErrorKind::NotCanonical
     );
 }

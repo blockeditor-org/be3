@@ -192,7 +192,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 let marks = schema_secrecy(&input.attrs).map(|secrecy| {
                     quote! {
                         let secrecy: fn(&Self) -> #s::Secrecy = #secrecy;
-                        let mut marks = |value: &Self| w.mark(secrecy(value));
+                        let mut marks = |value: &Self| __w.mark(secrecy(value));
                     }
                 });
                 let mark = marks.as_ref().map(|marks| quote!(#marks marks(self);));
@@ -202,24 +202,26 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 }
                 Body {
                     wire: quote!(<#inner as #s::Encode>::WIRE),
-                    encode: quote!(#mark #s::Encode::encode(&self.0, w)),
+                    encode: quote!(#mark #s::Encode::encode(&self.0, __w)),
                     extra_encode: quote! {
                         const LIST: #s::ListForm = <#inner as #s::Encode>::LIST;
+                        const INTEGER: ::std::option::Option<#s::Integer> =
+                            <#inner as #s::Encode>::INTEGER;
                         fn is_absent(&self) -> bool { #s::Encode::is_absent(&self.0) }
                         fn encode_list(
                             items: &[Self],
-                            w: &mut #s::Writer,
+                            __w: &mut #s::Writer,
                         ) -> ::std::result::Result<(), #s::Error> {
                             #mark_each
-                            #s::encode_items(items.iter().map(|item| &item.0), w)
+                            #s::encode_items(items.iter().map(|item| &item.0), __w)
                         }
                         fn encode_field(
                             &self,
                             key: #s::Key,
-                            w: &mut #s::Writer,
+                            __w: &mut #s::Writer,
                         ) -> ::std::result::Result<(), #s::Error> {
                             #mark
-                            #s::Encode::encode_field(&self.0, key, w)
+                            #s::Encode::encode_field(&self.0, key, __w)
                         }
                     },
                     describe: quote! {
@@ -272,7 +274,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 let ident = &variant.ident;
                 let variant_name = ident.to_string();
                 if has_schema_word(&variant.attrs, "unknown") {
-                    encode_arms.push(quote!(Self::#ident(kept) => kept.write(w),));
+                    encode_arms.push(quote!(Self::#ident(kept) => kept.write(__w),));
                     unknown_arm =
                         quote!(_ => Ok(Self::#ident(#s::UnknownVariant::new(key, value)?)),);
                     open = true;
@@ -288,7 +290,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 let within = format!("{type_name}::{ident}");
                 let shape = match &variant.fields {
                     Fields::Unit => {
-                        encode_arms.push(quote!(Self::#ident => { w.empty(#key); Ok(()) }));
+                        encode_arms.push(quote!(Self::#ident => { __w.empty(#key); Ok(()) }));
                         decode_arms.push(quote!(#id => Ok(Self::#ident),));
                         examples.push(quote!(__all.push(Self::#ident);));
                         quote!(#s::Shape::Unit)
@@ -304,7 +306,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                         match &via {
                             Some(via) => {
                                 encode_arms.push(quote! {
-                                    Self::#ident(held) => w.field(#key, &<#via as #s::Via<#inner>>::to(held)?),
+                                    Self::#ident(held) => __w.field(#key, &<#via as #s::Via<#inner>>::to(held)?),
                                 });
                                 decode_arms.push(quote! {
                                     #id => Ok(Self::#ident(
@@ -324,7 +326,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                             }
                             None => {
                                 encode_arms
-                                    .push(quote!(Self::#ident(held) => w.field(#key, held),));
+                                    .push(quote!(Self::#ident(held) => __w.field(#key, held),));
                                 decode_arms.push(quote! {
                                     #id => Ok(Self::#ident(
                                         <#inner as #s::Decode<#de>>::decode(value)
@@ -350,7 +352,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                         let definition = message.definition(nested);
                         let example = message.example(&quote!(Self::#ident));
                         encode_arms.push(quote! {
-                            Self::#ident { #(#bindings),* } => w.message(#key, |w| { #encode Ok(()) }),
+                            Self::#ident { #(#bindings),* } => __w.message(#key, |__w| { #encode Ok(()) }),
                         });
                         decode_arms.push(quote! {
                             #id => { let mut reader = #s::Reader::of(value)?; #decode }
@@ -476,7 +478,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
             const WIRE: #s::Wire = #wire;
             const FROZEN: bool = #frozen;
             const SCHEMA_CHECKS: () = { #(#frozen_checks)* };
-            fn encode(&self, w: &mut #s::Writer) -> ::std::result::Result<(), #s::Error> {
+            fn encode(&self, __w: &mut #s::Writer) -> ::std::result::Result<(), #s::Error> {
                 let () = <Self as #s::Encode>::SCHEMA_CHECKS;
                 #encode_body
             }
@@ -672,7 +674,7 @@ impl<'a> Message<'a> {
     }
 
     /// Writes the fields by id, from `self.` (`access`) or from bindings (empty `access`),
-    /// with the kept unknown fields among them.
+    /// with the kept unknown fields among them, to `__w`, a name no field has.
     fn encode(&self, access: &TokenStream) -> TokenStream {
         let s = quote!(::be_wasm_schema);
         let writes = self.fields.iter().map(|field| {
@@ -684,18 +686,18 @@ impl<'a> Message<'a> {
             };
             let write = match (&field.via, &field.default) {
                 (Some(via), _) => quote! {
-                    #s::Encode::encode_field(&<#via as #s::Via<#ty>>::to(#value)?, #key, w)?;
+                    #s::Encode::encode_field(&<#via as #s::Via<#ty>>::to(#value)?, #key, __w)?;
                 },
                 (None, Some(default)) => quote! {
                     if !::core::cmp::PartialEq::eq(#value, &(#default)) {
-                        w.field(#key, #value)?;
+                        __w.field(#key, #value)?;
                     }
                 },
-                (None, None) => quote!(#s::Encode::encode_field(#value, #key, w)?;),
+                (None, None) => quote!(#s::Encode::encode_field(#value, #key, __w)?;),
             };
             match self.unknown {
                 Some(unknown) => quote! {
-                    #access #unknown.write_below(#id, &mut __next, w)?;
+                    #access #unknown.write_below(#id, &mut __next, __w)?;
                     #write
                 },
                 None => write,
@@ -705,7 +707,7 @@ impl<'a> Message<'a> {
             Some(unknown) => quote! {
                 let mut __next = 0usize;
                 #(#writes)*
-                #access #unknown.write_below(u32::MAX, &mut __next, w)?;
+                #access #unknown.write_below(u32::MAX, &mut __next, __w)?;
             },
             None => quote!(#(#writes)*),
         }

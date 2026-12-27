@@ -10,5 +10,8 @@ fn a_closed_enum_refuses_variants_it_does_not_know() {
         kind(decode::<ClosedShape>(&bytes)),
         ErrorKind::UnknownVariant(3)
     );
-    assert_eq!(kind(decode::<ClosedShape>(&[])), ErrorKind::NotOneVariant);
+    assert_eq!(
+        kind(decode::<ClosedShape>(&outermost(Wire::Message, &[]))),
+        ErrorKind::NotOneVariant
+    );
 }

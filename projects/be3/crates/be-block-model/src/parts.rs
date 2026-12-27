@@ -1,12 +1,11 @@
 //! Splitting a document's stored form into parts, so a save rewrites only the
 //! parts holding what changed.
 //!
-//! The stored form is one message (be-wasm-schema). A part holds one value of it: its wire
-//! type (1 byte), the length of its contents (4 bytes), then the contents. Where a value moved
-//! into parts of its own, what held it holds a `Wire::Parts` value instead, of the wire type it
-//! stands for (1 byte) and the SHA-256 of each part's bytes: the value's contents are those of
-//! its parts, one after another. A part named so may itself hold a `Wire::Parts`, an index
-//! level of a long one.
+//! The stored form is one message, encoded alone (be-wasm-schema's `encode`). A part holds one
+//! value of it, encoded so too. Where a value moved into parts of its own, what held it holds a
+//! `Wire::Parts` value instead, of the wire type it stands for (1 byte) and the SHA-256 of each
+//! part's bytes: the value's contents are those of its parts, one after another. A part named so
+//! may itself hold a `Wire::Parts`, an index level of a long one.
 //!
 //! What moves:
 //!
@@ -30,7 +29,7 @@ use std::{
 
 use be_block_store::{ChunkerConfig, first_chunk};
 use be_lib_parts::{Hash, LoadedPart, PartRef};
-use be_wasm_schema::{Error, MAX_DEPTH, Reader, Wire, Writer};
+use be_wasm_schema::{Error, Items, Key, MAX_DEPTH, Reader, Wire, Writer};
 use uuid::Uuid;
 
 use crate::Malformed;
@@ -49,10 +48,6 @@ const BYTES: ChunkerConfig = ChunkerConfig {
 };
 /// The most parts a `Wire::Parts` value names before it gets an index level.
 const FANOUT: usize = 64;
-/// What a part has before its contents: their wire type and length.
-const HEADER: usize = 5;
-/// What a list's contents have before its items: their wire type and count.
-const LIST_HEADER: usize = 5;
 
 /// One part of a document's stored form, with the parts its bytes name.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -63,26 +58,23 @@ pub struct DocumentPart {
     children: Vec<DocumentPart>,
 }
 
-/// A part's bytes: a value of wire type `wire`, of `contents`.
+/// A part's bytes: a value of wire type `wire`, of `contents`, encoded alone.
 fn part_bytes(wire: Wire, contents: &[u8]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(HEADER + contents.len());
-    bytes.push(wire as u8);
-    let length = u32::try_from(contents.len()).expect("a value's length fits its prefix");
-    bytes.extend_from_slice(&length.to_le_bytes());
-    bytes.extend_from_slice(contents);
-    bytes
+    let mut w = Writer::new();
+    w.raw_field(Key::new(1), wire, contents);
+    w.into_bytes()
 }
 
 impl DocumentPart {
     fn new(wire: Wire, contents: &[u8], mut children: Vec<DocumentPart>) -> Self {
         let mut seen = HashSet::new();
         children.retain(|child| seen.insert(child.hash));
-        let references = crate::references::within(wire, contents);
         let bytes = part_bytes(wire, contents);
+        let references = crate::references::within(&bytes);
         Self {
             hash: Hash::of(&bytes),
             bytes,
-            references: crate::references::distinct(references),
+            references,
             children,
         }
     }
@@ -160,7 +152,7 @@ impl DocumentPart {
     }
 }
 
-/// The parts `document`, a message, is saved in.
+/// The parts `document`, a message encoded alone, is saved in.
 pub(crate) fn split_document(document: &[u8], chunked: &std::sync::Mutex<Chunked>) -> DocumentPart {
     let held = || {
         chunked
@@ -172,7 +164,8 @@ pub(crate) fn split_document(document: &[u8], chunked: &std::sync::Mutex<Chunked
         now: Chunked::default(),
     };
     let mut children = Vec::new();
-    let root = message(document, false, &mut children, &mut chunking).expect(WELL_FORMED);
+    let (_, _, fields) = Reader::new(document).raw_field().expect(WELL_FORMED);
+    let root = message(fields, false, &mut children, &mut chunking).expect(WELL_FORMED);
     *held() = chunking.now;
     DocumentPart::new(Wire::Message, &root, children)
 }
@@ -371,7 +364,7 @@ fn message(
     while !reader.is_empty() {
         let (key, wire, contents) = reader.raw_field()?;
         if contents.len() <= TARGET {
-            out.raw_field(key, wire, contents)?;
+            out.raw_field(key, wire, contents);
             continue;
         }
         let parts = match wire {
@@ -389,24 +382,24 @@ fn message(
                 let left = message(contents, false, &mut named, chunking)?;
                 if !item {
                     children.extend(named);
-                    out.raw_field(key, wire, &left)?;
+                    out.raw_field(key, wire, &left);
                     continue;
                 }
                 vec![DocumentPart::new(wire, &left, named)]
             }
             Wire::List => match list(contents, children, chunking)? {
                 Shrunk::Whole(left) => {
-                    out.raw_field(key, wire, &left)?;
+                    out.raw_field(key, wire, &left);
                     continue;
                 }
                 Shrunk::Parts(parts) => parts,
             },
             _ => {
-                out.raw_field(key, wire, contents)?;
+                out.raw_field(key, wire, contents);
                 continue;
             }
         };
-        out.raw_field(key, Wire::Parts, &name(wire, parts, children))?;
+        out.raw_field(key, Wire::Parts, &name(wire, parts, children));
     }
     Ok(out.into_bytes())
 }
@@ -429,16 +422,17 @@ fn list(
         id: Option<&'a [u8]>,
         children: Vec<DocumentPart>,
     }
-    let List { wire, mut items } = List::of(contents).expect(WELL_FORMED);
+    let Items { wire, bytes, .. } = Items::of(contents)?;
+    let mut items = Reader::new(bytes);
     let mut held = Vec::new();
-    let mut size = LIST_HEADER;
+    let mut size = 0;
     while !items.is_empty() {
         let item = items.raw_value(wire)?;
         let mut named = Vec::new();
         let mut out = Writer::new();
         match wire == Wire::Message && item.len() > TARGET {
-            true => out.raw_value(wire, &message(item, true, &mut named, chunking)?)?,
-            false => out.raw_value(wire, item)?,
+            true => out.raw_value(wire, &message(item, true, &mut named, chunking)?),
+            false => out.raw_value(wire, item),
         }
         let bytes = out.into_bytes();
         size += bytes.len();
@@ -449,12 +443,13 @@ fn list(
         });
     }
     if size <= MAX {
-        let mut whole = list_contents(wire, held.len(), size);
+        let mut whole = Writer::new();
+        whole.list_header(wire, held.len());
         for item in held {
-            whole.extend_from_slice(&item.bytes);
+            whole.bytes(&item.bytes);
             children.extend(item.children);
         }
-        return Ok(Shrunk::Whole(whole));
+        return Ok(Shrunk::Whole(whole.into_bytes()));
     }
     let level = level(contents.len() / held.len().max(1));
     let last = held.len() - 1;
@@ -468,42 +463,18 @@ fn list(
         named.extend(item.children);
         let key = item.id.unwrap_or(&item.bytes);
         if items.len() >= CAP || index == last || ends_part(key, level) {
-            let mut part = list_contents(wire, count, LIST_HEADER + items.len());
-            part.append(&mut items);
+            let mut part = Writer::new();
+            part.list_header(wire, count);
+            part.bytes(&std::mem::take(&mut items));
             parts.push(DocumentPart::new(
                 Wire::List,
-                &part,
+                &part.into_bytes(),
                 std::mem::take(&mut named),
             ));
             count = 0;
         }
     }
     Ok(Shrunk::Parts(parts))
-}
-
-/// A list's contents: its items' wire type, and the items.
-struct List<'a> {
-    wire: Wire,
-    items: Reader<'a>,
-}
-
-impl<'a> List<'a> {
-    fn of(contents: &'a [u8]) -> Option<Self> {
-        let (header, items) = contents.split_at_checked(LIST_HEADER)?;
-        Some(Self {
-            wire: Wire::of(header[0])?,
-            items: Reader::new(items),
-        })
-    }
-}
-
-/// The start of a list's contents, of `count` items of `wire`, with room for `size` bytes.
-fn list_contents(wire: Wire, count: usize, size: usize) -> Vec<u8> {
-    let mut contents = Vec::with_capacity(size);
-    contents.push(wire as u8);
-    let count = u32::try_from(count).expect("a list's items are counted in 32 bits");
-    contents.extend_from_slice(&count.to_le_bytes());
-    contents
 }
 
 /// The id a message is keyed by: its first field, when that is a UUID.
@@ -585,7 +556,7 @@ pub fn rewrite_stored(
     bytes: &[u8],
     rewrite: impl FnOnce(&[u8]) -> Vec<u8>,
 ) -> Result<Vec<u8>, Malformed> {
-    let document = read(&part_bytes(Wire::Message, &rewrite(&read(bytes)?)))?;
+    let document = read(&rewrite(&read(bytes)?))?;
     let mut out = Vec::with_capacity(bytes.len());
     split_document(&document, &std::sync::Mutex::default()).write(&mut out);
     Ok(out)
@@ -600,12 +571,12 @@ pub(crate) fn read_within(bytes: &[u8], most_repeated: usize) -> Result<Vec<u8>,
         parts: 0,
     };
     let (wire, contents, _) = joining.next_part()?;
-    if wire != Wire::Message {
+    if !matches!(wire, Wire::Message | Wire::Empty) {
         return Err(Malformed);
     }
     let whole = joining.join(wire, contents, 0, &mut HashMap::new())?;
     match joining.rest.is_empty() {
-        true => Ok(whole.into_owned()),
+        true => Ok(part_bytes(wire, &whole)),
         false => Err(Malformed),
     }
 }
@@ -626,13 +597,14 @@ type Named<'a> = HashMap<Hash, Rc<Cow<'a, [u8]>>>;
 impl<'a> Joining<'a> {
     /// The next part's wire type, contents and hash.
     fn next_part(&mut self) -> Result<(Wire, &'a [u8], Hash), Malformed> {
-        let header = self.rest.get(..HEADER).ok_or(Malformed)?;
-        let wire = Wire::of(header[0]).ok_or(Malformed)?;
-        let length = u32::from_le_bytes(header[1..].try_into().map_err(|_| Malformed)?) as usize;
-        let end = HEADER.checked_add(length).ok_or(Malformed)?;
-        let part = self.rest.get(..end).ok_or(Malformed)?;
-        self.rest = &self.rest[end..];
-        Ok((wire, &part[HEADER..], Hash::of(part)))
+        let mut reader = Reader::new(self.rest);
+        let (key, wire, contents) = reader.raw_field().map_err(|_| Malformed)?;
+        if key != Key::new(1) {
+            return Err(Malformed);
+        }
+        let (part, rest) = self.rest.split_at(self.rest.len() - reader.remaining());
+        self.rest = rest;
+        Ok((wire, contents, Hash::of(part)))
     }
 
     /// A value's contents with every part they name put back, `depth` levels down. Walks all of
@@ -672,19 +644,20 @@ impl<'a> Joining<'a> {
                     out.get_or_insert_with(|| copied(read));
                 }
                 if let Some(out) = &mut out {
-                    out.raw_field(key, found, &whole).map_err(|_| Malformed)?;
+                    out.raw_field(key, found, &whole);
                 }
             }
         } else {
-            let List { wire, mut items } = List::of(contents).ok_or(Malformed)?;
-            let count = &contents[1..LIST_HEADER];
-            let count = u32::from_le_bytes(count.try_into().map_err(|_| Malformed)?);
+            let Items {
+                wire, count, bytes, ..
+            } = Items::of(contents).map_err(|_| Malformed)?;
             if let Some(size) = wire.fixed_size() {
-                return match (count as usize).checked_mul(size) == Some(items.remaining()) {
+                return match count.checked_mul(size) == Some(bytes.len()) {
                     true => Ok(Cow::Borrowed(contents)),
                     false => Err(Malformed),
                 };
             }
+            let mut items = Reader::new(bytes);
             for _ in 0..count {
                 let read = contents.len() - items.remaining();
                 let item = items.raw_value(wire).map_err(|_| Malformed)?;
@@ -696,7 +669,7 @@ impl<'a> Joining<'a> {
                             out.get_or_insert_with(|| copied(read));
                         }
                         if let Some(out) = &mut out {
-                            out.raw_value(wire, &item).map_err(|_| Malformed)?;
+                            out.raw_value(wire, &item);
                         }
                     }
                     _ => {}
@@ -785,21 +758,23 @@ impl<'a> Joining<'a> {
 
 /// The one list whose items are those of `parts`, each a list's contents.
 fn joined_list(parts: &[Rc<Cow<'_, [u8]>>]) -> Result<Vec<u8>, Malformed> {
-    let mut joined = Vec::with_capacity(parts.iter().map(|part| part.len()).sum());
-    let mut count = 0_u32;
-    for part in parts {
-        let (header, items) = part.split_at_checked(LIST_HEADER).ok_or(Malformed)?;
-        match joined.first() {
-            None => joined.extend_from_slice(header),
-            Some(wire) if *wire == header[0] => {}
-            Some(_) => return Err(Malformed),
-        }
-        let more = u32::from_le_bytes(header[1..].try_into().map_err(|_| Malformed)?);
-        count = count.checked_add(more).ok_or(Malformed)?;
-        joined.extend_from_slice(items);
+    let lists: Vec<Items<'_>> = parts
+        .iter()
+        .map(|part| Items::of(part).map_err(|_| Malformed))
+        .collect::<Result<_, _>>()?;
+    let wire = lists.first().ok_or(Malformed)?.wire;
+    if lists.iter().any(|list| list.wire != wire) {
+        return Err(Malformed);
     }
-    joined[1..LIST_HEADER].copy_from_slice(&count.to_le_bytes());
-    Ok(joined)
+    let count = lists
+        .iter()
+        .try_fold(0_usize, |count, list| count.checked_add(list.count));
+    let mut joined = Writer::new();
+    joined.list_header(wire, count.ok_or(Malformed)?);
+    for list in lists {
+        joined.bytes(list.bytes);
+    }
+    Ok(joined.into_bytes())
 }
 
 /// What a saved document's parts were saved as, by the hash of their bytes, so

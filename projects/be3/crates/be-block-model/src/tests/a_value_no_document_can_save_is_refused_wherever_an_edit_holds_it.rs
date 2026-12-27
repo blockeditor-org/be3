@@ -21,8 +21,7 @@ struct Mixed {
 /// `contents` as the one field of a value, which an edit's bytes are.
 fn field(wire: Wire, contents: &[u8]) -> Vec<u8> {
     let mut w = Writer::new();
-    w.raw_field(Key::new(1), wire, contents)
-        .expect("it encodes");
+    w.raw_field(Key::new(1), wire, contents);
     w.into_bytes()
 }
 
@@ -32,8 +31,8 @@ fn nested(levels: usize) -> Vec<u8> {
     let mut wire = Wire::Empty;
     for _ in 0..levels {
         let mut w = Writer::new();
-        w.list_header(wire, 1).expect("it encodes");
-        w.raw_value(wire, &contents).expect("it encodes");
+        w.list_header(wire, 1);
+        w.raw_value(wire, &contents);
         (contents, wire) = (w.into_bytes(), Wire::List);
     }
     field(wire, &contents)
@@ -41,7 +40,7 @@ fn nested(levels: usize) -> Vec<u8> {
 
 fn list(wire: Wire, count: usize, items: &[u8]) -> Vec<u8> {
     let mut w = Writer::new();
-    w.list_header(wire, count).expect("it encodes");
+    w.list_header(wire, count);
     w.bytes(items);
     field(Wire::List, &w.into_bytes())
 }
@@ -75,8 +74,7 @@ fn unsound() -> Vec<(&'static str, Vec<u8>)> {
         ("two fields", [encode(&1_u32), encode(&2_u32)].concat()),
         ("another field than the first", {
             let mut w = Writer::new();
-            w.raw_field(Key::new(2), Wire::Fixed8, &[1])
-                .expect("it encodes");
+            w.raw_field(Key::new(2), Wire::Fixed8, &[1]);
             w.into_bytes()
         }),
     ]

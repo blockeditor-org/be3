@@ -109,7 +109,7 @@ pub fn from_text<T: for<'de> Decode<'de>>(text: &str) -> Result<Text<T>, Error> 
 fn from_json<T: for<'de> Decode<'de>>(json: Json) -> Result<Text<T>, Error> {
     let (bytes, unknown) = read::bytes(&Descriptor::of::<T>(), json)?;
     Ok(Text {
-        value: be_wasm_schema::decode(&bytes)?,
+        value: be_wasm_schema::decode_raw(T::WIRE, &bytes)?,
         unknown,
     })
 }

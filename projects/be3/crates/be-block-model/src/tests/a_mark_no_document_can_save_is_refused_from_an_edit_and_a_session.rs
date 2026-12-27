@@ -4,18 +4,16 @@ use be_wasm_schema::{Key, Writer};
 /// A mark's value as one a newer build added, holding `contents` as a message.
 fn newer(contents: &[u8]) -> MarkValue {
     let mut w = Writer::new();
-    w.raw_field(Key::new(40), Wire::Message, contents)
-        .expect("it encodes");
-    be_wasm_schema::decode(&w.into_bytes()).expect("a variant this build does not know is kept")
+    w.raw_field(Key::new(40), Wire::Message, contents);
+    be_wasm_schema::decode(&part(Wire::Message, &w.into_bytes()))
+        .expect("a variant this build does not know is kept")
 }
 
 #[test]
 fn a_mark_no_document_can_save_is_refused_from_an_edit_and_a_session() {
     let plain = caption("hello world", Vec::new());
     let mut inner = Writer::new();
-    inner
-        .raw_field(Key::new(1), Wire::Fixed8, &[7])
-        .expect("it encodes");
+    inner.raw_field(Key::new(1), Wire::Fixed8, &[7]);
     for (sound, value) in [
         (true, newer(&inner.into_bytes())),
         (false, newer(&[1, 2, 3])),

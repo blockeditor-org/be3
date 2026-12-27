@@ -184,7 +184,11 @@ impl<T: for<'any> Decode<'any>> Stream<T> {
         match self.caller.poll_op(self.op, context) {
             Poll::Pending => Poll::Pending,
             Poll::Ready(Arrival::Done(outcome)) => {
-                self.ended = Some(outcome.decode());
+                // An end that is no failure carries nothing to decode (`Outcome::ended`).
+                self.ended = Some(match outcome {
+                    Outcome::Ok(_) => Ok(()),
+                    Outcome::Err(error) => Err(error),
+                });
                 Poll::Ready(None)
             }
             Poll::Ready(Arrival::Item(item)) => {

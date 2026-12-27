@@ -23,23 +23,23 @@ enum Repr {
 
 impl Encoded {
     /// The field `key` names, as `Writer::raw_field` writes it.
-    pub(crate) fn field(key: Key, wire: Wire, contents: &[u8]) -> Result<Self, Error> {
-        // A key's bits, a byte of them while its id is 1 (`Key`), then a length of four bytes.
-        let prefix = 1 + if wire.has_length() { 4 } else { 0 };
+    pub(crate) fn field(key: Key, wire: Wire, contents: &[u8]) -> Self {
+        // Its key, a byte while it has no flag, then its length, a byte while it is this short.
+        let prefix = 1 + usize::from(wire.has_length());
         let length = prefix + contents.len();
         if key != Key::new(1) || length > INLINE || (wire == Wire::Message && contents.is_empty()) {
             let mut w = Writer::new();
-            w.raw_field(key, wire, contents)?;
-            return Ok(w.into_bytes().into());
+            w.raw_field(key, wire, contents);
+            return w.into_bytes().into();
         }
         let mut bytes = [0; INLINE];
-        bytes[0] = 1 << 6 | wire as u8;
+        bytes[0] = 1 << 4 | wire as u8;
         bytes[1] = contents.len() as u8;
         bytes[prefix..length].copy_from_slice(contents);
-        Ok(Self(Repr::Inline {
+        Self(Repr::Inline {
             length: length as u8,
             bytes,
-        }))
+        })
     }
 }
 

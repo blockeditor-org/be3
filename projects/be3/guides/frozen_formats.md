@@ -62,7 +62,7 @@ The rest exist with zero instances:
   invitations, and restoring the backup. Take one with:
 
 ```
-./scripts/buck run //projects/be3/crates/be-block-frozen:example-freeze -- $PWD/crates/be-block-frozen/src/snapshots NAME
+./scripts/buck run //projects/be3/crates/be-block-frozen:example-freeze -- $PWD/projects/be3/crates/be-block-frozen/src/snapshots NAME
 ```
 
 - **Block files.** The `block-file` example of `projects/be3/crates/be-block-frozen` writes a

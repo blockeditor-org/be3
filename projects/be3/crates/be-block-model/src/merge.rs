@@ -631,10 +631,10 @@ struct RichLine {
 }
 
 impl RichLine {
-    fn plain(bytes: &[u8]) -> Self {
+    fn new(bytes: &[u8], seeds: Vec<Seed>) -> Self {
         Self {
             bytes: bytes.to_vec(),
-            marks: Vec::new(),
+            marks: be_wasm_schema::encode(&seeds).expect(crate::stored::ENCODES),
         }
     }
 
@@ -672,10 +672,7 @@ fn rich_lines(rich: &Rich) -> Vec<RichLine> {
                 })
             })
             .collect();
-        lines.push(RichLine {
-            bytes: bytes[start..end].to_vec(),
-            marks: be_wasm_schema::encode(&within).expect(crate::stored::ENCODES),
-        });
+        lines.push(RichLine::new(&bytes[start..end], within));
         match terminator {
             Some(_) => start = end,
             None => break,
@@ -752,11 +749,11 @@ fn merge_rich(base: &Rich, ours: &Rich, theirs: &Rich, conflicts: &mut Conflicts
     let mut cursor = 0;
     for conflict in &outcome.conflicts {
         rendered.extend_from_slice(&outcome.merged[cursor..conflict.at]);
-        rendered.push(RichLine::plain(b"<<<<<<< local\n"));
+        rendered.push(RichLine::new(b"<<<<<<< local\n", Vec::new()));
         rendered.extend(ended(&conflict.ours));
-        rendered.push(RichLine::plain(b"=======\n"));
+        rendered.push(RichLine::new(b"=======\n", Vec::new()));
         rendered.extend(ended(&conflict.theirs));
-        rendered.push(RichLine::plain(b">>>>>>> remote\n"));
+        rendered.push(RichLine::new(b">>>>>>> remote\n", Vec::new()));
         cursor = conflict.at + conflict.ours.len();
     }
     rendered.extend_from_slice(&outcome.merged[cursor..]);
