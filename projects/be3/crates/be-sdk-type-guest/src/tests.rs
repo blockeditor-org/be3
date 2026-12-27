@@ -762,8 +762,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// What the next `reopen` is told the host submitted for the device's origin
     /// (`opening.kept-submitted`).
     kept_submitted: u64,
-    /// Whether a replica opened again joins before it is given what was kept (the host's
-    /// `withheld`).
+    /// Whether a replica opened joins before it is given what was kept (the host's `withheld`):
+    /// one in a new module is given it only as it is opened again.
     withholds: bool,
     /// Every opening is given again the edits the order lacks, as a host gives them.
     keeps_edits: bool,
@@ -1082,8 +1082,13 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         };
         let replica = self.to(device, |host| Replica::new(host, opening));
         self.devices[device].replica = Some(replica);
-        self.give_again(device, &[]);
-        self.with_replica(device, |replica, host| replica.all_resent(host));
+        match self.withholds {
+            true => self.given_again.clear(),
+            false => {
+                self.give_again(device, &[]);
+                self.with_replica(device, |replica, host| replica.all_resent(host));
+            }
+        }
         if let Some(head) = self.head
             && local != self.head
             && settles_on != self.head
@@ -1092,6 +1097,18 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         }
         self.lease_changed(Some(device));
         self.settle();
+    }
+
+    /// Opens the device's block in a module started again while its session goes on, as a host
+    /// does: with no journal and none of what was kept, until it joined and is opened again.
+    fn open_until_it_joins(&mut self, device: usize, editor: EditorId) {
+        let journal = self.journal.take();
+        self.withholds = true;
+        self.open(device);
+        self.attach(device, editor, true);
+        self.withholds = false;
+        self.journal = journal;
+        self.reopen(device);
     }
 
     /// Opens the block again under a new replica in the module its released one ran in
@@ -1290,8 +1307,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             .insert((device, editor), EditorMirror::default());
         self.with_replica(device, |replica, host| {
             replica.attach(host, editor, editable, 0);
-            replica.resent(host, editor);
         });
+        if !self.withholds {
+            self.with_replica(device, |replica, host| replica.resent(host, editor));
+        }
         self.settle();
     }
 
