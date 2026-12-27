@@ -23,8 +23,8 @@ The budget it was made for is 0.1 ms of CPU a frame at 120 Hz over all threads, 
 - `app-recorder`, whose passes are too short for a copy, wrote 149 to 152 MB an hour of nonstop
   gestures, with at most 2.1 MB waiting (4.2 MB in two of six passes).
 - 1100 of the flings without a pause, eight and a half minutes, wrote 363 MB an hour with the copies
-  (one run). The text never rested and so was copied in a step, once: that step waited 9.6 ms for it,
-  and the recorder's thread took 87 ms of CPU around it.
+  (one run). A guest that never rested was copied in a step, once seen: the step waited 9.6 ms for
+  it, and the recorder's thread took 87 ms of CPU in that fling.
 
 The disk is over its budget under such use, which is faster than a person's. The `recorder:` line of a
 phone in ordinary use decides whether the disk and that step need work.
