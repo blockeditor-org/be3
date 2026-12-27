@@ -1,7 +1,7 @@
 use be_wasm_schema::{Decode, Encode, Schema};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use be_block_content::{BlockMove, Landed, LiveEdit, Settling, Touched};
+use be_block_content::{BlockMove, ContentError, Landed, LiveEdit, Settling, Touched, unopened};
 use be_sdk_type_api::ClientId;
 use uuid::Uuid;
 
@@ -543,6 +543,12 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         }
     }
 
+    /// Notes that the replica read the content and this build does not.
+    fn fail_misread(&mut self, error: &ContentError) {
+        eprintln!("the content does not open in this app: {error}");
+        self.fail(unopened(Some(error.misread())).to_owned());
+    }
+
     /// How many of its operations this editor was told landed, which a snapshot's `applied`
     /// is counted against.
     pub fn acknowledged(&self) -> u64 {
@@ -1077,18 +1083,18 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         }
         let mut settled = match C::decode(&snapshot.bytes) {
             Ok(settled) => settled,
-            Err(error) => return self.fail(format!("The content could not be read: {error}")),
+            Err(error) => return self.fail_misread(&error),
         };
         if let Err(error) = settled.adopt_session_state(&snapshot.session) {
-            return self.fail(format!("The content's session could not be read: {error}"));
+            return self.fail_misread(&error);
         }
-        let Ok(unsettled) = snapshot
-            .unsettled
-            .iter()
+        let unsettled = snapshot.unsettled.iter();
+        let unsettled = match unsettled
             .map(|operation| C::decode_operation(operation))
             .collect::<Result<Vec<_>, _>>()
-        else {
-            return self.fail("The content's unsettled edits could not be read".to_owned());
+        {
+            Ok(unsettled) => unsettled,
+            Err(error) => return self.fail_misread(&error),
         };
         self.failed = None;
         let taken = snapshot.applied.saturating_sub(self.acknowledged);

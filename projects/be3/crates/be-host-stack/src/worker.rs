@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use be_block_client::{ClientError, Credentials, Peer, PeerConfig, Write};
 use be_block_client::{Event, ask};
 use be_block_commit::CommitId;
-use be_block_content::{BlockMetadata, ChildChange};
+use be_block_content::{BlockMetadata, ChildChange, Misread, unopened};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{AccessList, BlockSummary};
 use be_sdk_type_api::{Change, Changed, EditorId};
@@ -4582,10 +4582,23 @@ pub(super) fn set_marked(shared: &Arc<Mutex<Shared>>, block: Uuid, marked: bool)
     }
 }
 
-pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, error: Option<String>) {
+/// Notes that `block`'s content does not open, or that it does: why goes to the log, and what
+/// is shown for it to the person says it plainly.
+pub(super) fn set_unreadable(
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+    unreadable: Option<(&str, Option<Misread>)>,
+) {
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    let changed = match error {
-        Some(error) => held.unreadable.insert(block, error.clone()) != Some(error),
+    let changed = match unreadable {
+        Some((why, misread)) => {
+            let told = unopened(misread).to_owned();
+            let changed = held.unreadable.insert(block, told.clone()) != Some(told);
+            if changed {
+                eprintln!("be-host: block {block} does not open: {why}");
+            }
+            changed
+        }
         None => held.unreadable.remove(&block).is_some(),
     };
     if changed {

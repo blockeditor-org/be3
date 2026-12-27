@@ -5,6 +5,7 @@ use be_block_commit::{CommitId, MergeResult, Run};
 use be_block_content::{
     BlockMove, Landed, LiveEdit, Merge, Misread, MoveStep, Settling,
     history::{GestureId, GestureKind, Stepped},
+    unopened,
 };
 use be_block_protocol::{ClientId, Journal, SessionState};
 use be_block_session::Membership;
@@ -6460,8 +6461,8 @@ where
         if editor == be_sdk_type_api::HOST_EDITOR {
             return true;
         }
-        if let Some(reason) = &self.unreadable {
-            let failed = ToEditor::Failed(format!("The content could not be read: {reason}"));
+        if self.unreadable.is_some() {
+            let failed = ToEditor::Failed(unopened(self.misread).to_owned());
             self.tell_editor(editor, &failed);
             return true;
         }

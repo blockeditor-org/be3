@@ -35,7 +35,8 @@ The replica is opened again once the server tells another head (`Replicas::read_
 version may save one that reads. One saved with another schema that still reads, as before a field
 was added, opens as any other. Only content that was had and does not read
 (`ClientError::misread`, `load-error.unreadable`), is locked, or is gone for good (`load-error.unhad`)
-is unreadable.
+is unreadable. Its editors show one sentence for it, the same in every app
+(`be_block_content::unopened`), and the reason in full goes to the log.
 
 `Status::misread` says why content does not read, wholly or in part: `Damaged`, or `Newer` when it
 holds a variant or a critical field this build does not know. A part that does not read shows the
