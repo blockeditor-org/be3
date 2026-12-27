@@ -736,6 +736,11 @@ struct DockFree
   3 hidden
   4 order
 
+enum DockGoingBack
+  1 Stays
+  2 Closes
+  3 Went
+
 struct DockGroupTitle
   1 via
   2 node
@@ -827,9 +832,14 @@ enum DockNodePlace
   3 Side
   4 Free
 
+struct DockOpen
+  1 tab
+  2 from
+
 struct DockOpener
   1 tab
   2 from
+  3 going_back
 
 struct DockParent
   1 up
@@ -2322,6 +2332,10 @@ struct ShellOpeningArgs
 struct ShellTellArgs
   1 instance
   2 messages
+
+struct ShowBlock
+  1 open
+  2 from
 
 enum ShowRequest
   1 Block

@@ -307,6 +307,10 @@ struct Look
   1 theme
   2 scale
 
+struct Mark
+  1 x
+  2 y
+
 struct Mentions
   1 blocks
 
@@ -402,6 +406,9 @@ struct Paint
 
 struct PartedLinks
   1 links
+
+struct Path
+  1 points
 
 struct Picture
   1 pixels
