@@ -141,8 +141,8 @@ pub use form::Form;
 pub use glide::{Glide, drawn_child};
 pub use layer_policy::LayerPolicy;
 pub use layer_stack::{
-    Beak, LayerReports, LayerSpec, Overlay, dismiss_layer, layer_blocks, escape_layer, on_back, steps_back,
-    use_layer,
+    Beak, LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, layer_blocks, on_back,
+    steps_back, use_layer,
 };
 pub use link::{Link, LinkHandle};
 pub use menu::{

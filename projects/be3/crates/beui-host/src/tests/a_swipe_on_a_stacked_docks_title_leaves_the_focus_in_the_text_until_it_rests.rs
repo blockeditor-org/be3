@@ -1,5 +1,5 @@
 use super::*;
-use crate::dock::{DockId, DockPane, DockTab, DockingLayout};
+use crate::dock::{DockId, DockOpensIn, DockPane, DockTab, DockingLayout};
 use crate::reactive::*;
 use crate::styled::TextInput;
 
@@ -20,7 +20,11 @@ fn a_swipe_on_a_stacked_docks_title_leaves_the_focus_in_the_text_until_it_rests(
                             <TextInput @test_id="text" value="" label="Text" />
                         </DockTab>
                         <Show value={linked}>
-                            <DockTab id=SECOND title="Second" opens_in={Some(DockId::of(&FIRST))}>
+                            <DockTab
+                                id=SECOND
+                                title="Second"
+                                opens_in={DockOpensIn::After(DockId::of(&FIRST))}
+                            >
                                 <Frame @test_id="second" />
                             </DockTab>
                         </Show>

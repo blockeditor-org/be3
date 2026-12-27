@@ -4392,7 +4392,9 @@ fn stack() -> Stack {
                         <ForEach value={open}>|id: u64|
                             <DockTab
                                 id
-                                opens_in={(id > LINKED).then(|| crate::dock::DockId::of(&(id - 1)))}
+                                opens_in={(id > LINKED).then(|| {
+                                    dock::DockOpensIn::After(dock::DockId::of(&(id - 1)))
+                                })}
                                 title={format!("Page {id}")}
                                 on_close={move || {
                                     closed.update(|closed| closed.push(TabId::new(id)));

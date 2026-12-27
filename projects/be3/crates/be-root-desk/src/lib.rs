@@ -12,7 +12,6 @@ use be_lib_ui_types::{ScreenInputState, WatchedScreen};
 use beui::dock_host::styled::{DockDisplay, DockHost, DockHostLayout};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::layer_blocks;
 use beui::{Direction, Modifiers, NodeId, Pos2, Rect};
 
 use edges::HiddenBands;
