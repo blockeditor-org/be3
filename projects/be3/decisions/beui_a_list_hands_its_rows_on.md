@@ -30,6 +30,8 @@ is a signal by its type.
   item ("fade out, then delete it"). All else is reset after the key is set and
   before any effect runs, so each effect runs once, and with nothing of the
   last item.
+- A list inside a row keeps its own rows' state when the outer row is handed on:
+  only the list a row is in hands it on.
 - Assistive technology is told ids of the item and not of the nodes, so it
   hears of one row leaving and another coming, never of one renamed.
 - Three rows are made ahead, one in a frame, after a list first comes to rest:

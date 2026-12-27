@@ -1592,7 +1592,11 @@ impl Editor {
             .filter(|(node, _)| node.is_none_or(|node| document.window_of(node) == window));
         for placed in stacked(document, window, records) {
             match placed {
-                Placed::Child(record) => record.placed.place(self.place_child(document, &record)),
+                Placed::Child(record) => {
+                    if record.placed.place(self.place_child(document, &record)) {
+                        state.core.host().waker().wake();
+                    }
+                }
                 Placed::Cover(rect) => state.core.occlude(rect),
             }
         }
