@@ -27,7 +27,7 @@ vec3 misted(vec3 c,vec3 w,vec3 L,bool in9){if(uAny.y<.004||in9&&uShut>.5)return 
     In a puddle that ray is followed through the picture from above until it meets a house; where it meets none there is black sky. */
 const GLSL_WET = `vec3 mirrored(vec3 w,vec3 n,vec3 V,float pud){vec3 r=reflect(-V,n);r.y=max(r.y,.03);float f=.13+.87*pow(1.-max(dot(V,n),0.),2.5);vec3 s=vec3(0);for(int i=0;i<3;i++){float t=i==0?1.8:i==1?4.5:9.;Vol v=vol(w+r*t+vec3(0,.4,0));s+=(v.a*dayA()*.16+v.b*lampK()*1.5+v.lm*lampC(w.x)*lampK()*1.8)*(i==0?.3:.35);}
   if(pud>0.){vec2 u=w.xz*7.;r.xz+=(vec2(vn(u+uTime*.9),vn(u.yx-uTime*.8+5.))-.5)*.09;float t=.5,a=0.;vec3 k=vec3(0);for(int i=0;i<14;i++){vec3 q=w+r*t;if(topAt(topP(q))>q.y){for(int j=0;j<4;j++){float h=(a+t)*.5;q=w+r*h;if(topAt(topP(q))>q.y)t=h;else a=h;}Vol v=vol(w+r*a*.96);k=(v.a*dayA()*1.2+v.b*lampK()+v.lm*lampC(w.x)*lampK())*.34*(1.-openTo(w+r*(t+.32)-vec3(0,.35,0)));break;}a=t;t*=1.28;}s=mix(s,s*.6+k,pud);}
-  return s*(pud>0.?mix(f*.6,.3+.7*f,pud):f*.6);}
+  return s*(pud>0.?mix(f*.6,.03+.95*f,pud):f*.6);}
 `;
 /** Looks at the city from above, once. What is seen of each place is only how high it lies. Leaves let the rain through, and so does whatever is
     narrower than half a metre, such as a rail or a lamp: each point takes the lowest of those round it. */
