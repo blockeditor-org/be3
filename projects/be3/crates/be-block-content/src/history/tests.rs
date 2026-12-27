@@ -51,6 +51,10 @@ impl LiveEdit for Cells {
 
     crate::names_no_positions!();
 
+    fn locked(&self, _: &Set) -> crate::Locked {
+        crate::Locked::Nothing
+    }
+
     fn apply(&mut self, Set { cell, value }: &Set) {
         match value {
             Some(value) => self.0.insert(*cell, *value),

@@ -2,8 +2,8 @@ use crate::Series;
 use crate::marks::{Expand, Name, Scope, Seed, Value as MarkValue};
 use crate::stored::DEEPEST_OBJECTS;
 use crate::{
-    Anchor, Bounds, Change, Count, Document, Edit, Grid, Latest, LatestMap, List, Map, Misread,
-    Model, ObjectId, Paint, RichText, SeqOp, Stamp, Text, Touched,
+    Anchor, Bounds, Change, Count, Document, Edit, Grid, Latest, LatestMap, List, Locked, Map,
+    Misread, Model, ObjectId, Paint, RichText, SeqOp, Stamp, Text, Touched,
 };
 use be_wasm_schema::Wire;
 

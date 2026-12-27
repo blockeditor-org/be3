@@ -24,7 +24,7 @@ pub mod setting;
 pub mod settling;
 
 pub use be_block_model;
-pub use be_block_model::{Edit, Item, Misread, ObjectId, Touched};
+pub use be_block_model::{Edit, Item, Locked, Misread, ObjectId, Touched};
 pub use blob::{Blob, BlobKind, BlobOp};
 pub use editor_view::{
     EditorView, EditorViewContent, VIEW_TYPE, ViewRef, ViewState, ViewStateKind,
@@ -384,11 +384,23 @@ pub trait LiveEdit: BlockContent {
         Vec::new()
     }
 
-    /// Whether `operation` changes nothing because this build reads none of what it changes, so
-    /// that it is sent nowhere.
+    /// How much of what `operation` changes this build does not read, and so leaves as it is. No
+    /// default: content that wraps another's and left it out would answer that it made what it
+    /// did not.
+    fn locked(&self, operation: &Self::Op) -> Locked;
+
+    /// Whether `operation` changes nothing, as all it changes is `locked`, so that it is sent
+    /// nowhere.
     fn refuses(&self, operation: &Self::Op) -> bool {
-        let _ = operation;
-        false
+        self.locked(operation) == Locked::All
+    }
+
+    /// Whether any of `operations`, which take a child in or let it go, is `locked`: that is done
+    /// whole or not at all, as the host goes on by the answer.
+    fn refuses_child(&self, operations: &[Self::Op]) -> bool {
+        operations
+            .iter()
+            .any(|operation| self.locked(operation) != Locked::Nothing)
     }
 
     fn apply_touching(&mut self, operation: &Self::Op, touched: &mut Vec<Touched>) {

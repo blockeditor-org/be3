@@ -236,6 +236,10 @@ impl<K: BlobKind> LiveEdit for Blob<K> {
 
     crate::names_no_positions!();
 
+    fn locked(&self, _: &Self::Op) -> crate::Locked {
+        crate::Locked::Nothing
+    }
+
     fn apply(&mut self, operation: &Self::Op) {
         match operation {
             BlobOp::SetHeader(header) => {

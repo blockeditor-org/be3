@@ -115,9 +115,16 @@ struct Lacked
   2 operation
   3 failed
 
+struct NewerEntry
+  1 block
+  2 pinned
+
 struct NewerFolder
   1 entries
   2 sorted
+
+struct NewerListing
+  1 entries
 
 struct Note
   1 name

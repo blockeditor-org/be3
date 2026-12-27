@@ -50,7 +50,8 @@ fn read(newer: &NewerSigns) -> Option<Misread> {
 fn read_bytes(bytes: &[u8]) -> Option<Misread> {
     let mut older = Document::<Signs>::from_bytes(bytes).expect("the bytes decode");
     let edit = Signs::TITLE.set(ObjectId::ROOT, &3).into();
-    assert_eq!(older.refuses(&edit), older.misread().is_some());
+    let locked = older.locked(&edit) == Locked::All;
+    assert_eq!(locked, older.misread().is_some());
     older.apply(&edit);
     if older.misread().is_some() {
         assert_eq!(older.to_bytes(), bytes, "it is kept as it was");

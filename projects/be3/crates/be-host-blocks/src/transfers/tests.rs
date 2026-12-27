@@ -63,6 +63,15 @@ fn ask() {
 
 /// Makes a listed block of `content_type` as `block` does.
 fn block_of(content_type: Uuid, name: &str, parent: BlockParent) -> Uuid {
+    made_of(content_type, name, parent, None)
+}
+
+fn made_of(
+    content_type: Uuid,
+    name: &str,
+    parent: BlockParent,
+    content: Option<be_lib_parts::WrittenContent>,
+) -> Uuid {
     let block = Uuid::new_v4();
     MADE.with_borrow_mut(|made| made.push(be_host_stack::Query::Block(block)));
     ask();
@@ -71,7 +80,7 @@ fn block_of(content_type: Uuid, name: &str, parent: BlockParent) -> Uuid {
         content_type,
         parent,
         be_block_content::BlockMetadata::named(name),
-        None,
+        content,
         false,
     );
     be_host_stack::wait_until("the block is listed, editable", |_| {
@@ -83,6 +92,42 @@ fn block_of(content_type: Uuid, name: &str, parent: BlockParent) -> Uuid {
 /// Makes a folder at the root whose content the stack keeps open.
 fn folder(name: &str) -> Uuid {
     let folder = block_of(FolderContent::CONTENT_TYPE, name, BlockParent::Root);
+    be_host_stack::hold(folder, FolderContent::CONTENT_TYPE);
+    folder
+}
+
+/// A folder as a newer build writes it: with something more that must be understood.
+#[derive(Clone, Debug, Default, be_block_model::Model, PartialEq)]
+#[schema(unfrozen)]
+struct NewerFolder {
+    entries: be_block_model::List<be_type_workspace::FolderEntry>,
+    #[schema(critical)]
+    sorted: bool,
+}
+
+impl be_block_content::Root for NewerFolder {
+    const CONTENT_TYPE: Uuid = FolderContent::CONTENT_TYPE;
+}
+
+/// Makes a folder at the root that a newer build wrote, listing `block`.
+fn newer_folder(name: &str, block: Uuid) -> Uuid {
+    use be_block_model::{Anchor, BlockRef, Document, ObjectId};
+    let mut content = Document::new(&NewerFolder {
+        sorted: true,
+        ..NewerFolder::default()
+    });
+    let entry = be_type_workspace::FolderEntry {
+        block: BlockRef(block),
+    };
+    let (_, listing) = NewerFolder::ENTRIES.insert(ObjectId::ROOT, Anchor::End, &entry);
+    content.apply(&listing.into());
+    let content = be_lib_parts::WrittenContent::whole(content.to_bytes());
+    let folder = made_of(
+        FolderContent::CONTENT_TYPE,
+        name,
+        BlockParent::Root,
+        Some(content),
+    );
     be_host_stack::hold(folder, FolderContent::CONTENT_TYPE);
     folder
 }
@@ -310,6 +355,7 @@ fn refused(text: &str) -> bool {
 
 mod a_block_goes_into_nothing_that_lies_in_it;
 mod a_block_moved_into_a_folder_a_newer_build_wrote_stays_where_it_was;
+mod a_block_moved_out_of_a_folder_a_newer_build_wrote_stays_in_it;
 mod a_block_moved_within_its_folder_stays_in_it;
 mod a_block_placed_before_the_graph_lists_it_is_checked_once_it_does;
 mod a_copy_moved_on_is_not_deleted_by_an_undo;
@@ -341,5 +387,6 @@ mod one_undo_takes_a_whole_move_back;
 mod restore_does_not_put_a_block_back_into_a_container_the_account_may_only_view;
 mod restore_puts_a_block_back_only_where_the_account_may_edit;
 mod undoing_a_move_leaves_a_block_that_went_elsewhere_since;
+mod undoing_a_move_out_of_what_is_locked_since_leaves_the_block_where_it_went;
 mod what_cannot_ask_a_containers_type_gives_up_after_a_while;
 mod what_is_under_way_is_forgotten_for_another_account;

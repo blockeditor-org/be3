@@ -40,6 +40,10 @@ impl BlockContent for Tally {
 impl LiveEdit for Tally {
     type Op = TallyOp;
 
+    fn locked(&self, _: &TallyOp) -> be_block_content::Locked {
+        be_block_content::Locked::Nothing
+    }
+
     fn apply(&mut self, operation: &TallyOp) {
         match operation {
             TallyOp::Add(by) => self.count += by,
