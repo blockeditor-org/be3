@@ -1,7 +1,7 @@
 use super::*;
 
 /// Two devices type and erase, one of them now and again stopped, opened before its join is
-/// answered or opened again, with its editors shown what changed late, while the session restarts,
+/// answered or opened again, or given what was kept only then, with its editors shown what changed late, while the session restarts,
 /// heads come from elsewhere and submissions late. Whatever positions each edit was made on, what
 /// it typed stands beside the word it was typed beside, unless its editor is told it was not sent.
 #[test]
@@ -197,8 +197,13 @@ impl Edits {
             self.types(0);
             self.sim.advance(crate::QUIET_INTERVAL);
         }
-        self.sim.open(1);
-        self.sim.attach(1, 1, true);
+        match self.below(2) {
+            0 => {
+                self.sim.open(1);
+                self.sim.attach(1, 1, true);
+            }
+            _ => self.sim.open_until_it_joins(1, 1),
+        }
     }
 
     fn crash(&mut self) {
