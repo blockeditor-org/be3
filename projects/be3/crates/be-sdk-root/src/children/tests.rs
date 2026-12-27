@@ -3,7 +3,7 @@ use be_sdk_api::{ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, T
 
 use super::*;
 use crate::Kept;
-use crate::embedded::tests::{draws, holds_docked, running};
+use crate::embedded::tests::{asked_frames, draws, holds_docked, needs_frame, running};
 use crate::visits::{Visits, visits};
 
 mod a_block_placed_in_several_places_gets_an_editor_in_each;
@@ -25,6 +25,7 @@ mod a_dialog_child_runs_in_an_editor_of_its_own;
 mod a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet;
 mod a_docked_childs_main_view_has_the_size_of_what_its_dock_shows_of_it;
 mod a_folder_of_blocks_whose_content_does_not_come_keeps_few_editors_until_the_stack_connects;
+mod a_frame_asks_for_the_next_picture_once_the_late_one_before_came;
 mod a_frame_drawn_again_asks_its_apps_in_the_rounds_it_has_left;
 mod a_frame_goes_without_the_picture_only_of_an_app_that_shows_something;
 mod a_frame_waits_for_an_editor_its_settling_opens_though_it_told_no_app;
@@ -41,6 +42,7 @@ mod a_new_keyboard_ask_moves_the_keyboard_into_a_child_that_shows;
 mod a_new_keyboard_ask_while_the_last_stands_again_is_kept;
 mod a_new_picture_in_a_dock_tab_has_the_root_look_at_no_other;
 mod a_new_picture_of_one_app_has_the_root_look_at_no_other;
+mod a_picture_of_a_late_app_that_shows_in_its_own_frame_has_the_next_wait_too;
 mod a_placed_childs_view_is_its_place_at_its_scale_over_its_content;
 mod a_placer_is_hit_everywhere_but_where_its_children_that_take_input_are;
 mod a_placers_occluders_take_the_presses_over_its_children;
@@ -67,6 +69,7 @@ mod children_stack_in_the_order_they_were_placed_whatever_they_show;
 mod each_placer_above_a_child_hears_the_keyboard_went_into_it;
 mod only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view;
 mod taking_the_frame_back_takes_it_from_every_child_of_that_view;
+mod the_last_picture_of_an_app_shown_late_shows_once_it_came;
 mod trying_a_thing_again_places_it_anew_wherever_it_is_placed;
 mod what_a_window_asks_as_it_opens_waits_until_it_is_placed;
 mod what_an_app_stopped_on_runs_alone_until_it_stopped_too_often;

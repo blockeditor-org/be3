@@ -55,7 +55,7 @@ fn a_report_says_what_each_second_and_the_worst_frames_spent_on_what() {
     report.heard(&touch(TouchPhase::End), Some(started + ms(1_199.0)));
     // It waits for an app's picture that comes too late for it.
     report.begins();
-    report.went_without();
+    report.went_without(true);
     report.framed(&timing(started + ms(1_200.0)));
     report.begins();
     report.framed(&FrameTiming {

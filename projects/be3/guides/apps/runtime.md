@@ -767,6 +767,38 @@ input aimed at a screen the host just took back can follow the screens that
 dropped it: the app ignores it (`be_sdk::session::ClientSession`), and refuses
 input for a screen it was never given.
 
+### An app whose pictures don't fit
+
+A frame of the root waits, until its deadline, for the picture it asks an app for. A picture that
+comes later shows in the next frame, which then asks for the one after once that came. An app whose
+pictures take about that long would make some and miss others, so what it scrolls would stand still
+in one refresh and leap in the next. So once three of the last 16 came too late, each frame shows the
+picture asked for in the frame before, as soon as it is in, asks for the next, with the newest input,
+and goes on without waiting for that (`Pacing::shows_earlier`,
+projects/be3/decisions/an_app_that_does_not_fit_shows_a_steady_refresh_late.md). Each picture is then
+one refresh late, and there is one a refresh.
+
+It is decided for each app alone, so a slow page delays no other's. Only rest ends it: a frame that
+finds nothing asked for in the frame before, as after a scroll or between keys, when nobody sees the
+change. An app that never rests, such as a game or a video, stays a refresh late even once its
+pictures would fit: a native root hears what an app sent between two frames only as the next begins,
+so it can't tell. What it missed is kept over a rest on purpose, so a slow app goes back to it after one
+more miss, not three.
+
+A picture that comes in its own frame all the same, as that waits for another app or runs another
+pass, shows in it: the host shows what an app presented as soon as it took it, whatever the root has
+heard. The next frame then has nothing left to show, so it waits for its own picture too, and the app
+stands still for a refresh if that comes too late (`Pacing::frame_ended`).
+
+While a pen's tip is down on an app, that app is waited for as one that fits is, so its ink is never a
+frame later for this. Only a pen's is: what a finger or the mouse draws on a late app shows one
+refresh later, as does a key typed while the app animates. Ink and a page that one app draws are one
+picture, so there the page's time is a pen's ink's too. With the clock stopped, or presents taken in
+late (`drive present late`), nothing of this happens.
+
+The performance report counts the frames an app stood still in: it had a picture due and none came
+since the frame before (`FrameDone::went_without`). A steady refresh of delay isn't counted, nor said.
+
 ### What an opening editor shows
 
 An editor's first word is followed by more: its placer's header takes its menu, its dock joins

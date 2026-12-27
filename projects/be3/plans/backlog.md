@@ -247,3 +247,12 @@ Read in the code, not seen.
   gigabytes. It takes a member who holds the block's key, and a reservation that fails is an error,
   but one that succeeds is filled. Done when: reading a block whole is held to a limit, or read a
   piece at a time, and such a manifest is refused by a test.
+
+## 92. Layers drawn again though they look the same
+
+- **A row's hit areas have an app's whole layer composited again.** `changed_area`
+  (projects/be3/crates/be-host/src/root/window.rs) compares whole layers, their `input` and
+  `keeps_finger` with the rest, which draw nothing. While a list scrolls, its rows' hit areas move
+  each frame, so the root window draws all of the app's layer again rather than what the app
+  painted. Done when: only what a layer draws counts, with a case in
+  the_root_window_redraws_only_the_layers_a_frame_changed.rs.
