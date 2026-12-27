@@ -85,6 +85,7 @@ public class BeuiActivity extends Activity {
         setContentView(new BeuiView.Host(this, view));
         keepUnseen();
         view.requestFocus();
+        SharedFile.forget(this);
         BeuiView.nativeCreate(this, view, getAssets(), getFilesDir().getAbsolutePath());
         watchNetwork();
     }
