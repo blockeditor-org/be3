@@ -1936,6 +1936,10 @@ enum RemapState
   2 On
   3 Stopped
 
+struct ReplicaFrame
+  1 bytes
+  2 secrets
+
 struct Request
   1 method
   2 url
@@ -2317,6 +2321,7 @@ struct StoredHead
   1 commit
   2 content_type
   3 bytes
+  4 secrets
 
 enum SurfaceEvent
   1 ChildDetails

@@ -67,6 +67,7 @@ fn a_viewers_calls_that_change_a_block_are_refused() {
             content: be_lib_parts::WrittenContent {
                 bytes: Vec::new(),
                 parts: Vec::new(),
+                secrets: be_sdk_api::HoldsSecrets(false),
             },
             replace,
         })

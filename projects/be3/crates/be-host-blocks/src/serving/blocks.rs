@@ -1,5 +1,6 @@
 use be_sdk_api::BlockCommand;
 use be_sdk_api::BlockIdRole;
+use be_sdk_api::ReplicaFrame;
 use be_sdk_api::blocks::BlockHistory;
 use be_sdk_api::blocks::BlockValue;
 use be_sdk_api::blocks::OpenRequest;
@@ -133,7 +134,7 @@ impl Serving {
         )
     }
 
-    pub fn relay(&mut self, mut send: impl FnMut(OpId, &Vec<u8>) -> bool) {
+    pub fn relay(&mut self, mut send: impl FnMut(OpId, &ReplicaFrame) -> bool) {
         for instance in &self.relaying {
             if let Some(entry) = self.blocks.get_mut(instance) {
                 entry.relay_frames(*instance, &mut send);
@@ -501,7 +502,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         true
     }
 
-    fn replica_sent(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
+    fn replica_sent(&mut self, instance: EditorInstanceId, block: Uuid, frame: &[u8]) -> bool {
         self.serving.replica_frame(instance, block, frame)
     }
 
@@ -548,7 +549,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         // The replica answers a resend with a snapshot, as it does an editor that lacks its
         // content, and a link not attached yet is attached, which sends one.
         self.serving
-            .replica_frame(instance, block, super::FromEditor::Resend.encode());
+            .replica_frame(instance, block, &super::FromEditor::Resend.encode());
     }
 
     fn replica_ended(&mut self, instance: EditorInstanceId, block: Uuid) {

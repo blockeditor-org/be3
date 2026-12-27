@@ -328,7 +328,7 @@ impl Editor {
             let mut frames = replica.frames();
             spawn(async move {
                 while let Some(frame) = frames.recv().await {
-                    into.borrow_mut().extend(ToEditor::decode(&frame));
+                    into.borrow_mut().extend(ToEditor::decode(&frame.bytes));
                 }
             });
             replica
@@ -343,7 +343,7 @@ impl Editor {
     fn to_replica(&mut self, block: Uuid, content_type: Uuid, message: &FromEditor) {
         let replica = self.replica(block, content_type);
         self.app.enter(|| {
-            let sending = replica.send(message.encode());
+            let sending = replica.send(message.encode().into());
             spawn(async move {
                 let _ = sending.await;
             });
