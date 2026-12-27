@@ -29,6 +29,10 @@ write (pack, seal, hash) and to read (hash, open, unpack), release, in our V8:
 | canvas | 12.6 / 8.8 | 11.6 / 6.8 | 13.2 / 7.9 | 15.1 / 7.8 |
 | database | 15.0 / 10.5 | 7.7 / 4.3 | 8.6 / 4.9 | 9.6 / 4.9 |
 
+A megabyte that does not shrink costs little: packing 1 MiB of random bytes took 0.14 ms beside
+the 9.1 ms to seal and hash it, and a JPEG of 75 KB 0.12 beside 0.63 (wasm in Node's V8). It is
+sealed as it is, so reading it costs nothing more.
+
 - **The mark is authenticated, and the nonce is derived from it and from the packed bytes.** One
   derived from the content instead would encrypt two different packings of it under one nonce.
 - **What names a chunk says how long it is** (`ChunkRef::length`), so a chunk is unpacked into
@@ -40,6 +44,36 @@ write (pack, seal, hash) and to read (hash, open, unpack), release, in our V8:
   native and in wasm, packed the same texts to the same bytes. Tests hold both to recorded ones.
 - It came before storage is frozen, since adding it later would have to ship twice, first builds
   that read it and then ones that write it, and would leave what was saved before unpacked.
+- **What a mark allows is fixed.** Whatever 0 and 1 do not allow today (a chunk longer than 4 MiB,
+  a dictionary, a longer window, several frames) needs a new mark. An older build calls a mark it
+  does not know a newer build's and leaves the block alone; the same thing under an old mark is
+  damage to it, and a block the device holds as its own is reset for that.
+
+## Sizes that leak
+
+Accepted, and nothing is built against it: it needs the server, which could more easily serve a
+client that reads everything.
+
+Packing before sealing makes a sealed chunk's size depend on how well its content packs (the CRIME
+and BREACH attacks): someone who can put chosen text into the same chunk as a secret, and learn the
+sealed size each time, can confirm guesses about the secret. Whoever holds the block's key gains
+nothing from it. Who puts text beside what they cannot read, while be-server sees every sealed size:
+
+- **A Join member of a hosted block** (projects/be3/guides/blocks/hosted.md). An operator who joins
+  (share links grant Join) could confirm guesses at an exam's hidden answers, say.
+- **Someone who may edit one block shared with them out of a workspace.** The workspace's search
+  index (projects/be3/guides/blocks/host.md, "Search") holds the words of every block under its
+  root, and its parts are chunks too: their words are sorted into the same dictionary as those of
+  blocks they cannot read.
+
+Each guess needs a fresh seal, for the index a round of indexing, the signal is noisy within a chunk
+of 16 KiB or more, and values shorter than the compressor's shortest match (3 to 4 bytes, as most
+numbers are) barely leak at all. Rounding sealed sizes up to buckets would not stop it, as the
+attacker chooses its input's length; sealing such chunks as they are (mark 0) would, and any build
+could start to, as every build reads it. For the index that is not cheap: one of 2.5 MB of our own
+guides, in blocks of up to 4 KB, takes 1.23 MB packed and 1.75 as it is when indexed at once, and
+1.83 against 2.82 indexed 20 blocks at a time. Every writer of a part, and sealing one again under
+a new key, would also have to be told what the part is of.
 
 ## Rejected
 

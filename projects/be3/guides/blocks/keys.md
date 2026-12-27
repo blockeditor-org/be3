@@ -23,7 +23,8 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   the bytes encrypted;
   metadata, session traffic, journals, notifications and wrapped keys draw one
   (projects/be3/decisions/deterministic_seal_nonce.md). An unknown id is
-  `StoreError::MissingKey`, an unknown tag or packing `StoreError::Newer`. What
+  `StoreError::MissingKey`, an unknown tag or packing `StoreError::Newer`; what
+  a reader refuses of a packing it knows is packing.rs' to say (be-block-store). What
   is sealed to an account, to itself, or with a
   code or a pairing key has no such header: its key is the recipient's, and
   it begins with a byte naming its scheme, which it binds, and a random nonce (`be_block_keys`).
