@@ -3,7 +3,7 @@ use be_block_graph::BlockParent;
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::{FolderContent, WorkspaceContent};
 
-use crate::search::SearchAsk;
+use crate::search::{SearchAsk, held_blocks};
 
 fn made(content_type: Uuid, parent: BlockParent, name: &str, text: Option<&str>) -> Uuid {
     let block = Uuid::new_v4();
@@ -50,7 +50,7 @@ fn a_move_that_is_refused_indexes_nothing() {
     let inner = folder("Inner", orchard);
     let cellar = folder("Cellar", crew);
     let within = BlockParent::Block(inner);
-    made(TextContent::CONTENT_TYPE, within, "Note", Some("quinces"));
+    let note = made(TextContent::CONTENT_TYPE, within, "Note", Some("quinces"));
     let before = indexed();
     let back = |what: &str| {
         crate::wait_until(what, |shared| {
@@ -77,5 +77,12 @@ fn a_move_that_is_refused_indexes_nothing() {
     wait_until("kept the move", |shared| shared.waiting > 0);
     harness.relay().offline(false);
     back("the server refused the move");
-    assert_eq!(indexed(), before);
+    indexed();
+    // Not by how many blocks were written: the cellar did move, so Team's index may take it.
+    let (peer, index) = with_shared(|shared| (shared.peer.clone(), index_named(shared, crew)))
+        .expect("the stack runs");
+    let (peer, index) = peer.zip(index).expect("Crew has an index");
+    let refused = [orchard, inner, note];
+    let held = runtime().block_on(held_blocks(&peer, index, &refused));
+    assert_eq!(held, Vec::<Uuid>::new());
 }

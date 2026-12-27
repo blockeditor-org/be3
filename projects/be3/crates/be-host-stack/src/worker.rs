@@ -2752,6 +2752,15 @@ fn shared_offline(shared: &Arc<Mutex<Shared>>) {
     held.connection = None;
 }
 
+/// Shows `block` at the newest head known of it once the server took `head`, which this device
+/// published: by the time that is answered, its replica may have closed on a newer one.
+pub(super) fn published(peer: &Peer<Store>, held: &mut Shared, block: Uuid, head: CommitId) {
+    let newest = peer
+        .known_summary(block)
+        .and_then(|summary| peer.head_of(&summary));
+    held.graph.drained_head(block, newest.unwrap_or(head));
+}
+
 /// Publishes the outbox, for the replicas to hear of (`Outbox::sent`); whether it kept a change
 /// that failed or was refused for now.
 async fn drain_outbox(
@@ -2824,11 +2833,8 @@ async fn drain_outbox(
                 // sent changes: one answered while it was on its way is from before it.
                 match &outcome {
                     be_block_client::Drained::Published { block, head } => {
-                        shared
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .graph
-                            .drained_head(*block, *head);
+                        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                        published(peer, &mut held, *block, *head);
                     }
                     be_block_client::Drained::Created { block } => {
                         let node = peer
