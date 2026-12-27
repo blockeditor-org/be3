@@ -35,6 +35,10 @@ pub fn Scroll(
     #[prop(default = false)] fit: bool,
     #[prop(default = None)] max_length: Prop<Option<Size>>,
     #[prop(default = false)] follow_end: Prop<bool>,
+    /// Whether it draws a bar: not one so low that the bar would lie over what it scrolls, whose
+    /// cut edge says that there is more.
+    #[prop(default = true)]
+    bar: bool,
     on_change: Callback<ScrollPosition>,
     children: Children<ListItem>,
 ) -> NodeId {
@@ -48,7 +52,7 @@ pub fn Scroll(
             follow_end
             on_change
         >|scroll: ScrollHandle|
-            <ScrollFace scroll>
+            <ScrollFace scroll bar>
                 <List direction spacing=Space::None>{children}</List>
             </ScrollFace>
         </unstyled::Scroll>
@@ -68,7 +72,7 @@ pub fn Scroll(
 /// its ends and fading toward an edge with more past it, its focus ring, its bar over its far
 /// edge and its autoscroll marker. All of it takes the insets it is offered but what it scrolls.
 #[component]
-fn ScrollFace(scroll: ScrollHandle, children: Child) -> NodeId {
+fn ScrollFace(scroll: ScrollHandle, bar: bool, children: Child) -> NodeId {
     let ScrollHandle {
         position,
         direction,
@@ -85,7 +89,9 @@ fn ScrollFace(scroll: ScrollHandle, children: Child) -> NodeId {
                     </unstyled::ScrollViewport>
                 </Frame>
             </Frame>
-            <ScrollbarLane direction />
+            {bar.then(|| view! {
+                <ScrollbarLane direction={direction} />
+            })}
             <AutoscrollMarker direction />
         </Layers>
     };
