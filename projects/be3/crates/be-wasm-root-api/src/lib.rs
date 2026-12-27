@@ -1354,6 +1354,23 @@ pub mod status {
 /// those tests never calls it.
 #[be_wasm_ops::interface(package = "be3:root", export)]
 pub mod paintings {
+    use be_wasm_schema::Schema;
+
+    use super::frames::WindowSize;
+
+    /// All of what the root's frame drawn last shows in the host's own window, where
+    /// `frame-done` says only what changed.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct WholeWindow {
+        pub size: WindowSize,
+        /// `asked-of-window.background`.
+        pub background: [u8; 4],
+        /// `frame-done.layers`.
+        pub layers: Vec<u8>,
+        /// `asked-of-window.accessibility`, of the whole tree.
+        pub accessibility: Vec<u8>,
+    }
 
     pub trait Paintings {
         /// What the root's surfaces painted, in beui-paint-format's encoding of
@@ -1373,6 +1390,9 @@ pub mod paintings {
         /// modifiers held, or the layer under it, among the layers drawn last.
         /// None where no layer would take it. What drive's `hit` asks.
         async fn hit(window: Option<u64>, x: f32, y: f32) -> Option<u64>;
+        /// The host's own window as the frame drawn last left it, none before the first or from
+        /// a root that keeps none of it. What a replay shows, whose host saw no frame before.
+        async fn window() -> Option<WholeWindow>;
     }
 }
 
