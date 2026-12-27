@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, marker::PhantomData, ops::Deref};
 use be_wasm_schema::{Decode, Encode, Schema};
 
 use crate::stored::{decode, encode};
-use crate::{Anchor, Change, Items, Model, Object, ObjectId, Place, Shape, Tree, Value, schema};
+use crate::{Anchor, Change, Encoded, Items, Model, Object, ObjectId, Place, Shape, Tree, Value, schema};
 
 /// A field of a `Model`: a register (any `Schema` type with a default), or a collection that
 /// merges item by item.
@@ -338,12 +338,27 @@ impl<M, T: Model> FieldRef<M, List<T>> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Map<K, V> {
     entries: BTreeMap<K, V>,
+    unread: BTreeMap<K, Encoded>,
+}
+
+impl<K: Ord, V> Map<K, V> {
+    /// Whether the entry of `key` is one this build does not read. It is kept as it is, is none of
+    /// the entries, and takes no change.
+    pub fn is_unread(&self, key: &K) -> bool {
+        self.unread.contains_key(key)
+    }
+
+    /// The keys whose entries this build does not read (`is_unread`).
+    pub fn unread(&self) -> impl Iterator<Item = &K> {
+        self.unread.keys()
+    }
 }
 
 impl<K, V> Default for Map<K, V> {
     fn default() -> Self {
         Self {
             entries: BTreeMap::new(),
+            unread: BTreeMap::new(),
         }
     }
 }
@@ -360,6 +375,7 @@ impl<K: Ord, V> FromIterator<(K, V)> for Map<K, V> {
     fn from_iter<I: IntoIterator<Item = (K, V)>>(entries: I) -> Self {
         Self {
             entries: entries.into_iter().collect(),
+            unread: BTreeMap::new(),
         }
     }
 }
@@ -374,7 +390,7 @@ where
     type Stored = BTreeMap<K, V>;
 
     fn from_stored(entries: BTreeMap<K, V>) -> Self {
-        Self { entries }
+        entries.into_iter().collect()
     }
 
     fn blank() -> Value {
@@ -382,17 +398,25 @@ where
     }
 
     fn shape() -> Shape {
-        Shape::Map
+        Shape::Map {
+            accepts: schema::accepts::<V>,
+        }
     }
 
     fn read(_tree: &Tree, value: &Value) -> Self {
         let Value::Map(entries) = value else {
             return Self::default();
         };
-        entries
-            .iter()
-            .filter_map(|(key, value)| Some((decode(key).ok()?, decode(value).ok()?)))
-            .collect()
+        let mut read = Self::default();
+        for (key, value) in entries {
+            // No edit names a key this build does not read, so nothing is written over it.
+            let Ok(key) = decode(key) else { continue };
+            match decode(value) {
+                Ok(value) => read.entries.insert(key, value).map(drop),
+                Err(_) => read.unread.insert(key, value.clone()).map(drop),
+            };
+        }
+        read
     }
 
     fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
@@ -400,6 +424,7 @@ where
             self.entries
                 .iter()
                 .map(|(key, value)| (encode(key), encode(value)))
+                .chain((self.unread.iter()).map(|(key, value)| (encode(key), value.clone())))
                 .collect(),
         )
     }
