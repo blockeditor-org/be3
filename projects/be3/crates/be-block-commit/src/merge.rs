@@ -1,4 +1,8 @@
-use similar::{Algorithm, DiffOp, capture_diff_slices};
+use std::collections::HashMap;
+use std::hash::Hash;
+use std::ops::Range;
+
+use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Conflict<T> {
@@ -42,43 +46,122 @@ pub trait Merge: Sized {
     fn merge3(base: &Self, ours: &Self, theirs: &Self) -> MergeResult<Self>;
 }
 
-fn base_positions<T: Eq + std::hash::Hash + Ord>(base: &[T], side: &[T]) -> Vec<Option<usize>> {
-    let mut positions = vec![None; base.len()];
-    for operation in capture_diff_slices(Algorithm::Myers, base, side) {
-        if let DiffOp::Equal {
-            old_index,
-            new_index,
-            len,
-        } = operation
-        {
-            for offset in 0..len {
-                positions[old_index + offset] = Some(new_index + offset);
-            }
-        }
+fn base_positions<T: Eq + Hash>(base: &[T], side: &[T]) -> Vec<Option<usize>> {
+    let mut positions = Vec::with_capacity(base.len());
+    let mut at = 0;
+    for (old, new) in changed_regions(base, side) {
+        positions.extend((at..).take(old.start - positions.len()).map(Some));
+        positions.resize(old.end, None);
+        at = new.end;
     }
+    positions.extend((at..side.len()).map(Some));
     positions
 }
 
+/// A range of the old, and that of the new which stands in its place.
+pub type Region = (Range<usize>, Range<usize>);
+
+/// The most pairs, of a place in one list and one alike in the other, that are gone through: each
+/// may be held on to until all are.
+const PAIRS: usize = 1 << 20;
+
+/// An item is common if it makes more than this many pairs for each place it is in.
+const COMMON: usize = 8;
+
+/// The most items two lists may each hold to be compared whole whatever they hold.
+pub const COMPARED_WHOLE: usize = 4096;
+
 /// Where `new` differs from `old`, in order: each region of `old` and what `new` holds in its
-/// place, with what the two share left out.
-pub fn changed_regions<T: Eq + std::hash::Hash + Ord>(
-    old: &[T],
-    new: &[T],
-) -> Vec<(std::ops::Range<usize>, std::ops::Range<usize>)> {
-    capture_diff_slices(Algorithm::Myers, old, new)
-        .into_iter()
-        .filter_map(|operation| {
-            let (tag, old, new) = operation.as_tag_tuple();
-            (tag != similar::DiffTag::Equal).then_some((old, new))
-        })
-        .collect()
+/// place, with what the two share left out. They share as much as they can, but for long lists
+/// with many common items (blank lines): those are looked for only between what else the two
+/// share. So it takes time in proportion to the lengths, however much they differ, and no clock
+/// bounds it, as two devices must find the same.
+pub fn changed_regions<T: Eq + Hash>(old: &[T], new: &[T]) -> Vec<Region> {
+    let (held, wanted) = between_ends(old, new);
+    let from = (held.start, wanted.start);
+    let (old, new) = (&old[held], &new[wanted]);
+    // Each item as a number of its own, and how often each of the two lists holds it.
+    let mut numbers = HashMap::new();
+    let mut held_by: Vec<[usize; 2]> = Vec::new();
+    let [old_numbers, new_numbers] = [old, new].map(|items| {
+        let numbered = items.iter().map(|item| {
+            let number = *numbers.entry(item).or_insert(held_by.len());
+            if number == held_by.len() {
+                held_by.push([0; 2]);
+            }
+            number
+        });
+        numbered.collect::<Vec<usize>>()
+    });
+    for (side, items) in [&old_numbers, &new_numbers].into_iter().enumerate() {
+        for number in items {
+            held_by[*number][side] += 1;
+        }
+    }
+    let pairs = |[held, wanted]: &[usize; 2]| held * wanted;
+    let regions = if held_by.iter().map(pairs).sum::<usize>() <= PAIRS {
+        regions_shared(Algorithm::Hunt, &old_numbers, &new_numbers)
+    } else if old.len().max(new.len()) <= COMPARED_WHOLE {
+        regions_shared(Algorithm::Myers, &old_numbers, &new_numbers)
+    } else {
+        let mut unlike = held_by.len()..;
+        let [old_rare, new_rare] = [old_numbers, new_numbers].map(|mut items| {
+            for number in &mut items {
+                let counts = &held_by[*number];
+                if pairs(counts) > COMMON * counts.iter().sum::<usize>() {
+                    *number = unlike.next().expect("fewer items than numbers");
+                }
+            }
+            items
+        });
+        let found = regions_shared(Algorithm::Hunt, &old_rare, &new_rare).into_iter();
+        let within = found.flat_map(|(held, wanted)| {
+            if held.len().max(wanted.len()) > COMPARED_WHOLE {
+                return vec![(held, wanted)];
+            }
+            let from = (held.start, wanted.start);
+            let within = changed_regions(&old[held], &new[wanted]).into_iter();
+            within.map(|region| moved(region, from)).collect()
+        });
+        within.collect()
+    };
+    let regions = regions.into_iter();
+    regions.map(|region| moved(region, from)).collect()
 }
 
-pub fn merge_slices<T: Clone + Eq + std::hash::Hash + Ord>(
-    base: &[T],
-    ours: &[T],
-    theirs: &[T],
-) -> MergeOutcome<T> {
+/// What is left of two lists without what they start with and end with alike.
+pub fn between_ends<T: Eq>(old: &[T], new: &[T]) -> Region {
+    let alike = |(a, b): &(&T, &T)| a == b;
+    let start = old.iter().zip(new).take_while(alike).count();
+    let rest = old[start..].iter().rev().zip(new[start..].iter().rev());
+    let end = rest.take_while(alike).count();
+    (start..old.len() - end, start..new.len() - end)
+}
+
+/// Where the two differ when they share as much as they can: `Hunt` takes a step for each pair of
+/// places alike, `Myers` for each item and difference. Of two that changed places either keeps
+/// the first in the old, which Hunt's does when taken from the new.
+fn regions_shared(algorithm: Algorithm, old: &[usize], new: &[usize]) -> Vec<Region> {
+    let from_new = algorithm == Algorithm::Hunt;
+    let (from, to) = if from_new { (new, old) } else { (old, new) };
+    let operations = capture_diff_slices(algorithm, from, to).into_iter();
+    let regions = operations.filter_map(|operation| {
+        let (tag, from, to) = operation.as_tag_tuple();
+        let region = if from_new { (to, from) } else { (from, to) };
+        (tag != DiffTag::Equal).then_some(region)
+    });
+    regions.collect()
+}
+
+/// A region found within what starts at `from`.
+pub fn moved((old, new): Region, from: (usize, usize)) -> Region {
+    (
+        old.start + from.0..old.end + from.0,
+        new.start + from.1..new.end + from.1,
+    )
+}
+
+pub fn merge_slices<T: Clone + Eq + Hash>(base: &[T], ours: &[T], theirs: &[T]) -> MergeOutcome<T> {
     let ours_positions = base_positions(base, ours);
     let theirs_positions = base_positions(base, theirs);
 
