@@ -700,8 +700,9 @@ pub mod types {
         pub block: BlockId,
         pub block_type: BlockTypeId,
         pub name: String,
-        /// What its row says under the name: where the block is (the name
-        /// of the block holding it), or a search hit's text.
+        /// What its row says under the name: where the block is (the names
+        /// of the blocks it lies in, the outermost first), or a search
+        /// hit's text.
         pub detail: String,
         /// Where in the block a search hit is (be-sdk-api's
         /// `SearchLocation`, in be-wasm-ops' encoding), which opening it
@@ -1679,9 +1680,10 @@ pub mod stack {
         /// `seen`: at once for any other generation, such as 0.
         #[standing]
         async fn block_types(seen: u64) -> BlockCatalog;
-        /// The blocks quick open offers for `text`: those the graph holds whose names match it,
-        /// those open in an editor first, then the search index's hits in content, once the
-        /// index answered; every block it holds, by name, for no text.
+        /// The blocks quick open offers for `text`: of all this account may view, those whose
+        /// names, or the names of the blocks they lie in, hold a word starting with each word
+        /// of it, then the search index's hits in content, once the index answered. For no
+        /// text, every block the graph holds, by name, those open in an editor first.
         async fn find_blocks(text: String) -> Vec<OpenableBlock>;
         /// The kept thumbnail of `block`, placed as a preview, if it has one
         /// (projects/be3/guides/blocks/host.md, "Thumbnails"), or why it could not be read, such
