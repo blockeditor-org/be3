@@ -38,7 +38,7 @@ use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
 use beui_components_unstyled::menu_popup::MenuPopup;
 use beui_components_unstyled::{
-    Reorder, ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove, carrying, drag_board,
+    Glide, Reorder, ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove, carrying, drag_board,
     use_drop_site,
 };
 use beui_components_unstyled::{Scroll, ScrollHandle, ScrollViewport};
@@ -160,15 +160,16 @@ struct SplitterCarry {
     split: SplitId,
 }
 
-/// What a carried tab or pane is drawn as: floating under the pointer, or, while the dock
-/// parts for it (`opening`), the size of the place it would open, with words for which place that
-/// is (`says`).
-pub struct DockPreviewHandle {
-    pub dragged: DockDragged,
-    pub title: Memo<String>,
-    pub icons: Memo<Vec<Glyph>>,
-    pub opening: bool,
-    pub says: Memo<Option<String>>,
+/// What a carried tab or pane is drawn as.
+pub enum DockPreviewHandle {
+    /// Itself, under the pointer, over no page.
+    Floating {
+        title: Memo<String>,
+        icons: Memo<Vec<Glyph>>,
+    },
+    /// The pane that a drop on the place it is over would show it in, under the row of tabs that
+    /// would have (`row`).
+    Opening { row: NodeId },
 }
 
 pub struct DockChromeHandle {
@@ -287,10 +288,6 @@ struct State {
     /// The place a tab bar parts for a carried tab or pane of this dock, which the rest of
     /// the dock parts for too.
     bar_place: Signal<Option<fluid::DockPlace>>,
-    /// A dropped tab or pane gliding from where it was carried into where it landed.
-    landing: Signal<Option<fluid::Landing>>,
-    /// Where the carried tab or pane was last drawn over the dock, in its window's points.
-    ghost_at: StoredCell<Option<(SurfaceId, Rect)>>,
     title: Func<TabId, String>,
     group_title: Func<GroupId, Option<String>>,
     group_host: Func<GroupId, Option<TabId>>,
@@ -786,16 +783,25 @@ impl State {
 
     /// The documents of `entry` (`DockState::documents`), the one shown last first.
     fn documents(&self, entry: Entry) -> Vec<Entry> {
+        self.documents_in(None, entry)
+    }
+
+    /// Those of `entry` in the state `after` a drop, if there is one, else as it is.
+    fn documents_in(&self, after: Option<&DockState>, entry: Entry) -> Vec<Entry> {
         // Read without the state, so that a change of it wakes no tab of one document.
         if let Entry::Tab(_) = entry {
             return vec![entry];
         }
-        self.state.with(|state| {
+        let read = |state: &DockState| {
             let mut documents = state.documents(entry);
             let shown = state.shown_document(entry);
             documents.sort_by_key(|document| *document != shown);
             documents
-        })
+        };
+        match after {
+            Some(after) => read(after),
+            None => self.state.with(read),
+        }
     }
 
     /// The tab a document goes by: itself, or the one its joined dock took the place of.
@@ -820,7 +826,11 @@ impl State {
     }
 
     fn entry_icons(&self, entry: Entry) -> Vec<Glyph> {
-        let documents = self.documents(entry).into_iter();
+        self.entry_icons_in(None, entry)
+    }
+
+    fn entry_icons_in(&self, after: Option<&DockState>, entry: Entry) -> Vec<Glyph> {
+        let documents = self.documents_in(after, entry).into_iter();
         documents
             .filter_map(|document| self.icon(self.document_tab(document)?))
             .take(TAB_ICONS)
@@ -839,13 +849,17 @@ impl State {
     }
 
     fn entry_title(&self, entry: Entry) -> String {
+        self.entry_title_in(None, entry)
+    }
+
+    fn entry_title_in(&self, after: Option<&DockState>, entry: Entry) -> String {
         match entry {
             Entry::Tab(tab) => self.title(tab),
             Entry::Group(group) => {
                 if let Some(title) = self.group_title.call(group) {
                     return title;
                 }
-                let documents = self.documents(entry);
+                let documents = self.documents_in(after, entry);
                 match documents.first() {
                     Some(shown) if *shown != entry => {
                         several(self.entry_title(*shown), documents.len())
@@ -2068,8 +2082,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         id,
         over: create_signal(None),
         bar_place: create_signal(None),
-        landing: create_signal(None),
-        ghost_at: StoredCell::new(None),
         title,
         group_title,
         group_host,
@@ -3022,10 +3034,6 @@ fn DockTreeCanvas(
     });
     let (parting, arrangement) = fluid::parted(dock, shape, target);
     let hoisted = hoisted.get_untracked();
-    let marked_surface = match tree {
-        Tree::Surface(surface) => Some(surface),
-        Tree::Group(_) => None,
-    };
     let built = view! {
         <Canvas @node_ref=&canvas arrangement>
             <ForEach value={leaves}>|leaf: LeafId| {
@@ -3046,9 +3054,7 @@ fn DockTreeCanvas(
                     </CanvasItem>
                 }
             }</ForEach>
-            {marked_surface.map(|surface| view! {
-                <fluid::DockGhost dock={dock} surface canvas />
-            })}
+            <fluid::DockOpenings dock shape target parting />
         </Canvas>
     };
     built
@@ -3127,7 +3133,7 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
             }
         })
         .listening(beui_components_unstyled::gestures::secondary_drag(resized));
-    view! {
+    let pane = view! {
         <Interactive
             touch_target=false
             claims={claimed}
@@ -3184,6 +3190,12 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                 }</Dynamic>
             </List>
         </Interactive>
+    };
+    view! {
+        <Layers>
+            {pane}
+            <fluid::DockJoined dock leaf whole=true />
+        </Layers>
     }
 }
 
@@ -3214,13 +3226,7 @@ fn DockPaneGrip(
         Some(
             Carry::new(dock.carry(dragged))
                 .preview(move || {
-                    preview.call(DockPreviewHandle {
-                        dragged,
-                        title,
-                        icons,
-                        opening: false,
-                        says: create_memo(|| None),
-                    })
+                    preview.call(DockPreviewHandle::Floating { title, icons })
                 })
                 .outside(move |_| dock.drop_outside(dragged)),
         )
@@ -3264,12 +3270,39 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
     let target = create_memo(move || dock.parted_within(leaf));
     let (parting, arrangement) = fluid::parted(dock, shape, target);
     provide_context(fluid::Springing::new(parting, leaf));
-    view! {
+    // The document there takes its place in the row its pane would have, which it slides out from under.
+    let kept = create_memo(move || dock.kept_within(leaf));
+    let parted = view! {
         <Canvas arrangement>
             <CanvasItem arranged={leaf_key(leaf)} clip=false>
-                <DockPage dock leaf />
+                <List spacing=0.0>
+                    <Show value={move || kept.with(Option::is_some)}>
+                        <ListItem sticky=true>
+                            <Dynamic
+                                value={kept}
+                                fallback={|| view! {
+                                    <Frame />
+                                }}
+                            >|kept: LeafId|
+                                <fluid::DockRowAfter dock leaf=kept />
+                            </Dynamic>
+                        </ListItem>
+                    </Show>
+                    <ListItem grow=1.0>
+                        <Glide on={kept}>
+                            <DockPage dock leaf />
+                        </Glide>
+                    </ListItem>
+                </List>
             </CanvasItem>
+            <fluid::DockOpenings dock shape target parting />
         </Canvas>
+    };
+    view! {
+        <Layers>
+            {parted}
+            <fluid::DockJoined dock leaf whole=false />
+        </Layers>
     }
 }
 
@@ -3500,12 +3533,9 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
             on_outside={move |(carry, _): (DockCarry, DragPoint)| dock.drop_outside(carry.dragged)}
             preview={move |carry: DockCarry| {
                 let dragged = carry.dragged;
-                preview.call(DockPreviewHandle {
-                    dragged,
+                preview.call(DockPreviewHandle::Floating {
                     title: create_memo(move || dock.dragged_title(dragged)),
                     icons: create_memo(move || dock.dragged_icons(dragged)),
-                    opening: false,
-                    says: create_memo(move || dock.says(dragged, &dock.bar_place.get()?)),
                 })
             }}
         >|reorder: ReorderHandle<Entry, DockCarry>| {
@@ -3652,8 +3682,14 @@ fn DockTabView(
         focused,
         ..
     } = handle;
-    let title = create_memo(move || dock.entry_title(entry));
-    let icons = create_memo(move || dock.entry_icons(entry));
+    let title = create_memo(move || match dock.grown(entry) {
+        Some((after, grown)) => dock.entry_title_in(Some(&after), grown),
+        None => dock.entry_title(entry),
+    });
+    let icons = create_memo(move || match dock.grown(entry) {
+        Some((after, grown)) => dock.entry_icons_in(Some(&after), grown),
+        None => dock.entry_icons(entry),
+    });
     let picture = create_memo(move || dock.entry_picture(entry));
     let unread = create_memo(move || dock.entry_unread(entry));
     let tabs = create_memo(move || dock.entry_tabs(entry));

@@ -149,13 +149,6 @@ pub enum DragSpec<D> {
         held: Box<DragSpec<D>>,
         otherwise: Box<DragSpec<D>>,
     },
-    /// `spec`'s place, drawn under the pointer at the size of the place, held at the same
-    /// fraction of it as the item was grabbed and kept inside `within`: a dock's tab takes the
-    /// shape of the pane it would open while the pointer still carries it.
-    Shaped {
-        spec: Box<DragSpec<D>>,
-        within: NodeRef,
-    },
     /// `spec`'s places only at points `open` lets through (where nothing covers the site, a
     /// menu or another window over it); elsewhere the item floats.
     /// `rests` still lists a covered place, so a keyboard carry, which has no point under
@@ -327,15 +320,6 @@ impl<D> DragSpec<D> {
         }
     }
 
-    /// The place this chooses, with the item drawn under the pointer at the place's size,
-    /// kept inside `within`.
-    pub fn shaped(self, within: NodeRef) -> Self {
-        DragSpec::Shaped {
-            spec: Box::new(self),
-            within,
-        }
-    }
-
     /// These places only at points `open` lets through.
     pub fn open_where(self, open: impl Fn(DragPoint) -> bool + 'static) -> Self {
         DragSpec::Open {
@@ -486,10 +470,6 @@ impl<D: 'static> DragSpec<D> {
             DragSpec::Following { spec, along } => DragSpec::Following {
                 spec: Box::new(spec.map(drop)),
                 along,
-            },
-            DragSpec::Shaped { spec, within } => DragSpec::Shaped {
-                spec: Box::new(spec.map(drop)),
-                within,
             },
             DragSpec::Open { spec, open } => DragSpec::Open {
                 spec: Box::new(spec.map(drop)),
@@ -1103,21 +1083,6 @@ fn walk<'s, D: Clone>(
             };
             Some(Found { item, ..found })
         }
-        DragSpec::Shaped { spec, within } => {
-            let found = walk(spec, evaluation, last, carried, next, along)?;
-            if !found.placed() || found.floating {
-                return Some(found);
-            }
-            // Held at the fraction of the item it was grabbed at, so the pointer stays on
-            // the same part of it whatever its size.
-            let item = Carry::held_at(evaluation.point.item, found.item.size())
-                .translate(evaluation.point.pos.to_vec2());
-            let item = match within.try_get().and_then(evaluation.placed) {
-                Some((area, _)) => clamp_into(item, area),
-                None => item,
-            };
-            Some(Found { item, ..found })
-        }
         DragSpec::Open { spec, open } => {
             // Ids stay the same whether or not the point is open, so walk it either way.
             let found = walk(spec, evaluation, last, carried, next, along);
@@ -1251,7 +1216,6 @@ pub fn rests<D>(spec: &DragSpec<D>, placed: &dyn Fn(NodeId) -> Option<(Rect, f32
             DragSpec::SnapRadius { spec, .. }
             | DragSpec::Thrown { spec, .. }
             | DragSpec::Following { spec, .. }
-            | DragSpec::Shaped { spec, .. }
             | DragSpec::Open { spec, .. } => walk(spec, placed, next, into),
             DragSpec::Custom {
                 node,
@@ -1313,7 +1277,6 @@ pub fn free_step<D>(spec: &DragSpec<D>) -> Option<f32> {
         DragSpec::SnapRadius { spec, .. }
         | DragSpec::Thrown { spec, .. }
         | DragSpec::Following { spec, .. }
-        | DragSpec::Shaped { spec, .. }
         | DragSpec::Open { spec, .. } => free_step(spec),
         DragSpec::Fixed(_)
         | DragSpec::Floating
@@ -1343,10 +1306,6 @@ pub fn nodes<D>(spec: &DragSpec<D>) -> Vec<NodeRef> {
             | DragSpec::Thrown { spec, .. }
             | DragSpec::Following { spec, .. }
             | DragSpec::Open { spec, .. } => walk(spec, into),
-            DragSpec::Shaped { spec, within } => {
-                into.push(*within);
-                walk(spec, into);
-            }
             DragSpec::Free { area, .. } => into.push(*area),
             DragSpec::Into { region, .. } => into.push(*region),
             DragSpec::Custom { node, .. } => into.push(*node),

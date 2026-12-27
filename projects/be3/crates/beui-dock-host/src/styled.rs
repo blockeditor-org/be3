@@ -83,8 +83,6 @@ const GROUP_GLYPH: Size = Size::Xs;
 pub const WINDOW_CHROME: beui_view::types::Vec2 =
     beui_view::types::Vec2::new(2.0 * CHROME_BORDER, BAR_HEIGHT + 2.0 * CHROME_BORDER + RULE);
 const DROP_OPACITY: f32 = 0.25;
-const DROP_LABEL_MARGIN: Space = Space::Md;
-const DROP_LABEL_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
 const AWAY_SPACING: Space = Space::Lg;
 const AWAY_PADDING: Space = Space::Xl3;
 const PREVIEW_OPACITY: f32 = 0.92;
@@ -191,19 +189,13 @@ pub fn DockHost(
             bar_band={move |handle: DockBarBandHandle| view! {
                 <DockBarBandFace handle />
             }}
-            preview={move |handle: DockPreviewHandle| {
-                let DockPreviewHandle { title, icons, opening, says, .. } = handle;
-                match opening {
-                    true => view! {
-                        <DockOpening title icons says />
-                    },
-                    false => view! {
-                        <List spacing=Space::Xs align=Align::Start>
-                            <DockDragPreview title icons />
-                            <DropWords says />
-                        </List>
-                    },
-                }
+            preview={move |handle: DockPreviewHandle| match handle {
+                DockPreviewHandle::Floating { title, icons } => view! {
+                    <DockDragPreview title icons />
+                },
+                DockPreviewHandle::Opening { row } => view! {
+                    <DockOpening row />
+                },
             }}
         />
     }
@@ -1106,41 +1098,16 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     }
 }
 
-/// A carried tab or pane over a place, drawn the size of the pane it would open there, its
-/// tab at the top and, in its middle, words for which place it is.
+/// The pane a carried tab or pane would be shown in: its row of tabs, over the empty page.
 #[component]
-fn DockOpening(title: Memo<String>, icons: Memo<Vec<Glyph>>, says: Memo<Option<String>>) -> NodeId {
+fn DockOpening(row: NodeId) -> NodeId {
     view! {
         <Layers>
+            <Frame fill=ColorRole::Background radius=Radius::Md />
             <Frame fill=ColorRole::Accent radius=Radius::Md opacity=DROP_OPACITY />
-            <Frame @test_id={"dock.drop"} border={Border::FOCUS} radius=Radius::Md>
-                <Frame align=Align2::START padding=DROP_LABEL_MARGIN>
-                    <DockDragPreview title icons />
-                </Frame>
-            </Frame>
-            <Frame align=Align2::CENTER padding=DROP_LABEL_MARGIN>
-                <DropWords says />
-            </Frame>
+            <List spacing=Space::None>{row}</List>
+            <Frame @test_id={"dock.drop"} border={Border::FOCUS} radius=Radius::Md />
         </Layers>
-    }
-}
-
-/// Which place a carried tab or pane is over, in words, where it has some.
-#[component]
-fn DropWords(says: Memo<Option<String>>) -> NodeId {
-    view! {
-        <List spacing=Space::None>
-            <Show value={says}>|words: ReadSignal<String>|
-                <Frame
-                    fill=ColorRole::Accent
-                    radius=Radius::Md
-                    padding=DROP_LABEL_PADDING
-                    @test_id="dock.drop.label"
-                >
-                    <Text color=TextColor::OnAccent overflow=Overflow::Ellipsis>{words}</Text>
-                </Frame>
-            </Show>
-        </List>
     }
 }
 

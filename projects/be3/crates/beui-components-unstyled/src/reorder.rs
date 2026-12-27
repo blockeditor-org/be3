@@ -734,10 +734,9 @@ where
     // Carried and on a place in this list: shown there, following the pointer along it.
     let moved = move || place.with(|place| matches!(place, Some(ReorderPlace::After(_))));
     let lifted = create_memo(move || mine.get() && moved());
-    // Carried off this list (floating, or over another): the row folds away, and comes back
-    // from where it was let go if it is not taken. On its way into another row, it stays home, so
-    // the row under the pointer stays there too.
-    let away = create_memo(move || mine.get() && place.with(Option::is_none));
+    // Carried off this list (floating, or over another) or into another row: the row folds away,
+    // and comes back from where it was let go if it is not taken.
+    let away = create_memo(move || mine.get() && !moved());
     let into = reorder.into;
     let takes = create_memo(move || {
         into.with(|into| into.is_some() && key.with(|key| into.as_ref() == Some(key)))
