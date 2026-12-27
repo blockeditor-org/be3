@@ -1008,11 +1008,17 @@ impl Versions {
             .metadata
             .name()
             .map_or_else(|| "Checkout".to_owned(), |name| format!("{name} checkout"));
+        let parent = node.parent.ok_or_else(unplaced)?;
+        let listing = be_block_content::ChildChange::Replace {
+            old: root,
+            new: checkout,
+        };
+        takes(context, parent, listing).await?;
         create(
             context,
             checkout,
             Checkout::CONTENT_TYPE,
-            node.parent.ok_or_else(unplaced)?,
+            parent,
             BlockMetadata::named(name),
         )
         .await?;
@@ -1024,15 +1030,7 @@ impl Versions {
         };
         save_new(context, checkout, &state).await?;
         set_parent(context, root, BlockParent::Block(checkout)).await?;
-        relist(
-            context,
-            node.parent.ok_or_else(unplaced)?,
-            be_block_content::ChildChange::Replace {
-                old: root,
-                new: checkout,
-            },
-        )
-        .await?;
+        relist(context, parent, listing).await?;
         self.finish(
             context,
             checkout,
@@ -1058,6 +1056,8 @@ impl Versions {
         })
         .unwrap_or(BlockParent::Root);
         let checkout = Uuid::now_v7();
+        let listing = be_block_content::ChildChange::Add(checkout);
+        takes(context, parent, listing).await?;
         create(
             context,
             checkout,
@@ -1077,12 +1077,7 @@ impl Versions {
             ..Checkout::default()
         };
         save_new(context, checkout, &state).await?;
-        relist(
-            context,
-            parent,
-            be_block_content::ChildChange::Add(checkout),
-        )
-        .await?;
+        relist(context, parent, listing).await?;
         self.operate(
             context,
             repository,
@@ -1561,11 +1556,14 @@ impl Versions {
         let held = read::<Repository>(context.peer, repository).await?.0;
         let node = with_graph(context.shared, |graph| graph.get(repository).cloned())
             .ok_or("That repository is not in this organization.")?;
+        let parent = node.parent.ok_or_else(unplaced)?;
+        let fork = Uuid::now_v7();
+        let listing = be_block_content::ChildChange::Add(fork);
+        takes(context, parent, listing).await?;
         let heads: Vec<CommitId> = held.branches.values().copied().collect();
         let objects = self
             .reachable(context.peer, &heads, &HashSet::new())
             .await?;
-        let fork = Uuid::now_v7();
         let name = node
             .metadata
             .name()
@@ -1574,7 +1572,7 @@ impl Versions {
             context,
             fork,
             Repository::CONTENT_TYPE,
-            node.parent.ok_or_else(unplaced)?,
+            parent,
             BlockMetadata::named(name),
         )
         .await?;
@@ -1593,12 +1591,7 @@ impl Versions {
             ..Repository::default()
         };
         save_new(context, fork, &state).await?;
-        relist(
-            context,
-            node.parent.ok_or_else(unplaced)?,
-            be_block_content::ChildChange::Add(fork),
-        )
-        .await?;
+        relist(context, parent, listing).await?;
         Ok(fork)
     }
 
@@ -2269,33 +2262,45 @@ async fn change<R: Root + Model + Default>(
     Err("Someone else kept changing it at the same time. Try again.".into())
 }
 
-async fn relist(
-    context: &mut Context<'_>,
-    parent: BlockParent,
-    change: be_block_content::ChildChange,
-) -> Result<(), String> {
-    let BlockParent::Block(parent) = parent else {
-        return Ok(());
-    };
-    let content_type = with_graph(context.shared, |graph| {
-        graph.get(parent).map(|node| node.content_type)
-    })
-    .ok_or("Version control can only put a block somewhere it knows.")?;
-    let mut change = be_sdk_type_api::Change::Child(change);
-    with_graph(context.shared, |graph| graph.localize(parent, &mut change));
-    let ctx = (context.peer, context.shared);
-    for _ in 0..8 {
-        let head = head_here(context.peer, parent).await?;
+/// A change to what a container lists, made through its type.
+struct Relisting {
+    parent: Uuid,
+    content_type: Uuid,
+    change: be_sdk_type_api::Change,
+}
+
+impl Relisting {
+    /// None for a parent that lists nothing.
+    fn of(
+        context: &Context<'_>,
+        parent: BlockParent,
+        change: be_block_content::ChildChange,
+    ) -> Result<Option<Self>, String> {
+        let BlockParent::Block(parent) = parent else {
+            return Ok(None);
+        };
+        let content_type = with_graph(context.shared, |graph| {
+            graph.get(parent).map(|node| node.content_type)
+        })
+        .ok_or("Version control can only put a block somewhere it knows.")?;
+        let mut change = be_sdk_type_api::Change::Child(change);
+        with_graph(context.shared, |graph| graph.localize(parent, &mut change));
+        Ok(Some(Self {
+            parent,
+            content_type,
+            change,
+        }))
+    }
+
+    /// What the container holds once it is made, over which head, or why its type refuses it.
+    async fn made(&self, context: &mut Context<'_>) -> Result<(Option<CommitId>, Vec<u8>), String> {
+        let head = head_here(context.peer, self.parent).await?;
         let current = match head {
             Some(head) => {
-                let commit = context.peer.load_head(parent, head).await.map_err(failed)?;
-                Some(
-                    context
-                        .peer
-                        .read_manifest(&commit.manifest)
-                        .await
-                        .map_err(failed)?,
-                )
+                let commit = context.peer.load_head(self.parent, head).await;
+                let manifest = commit.map_err(failed)?.manifest;
+                let read = context.peer.read_manifest(&manifest).await;
+                Some(read.map_err(failed)?)
             }
             None => None,
         };
@@ -2303,14 +2308,43 @@ async fn relist(
         // the client's: this process's own random client keeps them apart from every other
         // device's, where a fixed one would collide.
         let client = be_block_content::be_block_model::local_client();
+        let ctx = (context.peer, context.shared);
         let bytes = context
             .replicas
-            .apply(ctx, content_type, current, client, change.clone())
+            .apply(ctx, self.content_type, current, client, self.change.clone())
             .await?
             .ok_or("That place cannot hold another block.")?;
+        Ok((head, bytes))
+    }
+}
+
+/// Whether `parent` takes `change`, or why not: asked before anything is made that `relist` is
+/// to list there.
+async fn takes(
+    context: &mut Context<'_>,
+    parent: BlockParent,
+    change: be_block_content::ChildChange,
+) -> Result<(), String> {
+    if let Some(relisting) = Relisting::of(context, parent, change)? {
+        relisting.made(context).await?;
+    }
+    Ok(())
+}
+
+async fn relist(
+    context: &mut Context<'_>,
+    parent: BlockParent,
+    change: be_block_content::ChildChange,
+) -> Result<(), String> {
+    let Some(relisting) = Relisting::of(context, parent, change)? else {
+        return Ok(());
+    };
+    let (parent, content_type) = (relisting.parent, relisting.content_type);
+    for _ in 0..8 {
+        let (head, bytes) = relisting.made(context).await?;
         let description = context
             .replicas
-            .describe(ctx, content_type, &bytes)
+            .describe((context.peer, context.shared), content_type, &bytes)
             .await
             .ok_or("Version control could not describe that place.")?;
         match context
