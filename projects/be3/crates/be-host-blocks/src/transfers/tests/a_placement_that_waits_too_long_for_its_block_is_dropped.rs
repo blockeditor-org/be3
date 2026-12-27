@@ -14,7 +14,14 @@ fn a_placement_that_waits_too_long_for_its_block_is_dropped() {
     let mut host = Typed::default();
     let start = Duration::from_secs(100);
 
-    transfers.queue_placement(&mut host, never, Uuid::from_u128(0xa), folder, false);
+    transfers.queue_placement(
+        &mut host,
+        Change::own(),
+        never,
+        Uuid::from_u128(0xa),
+        folder,
+        false,
+    );
     transfers.process_transfers_at(&mut host, start);
     transfers.process_transfers_at(&mut host, start + UNLISTED_WAIT - Duration::from_millis(1));
     assert!(!transfers.is_empty(), "it waits until the deadline");

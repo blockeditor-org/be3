@@ -51,15 +51,13 @@ fn rows_are_selected_by_touch_and_acted_on_from_the_bar_beneath_them() {
     fixture.click_item("Delete");
     let deleted = |block: Uuid| {
         let command = BlockCommand::Delete {
+            change: [0; 16],
             block_type: PLAIN.into_bytes(),
             source: BlockParent::Block(MY_FILES).encode(),
         };
         (block, command)
     };
-    assert_eq!(
-        fixture.test.take_block_commands(),
-        [deleted(first), deleted(third)]
-    );
+    assert_eq!(fixture.asked(), [deleted(first), deleted(third)]);
 
     fixture.test.click("collection.selection.done");
     fixture.settle();
@@ -75,10 +73,7 @@ fn rows_are_selected_by_touch_and_acted_on_from_the_bar_beneath_them() {
     fixture.settle();
     fixture.test.settle();
     fixture.click_item("Delete");
-    assert_eq!(
-        fixture.test.take_block_commands(),
-        files.map(|file| deleted(file.id))
-    );
+    assert_eq!(fixture.asked(), files.map(|file| deleted(file.id)));
     fixture
         .test
         .key(be_sdk_beui::beui::Key::Escape, Modifiers::NONE);

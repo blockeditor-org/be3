@@ -9,6 +9,7 @@
 use be_block_content::{BlockMove, ChildChange, DeletedFrom, MoveStep, MovedBlock};
 use be_block_graph::BlockParent;
 use be_host_stack::{ChildAnswer, ChildChanged};
+use be_sdk_api::Stepped;
 use uuid::Uuid;
 
 use crate::artifacts::editor_access;
@@ -80,25 +81,16 @@ fn children_of(host: &impl TransferHost, container: Uuid) -> Option<be_sdk_api::
     Some(be_host_stack::apps::block_type(host.block_type_of(container)?)?.children)
 }
 
-/// Moves `child` after `after` in `container`, refused at once by a type whose manifest keeps no
-/// order.
-fn reorder_child(
-    host: &impl TransferHost,
-    container: Uuid,
-    child: Uuid,
-    after: Option<Uuid>,
-) -> Option<ChildChanged> {
-    if !children_of(host, container)?.reorder {
+/// Makes `order` in its container, refused at once by a type whose manifest keeps no order.
+fn reorder_child(host: &impl TransferHost, order: Reordering) -> Option<ChildChanged> {
+    if !children_of(host, order.parent)?.reorder {
         return Some(ChildChanged::refused());
     }
-    change_child(
-        host,
-        container,
-        ChildChange::Reorder {
-            block: child,
-            after,
-        },
-    )
+    let change = ChildChange::Reorder {
+        block: order.child,
+        after: order.after,
+    };
+    change_child(host, order.parent, change)
 }
 
 /// Puts a new copy of the child `source` in its place in `container` (Unlink), answering the
@@ -129,6 +121,13 @@ pub struct Transfers {
     reorders: Vec<PendingReorder>,
     copies: Vec<PendingCopy>,
     steps: Vec<PendingStep>,
+    /// Changes asked to be taken back or made again, whose steps are not begun.
+    groups: Vec<PendingGroup>,
+    /// The changes open editors asked for, which each may take back (`Changes::Step`).
+    made: Vec<Made>,
+    /// The group each change made of one belongs to, until it hears of it.
+    arrivals: Vec<u64>,
+    groups_asked: u64,
     /// The account and organization what is under way was queued for (`hold_for`).
     identity: Option<(Uuid, Uuid)>,
 }
@@ -141,14 +140,120 @@ pub const UNLISTED_WAIT: std::time::Duration = std::time::Duration::from_secs(30
 /// The most transfers that may wait for their block to be listed at once: one more is refused.
 pub const MAX_UNLISTED: usize = 64;
 
+/// The editor that asked for a change, by its instance and itself: none for the host.
+pub type Asker = Option<(u64, u64)>;
+
+/// A change an editor asked for, by the id it gave it.
+struct Made {
+    asker: Asker,
+    id: Uuid,
+    change: MadeChange,
+}
+
+/// What a child is after among its container's: none for the first.
+type Place = Option<Uuid>;
+
+#[derive(Clone)]
+enum MadeChange {
+    Move {
+        of: BlockMove,
+        /// What it was after in the container it left, none when that lists nothing.
+        left: Option<Place>,
+        /// It made the block where the delete `of` takes it from, so taking it back deletes it.
+        back: bool,
+    },
+    Reorder {
+        child: Uuid,
+        parent: Uuid,
+        from: Option<Uuid>,
+        after: Option<Uuid>,
+    },
+    Define(Redefinition),
+}
+
+/// The metadata of `block` under `key`, defined as `now` where it was `was`.
+#[derive(Clone)]
+pub struct Redefinition {
+    pub block: Uuid,
+    pub key: Uuid,
+    pub was: Option<Vec<u8>>,
+    pub now: Option<Vec<u8>>,
+}
+
+/// Hears how stepping a group of changes went.
+pub type SteppedReply = Box<dyn FnOnce(Stepped) + Send>;
+
+/// What an editor says of the changes it asked for.
+pub enum Changes {
+    /// It defined a block's metadata by the change named.
+    Defined(Uuid, Redefinition),
+    /// To take them back (`undone`), or make them again.
+    Step {
+        changes: Vec<Uuid>,
+        undone: bool,
+        reply: SteppedReply,
+    },
+}
+
+/// Changes an editor asked to have taken back (`undone`) or made again, in the order it made
+/// them: they are checked together, then go one stage after another, so none goes when one
+/// cannot.
+struct PendingGroup {
+    id: u64,
+    asker: Asker,
+    changes: Vec<Uuid>,
+    undone: bool,
+    reply: SteppedReply,
+    /// What is left to ask for, once it began.
+    stages: Option<std::collections::VecDeque<Vec<Part>>>,
+    /// How many of the parts asked for have not been heard of (`Transfers::arrivals`).
+    asked: usize,
+    /// When, by the frame clock, it first found a block of theirs unlisted (`stalled`).
+    stalled_since: Option<std::time::Duration>,
+}
+
+enum Part {
+    Reorder(Reordering),
+    Step(BlockMove, bool),
+}
+
+/// `child` put after `after` among the children of `parent`.
+#[derive(Clone, Copy, PartialEq)]
+struct Reordering {
+    child: Uuid,
+    parent: Uuid,
+    after: Place,
+}
+
+impl Reordering {
+    /// Makes it in `listed`, the blocks of its container, unless what it goes after is gone.
+    fn made_in(&self, listed: &mut Vec<Uuid>) -> bool {
+        let mut others = listed.clone();
+        others.retain(|block| *block != self.child);
+        let at = match self.after {
+            None => Some(0),
+            Some(after) => others
+                .iter()
+                .position(|block| *block == after)
+                .map(|at| at + 1),
+        };
+        let Some(at) = at else {
+            return false;
+        };
+        others.insert(at, self.child);
+        *listed = others;
+        true
+    }
+}
+
 impl Transfers {
     /// Queues what an editor's `command` asks of `block`, when it is a transfer
     /// (`is_transfer`): a delete, move, placement, reorder, unlink (a copy in its place),
-    /// restore, or an undo or redo, which may come to a move. Any other command is not one of the
-    /// transfers', which leave it alone.
+    /// restore, or an undo or redo, which may come to a move. Any other command is not one of the transfers', which leave it alone.
     pub fn queue(
         &mut self,
         host: &mut impl TransferHost,
+        asker: Asker,
         block: Uuid,
         command: be_sdk_api::BlockCommand,
     ) {
@@ -157,32 +262,56 @@ impl Transfers {
             BlockCommand::Unlink { container } => {
                 self.queue_copy(host, block, Uuid::from_bytes(container))
             }
-            BlockCommand::Delete { block_type, source } => self.queue_delete(
+            BlockCommand::Delete {
+                change,
+                block_type,
+                source,
+            } => self.queue_delete(
                 host,
+                Change::of(asker, change),
                 block,
                 Uuid::from_bytes(block_type),
                 drag_source(source),
             ),
             BlockCommand::Move {
+                change,
                 block_type,
                 source,
                 destination,
                 is_reference,
             } => self.queue_move(
                 host,
+                Change::of(asker, change),
                 block,
                 Uuid::from_bytes(block_type),
                 drag_source(source),
                 Uuid::from_bytes(destination),
                 is_reference,
             ),
-            BlockCommand::Reorder { parent, after } => self.queue_reorder(
-                host,
-                block,
-                Uuid::from_bytes(parent),
-                after.map(Uuid::from_bytes),
-            ),
-            BlockCommand::Restore => self.restore(host, block),
+            BlockCommand::Reorder {
+                change,
+                parent,
+                from,
+                after,
+            } => {
+                let order = Reordering {
+                    child: block,
+                    parent: Uuid::from_bytes(parent),
+                    after: after.map(Uuid::from_bytes),
+                };
+                if self.queue_reorder(host, order, None) {
+                    let reorder = MadeChange::Reorder {
+                        child: block,
+                        parent: order.parent,
+                        from: from.map(Uuid::from_bytes),
+                        after: order.after,
+                    };
+                    self.remember(Change::of(asker, change), reorder);
+                }
+            }
+            BlockCommand::Restore { change } => {
+                self.restore(host, Change::of(asker, change), block);
+            }
             BlockCommand::Undo if editor_access(block).can_edit() => {
                 self.queue_step(host, block, true);
             }
@@ -190,18 +319,54 @@ impl Transfers {
                 self.queue_step(host, block, false);
             }
             BlockCommand::Place {
+                change,
                 block_type,
                 parent,
                 linked,
-            } => self.queue_placement(
-                host,
-                block,
-                Uuid::from_bytes(block_type),
-                Uuid::from_bytes(parent),
-                linked,
-            ),
+            } => {
+                let change = Change::of(asker, change);
+                match be_host_stack::app_graph::parent_of(parent) {
+                    Some(BlockParent::Block(parent)) => {
+                        let block_type = Uuid::from_bytes(block_type);
+                        self.queue_placement(host, change, block, block_type, parent, linked);
+                    }
+                    // Made there: all that is kept is how to take it back.
+                    Some(BlockParent::Root) if !linked => {
+                        self.remember(change, appeared(block, change.id, BlockParent::Root));
+                    }
+                    _ => {}
+                }
+            }
             _ => {}
         }
+    }
+
+    /// Takes in what `asker` says of the changes it asked for.
+    pub fn hear(&mut self, host: &mut impl TransferHost, asker: Asker, changes: Changes) {
+        let (changes, undone, reply) = match changes {
+            Changes::Defined(_, Redefinition { was, now, .. }) if was == now => return,
+            Changes::Defined(change, defined) => {
+                let change = Change { asker, id: change };
+                return self.remember(change, MadeChange::Define(defined));
+            }
+            Changes::Step {
+                changes,
+                undone,
+                reply,
+            } => (changes, undone, reply),
+        };
+        self.groups_asked += 1;
+        self.groups.push(PendingGroup {
+            id: self.groups_asked,
+            asker,
+            changes,
+            undone,
+            reply,
+            stages: None,
+            asked: 0,
+            stalled_since: None,
+        });
+        self.process_groups_at(host, be_host_base::host::now());
     }
 
     /// Runs what is under way as a frame does: undos and redos, transfers,
@@ -212,16 +377,21 @@ impl Transfers {
 
     /// Runs what is under way at `now`, by the frame clock, as `step` does.
     pub(crate) fn step_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
+        self.process_groups_at(host, now);
         self.process_steps_at(host, now);
         self.process_transfers_at(host, now);
         self.process_reorders_at(host, now);
         self.process_copies_at(host, now);
+        self.process_groups_at(host, now);
     }
 
     /// Why a driver should wait on them, by kind.
     pub fn busy(&self) -> [(bool, &'static str); 4] {
         [
-            (!self.steps.is_empty(), "an undo is pending"),
+            (
+                !self.steps.is_empty() || !self.groups.is_empty(),
+                "an undo is pending",
+            ),
             (!self.transfers.is_empty(), "a transfer is pending"),
             (!self.reorders.is_empty(), "a reorder is pending"),
             (!self.copies.is_empty(), "a copy is pending"),
@@ -230,7 +400,11 @@ impl Transfers {
 
     /// How many are under way.
     pub fn len(&self) -> usize {
-        self.steps.len() + self.transfers.len() + self.reorders.len() + self.copies.len()
+        self.groups.len()
+            + self.steps.len()
+            + self.transfers.len()
+            + self.reorders.len()
+            + self.copies.len()
     }
 
     /// Whether nothing is under way.
@@ -248,6 +422,34 @@ impl Transfers {
         self.reorders.clear();
         self.copies.clear();
         self.steps.clear();
+        for group in self.groups.drain(..) {
+            (group.reply)(Stepped::Never);
+        }
+        self.made.clear();
+        self.arrivals.clear();
+    }
+
+    /// Lets go of the changes `asker`, which closed, may no longer take back, and of those it
+    /// asked to step that have not begun.
+    pub fn asker_closed(&mut self, asker: (u64, u64)) {
+        self.groups
+            .retain(|group| group.stages.is_some() || group.asker != Some(asker));
+        self.made.retain(|made| made.asker != Some(asker));
+        for change in self.transfers.iter_mut().map(|it| &mut it.change) {
+            change.asker = change.asker.filter(|of| *of != asker);
+        }
+    }
+
+    /// Keeps `made`, which `change` asked for, for its editor to take back.
+    fn remember(&mut self, change: Change, made: MadeChange) {
+        if change.asker.is_none() {
+            return;
+        }
+        self.made.push(Made {
+            asker: change.asker,
+            id: change.id,
+            change: made,
+        });
     }
 
     /// Holds what is under way for `identity`, the account and organization open now
@@ -275,7 +477,8 @@ impl Transfers {
         let reorders = self
             .reorders
             .iter()
-            .flat_map(|reorder| [Some(reorder.child), Some(reorder.parent), reorder.after]);
+            .map(|reorder| reorder.order)
+            .flat_map(|order| [Some(order.child), Some(order.parent), order.after]);
         let copies = self
             .copies
             .iter()
@@ -343,7 +546,12 @@ impl Transfers {
             }
             .to_owned()
         });
+        let groups = self
+            .groups
+            .iter()
+            .map(|_| "changes to take back or make again".to_owned());
         copies
+            .chain(groups)
             .chain(steps)
             .chain(transfers)
             .chain(reorders)
@@ -359,6 +567,7 @@ impl Transfers {
     pub(crate) fn queue_placement(
         &mut self,
         host: &mut impl TransferHost,
+        change: Change,
         child: Uuid,
         block_type: Uuid,
         parent: Uuid,
@@ -372,7 +581,20 @@ impl Transfers {
             && be_host_stack::node(holder).and_then(|node| node.refers_to(child)) == Some(true)
         {
             let source = SidebarDragSource::Block(holder);
-            self.queue_move(host, child, block_type, source, parent, false);
+            self.queue_move(host, change, child, block_type, source, parent, false);
+            return;
+        }
+        let last = self.last_of(child);
+        let coming = last.is_some_and(|last| last.destination == Some(parent));
+        if !linked && (coming || (last.is_none() && stands_in(child, parent))) {
+            self.remember(
+                change,
+                appeared(child, change.id, BlockParent::Block(parent)),
+            );
+            return;
+        }
+        let waits = last.is_some();
+        if child == parent || coming || (linked && lists(parent, child) == Some(true)) {
             return;
         }
         if refused_offline(parent) || refused_editing(parent, child, true) {
@@ -384,18 +606,16 @@ impl Transfers {
         if unchecked_child && self.refused_unlisted(child) {
             return;
         }
-        let last = self.last_of(child);
-        if child == parent || last.is_some_and(|last| last.destination == Some(parent)) {
-            return;
-        }
-        let waits = last.is_some();
         if !linked && refused_within(parent, child) {
             return;
         }
         host.remember_type(child, block_type);
         if is_unfiled(parent) && !unchecked_child && !waits {
             if !linked {
+                let transfer = PendingTransfer::of(change, child, None, Some(parent), !linked);
+                let before = be_host_stack::node(child).and_then(|node| node.parent);
                 be_host_stack::set_parent(child, BlockParent::Block(parent));
+                self.remember(change, transfer.made(before));
             }
             return;
         }
@@ -406,23 +626,15 @@ impl Transfers {
             be_host_stack::placing(child, true);
         }
         self.transfers.push(PendingTransfer {
-            child,
-            source: None,
-            destination: Some(parent),
-            parent_after: (!linked).then_some(BlockParent::Block(parent)),
-            stage: TransferStage::Add,
-            before: None,
             unchecked_child,
-            unlisted_since: None,
-            stalled_since: None,
-            name: name_of(child, "that block"),
-            step: None,
+            ..PendingTransfer::of(change, child, None, Some(parent), !linked)
         });
     }
 
     pub(crate) fn queue_move(
         &mut self,
         host: &mut impl TransferHost,
+        change: Change,
         child: Uuid,
         block_type: Uuid,
         source: SidebarDragSource,
@@ -475,17 +687,15 @@ impl Transfers {
             be_host_stack::placing(child, true);
         }
         self.transfers.push(PendingTransfer {
-            child,
-            source: Some(source),
-            destination: Some(destination),
-            parent_after: (!is_reference).then_some(BlockParent::Block(destination)),
-            stage: TransferStage::Add,
-            before: None,
+            left: self.place_in(source, child),
             unchecked_child,
-            unlisted_since: None,
-            stalled_since: None,
-            name: name_of(child, "that block"),
-            step: None,
+            ..PendingTransfer::of(
+                change,
+                child,
+                Some(source),
+                Some(destination),
+                !is_reference,
+            )
         });
     }
 
@@ -495,10 +705,268 @@ impl Transfers {
             container,
             undone,
             moved: None,
+            group: None,
             stage: StepStage::Held,
             stalled_since: None,
         };
         self.process_step(host, pending, be_host_base::host::now());
+    }
+
+    /// Goes on with the groups.
+    fn process_groups_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
+        for mut group in std::mem::take(&mut self.groups) {
+            match self.step_group(host, &mut group, now) {
+                Some(stepped) => (group.reply)(stepped),
+                None => self.groups.push(group),
+            }
+        }
+    }
+
+    /// Takes `group` as far as it goes now, and answers how it went once it is done.
+    fn step_group(
+        &mut self,
+        host: &mut impl TransferHost,
+        group: &mut PendingGroup,
+        now: std::time::Duration,
+    ) -> Option<Stepped> {
+        if group.stages.is_none() {
+            if let Some(away) = self.unsettled(group) {
+                return away
+                    .into_iter()
+                    .any(refused_offline)
+                    .then_some(Stepped::Later);
+            }
+            if let Err(stepped) = self.begin(host, group, now)? {
+                return Some(stepped);
+            }
+        }
+        loop {
+            let under_way = self.steps.iter().any(|step| step.group == Some(group.id))
+                || (self.reorders.iter()).any(|reorder| reorder.group == Some(group.id));
+            if under_way {
+                return None;
+            }
+            let mut made = 0;
+            self.arrivals.retain(|arrived| {
+                let its = *arrived == group.id;
+                made += usize::from(its);
+                !its
+            });
+            if made < std::mem::take(&mut group.asked) {
+                return Some(Stepped::Never);
+            }
+            let Some(stage) = group.stages.as_mut().and_then(|stages| stages.pop_front()) else {
+                return Some(Stepped::Made);
+            };
+            for part in stage {
+                match part {
+                    Part::Reorder(order) => {
+                        // One whose neighbour is gone stays where it was put back, at the end.
+                        let there = |after| lists(order.parent, after) == Some(true);
+                        if order.after.is_none_or(there) {
+                            group.asked += 1;
+                            self.queue_reorder(host, order, Some(group.id));
+                        }
+                    }
+                    Part::Step(moved, undone) => {
+                        group.asked += 1;
+                        for container in moved.from.into_iter().chain(moved.to) {
+                            ensure_container(host, container);
+                        }
+                        let pending = PendingStep {
+                            container: moved.to.or(moved.from).unwrap_or(moved.blocks[0].block),
+                            undone,
+                            moved: Some(moved),
+                            group: Some(group.id),
+                            stage: StepStage::Check,
+                            stalled_since: None,
+                        };
+                        self.process_step(host, pending, now);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Checks that every change of `group` can go, then plans its stages and names what it
+    /// named: none while a block of it is not listed yet, and why not, the person told, when one
+    /// cannot.
+    fn begin(
+        &self,
+        host: &impl TransferHost,
+        group: &mut PendingGroup,
+        now: std::time::Duration,
+    ) -> Option<Result<(), Stepped>> {
+        let undone = group.undone;
+        // Without those refused as they were made.
+        let changes: Vec<MadeChange> = group
+            .changes
+            .iter()
+            .filter_map(|id| {
+                let of = |made: &&Made| made.asker == group.asker && made.id == *id;
+                self.made.iter().find(of).map(|made| made.change.clone())
+            })
+            .collect();
+        if changes.is_empty() {
+            let again = stepped_word(undone);
+            be_host_base::notices::refuse(format!("That can't be {again} any more."));
+            return Some(Err(Stepped::Never));
+        }
+        let unlisted = changes
+            .iter()
+            .flat_map(MadeChange::blocks)
+            .any(|block| be_host_stack::node(block).is_none());
+        if unlisted && !stalled(&mut group.stalled_since, now) {
+            return None;
+        }
+        let (mut orders, mut steps, mut left) = (Vec::new(), Vec::new(), Vec::new());
+        let mut defines = Vec::new();
+        let mut lists = std::collections::HashMap::<Uuid, Vec<Uuid>>::new();
+        for change in &changes {
+            let MadeChange::Move { of, left: at, back } = change else {
+                continue;
+            };
+            let undone = undone != *back;
+            let going = Going::of(of, undone);
+            if going.stands() {
+                continue;
+            }
+            if let Some(stepped) = going.refused(group.undone) {
+                return Some(Err(stepped));
+            }
+            if let (true, Some(after), Some(parent)) = (undone, *at, of.from)
+                && children_of(host, parent).is_some_and(|children| children.reorder)
+            {
+                left.extend(of.blocks.iter().map(|moved| {
+                    Part::Reorder(Reordering {
+                        child: moved.block,
+                        parent,
+                        after,
+                    })
+                }));
+            }
+            if let (false, Some(to)) = (undone, of.to) {
+                let listed = lists.entry(to).or_insert_with(|| contents(to));
+                listed.extend(of.blocks.iter().map(|moved| moved.block));
+            }
+            steps.push(Part::Step(of.clone(), undone));
+        }
+        // A block that came with the group has its place taken back with it, and takes it again
+        // whatever its place is now.
+        let came = |child: Uuid, parent: Uuid| {
+            changes.iter().any(|change| {
+                matches!(change, MadeChange::Move { of, .. } if of.to == Some(parent)
+                    && of.blocks.iter().any(|moved| moved.block == child))
+            })
+        };
+        for change in &changes {
+            match change.clone() {
+                MadeChange::Move { .. } => {}
+                MadeChange::Reorder {
+                    child,
+                    parent,
+                    from,
+                    after,
+                } => {
+                    let came = came(child, parent);
+                    let (after, was) = match undone {
+                        true => (from, after),
+                        false => (after, from),
+                    };
+                    if !(came && undone) {
+                        let order = Reordering {
+                            child,
+                            parent,
+                            after,
+                        };
+                        orders.push((order, (!came).then_some(was)));
+                    }
+                }
+                MadeChange::Define(of) => {
+                    let (was, now) = match undone {
+                        true => (of.now, of.was),
+                        false => (of.was, of.now),
+                    };
+                    let (block, key) = (of.block, of.key);
+                    if defined(block, key) != was {
+                        refuse_since(block, "changed", undone);
+                        return Some(Err(Stepped::Never));
+                    }
+                    defines.push((block, vec![(key, now)]));
+                }
+            }
+        }
+        if undone {
+            orders.reverse();
+            steps.reverse();
+            left.reverse();
+        }
+        for (order, was) in &orders {
+            if refused_offline(order.parent) {
+                return Some(Err(Stepped::Later));
+            }
+            let listed = lists
+                .entry(order.parent)
+                .or_insert_with(|| contents(order.parent));
+            let now = place_of(listed, order.child);
+            if was.is_some_and(|was| now != Some(was)) {
+                refuse_since(order.child, "moved", undone);
+            } else if !order.made_in(listed) {
+                let name = name_of(order.child, "that block");
+                let again = stepped_word(undone);
+                be_host_base::notices::refuse(format!(
+                    "What {name} was after is gone, so that can't be {again}."
+                ));
+            } else {
+                continue;
+            }
+            return Some(Err(Stepped::Never));
+        }
+        for (block, definition) in defines {
+            be_host_stack::define(block, definition);
+        }
+        let orders = (orders.into_iter().map(|(order, _)| Part::Reorder(order))).collect();
+        // Where the others were is among those that came, so they go back first.
+        group.stages = Some(std::collections::VecDeque::from(match undone {
+            true => vec![orders, steps, left],
+            false => vec![steps, orders],
+        }));
+        Some(Ok(()))
+    }
+
+    /// What a change that `group` waits for, one of its own still being made or one that takes a
+    /// block of it elsewhere, changes: none when there is none.
+    fn unsettled(&self, group: &PendingGroup) -> Option<Vec<Uuid>> {
+        let made = self
+            .made
+            .iter()
+            .filter(|made| made.asker == group.asker && group.changes.contains(&made.id));
+        let blocks: Vec<Uuid> = made.flat_map(|made| made.change.blocks()).collect();
+        let transfer = self.transfers.iter().find(|transfer| {
+            group.changes.contains(&transfer.change.id) || blocks.contains(&transfer.child)
+        });
+        let reorder = (self.reorders.iter()).find(|it| blocks.contains(&it.order.child));
+        let step = (self.steps.iter()).find(|step| blocks.iter().any(|block| step.moves(*block)));
+        let transfer = transfer.map(|transfer| transfer.containers().collect());
+        let reorder = || reorder.map(|reorder| vec![reorder.order.parent]);
+        transfer
+            .or_else(reorder)
+            .or_else(|| step.map(|step| vec![step.container]))
+    }
+
+    /// Where `source` lists `child`, once those on their way out of it are gone: none when it
+    /// does not or is no container.
+    fn place_in(&self, source: SidebarDragSource, child: Uuid) -> Option<Place> {
+        let SidebarDragSource::Block(container) = source else {
+            return None;
+        };
+        let mut listed = contents(container);
+        listed.retain(|block| {
+            *block == child
+                || !(self.transfers.iter())
+                    .any(|leaves| leaves.child == *block && leaves.source == Some(source))
+        });
+        place_of(&listed, child)
     }
 
     fn process_steps_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
@@ -574,7 +1042,7 @@ impl Transfers {
                 self.steps.push(pending);
                 return;
             }
-            if going.refused(pending.undone) {
+            if going.refused(pending.undone).is_some() {
                 return;
             }
             pending.stage = match going.into {
@@ -610,7 +1078,7 @@ impl Transfers {
         if matches!(pending.stage, StepStage::Take) {
             going.set_parents(true);
             let Some(out_of) = going.out_of else {
-                self.arrived(&moved, &going);
+                self.arrived(&pending, &moved, &going);
                 return;
             };
             match step_move(host, out_of, &moved, taking_back(pending.undone)) {
@@ -634,7 +1102,7 @@ impl Transfers {
                 Some(ChildAnswer::Refused) => self.return_step(host, pending, &going, &name),
                 // It may have let go, so nothing is undone.
                 Some(ChildAnswer::Lost) => {}
-                Some(ChildAnswer::Made) => self.arrived(&moved, &going),
+                Some(ChildAnswer::Made) => self.arrived(&pending, &moved, &going),
             },
             StepStage::Returning(answer) if answer.answer().is_none() => self.steps.push(pending),
             _ => {}
@@ -666,71 +1134,90 @@ impl Transfers {
 
     /// A step of `moved` is made: transfers that wait for its blocks, asked for from where it took
     /// them, take them from where they are now.
-    fn arrived(&mut self, moved: &BlockMove, going: &Going) {
-        let to = match going.into {
-            Some(into) => SidebarDragSource::Block(into),
-            None => SidebarDragSource::Unfiled,
+    fn arrived(&mut self, step: &PendingStep, moved: &BlockMove, going: &Going) {
+        self.arrivals.extend(step.group);
+        let nowhere = match moved.to {
+            Some(_) => SidebarDragSource::Unfiled,
+            None => SidebarDragSource::Orphaned,
         };
-        let from = match going.out_of {
-            Some(out_of) => SidebarDragSource::Block(out_of),
-            None => SidebarDragSource::Unfiled,
-        };
+        let to = going.into.map_or(nowhere, SidebarDragSource::Block);
+        let from = going.out_of.map_or(nowhere, SidebarDragSource::Block);
         for moved in &moved.blocks {
             went(moved.block, from, to, self.transfers.iter_mut());
         }
     }
 
-    pub(crate) fn queue_reorder(
+    /// Queues `order`, one of the group `group`: whether it did, or it was to be made already.
+    fn queue_reorder(
         &mut self,
         host: &mut impl TransferHost,
-        child: Uuid,
-        parent: Uuid,
-        after: Option<Uuid>,
-    ) {
-        if child == parent || after == Some(child) || refused_offline(parent) {
-            return;
-        }
-        if !may_edit(parent) {
-            refuse_reorder(parent, child);
-            return;
-        }
-        let queued = self.reorders.iter().any(|reorder| {
-            (reorder.child, reorder.parent, reorder.after) == (child, parent, after)
-        });
-        if queued || !ensure_container(host, parent) {
-            return;
-        }
-        self.reorders.push(PendingReorder {
+        order: Reordering,
+        group: Option<u64>,
+    ) -> bool {
+        let Reordering {
             child,
             parent,
             after,
+            ..
+        } = order;
+        if child == parent || after == Some(child) || refused_offline(parent) {
+            return false;
+        }
+        if !may_edit(parent) {
+            refuse_reorder(parent, child);
+            return false;
+        }
+        let queued =
+            (self.reorders.iter()).any(|reorder| (reorder.order, reorder.group) == (order, group));
+        if queued {
+            return true;
+        }
+        if !ensure_container(host, parent) {
+            return false;
+        }
+        self.reorders.push(PendingReorder {
+            order,
+            group,
             answer: None,
             stalled_since: None,
         });
+        true
     }
 
     fn process_reorders_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
         let pending = std::mem::take(&mut self.reorders);
         for mut reorder in pending {
+            let Reordering {
+                child,
+                parent,
+                after,
+            } = reorder.order;
             if let Some(answer) = &reorder.answer {
                 match answer.answer() {
                     None => self.reorders.push(reorder),
-                    Some(ChildAnswer::Refused) => refuse_reorder(reorder.parent, reorder.child),
-                    Some(ChildAnswer::Made | ChildAnswer::Lost) => {}
+                    Some(ChildAnswer::Refused) => refuse_reorder(parent, child),
+                    Some(ChildAnswer::Made) => self.arrivals.extend(reorder.group),
+                    Some(ChildAnswer::Lost) => {}
                 }
                 continue;
             }
-            // The block it goes after may still be on its way there too.
-            let moving = self.transfers.iter().any(|transfer| {
-                transfer.child == reorder.child || Some(transfer.child) == reorder.after
-            }) || self.steps.iter().any(|step| {
-                step.moves(reorder.child) || reorder.after.is_some_and(|after| step.moves(after))
-            });
+            // The block it goes after may still be on its way there too, or to its own place: one
+            // folder's go in order.
+            let moving = (self.reorders.iter())
+                .any(|before| before.order.parent == parent && before.answer.is_none())
+                || self
+                    .transfers
+                    .iter()
+                    .any(|transfer| transfer.child == child || Some(transfer.child) == after)
+                || self
+                    .steps
+                    .iter()
+                    .any(|step| step.moves(child) || after.is_some_and(|after| step.moves(after)));
             if !moving {
-                reorder.answer = reorder_child(host, reorder.parent, reorder.child, reorder.after);
+                reorder.answer = reorder_child(host, reorder.order);
                 // Its parent's type is not known yet: it waits, but not for ever.
                 if reorder.answer.is_none() && stalled(&mut reorder.stalled_since, now) {
-                    refuse_reorder(reorder.parent, reorder.child);
+                    refuse_reorder(parent, child);
                     continue;
                 }
             }
@@ -738,17 +1225,17 @@ impl Transfers {
         }
     }
 
-    pub(crate) fn restore(&mut self, host: &mut impl TransferHost, id: Uuid) {
+    pub(crate) fn restore(&mut self, host: &mut impl TransferHost, change: Change, id: Uuid) {
         let Some(root) = be_host_stack::with_graph(|graph| graph.deletions().root(id)).flatten()
         else {
             return;
         };
-        self.restore_root(host, root);
+        self.restore_root(host, change, root);
     }
 
     /// Restores `root`, the deleted block at the top of what Restore put back, where
     /// `restore_to` says: refused when the account may not edit it.
-    fn restore_root(&mut self, host: &mut impl TransferHost, root: Uuid) {
+    fn restore_root(&mut self, host: &mut impl TransferHost, change: Change, root: Uuid) {
         if !may_edit(root) {
             refuse_restore(root);
             return;
@@ -771,15 +1258,15 @@ impl Transfers {
         let destination = match restore_to(&restoring, usable, addable) {
             RestoreTo::Nowhere => return,
             RestoreTo::Placed(parent) => {
-                self.queue_placement(host, root, node.content_type, parent, false);
+                self.queue_placement(host, change, root, node.content_type, parent, false);
                 return;
             }
             RestoreTo::Root => {
-                be_host_stack::set_parent(root, BlockParent::Root);
+                self.reappear(change, root, BlockParent::Root);
                 return;
             }
             RestoreTo::Unfiled(unfiled) => {
-                be_host_stack::set_parent(root, BlockParent::Block(unfiled));
+                self.reappear(change, root, BlockParent::Block(unfiled));
                 return;
             }
             RestoreTo::Into(destination) => destination,
@@ -790,11 +1277,12 @@ impl Transfers {
             .unwrap_or(node.held && node.parent == Some(BlockParent::Block(destination)));
         match listed {
             true if may_edit(destination) => {
-                be_host_stack::set_parent(root, BlockParent::Block(destination))
+                self.reappear(change, root, BlockParent::Block(destination));
             }
             true => refuse_transfer(destination, &name_of(root, "that block"), true),
             false => self.queue_move(
                 host,
+                change,
                 root,
                 node.content_type,
                 SidebarDragSource::Orphaned,
@@ -804,9 +1292,16 @@ impl Transfers {
         }
     }
 
+    /// Gives `block`, which is nowhere, the parent `at`.
+    fn reappear(&mut self, change: Change, block: Uuid, at: BlockParent) {
+        be_host_stack::set_parent(block, at);
+        self.remember(change, appeared(block, change.id, at));
+    }
+
     pub(crate) fn queue_delete(
         &mut self,
         host: &mut impl TransferHost,
+        change: Change,
         child: Uuid,
         block_type: Uuid,
         source: SidebarDragSource,
@@ -842,17 +1337,9 @@ impl Transfers {
             return;
         }
         self.transfers.push(PendingTransfer {
-            child,
-            source: Some(source),
-            destination: None,
-            parent_after: None,
-            stage: TransferStage::Add,
-            before: None,
+            left: self.place_in(source, child),
             unchecked_child,
-            unlisted_since: None,
-            stalled_since: None,
-            name: name_of(child, "that block"),
-            step: None,
+            ..PendingTransfer::of(change, child, Some(source), None, false)
         });
     }
 
@@ -917,7 +1404,10 @@ impl Transfers {
                     continue;
                 }
                 let parent = be_host_stack::node(transfer.child).and_then(|node| node.parent);
-                transfer.step = transfer.moves(parent).map(|of| (of, MoveStep::Made));
+                if transfer.step.is_none() {
+                    self.remember(transfer.change, transfer.made(parent));
+                    transfer.step = Some((transfer.moves(parent), MoveStep::Made));
+                }
                 let listed = transfer.adds_to().is_some_and(|destination| {
                     let node = be_host_stack::node(destination);
                     // Not read yet, it may.
@@ -927,13 +1417,7 @@ impl Transfers {
                 transfer.stage = match transfer.adds_to() {
                     None => TransferStage::Take,
                     Some(destination) => {
-                        let adding = match &transfer.step {
-                            Some((of, step)) => step_move(host, destination, of, *step),
-                            None => {
-                                change_child(host, destination, ChildChange::Add(transfer.child))
-                            }
-                        };
-                        match adding {
+                        match transfer.step_in(host, destination) {
                             Some(answer) => TransferStage::Adding(answer),
                             // The destination's type is not known yet: it waits, but not for
                             // ever.
@@ -997,11 +1481,7 @@ impl Transfers {
                 continue;
             };
             if matches!(transfer.stage, TransferStage::Take) {
-                let taking = match &transfer.step {
-                    Some((of, step)) => step_move(host, source, of, *step),
-                    None => change_child(host, source, ChildChange::Delete(transfer.child)),
-                };
-                let Some(answer) = taking else {
+                let Some(answer) = transfer.step_in(host, source) else {
                     // The source's type is not known yet: it waits, but not for ever.
                     if stalled(&mut transfer.stalled_since, now) {
                         self.refused_transfer(transfer, source);
@@ -1036,6 +1516,7 @@ impl Transfers {
     /// why.
     fn refused_transfer(&mut self, transfer: PendingTransfer, container: Uuid) {
         be_host_stack::placing(transfer.child, false);
+        self.made.retain(|made| made.id != transfer.change.id);
         let into = transfer.source != Some(SidebarDragSource::Block(container));
         refuse_transfer(container, &transfer.name, into);
         let Some(before) = &transfer.before else {
@@ -1242,9 +1723,37 @@ fn refuse_restore(block: Uuid) {
     be_host_base::notices::refuse(format!("{name} can't be restored: you can't edit it."));
 }
 
+/// The change an editor, or the host, asks for.
+#[derive(Clone, Copy)]
+pub(crate) struct Change {
+    asker: Asker,
+    id: Uuid,
+}
+
+impl Change {
+    fn of(asker: Asker, id: [u8; 16]) -> Self {
+        Self {
+            asker,
+            id: Uuid::from_bytes(id),
+        }
+    }
+
+    /// One no editor takes back.
+    #[cfg(test)]
+    pub(crate) fn own() -> Self {
+        Self {
+            asker: None,
+            id: Uuid::now_v7(),
+        }
+    }
+}
+
 #[derive(Clone)]
 struct PendingTransfer {
+    change: Change,
     child: Uuid,
+    /// Where its source lists it, for a change an editor may take back.
+    left: Option<Place>,
     source: Option<SidebarDragSource>,
     destination: Option<Uuid>,
     parent_after: Option<BlockParent>,
@@ -1263,8 +1772,7 @@ struct PendingTransfer {
     /// once its source does.
     name: String,
     /// The move it makes, one step to undo in both of its containers, or takes back once a
-    /// container refused it: known from its first change on, none for one that only places or
-    /// deletes the block.
+    /// container refused it: known from its first change on.
     step: Option<(BlockMove, MoveStep)>,
 }
 
@@ -1278,9 +1786,8 @@ struct Before {
 
 #[derive(Clone)]
 struct PendingReorder {
-    child: Uuid,
-    parent: Uuid,
-    after: Option<Uuid>,
+    order: Reordering,
+    group: Option<u64>,
     /// What the parent's type answered, once the reorder was sent.
     answer: Option<ChildChanged>,
     /// When, by the frame clock, it first could not be sent (`stalled`).
@@ -1288,6 +1795,52 @@ struct PendingReorder {
 }
 
 impl PendingTransfer {
+    /// One of `child` out of `source` and into `destination`, whose child it becomes if it
+    /// `reparents`.
+    fn of(
+        change: Change,
+        child: Uuid,
+        source: Option<SidebarDragSource>,
+        destination: Option<Uuid>,
+        reparents: bool,
+    ) -> Self {
+        Self {
+            change,
+            child,
+            left: None,
+            source,
+            destination,
+            parent_after: destination.filter(|_| reparents).map(BlockParent::Block),
+            stage: TransferStage::Add,
+            before: None,
+            unchecked_child: false,
+            unlisted_since: None,
+            stalled_since: None,
+            name: name_of(child, "that block"),
+            step: None,
+        }
+    }
+
+    /// Makes, or takes back, its part of the move in `container`, as `change_child`.
+    fn step_in(&self, host: &impl TransferHost, container: Uuid) -> Option<ChildChanged> {
+        let (of, step) = self.step.as_ref()?;
+        step_move(host, container, of, *step)
+    }
+
+    /// What its editor may take back, of a block whose parent is `parent`.
+    fn made(&self, parent: Option<BlockParent>) -> MadeChange {
+        match self.parent_after {
+            Some(after) if matches!(parent, None | Some(BlockParent::Detached)) => {
+                appeared(self.child, self.change.id, after)
+            }
+            _ => MadeChange::Move {
+                of: self.moves(parent),
+                left: self.left,
+                back: false,
+            },
+        }
+    }
+
     /// The containers it changes: its destination, then its source.
     fn containers(&self) -> impl Iterator<Item = Uuid> + use<> {
         let source = match self.source {
@@ -1310,30 +1863,34 @@ impl PendingTransfer {
             .filter(|parent| lies_within(*parent, self.child))
     }
 
-    /// The move it makes of a block whose parent is `parent`: none for one that comes from
-    /// nowhere, a link just placed or a block just made or restored, or goes nowhere.
-    fn moves(&self, parent: Option<BlockParent>) -> Option<BlockMove> {
+    /// The move it makes of a block whose parent is `parent`.
+    fn moves(&self, parent: Option<BlockParent>) -> BlockMove {
         let from = match self.source {
             Some(SidebarDragSource::Block(source)) => Some(source),
             _ => None,
         };
-        let parent = self
-            .parent_after
-            .and(parent)
-            .and_then(|parent| match parent {
-                BlockParent::Detached => None,
-                BlockParent::Root => Some(DeletedFrom::Root),
-                BlockParent::Block(block) => Some(DeletedFrom::Block(block)),
-            });
-        (from.is_some() || parent.is_some()).then_some(BlockMove {
-            id: Uuid::now_v7(),
+        let own = match (self.parent_after, self.destination) {
+            (Some(BlockParent::Block(after)), _) => Some(before_move(parent, after)),
+            // Deleted where it is itself, rather than a link to it.
+            (None, None) => match (parent, from) {
+                (Some(BlockParent::Root), None) => Some(DeletedFrom::Root),
+                (Some(BlockParent::Block(block)), None) => Some(DeletedFrom::Block(block)),
+                (Some(BlockParent::Block(block)), Some(from)) if block == from => {
+                    Some(DeletedFrom::Block(from))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        BlockMove {
+            id: self.change.id,
             blocks: vec![MovedBlock {
                 block: self.child,
-                parent,
+                parent: own,
             }],
             from,
-            to: self.destination?,
-        })
+            to: self.destination,
+        }
     }
 
     /// It is done: what `waiting` holds for its block, asked for from where this one took it,
@@ -1452,6 +2009,96 @@ fn parent_of(before: DeletedFrom) -> BlockParent {
     }
 }
 
+/// The parent a block that goes into `to` had, as a move of it says (`MovedBlock::parent`).
+fn before_move(parent: Option<BlockParent>, to: Uuid) -> DeletedFrom {
+    match parent {
+        Some(BlockParent::Root) => DeletedFrom::Root,
+        Some(BlockParent::Block(block)) => DeletedFrom::Block(block),
+        Some(BlockParent::Detached) | None => DeletedFrom::Block(to),
+    }
+}
+
+/// What `block` is, that was nowhere, once it is in `at`: taking that back deletes it.
+fn appeared(block: Uuid, id: Uuid, at: BlockParent) -> MadeChange {
+    let (to, parent) = match at {
+        BlockParent::Block(parent) => (
+            Some(parent).filter(|parent| !is_unfiled(*parent)),
+            DeletedFrom::Block(parent),
+        ),
+        BlockParent::Root | BlockParent::Detached => (None, DeletedFrom::Root),
+    };
+    MadeChange::Move {
+        of: BlockMove {
+            id,
+            blocks: vec![MovedBlock {
+                block,
+                parent: Some(parent),
+            }],
+            from: None,
+            to,
+        },
+        left: None,
+        back: to.is_none(),
+    }
+}
+
+impl MadeChange {
+    /// The blocks it changed, their containers aside.
+    fn blocks(&self) -> Vec<Uuid> {
+        match self {
+            Self::Move { of, .. } => of.blocks.iter().map(|moved| moved.block).collect(),
+            Self::Reorder { child, .. } => vec![*child],
+            Self::Define(of) => vec![of.block],
+        }
+    }
+}
+
+/// What `container` lists, in order.
+fn contents(container: Uuid) -> Vec<Uuid> {
+    be_host_stack::node(container).map_or(Vec::new(), |node| node.contents())
+}
+
+/// Whether `container` lists `block`: none while its content is not read.
+fn lists(container: Uuid, block: Uuid) -> Option<bool> {
+    be_host_stack::node(container).and_then(|node| node.refers_to(block))
+}
+
+/// Whether `block` is a child of `parent`, which lists it unless it lists nothing.
+fn stands_in(block: Uuid, parent: Uuid) -> bool {
+    be_host_stack::node(block).and_then(|node| node.parent) == Some(BlockParent::Block(parent))
+        && (is_unfiled(parent) || lists(parent, block) == Some(true))
+}
+
+fn place_of(listed: &[Uuid], child: Uuid) -> Option<Place> {
+    let at = listed.iter().position(|block| *block == child)?;
+    Some(at.checked_sub(1).map(|before| listed[before]))
+}
+
+/// What `block`'s metadata holds under `key`.
+fn defined(block: Uuid, key: Uuid) -> Option<Vec<u8>> {
+    be_host_stack::node(block)?
+        .metadata
+        .defined
+        .get(&key)
+        .cloned()
+}
+
+fn stepped_word(undone: bool) -> &'static str {
+    match undone {
+        true => "undone",
+        false => "redone",
+    }
+}
+
+/// What was done to `block` cannot be stepped, as it has been `changed` since.
+fn refuse_since(block: Uuid, changed: &str, undone: bool) {
+    let name = capitalized(&name_of(block, "that block"));
+    let again = stepped_word(undone);
+    be_host_base::notices::refuse(format!(
+        "{name} has been {changed} since, so that can't be {again}."
+    ));
+}
+
 /// `child` went from `from` to `to`: those of `waiting` that would take it from there take it from
 /// where it is now.
 fn went<'a>(
@@ -1475,6 +2122,7 @@ struct PendingStep {
     container: Uuid,
     undone: bool,
     moved: Option<BlockMove>,
+    group: Option<u64>,
     stage: StepStage,
     /// When, by the frame clock, it first could not go on (`stalled`).
     stalled_since: Option<std::time::Duration>,
@@ -1516,7 +2164,7 @@ impl PendingStep {
                 let parent = moved.parent.and_then(|parent| parent_of(parent).block());
                 [Some(moved.block), parent].into_iter().flatten()
             });
-            blocks.chain(moved.from).chain([moved.to])
+            blocks.chain(moved.from).chain(moved.to)
         })
     }
 }
@@ -1538,19 +2186,30 @@ struct GoingBlock {
 
 impl Going {
     fn of(moved: &BlockMove, undone: bool) -> Self {
-        let there = BlockParent::Block(moved.to);
+        // A block its container lets go of stays that one's child, which it is deleted from: any
+        // other that is deleted has no parent.
+        let there = |before: DeletedFrom| match (moved.to, before) {
+            (Some(to), _) => BlockParent::Block(to),
+            (None, DeletedFrom::Block(from)) if moved.from == Some(from) => {
+                BlockParent::Block(from)
+            }
+            (None, _) => BlockParent::Detached,
+        };
         let blocks = moved
             .blocks
             .iter()
             .map(|MovedBlock { block, parent }| GoingBlock {
                 block: *block,
-                parents: parent.map(parent_of).map(|before| match undone {
-                    true => (there, before),
-                    false => (before, there),
+                parents: parent.map(|parent| {
+                    let (there, before) = (there(parent), parent_of(parent));
+                    match undone {
+                        true => (there, before),
+                        false => (before, there),
+                    }
                 }),
             })
             .collect();
-        let (from, to) = (moved.from, Some(moved.to).filter(|to| !is_unfiled(*to)));
+        let (from, to) = (moved.from, moved.to.filter(|to| !is_unfiled(*to)));
         let (out_of, into) = match undone {
             true => (to, from),
             false => (from, to),
@@ -1565,7 +2224,9 @@ impl Going {
     /// Gives its blocks the parents they go to (`forward`), or those they had.
     fn set_parents(&self, forward: bool) {
         for GoingBlock { block, parents } in &self.blocks {
-            if let Some((now, after)) = *parents {
+            if let Some((now, after)) = *parents
+                && now != after
+            {
                 be_host_stack::set_parent(*block, if forward { after } else { now });
             }
         }
@@ -1574,16 +2235,16 @@ impl Going {
     /// Whether each of its blocks is where it goes.
     fn stands(&self) -> bool {
         self.blocks.iter().all(|GoingBlock { block, parents }| {
-            let refers = |container: Option<Uuid>| {
-                container
-                    .and_then(be_host_stack::node)
-                    .and_then(|node| node.refers_to(*block))
-            };
+            let parent = be_host_stack::node(*block).and_then(|node| node.parent);
+            let refers = |container: Option<Uuid>| lists(container?, *block);
             match parents {
-                Some((_, after)) => {
-                    be_host_stack::node(*block).and_then(|node| node.parent) == Some(*after)
+                Some((now, after)) if now != after => parent == Some(*after),
+                Some((now, _)) if parent != Some(*now) => false,
+                _ => {
+                    self.into
+                        .is_none_or(|into| refers(Some(into)) == Some(true))
+                        && refers(self.out_of) != Some(true)
                 }
-                None => refers(self.into) == Some(true) && refers(self.out_of) != Some(true),
             }
         })
     }
@@ -1591,19 +2252,25 @@ impl Going {
     /// Refuses the whole of it, saying why, when a container cannot change now, is deleted, or
     /// one of its blocks is no longer where the move left it or may not go. Where it stands
     /// already (its undo, stepped in the history, was refused), there is nothing to say.
-    fn refused(&self, undone: bool) -> bool {
+    fn refused(&self, undone: bool) -> Option<Stepped> {
         if self.stands() {
-            return true;
+            return Some(Stepped::Never);
         }
+        let parents = (self.blocks.iter()).filter_map(|block| block.parents?.1.block());
+        let gains: Vec<Uuid> = self.into.into_iter().chain(parents).collect();
+        if (gains.iter().copied().chain(self.out_of)).any(refused_offline) {
+            return Some(Stepped::Later);
+        }
+        self.barred(&gains, undone).then_some(Stepped::Never)
+    }
+
+    /// Whether it can never go, its blocks into `gains`: the person is told why.
+    fn barred(&self, gains: &[Uuid], undone: bool) -> bool {
         let Some(first) = self.blocks.first() else {
             return true;
         };
-        let parents = self
-            .blocks
-            .iter()
-            .filter_map(|block| block.parents?.1.block());
-        for container in self.into.into_iter().chain(parents) {
-            if refused_offline(container) || refused_editing(container, first.block, true) {
+        for container in gains.iter().copied() {
+            if refused_editing(container, first.block, true) {
                 return true;
             }
             if !restorable_into(container) {
@@ -1618,28 +2285,26 @@ impl Going {
             }
         }
         if let Some(container) = self.out_of
-            && (refused_offline(container) || refused_editing(container, first.block, false))
+            && refused_editing(container, first.block, false)
         {
             return true;
         }
         self.blocks.iter().any(|GoingBlock { block, parents }| {
-            let node = be_host_stack::node(*block);
-            let gone = match parents {
-                Some((now, _)) => node.and_then(|node| node.parent) != Some(*now),
-                None => self.out_of.is_some_and(|container| {
-                    let node = be_host_stack::node(container);
-                    node.and_then(|node| node.refers_to(*block)) == Some(false)
-                }),
+            let away = match parents {
+                Some((now, _)) => {
+                    be_host_stack::node(*block).and_then(|node| node.parent) != Some(*now)
+                }
+                None => false,
             };
-            if gone {
-                let name = capitalized(&name_of(*block, "that block"));
-                let again = match undone {
-                    true => "undone",
-                    false => "made again",
+            let gone = self
+                .out_of
+                .is_some_and(|container| lists(container, *block) == Some(false));
+            if away || gone {
+                let since = match away && be_host_stack::node(*block).is_some() {
+                    true => "moved",
+                    false => "removed",
                 };
-                be_host_base::notices::refuse(format!(
-                    "{name} has been moved since, so that move can't be {again}."
-                ));
+                refuse_since(*block, since, undone);
                 return true;
             }
             parents.is_some_and(|(_, after)| {
@@ -1722,7 +2387,7 @@ pub fn is_transfer(command: &be_sdk_api::BlockCommand) -> bool {
             | BlockCommand::Delete { .. }
             | BlockCommand::Move { .. }
             | BlockCommand::Reorder { .. }
-            | BlockCommand::Restore
+            | BlockCommand::Restore { .. }
             | BlockCommand::Place { .. }
             | BlockCommand::Undo
             | BlockCommand::Redo

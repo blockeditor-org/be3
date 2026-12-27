@@ -93,6 +93,12 @@ impl Refused for be_sdk_api::StoredPick {
     }
 }
 
+impl Refused for be_sdk_api::Stepped {
+    fn refused(_: OpError) -> Self {
+        Self::Never
+    }
+}
+
 impl Refused for FileSave {
     fn refused(error: OpError) -> Self {
         FileSave::Failed(Failure::from(error).to_string())

@@ -205,25 +205,34 @@ struct BlockCommand#Artifact
 struct BlockCommand#Define
   1 key
   2 value
+  3 change
 
 struct BlockCommand#Delete
   1 block_type
   2 source
+  3 change
 
 struct BlockCommand#Move
   1 block_type
   2 source
   3 destination
   4 is_reference
+  5 change
 
 struct BlockCommand#Place
   1 block_type
   2 parent
   3 linked
+  4 change
 
 struct BlockCommand#Reorder
   1 parent
   2 after
+  3 change
+  4 from
+
+struct BlockCommand#Restore
+  1 change
 
 struct BlockCommand#Unlink
   1 container
@@ -1239,6 +1248,7 @@ struct HostServicesMakeShareLinkArgs
 struct HostServicesPasteBlocksArgs
   1 blocks
   2 parent
+  3 moves
 
 struct HostServicesPickFileArgs
   1 filter
@@ -1286,6 +1296,10 @@ struct HostServicesSetPhoneLayoutArgs
 
 struct HostServicesSetPushDeviceArgs
   1 on
+
+struct HostServicesStepChangesArgs
+  1 changes
+  2 undone
 
 struct HostServicesTerminalHostBinaryArgs
   1 arch
@@ -2318,6 +2332,11 @@ enum SortDirection
   2 Descending
   3 Other
 
+enum Stepped
+  1 Made
+  2 Later
+  3 Never
+
 enum Stopped
   1 Closed
   2 Failed
@@ -2886,6 +2905,7 @@ interface host_services
   29 set_phone_layout
   30 list_data
   31 read_data
+  32 step_changes
 
 interface input
   1 input_devices_watch.new

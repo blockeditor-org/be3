@@ -13,6 +13,7 @@ fn no_more_than_so_many_transfers_wait_for_their_blocks() {
     for _ in 0..MAX_UNLISTED {
         transfers.queue_placement(
             &mut host,
+            Change::own(),
             Uuid::new_v4(),
             Uuid::from_u128(0xa),
             folder,
@@ -22,6 +23,7 @@ fn no_more_than_so_many_transfers_wait_for_their_blocks() {
     assert!(be_host_base::notices::shown().is_empty());
     transfers.queue_placement(
         &mut host,
+        Change::own(),
         Uuid::new_v4(),
         Uuid::from_u128(0xa),
         folder,

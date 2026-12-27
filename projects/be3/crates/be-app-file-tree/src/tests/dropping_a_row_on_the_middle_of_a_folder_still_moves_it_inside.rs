@@ -12,7 +12,7 @@ fn dropping_a_row_on_the_middle_of_a_folder_still_moves_it_inside() {
     my_files(&mut fixture, vec![listed, notes.clone()]);
     fixture.settle();
     let resting = fixture.row(notes.id);
-    fixture.test.take_block_commands();
+    fixture.asked();
 
     fixture.lift(notes.id);
     let middle = fixture.row(folder).center();
@@ -25,10 +25,11 @@ fn dropping_a_row_on_the_middle_of_a_folder_still_moves_it_inside() {
     );
     fixture.put_down(middle);
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             notes.id,
             BlockCommand::Move {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
                 source: BlockParent::Block(MY_FILES).encode(),
                 destination: folder.into_bytes(),

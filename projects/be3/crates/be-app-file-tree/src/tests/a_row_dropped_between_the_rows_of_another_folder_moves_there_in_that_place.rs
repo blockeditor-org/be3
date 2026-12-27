@@ -19,18 +19,19 @@ fn a_row_dropped_between_the_rows_of_another_folder_moves_there_in_that_place() 
     my_files(&mut fixture, vec![listed.clone(), loose.clone()]);
     fixture.settle();
     expand(&mut fixture, &listed, vec![first.clone(), second.clone()]);
-    fixture.test.take_block_commands();
+    fixture.asked();
 
     fixture.lift(loose.id);
     let above_second = across(fixture.row(second.id), 0.2);
     assert!(fixture.carry(above_second));
     fixture.put_down(above_second);
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![
             (
                 loose.id,
                 BlockCommand::Move {
+                    change: [0; 16],
                     block_type: PLAIN.into_bytes(),
                     source: BlockParent::Block(MY_FILES).encode(),
                     destination: folder.into_bytes(),
@@ -40,6 +41,8 @@ fn a_row_dropped_between_the_rows_of_another_folder_moves_there_in_that_place() 
             (
                 loose.id,
                 BlockCommand::Reorder {
+                    change: [0; 16],
+                    from: Some(Uuid::from_u128(6).into_bytes()),
                     parent: folder.into_bytes(),
                     after: Some(first.id.into_bytes()),
                 }

@@ -62,7 +62,7 @@ fn a_folder_chosen_on_the_location_page_holds_the_block_made_there() {
             .take_block_commands()
             .iter()
             .any(|(block, command)| *block == created
-                && matches!(command, BlockCommand::Place { parent, .. } if *parent == places.q4.into_bytes())),
+                && matches!(command, BlockCommand::Place { parent, .. } if *parent == BlockParent::Block(places.q4).encode())),
         "the new block is placed in the folder chosen"
     );
 }

@@ -3,14 +3,17 @@ use be_lib_stable_hash::HashSet;
 use be_sdk_beui::Editor;
 use be_sdk_beui::beui::icons::{
     ICON_ARROW_UP, ICON_BOXES, ICON_CHEVRON_DOWN, ICON_CIRCLE_USER_ROUND, ICON_FILE_PLUS_CORNER,
+    ICON_REDO_2, ICON_UNDO_2,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Key, KeyPhase, NodeId, TextAlign};
+use beui::MainPointer;
 use beui::Overflow;
 use uuid::Uuid;
 
 use super::arrange::{ArrangeItems, Arrangements, Display};
+use super::history::History;
 use super::rename::Renaming;
 use super::rows::{RowKey, Tree as FileTree};
 use super::ui::{Picker, add_to_section, row_test_id};
@@ -27,13 +30,19 @@ pub(crate) struct Adding {
     pub(crate) zoom: Zoom,
     pub(crate) picker: Picker,
     pub(crate) renaming: Renaming,
+    pub(crate) history: History,
     pub(crate) query: Signal<String>,
     pub(crate) arrangements: Arrangements,
 }
 
 #[component]
 pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<ListItem> {
-    let Adding { editor, zoom, .. } = adding;
+    let Adding {
+        editor,
+        zoom,
+        history,
+        ..
+    } = adding;
     let account = NodeRef::new();
     let focus = zoom.focus();
     view! {
@@ -54,6 +63,7 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
                                                 <ListItem grow=1.0>
                                                     <FilterField zoom query={adding.query} />
                                                 </ListItem>
+                                                <Steps history />
                                                 <NewButton adding />
                                                 <Button
                                                     icon_only=true
@@ -81,6 +91,37 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
                 </Kept>
             </Show>
         </KeepAlive>
+    }
+}
+
+/// Undo and Redo of what was done here, each shown while there is something for it to step, and only
+/// where a finger is the main pointer: elsewhere there are keys, and a files pane too narrow to
+/// give the filter less.
+#[component]
+fn Steps(history: History) -> Children<ListItem> {
+    let pointer = use_main_pointer();
+    let touch = create_memo(move || pointer.get() == MainPointer::Coarse);
+    let undo = create_memo(move || touch.get() && history.can_undo.get());
+    let redo = create_memo(move || touch.get() && history.can_redo.get());
+    view! {
+        <Show value={undo}>
+            <Button
+                icon_only=true
+                glyph=ICON_UNDO_2
+                label="Undo"
+                @test_id={"file-tree.undo"}
+                on_click={move || history.step(false)}
+            />
+        </Show>
+        <Show value={redo}>
+            <Button
+                icon_only=true
+                glyph=ICON_REDO_2
+                label="Redo"
+                @test_id={"file-tree.redo"}
+                on_click={move || history.step(true)}
+            />
+        </Show>
     }
 }
 
@@ -123,6 +164,7 @@ fn NewButton(adding: Adding) -> NodeId {
         zoom,
         picker,
         renaming,
+        history,
         query,
         ..
     } = adding;
@@ -191,7 +233,7 @@ fn NewButton(adding: Adding) -> NodeId {
     });
     let new_workspace = move || {
         query.set(String::new());
-        super::ui::new_workspace(editor, renaming);
+        super::ui::new_workspace(editor, renaming, history);
     };
     let menu = move || {
         view! {

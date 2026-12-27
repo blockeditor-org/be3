@@ -9,7 +9,7 @@ fn the_menu_of_one_of_several_selected_rows_acts_on_them_all() {
     } = listed();
     click_with(&mut fixture, first.id, Modifiers::NONE);
     click_with(&mut fixture, second.id, Modifiers::SHIFT);
-    fixture.test.take_block_commands();
+    fixture.asked();
     fixture.test.take_requests();
 
     fixture.open_menu(second.id);
@@ -42,19 +42,17 @@ fn the_menu_of_one_of_several_selected_rows_acts_on_them_all() {
         (
             block,
             BlockCommand::Delete {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
                 source: BlockParent::Block(folder.id).encode(),
             },
         )
     };
-    assert_eq!(
-        fixture.test.take_block_commands(),
-        [deleted(first.id), deleted(second.id)]
-    );
+    assert_eq!(fixture.asked(), [deleted(first.id), deleted(second.id)]);
 
     fixture.choose(third.id, "Delete");
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         [deleted(third.id)],
         "a row that is not selected acts alone"
     );

@@ -71,7 +71,7 @@ pub use be_sdk_api::{
     PointerDevice, Pointing, PowerAction, PowerAvailability, PowerWatch, Press, PreviewImage,
     ProgramAction, ProgramCatalog, ProgramsWatch, PushDevice, PushDeviceWatch, RemapState,
     RemapsWatch, ResizeMode, Revision, RevisionsPage, RoleWatch, Rotation, ScreenLockedWatch,
-    ScreenPlacement, ScrollDelta, SecretText, SessionEnd, ShareLink, ShellDialog, Stopped,
+    ScreenPlacement, ScrollDelta, SecretText, SessionEnd, ShareLink, ShellDialog, Stepped, Stopped,
     StorageUsageWatch, SurfaceRect, TemplateCategory, TemplateDescriptor, TerminalHostBe,
     TerminalHostDownload, TerminalHostFile, TerminalHostSource, TimedInput, TopBar, TouchPhase,
     TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest, TrayStatus, TrayToggle, TrayWatch,

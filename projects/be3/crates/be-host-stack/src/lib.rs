@@ -1312,7 +1312,7 @@ pub fn change_for_move(
     of: be_block_content::BlockMove,
     step: be_block_content::MoveStep,
 ) -> Option<ChildChanged> {
-    let into = (block == of.to) == (step != be_block_content::MoveStep::Undone);
+    let into = (Some(block) == of.to) == (step != be_block_content::MoveStep::Undone);
     let change = Change::Move {
         of,
         step,

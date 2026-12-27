@@ -11,13 +11,13 @@ fn undoing_a_move_leaves_a_block_that_went_elsewhere_since() {
     let note = note_in(first, &mut transfers, &mut host);
     for (from, to) in [(first, second), (second, third)] {
         let source = SidebarDragSource::Block(from);
-        transfers.queue_move(&mut host, note, NOTE, source, to, false);
+        transfers.queue_move(&mut host, Change::own(), note, NOTE, source, to, false);
     }
     step_until(&mut transfers, &mut host, "moved it twice", str::is_empty);
 
     step_back(first, false, &mut transfers, &mut host);
     assert!(refused(
-        "Note has been moved since, so that move can't be undone."
+        "Note has been moved since, so that can't be undone."
     ));
     be_host_stack::flush();
     wait_lists(third, &[note]);

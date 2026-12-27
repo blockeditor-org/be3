@@ -14,6 +14,7 @@ use be_sdk_beui::{BlockParent, Editor};
 use uuid::Uuid;
 
 use super::arrange::{ArrangeItems, Arrangements, Display};
+use super::history::History;
 use super::kinds::{HomeItems, OpensIn, TagsMenu};
 use super::rename::Renaming;
 use super::rows::{Inspection, Row, RowKey, Tree as FileTree, inspect};
@@ -30,6 +31,7 @@ pub(crate) struct RowTools {
     pub(crate) inspected_from: NodeRef,
     pub(crate) zoom: Zoom,
     pub(crate) renaming: Renaming,
+    pub(crate) history: History,
     pub(crate) collection: ComponentRef<CollectionApi<RowKey>>,
     pub(crate) arrangements: Arrangements,
     /// The rows selected.
@@ -104,7 +106,12 @@ fn ZoomIn(on_click: Callback<()>) -> MenuItem {
 /// move what nothing uses to Recently Deleted. Nothing there is deleted automatically.
 #[component]
 fn UnfiledMenu(tools: RowTools, zoom_in: Callback<()>) -> Children<MenuItem> {
-    let RowTools { editor, tree, .. } = tools;
+    let RowTools {
+        editor,
+        tree,
+        history,
+        ..
+    } = tools;
     // Unfiled's own rows alone: another row's change runs it not.
     let outline = tree.outline();
     let unused = create_memo(move || {
@@ -127,11 +134,9 @@ fn UnfiledMenu(tools: RowTools, zoom_in: Callback<()>) -> Children<MenuItem> {
     });
     let none = move || unused.with(Vec::is_empty);
     let move_unused = move || {
-        for (id, block_type) in unused.get_untracked() {
-            editor
-                .host()
-                .delete_block(id, block_type, BlockParent::Unfiled);
-        }
+        let host = editor.host();
+        let delete = |(id, kind)| host.delete_block(id, kind, BlockParent::Unfiled);
+        history.changed(unused.get_untracked().into_iter().map(delete).collect());
     };
     view! {
         <ZoomIn on_click={zoom_in} />
@@ -155,6 +160,7 @@ fn SectionMenu(
         editor,
         picker,
         renaming,
+        history,
         ..
     } = tools;
     let unaddable = move || !row.with(|row| row.as_ref().is_some_and(|row| row.can_add));
@@ -171,9 +177,8 @@ fn SectionMenu(
         if let Some(shown) = row.get_untracked()
             && let Some(id) = shown.id
         {
-            editor
-                .host()
-                .delete_block(id, shown.block_type, shown.source);
+            let host = editor.host();
+            history.changed(vec![host.delete_block(id, shown.block_type, shown.source)]);
         }
     };
     let leavable = leavable(editor, row);
@@ -258,7 +263,13 @@ struct One {
 /// What can be done to all of `rows`, and to `one` where it is the only one.
 #[component]
 fn BlockMenu(tools: RowTools, rows: Memo<Vec<Row>>, one: Option<One>) -> Children<MenuItem> {
-    let RowTools { editor, tree, .. } = tools;
+    let RowTools {
+        editor,
+        tree,
+        history,
+        ..
+    } = tools;
+    let changed = move |changes| history.changed(changes);
     let my_files = be_block::my_files(editor.host().organization_id(), editor.host().account_id());
     let blocks_where = move |stays: fn(&Row, Uuid) -> bool, rows: Memo<Vec<Row>>| {
         create_memo(move || {
@@ -278,7 +289,13 @@ fn BlockMenu(tools: RowTools, rows: Memo<Vec<Row>>, one: Option<One>) -> Childre
         {one.map(|one| view! {
             <OpenItems tools one />
         })}
-        <MoveTo editor blocks={movable} destinations named={"file-tree.move-to".to_owned()} />
+        <MoveTo
+            editor
+            blocks={movable}
+            destinations
+            named={"file-tree.move-to".to_owned()}
+            on_changed={changed}
+        />
         {one.map(|one| view! {
             <RenameItem tools row={one.row} />
         })}
@@ -288,11 +305,11 @@ fn BlockMenu(tools: RowTools, rows: Memo<Vec<Row>>, one: Option<One>) -> Childre
             <PasteAndShare tools row={one.row} />
         })}
         <UnlinkRows editor rows />
-        <DeleteBlocks editor blocks={deletable} />
+        <DeleteBlocks editor blocks={deletable} on_changed={changed} />
         {one.map(|one| view! {
             <InspectAndExport tools row={one.row} />
         })}
-        <RestoreRows editor rows={once} />
+        <RestoreRows editor history rows={once} />
         {one.map(|one| view! {
             <BlockItems tools row={one.row} />
         })}
@@ -380,12 +397,12 @@ fn UnlinkRows(editor: Editor, rows: Memo<Vec<Row>>) -> MenuItem {
 }
 
 #[component]
-fn RestoreRows(editor: Editor, rows: Memo<Vec<Row>>) -> DynamicSegment<MenuItem> {
+fn RestoreRows(editor: Editor, history: History, rows: Memo<Vec<Row>>) -> DynamicSegment<MenuItem> {
     let restorable = all(rows, |row| row.deleted && row.can_edit);
     let restore = move || {
-        for id in rows.get_untracked().iter().filter_map(|row| row.id) {
-            editor.host().restore_block(id);
-        }
+        let blocks = rows.get_untracked().into_iter().filter_map(|row| row.id);
+        let restored = blocks.map(|block| editor.host().restore_block(block));
+        history.changed(restored.collect());
     };
     view! {
         <Show value={restorable}>
@@ -614,11 +631,14 @@ fn BlockSettings(editor: Editor, row: Memo<Option<Row>>, row_test_id: String) ->
 }
 
 /// Pastes a `be3/blocks` clip into the folder `row` shows. The host
-/// (`paste-blocks`) moves a block cut from its parent there and answers with
-/// the blocks this editor may view. A link whose cut the paste used up moves
-/// out of the block the host says it was cut from; every other block answered
-/// is linked into the folder here, as the add picker links a block.
-pub(crate) fn paste_into(editor: Editor, row: Option<Row>, pasted: ClipItem) {
+/// (`paste-blocks`) answers with the blocks this editor may view. A block or
+/// link whose cut the paste used up moves out of the block the host says it was
+/// cut from; every other block answered is linked into the folder here, as the
+/// add picker links a block.
+pub(crate) fn paste_into(tools: RowTools, row: Option<Row>, pasted: ClipItem) {
+    let RowTools {
+        editor, history, ..
+    } = tools;
     let Some(folder) = row.filter(|row| row.can_add).and_then(|row| row.id) else {
         return;
     };
@@ -627,19 +647,26 @@ pub(crate) fn paste_into(editor: Editor, row: Option<Row>, pasted: ClipItem) {
     };
     let ids: Vec<Uuid> = blocks.blocks.iter().map(|block| block.id).collect();
     let host = editor.host();
-    let asked = host.paste_blocks(&ids, BlockParent::Block(folder));
+    let into = BlockParent::Block(folder);
+    let asked = host.paste_blocks(&ids, into, true);
     let _ = editor.then(asked, move |pasted| {
-        for pasted in pasted {
+        let place = |pasted: be_sdk_beui::Pasted| {
             let (block, block_type) = (pasted.block, pasted.block_type);
-            match pasted.cut_from {
-                _ if pasted.moved => {}
-                Some(source) if source == folder => {}
-                Some(source) => {
-                    host.move_block(block, block_type, BlockParent::Block(source), folder, true)
-                }
-                None => host.place_block(block, block_type, folder, true),
+            let Some(source) = pasted.cut_from.map(BlockParent::Block) else {
+                return Some(host.place_block(block, block_type, into, true));
+            };
+            if source == into {
+                return None;
             }
-        }
+            let parent = editor.blocks().info(block).and_then(|info| info.parent);
+            Some(match parent == Some(source) {
+                // Out of there, whether or not that lists it still: a canvas lets go of what
+                // is cut from it at once.
+                true => host.place_block(block, block_type, into, false),
+                false => host.move_block(block, block_type, source, folder, true),
+            })
+        };
+        history.changed(pasted.into_iter().filter_map(place).collect());
     });
 }
 

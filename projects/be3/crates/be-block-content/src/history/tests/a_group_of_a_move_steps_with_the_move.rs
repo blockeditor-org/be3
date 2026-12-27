@@ -13,7 +13,7 @@ fn a_group_of_a_move_steps_with_the_move() {
             parent: None,
         }],
         from: None,
-        to: Uuid::from_u128(3),
+        to: Some(Uuid::from_u128(3)),
     };
     desk.begin(1, 0, GestureKind::Group(Some(moved.clone())));
     desk.set(1, Some(0), 1, 10);

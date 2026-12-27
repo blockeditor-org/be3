@@ -29,7 +29,14 @@ fn a_block_on_its_way_to_where_it_was_put_counts_as_unsaved() {
         editors: &mut editors,
         showing: None,
     };
-    transfers.queue_placement(&mut acting, made, folder_type, folder, false);
+    transfers.queue_placement(
+        &mut acting,
+        crate::transfers::Change::own(),
+        made,
+        folder_type,
+        folder,
+        false,
+    );
     editors.transfers = transfers;
 
     be_host_stack::wait_until("the stack itself has all saved", |_| {

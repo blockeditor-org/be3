@@ -174,6 +174,11 @@ impl Harness {
         .organization(Some(self.organization))
     }
 
+    /// Offline, has this device hold no version of `block`, as one it listed but never read.
+    pub fn lose(&self, block: Uuid) {
+        crate::with_shared_mut(|shared| shared.seen.out_of_reach.insert(block));
+    }
+
     /// A block this account made on the server from another device, in the organization, under
     /// a parent this device has not opened: nothing here lists it, so a create here naming its
     /// id is one the server refuses, though this device knows of no such block.

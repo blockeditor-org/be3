@@ -39,14 +39,16 @@ fn a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop() {
         .test
         .snapshot("a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop");
 
-    fixture.test.take_block_commands();
+    fixture.asked();
     fixture.put_down(below_notes);
-    let asked = fixture.test.take_block_commands();
+    let asked = fixture.asked();
     assert_eq!(
         asked,
         vec![(
             todo.id,
             BlockCommand::Reorder {
+                change: [0; 16],
+                from: Some(Uuid::from_u128(6).into_bytes()),
                 parent: MY_FILES.into_bytes(),
                 after: Some(notes.id.into_bytes()),
             }

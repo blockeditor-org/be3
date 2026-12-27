@@ -245,6 +245,11 @@ Apps are trusted today, so they are not limited to the blocks the asking editor
 shows or places: any editor may move or delete any block the account may edit.
 Scoping them comes with untrusted apps.
 
+Each answers the id its change goes by, as `editor.blocks().set_name` does. An
+editor with an undo of its own keeps them and hands them to
+`host().step_changes(changes, undone)`, which takes them back or makes them again,
+all or none, and answers how that went (projects/be3/guides/blocks/host.md, "Undo").
+
 ## Copying and cutting blocks
 
 A copy of blocks is a reference: `editor.copy_blocks` writes `be3/blocks` and,
@@ -262,7 +267,9 @@ pane leaves a cut link where it is. A paste of `be3/blocks` goes through
 `host().paste_blocks(blocks, parent)`, which answers with the blocks the
 editor may view (`Pasted`), and the first paste of each uses up its record, so
 later ones add references. A block cut from its parent moves to `parent`
-(`moved`). For any other cut block the answer names the holder (`cut_from`)
+(`moved`), unless the editor says it `moves` what was cut itself, as the files
+pane does to be able to take it back (`place_block`, projects/be3/guides/blocks/host.md, "Undo"):
+then `cut_from` names that parent. For any other cut block the answer names the holder (`cut_from`)
 while it still lists the reference, is not deleted and may be changed; the
 files pane moves the link out of it (`move_block` with `is_reference`), and
 links every block answered without one (`place_block`).

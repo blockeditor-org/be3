@@ -33,7 +33,9 @@ fn a_deleted_block_says_so_above_it_and_can_be_restored() {
         fixture
             .test
             .take_block_commands()
-            .contains(&(folder, BlockCommand::Restore)),
+            .iter()
+            .any(|(block, command)| *block == folder
+                && matches!(command, BlockCommand::Restore { .. })),
         "restoring brings back the deleted folder, and the block with it"
     );
 }

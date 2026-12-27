@@ -18,6 +18,7 @@ fn a_transfer_the_account_may_not_make_is_refused_up_front() {
     be_host_stack::simulate_access(folder, Some(Access::View));
     transfers.queue_move(
         &mut host,
+        Change::own(),
         child,
         Uuid::from_u128(0xa),
         SidebarDragSource::Block(folder),
@@ -27,6 +28,7 @@ fn a_transfer_the_account_may_not_make_is_refused_up_front() {
     assert!(refused("Read-only folder can't let go of Kept note"));
     transfers.queue_move(
         &mut host,
+        Change::own(),
         elsewhere,
         Uuid::from_u128(0xa),
         SidebarDragSource::Root,
@@ -36,6 +38,7 @@ fn a_transfer_the_account_may_not_make_is_refused_up_front() {
     assert!(refused("Read-only folder can't hold Elsewhere"));
     transfers.queue_delete(
         &mut host,
+        Change::own(),
         child,
         Uuid::from_u128(0xa),
         SidebarDragSource::Block(folder),
@@ -44,7 +47,7 @@ fn a_transfer_the_account_may_not_make_is_refused_up_front() {
 
     be_host_stack::simulate_access(deleted, Some(Access::View));
     // As Restore finds it the deleted block at the top of what it puts back.
-    transfers.restore_root(&mut host, deleted);
+    transfers.restore_root(&mut host, Change::own(), deleted);
     assert!(refused("Deleted note can't be restored"));
     assert!(transfers.is_empty());
     be_host_stack::forget_simulated_access();

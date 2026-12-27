@@ -10,7 +10,7 @@ fn a_move_of_several_blocks_is_taken_back_whole() {
     let (mut transfers, mut host) = (Transfers::default(), Typed::default());
     let notes = [(); 2].map(|()| note_in(to, &mut transfers, &mut host));
     let linked = note_in(home, &mut transfers, &mut host);
-    transfers.queue_placement(&mut host, linked, NOTE, to, true);
+    transfers.queue_placement(&mut host, Change::own(), linked, NOTE, to, true);
     step_until(&mut transfers, &mut host, "linked it", str::is_empty);
     let all = [notes[0], notes[1], linked];
     wait_lists(to, &all);
@@ -24,7 +24,7 @@ fn a_move_of_several_blocks_is_taken_back_whole() {
             })
             .to_vec(),
         from: Some(from),
-        to,
+        to: Some(to),
     };
     for (undone, holds, empty) in [(true, from, to), (false, to, from)] {
         step_whole(&moved, undone, &mut transfers, &mut host);

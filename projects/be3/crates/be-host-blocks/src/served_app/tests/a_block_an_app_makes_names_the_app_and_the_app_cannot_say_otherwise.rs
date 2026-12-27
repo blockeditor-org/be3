@@ -29,6 +29,7 @@ fn a_block_an_app_makes_names_the_app_and_the_app_cannot_say_otherwise() {
     assert!(editor.denied(|| blocks::act(
         made.into_bytes(),
         be_sdk_api::BlockCommand::Define {
+            change: None,
             key: CREATED_BY.id.into_bytes(),
             value,
         },

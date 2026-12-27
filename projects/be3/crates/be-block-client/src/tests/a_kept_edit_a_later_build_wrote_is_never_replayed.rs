@@ -22,6 +22,7 @@ async fn a_kept_edit_a_later_build_wrote_is_never_replayed() {
         KeptEdit::Change(KeptChange::Child(ChildChange::Reorder {
             block: Uuid::from_u128(2),
             after: None,
+            was: None,
         })),
     ];
     let carried = vec![KeptCarried {

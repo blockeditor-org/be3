@@ -2789,10 +2789,11 @@ impl CanvasState {
                     self.editor.host().cut_blocks(&blocks, canvas);
                 }
                 let state = *self;
-                let asked = self
-                    .editor
-                    .host()
-                    .paste_blocks(&blocks, BlockParent::Block(self.block_id()));
+                let asked = self.editor.host().paste_blocks(
+                    &blocks,
+                    BlockParent::Block(self.block_id()),
+                    false,
+                );
                 self.editor.then(asked, move |pasted| {
                     if !state.is_alive() {
                         return;
@@ -2832,10 +2833,10 @@ impl CanvasState {
             .collect::<Vec<_>>();
         let state = *self;
         let center = self.paste_center();
-        let asked = self
-            .editor
-            .host()
-            .paste_blocks(&ids, BlockParent::Block(self.block_id()));
+        let asked =
+            self.editor
+                .host()
+                .paste_blocks(&ids, BlockParent::Block(self.block_id()), false);
         self.editor.then(asked, move |pasted| {
             if !state.is_alive() {
                 return;
@@ -3600,7 +3601,7 @@ impl CanvasState {
                     id: Uuid::now_v7(),
                     blocks,
                     from: Some(paste.canvas),
-                    to: state.block_id(),
+                    to: Some(state.block_id()),
                 });
                 let begin = |content: &ContentProjection<CanvasContent>| match &of {
                     Some(of) => content.begin_move(of.clone()),

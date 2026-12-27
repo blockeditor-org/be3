@@ -34,7 +34,7 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     fixture.settle();
     fixture.click_item("Large icons");
     fixture.settle();
-    fixture.test.take_block_commands();
+    fixture.asked();
 
     // Onto a folder's tile: moved into it.
     fixture.lift(todo.id);
@@ -46,10 +46,11 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     fixture.test.snapshot("a_tile_carried_onto_a_folder_s_tile");
     fixture.put_down(into_inbox);
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             todo.id,
             BlockCommand::Move {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
                 source: BlockParent::Block(outer).encode(),
                 destination: inbox.id.into_bytes(),
@@ -63,7 +64,7 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
         "the middle of a tile that holds nothing takes no drop"
     );
     fixture.put_down(fixture.row(note.id).center());
-    fixture.test.take_block_commands();
+    fixture.asked();
 
     // Beside a sibling: reordered there, the tiles parting for it.
     let resting = fixture.row(plans.id);
@@ -90,10 +91,12 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
         .snapshot("a_tile_carried_among_its_siblings_parts_them");
     fixture.put_down(before_plans);
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             todo.id,
             BlockCommand::Reorder {
+                change: [0; 16],
+                from: Some(Uuid::from_u128(7).into_bytes()),
                 parent: outer.into_bytes(),
                 after: Some(inbox.id.into_bytes()),
             }
@@ -125,12 +128,13 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     fixture.test.drag_block(into_inbox, carried, PLAIN, true);
     fixture.settle();
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             carried,
             BlockCommand::Place {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
-                parent: inbox.id.into_bytes(),
+                parent: BlockParent::Block(inbox.id).encode(),
                 linked: false,
             }
         )],
@@ -148,5 +152,5 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
         "a sorted folder takes no tile between its children"
     );
     fixture.put_down(along(fixture.row(note.id), 0.1));
-    assert_eq!(fixture.test.take_block_commands(), Vec::new());
+    assert_eq!(fixture.asked(), Vec::new());
 }

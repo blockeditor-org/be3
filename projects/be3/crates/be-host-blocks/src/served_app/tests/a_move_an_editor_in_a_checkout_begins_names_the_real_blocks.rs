@@ -22,7 +22,7 @@ fn a_move_an_editor_in_a_checkout_begins_names_the_real_blocks() {
             parent: Some(DeletedFrom::Block(block)),
         }],
         from: Some(elsewhere),
-        to: block,
+        to: Some(block),
     };
     let write =
         TextBlock::insert(&TextContent::default(), 1, 0, b"moved here").expect("it is written");

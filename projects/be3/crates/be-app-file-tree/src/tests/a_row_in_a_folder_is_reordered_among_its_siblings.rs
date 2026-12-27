@@ -23,17 +23,19 @@ fn a_row_in_a_folder_is_reordered_among_its_siblings() {
         &listed,
         vec![first.clone(), second.clone(), third.clone()],
     );
-    fixture.test.take_block_commands();
+    fixture.asked();
 
     fixture.lift(third.id);
     let above_first = across(fixture.row(first.id), 0.1);
     assert!(fixture.carry(above_first));
     fixture.put_down(above_first);
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             third.id,
             BlockCommand::Reorder {
+                change: [0; 16],
+                from: Some(Uuid::from_u128(6).into_bytes()),
                 parent: folder.into_bytes(),
                 after: None,
             }

@@ -20,17 +20,18 @@ fn a_block_selected_in_two_places_is_copied_and_moved_once() {
     fixture.test.click(rows[1]);
     fixture.test.step(vec![Input::Modifiers(Modifiers::NONE)]);
     fixture.settle();
-    fixture.test.take_block_commands();
+    fixture.asked();
 
     fixture.lift_at(rows[0]);
     let middle = fixture.row(into.id).center();
     assert!(fixture.carry(middle));
     fixture.put_down(middle);
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         [(
             note.id,
             BlockCommand::Move {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
                 source: BlockParent::Block(MY_FILES).encode(),
                 destination: into.id.into_bytes(),

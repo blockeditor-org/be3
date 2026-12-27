@@ -13,6 +13,8 @@ use be_sdk_app_host::blocks::{
 };
 use uuid::Uuid;
 
+use crate::transfers::{Changes, Redefinition};
+
 use super::{
     ContentLink, EditorInstanceId, InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost,
     editable,
@@ -244,10 +246,21 @@ impl<H: ServingHost> Store<'_, H> {
                 be_host_stack::set_parent(block, parent);
                 Ok(true)
             }
-            BlockCommand::Define { key, value } => {
-                let key = Uuid::from_bytes(key);
-                if key == be_block_content::LOCAL_ID.id || key == be_block_content::CREATED_BY.id {
-                    return Err(OpError::Denied);
+            BlockCommand::Define { change, key, value } => {
+                let key = definable(Uuid::from_bytes(key))?;
+                if let Some(change) = change {
+                    let defined = Redefinition {
+                        block,
+                        key,
+                        was: be_host_stack::node(block)
+                            .and_then(|node| node.metadata.defined.get(&key).cloned()),
+                        now: value.clone(),
+                    };
+                    self.host.emit(
+                        &self.serving.app_id,
+                        instance,
+                        ServedEvent::Changes(Changes::Defined(Uuid::from_bytes(change), defined)),
+                    );
                 }
                 be_host_stack::define(block, vec![(key, value)]);
                 Ok(true)
@@ -656,6 +669,14 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             }
         });
         shows
+    }
+}
+
+/// `key`, unless it is metadata the host alone defines.
+fn definable(key: Uuid) -> Result<Uuid, OpError> {
+    match key == be_block_content::LOCAL_ID.id || key == be_block_content::CREATED_BY.id {
+        true => Err(OpError::Denied),
+        false => Ok(key),
     }
 }
 

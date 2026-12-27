@@ -24,6 +24,7 @@ fn an_app_neither_gives_a_block_a_local_id_nor_takes_its_own() {
         assert!(editor.denied(|| blocks::act(
             made.into_bytes(),
             be_sdk_api::BlockCommand::Define {
+                change: None,
                 key: LOCAL_ID.id.into_bytes(),
                 value,
             },

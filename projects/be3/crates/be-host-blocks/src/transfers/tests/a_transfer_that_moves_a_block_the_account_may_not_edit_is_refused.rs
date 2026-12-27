@@ -21,6 +21,7 @@ fn a_transfer_that_moves_a_block_the_account_may_not_edit_is_refused() {
     let moved = "Viewed note can't be moved: you can't edit it.";
     transfers.queue_move(
         &mut host,
+        Change::own(),
         note,
         note_type,
         SidebarDragSource::Root,
@@ -32,6 +33,7 @@ fn a_transfer_that_moves_a_block_the_account_may_not_edit_is_refused() {
     // A reference out of the root still detaches the block.
     transfers.queue_move(
         &mut host,
+        Change::own(),
         note,
         note_type,
         SidebarDragSource::Root,
@@ -40,15 +42,29 @@ fn a_transfer_that_moves_a_block_the_account_may_not_edit_is_refused() {
     );
     assert!(refused(moved), "a reference out of the root");
     be_host_base::notices::clear();
-    transfers.queue_delete(&mut host, note, note_type, SidebarDragSource::Root);
+    transfers.queue_delete(
+        &mut host,
+        Change::own(),
+        note,
+        note_type,
+        SidebarDragSource::Root,
+    );
     assert!(refused(moved), "a delete from the root");
     be_host_base::notices::clear();
-    transfers.queue_placement(&mut host, note, note_type, folder, false);
+    transfers.queue_placement(&mut host, Change::own(), note, note_type, folder, false);
     assert!(refused(moved), "a placement that is not a link");
 
-    transfers.queue_reorder(&mut host, folder, viewed, None);
+    transfers.queue_reorder(
+        &mut host,
+        Reordering {
+            child: folder,
+            parent: viewed,
+            after: None,
+        },
+        None,
+    );
     assert!(refused("Viewed folder can't move Open folder within it"));
-    transfers.queue_placement(&mut host, folder, note_type, viewed, true);
+    transfers.queue_placement(&mut host, Change::own(), folder, note_type, viewed, true);
     assert!(refused("Viewed folder can't hold Open folder"));
     transfers.queue_copy(&mut host, folder, viewed);
     assert!(refused("Viewed folder can't take its own copy"));

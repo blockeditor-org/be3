@@ -27,6 +27,7 @@ fn another_unfiled_than_the_accounts_own_is_not_its_own_to_edit() {
 
     transfers.queue_move(
         &mut host,
+        Change::own(),
         note,
         Uuid::from_u128(0xa),
         SidebarDragSource::Root,
@@ -35,7 +36,14 @@ fn another_unfiled_than_the_accounts_own_is_not_its_own_to_edit() {
     );
     assert!(refused("Someone's Unfiled can't hold Loose note"));
     be_host_base::notices::clear();
-    transfers.queue_placement(&mut host, note, Uuid::from_u128(0xa), other, true);
+    transfers.queue_placement(
+        &mut host,
+        Change::own(),
+        note,
+        Uuid::from_u128(0xa),
+        other,
+        true,
+    );
     assert!(refused("Someone's Unfiled can't hold Loose note"));
     assert!(transfers.is_empty(), "nothing queued");
     be_host_stack::forget_simulated_access();

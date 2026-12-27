@@ -65,8 +65,11 @@ pub trait RaisedTargets {
     /// The block the editor `editor` (the root's instance and the editor) shows.
     fn block_of(&self, editor: (u64, u64)) -> Option<Uuid>;
     /// Queues `command`, one of the transfers of blocks between containers
-    /// (`crate::transfers::is_transfer`), on `block`, which the stack runs as it steps.
-    fn transfer(&mut self, block: Uuid, command: BlockCommand);
+    /// (`crate::transfers::is_transfer`), on `block`, which the editor `from` asked for and the
+    /// stack runs as it steps.
+    fn transfer(&mut self, from: Option<(u64, u64)>, block: Uuid, command: BlockCommand);
+    /// Has the transfers hear what the editor `from` says of its own changes.
+    fn changes(&mut self, from: Option<(u64, u64)>, changes: crate::transfers::Changes);
     /// Has the editor that handles dialogs around `editor`, which asked to close itself and is
     /// not the session's, ask the person whether to close it (`ShellDialog::Close`), as be-host
     /// asks for its own editors. Answers whether one asks.
@@ -102,10 +105,13 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
                 targets.artifact_outcome(from, outcome);
             }
         }
+        ServedEvent::Changes(changes) => targets.changes(from, changes),
         ServedEvent::Command { block, command } => match command {
             // Apps are trusted, so not scoped to the blocks the editor shows: each is refused
             // unless the account may edit what it changes (projects/be3/guides/apps/host_services.md).
-            command if crate::transfers::is_transfer(&command) => targets.transfer(block, command),
+            command if crate::transfers::is_transfer(&command) => {
+                targets.transfer(from, block, command);
+            }
             BlockCommand::Share => {
                 if !targets.show_dialog(app, block, be_sdk_api::ShellDialog::Share) {
                     eprintln!("be-host-stack: no shell is open to share block {block}");

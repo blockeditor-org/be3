@@ -12,26 +12,35 @@ fn paste_on_a_folder_places_the_copied_blocks_there() {
     my_files(&mut fixture, vec![listed, notes.clone()]);
     fixture.settle();
     fixture.test.take_requests();
-    fixture.test.take_block_commands();
+    fixture.asked();
 
-    paste_into_folder(&mut fixture, folder, notes.id, false, None);
+    paste_into_folder(&mut fixture, folder, notes.id, None);
     assert_eq!(
-        fixture.test.take_block_commands(),
+        fixture.asked(),
         vec![(
             notes.id,
             BlockCommand::Place {
+                change: [0; 16],
                 block_type: PLAIN.into_bytes(),
-                parent: folder.into_bytes(),
+                parent: BlockParent::Block(folder).encode(),
                 linked: true,
             }
         )],
         "a copied block is linked into the folder"
     );
 
-    paste_into_folder(&mut fixture, folder, notes.id, true, None);
+    paste_into_folder(&mut fixture, folder, notes.id, Some(MY_FILES));
     assert_eq!(
-        fixture.test.take_block_commands(),
-        Vec::new(),
-        "a cut block the host moved there is not placed again"
+        fixture.asked(),
+        vec![(
+            notes.id,
+            BlockCommand::Place {
+                change: [0; 16],
+                block_type: PLAIN.into_bytes(),
+                parent: BlockParent::Block(folder).encode(),
+                linked: false,
+            }
+        )],
+        "a block cut from its parent moves out of there"
     );
 }

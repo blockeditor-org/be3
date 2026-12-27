@@ -27,7 +27,7 @@ fn a_move_taken_back_is_answered_once_the_device_keeps_what_it_did() {
                 parent: None,
             }],
             from: Some(block),
-            to: Uuid::from_u128(3),
+            to: Some(Uuid::from_u128(3)),
         };
         let gesture = |gesture| FromEditor::Gesture { id: 1, gesture };
         for message in [

@@ -56,7 +56,7 @@ fn restore_does_not_put_a_block_back_into_a_container_the_account_may_only_view(
     let mut host = Typed::default();
 
     be_host_stack::simulate_access(folder, Some(Access::View));
-    transfers.restore_root(&mut host, kept_out);
+    transfers.restore_root(&mut host, Change::own(), kept_out);
     assert!(transfers.is_empty(), "no move into the folder is queued");
     assert_eq!(
         be_host_stack::node(kept_out).and_then(|node| node.parent),
@@ -65,7 +65,7 @@ fn restore_does_not_put_a_block_back_into_a_container_the_account_may_only_view(
     );
 
     be_host_stack::forget_simulated_access();
-    transfers.restore_root(&mut host, put_back);
+    transfers.restore_root(&mut host, Change::own(), put_back);
     assert!(
         transfers.blocks().any(|block| block == folder),
         "where the account may edit the folder, the block goes back into it"

@@ -17,6 +17,7 @@ fn what_is_under_way_is_forgotten_for_another_account() {
     transfers.hold_for(first);
     transfers.queue_placement(
         &mut host,
+        Change::own(),
         Uuid::new_v4(),
         Uuid::from_u128(0xa),
         folder,
@@ -29,6 +30,7 @@ fn what_is_under_way_is_forgotten_for_another_account() {
 
     transfers.queue_placement(
         &mut host,
+        Change::own(),
         Uuid::new_v4(),
         Uuid::from_u128(0xa),
         folder,

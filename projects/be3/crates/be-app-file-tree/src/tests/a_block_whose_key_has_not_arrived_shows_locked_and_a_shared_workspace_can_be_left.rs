@@ -41,10 +41,7 @@ fn a_block_whose_key_has_not_arrived_shows_locked_and_a_shared_workspace_can_be_
 
     fixture.choose(team, "Leave");
     assert!(
-        fixture
-            .test
-            .take_block_commands()
-            .contains(&(team, BlockCommand::Leave)),
+        fixture.asked().contains(&(team, BlockCommand::Leave)),
         "leaving a workspace someone shared asks the host to take this account off it"
     );
 

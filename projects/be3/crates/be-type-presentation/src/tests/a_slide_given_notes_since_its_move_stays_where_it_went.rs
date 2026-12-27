@@ -28,7 +28,7 @@ fn a_slide_given_notes_since_its_move_stays_where_it_went() {
             })
             .to_vec(),
         from: Some(Uuid::new_v4()),
-        to: Uuid::new_v4(),
+        to: Some(Uuid::new_v4()),
     };
 
     let undone = edited(&noted, noted.step_move(&step, &of, true));

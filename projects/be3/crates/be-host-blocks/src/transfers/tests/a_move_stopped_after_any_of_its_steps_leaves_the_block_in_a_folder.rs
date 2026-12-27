@@ -14,7 +14,7 @@ fn a_move_stopped_after_any_of_its_steps_leaves_the_block_in_a_folder() {
         be_host_stack::flush_and_send();
 
         let source = SidebarDragSource::Block(from);
-        transfers.queue_move(&mut host, note, NOTE, source, to, false);
+        transfers.queue_move(&mut host, Change::own(), note, NOTE, source, to, false);
         step_until(&mut transfers, &mut host, "came to the step", |stages| {
             stages.contains(step) && (!step.is_empty() || stages.is_empty())
         });

@@ -260,8 +260,9 @@ pub enum ChildChange {
     Reorder { block: Uuid, after: Option<Uuid> },
 }
 
-/// A move of blocks between containers. The edits it makes in each are one step of that
-/// container's history, named by `id`, so undoing it in either takes the whole move back.
+/// A move of blocks between containers, or into one from nowhere, or out of one to nowhere (a
+/// delete). The edits it makes in each are one step of that container's history, named by `id`,
+/// so undoing it in either takes the whole move back.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct BlockMove {
@@ -269,7 +270,8 @@ pub struct BlockMove {
     pub blocks: Vec<MovedBlock>,
     /// The container that listed it, none for one that lists nothing (the root, an Unfiled).
     pub from: Option<Uuid>,
-    pub to: Uuid,
+    /// None for a delete.
+    pub to: Option<Uuid>,
 }
 
 impl ChildChange {
@@ -304,7 +306,7 @@ impl BlockMove {
             };
             [Some(&mut moved.block), parent].into_iter().flatten()
         });
-        blocks.chain(&mut self.from).chain([&mut self.to])
+        blocks.chain(&mut self.from).chain(&mut self.to)
     }
 }
 
@@ -313,7 +315,8 @@ impl BlockMove {
 #[schema(unfrozen)]
 pub struct MovedBlock {
     pub block: Uuid,
-    /// Where the block itself was, none for a link to it, which moves without it.
+    /// Where the block itself was, none for a link to it, which moves without it. One that came
+    /// from nowhere (just made) is as one deleted from the container it goes to.
     pub parent: Option<DeletedFrom>,
 }
 

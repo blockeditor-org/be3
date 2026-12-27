@@ -91,8 +91,7 @@ fn unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted() {
     fixture.click_item("Move unused to Recently Deleted");
 
     let mut deleted: Vec<Uuid> = fixture
-        .test
-        .take_block_commands()
+        .asked()
         .into_iter()
         .filter_map(|(id, command)| match command {
             BlockCommand::Delete { source, .. } => {
