@@ -14,7 +14,8 @@ use beui_components_unstyled::{
 use beui_view::reactive::*;
 
 use crate::text::{Text, TextColor};
-use beui_view::types::{Align, Direction};
+use crate::theme::use_tap_height;
+use beui_view::types::{Align, Align2, Direction};
 
 pub(crate) const OPTION_SPACING: Space = Space::Sm;
 const MARK_SPACING: Space = Space::Md;
@@ -99,6 +100,8 @@ pub(super) fn OptionFace(handle: ChoiceOptionHandle) -> NodeId {
             focus={focused}
             focus_offset=Stroke::Hairline
             radius=Radius::Md
+            height={use_tap_height()}
+            align={Align2::new(Align::Stretch, Align::Center)}
             padding=OPTION_PADDING
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=MARK_SPACING>
@@ -171,6 +174,8 @@ pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
             focus={focused}
             focus_offset=Stroke::Hairline
             radius=Radius::Sm
+            height={use_tap_height()}
+            align={Align2::new(Align::Stretch, Align::Center)}
             padding=SEGMENT_PADDING
         >
             <Text overflow=Overflow::Ellipsis color={label_color} align=TextAlign::Center>

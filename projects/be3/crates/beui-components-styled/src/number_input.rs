@@ -7,6 +7,7 @@ use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::text::Text;
 use crate::text_input::TextInput;
+use crate::theme::use_field_height;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::ValueDrag;
 use beui_components_unstyled::{NumberDrag, NumberInputFieldHandle, NumberInputScrubberHandle};
@@ -14,9 +15,8 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::TextAlign;
 
-use crate::tokens::{Padding, Size, Space, Stroke};
+use crate::tokens::{Padding, Space, Stroke};
 
-const HEIGHT: Size = Size::Field;
 const PADDING_HORIZONTAL: Space = Space::Md;
 
 #[component]
@@ -81,7 +81,7 @@ fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
     view! {
         <FocusRing focused offset=Stroke::Focus>
             <Frame
-                height=HEIGHT
+                height={use_field_height()}
                 fill={fill}
                 border={Border::DEFAULT}
                 radius=Radius::Md

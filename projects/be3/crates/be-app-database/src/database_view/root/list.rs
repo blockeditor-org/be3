@@ -22,7 +22,7 @@ use beui::drag::Carry;
 use beui::{Align, Direction};
 
 const LINE_HEIGHT: f32 = 38.0;
-const CODE_WIDTH: f32 = 76.0;
+const CODE_WIDTH: f32 = 88.0;
 const MARK: TextSize = TextSize::Sm;
 const MARK_SIZE: f32 = MARK.icon_px();
 const SPACING: Space = Space::Md;
@@ -422,7 +422,7 @@ fn RowLine(data: Data, row: ObjectId) -> NodeId {
                 value={narrow}
                 fallback={move || view! {
                     <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <ListItem length=CODE_WIDTH>
+                        <ListItem min=CODE_WIDTH>
                             <Frame>
                                 <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
                                     {code}

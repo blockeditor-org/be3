@@ -39,7 +39,7 @@ pub(crate) fn VolumePanel(editor: Editor, levels: Memo<MediaLevels>) -> NodeId {
                         @test_id={"desktop.volume.level"}
                     />
                 </ListItem>
-                <ListItem length=PERCENT_WIDTH>
+                <ListItem min=PERCENT_WIDTH>
                     <Text>{shown}</Text>
                 </ListItem>
             </List>

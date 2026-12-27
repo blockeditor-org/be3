@@ -256,7 +256,7 @@ pub(crate) fn AttachedDialog(modal: bool) -> NodeId {
         <Frame padding=PAGE_PADDING>
             <List spacing=SECTION_SPACING>
                 <Text>{message}</Text>
-                <List direction=Direction::Horizontal spacing=ROW_SPACING>
+                <List direction=Direction::Horizontal wrap=true spacing=ROW_SPACING>
                     <Button
                         @test_id={format!("demo.dialog.{id}.nested")}
                         label="Open a modal dialog over this one"
@@ -1215,7 +1215,7 @@ fn NameInput() -> NodeId {
 fn ShareLink() -> NodeId {
     let sheet = use_share_sheet();
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
             <Show
                 value={sheet}
                 fallback={|| view! {
@@ -5433,7 +5433,7 @@ fn ThemeSample(name: &'static str) -> NodeId {
     }
 }
 
-const REORDER_TABS: [&str; 5] = ["Inbox", "A much longer tab", "Notes", "Q3", "Drafts"];
+const REORDER_TABS: [&str; 5] = ["Inbox", "A longer tab", "Notes", "Q3", "Drafts"];
 const REORDER_TASKS: [&str; 5] = [
     "Write the release notes",
     "Review the layout change",

@@ -83,7 +83,7 @@ fn Inspector(state: CanvasState) -> NodeId {
                     </List>
                 }}
             >
-                <Text style=TextStyle::CAPTION>"Select an object to edit its appearance."</Text>
+                <Text style=TextStyle::CAPTION>"Select an object to edit its look."</Text>
             </Show>
             <Show value={move || !narrow.get()}>
                 <List spacing=SPACING>
