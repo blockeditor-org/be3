@@ -58,6 +58,7 @@ members = [
     "projects/be3/crates/be-host-desktop",
     "projects/be3/crates/be-host-grants",
     "projects/be3/crates/be-host-programs",
+    "projects/be3/crates/be-host-recorder",
     "projects/be3/crates/be-host-remap-host",
     "projects/be3/crates/be-host-root",
     "projects/be3/crates/be-host-server",

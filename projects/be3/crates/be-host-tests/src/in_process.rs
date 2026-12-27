@@ -150,6 +150,8 @@ pub(crate) struct InProcess {
     world: Rc<World>,
     /// Its own network to the server, for a device (`Server::link`).
     link: Option<Arc<be_host_server::testing::Link>>,
+    /// What records its guests (`Options::recording`), over a restart too.
+    recorder: Option<Arc<be_host_recorder::Recorder>>,
     /// How many frames a command may run before it is given up (`set_timeout`).
     frames: usize,
 }
@@ -204,7 +206,9 @@ impl InProcess {
         arguments: be_host_root::Arguments,
         options: &Options,
     ) -> Result<Self, String> {
+        let recorder = options.recording.then(Arc::default);
         let opening = Opening {
+            recorder: recorder.clone(),
             data_dir: world.directory(),
             net,
             pacer: world.seams.pacer(),
@@ -229,6 +233,7 @@ impl InProcess {
             worker,
             world,
             link,
+            recorder,
             frames: frames(be_tool_drive::TIMEOUT),
         })
     }
@@ -248,6 +253,12 @@ impl InProcess {
         &self,
     ) -> std::collections::BTreeMap<(String, Option<be_wasm_ops::MethodId>), u64> {
         self.world.seams.rounds().sent()
+    }
+
+    /// Each guest it loaded and its recording so far (`Options::recording`).
+    pub(crate) fn recordings(&self) -> Vec<(String, Vec<u8>)> {
+        let recorder = self.recorder.as_ref();
+        recorder.map_or_else(Vec::new, |recorder| recorder.recordings())
     }
 
     /// Holds back the next call of `method` the guests named `guest` start, and all they send
@@ -397,6 +408,7 @@ fn step_others(hosts: &Mutex<Vec<Weak<Worker>>>, not: Option<std::thread::Thread
 struct Opening {
     data_dir: PathBuf,
     net: be_lib_net::Native,
+    recorder: Option<Arc<be_host_recorder::Recorder>>,
     pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
     advance: Arc<Mutex<Box<dyn FnMut(Duration) + Send>>>,
     /// The module the root is.
@@ -431,6 +443,7 @@ impl Opening {
             over: self.over.clone(),
             data_dir: self.data_dir.clone(),
             net: self.net.clone(),
+            recorder: self.recorder.clone().map(|recorder| recorder as _),
             pacer: Arc::clone(&self.pacer),
             advance: Box::new(move |to| {
                 // Commit times in this process follow the host's pinned wall clock: the server
