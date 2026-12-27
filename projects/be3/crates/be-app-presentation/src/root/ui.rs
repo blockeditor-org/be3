@@ -435,65 +435,63 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
             .map_or(0, |(_, made)| made)
     };
     view! {
-        <Frame fill=ColorRole::Surface fill_insets=true>
-            <Layers>
-                <List spacing=Space::None>
-                    <Match value={notes}>
-                        <Case is={Notes::None}>
-                            <Frame padding=NOTES_PADDING>
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Md
-                                >
-                                    <Text style=TextStyle::CAPTION>
-                                        "This slide has no speaker notes."
-                                    </Text>
-                                    <Button
-                                        glyph=ICON_STICKY_NOTE_PLUS
-                                        label="Add notes"
-                                        disabled={read_only}
-                                        on_click={add}
-                                        @test_id={"presentation.notes.add"}
-                                    />
-                                </List>
-                            </Frame>
-                        </Case>
-                        <Case
-                            when={|notes: &Notes| matches!(notes, Notes::Loading | Notes::Missing)}
-                        >|notes: ReadSignal<Notes>|
-                            <Frame padding=NOTES_PADDING>
-                                <Text
-                                    style=TextStyle::CAPTION
-                                    @test_id={"presentation.notes.status"}
-                                >
-                                    {create_memo(move || match notes.with(|notes| matches!(notes, Notes::Loading)) {
-                                        true if slides.count() == 0 => {
-                                            "Each slide has notes of its own.".to_owned()
-                                        }
-                                        true => "Loading the notes…".to_owned(),
-                                        false => "This slide's notes could not be found.".to_owned(),
-                                    })}
+        <Layers>
+            <List spacing=Space::None>
+                <Match value={notes}>
+                    <Case is={Notes::None}>
+                        <Frame padding=NOTES_PADDING>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Md
+                            >
+                                <Text style=TextStyle::CAPTION>
+                                    "This slide has no speaker notes."
                                 </Text>
-                            </Frame>
-                        </Case>
-                    </Match>
-                </List>
-                <Show value={move || target.with(Option::is_some)}>
-                    <ChildBlock
-                        editor={editor}
-                        block={target}
-                        mode=ChildMode::Live
-                        own_frame=true
-                        keyboard={keyboard}
-                        on_focus={Callback::new(move |()| typing_into.set(None))}
-                        @test_id={"presentation.notes"}
-                    >|handle: ChildBlockHandle|
-                        <SlideStatus editor state={handle.state} />
-                    </ChildBlock>
-                </Show>
-            </Layers>
-        </Frame>
+                                <Button
+                                    glyph=ICON_STICKY_NOTE_PLUS
+                                    label="Add notes"
+                                    disabled={read_only}
+                                    on_click={add}
+                                    @test_id={"presentation.notes.add"}
+                                />
+                            </List>
+                        </Frame>
+                    </Case>
+                    <Case
+                        when={|notes: &Notes| matches!(notes, Notes::Loading | Notes::Missing)}
+                    >|notes: ReadSignal<Notes>|
+                        <Frame padding=NOTES_PADDING>
+                            <Text
+                                style=TextStyle::CAPTION
+                                @test_id={"presentation.notes.status"}
+                            >
+                                {create_memo(move || match notes.with(|notes| matches!(notes, Notes::Loading)) {
+                                    true if slides.count() == 0 => {
+                                        "Each slide has notes of its own.".to_owned()
+                                    }
+                                    true => "Loading the notes…".to_owned(),
+                                    false => "This slide's notes could not be found.".to_owned(),
+                                })}
+                            </Text>
+                        </Frame>
+                    </Case>
+                </Match>
+            </List>
+            <Show value={move || target.with(Option::is_some)}>
+                <ChildBlock
+                    editor={editor}
+                    block={target}
+                    mode=ChildMode::Live
+                    own_frame=true
+                    keyboard={keyboard}
+                    on_focus={Callback::new(move |()| typing_into.set(None))}
+                    @test_id={"presentation.notes"}
+                >|handle: ChildBlockHandle|
+                    <SlideStatus editor state={handle.state} />
+                </ChildBlock>
+            </Show>
+        </Layers>
     }
 }
 
@@ -542,64 +540,62 @@ fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
     let collection = ComponentRef::<CollectionApi<Uuid>>::new();
 
     view! {
-        <Frame fill=ColorRole::Surface fill_insets=true>
-            <Container>|area: ReadSignal<Vec2>| {
-                let direction = create_memo(move || {
-                    let area = area.get();
-                    match area.x > area.y {
-                        true => Direction::Horizontal,
-                        false => Direction::Vertical,
-                    }
-                });
-                view! {
-                    <List spacing=Space::None>
-                        <Show value={empty}>
-                            <Frame padding=FILMSTRIP_PADDING>
-                                <Text style=TextStyle::CAPTION>
-                                    "Add a slide to start this deck."
-                                </Text>
-                            </Frame>
-                        </Show>
-                        <ListItem grow=1.0>
-                            <Scroll direction={direction} @test_id={"presentation.filmstrip"}>
-                                <Frame padding=FILMSTRIP_PADDING>
-                                    <Collection
-                                        api={collection}
-                                        label="Slides"
-                                        item={move |id: Uuid| CollectionItem {
-                                            label: slide_name(slides, id),
-                                            ..CollectionItem::default()
-                                        }}
-                                        current={slides.selected()}
-                                        drag={drag}
-                                        drops={vec![drops.clone()]}
-                                        menu={menu}
-                                        on_open={move |open: CollectionOpen<Uuid>| slides.select(Some(open.key))}
-                                    >||
-                                        <CollectionList
-                                            keys
-                                            direction={direction}
-                                            spacing=TILE_SPACING
-                                            entry_test_id={|id: Uuid| format!("presentation.slide.{id}")}
-                                        >|slide: CollectionEntryHandle<Uuid>| {
-                                            create_effect(move || {
-                                                area.track();
-                                                if slide.current.get() {
-                                                    untrack(|| collection.get().reveal(&slide.key.get()));
-                                                }
-                                            });
-                                            view! {
-                                                <SlideTile editor slides direction id={slide.key} />
-                                            }
-                                        }</CollectionList>
-                                    </Collection>
-                                </Frame>
-                            </Scroll>
-                        </ListItem>
-                    </List>
+        <Container>|area: ReadSignal<Vec2>| {
+            let direction = create_memo(move || {
+                let area = area.get();
+                match area.x > area.y {
+                    true => Direction::Horizontal,
+                    false => Direction::Vertical,
                 }
-            }</Container>
-        </Frame>
+            });
+            view! {
+                <List spacing=Space::None>
+                    <Show value={empty}>
+                        <Frame padding=FILMSTRIP_PADDING>
+                            <Text style=TextStyle::CAPTION>
+                                "Add a slide to start this deck."
+                            </Text>
+                        </Frame>
+                    </Show>
+                    <ListItem grow=1.0>
+                        <Scroll direction={direction} @test_id={"presentation.filmstrip"}>
+                            <Frame padding=FILMSTRIP_PADDING>
+                                <Collection
+                                    api={collection}
+                                    label="Slides"
+                                    item={move |id: Uuid| CollectionItem {
+                                        label: slide_name(slides, id),
+                                        ..CollectionItem::default()
+                                    }}
+                                    current={slides.selected()}
+                                    drag={drag}
+                                    drops={vec![drops.clone()]}
+                                    menu={menu}
+                                    on_open={move |open: CollectionOpen<Uuid>| slides.select(Some(open.key))}
+                                >||
+                                    <CollectionList
+                                        keys
+                                        direction={direction}
+                                        spacing=TILE_SPACING
+                                        entry_test_id={|id: Uuid| format!("presentation.slide.{id}")}
+                                    >|slide: CollectionEntryHandle<Uuid>| {
+                                        create_effect(move || {
+                                            area.track();
+                                            if slide.current.get() {
+                                                untrack(|| collection.get().reveal(&slide.key.get()));
+                                            }
+                                        });
+                                        view! {
+                                            <SlideTile editor slides direction id={slide.key} />
+                                        }
+                                    }</CollectionList>
+                                </Collection>
+                            </Frame>
+                        </Scroll>
+                    </ListItem>
+                </List>
+            }
+        }</Container>
     }
 }
 

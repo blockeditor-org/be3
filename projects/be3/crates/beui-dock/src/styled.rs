@@ -13,16 +13,14 @@ use beui_view::types::{Direction, FingerClaim, PointerPress};
 
 use crate::{DockBarControl, use_dock_bar};
 
-/// The standard panel a tab's body is in a dock with a stage: a `Surface` fill, a `Scroll` filling
-/// it, and padding inside that, around the content.
+/// The standard panel a tab's body is in a dock with a stage: a `Scroll` filling it, and padding
+/// inside that, around the content. Its colour is the dock's, one with its tab's.
 #[component]
 pub(crate) fn DockPanel(content: BuildFn<NodeId>) -> NodeId {
     view! {
-        <PanelFrame fill=ColorRole::Surface fill_insets=true>
-            <Scroll>
-                <PanelFrame padding=Space::Lg>{content.call()}</PanelFrame>
-            </Scroll>
-        </PanelFrame>
+        <Scroll>
+            <PanelFrame padding=Space::Lg>{content.call()}</PanelFrame>
+        </Scroll>
     }
 }
 

@@ -31,7 +31,7 @@ fn a_strip_ends_in_all_tabs_by_its_width_not_by_how_it_came_to_it() {
         Harness::sized(document, WIDE_VIEWPORT)
     };
     let _root = crate::reactive::RootScope::new();
-    let mut many = dock(12);
+    let mut many = dock(20);
     let narrowing: Vec<bool> = (widths.iter().rev())
         .map(|width| lists(&mut many, *width))
         .collect();
