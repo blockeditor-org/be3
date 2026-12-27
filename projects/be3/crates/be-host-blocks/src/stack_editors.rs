@@ -1134,7 +1134,7 @@ impl StackEditors {
         let (held, arrived) = (Rc::downgrade(&served), Rc::clone(&self.arrived));
         be_wasm_ops::guest::spawn(async move {
             while let Some(next) = held.upgrade().map(|served| served.next()) {
-                let frames = next.await.ok().and_then(Result::ok);
+                let frames = next.await.ok().and_then(Result::ok).map(|frames| frames.0);
                 let ended = frames.is_none();
                 arrived.borrow_mut().push((key, frames));
                 if ended {
@@ -1186,7 +1186,7 @@ impl StackEditors {
         for (instance, app) in &mut self.served {
             for (editor, frames) in app.step() {
                 if let Some(link) = self.links.get(&(*instance, editor.0)) {
-                    link.send(frames);
+                    link.send(be_wasm_ops::Frames(frames));
                     sent = true;
                 }
             }

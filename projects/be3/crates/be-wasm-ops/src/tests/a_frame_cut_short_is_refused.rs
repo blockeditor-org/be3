@@ -4,7 +4,7 @@ use super::*;
 /// something after it.
 #[test]
 fn a_frame_cut_short_is_refused() {
-    let frame = FrameHead::Cancel { op: 1 }.frame(&[]);
+    let frame = FrameHead::Cancel { op: 1 }.frame(&Carried::default());
     assert!(FrameHead::of(&frame).is_ok());
     for end in 0..frame.len() {
         assert!(FrameHead::of(&frame[..end]).is_err(), "{end} bytes of it");
@@ -12,7 +12,7 @@ fn a_frame_cut_short_is_refused() {
     let mut host = Connection::new(Side::Host);
     assert!(host.receive(&frame).is_ok());
     assert!(
-        host.receive(&FrameHead::Cancel { op: 1 }.frame(b"more"))
+        host.receive(&FrameHead::Cancel { op: 1 }.frame(&Carried::encoded(b"more".to_vec())))
             .is_err()
     );
 }

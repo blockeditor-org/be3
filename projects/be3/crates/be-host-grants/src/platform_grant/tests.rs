@@ -60,7 +60,7 @@ impl Ends {
             name: "a method of the granted interface",
             op: be_wasm_ops::OpKind::Awaited,
         };
-        let op = self.guest.start(parent, method, args);
+        let op = self.guest.start(parent, method, be_wasm_ops::Carried::encoded(args));
         self.deliver_to_host();
         let mut accepted = false;
         while let Some(event) = self.host.next_event() {
