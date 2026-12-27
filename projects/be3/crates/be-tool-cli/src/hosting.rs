@@ -73,7 +73,7 @@ impl Hosting {
             },
         )?
         .in_background()
-        .with_task(Password::new(be_wasm_ops::encode(task)));
+        .with_task(Password::new(be_wasm_ops::Carried::of(task).to_vec()));
         let (wake, woken) = mpsc::channel();
         let wakes = wake.clone();
         root.on_wake(move || {
