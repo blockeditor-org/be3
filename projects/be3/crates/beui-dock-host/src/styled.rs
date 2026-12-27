@@ -818,6 +818,15 @@ fn DockBarFace(handle: DockBarHandle) -> NodeId {
     }
 }
 
+/// The corners of a bar's tools, those of the bar's end but where its close button is the last
+/// piece and has them.
+fn tools_corners(corners: CornerSet, closable: Memo<bool>) -> Memo<CornerSet> {
+    create_memo(move || match closable.get() {
+        true => CornerSet::NONE,
+        false => corners,
+    })
+}
+
 /// A window's or a pane's tabs with what does things to it, one row of pieces.
 #[component]
 fn DockTitleBar(
@@ -835,11 +844,8 @@ fn DockTitleBar(
         true => CornerSet::new(false, true, false, false),
         false => CornerSet::NONE,
     };
-    // The corner is the last piece's: the close button's, else that of the tools, else the rest's.
-    let tools_corners = create_memo(move || match closable.get() {
-        true => CornerSet::NONE,
-        false => corners,
-    });
+    let tools_corners = tools_corners(corners, closable);
+    // With no tools either, the rest is the last piece.
     let rest_corners = create_memo(move || match menu.with(Vec::is_empty) {
         true => tools_corners.get(),
         false => CornerSet::NONE,
@@ -915,10 +921,7 @@ fn DockSideBar(
         true => CornerSet::new(false, false, false, true),
         false => CornerSet::NONE,
     };
-    let tools_corners = create_memo(move || match closable.get() {
-        true => CornerSet::NONE,
-        false => corners,
-    });
+    let tools_corners = tools_corners(corners, closable);
     // Its tools and close button follow the grip, or in a column of icons its tabs.
     let menu_in = move |column: bool| {
         create_memo(move || match icons_only.get() == column {
