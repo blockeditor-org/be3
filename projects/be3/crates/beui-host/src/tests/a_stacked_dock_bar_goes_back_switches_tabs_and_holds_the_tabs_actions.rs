@@ -12,18 +12,6 @@ fn laid_out(harness: &Harness, test_id: &str) -> bool {
         .is_some()
 }
 
-fn count(harness: &Harness) -> String {
-    let document = harness.document();
-    let mut pending = vec![harness.find("dock.switch")];
-    while let Some(node) = pending.pop() {
-        if let Some(text) = document.arena.kind_of::<TextNode>(node) {
-            return document.text(text).to_owned();
-        }
-        pending.extend(document.children(node));
-    }
-    String::new()
-}
-
 fn tap(harness: &mut Harness, test_id: &str) {
     let at = harness.center(harness.find(test_id));
     harness.click(at);
@@ -75,12 +63,6 @@ fn a_stacked_dock_bar_goes_back_switches_tabs_and_holds_the_tabs_actions() {
         !laid_out(&harness, "dock.back"),
         "the first tab shown has nowhere to go back to"
     );
-    assert_eq!(
-        count(&harness),
-        "0",
-        "the count leaves out tabs that cannot be closed, which the switcher lists apart under \
-         \"Nothing else is open.\""
-    );
 
     open.update(|open| open.push(2));
     harness.settle();
@@ -90,11 +72,6 @@ fn a_stacked_dock_bar_goes_back_switches_tabs_and_holds_the_tabs_actions() {
     assert!(
         laid_out(&harness, "dock.back"),
         "a tab opened from another can go back to it"
-    );
-    assert_eq!(
-        count(&harness),
-        "2",
-        "the count takes in every tab that can be closed, the one on show too"
     );
     tap(&mut harness, "dock.switch");
     let card = harness

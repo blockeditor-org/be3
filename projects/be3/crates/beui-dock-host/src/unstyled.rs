@@ -32,7 +32,9 @@ use beui_components_unstyled::ChoiceOptionHandle;
 use beui_components_unstyled::DragPoint;
 use beui_components_unstyled::PopupHandle;
 use beui_components_unstyled::Window;
-use beui_components_unstyled::back_slide::{BackSlide, BackSlideApi, Unpressable};
+use beui_components_unstyled::back_slide::{
+    BackSlide, BackSlideApi, Beside, MovesTo, PageMove, Unpressable,
+};
 use beui_components_unstyled::context_menu::ContextMenu;
 use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::glide::GlideApi;
@@ -50,6 +52,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::Color;
+use beui_view::types::DragGesture;
 use beui_view::types::Image;
 use beui_view::types::Placement;
 use beui_view::types::window::{
@@ -224,15 +227,16 @@ pub struct DockGripHandle {
 /// holds of a page fades as far as that page has slid.
 pub struct DockStackHandle {
     pub page: DockStackPage,
-    /// The page beneath the one shown while they slide, and what the bar holds of it.
+    /// The page beneath or beside the one shown while they move, and what the bar holds of it.
     pub beneath: Memo<Option<TabId>>,
     pub beneath_page: Func<TabId, DockStackPage>,
-    /// How much of the page beneath the one shown covers: 1 at rest.
-    pub cover: Memo<f32>,
+    pub moving: Memo<Option<PageMove>>,
     /// How far the menu of the page shown is there: with the page, or from where that was as the
     /// menu came.
     pub offered: Memo<f32>,
     pub back: Callback<()>,
+    /// Swipes the page to the document beside it in its tab.
+    pub swipe: Callback<DragGesture>,
     pub open_switcher: Callback<()>,
 }
 
@@ -244,20 +248,30 @@ pub struct DockStackPage {
     pub icon: Memo<Option<Glyph>>,
     pub backward: Memo<bool>,
     pub menu: Memo<Vec<MenuNode>>,
-    pub open_tabs: Memo<usize>,
-    pub switch_label: Memo<String>,
+    pub marks: Memo<Option<DockMarks>>,
+}
+
+/// Which of the documents of its tab a page is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DockMarks {
+    pub tab: Entry,
+    pub count: usize,
+    pub at: usize,
 }
 
 pub struct DockSwitcherHandle {
     pub open: ReadSignal<bool>,
     pub close: Callback<()>,
-    pub tabs: Memo<Vec<TabId>>,
-    pub fixed: Memo<Vec<TabId>>,
-    pub card: Func<TabId, DockSwitcherCardHandle>,
+    /// The documents of the tab shown, in its order.
+    pub documents: Memo<Vec<Entry>>,
+    /// The other tabs, the one shown last first.
+    pub tabs: Memo<Vec<Entry>>,
+    /// The tabs that are always there.
+    pub fixed: Memo<Vec<Entry>>,
+    pub card: Func<Entry, DockSwitcherCardHandle>,
 }
 
 pub struct DockSwitcherCardHandle {
-    pub tab: TabId,
     pub test_key: String,
     pub title: Memo<String>,
     pub icon: Memo<Option<Glyph>>,
@@ -773,10 +787,6 @@ impl State {
     /// and closes as its document's tab.
     fn standing(&self, tab: TabId) -> TabId {
         self.state.with(|state| state.standing_in(tab))
-    }
-
-    fn standing_closable(&self, tab: TabId) -> bool {
-        self.closable.call(self.standing(tab))
     }
 
     fn standing_tab(&self, entry: Entry) -> Option<TabId> {
@@ -2495,12 +2505,40 @@ fn DockStack(dock: State) -> NodeId {
         })
     });
     let switching = create_signal(false);
-    let tabs = create_memo(move || {
-        state.with(|state| one_per_document(state, state.switchable(state.recent_tabs())))
+    // The document a swipe goes to, and the page it started on.
+    let beside = create_signal(None::<TabId>);
+    let swiped_from = StoredCell::new(None);
+    let beside_of = move |side: Beside| {
+        let tab = stacked.get_untracked()?;
+        state.with_untracked(|state| state.document_beside(tab, side == Beside::After))
+    };
+    create_effect(move || {
+        if stacked.get() != swiped_from.get()
+            && let Some(slide) = slide_api.try_get()
+        {
+            slide.stop_swipe();
+        }
     });
-    // How much of the page beneath the one shown covers while they slide.
-    let slid = create_signal(None::<f32>);
-    let cover = create_memo(move || slid.get().unwrap_or(1.0));
+    let swipe = Callback::new(move |gesture: DragGesture| {
+        if gesture.started {
+            let alone = [Beside::Before, Beside::After].map(beside_of) == [None, None];
+            if alone {
+                swiped_from.set(None);
+                return;
+            }
+            close_keyboard();
+        } else if swiped_from.get().is_none() {
+            return;
+        }
+        slide_api.get().swipe(gesture);
+        swiped_from.set(stacked.get_untracked());
+    });
+    let slid = create_signal(None::<PageMove>);
+    let moving = create_memo(move || {
+        slid.get()
+            .filter(|slid| slid.to == MovesTo::Back || beside.with(Option::is_some))
+    });
+    let cover = create_memo(move || moving.get().map_or(1.0, |moving| moving.cover));
     let whole_from = create_signal(0.0);
     create_effect_on(
         move || (covered.get(), slid.with(Option::is_some)),
@@ -2519,13 +2557,23 @@ fn DockStack(dock: State) -> NodeId {
             false => 1.0,
         }
     });
+    let marks = create_memo(move || {
+        let tab = shown.get()?;
+        state.with(|state| marks_of(state, tab))
+    });
     let bar = dock.stack.map(|stack| {
         stack.call(DockStackHandle {
-            page: stack_page(dock, shown, covered, backward, tabs),
-            beneath: create_memo(move || leaving.get().map(|visit| visit.from)),
-            beneath_page: Func::new(move |tab| page_beneath(dock, tab)),
-            cover,
+            page: stack_page(dock, shown, covered, backward, marks),
+            beneath: create_memo(move || {
+                let back = leaving.get().map(|visit| visit.from);
+                back.or(beside.get())
+            }),
+            beneath_page: Func::new(move |tab| {
+                page_beneath(dock, tab, beside.get_untracked().is_none())
+            }),
+            moving,
             offered,
+            swipe,
             back: Callback::new(move |()| {
                 slide_api.get().go_back();
             }),
@@ -2534,7 +2582,7 @@ fn DockStack(dock: State) -> NodeId {
     });
     let switcher = dock
         .switcher
-        .map(|switcher| switcher.call(switcher_handle(dock, shown, tabs, switching)));
+        .map(|switcher| switcher.call(switcher_handle(dock, stacked, switching)));
     let barred = create_memo(move || bar.is_some() && occupied.get());
     let bar_size = create_signal(Vec2::ZERO);
     if let Some(bar) = bar {
@@ -2584,9 +2632,34 @@ fn DockStack(dock: State) -> NodeId {
                 None => dock.go_back(),
             }}
             on_hold={move |holds| holding.set(holds)}
-            on_slide={move |cover: Option<f32>| {
-                moves(cover.is_some());
-                slid.set(cover);
+            on_slide={move |moving: Option<PageMove>| {
+                moves(moving.is_some());
+                slid.set(moving);
+            }}
+            has_beside={Func::new(move |side| beside_of(side).is_some())}
+            beside={move |side: Beside| {
+                let Some(to) = beside_of(side) else {
+                    return view! {
+                        <Frame />
+                    };
+                };
+                beside.set(Some(to));
+                on_cleanup(move || beside.set(None));
+                let covered = create_memo(move || !dock.whole(to));
+                let still = create_memo(|| false);
+                view! {
+                    <Layers>
+                        <PagePreview dock tab=to />
+                        <Show value={covered}>
+                            <Layers>{dock.loading.map(|loading| loading.call(still))}</Layers>
+                        </Show>
+                    </Layers>
+                }
+            }}
+            on_beside={move |side: Beside| {
+                if let Some(tab) = beside_of(side) {
+                    dock.show(tab);
+                }
             }}
         >
             <Layers>
@@ -2637,18 +2710,35 @@ fn BackPreview(dock: State) -> NodeId {
             <Frame />
         };
     };
-    let behind = visit.from;
-    let staged = create_memo(move || state.with(|state| state.compact_tree_of(behind)));
-    let shown = create_memo(move || Some(behind));
+    view! {
+        <PagePreview dock tab={visit.from} />
+    }
+}
+
+/// The page of `shown` as a move shows it before it is gone to.
+#[component]
+fn PagePreview(dock: State, tab: TabId) -> NodeId {
+    let state = dock.state;
+    let staged = create_memo(move || state.with(|state| state.compact_tree_of(tab)));
+    let shown = create_memo(move || Some(tab));
     view! {
         <DockStackBody dock shown staged panel=shown />
     }
 }
 
-/// What the bar holds of the page back leads to, `behind`, as it will be once back was.
-fn page_beneath(dock: State, behind: TabId) -> DockStackPage {
+fn marks_of(state: &DockState, tab: TabId) -> Option<DockMarks> {
+    let (tab, documents, at) = state.among_documents(tab)?;
+    let count = documents.len();
+    (count > 1).then_some(DockMarks { tab, count, at })
+}
+
+/// What the bar holds of the page a move goes to, `behind`, as it will be there: once back was, or
+/// once it was switched to.
+fn page_beneath(dock: State, behind: TabId, back: bool) -> DockStackPage {
     let mut after = dock.state.get_untracked();
-    if let Some(visit) = after.back() {
+    if !back {
+        after.show(behind);
+    } else if let Some(visit) = after.back() {
         let closed = untrack(|| dock.closed_going_back(visit));
         after.go_back(!closed.is_empty());
         for tab in closed.into_iter().flat_map(|(_, tabs)| tabs) {
@@ -2656,13 +2746,13 @@ fn page_beneath(dock: State, behind: TabId) -> DockStackPage {
         }
     }
     let backward = after.back().is_some();
-    let tabs = one_per_document(&after, after.switchable(after.recent_tabs()));
+    let marks = marks_of(&after, behind);
     stack_page(
         dock,
         create_memo(move || Some(behind)),
         create_memo(|| false),
         create_memo(move || backward),
-        create_memo(move || tabs.clone()),
+        create_memo(move || marks),
     )
 }
 
@@ -2719,7 +2809,7 @@ fn stack_page(
     shown: Memo<Option<TabId>>,
     covered: Memo<bool>,
     backward: Memo<bool>,
-    tabs: Memo<Vec<TabId>>,
+    marks: Memo<Option<DockMarks>>,
 ) -> DockStackPage {
     // A joined editor's stage stands in for the tab its dock took the place of: the bar names the
     // document, not the editor's stage tab. Its menu stays the stage's own, deliberately: what
@@ -2739,98 +2829,112 @@ fn stack_page(
         true => Vec::new(),
         false => dock_menu_items(menus.read_only(), shown.get()),
     });
-    // The badge counts what the switcher lists as open, its cards: not the tabs that are always
-    // there (the files list, settings), which it lists as rows.
-    let open_tabs = create_memo(move || {
-        tabs.with(|tabs| {
-            tabs.iter()
-                .filter(|tab| dock.standing_closable(**tab))
-                .count()
-        })
-    });
-    let switch_label = create_memo(move || match open_tabs.get() {
-        0 => "No open tabs".to_owned(),
-        1 => "1 open tab".to_owned(),
-        count => format!("{count} open tabs"),
-    });
     DockStackPage {
         title,
         notice,
         icon,
         backward,
         menu,
-        open_tabs,
-        switch_label,
+        marks,
     }
 }
 
 fn switcher_handle(
     dock: State,
     shown: Memo<Option<TabId>>,
-    tabs: Memo<Vec<TabId>>,
     switching: Signal<bool>,
 ) -> DockSwitcherHandle {
     let state = dock.state;
-    let open = create_memo(move || {
-        tabs.with(|tabs| {
-            tabs.iter()
-                .copied()
-                .filter(|tab| dock.standing_closable(*tab))
-                .collect::<Vec<_>>()
-        })
+    let here = create_memo(move || {
+        let tab = shown.get()?;
+        state.with(|state| tab_entry(state, tab))
     });
-    let fixed = create_memo(move || {
-        state.with(|state| {
-            one_per_document(state, state.switchable(state.all_tabs()))
-                .into_iter()
-                .filter(|tab| !dock.standing_closable(*tab))
-                .collect::<Vec<_>>()
-        })
+    let documents = create_memo(move || {
+        let documents = here
+            .get()
+            .map(|here| state.with(|state| state.documents(here)));
+        let mut documents = documents.unwrap_or_default();
+        documents.retain(|document| dock.entry_closable(*document));
+        documents
     });
+    // The other tabs, those with a document that closes or those with none.
+    let others = move |closes: bool, tabs: fn(&DockState) -> Vec<TabId>| {
+        create_memo(move || {
+            let mut entries = Vec::new();
+            state.with(|state| {
+                for tab in state.switchable(tabs(state)) {
+                    let entry = tab_entry(state, tab).filter(|entry| !entries.contains(entry));
+                    entries.extend(entry);
+                }
+            });
+            entries.retain(|entry| {
+                let documents = state.with(|state| state.documents(*entry));
+                let closable = documents.iter().any(|entry| dock.entry_closable(*entry));
+                closable == closes && !(closable && here.get() == Some(*entry))
+            });
+            entries
+        })
+    };
     DockSwitcherHandle {
         open: switching.read_only(),
         close: Callback::new(move |()| switching.set(false)),
-        tabs: open,
-        fixed,
-        // A card shows the document its tab stands in for, and picking it shows the tab itself.
-        card: Func::new(move |tab: TabId| DockSwitcherCardHandle {
-            tab,
-            test_key: dock.test_key(dock.standing(tab)),
-            title: create_memo(move || dock.title(dock.standing(tab))),
-            icon: create_memo(move || dock.icon(dock.standing(tab))),
-            current: create_memo(move || {
-                let shown = shown.get();
-                shown.map(|shown| state.with(|state| state.document_of(shown))) == Some(tab)
-            }),
-            closable: dock.standing_closable(tab),
-            menu: create_memo(move || {
-                closing_switcher(
-                    dock_menu_items(dock.menus.read_only(), Some(tab)),
-                    switching,
-                )
-            }),
-            pick: Callback::new(move |()| {
-                switching.set(false);
-                dock.show(tab);
-            }),
-            close: Callback::new(move |()| dock.close_tab(dock.standing(tab))),
+        documents,
+        tabs: others(true, DockState::recent_tabs),
+        fixed: others(false, DockState::all_tabs),
+        card: Func::new(move |entry: Entry| {
+            // What stands for it is the document it shows; picking it shows that one's own tab.
+            let document = create_memo(move || {
+                let shown = state.with(|state| state.shown_document(entry));
+                dock.document_tab(shown)
+            });
+            let tab = create_memo(move || {
+                let document = document.get()?;
+                Some(state.with(|state| state.shown_of(document)))
+            });
+            let count = move || state.with(|state| state.documents(entry).len());
+            DockSwitcherCardHandle {
+                test_key: untrack(|| document.get().map(|tab| dock.test_key(tab)))
+                    .unwrap_or_default(),
+                title: create_memo(move || {
+                    let title = document.get().map(|tab| dock.title(tab));
+                    several(title.unwrap_or_default(), count())
+                }),
+                icon: create_memo(move || document.get().and_then(|tab| dock.icon(tab))),
+                current: create_memo(move || {
+                    shown.get().is_some_and(|shown| {
+                        let document = state.with(|state| match state.among_documents(shown) {
+                            Some((_, documents, at)) => Some(documents[at]),
+                            None => state.top_entry(shown),
+                        });
+                        document == Some(entry)
+                    })
+                }),
+                closable: untrack(|| dock.entry_closable(entry)),
+                menu: create_memo(move || {
+                    closing_switcher(
+                        dock_menu_items(dock.menus.read_only(), tab.get()),
+                        switching,
+                    )
+                }),
+                pick: Callback::new(move |()| {
+                    switching.set(false);
+                    if let Some(tab) = tab.get_untracked() {
+                        dock.show(tab);
+                    }
+                }),
+                close: Callback::new(move |()| dock.close_entry(entry)),
+            }
         }),
     }
 }
 
-/// `tabs` with one tab for each document they show: a joined editor's stage and the tab it stands
-/// in for (`DockState::standing_in`) are one, kept at the first, and so is its side pane.
-fn one_per_document(state: &DockState, tabs: Vec<TabId>) -> Vec<TabId> {
-    let mut seen = Vec::new();
-    tabs.into_iter()
-        .map(|tab| state.document_of(tab))
-        .filter(|tab| {
-            let standing = state.standing_in(*tab);
-            let new = !seen.contains(&standing);
-            seen.push(standing);
-            new
-        })
-        .collect()
+/// What `tab` is listed as among the open tabs: the tab of several documents it is in, or the
+/// document it stands in for.
+fn tab_entry(state: &DockState, tab: TabId) -> Option<Entry> {
+    match state.among_documents(tab) {
+        Some((tab, ..)) => Some(tab),
+        None => state.top_entry(tab),
+    }
 }
 
 fn closing_switcher(nodes: Vec<MenuNode>, switching: Signal<bool>) -> Vec<MenuNode> {
