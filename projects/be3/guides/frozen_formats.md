@@ -8,9 +8,8 @@ migrations, no renamed fields that keep reading their old names, no fallbacks
 for data an earlier build wrote. A user or developer whose data an earlier
 build wrote deletes it.
 
-A block saved under another schema is still offered for reset
-(projects/be3/guides/blocks/host.md, "Blocks saved by another build"), since every block
-type is unfrozen.
+A block whose content no longer reads says so
+(projects/be3/guides/blocks/host.md, "Blocks saved by another build").
 
 Every type be3 saves is a `Schema` type (`projects/be3/crates/be-wasm-schema`),
 each `#[schema(frozen)]` or `#[schema(unfrozen)]`, its ids kept in its crate's
@@ -37,7 +36,7 @@ only by adding to it:
 - **`Schema` types** (commits, manifests, metadata, the refs database's rows, documents and
   their registers). Mark them `#[schema(frozen)]`; what they may change then is
   be-wasm-schema's to say and check. A frozen type holds only frozen types, so freezing a
-  document's root freezes all it holds, and its block type is never offered for reset.
+  document's root freezes all it holds.
 - **Keys and sealing.** Never change how an existing key is derived, a nonce
   is chosen or bytes are sealed. A new scheme needs a way to tell its data
   from the old, and the old stays readable.
