@@ -28,7 +28,9 @@ fn bars_docked_down_the_left_lay_their_parts_out_down_it() {
     );
     let chip = fixture.test.rect_of("desktop.windows.1");
     assert!(
-        chip.width() < band.width() && (chip.width() - chip.height()).abs() < 0.5,
+        chip.width() < band.width()
+            && (chip.width() - 40.0).abs() < 0.5
+            && (chip.height() - 32.0).abs() < 0.5,
         "a chip down the side shows only its icon: {chip:?}"
     );
     let clock = fixture.test.rect_of("desktop.clock");

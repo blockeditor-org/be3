@@ -1,5 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
-use crate::place::{AtPlace, FIELD_INSET, Place};
+use crate::place::{AtPlace, Place};
 use beui_view::primitives::Interactive;
 use beui_view::types::icons::Glyph;
 
@@ -145,32 +145,28 @@ pub(crate) fn TextInputFrame(
                     </Show>
                     <ListItem grow=1.0>{field}</ListItem>
                     <Show value={move || clearable.get() && !empty.get()}>
-                        <Frame padding={Padding::ZERO.right(FIELD_INSET)}>
-                            <Interactive capture_presses=true press_focus=false>
-                                <AtPlace place=Place::Field>||
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_X
-                                        label="Clear"
-                                        on_click={clear}
-                                    />
-                                </AtPlace>
-                            </Interactive>
-                        </Frame>
+                        <Interactive capture_presses=true press_focus=false>
+                            <AtPlace place=Place::Field>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_X
+                                    label="Clear"
+                                    on_click={clear}
+                                />
+                            </AtPlace>
+                        </Interactive>
                     </Show>
                     <Show value={copyable}>
-                        <Frame padding={Padding::ZERO.right(FIELD_INSET)}>
-                            <Interactive capture_presses=true press_focus=false>
-                                <AtPlace place=Place::Field>||
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_COPY
-                                        label={copy_label}
-                                        on_click={copy}
-                                    />
-                                </AtPlace>
-                            </Interactive>
-                        </Frame>
+                        <Interactive capture_presses=true press_focus=false>
+                            <AtPlace place=Place::Field>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_COPY
+                                    label={copy_label}
+                                    on_click={copy}
+                                />
+                            </AtPlace>
+                        </Interactive>
                     </Show>
                 </List>
             </Frame>

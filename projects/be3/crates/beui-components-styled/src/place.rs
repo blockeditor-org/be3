@@ -35,7 +35,8 @@ pub(crate) enum Placed {
     Changing(Memo<Place>),
 }
 
-/// Between a field's border and a button in it.
+/// Between a field's border and what shows of a button in it, which is pressed as high as the
+/// field is.
 pub(crate) const FIELD_INSET: Space = Space::Xs2;
 
 impl Placed {

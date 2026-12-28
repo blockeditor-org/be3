@@ -7,7 +7,7 @@ use beui_view::types::icons::{Glyph, ICON_CHEVRON_DOWN};
 use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
-use crate::place::{Place, Placed};
+use crate::place::{FIELD_INSET, Place, Placed};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize};
 use crate::theme::use_tap_room;
@@ -419,36 +419,44 @@ pub fn ButtonFace(
     let row = place.row();
     let width = create_memo(move || place.get().width(icon_only.get(), row.get()));
     let height = create_memo(move || place.get().height(icon_only.get(), row.get()));
+    let face = view! {
+        <FocusRing
+            focused
+            radius={place.look(Place::radius)}
+            offset={place.look(Place::focus_ring_offset)}
+        >
+            <Frame
+                fill={fill_color}
+                border={border}
+                radius={place.look(Place::radius)}
+                width={width}
+                height={height}
+                align={place.look(Place::align)}
+                padding={padding}
+            >
+                <ButtonContent
+                    handle
+                    role
+                    text={move || place.get().text(icon_only.get())}
+                    trailing_glyph
+                    image
+                    busy
+                    justify={justify}
+                    placeholder
+                    widest
+                    leading
+                />
+            </Frame>
+        </FocusRing>
+    };
     view! {
         <Tooltip label={tooltip}>
-            <FocusRing
-                focused
-                radius={place.look(Place::radius)}
-                offset={place.look(Place::focus_ring_offset)}
-            >
-                <Frame
-                    fill={fill_color}
-                    border={border}
-                    radius={place.look(Place::radius)}
-                    width={width}
-                    height={height}
-                    align={place.look(Place::align)}
-                    padding={padding}
-                >
-                    <ButtonContent
-                        handle
-                        role
-                        text={move || place.get().text(icon_only.get())}
-                        trailing_glyph
-                        image
-                        busy
-                        justify={justify}
-                        placeholder
-                        widest
-                        leading
-                    />
-                </Frame>
-            </FocusRing>
+            {match place {
+                Placed::Fixed(Place::Field) => view! {
+                    <Frame padding=FIELD_INSET>{face}</Frame>
+                },
+                _ => face,
+            }}
         </Tooltip>
     }
 }

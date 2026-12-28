@@ -1,18 +1,11 @@
 use super::*;
 use beui::styled;
-use beui_inspector::{Inspector, InspectorTab, InspectorTools, scale};
+use beui_inspector::{Inspector, InspectorTools, scale};
 
 fn inspector(test: &DocumentTest) -> &Inspector {
     let tools = test.document().tools::<InspectorTools>();
     let inspector = tools.expect("the inspector is there").inspector.as_ref();
     inspector.expect("the inspector is open")
-}
-
-fn click(test: &mut DocumentTest, node: NodeId) {
-    let rect = inspector(test).document.node_rect(node);
-    let rect = rect.expect("the control shows");
-    test.click(rect.scaled(scale(test.context())).center());
-    test.settle();
 }
 
 #[test]
@@ -34,17 +27,13 @@ fn the_responsive_bar_holds_its_fields_and_the_page_begins_below_it() {
             ..beui::Modifiers::NONE
         }),
         Input::Key(beui::Keystroke {
-            key: Some(beui::Key::I),
+            key: Some(beui::Key::M),
             pressed: true,
             ..Default::default()
         }),
         Input::Modifiers(beui::Modifiers::NONE),
     ]);
-    test.frame(Vec::new());
-    let tab = inspector(&test).tab_node(InspectorTab::Simulation);
-    click(&mut test, tab);
-    let responsive = inspector(&test).find("inspector.simulation.responsive");
-    click(&mut test, responsive);
+    test.settle();
 
     let screen = test
         .document()

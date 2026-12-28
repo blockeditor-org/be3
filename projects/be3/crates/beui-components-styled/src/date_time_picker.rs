@@ -6,7 +6,7 @@ use crate::button::Button;
 use crate::calendar::{Calendar, use_calendar_width};
 use crate::focus_ring::FocusRing;
 use crate::list::List;
-use crate::place::{Place, Placed};
+use crate::place::{FIELD_INSET, Place, Placed};
 use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
@@ -207,20 +207,22 @@ fn PickerTrigger(handle: ButtonHandle, parts: DateTimeParts) -> NodeId {
     let room = create_memo(move || Length::AtLeast(control.get()));
     view! {
         <Tooltip label={tooltip}>
-            <FocusRing focused radius=SEGMENT_RADIUS offset=Stroke::Hairline>
-                <Frame
-                    width=room
-                    height=room
-                    align=Align2::CENTER
-                    fill={fill}
-                    radius=SEGMENT_RADIUS
-                    padding=TRIGGER_PADDING
-                >
-                    <Text color={ink} align=TextAlign::Center>
-                        <Icon glyph={glyph} />
-                    </Text>
-                </Frame>
-            </FocusRing>
+            <Frame padding=FIELD_INSET>
+                <FocusRing focused radius=SEGMENT_RADIUS offset=Stroke::Hairline>
+                    <Frame
+                        width=room
+                        height=room
+                        align=Align2::CENTER
+                        fill={fill}
+                        radius=SEGMENT_RADIUS
+                        padding=TRIGGER_PADDING
+                    >
+                        <Text color={ink} align=TextAlign::Center>
+                            <Icon glyph={glyph} />
+                        </Text>
+                    </Frame>
+                </FocusRing>
+            </Frame>
         </Tooltip>
     }
 }
