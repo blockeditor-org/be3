@@ -365,14 +365,17 @@ fn DockStackMarks(
 }
 
 /// A mark for each of `count` documents, at most `MARKS` of them about the one it is `at`, with a
-/// longer one over that.
+/// longer one over that. The marks of more move along under it as it goes among the middle ones.
 #[component]
 fn DockMarkRow(count: usize, at: Memo<f32>, opacity: Memo<f32>) -> NodeId {
     let shown = count.min(MARKS);
-    let over = create_memo(move || {
-        let first = (at.get() - (MARKS / 2) as f32).clamp(0.0, (count - shown) as f32);
-        vec2((at.get() - first) * (MARK.px() + MARK_SPACING.px()), 0.0)
-    });
+    let step = |marks: f32| vec2(marks * (MARK.px() + MARK_SPACING.px()), 0.0);
+    let first =
+        create_memo(move || (at.get() - (MARKS / 2) as f32).clamp(0.0, (count - shown) as f32));
+    let over = create_memo(move || step(at.get() - first.get()));
+    let gone = create_memo(move || first.get().fract());
+    let left = create_memo(move || step(-gone.get()));
+    let next = create_memo(move || step(shown as f32 - gone.get()));
     let mark = |length: Space, fill: ColorRole| {
         view! {
             <Frame
@@ -387,25 +390,48 @@ fn DockMarkRow(count: usize, at: Memo<f32>, opacity: Memo<f32>) -> NodeId {
         <Frame opacity align=Align::Center>
             <Layers>
                 <Frame padding={Padding::horizontal(MARK_ENDS)}>
-                    <List direction=Direction::Horizontal spacing=MARK_SPACING>
-                        <ForEach value={(0..shown).collect::<Vec<_>>()}>|_: usize| {
-                            mark(MARK, ColorRole::TextMuted)
-                        }</ForEach>
-                    </List>
+                    <Frame translate={left}>
+                        <List
+                            @test_id={"dock.marks"}
+                            direction=Direction::Horizontal
+                            spacing=MARK_SPACING
+                        >
+                            <ForEach value={(0..shown).collect::<Vec<_>>()}>|index: usize|
+                                <Frame
+                                    opacity={move || match index {
+                                        0 => 1.0 - gone.get(),
+                                        _ => 1.0,
+                                    }}
+                                >
+                                    {mark(MARK, ColorRole::TextMuted)}
+                                </Frame>
+                            </ForEach>
+                        </List>
+                    </Frame>
                 </Frame>
-                <Frame translate={over} align=Align::Start @test_id={"dock.mark"}>
-                    {mark(MARK_SHOWN, ColorRole::Text)}
+                <Show value={move || gone.get() > 0.0}>
+                    <Frame padding={Padding::horizontal(MARK_ENDS)} align=Align::Start>
+                        <Frame translate={next} opacity={gone}>
+                            {mark(MARK, ColorRole::TextMuted)}
+                        </Frame>
+                    </Frame>
+                </Show>
+                <Frame translate={over} align=Align::Start>
+                    <Frame @test_id={"dock.mark"}>{mark(MARK_SHOWN, ColorRole::Text)}</Frame>
                 </Frame>
             </Layers>
         </Frame>
     }
 }
 
-/// What covers a page until it is whole: nothing but its name where the bar does not name it yet, and
+/// What covers a page until it is whole: nothing but its name where the bar does not name it yet, or
 /// that it loads once that is `late`.
 #[component]
 pub(crate) fn DockCover(handle: DockCoverHandle) -> NodeId {
-    let DockCoverHandle { page, late, moving } = handle;
+    let moving = match &handle {
+        DockCoverHandle::Beside(_) => create_memo(|| true),
+        DockCoverHandle::Shown { moving, .. } => *moving,
+    };
     view! {
         <Pane
             material=Material::Plate
@@ -415,27 +441,20 @@ pub(crate) fn DockCover(handle: DockCoverHandle) -> NodeId {
             }}
             fill_insets=true
         >
-            <List spacing=Space::None>
-                <Show value={late}>
-                    <ListItem grow=1.0>
-                        <LoadingLate label="Opening" />
-                    </ListItem>
-                </Show>
-                {page.map(|page| {
-                    let DockStackPage { title, icon, .. } = page;
-                    view! {
-                        <ListItem grow=1.0>
-                            <Frame
-                                align=Align::Center
-                                padding=SHEET_PADDING
-                                @test_id={"dock.cover.title"}
-                            >
-                                <DockTitle title icon noticed={create_memo(|| false)} />
-                            </Frame>
-                        </ListItem>
-                    }
-                })}
-            </List>
+            {match handle {
+                DockCoverHandle::Beside(DockStackPage { title, icon, .. }) => view! {
+                    <Frame align=Align::Center padding=SHEET_PADDING @test_id={"dock.cover.title"}>
+                        <DockTitle title icon noticed={create_memo(|| false)} />
+                    </Frame>
+                },
+                DockCoverHandle::Shown { late, .. } => view! {
+                    <Layers>
+                        <Show value={late}>
+                            <LoadingLate label="Opening" />
+                        </Show>
+                    </Layers>
+                },
+            }}
         </Pane>
     }
 }
