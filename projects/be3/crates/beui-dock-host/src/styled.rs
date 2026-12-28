@@ -231,6 +231,7 @@ fn DockAwayFace(handle: DockAwayHandle) -> NodeId {
     view! {
         <Frame
             fill=ColorRole::Background
+            fill_insets=true
             align=Align::Center
             padding=AWAY_PADDING
             @test_id="dock.away"
