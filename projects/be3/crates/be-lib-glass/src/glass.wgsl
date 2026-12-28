@@ -298,7 +298,6 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
   var rd = dir;
   var sum = vec3f(0.0);
   var left = vec3f(1.0);
-  var frost = 0.0;
   var stain = 0.0;
   var tinted = 1.0;
   var entry = vec2f(0.0);
@@ -334,6 +333,15 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     sum += left * P.glow.rgb;
     left *= P.passes.rgb;
     if (layer == 0) { stain = P.edge.w; }
+    // Frost scatters light whichever face it comes in by, so each shows what is straight behind it,
+    // as the flat of the glass beside it does. Its underside mirrors the light above.
+    if (P.glow.w > 0.0) {
+      let back = fresnel(abs(refract(rd, n, 1.0 / IOR).z));
+      left *= exp(-P.absorption.rgb * (2.0 * slabs[slab].depth.y + 1.35 * edge));
+      sum += left * back * shine * softLight(vec3f(rd.xy, -rd.z), tinted);
+      left *= 1.0 - back;
+      return Traced(sum + left * stained(beyondFrost(p, rd, slab, P.glow.w, tinted), stain), true);
+    }
     rd = normalize(refract(rd, n, 1.0 / IOR));
     ro = p + rd * 0.00055;
     var escaped = false;
@@ -355,7 +363,6 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
         left *= 1.0 - back;
         rd = normalize(out);
         ro = e + rd * 0.00065;
-        if (abs(ex.w) > 0.85 && rd.z * ex.w > 0.0) { frost = max(frost, P.glow.w); }
         escaped = true;
         break;
       }
@@ -364,7 +371,6 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     }
     if (!escaped) { return Traced(sum + left * softLight(rd, tinted) * cool(vec3f(0.57, 0.78, 0.95), tinted), true); }
   }
-  if (frost > 0.0) { return Traced(sum + left * stained(beyondFrost(ro, rd, slab, frost, tinted), stain), true); }
   return Traced(sum + left * stained(beyondClear(ro, rd, dir, slab, tinted), stain), true);
 }
 // Whether one ray will do: flat glass, clear of any edge the pixel could show.

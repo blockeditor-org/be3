@@ -348,7 +348,7 @@ impl Cut {
     fn of(&self, layer: &Layer, eye: Eye) -> &Slabbed {
         self.0.get_or_init(|| {
             let mut slab = GlassSlab {
-                panes: be_lib_glass::panes(layer.panes(be_lib_glass::NAME)).collect(),
+                panes: be_lib_glass::panes(layer.panes(be_lib_glass::NAME)),
                 clip: layer.bounds(),
                 opacity: layer.opacity.clamp(0.0, 1.0),
             };

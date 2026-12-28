@@ -171,8 +171,10 @@ pub enum Placement {
     },
     /// A menu: below its anchor, else above it, and where it fits on
     /// neither side, over the anchor and as low as the window allows rather than cut short
-    /// to scroll. Only menus cover what opened them; everything else opens `Beside`.
-    Menu,
+    /// to scroll, `MENU_GAP` off an anchor that is more than a point. It is lined up by its start
+    /// or its end, and by the other where it has no room for that. Only menus cover what opened
+    /// them; everything else opens `Beside`.
+    Menu(MenuAlign),
     Center,
     Fill,
     InsideTop,
@@ -186,6 +188,8 @@ pub enum Placement {
 }
 
 impl Placement {
+    /// A menu lined up with the start of its anchor.
+    pub const MENU: Placement = Placement::Menu(MenuAlign::Start);
     pub const ABOVE_START: Placement = Placement::beside(AnchorSide::Above, AnchorAlign::Start);
     pub const ABOVE_CENTER: Placement = Placement::beside(AnchorSide::Above, AnchorAlign::Center);
     pub const ABOVE_END: Placement = Placement::beside(AnchorSide::Above, AnchorAlign::End);
@@ -258,7 +262,7 @@ impl Placement {
     pub fn side(self) -> Option<AnchorSide> {
         match self {
             Placement::Beside { side, .. } => Some(side),
-            Placement::Menu => Some(AnchorSide::Below),
+            Placement::Menu(_) => Some(AnchorSide::Below),
             _ => None,
         }
     }
@@ -286,7 +290,7 @@ impl Placement {
             Placement::Over(_)
             | Placement::Around
             | Placement::Beside { .. }
-            | Placement::Menu
+            | Placement::Menu(_)
             | Placement::Center
             | Placement::CenterOn
             | Placement::Edge(_) => true,
@@ -300,6 +304,17 @@ impl Placement {
             | Placement::InsideBottomEnd => false,
         }
     }
+}
+
+/// How far a menu opens from what opened it.
+const MENU_GAP: f32 = 5.0;
+
+/// Which end of what opened it a menu is lined up with.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
+pub enum MenuAlign {
+    #[default]
+    Start,
+    End,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -515,15 +530,25 @@ pub fn resolve_rect(
     }
     // A `Menu`, the only placement left.
     let content_size = content_size.min(viewport.size());
-    let below = viewport.bottom() - anchor_rect.bottom();
-    let above = anchor_rect.top() - viewport.top();
-    let left = anchor_rect
-        .left()
+    let gap = match anchor_rect.size() == Vec2::ZERO {
+        true => 0.0,
+        false => MENU_GAP,
+    };
+    let below = viewport.bottom() - anchor_rect.bottom() - gap;
+    let above = anchor_rect.top() - viewport.top() - gap;
+    let (start, end) = (anchor_rect.left(), anchor_rect.right() - content_size.x);
+    let fits = |left: f32| left >= viewport.left() && left + content_size.x <= viewport.right();
+    let left = match placement {
+        Placement::Menu(MenuAlign::End) if fits(end) || !fits(start) => end,
+        Placement::Menu(MenuAlign::Start) if !fits(start) && fits(end) => end,
+        _ => start,
+    };
+    let left = left
         .min(viewport.right() - content_size.x)
         .max(viewport.left());
     let top = match (content_size.y <= below, content_size.y <= above) {
-        (true, _) => anchor_rect.bottom(),
-        (false, true) => anchor_rect.top() - content_size.y,
+        (true, _) => anchor_rect.bottom() + gap,
+        (false, true) => anchor_rect.top() - gap - content_size.y,
         (false, false) => (viewport.bottom() - content_size.y).max(viewport.top()),
     };
     Rect::from_min_size(pos2(left, top), content_size)

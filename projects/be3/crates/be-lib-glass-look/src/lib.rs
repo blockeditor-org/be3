@@ -54,6 +54,8 @@ pub struct GlassLook {
     /// The light round about, as linear red, green and blue, which its edges mirror.
     pub around: [f32; 3],
     pub hang: GlassHang,
+    /// Whether it is only where the pane it lies in is cut, and no glass itself.
+    pub cut: bool,
     /// Whether its flat face reflects, and has the cool cast of glass. Without, black behind it
     /// stays black.
     pub reflects: bool,
@@ -71,6 +73,7 @@ impl GlassLook {
         passes: [1.0; 3],
         around: [0.0; 3],
         hang: GlassHang::Behind,
+        cut: false,
         reflects: true,
     };
 

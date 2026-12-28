@@ -2,7 +2,8 @@ use be_lib_glass_look::{GlassHang, GlassLook, GlassStain, NAME};
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{
-    Child, Get, Prop, component, provide_context, resolve_color, use_context, view,
+    Child, Get, IntoProp, Memo, Prop, component, create_memo, provide_context, resolve_color,
+    use_context, view,
 };
 use beui_view::types::{Align2, Color32, Effect, EffectPart, Sides, ThemeKind};
 
@@ -10,6 +11,7 @@ use crate::frame::{
     Border, ColorRole, Radius, border_outline, fill_color, focus_outline, over_insets, rounded,
 };
 use crate::state_shade::StateShade;
+use crate::text::TextColor;
 use crate::theme::use_theme;
 use crate::tokens::{CornerSet, Length, Padding, Stroke};
 
@@ -35,6 +37,8 @@ pub enum Material {
     /// What lies between the pieces a frame holds: its fill shows there where they are not glass,
     /// and where they are, whatever is behind them all.
     Seam,
+    /// The line between two pieces of the pane it lies in, which it cuts.
+    Cut,
 }
 
 const NO_LIGHT: [f32; 3] = [0.0; 3];
@@ -58,7 +62,7 @@ fn plus(light: [f32; 3], more: [f32; 3]) -> [f32; 3] {
 }
 
 impl Material {
-    pub const ALL: [Material; 7] = [
+    pub const ALL: [Material; 8] = [
         Material::Plate,
         Material::Bar,
         Material::Chrome,
@@ -66,6 +70,7 @@ impl Material {
         Material::Panel,
         Material::Danger,
         Material::Seam,
+        Material::Cut,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -78,6 +83,7 @@ impl Material {
             Material::Panel => "panel",
             Material::Danger => "danger",
             Material::Seam => "seam",
+            Material::Cut => "cut",
         }
     }
 
@@ -87,7 +93,7 @@ impl Material {
             (Material::None, _) => ColorRole::None,
             (Material::Plate, _) => ColorRole::Background,
             (Material::Active, _) => ColorRole::AccentSoft,
-            (Material::Seam, _) => ColorRole::Border,
+            (Material::Seam | Material::Cut, _) => ColorRole::Border,
             (Material::Danger, true) => ColorRole::DangerSoft,
             (Material::Chrome | Material::Panel, true) => ColorRole::State(StateShade::Hover),
             (Material::Bar | Material::Chrome | Material::Panel | Material::Danger, _) => {
@@ -187,7 +193,40 @@ impl Material {
             },
             around: background.map(|channel| (f32::from(channel) / 255.0).powf(2.2)),
             hang: GlassHang::Behind,
+            cut: self == Material::Cut,
             reflects: !oled,
+        }
+    }
+}
+
+/// How strong what is not available is drawn on glass, where a muted colour hardly differs from any
+/// other that can be read there (`held`), and the colour it has. On e-paper, where nothing is half
+/// drawn, it is muted.
+pub(crate) fn unavailable(disabled: Memo<bool>) -> (Memo<TextColor>, Memo<f32>) {
+    let theme = use_theme().kind;
+    let color = create_memo(move || match (disabled.get(), theme.get()) {
+        (true, ThemeKind::EPaper) => TextColor::Muted,
+        _ => TextColor::Default,
+    });
+    let strength = create_memo(move || match (disabled.get(), theme.get()) {
+        (true, ThemeKind::EPaper) | (false, _) => 1.0,
+        (true, _) => UNAVAILABLE,
+    });
+    (color, strength)
+}
+
+const UNAVAILABLE: f32 = 0.5;
+
+/// How the corners of a bar are rounded, for the pieces at its ends.
+#[derive(Clone)]
+pub struct BarCorners(pub Radius, pub Memo<CornerSet>);
+
+impl BarCorners {
+    /// Those of what is being built.
+    pub(crate) fn here() -> (Radius, Prop<CornerSet>) {
+        match use_context::<Self>() {
+            Some(Self(radius, corners)) => (radius, corners.into_prop()),
+            None => (Radius::None, Prop::Static(CornerSet::NONE)),
         }
     }
 }

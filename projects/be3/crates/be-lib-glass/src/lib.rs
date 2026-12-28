@@ -76,16 +76,83 @@ pub struct GlassPane {
 }
 
 /// The panes of glass `panes` are. One whose parameters are no look is left out: a view may send
-/// anything.
-pub fn panes(panes: impl Iterator<Item = EffectPane>) -> impl Iterator<Item = GlassPane> {
+/// anything. One that lies in another from side to side is a piece of it, with its corners, so
+/// that one is cut to what is left beside it.
+pub fn panes(panes: impl Iterator<Item = EffectPane>) -> Vec<GlassPane> {
     let seen = panes.filter(|pane| pane.rect.is_positive());
-    seen.filter_map(|pane| {
+    let whole = seen.filter_map(|pane| {
         Some(GlassPane {
             rect: pane.rect,
             radii: pane.radii,
             look: GlassLook::of(&pane.params)?,
         })
-    })
+    });
+    let whole: Vec<GlassPane> = whole.collect();
+    let glass = whole.iter().filter(|pane| !pane.look.cut);
+    glass.flat_map(|pane| pane.cut(&whole)).collect()
+}
+
+/// How far apart the pieces of a pane are, in points.
+const CUT: f32 = 0.5;
+/// How far a piece may fall short of a side it is meant to reach.
+const SHORT: f32 = 0.1;
+
+impl GlassPane {
+    /// Whether it is a piece of `whole`: in it, and from one side of it to the other.
+    fn is_piece_of(&self, whole: &GlassPane) -> bool {
+        let across = self.rect.height() >= whole.rect.height() - SHORT;
+        let down = self.rect.width() >= whole.rect.width() - SHORT;
+        let inside = whole.rect.expand(SHORT).contains_rect(self.rect);
+        whole.look.plate.is_none() && inside && across != down
+    }
+
+    /// What `all`, which it is one of, leave of it.
+    fn cut(&self, all: &[GlassPane]) -> Vec<GlassPane> {
+        let pieces = all.iter().filter(|piece| piece.is_piece_of(self));
+        let holes: Vec<Rect> = pieces
+            .map(|piece| match piece.look.cut {
+                true => {
+                    let half = piece.rect.size() / 2.0;
+                    let thin = |half: f32| (CUT / 2.0 - half).min(0.0);
+                    let across = half.x < half.y;
+                    piece.rect.expand2(match across {
+                        true => vec2(thin(half.x), CUT),
+                        false => vec2(CUT, thin(half.y)),
+                    })
+                }
+                // Past the sides it reaches, which may be a rounding error away.
+                false => piece.rect.expand(CUT),
+            })
+            .collect();
+        let whole = all.iter().find(|whole| self.is_piece_of(whole));
+        let left = self.rect.subtract(&holes).into_iter();
+        left.map(|rect| {
+            let mut radii = self.corners_at(rect);
+            if let Some(whole) = whole {
+                let of = whole.corners_at(rect);
+                radii = std::array::from_fn(|corner| radii[corner].max(of[corner]));
+            }
+            GlassPane {
+                rect,
+                radii,
+                look: self.look,
+            }
+        })
+        .collect()
+    }
+
+    /// The rounding `rect`, a part of it, has of its corners.
+    fn corners_at(&self, rect: Rect) -> [f32; 4] {
+        let near = |left: f32, right: f32| (left - right).abs() <= SHORT;
+        let [left, top, right, bottom] = [
+            near(rect.min.x, self.rect.min.x),
+            near(rect.min.y, self.rect.min.y),
+            near(rect.max.x, self.rect.max.x),
+            near(rect.max.y, self.rect.max.y),
+        ];
+        let at = [left && top, right && top, right && bottom, left && bottom];
+        std::array::from_fn(|corner| if at[corner] { self.radii[corner] } else { 0.0 })
+    }
 }
 
 /// Whether `device` can draw glass, and how well.

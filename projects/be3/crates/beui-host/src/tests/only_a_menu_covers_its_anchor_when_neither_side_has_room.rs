@@ -38,12 +38,12 @@ fn placed(placement: Placement, height: f32) -> (f32, f32) {
 #[test]
 fn only_a_menu_covers_its_anchor_when_neither_side_has_room() {
     assert_eq!(
-        placed(Placement::Menu, 250.0),
+        placed(Placement::MENU, 250.0),
         (50.0, 300.0),
         "with 200 above its anchor and 100 below, a menu covers the anchor, as low as the window allows"
     );
     assert_eq!(
-        placed(Placement::Menu, 1000.0),
+        placed(Placement::MENU, 1000.0),
         (0.0, 300.0),
         "a menu taller than the window is cut to the window's height"
     );
