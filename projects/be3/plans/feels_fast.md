@@ -272,25 +272,29 @@ Undo, Ctrl+End, select all and a paste take 21–46 ms the first time in 1 MB, a
 
 ### 8. A moving sheet costs a frame almost nothing
 
-Each frame of a sheet that rises or leaves takes the root's thread 2.4 ms on the Linux VM and 3.5–4 on a
-Pixel 9a, though only the panel moves and only the scrim's strength changes. The profile is flat. Of
-the root's step:
+Measured by `host-bench sheets`' gestures on the Linux VM, CPU a frame, all processes' threads together:
 
-| Share | What |
-|---|---|
-| 30 % | painting the surface: as the scrim changes everywhere, the whole window is gathered, encoded and rendered |
-| 26 % | the surface's own frame: layout and what follows it 12 %, effects, the accessibility tree |
-| 19 % | answering the requests the root was sent |
-| 8 % | settling the session with the embedded views |
-| 17 % | the rest, each small |
+| | Median | Of it the root |
+|---|---|---|
+| the host menu follows a finger | 1.7 ms | 1.4 |
+| the files' New menu follows a finger | 2.3 ms | 0.8, its app 1.15 |
+| the frame that opens the host menu | 18 ms | 12 |
+| the frame that opens the New menu | 11 ms | 3, its app 9 |
 
-Look first at these two:
+A moving sheet settles nothing, sends no layers and lays out two nodes. What is left of a frame is the
+drawing of the whole surface, as the scrim's strength changes everywhere: some 35 % of the root's
+thread, with the compositing after it.
 
-- The panel is a picture that is moved, over a scrim that is one rectangle of changing opacity, and the
-  compositor puts both together: a layer of its own in beui, on both cores. It spares the painting and
-  most of the layout, some 40 %.
-- What the requests are that a frame of the sheet answers, and which of them it needn't ask. This needs
-  no layer.
+- A scrim is a layer of its own (`Surface::Fill`, of changing opacity), and the sheet a surface of its
+  own that a transform moves, for the root's sheets and the apps' alike. So a moving sheet paints
+  nothing. An app's sheet and dialog then dim what they block, as the host menu does: they dim
+  nothing now, and a frame's report has to say again where and how strongly. It waits for the glass, which changes the
+  same surfaces.
+- The frame that opens a sheet misses the display's next one. Two thirds of the root's part is the
+  menu being built and first laid out and drawn; a row costs some 580,000 instructions natively and
+  three to four times that in a guest's code before V8 optimizes it, spread flat over
+  some 1,000 allocations, 35 memos and 40 scopes. What makes a row of fewer parts makes every menu and list
+  open sooner.
 
 The goal is 1 ms of CPU a frame, 4 at the longest. Hold: while a sheet moves, what is painted, laid out
 and asked for in a frame, each counted, doesn't grow with the page beneath or with what is on the panel.
