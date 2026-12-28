@@ -99,9 +99,9 @@ struct Body {
 }
 
 fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
-    keeps_what_it_gains(input).map_err(|error| vec![error])?;
     let lock = read_lock()?;
     let entries = numbered(input, &lock)?;
+    keeps_what_it_gains(input, &entries[0].1).map_err(|error| vec![error])?;
     let s = quote!(::be_wasm_schema);
     let name = &input.ident;
     let type_name = name.to_string();

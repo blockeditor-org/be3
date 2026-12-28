@@ -19,10 +19,10 @@ use super::{Appending, Aside, Creation, Defining, Holding, InJournals, Moving, O
 
 /// An operation as it is kept, which says of one this build can not read what it holds back.
 ///
-/// This much every build reads for good, as one that does not read would close the scope: no field is
-/// ever critical, and what an older build must respect gets a row for its block, not a field here.
+/// This much every build reads for good, as one that does not read would close the scope: what an
+/// older build must respect gets a row for its block, not a field here.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, never_critical)]
 pub struct Waits {
     pub block: Uuid,
     /// Whether it makes the block, which the server then does not have.
