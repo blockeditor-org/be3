@@ -2,8 +2,9 @@ use std::path::Path;
 
 use super::*;
 
-/// What every file kept for reports holds, the recordings unpacked.
-fn kept(directory: &Path) -> Vec<(String, Vec<u8>)> {
+/// What every file kept for reports holds, the recordings unpacked, or none if one went as they
+/// were read: a file is written under another name first, and renamed once it is whole.
+fn kept(directory: &Path) -> Option<Vec<(String, Vec<u8>)>> {
     let mut files = Vec::new();
     let mut directories = vec![directory.to_path_buf()];
     while let Some(directory) = directories.pop() {
@@ -13,7 +14,10 @@ fn kept(directory: &Path) -> Vec<(String, Vec<u8>)> {
                 directories.push(path);
                 continue;
             }
-            let bytes = std::fs::read(&path).expect("a file of the reports is readable");
+            let bytes = match std::fs::read(&path) {
+                Err(gone) if gone.kind() == std::io::ErrorKind::NotFound => return None,
+                read => read.expect("a file of the reports is readable"),
+            };
             let logged = directory.ends_with("logs") && path.extension().is_none();
             let name = path.display().to_string();
             let bytes = match logged {
@@ -23,13 +27,17 @@ fn kept(directory: &Path) -> Vec<(String, Vec<u8>)> {
             files.push((name, bytes));
         }
     }
-    files
+    Some(files)
 }
 
 /// Which files hold `text`, once everything recorded so far is in them.
 pub(super) fn holding(host: &HostTest, text: &str) -> Vec<String> {
     host.recordings();
-    let mut files = kept(&host.data_dir().join("reports"));
+    let reports = host.data_dir().join("reports");
+    // Listed again for each that went, which is there under its own name by then.
+    let mut files = std::iter::repeat_with(|| kept(&reports))
+        .find_map(|files| files)
+        .expect("it is listed until all are read");
     files.retain(|(_, bytes)| String::from_utf8_lossy(bytes).contains(text));
     files.into_iter().map(|(name, _)| name).collect()
 }
