@@ -12,7 +12,7 @@ struct App {
 
 impl App {
     fn hold(&mut self, held: bool) {
-        if self.places.hold(held, false, &self.place) {
+        if self.places.hold(held, &self.place) {
             self.tell();
         }
     }
@@ -20,7 +20,7 @@ impl App {
     fn moves(&mut self, by: i32) {
         let before = self.place;
         self.place += by;
-        if !self.places.keep(false, before) {
+        if !self.places.keep(before) {
             self.tell();
         }
     }
