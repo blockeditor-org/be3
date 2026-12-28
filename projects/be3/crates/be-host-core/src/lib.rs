@@ -158,6 +158,8 @@ pub struct StackState {
     /// The block of the session this device shows, while the organization's blocks are open
     /// and the stack lists it (`ensure_session`, kept by whoever runs the stack each frame).
     pub showing: Option<Uuid>,
+    /// The session it shows once the stack lists its block, while it waits for one.
+    pub awaited: Option<Uuid>,
     /// Whether the block stack was connected to its server at the last `serve_open`, which
     /// lists the organizations again once it connects.
     connected: bool,
@@ -326,6 +328,7 @@ impl StackState {
             choosing_session: false,
             set_up_profile: None,
             showing: None,
+            awaited: None,
             connected: false,
             opening_after_link: None,
         })

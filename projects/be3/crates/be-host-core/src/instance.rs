@@ -255,6 +255,7 @@ impl InstanceCore {
         }
         let state = &mut self.stack;
         state.showing = None;
+        state.awaited = None;
         if let Some(task) = &self.hosts {
             self.dirty |= !self.changes.take().is_empty();
             if let Some(config) = hosting_config(task) {
@@ -291,8 +292,9 @@ impl InstanceCore {
         if state.choosing_session {
             state.ensure_settings();
         } else {
+            state.awaited = state.ensure_session(self.device.clone(), &state.device_name.clone());
             state.showing = state
-                .ensure_session(self.device.clone(), &state.device_name.clone())
+                .awaited
                 .filter(|session| be_host_stack::node(*session).is_some());
         }
     }
@@ -356,14 +358,22 @@ impl Core for InstanceCore {
         match command {
             CoreCommand::HostBlock(task) => self.hosts = Some(task),
             CoreCommand::TryAgain => be_host_stack::retry_now(),
-            CoreCommand::StartOver => {
-                be_host_stack::stop();
-                if let Some(config) = self.stack.stack_config(DATA.into())
-                    && let Err(error) = be_host_stack::start_over(&config)
-                {
-                    notices::report(format!(
-                        "What this device keeps could not be removed: {error}"
-                    ));
+            CoreCommand::StartOver(keeps) => {
+                let unreadable = matches!(
+                    self.stack.opening(),
+                    Some(Opening::Failed(failure)) if failure.why == NotOpened::Unreadable(keeps)
+                );
+                if unreadable {
+                    // None is started over what is left but by the root's next instance.
+                    self.running = false;
+                    be_host_stack::stop();
+                    if let Some(config) = self.stack.stack_config(DATA.into())
+                        && let Err(error) = be_host_stack::start_over(&config, keeps)
+                    {
+                        notices::report(format!(
+                            "What this device keeps could not be removed: {error}"
+                        ));
+                    }
                 }
             }
             command => self.stack.core_command(command),

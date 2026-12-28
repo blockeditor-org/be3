@@ -4,7 +4,8 @@
 //! while `under_way` names work that ends in a session or in this page.
 
 use super::*;
-use be_wasm_stack_api::{Keeps, NotOpened, Opening, OpeningFailure, OpeningWork, Tries};
+use be_wasm_stack_api::{NotOpened, Opening, OpeningFailure, OpeningWork, Tries};
+use beui::accesskit::{Live, Node, Role};
 
 /// How the root stands to the block stack's instance.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -154,7 +155,7 @@ fn losing_all(what: &str, losing: u32) -> String {
     }
 }
 
-const EVERY_ACCOUNT: &str = "This removes everything kept on this device: every account and its key, this device's settings and its copies of blocks. The blocks of a local account are kept nowhere else and are lost for good. To open any other account again, sign in and unlock it with its recovery phrase or another device.";
+const EVERY_ACCOUNT: &str = "This removes every account and its key from this device, and its copies of their blocks. The blocks of a local account are kept nowhere else and are lost for good. To open any other account again, sign in and unlock it with its recovery phrase or another device.";
 
 /// When what failed is tried again by itself, counted down a second at a time; or that it is.
 fn next_try(core: Signal<RootView>) -> Memo<Option<String>> {
@@ -183,14 +184,29 @@ fn next_try(core: Signal<RootView>) -> Memo<Option<String>> {
     })
 }
 
+/// What a screen reader says as it comes.
+#[component]
+fn Alerting(said: Memo<String>, color: TextColor) -> NodeId {
+    component_accessibility(create_memo(move || {
+        let mut node = Node::new(Role::Alert);
+        node.set_live(Live::Assertive);
+        node.set_label(said.get());
+        node
+    }));
+    view! {
+        <Text color>{said}</Text>
+    }
+}
+
 /// What failed, why, and what a person can do about it (`Remedy`): asked first, saying what is
-/// lost, where it deletes anything.
+/// lost, where it deletes anything. It takes the keyboard as it comes, and a screen reader says
+/// what happened.
 #[component]
 pub(super) fn FailureCard(
     core: Signal<RootView>,
     losing: Signal<u32>,
     try_again: Callback<()>,
-    start_over: Callback<()>,
+    start_over: Callback<Keeps>,
 ) -> NodeId {
     let trouble = create_memo(move || core.with(RootView::trouble));
     let remedy = create_memo(move || trouble.with(|it| it.as_ref().map(|it| it.remedy)));
@@ -219,7 +235,7 @@ pub(super) fn FailureCard(
             (Keeps::Organization, false) => "This removes this device's copy of this organization. It is downloaded again from the server, and changes that never reached the server are lost.".to_owned(),
             (_, _) => "This removes this device's copies of the blocks of every account. The blocks of a local account are kept nowhere else and are lost for good. The others are downloaded again from their server, and changes that never reached it are lost.".to_owned(),
         },
-        _ => losing_all(&format!("{EVERY_ACCOUNT} Then it quits."), losing.get()),
+        _ => losing_all(&format!("{EVERY_ACCOUNT} This device's settings go too. Then it quits."), losing.get()),
     }
     });
     let copy = move || {
@@ -235,20 +251,34 @@ pub(super) fn FailureCard(
     };
     let delete = move || {
         asking.set(false);
-        match restarts.get_untracked() {
-            true => ask_host(HostCommand::DeleteDeviceData),
-            false => start_over.call(()),
+        match remedy.get_untracked() {
+            Some(Remedy::Restart) => ask_host(HostCommand::DeleteDeviceData),
+            Some(Remedy::StartOver(keeps)) => start_over.call(keeps),
+            _ => {}
         }
     };
-    view! {
+    // What was asked about is no longer what failed.
+    create_effect_on(
+        move || remedy.get(),
+        move |_, before| {
+            if before.is_some() {
+                asking.set(false);
+            }
+        },
+    );
+    let buttons = NodeRef::new();
+    let page = view! {
         <Page narrow=true title={FAILURE_TITLE}>
             <Show value={sentence}>|sentence: ReadSignal<&'static str>|
-                <Text>{create_memo(move || sentence.get().to_owned())}</Text>
+                <Alerting
+                    said={create_memo(move || sentence.get().to_owned())}
+                    color=TextColor::Default
+                />
             </Show>
             <Show value={next}>|next: ReadSignal<String>|
                 <Text style=TextStyle::CAPTION>{next}</Text>
             </Show>
-            <List direction=Direction::Horizontal spacing=Space::Md wrap=true>
+            <List @node_ref={&buttons} direction=Direction::Horizontal spacing=Space::Md wrap=true>
                 <Show value={restarts}>
                     <Button
                         label="Restart"
@@ -285,7 +315,14 @@ pub(super) fn FailureCard(
                     "To delete what be3 keeps on this device, clear this site's data in the browser."
                 </Text>
             </Show>
-            <Text color=TextColor::Muted>{detail}</Text>
+            <Show
+                value={create_memo(move || sentence.with(Option::is_none))}
+                fallback={move || view! {
+                    <Text color=TextColor::Muted>{detail}</Text>
+                }}
+            >
+                <Alerting said={detail} color=TextColor::Muted />
+            </Show>
             <Dialog
                 open={asking}
                 kind=DialogKind::Alert
@@ -299,5 +336,9 @@ pub(super) fn FailureCard(
                 <DialogMessage text={confirmation} />
             </Dialog>
         </Page>
+    };
+    if let Some(buttons) = buttons.try_get() {
+        buttons.focus_into();
     }
+    page
 }
