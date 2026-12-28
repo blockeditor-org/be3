@@ -8,7 +8,7 @@
 //! `REACH`, so only what is that near a change is drawn again. How thick glass is, how it bends
 //! light and how its edges shine are constants here and in `glass.wgsl`: all glass is one glass.
 
-use be_lib_geometry::{Rect, pos2, vec2};
+use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_ui_types::effect::{EffectPane, HostEffects};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
@@ -87,11 +87,36 @@ pub fn drawn_on(device: &wgpu::Device) -> HostEffects {
     }
 }
 
+/// Where glass is looked at from: before the middle of a window of this size, in points, which is
+/// drawn at this many pixels a point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Eye {
+    pub size: Vec2,
+    pub pixels_per_point: f32,
+}
+
+impl Eye {
+    /// Where a pane whose face fills `rect` shows, its sides too. Its back is as large as its face and
+    /// further away, so it shows drawn in towards the middle, and between the two the eye sees the
+    /// sides that face the middle, more of them the further from there the pane is.
+    pub fn sees(&self, rect: Rect) -> Rect {
+        let middle = self.size / 2.0;
+        let back = 1.0 / (1.0 + THICKNESS / FOCAL / self.size.y.max(1.0));
+        let away = |at: Pos2| {
+            pos2(
+                middle.x + (at.x - middle.x) * back,
+                middle.y + (at.y - middle.y) * back,
+            )
+        };
+        rect.union(Rect::from_min_max(away(rect.min), away(rect.max)))
+    }
+}
+
 /// Panes of glass at one height.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GlassSlab {
     pub panes: Vec<GlassPane>,
-    /// What shows of it.
+    /// What shows of it, its sides too.
     pub clip: Rect,
     pub opacity: f32,
 }
@@ -144,22 +169,20 @@ impl GlassSlab {
             .collect()
     }
 
-    /// Where what is behind it shows through it, in whole pixels, no part over another: all of its
-    /// panes but the insides of its plates.
-    pub fn sees(&self, pixels_per_point: f32) -> Vec<Rect> {
-        let insides = self.insides(pixels_per_point).into_iter();
-        self.around(
-            insides.map(|(_, inside)| inside).collect(),
-            pixels_per_point,
-        )
+    /// Where what is behind it shows through it to `eye`, in whole pixels, no part over another: all
+    /// of its panes and their sides but the insides of its plates.
+    pub fn sees(&self, eye: Eye) -> Vec<Rect> {
+        let insides = self.insides(eye.pixels_per_point).into_iter();
+        self.around(insides.map(|(_, inside)| inside).collect(), eye)
     }
 
-    /// Its panes but for `insides`.
-    fn around(&self, insides: Vec<Rect>, pixels_per_point: f32) -> Vec<Rect> {
+    /// Its panes and their sides but for `insides`.
+    fn around(&self, insides: Vec<Rect>, eye: Eye) -> Vec<Rect> {
+        let pixels_per_point = eye.pixels_per_point;
         let panes = self
             .panes
             .iter()
-            .map(|pane| pixels(pane.rect, pixels_per_point));
+            .map(|pane| pixels(eye.sees(pane.rect), pixels_per_point));
         let panes: Vec<Rect> = panes.filter(Rect::is_positive).collect();
         let whole = panes
             .iter()
@@ -531,6 +554,10 @@ impl Glass {
             size.0 as f32 / pixels_per_point,
             size.1 as f32 / pixels_per_point,
         );
+        let eye = Eye {
+            size: vec2(width, height),
+            pixels_per_point,
+        };
         let (mut placed, mut pieces, mut parts) = (Vec::new(), Vec::new(), Vec::new());
         let mut cut: Vec<Slab> = Vec::new();
         for (under, (slab, face)) in slabs.iter().zip(faces(slabs.len(), height)).enumerate() {
@@ -609,14 +636,14 @@ impl Glass {
             placed.push(whole);
             let insides = slab.insides(pixels_per_point);
             let held = insides.iter().map(|(_, inside)| *inside).collect();
-            let sees = slab.around(held, pixels_per_point);
+            let sees = slab.around(held, eye);
             let drawn = (slabs.len() + cut.len()) as u32;
             for part in &sees {
                 // Light goes on no further than this, and a ray of a pixel starts within it.
                 let near = part.scaled(pixels_per_point.recip()).expand(SPILL + 2.0);
                 let start = pieces.len();
                 for (at, pane) in slab.panes.iter().enumerate() {
-                    if pane.rect.intersects(near) {
+                    if eye.sees(pane.rect).intersects(near) {
                         pieces.push(pieces[first + at]);
                     }
                 }
