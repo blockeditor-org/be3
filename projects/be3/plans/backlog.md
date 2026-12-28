@@ -53,6 +53,18 @@ Each fails a whole `./scripts/verify` when it flakes.
   December 2026 after 80 s with "it never got there: None", while the crate's suite and others ran
   beside it. It passed 6 of 6 alone and 5 of 5 with its suite. Seen, not explained. Done when: why
   the view never came is found.
+- **`a_listing_the_server_fails_is_asked_again_by_itself_ever_less_often`** (be-host-stack) failed
+  once in December 2026 after 60 s with "never reached failed", in a run of many crates' suites. It
+  passed 3 of 3 alone. Seen, not explained. Done when: why the listing never failed is found.
+- **`opening_a_block_sends_its_editor_the_content_once`** (be-host-blocks) hung once in December 2026
+  until its 60 s were over, in the same kind of run. It passed 3 of 3 alone. Seen, not explained.
+  Done when: what it waited for is found.
+- **A commit that meets a damaged head on the server waits for good, and nothing says so.** Its merge
+  cannot read the head (`Replicas::merge` answers none), so `merge_diverged` leaves the commit in the
+  outbox, and each later drain finds the same. A search index ends there too, when this device writes
+  on the head it last heard of, until another device makes the damaged one again. Read in the code,
+  not seen. Done when: the person is told that the block on the server is damaged and that their
+  changes wait, and an index is written over the damaged one instead of merged.
 
 ## 61. The search index's commits
 
@@ -296,3 +308,9 @@ Read in the code, not seen.
   128 MiB each, so one signed-in client can take 8 GiB of the server's memory. Done when: one
   semaphore for the whole server stands beside each connection's bound, with a test that many
   connections together stay under it and that one of them doesn't keep the others from being served.
+
+## 94. A company's timer that deletes inside a stop
+
+What a stop of the server leaves half done when it comes while a company's timer deletes is tested in
+halves, not end to end. Done when: a test stops the server inside such a deletion, starts it again
+and finds the deletion finished once.
