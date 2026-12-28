@@ -223,6 +223,11 @@ in a tab the keyboard is in gets it at once.
 - Set aside: a type says in its module's answer which references are read with it (a view's database, a
   database's schema), so the stack reads them along. It spares a database 20–30 ms and nothing else
   anything, for a declaration every type module's answer carries.
+- Set aside: the root goes on between two frames with what its apps sent, and asks an app that needs a
+  frame for it ahead of the next. Texts opened one after another showed in 87 / 81 instead of 95 / 86 (small,
+  first / again) and 116 / 100 instead of 123 / 99 (large): medians of five alternating rounds of three
+  first and six later openings. Stepping the root alone gained nothing (97 / 86 and 123 / 104), and asking
+  ahead draws an app with steady news twice a refresh for 5–9 ms (branch `b/root-steps-between`).
 - Hold: the calls to the stack from the click to the first picture.
 
 ### 3. A large list or table touches only what changed
