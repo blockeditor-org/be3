@@ -61,6 +61,23 @@ fn code_over_several_lines_is_coloured_by_what_it_goes_on_from() {
         toml("a = [[1,\nb = 2\n[c]\n"),
         "<variable>a <punctuation_important>= <punctuation>[[<literal>1<punctuation>,\n<variable>b <punctuation_important>= <literal>2\n<punctuation>[<keyword_storage>c<punctuation>]\n"
     );
+    // Nor does an inline table, and a quoted name begins what follows as a bare one does.
+    assert_eq!(
+        toml("a = { b = [\n  c = 1\n[d]\ne = 1\n"),
+        "<variable>a <punctuation_important>= <punctuation>{ <variable>b <punctuation_important>= <punctuation>[\n  <variable>c <punctuation_important>= <literal>1\n<punctuation>[<keyword_storage>d<punctuation>]\n<variable>e <punctuation_important>= <literal>1\n"
+    );
+    assert_eq!(
+        toml("a = [1,\n\"b\" = 2\n[c]\n"),
+        "<variable>a <punctuation_important>= <punctuation>[<literal>1<punctuation>,\n<variable>\"b\" <punctuation_important>= <literal>2\n<punctuation>[<keyword_storage>c<punctuation>]\n"
+    );
+    assert_eq!(
+        toml("a = [1,\n[\"b\".c]\nd = 1\n"),
+        "<variable>a <punctuation_important>= <punctuation>[<literal>1<punctuation>,\n[<keyword_storage>\"b\"<punctuation>.<keyword_storage>c<punctuation>]\n<variable>d <punctuation_important>= <literal>1\n"
+    );
+    assert_eq!(
+        toml("a = [\n  [\"b\", 1],\n]\n"),
+        "<variable>a <punctuation_important>= <punctuation>[\n  [\"<literal_string>b<punctuation>\", <literal>1<punctuation>],\n]\n"
+    );
     assert_eq!(
         toml("a = [{\n  b = 1 },\n  [true],\n  [2]\n]\n"),
         "<variable>a <punctuation_important>= <punctuation>[{\n  <variable>b <punctuation_important>= <literal>1 <punctuation>},\n  [<literal>true<punctuation>],\n  [<literal>2<punctuation>]\n]\n"

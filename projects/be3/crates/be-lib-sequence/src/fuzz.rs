@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::ops::Range;
 
 use super::{CHUNK, LOADED, Pos, Search, SeqOp, Sequence, Span, Splice};
 
@@ -400,6 +401,19 @@ impl Input<'_> {
     }
 }
 
+/// An even item and an odd one after it.
+struct Pairs;
+
+impl Search<u8> for Pairs {
+    const REACH: usize = 2;
+
+    fn find(items: &[u8]) -> Vec<Range<usize>> {
+        let pairs = items.windows(2).enumerate();
+        let pairs = pairs.filter(|(_, pair)| pair[0] % 2 == 0 && pair[1] % 2 == 1);
+        pairs.map(|(at, _)| at..at + 2).collect()
+    }
+}
+
 pub(crate) fn check(checked: &Sequence<u8>) {
     // A copy, since asking where its elements are has a sequence work that out (`placed`): the
     // one checked goes on without, and answers the same.
@@ -411,15 +425,7 @@ pub(crate) fn check(checked: &Sequence<u8>) {
     assert_eq!(sequence.fragment_count(), checked.fragment_count());
     assert_eq!(sequence.next_offset(LOADED), checked.next_offset(LOADED));
     assert!(sequence.runs().eq(checked.runs()));
-    let pairs = Search {
-        reach: 2,
-        find: |items: &[u8]| {
-            let pairs = items.windows(2).enumerate();
-            let pairs = pairs.filter(|(_, pair)| pair[0] % 2 == 0 && pair[1] % 2 == 1);
-            pairs.map(|(at, _)| at..at + 2).collect()
-        },
-    };
-    assert_eq!(checked.found(pairs), (pairs.find)(&checked.items()));
+    assert_eq!(checked.found::<Pairs>(), Pairs::find(&checked.items()));
     let state = |of: &Sequence<u8>| be_wasm_schema::encode(&of.state()).expect("a state encodes");
     assert_eq!(state(sequence), state(checked));
     let mut seen = BTreeMap::new();
