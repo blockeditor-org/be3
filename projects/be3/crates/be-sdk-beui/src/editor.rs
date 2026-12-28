@@ -19,11 +19,11 @@ use beui::{CanvasView, Rect, Vec2};
 use uuid::Uuid;
 
 use crate::{
-    ArtifactsCore, BlockFilter, BlockList, BlockParent, BlockQuery, Blocks, ChildState,
+    ArtifactsCore, BlockFilter, BlockGraph, BlockList, BlockParent, BlockQuery, ChildState,
     ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection,
     PickedBlock, PlacedChild, PointScale, ShownEditor, SubregionContent, Subscription, Task, Waker,
 };
-use crate::{BlockHistory, Focus, Pushed};
+use crate::{BlockHistory, Focus, Live, LiveExt, Pushed};
 use be_sdk_api::FitArea;
 use be_sdk_beui_dock::{Placed, stacked};
 
@@ -93,8 +93,8 @@ impl Artifacts {
         self.0.saved.read_only()
     }
 
-    pub fn blocks(&self) -> Blocks {
-        Blocks::of(self.0.core.host())
+    pub fn blocks(&self) -> BlockGraph {
+        self.0.core.host().graph()
     }
 }
 
@@ -131,20 +131,6 @@ struct ChildRecord {
     insets: ReadSignal<beui::Sides>,
 }
 
-/// What `read` answers, read again each time `changed` fires. Its readiness is the graph's,
-/// so whatever reads it waits until `read` answers.
-fn answered<T: Clone + PartialEq + 'static>(
-    changed: Trigger,
-    read: impl Fn() -> Ready<T> + 'static,
-) -> Memo<Ready<T>> {
-    let answer = create_source();
-    create_binding(move || {
-        changed.track();
-        answer.set(read());
-    });
-    create_memo(move || answer.get())
-}
-
 fn then<T: 'static>(
     host: &EditorHost,
     asked: impl std::future::Future<Output = Option<T>> + 'static,
@@ -158,90 +144,8 @@ fn then<T: 'static>(
     })
 }
 
-#[derive(Clone, Copy)]
-enum Changed {
-    Pushed(Pushed),
-    Watch(std::any::TypeId),
-}
-
-struct Mirror {
-    host: EditorHost,
-    pushed: [OwnedTrigger; Pushed::ALL.len()],
-    watches: RefCell<be_lib_stable_hash::HashMap<std::any::TypeId, (Subscription, OwnedTrigger)>>,
-    changed: Rc<RefCell<Vec<Changed>>>,
-    _pushes: Vec<Subscription>,
-}
-
-impl Mirror {
-    fn new(host: &EditorHost) -> Self {
-        let changed: Rc<RefCell<Vec<Changed>>> = Rc::default();
-        let pushes = Pushed::ALL
-            .into_iter()
-            .map(|pushed| {
-                let changed = Rc::downgrade(&changed);
-                host.on_pushed(pushed, move || {
-                    if let Some(changed) = changed.upgrade() {
-                        changed.borrow_mut().push(Changed::Pushed(pushed));
-                    }
-                })
-            })
-            .collect();
-        Self {
-            host: host.clone(),
-            pushed: Pushed::ALL.map(|_| OwnedTrigger::new()),
-            watches: RefCell::default(),
-            changed,
-            _pushes: pushes,
-        }
-    }
-
-    fn watch(&self, pushed: Pushed) -> Trigger {
-        self.pushed[pushed as usize].handle()
-    }
-
-    fn track(&self, pushed: Pushed) {
-        self.pushed[pushed as usize].track();
-    }
-
-    fn watched(&self, watch: std::any::TypeId) -> Trigger {
-        self.watches
-            .borrow_mut()
-            .entry(watch)
-            .or_insert_with(|| {
-                let changed = Rc::downgrade(&self.changed);
-                let changes = self.host.on_watched_of(watch, move || {
-                    if let Some(changed) = changed.upgrade() {
-                        changed.borrow_mut().push(Changed::Watch(watch));
-                    }
-                });
-                (changes, OwnedTrigger::new())
-            })
-            .1
-            .handle()
-    }
-
-    fn sync(&self) {
-        let changed = std::mem::take(&mut *self.changed.borrow_mut());
-        for changed in changed {
-            match changed {
-                Changed::Pushed(pushed) => self.pushed[pushed as usize].notify(),
-                Changed::Watch(watch) => {
-                    let changes = self
-                        .watches
-                        .borrow()
-                        .get(&watch)
-                        .map(|(_, changes)| changes.handle());
-                    if let Some(changes) = changes {
-                        changes.notify();
-                    }
-                }
-            }
-        }
-    }
-}
-
 pub(crate) fn defer_graph_changes(host: &EditorHost) {
-    host.defer_graph_changes_unless(|| beui::native::try_with_document(|_| ()).is_some());
+    host.defer_changes_unless(|| beui::native::try_with_document(|_| ()).is_some());
 }
 
 /// Runs async memos (`create_async_memo`) on be-sdk's executor. An answer arrives with a
@@ -381,18 +285,11 @@ impl OwnedEditor {
         let fit = create_signal(None);
         let notices = create_signal(Vec::new());
         let own_history = create_signal(None);
-        let pushed = Rc::new(Mirror::new(&host));
-        let mirrored = Rc::downgrade(&pushed);
-        let syncing = core.on_pumped(move || {
-            if let Some(mirror) = mirrored.upgrade() {
-                mirror.sync();
-            }
-        });
         let state = OwnedStored::new(EditorState {
             _scope: owner.into_scope(),
             shared: SharedScope::new(),
             core,
-            _showing: [showing, syncing],
+            _showing: showing,
             shown,
             roots: RefCell::new(None),
             settings: RefCell::default(),
@@ -407,7 +304,6 @@ impl OwnedEditor {
             next_pick: Cell::new(0),
             picker_size: Cell::new(None),
             fitted,
-            pushed,
             frame_children,
             zoom,
             fit,
@@ -467,7 +363,7 @@ struct EditorState {
     /// watches), so it outlives the view that first read it.
     shared: SharedScope,
     core: EditorCore,
-    _showing: [Subscription; 2],
+    _showing: Subscription,
     shown: ShownSignals,
     roots: RefCell<Option<BlockList>>,
     settings: RefCell<settings::SettingsCache>,
@@ -485,7 +381,6 @@ struct EditorState {
     picker_size: Cell<Option<Vec2>>,
     /// What its view is sized to where it is placed to fit its content.
     fitted: Signal<WindowFit>,
-    pushed: Rc<Mirror>,
     frame_children: Signal<Vec<(u64, Memo<Vec<MenuNode>>)>>,
     /// The frame's zoom actions, while the manifest declares `pan_and_zoom` (`zoom.rs`).
     pub(crate) zoom: Signal<Option<crate::zoom::ZoomActions>>,
@@ -550,17 +445,12 @@ impl Editor {
         self.state().core.host().clone()
     }
 
-    pub fn blocks(&self) -> Blocks {
-        Blocks::of(self.state().core.host())
+    pub fn blocks(&self) -> BlockGraph {
+        self.state().core.host().graph()
     }
 
     pub fn block_id(&self) -> Uuid {
         self.state().core.block_id()
-    }
-
-    pub fn watch_blocks(&self, query: BlockQuery) -> Memo<Ready<Vec<crate::BlockInfo>>> {
-        let list = self.blocks().watch(query);
-        create_memo(move || list.read())
     }
 
     /// Whether this viewer may change the block. The host cannot grey out an app's surface,
@@ -653,36 +543,14 @@ impl Editor {
         self.state().core.create_child_of_file(file)
     }
 
-    /// The head stored for `block`, loading until the host answers.
-    pub fn stored_head(&self, block: Uuid) -> Memo<Ready<crate::HeadRead>> {
-        let host = self.host();
-        let watch = host.watch_head(block);
-        answered(self.pushed(Pushed::Heads), move || {
-            let _held = &watch;
-            host.head(block).ok_or(Pending::Loading)
-        })
+    /// The head stored for `block`.
+    pub fn stored_head(&self, block: Uuid) -> Live<Ready<crate::HeadRead>> {
+        self.state().core.host().stored_head(block)
     }
 
-    /// The results of the full-text search `search` holds (projects/be3/guides/blocks/host.md, "Search"): none
-    /// while it holds none or until the host answers, which it does again whenever an index
-    /// changes.
-    pub fn search(
-        &self,
-        search: Memo<Option<be_sdk::Search>>,
-    ) -> Memo<Option<be_sdk::SearchResults>> {
-        let host = self.host();
-        let changed = self.pushed(Pushed::Searches);
-        let watching = host.clone();
-        create_effect(move || {
-            let Some(asked) = search.get() else {
-                return;
-            };
-            crate::content::keep(watching.watch_search(asked));
-        });
-        create_memo(move || {
-            changed.track();
-            search.with(|asked| asked.as_ref().and_then(|asked| host.search(asked)))
-        })
+    /// The results of a full-text search (`EditorHost::search`).
+    pub fn search(&self, search: be_sdk::Search) -> Live<Option<be_sdk::SearchResults>> {
+        self.state().core.host().search(search)
     }
 
     pub(crate) fn projection_of<C>(&self, block: Option<Uuid>) -> ContentProjection<C>
@@ -707,7 +575,7 @@ impl Editor {
                     true => state.core.watched_content::<C>(block),
                     false => state.core.content_of::<C>(block),
                 },
-                state.core.host().graph().watch(BlockQuery::Block(block)),
+                state.core.host().graph().blocks(BlockQuery::Block(block)),
             ),
             None => OwnedContentProjection::from(state.core.content::<C>(None)),
         });
@@ -741,7 +609,7 @@ impl Editor {
 
     /// Notified each time the host pushes `pushed`; `track` it and read what changed from the host.
     pub fn pushed(&self, pushed: Pushed) -> Trigger {
-        self.state().pushed.watch(pushed)
+        crate::live::changes(&self.state().core.host().pushed(pushed))
     }
 
     pub fn then<T: 'static>(
@@ -760,36 +628,24 @@ impl Editor {
         (waker, woken)
     }
 
-    /// The undo history of `block`, None until the host answers.
-    pub fn history(&self, block: Uuid) -> Memo<Option<BlockHistory>> {
-        let host = self.host();
-        let watch = host.watch_history(block);
-        let changed = self.pushed(Pushed::Histories);
-        create_memo(move || {
-            let _held = &watch;
-            changed.track();
-            host.history(block)
-        })
+    /// The undo history of `block`, none until the host answers.
+    pub fn history(&self, block: Uuid) -> Live<Option<BlockHistory>> {
+        self.state().core.host().history(block)
     }
 
-    /// Where the block stands against its repository, loading until the host knows.
-    pub fn version_status(&self) -> Memo<Ready<be_sdk::VersionStatus>> {
-        self.host().watch_version();
-        let core = self.core();
-        answered(self.pushed(Pushed::Version), move || core.version_status())
+    /// The state of an artifact block, none until the host answers, or where it knows of none.
+    pub fn artifact(&self, block: Uuid) -> Live<Option<be_sdk_api::ArtifactState>> {
+        self.state().core.host().artifact(block)
     }
 
-    /// The accounts that may view the editor's own block, each named by its contact card or by
-    /// what the server says (`BlockMember::verified`), loading until the host answers and
-    /// answered again as they change.
-    pub fn members(&self) -> Memo<Ready<Vec<be_sdk::BlockMember>>> {
-        let host = self.host();
-        host.watch_members();
-        answered(self.pushed(Pushed::Members), move || match host.members() {
-            None => Err(Pending::Loading),
-            Some(Ok(members)) => Ok(members),
-            Some(Err(failure)) => Err(Pending::Failed(failure.to_string())),
-        })
+    /// Where the block stands against its repository.
+    pub fn version_status(&self) -> Live<Ready<be_sdk::VersionStatus>> {
+        self.state().core.host().version_status()
+    }
+
+    /// The accounts that may view the editor's own block (`EditorHost::members`).
+    pub fn members(&self) -> Live<Ready<Vec<be_sdk::BlockMember>>> {
+        self.state().core.host().members()
     }
 
     pub fn version(&self, command: be_sdk::VersionCommand) {
@@ -806,13 +662,9 @@ impl Editor {
         }
     }
 
-    pub fn focused_block(&self) -> Memo<Focus> {
-        let host = self.host();
-        let changed = self.pushed(Pushed::Focus);
-        create_memo(move || {
-            changed.track();
-            host.focused_block()
-        })
+    /// Where the person is, in any app.
+    pub fn focused(&self) -> Live<Focus> {
+        self.state().core.host().focused()
     }
 
     pub fn take_panel_requests(&self) -> Vec<HostPanel> {
@@ -829,7 +681,7 @@ impl Editor {
         }
         self.host().cut_blocks(&[], Uuid::nil());
         let organization = self.host().organization_id();
-        let base = self.host().watched::<be_sdk::LinkBaseWatch>();
+        let base = self.host().watched::<be_sdk::LinkBaseWatch>().get();
         let clip = beui::clipboard::Blocks {
             blocks: blocks
                 .iter()
@@ -866,21 +718,13 @@ impl Editor {
     where
         W::Value: Default,
     {
-        let host = self.host();
-        let changed = self.watch_changes::<W>();
-        create_memo(move || {
-            changed.track();
-            host.watched::<W>().unwrap_or_default()
-        })
+        let value = self.host().watched::<W>();
+        create_memo(move || value.read().unwrap_or_default())
     }
 
     pub fn offered<W: Watched>(&self) -> Memo<bool> {
-        let host = self.host();
-        let changed = self.watch_changes::<W>();
-        create_memo(move || {
-            changed.track();
-            host.offers::<W>()
-        })
+        let value = self.host().watched::<W>();
+        create_memo(move || value.read().is_some())
     }
 
     /// A watch of `W` of its own, open while `open` reads true. Each time it turns true a new
@@ -913,10 +757,6 @@ impl Editor {
             }
         });
         value.read_only()
-    }
-
-    fn watch_changes<W: Watched>(&self) -> Trigger {
-        self.state().pushed.watched(std::any::TypeId::of::<W>())
     }
 
     pub fn act(&self, call: impl FnOnce() + 'static) {
@@ -987,21 +827,8 @@ impl Editor {
         self.state().core.host().present(presenting);
     }
 
-    pub fn block_types(&self) -> Rc<BlockCatalog> {
-        self.state().pushed.track(Pushed::Catalog);
+    pub fn block_types(&self) -> Live<Rc<BlockCatalog>> {
         self.state().core.host().block_types()
-    }
-
-    /// Whether the host has told the block types yet: loading until it has. Read it beside
-    /// `block_types` where an empty catalog must not show first.
-    pub fn block_types_known(&self) -> Memo<Ready<()>> {
-        let host = self.host();
-        answered(self.pushed(Pushed::Catalog), move || {
-            match host.block_types_known() {
-                true => Ok(()),
-                false => Err(Pending::Loading),
-            }
-        })
     }
 
     pub fn fit_to(&self, node: Option<NodeRef>) {
@@ -1418,22 +1245,9 @@ impl Editor {
         self.state().core.show(value);
     }
 
-    pub fn peers<P>(&self) -> ReadSignal<Vec<(u64, P)>>
-    where
-        P: PresenceKind + Clone + PartialEq + 'static,
-    {
-        let peers = create_signal(Vec::new());
-        let core = self.core();
-        core.host().hear_of();
-        let changed = self.pushed(Pushed::Peers);
-        let seen = Cell::new(0);
-        create_effect(move || {
-            changed.track();
-            if let Some(decoded) = core.new_peers::<P>(&seen) {
-                peers.set(decoded);
-            }
-        });
-        peers.read_only()
+    /// What each other device that shows this block shares there of kind `P`, by the device.
+    pub fn peers<P: PresenceKind + 'static>(&self) -> Live<Vec<(u64, P)>> {
+        self.state().core.host().peers()
     }
 
     pub fn send_to_peers<M: ChannelKind>(&self, to: Option<u64>, message: &M) {
@@ -1516,13 +1330,8 @@ impl Editor {
 
     /// Whether this device hosts the block (projects/be3/guides/blocks/hosted.md, "Hosting"): runs its host
     /// component, and keeps hosting it after its editors here close (`keep_hosting`).
-    pub fn hosting(&self) -> Memo<be_sdk_api::blocks::HostingHere> {
-        let core = self.core();
-        let changed = self.pushed(Pushed::Hosting);
-        create_memo(move || {
-            changed.track();
-            core.host().hosting()
-        })
+    pub fn hosting(&self) -> Live<be_sdk_api::blocks::HostingHere> {
+        self.state().core.host().hosting()
     }
 
     /// Keeps this device hosting the block after its last editor here closes, or no longer.
@@ -1711,7 +1520,6 @@ pub struct Creation(Rc<CreationSignals>);
 struct CreationSignals {
     core: CreationCore,
     children: OwnedEditor,
-    pushed: Mirror,
 }
 
 impl Creation {
@@ -1725,14 +1533,13 @@ impl Creation {
         defer_graph_changes(&host);
         run_async_memos();
         Self(Rc::new(CreationSignals {
-            pushed: Mirror::new(&host),
             children: OwnedEditor::new(host.clone(), Uuid::nil()),
             core: CreationCore::new(host, template),
         }))
     }
 
-    pub fn blocks(&self) -> Blocks {
-        Blocks::of(self.0.core.host())
+    pub fn blocks(&self) -> BlockGraph {
+        self.0.core.host().graph()
     }
 
     /// The host of the creation's editor, which picks its files (`FileChooser`).
@@ -1749,7 +1556,6 @@ impl Creation {
     }
 
     pub fn begin_frame(&self) {
-        self.0.pushed.sync();
         self.0.children.begin_frame();
     }
 
@@ -1779,7 +1585,7 @@ impl crate::root_settings::SettingsGraph for Editor {
     fn roots(&self) -> Option<Vec<(Uuid, Uuid, Uuid)>> {
         let state = self.state();
         let mut roots = state.roots.borrow_mut();
-        let list = roots.get_or_insert_with(|| self.blocks().watch(BlockQuery::Roots));
+        let list = roots.get_or_insert_with(|| self.blocks().blocks(BlockQuery::Roots));
         list.read().ok().map(|list| {
             list.into_iter()
                 .filter_map(|info| Some((info.id, info.block_type, info.author?)))
@@ -1799,7 +1605,7 @@ impl crate::root_settings::SettingsGraph for Editor {
 
     fn unopened(&self, block: Uuid) -> Option<be_block::root_settings::Unopened> {
         use be_block::root_settings::Unopened;
-        let info = self.blocks().info(block);
+        let info = self.blocks().info(block).read();
         if (info.as_ref()).is_some_and(|info| info.unreadable == Some(be_sdk::Unreadable::Gone)) {
             return Some(Unopened::ForGood);
         }

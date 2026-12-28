@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Image, Thumbhash};
-use be_sdk_beui::{BlockQuery, ContentProjection, Editor};
+use be_sdk_beui::{BlockQuery, ContentProjection, Editor, LiveExt};
 use be_type_image::{ImageContent, ImageHeader, ImageOp};
 
 #[derive(Clone, Default, PartialEq)]
@@ -82,7 +82,10 @@ pub(crate) fn watch(editor: Editor, block: ContentProjection<ImageContent>) -> M
 }
 
 pub(crate) fn thumbhash(editor: Editor) -> Memo<Option<Thumbhash>> {
-    let info = editor.watch_blocks(BlockQuery::Block(editor.block_id()));
+    let info = editor
+        .blocks()
+        .blocks(BlockQuery::Block(editor.block_id()))
+        .signal();
     create_memo(move || {
         info.get()
             .ok()?

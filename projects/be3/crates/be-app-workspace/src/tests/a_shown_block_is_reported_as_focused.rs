@@ -7,7 +7,7 @@ fn a_shown_block_is_reported_as_focused() {
 
     show(&mut fixture, opened, None);
     assert_eq!(fixture.focused(), Some(opened));
-    assert_eq!(fixture.host.focused_block().block_type, SHOWN_TYPE);
+    assert_eq!(fixture.host.focused().get().block_type, SHOWN_TYPE);
 
     show(&mut fixture, second, Some(opened));
 
@@ -17,5 +17,5 @@ fn a_shown_block_is_reported_as_focused() {
         "the tab that was opened second is the one on show"
     );
     assert_eq!(fixture.focused(), Some(second));
-    assert_eq!(fixture.host.focused_block().via, vec![opened]);
+    assert_eq!(fixture.host.focused().get().via, vec![opened]);
 }

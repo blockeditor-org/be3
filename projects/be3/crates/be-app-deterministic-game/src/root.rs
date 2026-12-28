@@ -7,7 +7,7 @@ use be_sdk_beui::ContentProjection;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockFilter, BlockList, BlockParent, BlockQuery, Creation, Editor, PickAnchor, answer,
+    BlockFilter, BlockList, BlockParent, BlockQuery, Creation, Editor, LiveExt, PickAnchor, answer,
 };
 use be_type_deterministic_game::{
     DeterministicGame, DeterministicGameContent, GameModuleContent, GameModuleFile,
@@ -261,7 +261,7 @@ struct GameCreation {
     /// Each staged game's file read and loaded, asked for once the listing names it.
     games: KeyedItems<String, AsyncMemo<StagedGame>>,
     chosen: Signal<Option<Chosen>>,
-    module: RefCell<Option<BlockList>>,
+    module: RefCell<Option<(Uuid, BlockList)>>,
 }
 
 impl GameCreation {
@@ -310,14 +310,15 @@ impl GameCreation {
                 let mut watched = self.module.borrow_mut();
                 if watched
                     .as_ref()
-                    .is_none_or(|list| list.query() != BlockQuery::Block(module))
+                    .is_none_or(|(watched, _)| *watched != module)
                 {
-                    *watched = Some(self.creation.blocks().watch(BlockQuery::Block(module)));
+                    let list = self.creation.blocks().blocks(BlockQuery::Block(module));
+                    *watched = Some((module, list));
                 }
                 Some(
                     watched
                         .as_ref()
-                        .and_then(|list| list.read().ok()?.into_iter().next())
+                        .and_then(|(_, list)| list.read().ok()?.into_iter().next())
                         .and_then(|info| info.name())
                         .unwrap_or_else(|| "Game module".to_owned()),
                 )

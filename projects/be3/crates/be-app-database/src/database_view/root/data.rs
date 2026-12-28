@@ -11,7 +11,7 @@ use be_sdk_beui::be_block_content::Edit;
 use be_sdk_beui::be_block_content::{Misread, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::{BlockFilter, ContentProjection, Editor, RelatedContent};
+use be_sdk_beui::{BlockFilter, ContentProjection, Editor, LiveExt, RelatedContent};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{relation_targets, watch_inverses, watch_row_labels};
 use be_type_database::database::Inverse;
@@ -184,7 +184,7 @@ impl ViewData {
             database_id,
             BlockQuery::References,
             move |references| {
-                let types = editor.block_types();
+                let types = editor.block_types().read();
                 references
                     .into_iter()
                     .map(|reference| (reference.id, reference.label(types.as_ref())))
@@ -454,6 +454,7 @@ impl ViewData {
         let blocks = self.editor.blocks();
         let container = blocks
             .info(self.editor.block_id())
+            .read()
             .and_then(|info| info.parent)
             .and_then(BlockParent::block);
         let mut view = DatabaseView::of(database);
@@ -876,7 +877,7 @@ fn watch_database_blocks<T: Clone + PartialEq + Default + 'static>(
         let Some(database_id) = database_id.get() else {
             return;
         };
-        let list = client.watch(query(database_id));
+        let list = client.blocks(query(database_id));
         let derive = Rc::clone(&derive);
         create_binding(move || {
             if let Ok(blocks) = list.read() {
@@ -946,8 +947,7 @@ fn keep_registered(
                 };
                 let owner = untrack(|| nearest.get().map(|set| set.owner));
                 if registered.unwrap_or_default() != wanted
-                    && owner
-                        .is_some_and(|owner| untrack(|| editor.blocks().access(owner)).can_edit())
+                    && owner.is_some_and(|owner| editor.blocks().access(owner).get().can_edit())
                 {
                     untrack(|| held.operate(PrefixRegistry::register(database, Some(&wanted))));
                 }

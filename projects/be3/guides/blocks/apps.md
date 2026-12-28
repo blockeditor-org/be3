@@ -195,23 +195,23 @@ editor test.
 
 be-sdk holds app state as plain values and knows no UI framework:
 `LiveContent<C>` (the projection without signals), `BlockGraph`
-(`EditorHost::graph()`: commands, `info(id)`, `watch(query)`), and
-`EditorHost`'s pushed and watched values. A read that may not have arrived
-answers `Ready<T>`. Every change is announced by a callback returning
-a `Subscription` (unregistered on drop): content `on_touched`, `on_change`,
-`on_revision`, `on_lacking`; graph `BlockWatch::on_change`, `BlockGraph::on_info`; host
-`on_pushed`, `on_watched::<W>`.
+(`EditorHost::graph()`: commands and what is known of blocks), and what
+`EditorHost` is told. What the host tells is read as a `Live<T>` (`be-sdk/src/live.rs`):
+`get()` is the value now and `on_change(run)` hears that it changed. Taking one has it
+fetched: one of a block, a query or a search is followed while a `Live` or a callback of it is
+held, any other for the editor's life. A read that may not have arrived answers
+`Ready<T>`. Every callback returns a `Subscription` (unregistered on drop): `Live::on_change`,
+and content's `on_touched`, `on_change`, `on_revision`, `on_lacking`.
 
 A callback runs once per change, after the whole operation, delivery or answer
-is applied, in registration order. Graph callbacks wait while
-`EditorHost::defer_graph_changes_unless` says so, until `flush_graph`. Content
+is applied, in registration order. Those of a `Live` wait while
+`EditorHost::defer_changes_unless` says so, until `flush_changes`. Content
 callbacks run inside `pump` and `operate`. A read between frames (`ready`,
 `read`, `take_projected`) adopts the updates waiting and asks for a pump
-(`on_due`) when it took anything a callback announces. Pushed and watched values change
-while host frames are delivered, so an adapter queues them and applies them in
-its next frame (`on_pumped`). A framework adapts these and nothing else:
-be-sdk-beui turns each into a signal, or a pushed or watched value's announcement into a
-`Trigger` (`Editor::pushed`), so beui editors never see callbacks.
+(`on_due`) when it took anything a callback announces. A framework adapts these and nothing
+else: be-sdk-beui reads a `Live` tracked (`LiveExt::read`) or as a memo (`LiveExt::signal`), so
+beui editors never see callbacks. `read` outside a memo waits at the nearest `Loading` while the
+value has not arrived.
 
 The editor state over `EditorHost` is plain too (`be-sdk/src/editor_state.rs`):
 `EditorCore` (content cache, view state, peers, pan and zoom, reported sizes,
@@ -247,8 +247,8 @@ changes; listings come from the host's mirror (`be-host-stack/src/app_graph.rs`)
 `owner-offers` lists the blocks offered to the account to own: the host keeps
 the ids `Query::OwnerOffers` answers on the mirror (`Graph::set_owner_offers`),
 which fetches each one's summary while the query is watched.
-On the app side `editor.watch_blocks(query)` and `editor.blocks()`, held while
-anything holds the `BlockList`; be-sdk's `link.rs` keeps one watch per subject
+On the app side `editor.blocks().blocks(query)`, followed while anything holds or reads that
+`Live`; be-sdk's `link.rs` keeps one watch per subject
 the editor asks for and drops a value that is not of its subject.
 
 On the host side every `be3:blocks` call goes through one dispatcher,
@@ -280,7 +280,7 @@ host does and does the call.
 Full-text search is a query of its own, not a `BlockQuery`: a `search-watch`
 (text and an optional `within` block) answers hits of block, document key,
 snippet and match ranges, again whenever an index it read changes
-(`editor.search(memo)` in be-sdk-beui; projects/be3/guides/blocks/host.md, "Search").
+(`editor.search(search)`; projects/be3/guides/blocks/host.md, "Search").
 
 A `BlockInfo` carries type, author, parent (`BlockParent`), name, references,
 access, artifact source, `locked` (viewable but no key yet, so metadata is
@@ -290,8 +290,8 @@ shows as a badge (`CountBadge`).
 What a block takes on the server is no part of it, as an edit in a block changes its size and
 that of everything above it: the `sizes` subject of the same query says it (`BlockSize`: `own`,
 the block alone, and `tree`, with everything below it; zero where the reader only knows it
-exists), so a listing hears nothing of a key typed below it. `editor.blocks().watch_sizes(query)`
-follows it for as long as the `BlockSizes` is held: hold one only while something shows or sorts
+exists), so a listing hears nothing of a key typed below it. `editor.blocks().block_sizes(query)`
+follows it for as long as it is held or read: read it only while something shows or sorts
 by size, as the files do for a container sorted by size, their Inspect dialog while it is open and
 the Storage page do. A size comes from there, never from walking the children. A list sorted by
 size keeps its order while the pointer is over it, and takes its new one once the pointer leaves.

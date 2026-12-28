@@ -52,15 +52,14 @@ fn deliver(host: &EditorHost, subject: BlockSubject, value: BlockValue) {
         (BlockSubject::Sizes(query), BlockValue::Sizes(sizes)) => {
             host.set_sizes(query, sizes.unwrap_or_default());
         }
-        (BlockSubject::History(block), BlockValue::History(history)) => {
-            host.set_history(block, history);
-        }
-        (BlockSubject::Head(block), BlockValue::Head(head)) => host.set_head(block, head),
-        (BlockSubject::Artifact(block), BlockValue::Artifact(state)) => {
-            host.set_artifact(block, state);
-        }
-        (BlockSubject::Version, BlockValue::Version(status)) => host.set_version_status(status),
-        (BlockSubject::Members, BlockValue::Members(members)) => host.set_members(members),
+        (
+            BlockSubject::History(_)
+            | BlockSubject::Head(_)
+            | BlockSubject::Artifact(_)
+            | BlockSubject::Version
+            | BlockSubject::Members,
+            value,
+        ) => host.answer(subject, value),
         (subject, value) => {
             if cfg!(debug_assertions) {
                 panic!("the host answered a watch of {subject:?} with {value:?}");

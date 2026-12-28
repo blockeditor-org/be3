@@ -17,11 +17,11 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
-    FailedChild, Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LoadingPane,
-    MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed, SecretText,
-    ShareLink, ShellDialog, ShowBlock, WindowsWatch,
+    FailedChild, Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt,
+    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
+    SecretText, ShareLink, ShellDialog, ShowBlock, WindowsWatch,
 };
-use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
+use be_sdk_beui::{BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, ChildTarget};
 use uuid::Uuid;
 
 use super::dialogs::OpenDialog;
@@ -276,7 +276,7 @@ impl Workspace {
             create_memo(move || workspace.info(id).is_some_and(|info| info.is_artifact()))
         });
         create_effect(move || {
-            workspace.watch_artifacts(&artifacts);
+            workspace.follow_artifacts(&artifacts);
         });
         workspace
     }
@@ -429,7 +429,7 @@ impl Workspace {
         self.editor.host()
     }
 
-    pub(crate) fn blocks(&self) -> Blocks {
+    pub(crate) fn blocks(&self) -> BlockGraph {
         self.editor.blocks()
     }
 
@@ -438,15 +438,15 @@ impl Workspace {
         let mut handles = inner.handles.borrow_mut();
         let list = handles
             .entry(id)
-            .or_insert_with(|| self.blocks().watch(BlockQuery::Block(id)));
+            .or_insert_with(|| self.blocks().blocks(BlockQuery::Block(id)));
         list.read()
             .ok()
             .and_then(|list| list.into_iter().next())
-            .or_else(|| self.blocks().info(id))
+            .or_else(|| self.blocks().info(id).read())
     }
 
     pub fn types(&self) -> Rc<BlockCatalog> {
-        self.editor.block_types()
+        self.editor.block_types().read()
     }
 
     pub fn tab(&self, tab: TabId) -> Option<TabItem> {
@@ -800,8 +800,8 @@ impl Workspace {
         let mut held = inner.roots.borrow_mut();
         let (roots, shared) = held.get_or_insert_with(|| {
             (
-                self.blocks().watch(BlockQuery::Roots),
-                self.blocks().watch(BlockQuery::Shared),
+                self.blocks().blocks(BlockQuery::Roots),
+                self.blocks().blocks(BlockQuery::Shared),
             )
         });
         (
@@ -1121,18 +1121,18 @@ impl Workspace {
         }
     }
 
-    fn watch_artifacts(&self, artifacts: &KeyedItems<Uuid, Memo<bool>>) {
+    /// Follows the state of each artifact a tab shows, which has the host make it again as its
+    /// source changes.
+    fn follow_artifacts(&self, artifacts: &KeyedItems<Uuid, Memo<bool>>) {
         let blocks: Vec<Uuid> = self
             .tabs
             .with(|tabs| tabs.values().map(|item| item.id).collect());
         let shown = artifacts.map(blocks.clone());
-        let watched: Vec<Uuid> = blocks
-            .into_iter()
-            .zip(shown.items())
-            .filter(|(_, artifact)| artifact.get())
-            .map(|(id, _)| id)
-            .collect();
-        self.host().watch_artifacts(watched);
+        for (block, artifact) in blocks.into_iter().zip(shown.items()) {
+            if artifact.get() {
+                self.editor.artifact(block).read();
+            }
+        }
     }
 
     fn via_chain(&self, id: Uuid) -> Vec<Uuid> {
@@ -1199,7 +1199,7 @@ impl Workspace {
     pub(crate) fn record_reference_types(&self, reference: &BlockInfo) {
         self.record_type(reference.id, reference.block_type);
         if let Some(BlockParent::Block(parent)) = reference.parent
-            && let Some(parent) = self.blocks().info(parent)
+            && let Some(parent) = self.blocks().info(parent).read()
         {
             self.record_type(parent.id, parent.block_type);
         }

@@ -10,7 +10,8 @@ use std::rc::Rc;
 use be_sdk_beui::be_block_content::SettingsLayer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockParent, BlockQuery, Failure, KeptEdit, TerminalHostFile, TerminalHostSource, Unwritten,
+    BlockParent, BlockQuery, Failure, KeptEdit, LiveExt, TerminalHostFile, TerminalHostSource,
+    Unwritten,
 };
 use be_type_boat::{Boat, BoatSettings, TerminalAgent};
 use be_type_terminal::TerminalContent;
@@ -968,7 +969,10 @@ pub(super) fn own_terminals(effective: Memo<BoatSettings>) -> Memo<BTreeMap<Uuid
 
 /// The terminals the block references that the viewer can open.
 pub(super) fn visible_terminals(editor: be_sdk_beui::Editor) -> Memo<BTreeSet<Uuid>> {
-    let references = editor.watch_blocks(BlockQuery::References(editor.block_id()));
+    let references = editor
+        .blocks()
+        .blocks(BlockQuery::References(editor.block_id()))
+        .signal();
     create_memo(move || {
         references
             .get()

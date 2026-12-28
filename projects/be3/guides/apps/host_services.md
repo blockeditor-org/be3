@@ -213,7 +213,7 @@ last take.
 ## The graph
 
 The graph (which blocks exist, their names, parents, references and access) is
-the host's mirror of the server's. `editor.watch_blocks(query)` is a memo of
+the host's mirror of the server's. `editor.blocks().blocks(query)` is a `Live` of
 the `BlockInfo`s for a `BlockQuery` (`Roots`, `Shared`, `Children`,
 `References`, `Backrefs`, ...). Nothing lists every block, so a browser walks
 a folder at a time from `Roots` and `Shared`.

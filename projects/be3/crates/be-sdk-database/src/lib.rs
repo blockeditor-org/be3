@@ -1,9 +1,9 @@
 use beui::Overflow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use be_sdk_beui::be_block_content;
 use be_sdk_beui::be_block_content::be_block_model::{BlockRef, Touched};
 use be_sdk_beui::be_block_content::{Misread, ObjectId, unread as unread_words};
+use be_sdk_beui::{LiveExt, be_block_content};
 pub use be_sdk_ui_database::ValueLabels;
 use be_sdk_ui_database::{
     DatabaseValueChange, block_reference_text, database_value_text, field_type_label,
@@ -836,7 +836,7 @@ pub fn watch_inverses(
                 target,
                 editor
                     .blocks()
-                    .watch(be_sdk_beui::BlockQuery::Backrefs(target)),
+                    .blocks(be_sdk_beui::BlockQuery::Backrefs(target)),
             ));
         }
         let Some((_, backrefs)) = held.as_ref().filter(|(_, list)| list.read().is_ok()) else {
@@ -956,8 +956,12 @@ pub fn watch_row_labels(
     let blocks = editor.blocks();
     let unreachable = create_memo(move || {
         databases.with(|databases| {
-            let refused =
-                |database: &Uuid| blocks.info(*database).is_some_and(|info| info.no_access());
+            let refused = |database: &Uuid| {
+                blocks
+                    .info(*database)
+                    .read()
+                    .is_some_and(|info| info.no_access())
+            };
             databases
                 .iter()
                 .copied()

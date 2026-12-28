@@ -8,13 +8,18 @@ use std::{
 };
 
 use crate::asked::{Asked, Task, asking};
+use crate::live::{Live, Subject, Told};
 use crate::network::{Request, Response};
 use crate::state::{Counted, Subscription};
+use be_block_content::presence::PresenceKind;
 use be_lib_geometry::{Rect, Vec2};
+use be_lib_ready::{Pending, Ready};
 use be_sdk_api::ClipItem;
 use be_sdk_api::Insets;
 use be_sdk_api::TopBar;
-use be_sdk_api::blocks::{BlockHistory, BlockSubject, HistoryRequest, OpenRequest, ShowBlock};
+use be_sdk_api::blocks::{
+    BlockHistory, BlockSubject, BlockValue, HistoryRequest, HostingHere, OpenRequest, ShowBlock,
+};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
@@ -104,8 +109,6 @@ pub struct ShownPresence {
     pub kind: Uuid,
     pub value: Option<Vec<u8>>,
 }
-
-type Peers = (u64, Vec<PeerPresence>);
 
 const PEER_MESSAGE_LIMIT: usize = 4096;
 
@@ -384,21 +387,12 @@ struct View {
     scale: f32,
 }
 
+/// What came that the editor takes from the host once (`EditorHost::pushed`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Pushed {
-    Peers,
-    Histories,
-    Artifacts,
-    Focus,
-    Catalog,
     Shows,
-    Version,
-    Members,
-    Watches,
     PeerMessages,
-    Heads,
     Docks,
-    Searches,
     /// The editor was opened at a place in its block (`take_reveal`).
     Reveal,
     /// A host component's block's host channel members came, spoke or went
@@ -407,30 +401,6 @@ pub enum Pushed {
     /// A Join member's host channel opened, closed or carried what the host said
     /// (`take_channel_events`).
     Channel,
-    /// Whether this device hosts the editor's block changed (`hosting`).
-    Hosting,
-}
-
-impl Pushed {
-    pub const ALL: [Self; 17] = [
-        Self::Peers,
-        Self::Histories,
-        Self::Artifacts,
-        Self::Focus,
-        Self::Catalog,
-        Self::Shows,
-        Self::Version,
-        Self::Members,
-        Self::Watches,
-        Self::PeerMessages,
-        Self::Heads,
-        Self::Docks,
-        Self::Searches,
-        Self::Reveal,
-        Self::MemberEvents,
-        Self::Channel,
-        Self::Hosting,
-    ];
 }
 
 type Opening = Box<dyn FnOnce(&EditorHost, EditorInstanceId)>;
@@ -438,9 +408,7 @@ type Opening = Box<dyn FnOnce(&EditorHost, EditorInstanceId)>;
 #[derive(Default)]
 struct Watches {
     values: HashMap<TypeId, Rc<dyn Any>>,
-    revisions: HashMap<TypeId, u64>,
     watched: HashSet<TypeId>,
-    changed: crate::state::Callbacks<TypeId, dyn Fn()>,
     opening: Vec<Opening>,
     calls: Vec<Box<dyn FnOnce()>>,
 }
@@ -501,11 +469,8 @@ pub struct EditorHost {
     card: Rc<Cell<bool>>,
     dialog_requests: Rc<RefCell<Vec<(Uuid, ShellDialog)>>>,
     history_requests: Rc<RefCell<Vec<HistoryRequest>>>,
-    pushed: Rc<[Cell<u64>; Pushed::ALL.len()]>,
-    on_pushed: Rc<crate::state::Callbacks<Pushed, dyn Fn()>>,
     /// Another app asked something of it (`Pushed::Shows`) since `take_asked_by_another_app`.
     asked_by_another_app: Rc<Cell<bool>>,
-    extensions: Rc<RefCell<HashMap<TypeId, Rc<dyn Any>>>>,
     reads: Rc<Cell<u64>>,
     /// The last id given a gesture of this editor's (`LiveContent::begin_gesture`), unique
     /// across the blocks it edits.
@@ -521,27 +486,17 @@ pub struct EditorHost {
     drags_heard: Rc<RefCell<Vec<DragHeard>>>,
     /// It heard a drop it has yet to answer.
     drop_owed: Rc<Cell<bool>>,
-    hosting: Rc<Cell<Option<be_sdk_api::blocks::HostingHere>>>,
+    hosting: Rc<Cell<Option<HostingHere>>>,
     shows: Rc<RefCell<Vec<ShowBlock>>>,
     focused: Rc<RefCell<Focus>>,
-    artifacts: Rc<RefCell<HashMap<Uuid, ArtifactState>>>,
-    watched_artifacts: Rc<RefCell<Vec<Uuid>>>,
-    histories: Rc<RefCell<HashMap<Uuid, BlockHistory>>>,
-    heads: Rc<RefCell<HashMap<Uuid, HeadRead>>>,
-    /// A watch of artifacts, version or members changed since `take_block_subjects`.
-    subjects_changed: Rc<Cell<bool>>,
+    /// What the host answered of each subject watched, but for blocks and their sizes, which the
+    /// graph has.
+    answers: Rc<RefCell<HashMap<BlockSubject, BlockValue>>>,
     searches: Rc<RefCell<HashMap<crate::Search, crate::SearchResults>>>,
     watched_searches: Rc<Counted<crate::Search>>,
     simulated_access: Rc<RefCell<Vec<(Uuid, AccessLevel)>>>,
-    version_status: Rc<RefCell<Option<be_sdk_api::VersionStatus>>>,
-    version_watched: Rc<Cell<bool>>,
-    // The block's members or why the host could not list them, absent until it answers.
-    #[allow(clippy::type_complexity)]
-    members: Rc<RefCell<Option<Result<Vec<BlockMember>, Failure>>>>,
-    members_watched: Rc<Cell<bool>>,
     shows_watched: Rc<Cell<bool>>,
     block_types: Rc<RefCell<Rc<BlockCatalog>>>,
-    block_types_known: Rc<Cell<bool>>,
     instance: Rc<Cell<Option<EditorInstanceId>>>,
     tasks: Rc<RefCell<Vec<Task>>>,
     editable: Rc<Cell<bool>>,
@@ -592,8 +547,7 @@ pub struct EditorHost {
     watched_content: Rc<RefCell<std::collections::BTreeMap<Uuid, Uuid>>>,
     seeded: Rc<RefCell<Vec<SeededContent>>>,
     shown: Rc<RefCell<Vec<ShownPresence>>>,
-    peers: Rc<RefCell<HashMap<Option<Uuid>, Peers>>>,
-    next_peers: Rc<Cell<u64>>,
+    peers: Rc<RefCell<HashMap<Option<Uuid>, Vec<PeerPresence>>>>,
     peer_messages: Rc<RefCell<PeerMessages>>,
     reported_content: Rc<RefCell<Option<std::collections::BTreeMap<Uuid, Uuid>>>>,
     graph: Rc<crate::graph::GraphState>,
@@ -640,21 +594,15 @@ impl EditorHost {
         *self.capabilities.borrow_mut() = capabilities;
     }
 
-    pub fn revision(&self, pushed: Pushed) -> u64 {
-        self.read();
-        self.pushed[pushed as usize].get()
+    fn told(&self) -> &Rc<Told> {
+        &self.graph.told
     }
 
     pub(crate) fn push(&self, pushed: Pushed) {
-        let revision = &self.pushed[pushed as usize];
-        revision.set(revision.get() + 1);
         if matches!(pushed, Pushed::Shows) {
             self.asked_by_another_app.set(true);
         }
-        self.changed();
-        for run in self.on_pushed.of([&pushed]) {
-            run();
-        }
+        self.told().changed(Subject::Pushed(pushed));
     }
 
     /// Whether another app asked something of this editor (`Pushed::Shows`) since last asked.
@@ -663,36 +611,20 @@ impl EditorHost {
         self.asked_by_another_app.take()
     }
 
-    pub fn on_pushed(&self, pushed: Pushed, run: impl Fn() + 'static) -> Subscription {
-        self.on_pushed.add(pushed, Rc::new(run))
-    }
-
-    pub fn extension<T: Default + 'static>(&self) -> Rc<T> {
-        let held = self
-            .extensions
-            .borrow()
-            .get(&TypeId::of::<T>())
-            .cloned()
-            .and_then(|held| held.downcast::<T>().ok());
-        if let Some(held) = held {
-            return held;
-        }
-        let made = Rc::new(T::default());
-        self.extensions
-            .borrow_mut()
-            .insert(TypeId::of::<T>(), Rc::clone(&made) as Rc<dyn Any>);
-        made
+    /// Changes each time the host pushes `pushed`, which is then there to take.
+    pub fn pushed(&self, pushed: Pushed) -> Live<()> {
+        Live::new(self.told(), Subject::Pushed(pushed), || ())
     }
 
     /// A flag raised whenever anything the editor mirrors from the host changes, or the
     /// graph defers a change until the next frame, and raised to begin with: an editor's
     /// frame reads the host only when its flag is up, and takes it down.
     pub fn change_flag(&self) -> Rc<Cell<bool>> {
-        self.graph.changes.flag()
+        self.told().flag()
     }
 
     fn changed(&self) {
-        self.graph.changes.raise();
+        self.told().raise();
     }
 
     /// How many times anything read the state the host pushed (every getter an editor's
@@ -801,15 +733,16 @@ impl EditorHost {
     /// Whether this device hosts the editor's block (projects/be3/guides/blocks/hosted.md, "Hosting"): runs
     /// its host component, and keeps hosting it after its editors here close
     /// (`keep_hosting`). `No` until the host says otherwise.
-    pub fn hosting(&self) -> be_sdk_api::blocks::HostingHere {
-        self.hosting
-            .get()
-            .unwrap_or(be_sdk_api::blocks::HostingHere::No)
+    pub fn hosting(&self) -> Live<HostingHere> {
+        let hosting = Rc::clone(&self.hosting);
+        Live::new(self.told(), Subject::Hosting, move || {
+            hosting.get().unwrap_or(HostingHere::No)
+        })
     }
 
-    pub(crate) fn set_hosting(&self, hosting: be_sdk_api::blocks::HostingHere) {
+    pub(crate) fn set_hosting(&self, hosting: HostingHere) {
         self.hosting.set(Some(hosting));
-        self.push(Pushed::Hosting);
+        self.told().changed(Subject::Hosting);
     }
 
     /// Keeps this device hosting `block_id` after its last editor here closes, or no longer.
@@ -923,22 +856,16 @@ impl EditorHost {
         self.push(Pushed::Shows);
     }
 
-    pub fn watched<W: Watched>(&self) -> Option<W::Value> {
+    /// What the host says of `W`: none until it does, or where it has no such thing.
+    pub fn watched<W: Watched>(&self) -> Live<Option<W::Value>> {
         self.watch::<W>();
-        self.watches
-            .borrow()
-            .values
-            .get(&TypeId::of::<W>())
-            .and_then(|value| value.downcast_ref::<W::Value>())
-            .cloned()
-    }
-
-    pub fn offers<W: Watched>(&self) -> bool {
-        self.watch::<W>();
-        self.watches
-            .borrow()
-            .values
-            .contains_key(&TypeId::of::<W>())
+        let watches = Rc::clone(&self.watches);
+        let watch = TypeId::of::<W>();
+        Live::new(self.told(), Subject::Watch(watch), move || {
+            let watches = watches.borrow();
+            let value = watches.values.get(&watch)?;
+            value.downcast_ref::<W::Value>().cloned()
+        })
     }
 
     fn watch<W: Watched>(&self) {
@@ -998,40 +925,13 @@ impl EditorHost {
         {
             return;
         }
-        *watches.revisions.entry(key).or_default() += 1;
         watches.values.insert(key, Rc::new(value.clone()));
-        let runs = watches.changed.of([&key]);
         drop(watches);
-        self.push(Pushed::Watches);
-        for run in runs {
-            run();
-        }
+        self.told().changed(Subject::Watch(key));
         // A value comes from a task, not from a call the host made to the editor, so nothing
         // else tells the runtime this editor has a frame to draw: without it the page keeps
         // what it showed until something else wakes the editor.
         self.waker.wake();
-    }
-
-    pub fn on_watched<W: Watched>(&self, run: impl Fn() + 'static) -> Subscription {
-        self.on_watched_of(TypeId::of::<W>(), run)
-    }
-
-    pub fn on_watched_of(&self, watch: TypeId, run: impl Fn() + 'static) -> Subscription {
-        self.watches.borrow().changed.add(watch, Rc::new(run))
-    }
-
-    pub fn watch_revision<W: Watched>(&self) -> u64 {
-        self.watch_revision_of(TypeId::of::<W>())
-    }
-
-    pub fn watch_revision_of(&self, watch: TypeId) -> u64 {
-        self.read();
-        self.watches
-            .borrow()
-            .revisions
-            .get(&watch)
-            .copied()
-            .unwrap_or_default()
     }
 
     pub(crate) fn take_watch_openings(&self) -> Vec<Opening> {
@@ -1052,8 +952,12 @@ impl EditorHost {
         self.push(Pushed::Shows);
     }
 
-    pub fn focused_block(&self) -> Focus {
-        self.focused.borrow().clone()
+    /// Where the person is, in any app.
+    pub fn focused(&self) -> Live<Focus> {
+        let focused = Rc::clone(&self.focused);
+        Live::new(self.told(), Subject::Focus, move || {
+            focused.borrow().clone()
+        })
     }
 
     /// The editor's focus is now `focused`, which the host makes the focus every editor hears
@@ -1063,65 +967,101 @@ impl EditorHost {
         if *self.focused.borrow() == focused {
             return;
         }
-        self.set_focused_block(focused);
+        self.set_focused(focused);
         self.waker.wake();
     }
 
-    pub fn watch_artifacts(&self, blocks: impl IntoIterator<Item = Uuid>) {
-        let mut blocks: Vec<Uuid> = blocks.into_iter().collect();
-        blocks.sort();
-        blocks.dedup();
-        let mut watched = self.watched_artifacts.borrow_mut();
-        if *watched != blocks {
-            *watched = blocks;
-            self.subjects_changed.set(true);
-        }
+    /// The state of an artifact block, none until the host answers, or where it knows of none.
+    pub fn artifact(&self, block: Uuid) -> Live<Option<ArtifactState>> {
+        let subject = BlockSubject::Artifact(block);
+        self.answered(subject, |value| match value {
+            BlockValue::Artifact(state) => state.clone(),
+            _ => None,
+        })
     }
 
-    pub fn artifact(&self, block_id: Uuid) -> Option<ArtifactState> {
-        self.artifacts.borrow().get(&block_id).cloned()
+    /// The undo history of a block, none until the host answers: its head changes with every
+    /// edit saved.
+    pub fn history(&self, block: Uuid) -> Live<Option<BlockHistory>> {
+        let subject = BlockSubject::History(block);
+        self.answered(subject, |value| match value {
+            BlockValue::History(history) => Some(*history),
+            _ => None,
+        })
     }
 
-    /// Follows a block's undo history, for `history` to say, until dropped: its head changes
-    /// with every edit saved.
-    pub fn watch_history(&self, block: Uuid) -> Subscription {
-        self.graph.watches.hold(BlockSubject::History(block))
+    /// The head stored for a block.
+    pub fn stored_head(&self, block: Uuid) -> Live<Ready<HeadRead>> {
+        let subject = BlockSubject::Head(block);
+        self.awaited(subject, |value| match value {
+            BlockValue::Head(head) => Ok(head.clone()),
+            _ => Err(Pending::Loading),
+        })
+        .held_by(self.graph.watches.hold(subject))
     }
 
-    /// The undo history of a block watched, None until the host answers.
-    pub fn history(&self, block_id: Uuid) -> Option<BlockHistory> {
-        self.histories.borrow().get(&block_id).copied()
+    /// Where the editor's own block stands against its repository.
+    pub fn version_status(&self) -> Live<Ready<be_sdk_api::VersionStatus>> {
+        self.graph.watches.keep(BlockSubject::Version);
+        self.awaited(BlockSubject::Version, |value| match value {
+            BlockValue::Version(status) => Ok(status.clone()),
+            _ => Err(Pending::Loading),
+        })
     }
 
-    pub fn set_history(&self, block_id: Uuid, history: BlockHistory) {
-        self.graph.watches.heard(&BlockSubject::History(block_id));
-        self.histories.borrow_mut().insert(block_id, history);
-        self.push(Pushed::Histories);
+    /// The accounts that may view the editor's own block, each named by its contact card or by
+    /// what the server says (`BlockMember::verified`), answered again as they change.
+    pub fn members(&self) -> Live<Ready<Vec<BlockMember>>> {
+        self.graph.watches.keep(BlockSubject::Members);
+        self.awaited(BlockSubject::Members, |value| match value {
+            BlockValue::Members(Ok(members)) => Ok(members.clone()),
+            BlockValue::Members(Err(failure)) => Err(Pending::Failed(failure.to_string())),
+            _ => Err(Pending::Loading),
+        })
     }
 
-    /// Follows the head stored for a block, for `head` to say, until dropped.
-    pub fn watch_head(&self, block: Uuid) -> Subscription {
-        self.graph.watches.hold(BlockSubject::Head(block))
+    fn answered<T: 'static>(
+        &self,
+        subject: BlockSubject,
+        read: fn(&BlockValue) -> Option<T>,
+    ) -> Live<Option<T>> {
+        let answers = Rc::clone(&self.answers);
+        Live::new(self.told(), Subject::Block(subject), move || {
+            answers.borrow().get(&subject).and_then(read)
+        })
+        .held_by(self.graph.watches.hold(subject))
     }
 
-    pub fn head(&self, block: Uuid) -> Option<HeadRead> {
-        self.heads.borrow().get(&block).cloned()
+    fn awaited<T: 'static>(
+        &self,
+        subject: BlockSubject,
+        read: fn(&BlockValue) -> Ready<T>,
+    ) -> Live<Ready<T>> {
+        let answers = Rc::clone(&self.answers);
+        Live::awaited(self.told(), Subject::Block(subject), move || {
+            answers
+                .borrow()
+                .get(&subject)
+                .map_or(Err(Pending::Loading), read)
+        })
     }
 
-    pub fn set_head(&self, block: Uuid, head: HeadRead) {
-        self.graph.watches.heard(&BlockSubject::Head(block));
-        self.heads.borrow_mut().insert(block, head);
-        self.push(Pushed::Heads);
+    /// Keeps what the host answered of `subject`, one of those `answers` has.
+    pub(crate) fn answer(&self, subject: BlockSubject, value: BlockValue) {
+        self.graph.watches.heard(&subject);
+        self.answers.borrow_mut().insert(subject, value);
+        self.told().changed(Subject::Block(subject));
     }
 
-    /// Follows a search's results, for `search` to say, until dropped.
-    pub fn watch_search(&self, search: crate::Search) -> Subscription {
-        self.watched_searches.hold(search)
-    }
-
-    /// A watched search's latest results; none until the host answers.
-    pub fn search(&self, search: &crate::Search) -> Option<crate::SearchResults> {
-        self.searches.borrow().get(search).cloned()
+    /// A search's latest results (projects/be3/guides/blocks/host.md, "Search"): none until the
+    /// host answers, which it does again whenever an index changes.
+    pub fn search(&self, search: crate::Search) -> Live<Option<crate::SearchResults>> {
+        let held = self.watched_searches.hold(search.clone());
+        let (searches, asked) = (Rc::clone(&self.searches), search.clone());
+        Live::new(self.told(), Subject::Search(search), move || {
+            searches.borrow().get(&asked).cloned()
+        })
+        .held_by(held)
     }
 
     pub(crate) fn take_search_watch(&self) -> Option<Vec<crate::Search>> {
@@ -1137,8 +1077,8 @@ impl EditorHost {
 
     pub fn set_search(&self, search: crate::Search, results: crate::SearchResults) {
         self.watched_searches.heard(&search);
-        self.searches.borrow_mut().insert(search, results);
-        self.push(Pushed::Searches);
+        self.searches.borrow_mut().insert(search.clone(), results);
+        self.told().changed(Subject::Search(search));
     }
 
     pub fn undo(&self, block_id: Uuid) {
@@ -1147,16 +1087,6 @@ impl EditorHost {
 
     pub fn redo(&self, block_id: Uuid) {
         self.command(block_id, BlockCommand::Redo);
-    }
-
-    pub fn set_artifact(&self, block_id: Uuid, state: Option<ArtifactState>) {
-        let mut artifacts = self.artifacts.borrow_mut();
-        match state {
-            Some(state) => artifacts.insert(block_id, state),
-            None => artifacts.remove(&block_id),
-        };
-        drop(artifacts);
-        self.push(Pushed::Artifacts);
     }
 
     pub fn regenerate_artifact(&self, block_id: Uuid) {
@@ -1211,9 +1141,9 @@ impl EditorHost {
         std::mem::take(&mut self.told.borrow_mut())
     }
 
-    pub(crate) fn set_focused_block(&self, focused: Focus) {
+    pub(crate) fn set_focused(&self, focused: Focus) {
         *self.focused.borrow_mut() = focused;
-        self.push(Pushed::Focus);
+        self.told().changed(Subject::Focus);
     }
 
     /// Drags something out of the editor, held by a pointer pressing one of its views: the host
@@ -1380,81 +1310,26 @@ impl EditorHost {
         self.command(block_id, BlockCommand::Version(command));
     }
 
-    pub fn set_version_status(&self, status: be_sdk_api::VersionStatus) {
-        *self.version_status.borrow_mut() = Some(status);
-        self.push(Pushed::Version);
-    }
-
-    pub fn watch_version(&self) {
-        if !self.version_watched.replace(true) {
-            self.subjects_changed.set(true);
-        }
-    }
-
-    pub fn set_members(&self, members: Result<Vec<BlockMember>, Failure>) {
-        *self.members.borrow_mut() = Some(members);
-        self.push(Pushed::Members);
-    }
-
-    /// Asks for the accounts that may view the editor's own block, named (`members`).
-    pub fn watch_members(&self) {
-        if !self.members_watched.replace(true) {
-            self.subjects_changed.set(true);
-        }
-    }
-
-    /// The members of the editor's own block, none until the host answers.
-    pub fn members(&self) -> Option<Result<Vec<BlockMember>, Failure>> {
-        self.members.borrow().clone()
-    }
-
     /// Everything the editor watches through `block-watch`, once it changed since the last
     /// call.
     pub(crate) fn take_block_subjects(&self) -> Option<std::collections::BTreeSet<BlockSubject>> {
-        let watched = self.graph.watches.take_changed();
-        if !(self.subjects_changed.replace(false) || watched) {
+        let watches = &self.graph.watches;
+        if !watches.take_changed() {
             return None;
         }
-        let holds = |subject: BlockSubject| self.graph.watches.holds(&subject);
         self.graph.let_go();
-        self.histories
+        self.answers
             .borrow_mut()
-            .retain(|block, _| holds(BlockSubject::History(*block)));
-        self.heads
-            .borrow_mut()
-            .retain(|block, _| holds(BlockSubject::Head(*block)));
-        let mut subjects: std::collections::BTreeSet<BlockSubject> =
-            self.graph.watches.keys().into_iter().collect();
-        subjects.extend(
-            self.watched_artifacts
-                .borrow()
-                .iter()
-                .copied()
-                .map(BlockSubject::Artifact),
-        );
-        if self.version_watched.get() {
-            subjects.insert(BlockSubject::Version);
-        }
-        if self.members_watched.get() {
-            subjects.insert(BlockSubject::Members);
-        }
-        Some(subjects)
+            .retain(|subject, _| watches.holds(subject));
+        Some(watches.keys().into_iter().collect())
     }
 
-    pub fn version_status(&self) -> be_sdk_api::VersionStatus {
-        self.version_status.borrow().clone().unwrap_or_default()
-    }
-
-    pub fn version_known(&self) -> bool {
-        self.version_status.borrow().is_some()
-    }
-
-    pub fn block_types_known(&self) -> bool {
-        self.block_types_known.get()
-    }
-
-    pub fn block_types(&self) -> Rc<BlockCatalog> {
-        Rc::clone(&self.block_types.borrow())
+    /// The types blocks have, by which they are named and opened.
+    pub fn block_types(&self) -> Live<Rc<BlockCatalog>> {
+        let types = Rc::clone(&self.block_types);
+        Live::new(self.told(), Subject::Catalog, move || {
+            Rc::clone(&types.borrow())
+        })
     }
 
     pub fn editable(&self) -> bool {
@@ -1890,17 +1765,23 @@ impl EditorHost {
     }
 
     pub fn set_peers(&self, block: Option<Uuid>, peers: Vec<PeerPresence>) {
-        let revision = self.next_peers.get() + 1;
-        self.next_peers.set(revision);
-        self.peers.borrow_mut().insert(block, (revision, peers));
-        self.push(Pushed::Peers);
+        self.peers.borrow_mut().insert(block, peers);
+        self.told().changed(Subject::Peers);
         self.waker.wake();
     }
 
-    pub fn peers_since(&self, block: Option<Uuid>, seen: u64) -> Option<(u64, Vec<PeerPresence>)> {
-        let peers = self.peers.borrow();
-        let (revision, held) = peers.get(&block)?;
-        (*revision != seen).then(|| (*revision, held.clone()))
+    /// What each other device that shows the editor's block shares there of kind `P`, by the
+    /// device.
+    pub fn peers<P: PresenceKind + 'static>(&self) -> Live<Vec<(u64, P)>> {
+        self.hear_of();
+        let peers = Rc::clone(&self.peers);
+        Live::new(self.told(), Subject::Peers, move || {
+            let peers = peers.borrow();
+            let own = peers.get(&None).into_iter().flatten();
+            own.filter(|peer| peer.kind == P::ID)
+                .filter_map(|peer| P::decoded(&peer.value).map(|value| (peer.client, value)))
+                .collect()
+        })
     }
 
     pub fn send_to_peers(
@@ -2722,8 +2603,7 @@ impl EditorHost {
 
     pub(crate) fn set_block_types(&self, catalog: Rc<BlockCatalog>) {
         *self.block_types.borrow_mut() = catalog;
-        self.block_types_known.set(true);
-        self.push(Pushed::Catalog);
+        self.told().changed(Subject::Catalog);
     }
 
     /// Every block the account's settings on this device are read from, with its type, as the
@@ -2786,13 +2666,13 @@ impl EditorHost {
         }
     }
 
-    pub fn flush_graph(&self) {
+    pub fn flush_changes(&self) {
         self.read();
-        self.graph.flush();
+        self.told().flush();
     }
 
-    pub fn defer_graph_changes_unless(&self, ready: impl Fn() -> bool + 'static) {
-        self.graph.defer_unless(Rc::new(ready));
+    pub fn defer_changes_unless(&self, ready: impl Fn() -> bool + 'static) {
+        self.told().defer_unless(Rc::new(ready));
     }
 
     pub fn set_blocks(&self, query: crate::BlockQuery, blocks: Vec<crate::BlockInfo>) {

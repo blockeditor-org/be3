@@ -22,7 +22,7 @@ use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{PointerId, PointerPress, Pos2, Rect, Thumbhash, Vec2, pos2};
-use be_sdk_beui::{Arrival, BlockFilter, ChildState, Editor, InteractionMode, ResizeMode};
+use be_sdk_beui::{Arrival, BlockFilter, ChildState, Editor, InteractionMode, LiveExt, ResizeMode};
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
 use be_sdk_database::DatabaseBlockPickRequest;
@@ -719,10 +719,10 @@ impl CanvasState {
         let editing_text = create_signal(None);
         let dependencies = editor
             .blocks()
-            .watch(BlockQuery::References(editor.block_id()));
+            .blocks(BlockQuery::References(editor.block_id()));
         let references = create_memo(move || dependencies.read());
         let labels = create_memo(move || {
-            let catalog = editor.block_types();
+            let catalog = editor.block_types().read();
             Ok(references
                 .get()?
                 .iter()
@@ -734,7 +734,7 @@ impl CanvasState {
         // has the type the host's types chose for it.
         let made = editor
             .blocks()
-            .watch(BlockQuery::Children(editor.block_id()));
+            .blocks(BlockQuery::Children(editor.block_id()));
         let children = create_memo(move || made.read());
         let types = create_memo(move || {
             let mut types: HashMap<Uuid, Uuid> = children.with(|children| {
@@ -823,7 +823,7 @@ impl CanvasState {
             board: beui::styled::drag_board(),
         });
 
-        let peers = editor.peers::<CanvasCursor>();
+        let peers = editor.peers::<CanvasCursor>().signal();
         let own_stroke = create_memo(move || {
             gesture.with(|gesture| match gesture {
                 Some(Gesture::Pen { id, .. }) => Some(*id),
@@ -1011,11 +1011,13 @@ impl CanvasState {
     }
 
     pub(crate) fn block_type_of(&self, id: Uuid) -> Option<Uuid> {
-        self.types
-            .get()
-            .get(&id)
-            .copied()
-            .or_else(|| self.editor.blocks().info(id).map(|info| info.block_type))
+        self.types.get().get(&id).copied().or_else(|| {
+            self.editor
+                .blocks()
+                .info(id)
+                .read()
+                .map(|info| info.block_type)
+        })
     }
 
     pub(crate) fn child_state(&self, entity: Uuid) -> ChildState {
@@ -3618,7 +3620,11 @@ impl CanvasState {
             Some(paste.canvas)
         });
         let access = create_memo(move || {
-            let blocks = state.editor.watch_blocks(BlockQuery::Block(source.get()?));
+            let blocks = state
+                .editor
+                .blocks()
+                .blocks(BlockQuery::Block(source.get()?))
+                .signal();
             Some(blocks)
         });
         create_effect(move || {

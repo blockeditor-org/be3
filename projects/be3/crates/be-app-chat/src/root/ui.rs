@@ -17,7 +17,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     BlockFilter, BlockLink, BlockQuery, ChildTarget, ContentProjection, Editor, KeptEdit,
-    LayeredSettings, PickedFile, utc_offset, watch_block_label,
+    LayeredSettings, LiveExt, PickedFile, utc_offset, watch_block_label,
 };
 use be_type_chat::{ChatContent, ChatEntry, ChatLog, ChatReads, Shown};
 use beui::{Align, Direction, ScrollPosition};
@@ -133,7 +133,7 @@ struct Names {
 
 impl Names {
     fn new(editor: Editor, me: Uuid) -> Self {
-        let members = editor.members();
+        let members = editor.members().signal();
         Self {
             me,
             members: create_memo(move || {
@@ -211,8 +211,8 @@ struct Pending {
 type Attached = Memo<HashMap<Uuid, (Uuid, bool)>>;
 
 fn attached(editor: Editor, block: Uuid) -> Attached {
-    let children = editor.blocks().watch(BlockQuery::Children(block));
-    let references = editor.blocks().watch(BlockQuery::References(block));
+    let children = editor.blocks().blocks(BlockQuery::Children(block));
+    let references = editor.blocks().blocks(BlockQuery::References(block));
     let found = create_signal(HashMap::new());
     create_binding(move || {
         let mut known = HashMap::new();
@@ -370,7 +370,7 @@ fn PendingChip(editor: Editor, pending: Pending, link_id: String) -> NodeId {
     // not a deleted block's.
     let glyph = create_memo(move || {
         be_sdk_beui::be_sdk_ui::BlockLabel::new(
-            editor.block_types().as_ref(),
+            editor.block_types().read().as_ref(),
             pending.block_type,
             None,
             false,

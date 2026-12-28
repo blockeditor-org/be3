@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewStateKind};
 use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
-use be_lib_ready::{Pending, Ready};
 use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId, ViewTarget};
 use uuid::Uuid;
 
@@ -235,7 +234,6 @@ struct Inner {
     seen_ratio: Cell<Option<f32>>,
     shown: RefCell<ShownEditor>,
     on_shown: Callbacks<(), dyn Fn(&ShownEditor)>,
-    on_pumped: Callbacks<(), dyn Fn()>,
     children: children::Children,
     wakes: Rc<RefCell<Vec<Wake>>>,
     next_wake: Cell<u64>,
@@ -268,7 +266,6 @@ impl EditorCore {
             pushed,
             seen_ratio: Cell::new(None),
             on_shown: Callbacks::default(),
-            on_pumped: Callbacks::default(),
             children: children::Children::default(),
             wakes: Rc::default(),
             next_wake: Cell::new(0),
@@ -301,10 +298,6 @@ impl EditorCore {
 
     pub fn shown(&self) -> ShownEditor {
         self.0.shown.borrow().clone()
-    }
-
-    pub fn on_pumped(&self, run: impl Fn() + 'static) -> Subscription {
-        self.0.on_pumped.add((), Rc::new(run))
     }
 
     pub fn on_shown(&self, run: impl Fn(&ShownEditor) + 'static) -> Subscription {
@@ -436,13 +429,6 @@ impl EditorCore {
             .create_of_file(file, BlockParent::Block(self.0.block))
     }
 
-    pub fn version_status(&self) -> Ready<crate::VersionStatus> {
-        match self.0.host.version_known() {
-            true => Ok(self.0.host.version_status()),
-            false => Err(Pending::Loading),
-        }
-    }
-
     pub fn version(&self, command: crate::VersionCommand) {
         self.0.host.version(self.0.block, command);
     }
@@ -464,17 +450,6 @@ impl EditorCore {
             }
         });
         (self.0.host.waker().noting(woken), unsubscribe)
-    }
-
-    pub fn new_peers<P: PresenceKind>(&self, seen: &Cell<u64>) -> Option<Vec<(u64, P)>> {
-        let (latest, held) = self.0.host.peers_since(None, seen.get())?;
-        seen.set(latest);
-        Some(
-            held.iter()
-                .filter(|peer| peer.kind == P::ID)
-                .filter_map(|peer| P::decoded(&peer.value).map(|value| (peer.client, value)))
-                .collect(),
-        )
     }
 
     pub fn new_peer_messages<M: ChannelKind>(&self, seen: &Cell<u64>) -> Vec<(u64, M)> {
@@ -654,7 +629,7 @@ impl EditorCore {
         let rescaled = inner.seen_ratio.replace(Some(ratio)) != Some(ratio);
         let pushed = inner.pushed.replace(false) | rescaled;
         if pushed {
-            inner.host.flush_graph();
+            inner.host.flush_changes();
         }
         let mut due = std::mem::take(&mut *inner.contents.due.borrow_mut());
         if pushed {
@@ -666,9 +641,6 @@ impl EditorCore {
             if woken.swap(false, Ordering::AcqRel) {
                 run();
             }
-        }
-        for run in inner.on_pumped.all() {
-            run();
         }
         let mut shown = inner.shown.borrow().clone();
         shown.placed = inner.content_rect.get();

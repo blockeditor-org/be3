@@ -148,9 +148,10 @@ you would anyway; ending it again sends nothing.
 ### What the host says
 
 Unasked, the host's news arrives as signals on the `Editor`, written at the top
-of the frame it was delivered for: `drag()`, `files()`, `audio()`,
-`history(block)`, `focused_block()`, `peers::<P>()`, `editable()`,
-`chrome_shown()`, `canvas()`/`scale()` and so on. An effect that reads one
+of the frame it was delivered for: `drag()`, `files()`, `audio()`, `editable()`,
+`chrome_shown()`, `canvas()`/`scale()` and so on. What it knows of blocks and people is
+a `Live`: `history(block)`, `focused()`, `peers::<P>()`, `blocks().info(id)`, read with
+`.read()` or as a memo with `.signal()`. An effect that reads one
 runs again when it changes; nothing is polled. Answers to requests arrive
 through `editor.then(asked, answered)` ([apps/host_services.md](apps/host_services.md)).
 
