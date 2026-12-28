@@ -72,8 +72,15 @@ touch: starting, scrolling and opening notes, typing with the space the keyboard
 back, searching, put away and brought back, and with the server gone (`Server::reachable`). A
 scenario is a file of its own beside `gestures.rs`, made of `Host::gesture`, `twice` and
 `left_alone`, with its name in `main.rs` and an entry in the suite. It stands for the work a phone
-does, not for its speed. No scenario lives in the desktop yet: `app-gestures` leaves everything it
-opened alone for a minute, and goes through no session of a person.
+does, not for its speed.
+
+`app-desktop` (`host-bench desktop`) is the desktop a person lives in, on an ordinary display with a mouse
+and at the PineNote's size on e-paper with a finger: its panels, sessions and their tabs, carried, split and
+resized, windows switched, snapped and maximized, and a minute left alone with nothing open, with two sessions
+and with programs beside one. The sessions run without drawing; the part with programs draws, as only a host
+that draws is a compositor. Several displays are `app-drags`'. The code cache is written now and then
+(be-wasm-host's `cache.rs`), some 60 ms of CPU that lands in whichever action it falls in: add up a panel's
+actions before calling one slower.
 
 The suite's `app-recorder` (`host-bench recorder`) does the same gestures, scrolls far and leaves
 everything alone for a minute, by one host, with recording for bug reports off, on, on and off again
