@@ -28,7 +28,7 @@ impl TextField for TextBody {
     fn settings(&self, content: &Content<TextBlock>) -> Option<(TextLanguage, TextIndentation)> {
         Some((
             editor_language(&content.field(ObjectId::ROOT, TextBlock::LANGUAGE)),
-            editor_indentation(content.field(ObjectId::ROOT, TextBlock::INDENTATION)),
+            editor_indentation(TextBlock::indentation(content)),
         ))
     }
 
@@ -62,7 +62,7 @@ pub fn block_language(language: TextLanguage) -> be_type_text::TextLanguage {
 /// What the editor takes a text to be in: one of a language it does not know is plain.
 pub fn editor_language(language: &be_type_text::TextLanguage) -> TextLanguage {
     match language.extension() {
-        "md" => TextLanguage::Markdown,
+        "md" | "markdown" => TextLanguage::Markdown,
         "rs" => TextLanguage::Rust,
         "zig" => TextLanguage::Zig,
         "toml" => TextLanguage::Toml,

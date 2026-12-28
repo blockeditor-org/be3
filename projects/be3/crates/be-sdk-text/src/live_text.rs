@@ -359,6 +359,9 @@ impl<F: TextField> Document for LiveText<F> {
 
     fn set_language(&self, language: TextLanguage) {
         let mut state = self.write_state();
+        if state.language == language {
+            return;
+        }
         state.language = language;
         state.bump(None);
         self.send(&mut state, self.field.set_language(language));
@@ -366,6 +369,9 @@ impl<F: TextField> Document for LiveText<F> {
 
     fn set_indentation(&self, indentation: TextIndentation) {
         let mut state = self.write_state();
+        if state.indentation == indentation {
+            return;
+        }
         state.indentation = indentation;
         state.bump(None);
         self.send(&mut state, self.field.set_indentation(indentation));
