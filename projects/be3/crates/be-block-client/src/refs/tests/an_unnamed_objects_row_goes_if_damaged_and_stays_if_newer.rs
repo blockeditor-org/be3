@@ -36,7 +36,7 @@ fn an_unnamed_objects_row_goes_if_damaged_and_stays_if_newer() {
     };
     let stay = vec![
         row(Table::Unnamed, &later, &noted),
-        valued(newer, vec![VERSION + 1]),
+        valued(newer, vec![0xff]),
     ];
     let mut cut_key = row(Table::Unnamed, &ledger.key(&damaged), &noted);
     cut_key.key.pop();
