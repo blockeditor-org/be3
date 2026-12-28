@@ -3,6 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use be_block::DisplaySettings;
+use be_block_content::SettingsLayer;
 use be_sdk::EditorHost;
 use be_sdk_api as api;
 use be_wasm_schema::Schema;
@@ -10,7 +11,7 @@ use beui::dock::{DockHostLink, DockKeeper, DockKept, DockRequest, DockState, Tab
 use beui::reactive::*;
 
 use super::{ProtocolLink, TabKeys, kept_nodes, own_arrange, own_arranged, own_state};
-use crate::{Editor, LayeredSettings};
+use crate::{Editor, KeptEdit, LayeredSettings};
 
 #[derive(Schema)]
 #[schema(unfrozen)]
@@ -147,7 +148,12 @@ fn keep_layout<T: Kept + 'static>(
             return;
         };
         if let Some(layout) = untrack(|| changed_layout(&*kept)) {
-            untrack(|| settings.set(&setting, Some(layout)));
+            let setting = setting.clone();
+            let edit: KeptEdit<DisplaySettings> =
+                Rc::new(move |own| setting.set(own, Some(layout.clone())));
+            // Nobody asked for it, as a dock's layout also changes by itself, so one not kept goes
+            // unsaid.
+            let _ = settings.write_all(SettingsLayer::ThisDevice, &[edit]);
         }
     });
 }
