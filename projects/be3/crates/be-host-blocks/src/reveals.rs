@@ -26,14 +26,15 @@ pub enum Delivery {
 
 #[derive(Default)]
 pub struct Reveals {
-    waiting: HashMap<Uuid, (SearchLocation, Duration)>,
+    /// Each with when it goes, unless its editor is opening.
+    waiting: HashMap<Uuid, (SearchLocation, Option<Duration>)>,
 }
 
 impl Reveals {
     /// An open of `block`, at `at` or at no place: the latest open of a block decides.
     pub fn opened(&mut self, block: Uuid, at: Option<SearchLocation>, now: Duration) {
         match at {
-            Some(at) => self.waiting.insert(block, (at, now + PATIENCE)),
+            Some(at) => self.waiting.insert(block, (at, Some(now + PATIENCE))),
             None => self.waiting.remove(&block),
         };
     }
@@ -44,7 +45,7 @@ impl Reveals {
     }
 
     /// Hands each waiting place to `reveal`. A place its editor took goes; one whose editor is
-    /// still opening waits on, its clock restarted; one with no editor goes once `PATIENCE` has
+    /// still opening waits on, and its clock starts over should that go; one with no editor goes once `PATIENCE` has
     /// passed without one.
     pub fn deliver(
         &mut self,
@@ -55,16 +56,16 @@ impl Reveals {
             .retain(|block, (at, until)| match reveal(*block, at) {
                 Delivery::Told => false,
                 Delivery::Opening => {
-                    *until = now + PATIENCE;
+                    *until = None;
                     true
                 }
-                Delivery::NoEditor => now < *until,
+                Delivery::NoEditor => now < *until.get_or_insert(now + PATIENCE),
             });
     }
 
     /// When the first of them goes, if its block has no editor by then.
     pub fn gives_up_at(&self) -> Option<Duration> {
-        self.waiting.values().map(|(_, until)| *until).min()
+        self.waiting.values().filter_map(|(_, until)| *until).min()
     }
 
     pub fn is_empty(&self) -> bool {

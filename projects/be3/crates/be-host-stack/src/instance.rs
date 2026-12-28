@@ -661,6 +661,7 @@ impl Stack {
         inbound: Vec<Vec<u8>>,
         outbound: &mut Vec<Vec<u8>>,
     ) -> Result<(), String> {
+        be_host_base::host::step_clock();
         self.0.waking.stepping.store(true, Ordering::Release);
         let stepped = self.step_until_still(executor, inbound, outbound);
         self.0.waking.stepping.store(false, Ordering::Release);

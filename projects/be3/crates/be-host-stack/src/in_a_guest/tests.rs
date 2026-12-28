@@ -20,6 +20,7 @@ mod a_change_from_elsewhere_reaches_who_waits_on_the_stacks_instance;
 mod a_kind_of_settings_no_block_holds_is_the_defaults;
 mod a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts;
 mod a_module_that_is_done_after_all_it_had_to_say_leaves_the_stack_idle;
+mod a_pressed_notifications_block_never_listed_is_answered_as_not_opened;
 mod a_pressed_notifications_block_opens_once_the_stack_lists_it;
 mod a_push_is_not_dropped_when_the_stacks_state_did_not_open;
 mod an_edit_has_the_stacks_instance_count_all_it_is_watched_for_once;
@@ -104,13 +105,15 @@ fn spawn(
     net: Option<be_wasm_sandbox_host::Net>,
 ) -> (Instance, mpsc::Receiver<()>) {
     let (wake, woken) = mpsc::channel();
-    (spawn_waking(directory, net, wake), woken)
+    let clock = be_wasm_host::Clock::default();
+    (spawn_waking(directory, net, clock, wake), woken)
 }
 
 /// `spawn`, `wake` hearing that the guest has something for its spawner.
 fn spawn_waking(
     directory: PathBuf,
     net: Option<be_wasm_sandbox_host::Net>,
+    clock: be_wasm_host::Clock,
     wake: mpsc::Sender<()>,
 ) -> Instance {
     sandbox::spawn(
@@ -119,7 +122,7 @@ fn spawn_waking(
             name: "host stack guest".to_owned(),
             memory_limit: 1 << 30,
             display: None,
-            clock: be_wasm_host::Clock::default(),
+            clock,
             grants: Grants {
                 files: Some(directory),
                 net,
@@ -181,6 +184,8 @@ fn report(instance: &mut Instance, woken: &mpsc::Receiver<()>, command: &str) ->
 /// instance, beside its commands.
 struct Served {
     instance: Instance,
+    /// The clock it reads and its sleeps fire on.
+    clock: be_wasm_host::Clock,
     /// Hears that the guest has something for its spawner, or for an app it serves.
     woken: mpsc::Receiver<()>,
     wake: mpsc::Sender<()>,
@@ -197,8 +202,10 @@ impl Served {
     /// `new`, granted `net`.
     fn reaching(directory: PathBuf, net: Option<be_wasm_sandbox_host::Net>) -> Self {
         let (wake, woken) = mpsc::channel();
+        let clock = be_wasm_host::Clock::default();
         Self {
-            instance: spawn_waking(directory, net, wake.clone()),
+            instance: spawn_waking(directory, net, clock.clone(), wake.clone()),
+            clock,
             woken,
             wake,
             connection: be_wasm_ops::Connection::new(be_wasm_ops::Side::Host),
