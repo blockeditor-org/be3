@@ -3794,27 +3794,25 @@ impl<H: Host> Replicas<H> {
         let replay: Vec<Replayed> = recovered_edits
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|edit| match edit {
-                be_block_client::KeptEdit::Frame { editor, bytes } => Some(Replayed::Message {
+            .map(|edit| match edit {
+                be_block_client::KeptEdit::Frame { editor, bytes } => Replayed::Message {
                     from: Endpoint::Editor(editor),
                     bytes,
                     at: 0,
                     held: None,
                     seq: 0,
-                }),
+                },
                 be_block_client::KeptEdit::Change(change) => {
-                    let change = api_change(change)?;
-                    Some(Replayed::Change {
+                    let change = api_change(change);
+                    Replayed::Change {
                         deferred: (joining || self.uncreated.contains(&block))
                             && is_replacement(&change),
                         change,
                         op: None,
                         withheld: None,
                         seq: 0,
-                    })
+                    }
                 }
-                // `Peer::open_edits` refuses kept edits holding one, so none comes here.
-                be_block_client::KeptEdit::Later(_) => None,
             })
             .collect();
         // Numbered afresh: the first keep since it opened writes them all again.
@@ -10256,11 +10254,11 @@ fn kept_change(change: &Change) -> be_block_client::KeptChange {
     }
 }
 
-/// The change `kept` asked, unless a later build kept it, which `Peer::open_edits` refuses.
-fn api_change(kept: be_block_client::KeptChange) -> Option<Change> {
+/// The change `kept` asked.
+fn api_change(kept: be_block_client::KeptChange) -> Change {
     use be_block_client::KeptChange;
     use be_sdk_type_api::FileChange;
-    Some(match kept {
+    match kept {
         KeptChange::Child(change) => Change::Child(change),
         KeptChange::Move {
             of,
@@ -10277,8 +10275,7 @@ fn api_change(kept: be_block_client::KeptChange) -> Option<Change> {
         KeptChange::Replace(bytes) => Change::Replace(bytes),
         KeptChange::Undo => Change::Undo,
         KeptChange::Redo => Change::Redo,
-        KeptChange::Later(_) => return None,
-    })
+    }
 }
 
 /// Opens the server's journal as joining answered it, keeping it sealed too, once the keys it is
