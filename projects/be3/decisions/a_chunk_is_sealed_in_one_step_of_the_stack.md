@@ -1,6 +1,6 @@
 # A chunk is sealed in one step of the stack, of at most 4 MiB
 
-be-block-store's chunker (`ChunkerConfig`) cuts content at content-defined boundaries into
+be-lib-parts' chunker (`ChunkerConfig`) cuts content at content-defined boundaries into
 chunks of at most 4 MiB, and the stack's instance reads or seals at most one chunk a step. Data
 with few boundaries (zeros) always reaches the maximum, which takes about 450 ms a step in a
 debug build. The maximum stays, and a chunk is sealed within one step.

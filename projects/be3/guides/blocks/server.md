@@ -37,32 +37,6 @@ the server are in projects/be3/guides/blocks/keys.md.
   is synchronous; fetching over the network is explicit (`Peer::fetch`).
   Durability rules are on `ObjectStore::sync`. `CommitStore` reads and writes commits through
   a vault and walks their history.
-  Retention (`retention::plan`, `RetentionPolicy::default()`: one state per
-  minute for the last hour, per 10 minutes for a day, per hour for a week, per
-  day for 30 days, per week after) runs on the server as each publish arrives,
-  in its transaction: the new head wins its slot, so the commit it replaces
-  there is dropped with whatever has aged into a wider slot. The head,
-  bookmarks, merges' parents, the commit the block's journal rests on (and for
-  a merged seal, which never won the head, the merges that hold it) while the
-  journal names it, and everything inside the organization's
-  `history_kept_for` (judged by when the server received it too) stay. A
-  content type whose old states are worth little has a shorter policy built
-  into the server (`be_server::retention`, by the content types `be-block-graph`
-  names: the search index keeps a few states of its last day, dropping older
-  ones with `drop_after`), never keeping less than `history_kept_for`. A
-  pruned commit truncates a chain; a device merges an offline edit against
-  its last-known remote head, which it holds locally, so the server pruning
-  that head costs nothing (`Peer::reconcile`). A replica following a holder
-  hears the holder's seals by id, and fetches each as it hears it, while the
-  server still has it (`Replicas::heard`, `Peer::try_hold`). Only one offline
-  at the seal may lack it: a base must load (its commit and its manifest's
-  objects), and one that does not is no base, so the merge falls back to the
-  head the waiting commits left from, or to none. A reader that has a head but
-  not yet its objects can find them gone once a newer head replaces it in its
-  slot: it reads the server's head again (`be_host_stack::search::write`). The
-  indexer gives a batch back after a few such heads in a row and holds it until
-  the index's head moves on, which the mirror lists the index for, or until a delay
-  that doubles with each batch given back runs out (`Searching::moving`).
 - **be-block-commit**: a `Commit` (`{parents, manifest, author, time, kind,
   references, metadata}`) is an encrypted object; `Publish` also sends its
   parents in plaintext, so the server knows every block's history graph.
@@ -83,6 +57,31 @@ the server are in projects/be3/guides/blocks/keys.md.
   `OpId` is its replica's `origin`, random and kept across its reopenings, and a
   counter it never repeats, so the server answers an id its journal holds
   without numbering it again.
+- **Retention** (`be_server::retention`: `plan`, `RetentionPolicy::default()`: one state per
+  minute for the last hour, per 10 minutes for a day, per hour for a week, per
+  day for 30 days, per week after) runs on the server as each publish arrives,
+  in its transaction: the new head wins its slot, so the commit it replaces
+  there is dropped with whatever has aged into a wider slot. The head,
+  bookmarks, merges' parents, the commit the block's journal rests on (and for
+  a merged seal, which never won the head, the merges that hold it) while the
+  journal names it, and everything inside the organization's
+  `history_kept_for` (judged by when the server received it too) stay. A
+  content type whose old states are worth little has a shorter policy built
+  in (by the content types `be-block-graph` names: the search index keeps a few states of its last day, dropping older
+  ones with `drop_after`), never keeping less than `history_kept_for`. A
+  pruned commit truncates a chain; a device merges an offline edit against
+  its last-known remote head, which it holds locally, so the server pruning
+  that head costs nothing (`Peer::reconcile`). A replica following a holder
+  hears the holder's seals by id, and fetches each as it hears it, while the
+  server still has it (`Replicas::heard`, `Peer::try_hold`). Only one offline
+  at the seal may lack it: a base must load (its commit and its manifest's
+  objects), and one that does not is no base, so the merge falls back to the
+  head the waiting commits left from, or to none. A reader that has a head but
+  not yet its objects can find them gone once a newer head replaces it in its
+  slot: it reads the server's head again (`be_host_stack::search::write`). The
+  indexer gives a batch back after a few such heads in a row and holds it until
+  the index's head moves on, which the mirror lists the index for, or until a delay
+  that doubles with each batch given back runs out (`Searching::moving`).
 - **be-block-graph**: liveness and access.
 
 ### Liveness and reclamation

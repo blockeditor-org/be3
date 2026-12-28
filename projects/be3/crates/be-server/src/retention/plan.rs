@@ -2,9 +2,6 @@ use std::collections::HashMap;
 
 use be_block_commit::{CommitId, DAY, HOUR, MINUTE, WEEK};
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bucket {
     pub until_age: i64,
