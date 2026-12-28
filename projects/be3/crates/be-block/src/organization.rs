@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use be_block_commit::DAY;
-use be_block_model::{Document, Edit, Map, Model, ObjectId};
+use be_block_model::{Document, Edit, Map, Misread, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -85,6 +85,14 @@ pub enum LinkSharing {
     Off,
 }
 
+/// What a policy that is unset in a layer is while something in the layer does not read (`misread`):
+/// the strictest there is, as it may be the one that does not read, set by a newer build to what
+/// this one would otherwise allow. One by which something is deleted is never this: nothing is
+/// deleted on a policy that could not be read.
+fn unread<P>(misread: Option<Misread>, strictest: P) -> Option<P> {
+    misread.map(|_| strictest)
+}
+
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct OrganizationPolicies {
@@ -95,17 +103,27 @@ pub struct OrganizationPolicies {
     pub storage_quota: Option<u64>,
     /// Who share links may admit.
     pub link_sharing: Option<LinkSharing>,
+    #[schema(unknown)]
+    pub misread: Option<Misread>,
 }
 
 impl OrganizationPolicies {
     pub fn shares_outside(&self) -> bool {
-        self.outside_sharing.unwrap_or_default() == Allowance::Allowed
+        let outside = self.outside_sharing;
+        outside
+            .or(unread(self.misread, Allowance::Blocked))
+            .unwrap_or_default()
+            == Allowance::Allowed
     }
 
     /// Who share links may admit as the policies stand: no one from outside where nothing is
     /// shared outside.
     pub fn link_sharing(&self) -> LinkSharing {
-        match self.link_sharing.unwrap_or_default() {
+        let links = self.link_sharing;
+        match links
+            .or(unread(self.misread, LinkSharing::Off))
+            .unwrap_or_default()
+        {
             LinkSharing::Anyone if !self.shares_outside() => LinkSharing::Members,
             other => other,
         }
@@ -116,11 +134,17 @@ impl OrganizationPolicies {
     }
 
     pub fn workspace_creation(&self) -> WhoMay {
-        self.workspace_creation.unwrap_or_default()
+        self.workspace_creation
+            .or(unread(self.misread, WhoMay::Administrators))
+            .unwrap_or_default()
     }
 
+    /// Forever while the days may be what does not read.
     pub fn history_kept_for(&self) -> i64 {
-        i64::from(self.history_days.unwrap_or(0)) * DAY
+        match (self.history_days, self.misread) {
+            (None, Some(_)) => i64::MAX,
+            (days, _) => i64::from(days.unwrap_or(0)) * DAY,
+        }
     }
 
     pub fn quota(&self) -> Option<u64> {
@@ -159,6 +183,7 @@ impl Layered for OrganizationPolicies {
             history_days: self.history_days.or(lower.history_days),
             storage_quota: self.storage_quota.or(lower.storage_quota),
             link_sharing: self.link_sharing.or(lower.link_sharing),
+            misread: self.misread.or(lower.misread),
         }
     }
 }
@@ -191,6 +216,8 @@ pub struct OfflineSettings {
     pub workspaces: Map<Uuid, bool>,
     pub on_lost_access: Option<LostAccess>,
     pub grace_days: Option<u32>,
+    #[schema(unknown)]
+    pub misread: Option<Misread>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -223,15 +250,25 @@ impl OfflineSettings {
         Self::GRACE_DAYS.set(ObjectId::ROOT, &days).into()
     }
 
+    /// Why this build does not read all the organization set, if it does not.
+    pub fn unread_policy(resolution: &Resolution<Self>) -> Option<Misread> {
+        organization(resolution, |layer| layer.misread)
+    }
+
     pub fn choice(resolution: &Resolution<Self>, workspace: Uuid, personal: bool) -> OfflineChoice {
-        let policy = organization(resolution, |layer| layer.policy);
+        let policy = organization(resolution, |layer| {
+            layer
+                .policy
+                .or(unread(layer.misread, OfflinePolicy::Blocked))
+        });
         let own = resolution.value().workspaces.get(&workspace).copied();
         let (keep, fixed) = match policy.unwrap_or_default() {
             OfflinePolicy::Required => (true, true),
             OfflinePolicy::Blocked => (false, true),
             OfflinePolicy::Allowed => (own.unwrap_or(true), false),
         };
-        let on_lost_access = match personal {
+        // While something does not read, it may be the days the edits were to be kept.
+        let on_lost_access = match personal || Self::unread_policy(resolution).is_some() {
             true => LostAccess::Keep,
             false => organization(resolution, |layer| layer.on_lost_access).unwrap_or_default(),
         };
@@ -271,6 +308,7 @@ impl Layered for OfflineSettings {
             workspaces: union(&self.workspaces, &lower.workspaces),
             on_lost_access: self.on_lost_access.or(lower.on_lost_access),
             grace_days: self.grace_days.or(lower.grace_days),
+            misread: self.misread.or(lower.misread),
         }
     }
 }

@@ -1,12 +1,31 @@
+use be_block_model::{Document, Model};
 use be_sdk_beui::BeuiRoot;
 use be_sdk_beui::be_block::{
     OfflinePolicy, OfflineSettings, OfflineSettingsContent, OrganizationPolicies,
     OrganizationPoliciesContent, WORKSPACE_TYPE, WhoMay, organization_settings,
 };
 use be_sdk_test::ContentStore;
+use be_wasm_schema::Schema;
 
 use super::*;
 use crate::root::{OfflineRoot, OrganizationRoot};
+
+/// As `WhoMay`, with one more.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum NewerWhoMay {
+    #[default]
+    #[schema(default)]
+    Everyone,
+    Administrators,
+    Owners,
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct NewerPolicies {
+    workspace_creation: Option<NewerWhoMay>,
+}
 
 fn named(id: Uuid, block_type: Uuid, parent: BlockParent, name: &str) -> BlockInfo {
     let mut info = BlockInfo::new(id, block_type, parent);
@@ -144,4 +163,15 @@ fn an_organizations_policies_show_to_its_administrators_and_fix_what_devices_kee
             .workspace_creation(),
         WhoMay::Administrators
     );
+
+    // One only a newer version knows is not shown as what this one would take for unset.
+    let newer = Document::new(&NewerPolicies {
+        workspace_creation: Some(NewerWhoMay::Owners),
+    });
+    editor.hold(
+        Some(organization.policies),
+        OrganizationPoliciesContent::from_bytes(&newer.to_bytes()).unwrap(),
+    );
+    editor.run();
+    editor.snapshot("policies_only_a_newer_version_knows_say_so");
 }
