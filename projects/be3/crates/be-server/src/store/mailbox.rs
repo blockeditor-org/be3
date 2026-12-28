@@ -42,6 +42,7 @@ fn kind(letter: &Letter) -> &'static str {
         Letter::Contact(_) => "contact",
         Letter::Removed => "removed",
         Letter::Pinned { .. } => "pinned",
+        Letter::Later(_) => "later",
     }
 }
 
