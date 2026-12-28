@@ -154,8 +154,9 @@ fn kept(account: &SavedAccount, identity: [u8; 32]) -> std::path::PathBuf {
     };
     kept.set_last_organization(account, account.last_organization_id)
         .expect("its organization is kept");
-    kept.set_last_organization_details(account, &organization)
-        .expect("its organization is kept");
+    be_host_stack::refs_in(&data)
+        .and_then(|refs| refs.set_workspaces(&account.server.url(), account.id, &[organization]))
+        .expect("its organizations are kept");
     kept.set_active_account(account)
         .expect("it is the active account");
     kept.mark_clean().expect("the clean end is kept");
