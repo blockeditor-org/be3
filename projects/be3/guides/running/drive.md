@@ -129,8 +129,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `comps [--internals]` is the host document's component tree, as the inspector's Comp tab.
 - `state` is what the tree does not say: window size and focus, the cursor, held keys and
   pointers, IME composition, open dialogs, and `settled` or `busy:` with the reasons.
-- `frames` gives the frame count and the longest frame since it was last asked, with each app's
-  steps on a line of its own. The window's and `root passes` are wall time, for benchmarks
+- `frames` gives the frame count and the longest frame since it was last asked, and how long half of
+  them and nine in ten took at most, with each app's steps on a line of its own (its longest of each
+  frame). The window's and `root passes` are wall time, for benchmarks
   (projects/be3/guides/performance.md). `app rounds` counts how often the root asked its apps for
   frames, which draws an app at most once a round. An app's step is the CPU time of the thread that ran it
   (wall time on Windows and the web), so a test can compare steps on a busy machine. Its pixels

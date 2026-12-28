@@ -154,6 +154,18 @@ pub fn drawn(frames: &str) -> Result<u64, String> {
         .ok_or_else(|| format!("frames names no frames of the window:\n{frames}"))
 }
 
+/// The median and the 90th percentile of the steps of `app`, each the longest of a frame's.
+pub fn spread(frames: &str, app: &str) -> Option<[f64; 2]> {
+    let line = |line: &str| {
+        let rest = line.strip_prefix(app)?.strip_prefix(": ")?;
+        let (_, rest) = rest.split_once(" ms, half within ")?;
+        let (half, rest) = rest.split_once(" ms, nine in ten within ")?;
+        let (most, _) = rest.split_once(" ms")?;
+        Some([half.parse().ok()?, most.parse().ok()?])
+    };
+    frames.lines().find_map(line)
+}
+
 /// How many frames after input, and how long, what shows first changed, as `drive frames` says.
 fn answered(frames: &str) -> Option<(u64, Duration)> {
     let rest = frames

@@ -57,7 +57,7 @@ impl Frames {
         let line = |line: &str| {
             let (name, rest) = line.split_once(": ")?;
             let (count, longest) = rest.split_once(" frames, the longest ")?;
-            let longest = longest.strip_suffix(" ms")?.parse().ok()?;
+            let longest = longest.split_once(" ms")?.0.parse().ok()?;
             Some((name.to_owned(), (count.parse().ok()?, longest)))
         };
         Self(frames.lines().filter_map(line).collect())

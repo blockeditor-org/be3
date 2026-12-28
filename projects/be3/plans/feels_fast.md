@@ -23,6 +23,11 @@ plan.
 A step is every app's of one kind: while the stack's one thread is in a long step, no app reads or
 writes a block, so its steps matter most.
 
+What is done over and over (a letter, a splitter's move) is judged by the median and the 90th percentile of its
+steps, as `app-letters` prints them, and not by the longest: that VM is shared, and the same arithmetic done 144
+times, 100 ms apart, with no host running, took 8.4 ms at the median, 9.7 to 15 at the 90th percentile and 12.5
+to 17 at most. A step that is far longer than those is work all the same (`HOST_BENCH_STEPS` prints the longest).
+
 ## The core
 
 What comes first, before anything else in the app: the Linux desktop, the workspace UI, text, the canvas,
