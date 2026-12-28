@@ -282,3 +282,15 @@ Read in the code, not seen.
   each frame, so the root window draws all of the app's layer again rather than what the app
   painted. Done when: only what a layer draws counts, with a case in
   the_root_window_redraws_only_the_layers_a_frame_changed.rs.
+
+## 93. A start whose root was stopped
+
+- **"the root be_root.wasm stopped: a step of it did not end in 10s", once, on a first start.** In
+  December 2026 one start of five in host-bench ended so, just after a new account's sign-in while
+  other work ran on the machine: be3.workspace-ui drew its first frame and be3.file-tree was still
+  starting. It did not come again in 56 first starts and as many second ones over 20 minutes, with
+  eight busy loops on the four cores: there no step of the root ran for even 2 s, a first start
+  took 16.5 s (19.4 at most) and a second at most 3.8. So being short of a core alone does not
+  explain it. What the root was in is not known: the message does not say. Done when: a step the
+  watch stops says where in the root it was (V8's stack as it is interrupted) and how much of the
+  10 s its thread ran, so that the next one tells a loop, a wait and a starved thread apart.
