@@ -321,6 +321,14 @@ fn SubregionView(
         unsaid && mode.get() != ChildMode::Preview && state.with(|state| state.reopens)
     });
     let handle = ChildBlockHandle { state, menu };
+    // What is said of the child, or its owner shows over it, stays clear of the bars the child runs
+    // on beneath.
+    let clear = create_memo(move || {
+        let [left, top, right, bottom] = insets.with(|over| {
+            [over.left, over.top, over.right, over.bottom].map(beui::styled::Space::Custom)
+        });
+        beui::styled::Padding::new(left, top, right, bottom)
+    });
     let picture = view! {
         <PreviewPicture
             editor={editor}
@@ -332,15 +340,9 @@ fn SubregionView(
             labelled={labelled}
             closed
             state
+            clear
         />
     };
-    // What its owner shows over the child stays clear of the bars the child runs on beneath.
-    let clear = create_memo(move || {
-        let [left, top, right, bottom] = insets.with(|over| {
-            [over.left, over.top, over.right, over.bottom].map(beui::styled::Space::Custom)
-        });
-        beui::styled::Padding::new(left, top, right, bottom)
-    });
     let inner = match content.map(|content| content.call(handle)) {
         Some(child) => view! {
             <Layers>
@@ -414,6 +416,7 @@ fn PreviewPicture(
     labelled: Prop<bool>,
     closed: Memo<bool>,
     state: ReadSignal<ChildState>,
+    clear: Memo<beui::styled::Padding>,
 ) -> NodeId {
     let drawing = create_memo(move || match preview.get() {
         ChildPreview::Image(image) => Some(crate::preview::picture(image, turn.get(), fade.get())),
@@ -430,10 +433,12 @@ fn PreviewPicture(
             </Show>
             <Drawing draw={move || draw_gpu(drawing.get())} />
             <Show value={move || labelled.get() && preview.get() == ChildPreview::Label}>
-                <PreviewLabel editor={editor} target={target} />
+                <Frame padding={clear}>
+                    <PreviewLabel editor={editor} target={target} />
+                </Frame>
             </Show>
             <Show value={closed}>
-                <Frame fill=ColorRole::Surface>
+                <Frame fill=ColorRole::Surface padding={clear}>
                     <FailedChild editor state />
                 </Frame>
             </Show>

@@ -360,7 +360,7 @@ impl State {
     fn lift_carry(&self, bar: TabId, rect: Rect, grab: Vec2, hosted: bool) -> Carry {
         let dock = *self;
         let state = self.state.get_untracked();
-        let placement = state.bar_placement(bar);
+        let placement = untrack(|| self.bar_lies(&state, bar));
         let edge = placement.map_or(DockEdge::Top, DockBarPlacement::edge);
         let floated = match placement {
             Some(DockBarPlacement::Over(edge, _)) => self
@@ -542,6 +542,21 @@ impl State {
             .find(|(_, _, pane)| pane.contains(pos))
     }
 
+    /// Where a tab's bar lies: where it was placed, but showing one tab at a time one declared
+    /// beside its tab always lies beside it. One over it would look the same there and leave the
+    /// page's end beneath it.
+    fn bar_lies(&self, state: &DockState, bar: TabId) -> Option<DockBarPlacement> {
+        let placed = state.bar_placement(bar)?;
+        Some(match self.keeps_beside(state, bar) {
+            true => DockBarPlacement::Beside(placed.edge(), placed.align()),
+            false => placed,
+        })
+    }
+
+    fn keeps_beside(&self, state: &DockState, bar: TabId) -> bool {
+        self.stacks() && !state.is_dock_bar(bar) && self.bar_beside.call(bar)
+    }
+
     fn stacked_on(&self, bar: TabId, on: BarOn, placement: DockBarPlacement) -> Vec<(TabId, Rect)> {
         let state = self.state.get_untracked();
         let held = match on {
@@ -551,7 +566,9 @@ impl State {
                 .with_untracked(|displays| state.bars_on(at, displays)),
         };
         held.into_iter()
-            .filter(|other| *other != bar && state.bar_placement(*other) == Some(placement))
+            .filter(|other| {
+                *other != bar && untrack(|| self.bar_lies(&state, *other)) == Some(placement)
+            })
             .filter_map(|other| Some((other, self.bar_panel_rect(other)?)))
             .collect()
     }
@@ -741,6 +758,23 @@ impl State {
                 pos.y.clamp(pane.top(), pane.bottom()),
             );
             let (edge, distance) = nearest_edge(pane, pos);
+            let near = reach(pane, body, edge) + band(body) * 2.0;
+            let state = self.state.get_untracked();
+            let beside = untrack(|| self.keeps_beside(&state, bar));
+            if beside && let Some(lift) = self.lifting.lift.get_untracked() {
+                let slots = self.band_slots(bar, on, edge, (body, pane), lift.size);
+                let along = along_of(edge, pos);
+                let off = |rest: &Rect| (along_of(edge, rest.center()) - along).abs();
+                let nearest = slots
+                    .into_iter()
+                    .min_by(|(_, one, _), (_, other, _)| off(one).total_cmp(&off(other)));
+                if let Some((place, ..)) = nearest {
+                    return BarPlace {
+                        shown: distance < near,
+                        ..place
+                    };
+                }
+            }
             let placement = DockBarPlacement::Over(edge, along_third(body, edge, pos));
             let stacked = self.stacked_on(bar, on, placement);
             let slot = stacked
@@ -751,12 +785,11 @@ impl State {
                 .iter()
                 .map(|(_, rect)| reach_far(pane, *rect, edge))
                 .fold(0.0_f32, f32::max);
-            let band = band(body);
             return BarPlace {
                 placement,
                 slot,
                 on: Some(on),
-                shown: distance < (reach(pane, body, edge) + band * 2.0).max(over + band),
+                shown: distance < near.max(over + band(body)),
             };
         }
         let lift = self.lifting.lift.get_untracked();
@@ -847,7 +880,7 @@ impl State {
                 };
                 held.into_iter()
                     .filter(|bar| !state.is_bar_hidden(*bar))
-                    .filter(|bar| state.bar_placement(*bar).is_some_and(&wanted))
+                    .filter(|bar| dock.bar_lies(state, *bar).is_some_and(&wanted))
                     .collect()
             });
             if stacked && matches!(edge, DockEdge::Bottom | DockEdge::Right) {

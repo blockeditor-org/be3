@@ -468,6 +468,8 @@ struct State {
     bar_windows: Stored<RefCell<HashMap<String, WindowHandle>>>,
     bar_placements: Signal<HashMap<String, WindowPlacement>>,
     bar_key: Func<TabId, Option<String>>,
+    /// Whether a bar was declared beside its tab, wherever it was moved since.
+    bar_beside: Func<TabId, bool>,
     tab_key: Func<TabId, Option<String>>,
     /// A bar the dock carries for a press it relays (`PointerId::Relayed`: an app's grip, or a
     /// grip in the window the bar was popped into), and where the bar was laid out at the lift.
@@ -2181,6 +2183,7 @@ pub(crate) struct DockConfig {
     pub(crate) bars_away: Memo<bool>,
     pub(crate) bars_lent: Option<BarsLent>,
     pub(crate) bar_key: Func<TabId, Option<String>>,
+    pub(crate) bar_beside: Func<TabId, bool>,
     pub(crate) tab_key: Func<TabId, Option<String>>,
 }
 
@@ -2255,6 +2258,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         bars_away,
         bars_lent,
         bar_key,
+        bar_beside,
         tab_key,
     } = config;
     let dock_rect = dock_rect_held.read_only();
@@ -2364,6 +2368,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         bar_windows: store(RefCell::default()),
         bar_placements: create_signal(HashMap::default()),
         bar_key,
+        bar_beside,
         tab_key,
         relayed: create_signal(None),
         bar_margin,

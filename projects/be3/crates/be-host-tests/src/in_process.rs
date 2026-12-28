@@ -47,6 +47,24 @@ const PHONE_BARS: SafeArea = SafeArea {
     right: 0.0,
     bottom: 24.0,
 };
+/// A phone's on its side, its camera's cutout at the left.
+const PHONE_ON_ITS_SIDE: WindowSize = WindowSize {
+    size: beui::vec2(844.0, 390.0),
+    scale: 1.0,
+};
+/// What its cutout and its gesture bar cover.
+const CUTOUT_BARS: SafeArea = SafeArea {
+    left: 40.0,
+    top: 0.0,
+    right: 0.0,
+    bottom: 24.0,
+};
+/// How a phone is held.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Held {
+    Upright,
+    OnItsSide,
+}
 /// An e-paper tablet's window, as `EPAPER_SIZE` gives it, which fills its screen.
 const EPAPER: WindowSize = WindowSize {
     size: beui::vec2(936.0, 1248.0),
@@ -234,7 +252,7 @@ impl InProcess {
             epaper: options.epaper,
             over: options.space.map(str::to_owned),
             share_sheet: false,
-            phone: false,
+            phone: None,
             touched: false,
             recorded: None,
             before: None,
@@ -378,8 +396,8 @@ impl InProcess {
     }
 
     /// Gives it a phone's window from its next start on.
-    pub(crate) fn put_on_phone(&mut self) -> Result<(), String> {
-        self.done(Job::PutOnPhone)
+    pub(crate) fn put_on_phone(&mut self, held: Held) -> Result<(), String> {
+        self.done(Job::PutOnPhone(held))
     }
 
     /// Has it pointed at by finger, with no mouse, from now on.
@@ -517,8 +535,8 @@ struct Opening {
     epaper: bool,
     /// Whether its window has a share sheet (`InProcess::give_share_sheet`).
     share_sheet: bool,
-    /// Whether its window is a phone's (`InProcess::put_on_phone`).
-    phone: bool,
+    /// How the phone is held whose its window is (`InProcess::put_on_phone`).
+    phone: Option<Held>,
     /// Whether it is pointed at by finger in whatever window (`InProcess::be_touched`).
     touched: bool,
     /// Where its next start is recorded (`InProcess::record_start`).
@@ -570,15 +588,17 @@ impl Opening {
             wall: be_sim_host::WALL,
             window: match (self.epaper, self.phone) {
                 (true, _) => EPAPER,
-                (false, true) => PHONE,
-                (false, false) => WINDOW,
+                (false, Some(Held::Upright)) => PHONE,
+                (false, Some(Held::OnItsSide)) => PHONE_ON_ITS_SIDE,
+                (false, None) => WINDOW,
             },
             safe_area: match self.phone {
-                true => PHONE_BARS,
-                false => SafeArea::default(),
+                Some(Held::Upright) => PHONE_BARS,
+                Some(Held::OnItsSide) => CUTOUT_BARS,
+                None => SafeArea::default(),
             },
             screen: (!self.epaper).then(|| beui::vec2(SCREEN.0, SCREEN.1)),
-            touched: self.phone || self.touched,
+            touched: self.phone.is_some() || self.touched,
             epaper: self.epaper,
             share_sheet: self.share_sheet,
             recorded: self.recorded.take(),
@@ -626,7 +646,7 @@ enum Job {
     /// Opens with a share sheet from its next start on.
     GiveShareSheet,
     /// Opens in a phone's window from its next start on.
-    PutOnPhone,
+    PutOnPhone(Held),
     /// Is pointed at by finger from now on.
     BeTouched,
     /// Records its next start into a directory, and does something once the host before it closed.
@@ -756,8 +776,8 @@ fn run(
                 opening.share_sheet = true;
                 Answer::Done(Ok(()))
             }
-            Job::PutOnPhone => {
-                opening.phone = true;
+            Job::PutOnPhone(held) => {
+                opening.phone = Some(held);
                 Answer::Done(Ok(()))
             }
             Job::BeTouched => {
