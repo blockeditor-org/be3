@@ -272,13 +272,15 @@ far as it is.
 
 `DockState::documents_of` is what says which tab a tab or document is in, as the person knows it, that tab's
 documents, and which of them it is, for the bar, the switchers and going back alike.
-A swipe on the stacked bar's title goes to the document beside it in its tab (in the order of its panes, then
-of their rows), and marks along the bar's bottom, the title's description too, say which of them is shown. The
-page beside is built as the swipe starts, no sooner, and moves with the finger: also the first after a start, to a
-document whose app has yet to start, has it whole within the slide (`app-notes-on-a-phone` measures it). Until
-it is whole its cover names it, and says that it loads only once it rests, as any page that slides in; past the first and the last the page gives
-a little and comes back. A swipe that starts while the page still leaves ends that move and goes on from the
-next. It closes the on-screen keyboard, and is a switch: the page keeps the back it had.
+A swipe on the stacked bar's title goes to the document beside it in its tab (in the order of its panes,
+then of their rows), and marks along the bar's bottom, the title's description too, say which of them is
+shown. The page beside is built as the swipe starts, no sooner, and moves with the finger: also the first
+after a start, to a document whose app has yet to start, has it whole within the slide
+(`app-notes-on-a-phone` measures it). Until it is whole its cover names it, and says that it loads only once
+it rests, as any page that slides in; past the first and the last the page gives a little and comes back. A
+swipe that starts while the page still leaves ends that move and goes on from the next. 30 points of the
+finger are enough to go there, however slow it is as it lifts, unless it comes back as far, fast. It closes
+the on-screen keyboard, and is a switch: the page keeps the back it had.
 
 The stacked bar's switcher (`DockSwitcherHandle`) lists the documents of the tab shown, then the other tabs
 in the order they were shown, each one card however many documents it holds, then what doesn't close and is

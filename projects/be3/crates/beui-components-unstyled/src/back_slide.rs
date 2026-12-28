@@ -7,17 +7,22 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{AboveEmbeds, BackEdge, BackGesture, DragGesture};
-use beui_view::types::{PointerId, PointerInput, PointerStage, Vec2, pos2, vec2};
+use beui_view::types::{
+    PointerId, PointerInput, PointerStage, TOUCH_DRAG_THRESHOLD, Vec2, pos2, vec2,
+};
 
 use crate::settle::{Settle, use_settle};
 
 pub const BACK_DRAG_SHARE: f32 = 0.3;
 const ENTER_SHARE: f32 = 0.25;
 const BEHIND_SHARE: f32 = 0.25;
-/// How fast a page let go goes on the way it was thrown, in points a second.
-const THROWN: f32 = 300.0;
-/// How far a page let go at rest was swiped to go on.
-const SWIPED_SHARE: f32 = 0.5;
+/// How far a finger swipes, however slowly, to go to the page beside, and how far it comes back to
+/// call that off by a throw: a finger lifting may twitch back, but not so far. 30 points from where
+/// it came down, of which a gesture leaves out what makes it one. No share of the width, so a tablet
+/// needs no longer swipe.
+const SWIPED: f32 = 30.0 - TOUCH_DRAG_THRESHOLD;
+/// How fast a page that came back is let go to be thrown back, in points a second.
+const THROWN_BACK: f32 = 300.0;
 
 /// The side a page beside the one shown is on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -70,6 +75,10 @@ struct State {
     went_beside: usize,
     /// How far a swipe has carried the page, in points: to the left for the page after it.
     swiped: f32,
+    /// How far the finger that swipes went, to the right, in points.
+    finger: f32,
+    /// The furthest it went toward the page it uncovers.
+    furthest: f32,
     position: f32,
     /// Where the page was as the gesture took it: at rest, or on its way there.
     taken: f32,
@@ -204,10 +213,12 @@ impl Slide {
             }
             let mut state = self.state.borrow_mut();
             state.swiped = caught;
+            state.finger = 0.0;
+            state.furthest = 0.0;
             state.phase = Phase::Dragging;
             state.beside = Some(beside.unwrap_or(Beside::After));
         }
-        let (beside, has) = {
+        let (beside, has, went, came_back) = {
             let mut state = self.state.borrow_mut();
             if state.phase != Phase::Dragging || state.beside.is_none() {
                 return;
@@ -217,8 +228,15 @@ impl Slide {
                 true => Beside::Before,
                 false => Beside::After,
             };
+            state.finger += gesture.delta.x;
+            let went = -beside.sign() * state.finger;
+            state.furthest = match state.beside == Some(beside) {
+                true => state.furthest.max(went),
+                false => went,
+            };
             state.beside = Some(beside);
-            (beside, self.has_beside.call(beside))
+            let has = self.has_beside.call(beside);
+            (beside, has, went, state.furthest - went)
         };
         let swiped = self.state.borrow().swiped.abs();
         let swiped = match has {
@@ -227,16 +245,15 @@ impl Slide {
         };
         let position = swiped / width;
         let onward = -beside.sign() * gesture.velocity.x;
-        let thrown = onward.abs() > THROWN;
-        let goes = match thrown {
-            true => onward > 0.0,
-            false => position > SWIPED_SHARE,
-        };
+        let thrown_back = onward < -THROWN_BACK && came_back >= SWIPED;
+        let goes = went >= SWIPED && !thrown_back;
         self.reveal(Phase::Dragging);
         self.place(position);
         match gesture.ended || gesture.cancelled {
             false => {}
-            true if goes && has && !gesture.cancelled => self.start(Phase::Leaving, onward),
+            true if goes && has && !gesture.cancelled => {
+                self.start(Phase::Leaving, onward.max(0.0))
+            }
             true => self.start(Phase::Returning, onward),
         }
     }
@@ -553,6 +570,8 @@ pub fn BackSlide(
             beside: None,
             went_beside: 0,
             swiped: 0.0,
+            finger: 0.0,
+            furthest: 0.0,
             position: 0.0,
             taken: 0.0,
             direction: 1.0,
