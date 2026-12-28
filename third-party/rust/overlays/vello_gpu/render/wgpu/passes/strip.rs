@@ -381,23 +381,14 @@ impl GpuResources {
         let arena = &mut self.strips_arena;
         let offset = arena.alloc(total_len);
         let size = NonZeroU64::new(total_len).expect("total length is non-zero");
-        // beui: none on a lost device, whose frame then draws nothing.
-        let Some(mut view) = self
-            .staging_belt
-            .write_buffer(encoder, &arena.buffer, offset, size)
-        else {
-            return offset..offset + total_len;
-        };
-        if opaque_len > 0 {
-            view.slice(..opaque_len as usize)
-                .copy_from_slice(bytemuck::cast_slice(opaque_strips));
-        }
-        let mut pos = opaque_len as usize;
-        for strips in alpha_strips.slices() {
-            let bytes = bytemuck::cast_slice(strips);
-            view.slice(pos..pos + bytes.len()).copy_from_slice(bytes);
-            pos += bytes.len();
-        }
+        let strips = core::iter::once(opaque_strips).chain(alpha_strips.slices());
+        self.staging_belt.write_buffer(
+            encoder,
+            &arena.buffer,
+            offset,
+            size,
+            strips.map(bytemuck::cast_slice),
+        );
 
         offset..offset + total_len
     }
@@ -436,12 +427,26 @@ impl RendererContext<'_> {
                         .or_insert_with(|| GpuResources::create_external_sampler(self.device, key))
                         .clone()
                 });
+                let [binding] = &slot_bindings;
+                let [sampler] = sampler_keys;
+                let sampled = &mut self.resources.sampled_bind_groups;
+                if let TextureBinding::TextureView(view) = binding
+                    && let Some((.., bind_group, used)) = sampled
+                        .iter_mut()
+                        .find(|(held, by, ..)| held == view && *by == sampler)
+                {
+                    *used = true;
+                    return entry.insert(bind_group.clone());
+                }
                 let bind_group = self.programs.create_run_external_texture_bind_group(
                     self.device,
                     placeholder,
                     &slot_bindings,
                     samplers.each_ref(),
                 );
+                if let TextureBinding::TextureView(view) = binding {
+                    sampled.push((view.clone(), sampler, bind_group.clone(), true));
+                }
                 entry.insert(bind_group)
             }
         }

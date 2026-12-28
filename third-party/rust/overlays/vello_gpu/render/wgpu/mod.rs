@@ -331,6 +331,14 @@ impl Renderer {
         result
     }
 
+    // beui: a frame may render many scenes, so what draws them says when it ended.
+    /// Lets go of the bind groups of textures nothing rendered since the last call sampled.
+    pub fn forget_unused(&mut self) {
+        self.resources
+            .sampled_bind_groups
+            .retain_mut(|(.., used)| core::mem::take(used));
+    }
+
     /// Render a `scene` directly into an atlas layer.
     ///
     /// This renders the scene's content into the specified atlas layer, which can then
@@ -494,8 +502,7 @@ impl Renderer {
 
         self.resources
             .staging_belt
-            .belt
-            .finish_and_recall_on_submit(encoder);
+            .finish(encoder);
 
         Ok(())
     }
