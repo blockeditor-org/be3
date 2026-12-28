@@ -31,8 +31,10 @@ fn a_language_and_a_width_out_of_bounds_read_as_ones_within_and_keep_their_bytes
     assert_eq!(named("md").root().language, TextLanguage::default());
 
     for (stored, read) in [(0, 1), (4, 4), (255, 8)] {
-        let set =
-            TextBlock::INDENTATION.set(ObjectId::ROOT, &TextIndentation::Spaces { width: stored });
+        let set = TextBlock::INDENTATION.set(
+            ObjectId::ROOT,
+            &Some(TextIndentation::Spaces { width: stored }),
+        );
         let text = edited(&TextBlock::of(""), [Edit::from(set)]);
         assert_eq!(
             TextBlock::indentation(&text),
