@@ -54,7 +54,8 @@ struct CanvasEntity
   15 group_id
   16 locked
   17 components
-  18 unread
+  18 retired unread
+  19 misread
 
 enum CanvasFill
   1 None

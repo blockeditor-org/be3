@@ -226,8 +226,8 @@ pub(crate) fn duplicate_entities(
 }
 
 pub(crate) fn entity_kind_label(entity: &CanvasEntity) -> &'static str {
-    if entity.unread {
-        return be_sdk_beui::be_block_content::NEWER;
+    if let Some(misread) = entity.misread {
+        return be_sdk_beui::be_block_content::unread(misread);
     }
     match entity.shape {
         CanvasShape::Rectangle => "Rectangle",

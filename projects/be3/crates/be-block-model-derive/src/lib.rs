@@ -1,8 +1,8 @@
 //! `#[derive(Model)]`: a struct whose fields merge on their own, each field's id from the
 //! crate's `schema.lock` as `#[derive(Schema)]`'s are, and the type's be-wasm-schema `Encode` and
-//! `Decode`, through the tree (be-block-model's schema.rs). A field marked `#[schema(unknown)]`, a
-//! `bool`, is not stored: it says whether the object holds something this build does not read, so
-//! takes no change (`Tree::is_locked`).
+//! `Decode`, through the tree (be-block-model's schema.rs). A field marked `#[schema(unknown)]`, an
+//! `Option<Misread>`, is not stored: it says why this build does not read all the object holds, if
+//! it does not, so that it takes no change (`Tree::misread`).
 
 use be_wasm_schema_lock::{FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered};
 use proc_macro::TokenStream;
@@ -46,14 +46,14 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         },
         _ => return Err(refused("a model is a struct".to_owned())),
     };
-    // `#[schema(unknown)]`: whether the object holds what this build does not read, not stored.
+    // `#[schema(unknown)]`: why this build does not read all of the object, not stored.
     let unknown = (fields.iter())
         .position(|field| has_schema_word(&field.attrs, "unknown"))
         .map(|at| fields.remove(at).ident.clone());
     let read_unknown = unknown
         .as_ref()
-        .map(|ident| quote!(#ident: tree.is_locked(id),));
-    let example_unknown = unknown.map(|ident| quote!(#ident: false,));
+        .map(|ident| quote!(#ident: tree.misread(id),));
+    let example_unknown = unknown.map(|ident| quote!(#ident: ::std::option::Option::None,));
     if !input.generics.params.is_empty() {
         return Err(refused("a model has no parameters".to_owned()));
     }

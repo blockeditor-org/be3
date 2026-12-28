@@ -190,8 +190,18 @@ impl Object {
         &self.kept
     }
 
+    /// Why this build does not read all of it, if it does not, so that it takes no change: newer
+    /// when any of it is.
+    pub fn misread(&self) -> Option<Misread> {
+        self.kept
+            .fields
+            .values()
+            .filter_map(|field| field.locks)
+            .max()
+    }
+
     pub fn is_locked(&self) -> bool {
-        self.kept.fields.values().any(|field| field.locks.is_some())
+        self.misread().is_some()
     }
 }
 
@@ -340,9 +350,9 @@ impl FromIterator<Change> for Edit {
 
 /// A struct whose fields each merge on their own. Derived with `#[derive(Model)]`, which makes
 /// it a be-wasm-schema type too: `#[schema(unfrozen)]` (or `frozen`), its fields' ids in the
-/// crate's `schema.lock`. A `bool` marked `#[schema(unknown)]` is not stored: it says whether the
-/// object is one that takes no change as this build does not read all of it
-/// (`Document::is_locked`).
+/// crate's `schema.lock`. An `Option<Misread>` marked `#[schema(unknown)]` is not stored: it
+/// says why this build does not read all of the object, if it does not, so that it takes no
+/// change (`Document::is_locked`).
 pub trait Model: Encode + for<'a> Decode<'a> {
     fn blank() -> Vec<Value>;
 
@@ -702,22 +712,12 @@ impl<R: Model> Document<R> {
         })
     }
 
-    /// Whether `field` of `object` holds what this build does not read, so reads as its blank and
-    /// locks the object.
-    pub fn is_unread<M: Model, F>(&self, object: ObjectId, field: FieldRef<M, F>) -> bool {
-        let id = || M::kind().properties[usize::from(field.index())].id;
-        (self.tree.object(object))
-            .is_some_and(|object| object.is_locked() && object.kept.fields.contains_key(&id()))
-    }
-
     /// Why this build does not read all of it, if some object is locked (`is_locked`): newer when
     /// any of it is. A map's entries are not looked at, as there may be very many: what shows one
     /// asks for it (`Map::unread`).
     pub fn misread(&self) -> Option<Misread> {
-        let kept = self.tree.objects().values().map(|object| &object.kept);
-        kept.flat_map(|kept| kept.fields.values())
-            .filter_map(|field| field.locks)
-            .max()
+        let objects = self.tree.objects().values();
+        objects.filter_map(Object::misread).max()
     }
 
     fn index(&self) -> &references::Index {

@@ -618,7 +618,7 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
             writes(&entity)
                 && (entity.shape == CanvasShape::Text
                     || !entity.text.is_empty()
-                    || entity.unread
+                    || entity.misread.is_some()
                     || editing.get())
         })
     });

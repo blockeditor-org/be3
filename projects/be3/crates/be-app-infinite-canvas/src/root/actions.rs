@@ -149,7 +149,7 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
         state
             .selected_entities()
             .iter()
-            .any(|entity| !entity.locked)
+            .any(|entity| !entity.is_locked())
     });
     let locked = when(CanvasState::selection_can_unlock);
     let removable = when(|state| state.selected_entities().iter().any(removable));

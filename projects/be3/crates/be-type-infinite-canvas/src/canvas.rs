@@ -1,8 +1,8 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_block_model::{
-    Anchor, BlockRef, Bounds, Change, Document, Edit, Grid, List, Map, Model, ObjectId, RichText,
-    Series, marks::Rich,
+    Anchor, BlockRef, Bounds, Change, Document, Edit, Grid, List, Map, Misread, Model, ObjectId,
+    RichText, Series, marks::Rich,
 };
 use be_wasm_schema::Schema;
 use uuid::Uuid;
@@ -358,7 +358,7 @@ pub enum CanvasLook {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen)]
 pub struct CanvasStyle {
     pub stroke_color: CanvasColor,
     pub fill_color: CanvasColor,
@@ -485,16 +485,16 @@ impl CanvasPointsFrame {
 }
 
 #[derive(Clone, Debug, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen)]
 pub struct CanvasComponent {
     pub schema_id: Uuid,
     pub values: BTreeMap<Uuid, DatabaseValue>,
-    /// The fields whose value this build does not read.
-    pub unread: BTreeSet<Uuid>,
+    /// The fields whose value this build does not read, and why (`Map::misread`).
+    pub unread: BTreeMap<Uuid, Misread>,
 }
 
 #[derive(Clone, Debug, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen)]
 pub struct CanvasEntity {
     pub id: Uuid,
     pub transform: CanvasTransform,
@@ -513,10 +513,18 @@ pub struct CanvasEntity {
     pub hidden: bool,
     pub group_id: Option<Uuid>,
     pub locked: bool,
-    /// Whether this build does not read all the entity is, so it takes no change here but to be
-    /// removed. One whose shape is not read is a dashed box that says so.
-    pub unread: bool,
+    /// Why this build does not read all the entity is, if it does not, so that it takes no change
+    /// here but to be removed. One whose shape is not read is a dashed box that says so.
+    pub misread: Option<Misread>,
     pub components: Vec<CanvasComponent>,
+}
+
+impl CanvasEntity {
+    /// Whether it takes no change here: the person locked it, or this build does not read all of
+    /// it.
+    pub fn is_locked(&self) -> bool {
+        self.locked || self.misread.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -660,7 +668,7 @@ pub struct Entity {
     pub points_frame: Option<CanvasPointsFrame>,
     pub pixels: Grid<[u8; 4]>,
     #[schema(unknown)]
-    pub unread: bool,
+    pub misread: Option<Misread>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -668,6 +676,8 @@ pub struct Entity {
 pub struct Component {
     pub schema: Option<BlockRef>,
     pub values: Map<Uuid, DatabaseValue>,
+    #[schema(unknown)]
+    pub misread: Option<Misread>,
 }
 
 impl Entity {
@@ -706,7 +716,7 @@ impl Entity {
             components: entity.components.iter().map(Component::of).collect(),
             points_frame: entity.points_frame,
             pixels: Grid::default(),
-            unread: false,
+            misread: None,
         }
     }
 
@@ -750,18 +760,21 @@ impl Entity {
 
     pub fn view(&self, id: ObjectId) -> Option<CanvasEntity> {
         let transform = CanvasTransform::new(self.center, self.size, self.rotation);
+        // One with a component not all read is itself so, as an entity is written with those it has.
+        let components = self.components.iter().map(|component| component.misread);
+        let misread = components.chain([self.misread]).max().flatten();
         let Some(shape) = self.shape else {
-            return self.unread.then(|| CanvasEntity {
+            return misread.map(|held| CanvasEntity {
                 id: id.as_uuid(),
-                placeholder: be_block_content::NEWER.to_owned(),
+                placeholder: be_block_content::unread(held).to_owned(),
                 style: CanvasStyle {
                     stroke_style: CanvasStrokeStyle::Dashed,
                     ..CanvasStyle::default()
                 },
                 hidden: self.hidden,
                 group_id: self.group_id,
-                locked: true,
-                unread: true,
+                locked: self.locked,
+                misread,
                 ..CanvasEntity::new(CanvasShape::Rectangle, transform)
             });
         };
@@ -795,8 +808,8 @@ impl Entity {
             },
             hidden: self.hidden,
             group_id: self.group_id,
-            locked: self.locked || self.unread,
-            unread: self.unread,
+            locked: self.locked,
+            misread,
             components: self
                 .components
                 .iter()
@@ -815,6 +828,7 @@ impl Component {
                 .iter()
                 .map(|(field, value)| (*field, value.clone()))
                 .collect(),
+            misread: None,
         }
     }
 
@@ -826,7 +840,9 @@ impl Component {
                 .iter()
                 .map(|(field, value)| (*field, value.clone()))
                 .collect(),
-            unread: self.values.unread().copied().collect(),
+            unread: (self.values.unread())
+                .map(|(field, misread)| (*field, misread))
+                .collect(),
         })
     }
 }
@@ -1264,6 +1280,11 @@ fn update_components(
                 changes.push(Component::VALUES.put(component.id, field, update.values.get(field)));
             }
         }
+        for (field, _) in component.values.unread() {
+            if !update.unread.contains_key(field) && !update.values.contains_key(field) {
+                changes.push(Component::VALUES.put(component.id, field, None));
+            }
+        }
         for (field, value) in &update.values {
             if !component.values.contains_key(field) {
                 changes.push(Component::VALUES.put(component.id, field, Some(value)));
@@ -1513,7 +1534,7 @@ impl CanvasEntity {
             hidden: false,
             group_id: None,
             locked: false,
-            unread: false,
+            misread: None,
             components: Vec::new(),
         }
     }

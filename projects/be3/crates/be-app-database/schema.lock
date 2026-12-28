@@ -2,6 +2,29 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct DamagedDatabase
+  1 schema
+  2 prefix
+  3 rows
+
+struct DamagedRow
+  1 values
+
+enum DamagedValue
+  1 String
+
+enum NewerColor
+  1 Gray
+  2 Blue
+  3 Teal
+  4 Green
+  5 Yellow
+  6 Orange
+  7 Red
+  8 Pink
+  9 Purple
+  10 Gold
+
 struct NewerDatabase
   1 schema
   2 prefix
@@ -39,3 +62,15 @@ enum NewerValue
   8 Relation
   9 Links
   10 Duration
+
+struct PaintedField
+  1 name
+  2 field_type
+  3 enum_options
+
+struct PaintedOption
+  1 name
+  2 color
+
+struct PaintedSchema
+  1 fields
