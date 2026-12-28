@@ -119,9 +119,9 @@ pub struct BlockInfo {
     /// The host is offline and holds no version of the block's content whole, so the block can
     /// be neither opened nor changed until it reconnects.
     pub out_of_reach: bool,
-    /// What the block holds was had and does not read: it is damaged or gone for good, or
-    /// another version saved it.
-    pub unreadable: bool,
+    /// What the block holds was had and does not read, as it is damaged: not one a newer version
+    /// saved, which an update reads.
+    pub damaged: bool,
     /// How many things in the block's content this account has not read, for a type that
     /// counts them (a chat's new messages): what a row shows as a badge. Zero otherwise.
     pub unread: u32,
@@ -160,7 +160,7 @@ impl BlockInfo {
             deleted: false,
             sets_access: false,
             out_of_reach: false,
-            unreadable: false,
+            damaged: false,
             unread: 0,
         }
     }
@@ -247,7 +247,7 @@ impl BlockInfo {
             deleted: self.deleted,
             sets_access: self.sets_access,
             out_of_reach: self.out_of_reach,
-            unreadable: self.unreadable,
+            damaged: self.damaged,
             unread: self.unread,
         }
     }
@@ -268,7 +268,7 @@ impl BlockInfo {
             deleted: info.deleted,
             sets_access: info.sets_access,
             out_of_reach: info.out_of_reach,
-            unreadable: info.unreadable,
+            damaged: info.damaged,
             unread: info.unread,
         }
     }

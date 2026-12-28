@@ -3,23 +3,21 @@ use super::*;
 use be_sdk_beui::{BlockCommand, BlockInfo};
 
 #[test]
-fn a_block_that_cannot_be_read_says_so_above_it_and_can_be_deleted() {
+fn a_damaged_block_says_so_above_it_and_can_be_deleted() {
     let (mut fixture, opened) = editor_sized(Some(Vec2::new(1100.0, 600.0)));
     let store = fixture.test.store();
-    let mut unreadable = BlockInfo::new(opened, SHOWN_TYPE, BlockParent::Root);
-    unreadable.set_name("Plans");
-    unreadable.unreadable = true;
-    store.add_block(unreadable);
+    let mut damaged = BlockInfo::new(opened, SHOWN_TYPE, BlockParent::Root);
+    damaged.set_name("Plans");
+    damaged.damaged = true;
+    store.add_block(damaged);
 
     show(&mut fixture, opened, None);
-    fixture
-        .test
-        .snapshot("a_block_that_cannot_be_read_says_so_above_it");
+    fixture.test.snapshot("a_damaged_block_says_so_above_it");
     fixture.test.set_size(Vec2::new(390.0, 800.0));
     fixture.settle();
     fixture
         .test
-        .snapshot("a_block_that_cannot_be_read_says_so_above_it_on_a_phone");
+        .snapshot("a_damaged_block_says_so_above_it_on_a_phone");
 
     fixture.test.take_block_commands();
     fixture.click_text("Delete");

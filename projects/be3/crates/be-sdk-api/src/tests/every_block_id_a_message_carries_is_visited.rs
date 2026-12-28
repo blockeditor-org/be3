@@ -14,7 +14,7 @@ fn every_block_id_a_message_carries_is_visited() {
         deleted: false,
         sets_access: false,
         out_of_reach: false,
-        unreadable: false,
+        damaged: false,
         unread: 0,
     };
     let mut listing = crate::AccessListing {

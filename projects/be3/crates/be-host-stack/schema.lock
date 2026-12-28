@@ -776,6 +776,10 @@ struct UnlistedHeld
   3 sequence
   4 stale
 
+struct Unopened
+  1 told
+  2 damaged
+
 enum Update
   1 Whole
   2 Changed

@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use super::graph::{Answer, Listing, Node, Owner, Query};
 use super::replicas::Replicas;
+use super::seen::Unopened;
 use super::types::{self, Modules};
 use super::version::{Context, LoopCall, LoopCalls, Reach, Versions, with_graph};
 use super::{Config, platform};
@@ -4592,8 +4593,11 @@ pub(super) fn set_unreadable(
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     let changed = match unreadable {
         Some((why, misread)) => {
-            let told = unopened(misread).to_owned();
-            let changed = held.unreadable.insert(block, told.clone()) != Some(told);
+            let now = Unopened {
+                told: unopened(misread).to_owned(),
+                damaged: misread == Some(Misread::Damaged),
+            };
+            let changed = held.unreadable.insert(block, now.clone()) != Some(now);
             if changed {
                 eprintln!("be-host: block {block} does not open: {why}");
             }
@@ -4602,7 +4606,7 @@ pub(super) fn set_unreadable(
         None => held.unreadable.remove(&block).is_some(),
     };
     if changed {
-        // Apps are told of it (`BlockInfo::unreadable`), so they ask again.
+        // Apps are told of it (`BlockInfo::damaged`), so they ask again.
         held.graph.revision += 1;
         crate::changes::post(crate::Changes {
             graph: true,
