@@ -3,12 +3,10 @@ use std::{error::Error, fmt, io};
 
 mod commits;
 mod packing;
-pub mod retention;
 pub mod store;
 pub mod vault;
 
 pub use commits::{CommitStore, Descent, DescentWalk, MergeBase, MergeBaseWalk, SharedEntries};
-pub use retention::{CommitSummary, RetentionPlan, RetentionPolicy, plan as plan_retention};
 pub use store::{FileStore, MemoryStore, ObjectStore};
 pub use vault::{
     ContentKey, Keyring, Ledger, Noted, PartWriter, Pins, Unnamed, Vault, VaultStore, WeakUnnamed,

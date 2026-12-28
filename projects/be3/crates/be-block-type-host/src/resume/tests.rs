@@ -13,7 +13,7 @@ const CONTENT: Uuid = Uuid::from_u128(0x7465_7874);
 const AUTHOR: Uuid = Uuid::from_u128(0xa170);
 const KEY: Uuid = Uuid::from_u128(0x6b65);
 
-/// `crate::resume`, of heads whose merge needs nothing replayed on its base.
+/// `super::resume`, of heads whose merge needs nothing replayed on its base.
 fn resume(
     commits: &CommitStore<MemoryStore>,
     local: Option<CommitId>,

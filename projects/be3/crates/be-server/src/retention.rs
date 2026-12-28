@@ -6,8 +6,12 @@
 use be_block::OrganizationPolicies;
 use be_block_commit::{DAY, HOUR, MINUTE};
 use be_block_graph::{SEARCH_INDEX_TYPE, THUMBNAIL_TYPE};
-use be_block_store::{RetentionPolicy, retention::Bucket};
 use uuid::Uuid;
+
+mod plan;
+
+use plan::Bucket;
+pub use plan::{CommitSummary, RetentionPolicy, plan};
 
 /// A type's own policy, where it has one.
 fn of_type(content_type: Uuid) -> Option<RetentionPolicy> {

@@ -1790,7 +1790,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         })
     }
 
-    /// As the host answers it (`be_block_type_host::resume`, then its `sealed_here`): the replica
+    /// As the host answers it (be-block-type-host's `resume`, then its `sealed_here`): the replica
     /// on `on` asks of `local`, that commit or a stash on it, which holds its order through
     /// `sealed` in its run. A replica that names the head it asks of (`counted` is none) is
     /// never answered with a seal.

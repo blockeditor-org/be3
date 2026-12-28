@@ -15,13 +15,13 @@ fn every_type_keeps_everything_inside_the_organizations_history() {
         })
         .collect();
     for content_type in [SEARCH_INDEX_TYPE, Uuid::nil()] {
-        let plan = plan_retention(&summaries, now, &policy(content_type, &organization));
+        let plan = plan(&summaries, now, &policy(content_type, &organization));
         assert!(
             plan.drop.is_empty(),
             "a block of {content_type} dropped states inside the organization's thirty days: {plan:?}"
         );
     }
-    let short = plan_retention(
+    let short = plan(
         &summaries,
         now,
         &policy(SEARCH_INDEX_TYPE, &OrganizationPolicies::default()),
