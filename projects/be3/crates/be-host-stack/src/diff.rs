@@ -191,7 +191,7 @@ macro_rules! diffed {
 
         /// What changed in each field since the last one handed over (`diff::Diff`).
         #[derive(Default, be_wasm_schema::Schema)]
-        #[schema(unfrozen, grows)]
+        #[schema(unfrozen)]
         $vis struct $delta {
             $( pub(crate) $field: Option<<$ty as $crate::diff::Diff>::Delta> ),*
         }
