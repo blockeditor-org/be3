@@ -457,7 +457,7 @@ pub struct EditorHost {
     focused: Rc<RefCell<Focus>>,
     /// What the host answered of each subject watched, but for blocks and their sizes, which the
     /// graph has.
-    answers: Rc<RefCell<HashMap<BlockSubject, BlockValue>>>,
+    answered: Rc<RefCell<HashMap<BlockSubject, BlockValue>>>,
     searches: Rc<RefCell<HashMap<crate::Search, crate::SearchResults>>>,
     watched_searches: Rc<Counted<crate::Search>>,
     simulated_access: Rc<RefCell<Vec<(Uuid, AccessLevel)>>>,
@@ -559,7 +559,7 @@ impl EditorHost {
         *self.capabilities.borrow_mut() = capabilities;
     }
 
-    fn told(&self) -> &Rc<Told> {
+    pub(crate) fn told(&self) -> &Rc<Told> {
         &self.graph.told
     }
 
@@ -671,13 +671,14 @@ impl EditorHost {
         self.changed();
     }
 
-    /// Runs `run` with each size a person gives the editor where it is embedded.
+    /// Runs `run` with the size a person gave the editor where it is embedded: the last of those
+    /// given between two turns.
     pub fn on_resized(&self, run: impl Fn(Vec2) + 'static) -> Subscription {
         self.happened.resizes.on(run)
     }
 
     pub(crate) fn resized(&self, size: Vec2) {
-        self.happened.resizes.came(size);
+        self.happened.resizes.came_last(size);
         self.changed();
     }
 
@@ -734,8 +735,9 @@ impl EditorHost {
     }
 
     pub(crate) fn set_hosting(&self, hosting: HostingHere) {
-        self.hosting.set(Some(hosting));
-        self.told().changed(Subject::Hosting);
+        if self.hosting.replace(Some(hosting)) != Some(hosting) {
+            self.told().changed(Subject::Hosting);
+        }
     }
 
     /// Keeps this device hosting `block_id` after its last editor here closes, or no longer.
@@ -990,9 +992,9 @@ impl EditorHost {
         subject: BlockSubject,
         read: fn(&BlockValue) -> Option<T>,
     ) -> Live<Option<T>> {
-        let answers = Rc::clone(&self.answers);
+        let answered = Rc::clone(&self.answered);
         Live::new(self.told(), Subject::Block(subject), move || {
-            answers.borrow().get(&subject).and_then(read)
+            answered.borrow().get(&subject).and_then(read)
         })
         .held_by(self.graph.watches.hold(subject))
     }
@@ -1002,20 +1004,22 @@ impl EditorHost {
         subject: BlockSubject,
         read: fn(&BlockValue) -> Ready<T>,
     ) -> Live<Ready<T>> {
-        let answers = Rc::clone(&self.answers);
+        let answered = Rc::clone(&self.answered);
         Live::awaited(self.told(), Subject::Block(subject), move || {
-            answers
+            answered
                 .borrow()
                 .get(&subject)
                 .map_or(Err(Pending::Loading), read)
         })
     }
 
-    /// Keeps what the host answered of `subject`, one of those `answers` has.
+    /// Keeps what the host answered of `subject`, one of those `answered` has.
     pub(crate) fn answer(&self, subject: BlockSubject, value: BlockValue) {
         self.graph.watches.heard(&subject);
-        self.answers.borrow_mut().insert(subject, value);
-        self.told().changed(Subject::Block(subject));
+        let before = self.answered.borrow_mut().insert(subject, value);
+        if before.as_ref() != self.answered.borrow().get(&subject) {
+            self.told().changed(Subject::Block(subject));
+        }
     }
 
     /// A search's latest results (projects/be3/guides/blocks/host.md, "Search"): none until the
@@ -1042,8 +1046,13 @@ impl EditorHost {
 
     pub fn set_search(&self, search: crate::Search, results: crate::SearchResults) {
         self.watched_searches.heard(&search);
-        self.searches.borrow_mut().insert(search.clone(), results);
-        self.told().changed(Subject::Search(search));
+        let mut searches = self.searches.borrow_mut();
+        let before = searches.insert(search.clone(), results);
+        let differs = before.as_ref() != searches.get(&search);
+        drop(searches);
+        if differs {
+            self.told().changed(Subject::Search(search));
+        }
     }
 
     pub fn undo(&self, block_id: Uuid) {
@@ -1107,8 +1116,10 @@ impl EditorHost {
     }
 
     pub(crate) fn set_focused(&self, focused: Focus) {
-        *self.focused.borrow_mut() = focused;
-        self.told().changed(Subject::Focus);
+        let before = self.focused.replace(focused);
+        if before != *self.focused.borrow() {
+            self.told().changed(Subject::Focus);
+        }
     }
 
     /// Drags something out of the editor, held by a pointer pressing one of its views: the host
@@ -1283,7 +1294,7 @@ impl EditorHost {
             return None;
         }
         self.graph.let_go();
-        self.answers
+        self.answered
             .borrow_mut()
             .retain(|subject, _| watches.holds(subject));
         Some(watches.keys().into_iter().collect())
@@ -1707,8 +1718,10 @@ impl EditorHost {
     }
 
     pub fn set_peers(&self, block: Option<Uuid>, peers: Vec<PeerPresence>) {
-        self.peers.borrow_mut().insert(block, peers);
-        self.told().changed(Subject::Peers);
+        let before = self.peers.borrow_mut().insert(block, peers);
+        if before.as_ref() != self.peers.borrow().get(&block) {
+            self.told().changed(Subject::Peers);
+        }
         self.waker.wake();
     }
 

@@ -38,7 +38,7 @@ fn an_answer_that_comes_as_nobody_watches_is_kept_for_who_watches_next_in_the_st
     let watch = || {
         (
             host.graph().blocks(query),
-            host.graph().block_sizes(query),
+            host.graph().block_size(query, block),
             host.history(block),
             host.stored_head(block),
             host.search(search.clone()),
@@ -49,19 +49,19 @@ fn an_answer_that_comes_as_nobody_watches_is_kept_for_who_watches_next_in_the_st
     answer(&host, block, query, &search);
     let watched = watch();
     step();
-    assert!(watched.0.get().is_ok(), "the blocks");
-    assert!(watched.1.get().is_some(), "the sizes");
-    assert!(watched.2.get().is_some(), "the history");
-    assert!(watched.3.get().is_ok(), "the head");
-    assert!(watched.4.get().is_some(), "the search");
+    assert!(watched.0.current().is_ok(), "the blocks");
+    assert!(watched.1.current().is_ok(), "the size");
+    assert!(watched.2.current().is_some(), "the history");
+    assert!(watched.3.current().is_ok(), "the head");
+    assert!(watched.4.current().is_some(), "the search");
 
     drop(watched);
     step();
     answer(&host, block, query, &search);
     step();
     let watched = watch();
-    assert!(watched.1.get().is_none(), "no old sizes");
-    assert!(watched.2.get().is_none(), "no old history");
-    assert!(watched.3.get().is_err(), "no old head");
-    assert!(watched.4.get().is_none(), "no old search");
+    assert!(watched.1.current().is_err(), "no old size");
+    assert!(watched.2.current().is_none(), "no old history");
+    assert!(watched.3.current().is_err(), "no old head");
+    assert!(watched.4.current().is_none(), "no old search");
 }

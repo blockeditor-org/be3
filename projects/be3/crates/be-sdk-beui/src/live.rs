@@ -9,7 +9,7 @@ pub trait LiveExt<T> {
     /// The value now, tracked: what reads it runs again as it changes, and waits (at the nearest
     /// `Loading`, when read outside a memo; a memo that reads it is pending) while it has not
     /// arrived.
-    fn read(&self) -> T;
+    fn get(&self) -> T;
 
     /// The value as a memo, which follows it for as long as the calling scope lives.
     fn signal(&self) -> Memo<T>
@@ -18,7 +18,7 @@ pub trait LiveExt<T> {
 }
 
 impl<T: 'static> LiveExt<T> for Live<T> {
-    fn read(&self) -> T {
+    fn get(&self) -> T {
         let heard = self.kept(|| Heard::kept(self)).unwrap_or_else(|| {
             let heard = Rc::new(Heard::of(self));
             if tracking() {
@@ -76,7 +76,7 @@ impl Heard {
         Self {
             _changes: live.on_change(move || {
                 if let Some(waited) = &*waits.borrow() {
-                    waited.set(arrival(&read, &read.get()));
+                    waited.set(arrival(&read, &read.current()));
                 }
                 change.notify();
             }),
@@ -87,7 +87,7 @@ impl Heard {
 
     fn read<T: 'static>(&self, live: &Live<T>) -> T {
         self.changed.track();
-        let value = live.get();
+        let value = live.current();
         if live.pending(&value).is_some() {
             let mut waited = self.waited.borrow_mut();
             let waited = waited.get_or_insert_with(|| arrival(live, &value).into());

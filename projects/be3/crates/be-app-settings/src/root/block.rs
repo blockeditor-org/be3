@@ -16,8 +16,8 @@ const ANYONE_INSIDE_LABEL: &str = "Anyone inside";
 const MEMBERS_ONLY_LABEL: &str = "Members only";
 
 pub(super) fn name_of(editor: Editor, block: Uuid) -> String {
-    let types = editor.block_types().read();
-    editor.blocks().info(block).read().map_or_else(
+    let types = editor.block_types().get();
+    editor.blocks().info(block).get().map_or_else(
         || "a block you can't open".to_owned(),
         |info| info.label(types.as_ref()).name,
     )
@@ -26,7 +26,7 @@ pub(super) fn name_of(editor: Editor, block: Uuid) -> String {
 fn kind_name(editor: Editor, kind: Uuid) -> String {
     editor
         .block_types()
-        .read()
+        .get()
         .display_name(kind)
         .unwrap_or("Settings")
         .to_owned()
@@ -62,12 +62,12 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
             .map(|(kind, _)| kind)
             .collect::<Vec<_>>()
     });
-    let manages = create_memo(move || editor.blocks().access(owner).read().can_manage());
+    let manages = create_memo(move || editor.blocks().access(owner).get().can_manage());
     let description = move || {
         let kind = match editor
             .blocks()
             .info(owner)
-            .read()
+            .get()
             .is_some_and(|info| info.block_type == WORKSPACE_TYPE)
         {
             true => "workspace",
@@ -85,7 +85,7 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
         editor
             .blocks()
             .info(owner)
-            .read()
+            .get()
             .and_then(|info| info.parent?.block())
     });
     let above = create_memo(move || {
@@ -114,7 +114,7 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
                     let kind = entry.with_untracked(|(kind, _)| *kind);
                     let block = create_memo(move || entry.with(|(_, block)| *block));
                     let changes = create_memo(move || match EDIT_KINDS.contains(&kind) {
-                        true => editor.blocks().access(owner).read().can_edit(),
+                        true => editor.blocks().access(owner).get().can_edit(),
                         false => manages.get(),
                     });
                     view! {
@@ -258,7 +258,7 @@ pub(super) fn open_settings_of(editor: Editor, owner: Uuid) {
 }
 
 pub(super) fn is_block_settings(editor: Editor, block: Uuid) -> Option<Option<Uuid>> {
-    let info = editor.blocks().info(block).read()?;
+    let info = editor.blocks().info(block).get()?;
     Some(match info.parent {
         Some(BlockParent::Block(owner)) if info.block_type == SettingsContent::CONTENT_TYPE => {
             Some(owner)

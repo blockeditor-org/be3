@@ -57,7 +57,7 @@ pub fn watch_block_label(
         }
         let info = list
             .as_ref()
-            .and_then(|(_, list)| list.read().ok()?.into_iter().next());
+            .and_then(|(_, list)| list.get().ok()?.into_iter().next());
         drop(list);
         let types = catalog.block_types().get();
         let resolved = info.is_some();

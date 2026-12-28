@@ -361,7 +361,7 @@ impl ArtifactRun {
             // made of it.
             let listed = reader.blocks().blocks(BlockQuery::Block(target));
             let described = create_memo(move || {
-                listed.read().map(|listed| {
+                listed.get().map(|listed| {
                     listed.into_iter().next().map_or((false, None), |info| {
                         (
                             info.metadata.contains(&be_block_content::ARTIFACT),
@@ -456,7 +456,7 @@ fn rename(host: &EditorHost, block: Uuid, name: &str) {
     let named = host
         .graph()
         .info(block)
-        .get()
+        .current()
         .and_then(|info| info.metadata.name());
     if named.as_deref() != Some(name) {
         let _change = host.graph().set_name(block, Some(name.to_owned()));
@@ -504,7 +504,7 @@ pub(crate) fn ExportDialog(
     let title = create_memo(move || {
         let label = source
             .block_types()
-            .read()
+            .get()
             .exporters(source_type)
             .iter()
             .find(|listed| listed.name == name)

@@ -19,9 +19,10 @@ use uuid::Uuid;
 
 use crate::content::keep;
 use crate::{
-    ArtifactsCore, BlockFilter, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, ChildState,
-    ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection,
-    PickedBlock, PlacedChild, PointScale, SubregionContent, Subscription, Task, Waker,
+    ArtifactsCore, BlockFilter, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery,
+    ChildState, ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost,
+    OwnedContentProjection, PickedBlock, PlacedChild, PointScale, SubregionContent, Subscription,
+    Task, Waker,
 };
 use crate::{BlockHistory, Focus, Live, LiveExt};
 use be_sdk_api::FitArea;
@@ -407,7 +408,7 @@ impl Editor {
 
     pub fn read_only(&self) -> Memo<bool> {
         let editable = self.editable();
-        create_memo(move || !editable.read())
+        create_memo(move || !editable.get())
     }
 
     /// The editor's own content, which reads as loading until it arrives.
@@ -617,7 +618,7 @@ impl Editor {
         }
         self.host().cut_blocks(&[], Uuid::nil());
         let organization = self.host().organization_id();
-        let base = self.host().watched::<be_sdk::LinkBaseWatch>().get();
+        let base = self.host().watched::<be_sdk::LinkBaseWatch>().current();
         let clip = beui::clipboard::Blocks {
             blocks: blocks
                 .iter()
@@ -655,12 +656,12 @@ impl Editor {
         W::Value: Default,
     {
         let value = self.host().watched::<W>();
-        create_memo(move || value.read().unwrap_or_default())
+        create_memo(move || value.get().unwrap_or_default())
     }
 
     pub fn offered<W: Watched>(&self) -> Memo<bool> {
         let value = self.host().watched::<W>();
-        create_memo(move || value.read().is_some())
+        create_memo(move || value.get().is_some())
     }
 
     /// A watch of `W` of its own, open while `open` reads true. Each time it turns true a new
@@ -749,7 +750,7 @@ impl Editor {
     pub(crate) fn text_scale(&self) -> ReadSignal<TextScale> {
         let on_canvas = self.state().core.on_canvas();
         let person = use_text_scale();
-        create_linked_signal(move || match on_canvas.read() {
+        create_linked_signal(move || match on_canvas.get() {
             true => TextScale::default(),
             false => person.get(),
         })
@@ -1243,8 +1244,8 @@ impl Editor {
         self.state().core.visible()
     }
 
-    pub fn report_presence_visible(&self, visible: bool) {
-        self.state().core.report_presence_visible(visible);
+    pub fn report_visible(&self, visible: bool) {
+        self.state().core.report_visible(visible);
     }
 
     pub fn pan(&self, delta: Vec2) {
@@ -1482,7 +1483,7 @@ impl crate::root_settings::SettingsGraph for Editor {
         let state = self.state();
         let mut roots = state.roots.borrow_mut();
         let list = roots.get_or_insert_with(|| self.blocks().blocks(BlockQuery::Roots));
-        list.read().ok().map(|list| {
+        list.get().ok().map(|list| {
             list.into_iter()
                 .filter_map(|info| Some((info.id, info.block_type, info.author?)))
                 .collect()
@@ -1501,7 +1502,7 @@ impl crate::root_settings::SettingsGraph for Editor {
 
     fn unopened(&self, block: Uuid) -> Option<be_block::root_settings::Unopened> {
         use be_block::root_settings::Unopened;
-        let info = self.blocks().info(block).read();
+        let info = self.blocks().info(block).get();
         if info.as_ref().is_some_and(is_gone) {
             return Some(Unopened::ForGood);
         }
@@ -1515,8 +1516,8 @@ impl crate::root_settings::SettingsGraph for Editor {
         let mut named = state.named.borrow_mut();
         let list = named
             .entry(block)
-            .or_insert_with(|| self.blocks().watch(BlockQuery::Block(block)));
-        list.read()
+            .or_insert_with(|| self.blocks().blocks(BlockQuery::Block(block)));
+        list.get()
             .is_ok_and(|found| found.first().is_none_or(is_gone))
     }
 

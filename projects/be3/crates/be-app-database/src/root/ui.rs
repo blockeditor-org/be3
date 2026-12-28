@@ -31,12 +31,12 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
     let block_id = editor.block_id();
     let new_view = move || {
         let blocks = editor.blocks();
-        let parent_of = |block: Uuid| blocks.info(block).read().and_then(|info| info.parent);
+        let parent_of = |block: Uuid| blocks.info(block).get().and_then(|info| info.parent);
         let container = match parent_of(block_id) {
             Some(BlockParent::Block(above))
                 if blocks
                     .info(above)
-                    .read()
+                    .get()
                     .is_some_and(|info| info.block_type == DatabaseViewContent::CONTENT_TYPE) =>
             {
                 parent_of(above)
@@ -149,7 +149,7 @@ fn watch_views(editor: Editor) -> Memo<Vec<BlockInfo>> {
         .blocks()
         .blocks(BlockQuery::Backrefs(editor.block_id()));
     hold(create_memo(move || {
-        references.read().map(|references| {
+        references.get().map(|references| {
             references
                 .into_iter()
                 .filter(|reference| reference.block_type == DatabaseViewContent::CONTENT_TYPE)

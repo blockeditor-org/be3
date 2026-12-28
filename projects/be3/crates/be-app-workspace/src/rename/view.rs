@@ -70,14 +70,14 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     let blocks = editor.blocks();
     let info = store(move || {
         watched
-            .read()
+            .get()
             .ok()
             .and_then(|list| list.into_iter().next())
-            .or_else(|| blocks.info(block).read())
+            .or_else(|| blocks.info(block).get())
     });
     let named = create_memo(move || {
         info.with(|info| info())
-            .map(|info| info.label(editor.block_types().read().as_ref()).name)
+            .map(|info| info.label(editor.block_types().get().as_ref()).name)
     });
     let known = create_memo(move || named.with(Option::is_some));
     let written = std::rc::Rc::new(std::cell::RefCell::new(
@@ -140,7 +140,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
         },
     );
     let look = create_memo(move || {
-        let types = editor.block_types().read();
+        let types = editor.block_types().get();
         let info = info.with(|info| info());
         let block_type = info.as_ref().map(|info| info.block_type);
         Look {

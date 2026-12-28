@@ -106,29 +106,29 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
         );
     }
 
-    let listed = listing.get().expect("the folder was listed");
+    let listed = listing.current().expect("the folder was listed");
     assert_eq!(
         listed.iter().map(|block| block.id).collect::<Vec<_>>(),
         [child]
     );
     assert!(
-        followed.get().is_some_and(|it| it.can_undo),
+        followed.current().is_some_and(|it| it.can_undo),
         "the history reached its block"
     );
     assert!(
-        host.history(kept).get().is_none(),
+        host.history(kept).current().is_none(),
         "a history lands only on its own block"
     );
     assert_eq!(
         artifact_kept
-            .get()
+            .current()
             .and_then(|state| state.summary)
             .as_deref(),
         Some("kept"),
         "the artifact's state is kept once the other closes"
     );
     assert!(
-        host.artifact(history).get().is_none(),
+        host.artifact(history).current().is_none(),
         "an artifact state lands only on its own block"
     );
 
@@ -139,7 +139,7 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
     let followed = host.history(history);
     test.run();
     assert!(
-        followed.get().is_some_and(|it| it.can_undo),
+        followed.current().is_some_and(|it| it.can_undo),
         "watched again before the host heard, it keeps what it heard"
     );
     drop((followed, head));

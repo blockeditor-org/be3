@@ -130,7 +130,7 @@ fn arrival<C: LiveEdit + Clone + Default + 'static>(
     live: &LiveContent<C>,
     found: Option<&BlockList>,
 ) -> Ready<()> {
-    let viewable = || match found.map(Live::get) {
+    let viewable = || match found.map(Live::current) {
         Some(Ok(list)) => list.first().is_some_and(|info| info.access.can_view()),
         _ => true,
     };

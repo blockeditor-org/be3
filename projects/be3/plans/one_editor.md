@@ -25,7 +25,7 @@ editor.then(editor.paste_blocks(&ids, editor.here()), move |pasted| add(pasted))
 
 ```rust
 impl<T> Live<T> {
-    pub fn get(&self) -> T;
+    pub fn current(&self) -> T;
     pub fn on_change(&self, run: impl Fn() + 'static) -> Subscription;
 }
 ```
@@ -39,25 +39,26 @@ a parameter (a block, a query, a search) goes with its last holder. Both as toda
 long as the `Subscription` it returns.
 
 - **Set late, it misses nothing.** An event that comes while no callback is set is kept, and the next one set
-  hears everything kept, in order, before the function that sets it returns. Of a reveal only the last is
-  kept, as an older one means nothing. So an app sets a callback once it can act on what it hears.
-- **A second one hears only what comes from then on.** What was kept went to the first. After that each event goes to
+  hears everything kept, in order, before the function that sets it returns. Of a reveal, and of a size its
+  placer gives, only the last between two turns is told, as an older one means nothing. So an app sets a callback once it can act on what it hears.
+- **A second one hears only what is told from then on.** What was kept went to the first. After that each event goes to
   every callback set, in the order they were set. Once the last one goes, events are kept again.
 - **It may do anything to its own subscription.** If it drops it, the call that is running ends as usual and is the last;
   events of the same turn that it has not heard go to the other callbacks, or are kept if there are none. One it sets
   for the same event while it runs is a second one: it first hears the next event. A callback of
-  another's that it drops isn't called again, not for this event either.
+  another's that it drops isn't called again, not for this event either. The same holds for `on_change`.
 - **It is called in the editor's turn:** as the app takes in what came, just before the editor's
   frame, or in place of one for an editor that gets none (a host component). So a callback never
   interrupts other code of the app, and what it changes is in the frame that follows. `on_change`
   is called in the turn too. The answer to an `Asked` is not held for a turn: it runs as it comes, also
   while the editor is hidden, as now.
 
-With beui, a `Live<T>` is read in two ways, and a callback lasts as long as the scope that sets it:
+With beui, a `Live<T>` is read as any signal is, and a callback lasts as long as the scope that sets it:
 
 ```rust
 let can_undo = editor.history(block).signal();  // a Memo, to hand to a component or a closure
-let label = editor.info(block).read();          // the value, tracked by the effect or memo it is read in
+let info = editor.info(block).get();            // the value, tracked by the effect or memo it is read in
+let info = editor.info(block).current();        // the value, which nothing follows
 keep(editor.on_channel(move |event| ...));      // until this scope goes
 ```
 
@@ -99,11 +100,11 @@ are no event but something it reads when it is ready (see below).
 ```rust
 fn blocks(&self, query: BlockQuery) -> Live<Ready<Vec<BlockInfo>>>;  // children, references, roots, ...
 fn block_ids(&self, query: BlockQuery) -> Live<Ready<Vec<Uuid>>>;    // changes only as the list itself does
-fn block_sizes(&self, query: BlockQuery) -> Live<Option<HashMap<Uuid, BlockSize>>>;  // None until said
+fn block_size(&self, query: BlockQuery, block: Uuid) -> Live<Ready<Option<BlockSize>>>;  // of one it lists
 fn info(&self, block: Uuid) -> Live<Option<BlockInfo>>;
 fn access(&self, block: Uuid) -> Live<AccessLevel>;
 fn members(&self) -> Live<Ready<Vec<BlockMember>>>;
-fn block_types(&self) -> Live<Ready<Rc<BlockCatalog>>>;
+fn block_types(&self) -> Live<Rc<BlockCatalog>>;
 fn search(&self, search: Search) -> Live<Option<SearchResults>>;
 fn stored_head(&self, block: Uuid) -> Live<Ready<HeadRead>>;
 fn artifact(&self, block: Uuid) -> Live<Option<ArtifactState>>;
@@ -399,7 +400,7 @@ fn paste_image(editor: Editor, chat: Chat, me: Uuid, composer: Composer, file: P
 ```rust
 let dependencies = editor.blocks(BlockQuery::References(editor.block_id())).signal();
 let labels = create_memo(move || {
-    let types = editor.block_types().read()?;
+    let types = editor.block_types().get();
     Ok(dependencies.get()?.iter().map(|to| (to.id, to.label(types.as_ref()))).collect())
 });
 
@@ -449,7 +450,7 @@ Not listed: what keeps its name and its place.
 `set_view`, `set_view_block`, `set_block_type`, `set_block_content`, `set_content_of`, `push_content_operations`,
 `set_client_id`, `set_account_id`, `set_organization_id`, `set_offers_share`, `set_page_origin`, `set_presenting`,
 `set_on_canvas`, `set_placed_content`, `set_chrome_shown`, `set_child_statuses`, `retain_child_statuses`, `set_host_palette`,
-`set_capabilities`, `request`, `receive_from_replica`, `report_resize`, `report_presence_visible`); every queue that be-sdk sends out (`take_told`, `take_opens`,
+`set_capabilities`, `request`, `receive_from_replica`, `report_resize`, `report_visible`); every queue that be-sdk sends out (`take_told`, `take_opens`,
 `take_graph_commands`, `take_shown_presence`, `take_seeded_content`, `take_sent_to_peers`, `take_content_operations`,
 `take_content_operations_of`, `take_content_updates`, `take_frame_request`, `flush_changes`, `operate_content`,
 `updated_content`, `watched_content`, `watched_blocks`, `watched_sizes`); `join_module`, `module`, `instance`, `hear_of`,
@@ -490,7 +491,7 @@ Not listed: what keeps its name and its place.
 |---|---|
 | `Blocks::watch`, `BlockList::read`, `Editor::watch_blocks` | `blocks(query)` |
 | `BlockList::ids`, `on_order_change` | `block_ids(query)` |
-| `watch_sizes`, `BlockSizes::of` | `block_sizes(query)` |
+| `watch_sizes`, `BlockSizes::of` | `block_size(query, block)` |
 | `info`, `on_info`, `access` | `info(block)`, `access(block)` |
 | `create`, `create_child` | `create(content, parent)`, with `editor.here()` for a child |
 | `create_named`, `create_with`, `create_at` | `create_block(NewBlock)`: `NewBlock::of(&content, parent).named("Notes")` |

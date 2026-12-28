@@ -294,8 +294,8 @@ where
                     resolved.with(|resolved| resolved.locked_by(|layer| setting.get(layer)));
                 locked.map(|source| match source {
                     SettingsSource::Block(owner) => {
-                        let types = editor.block_types().read();
-                        let name = editor.blocks().info(owner).read().map_or_else(
+                        let types = editor.block_types().get();
+                        let name = editor.blocks().info(owner).get().map_or_else(
                             || "a block you can't open".to_owned(),
                             |info| info.label(types.as_ref()).name,
                         );

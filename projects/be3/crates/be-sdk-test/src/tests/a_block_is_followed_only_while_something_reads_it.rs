@@ -15,7 +15,7 @@ fn a_block_is_followed_only_while_something_reads_it() {
     let runs = create_signal(0);
     let history = create_memo(move || {
         runs.track();
-        host.history(shown.get()?).read()
+        host.history(shown.get()?).get()
     });
     let mut followed = |block: Uuid| {
         history.get_untracked();

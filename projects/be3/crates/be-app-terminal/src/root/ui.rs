@@ -47,8 +47,8 @@ fn Running(session: Session, editor: Editor) -> NodeId {
         })
     });
     let status = create_memo(move || {
-        let read_only = editor.read_only().get();
-        let typing = connected.get() && !read_only;
+        let editable = editor.editable().get();
+        let typing = connected.get() && editable;
         match session.shell.get() {
             Some(shell) if !shell.running => match (shell.status, typing) {
                 (Some(code), true) => {
@@ -59,7 +59,7 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                 (None, false) => "The shell exited.".to_owned(),
             },
             None if connected.get() => "Connecting…".to_owned(),
-            _ if read_only => "View only".to_owned(),
+            _ if !editable => "View only".to_owned(),
             _ => String::new(),
         }
     });
@@ -141,7 +141,7 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                             (cursor.visible && !peek.get()).then_some(cursor)
                         }}
                         colors={session.colors}
-                        input={move || editor.editable().read() && connected.get() && !peek.get()}
+                        input={move || editor.editable().get() && connected.get() && !peek.get()}
                         wheel={program}
                         on_input={move |input: TerminalInput| session.input(input)}
                         on_wheel={move |wheel: TerminalWheel| session.wheel(wheel)}

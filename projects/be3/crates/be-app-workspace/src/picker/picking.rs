@@ -88,7 +88,7 @@ impl Picker {
             && !state.named.get()
         {
             let answered = !matches!(self.watched(id), Err(Pending::Loading))
-                || self.editor.blocks().info(id).read().is_some();
+                || self.editor.blocks().info(id).get().is_some();
             state.named.set(answered);
             return state.named.get();
         }
@@ -96,14 +96,14 @@ impl Picker {
     }
 
     pub(crate) fn types(&self) -> Rc<BlockCatalog> {
-        self.editor.block_types().read()
+        self.editor.block_types().get()
     }
 
     pub(crate) fn info(&self, id: Uuid) -> Option<BlockInfo> {
         self.watched(id)
             .ok()
             .and_then(|list| list.into_iter().next())
-            .or_else(|| self.editor.blocks().info(id).read())
+            .or_else(|| self.editor.blocks().info(id).get())
     }
 
     fn watched(&self, id: Uuid) -> Ready<Vec<BlockInfo>> {
@@ -113,7 +113,7 @@ impl Picker {
         let list = handles
             .entry(id)
             .or_insert_with(|| blocks.blocks(BlockQuery::Block(id)));
-        list.read()
+        list.get()
     }
 
     fn top(&self) -> (Vec<BlockInfo>, Vec<BlockInfo>) {
@@ -127,8 +127,8 @@ impl Picker {
             )
         });
         (
-            roots.read().unwrap_or_default(),
-            shared.read().unwrap_or_default(),
+            roots.get().unwrap_or_default(),
+            shared.get().unwrap_or_default(),
         )
     }
 
@@ -160,7 +160,7 @@ impl Picker {
         for block in lists
             .into_iter()
             .flat_map(HashMap::values)
-            .flat_map(|list| list.read().unwrap_or_default())
+            .flat_map(|list| list.get().unwrap_or_default())
             .chain(roots.iter().cloned())
             .chain(shared.iter().cloned())
         {
@@ -170,7 +170,7 @@ impl Picker {
             .into_iter()
             .flat_map(HashMap::iter)
             .filter_map(|(query, list)| match query {
-                BlockQuery::Children(id) if list.read().is_ok() => Some(*id),
+                BlockQuery::Children(id) if list.get().is_ok() => Some(*id),
                 _ => None,
             })
             .collect();

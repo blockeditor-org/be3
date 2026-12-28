@@ -670,7 +670,7 @@ pub(crate) struct CanvasState {
     pub(crate) child_states: Signal<HashMap<Uuid, ChildState>>,
     pub(crate) presence: Signal<Presence>,
     peer_carets: Memo<Vec<(CanvasCaret, PresenceColor)>>,
-    peers: ReadSignal<Vec<(u64, CanvasCursor)>>,
+    peers: Memo<Vec<(u64, CanvasCursor)>>,
     own_stroke: Memo<Option<Uuid>>,
     strokes: Memo<Vec<Uuid>>,
 }
@@ -720,9 +720,9 @@ impl CanvasState {
         let dependencies = editor
             .blocks()
             .blocks(BlockQuery::References(editor.block_id()));
-        let references = create_memo(move || dependencies.read());
+        let references = create_memo(move || dependencies.get());
         let labels = create_memo(move || {
-            let catalog = editor.block_types().read();
+            let catalog = editor.block_types().get();
             Ok(references
                 .get()?
                 .iter()
@@ -735,7 +735,7 @@ impl CanvasState {
         let made = editor
             .blocks()
             .blocks(BlockQuery::Children(editor.block_id()));
-        let children = create_memo(move || made.read());
+        let children = create_memo(move || made.get());
         let types = create_memo(move || {
             let mut types: HashMap<Uuid, Uuid> = children.with(|children| {
                 children
@@ -783,7 +783,7 @@ impl CanvasState {
         let picking_from = create_memo(move || {
             let (stage, at) = (stage.get(), picking_at.get());
             let seen = Rect::from_min_size(Pos2::ZERO, stage.size());
-            camera_view(editor.canvas().read(), editor.world().read(), seen, None)
+            camera_view(editor.canvas().get(), editor.world().get(), seen, None)
                 .map_or(stage.center(), |camera| {
                     camera.to_screen(pos2(at.x, at.y)) + stage.min.to_vec2()
                 })
@@ -942,8 +942,8 @@ impl CanvasState {
     /// it (`world_at`) has none either, and bails.
     pub(crate) fn camera(&self) -> Option<CanvasView> {
         camera_view(
-            self.editor.canvas().get(),
-            self.editor.world().get(),
+            self.editor.canvas().current(),
+            self.editor.world().current(),
             self.clear(),
             self.framed(),
         )
@@ -1015,7 +1015,7 @@ impl CanvasState {
             self.editor
                 .blocks()
                 .info(id)
-                .read()
+                .get()
                 .map(|info| info.block_type)
         })
     }
@@ -1687,7 +1687,7 @@ impl CanvasState {
 
     /// Whether a pen draws because no tool is chosen, unless the canvas is only to be read.
     pub(crate) fn pen_draws(&self) -> bool {
-        self.chosen.with(Option::is_none) && !self.editor.read_only().get()
+        self.chosen.with(Option::is_none) && self.editor.editable().get()
     }
 
     pub(crate) fn set_tool(&self, tool: Tool) {
@@ -3774,7 +3774,7 @@ impl CanvasState {
 
     /// Whether what is dragged in from elsewhere can go on the canvas.
     pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
-        self.editor.editable().get()
+        self.editor.editable().current()
             && self.focused_editor.get_untracked().is_none()
             && (arrival.files().is_some()
                 || arrival.blocks_into(self.block_id()).is_some()
@@ -3867,7 +3867,7 @@ impl CanvasState {
     }
 
     fn publish_presence(&self) {
-        let cursor = self.editor.visible().get().then(|| {
+        let cursor = self.editor.visible().current().then(|| {
             let color = self.cells.value().color.get().unwrap_or_else(|| {
                 let used = self
                     .peers
@@ -3954,7 +3954,7 @@ impl CanvasState {
     }
 
     fn fit_into_view_within(&self, bounds: WorldRect, max_scale: f32) {
-        let Some(view) = self.editor.canvas().get() else {
+        let Some(view) = self.editor.canvas().current() else {
             return;
         };
         let Some(camera) = self.camera() else {

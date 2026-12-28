@@ -9,7 +9,7 @@ fn a_boundary_waits_for_what_is_read_under_it_until_it_arrives() {
     let scope = Scope::new();
     let boundary = scope.run(|| {
         let boundary = Boundary::provide();
-        let count = create_memo(move || reading.blocks(read).read().map_or(0, |list| list.len()));
+        let count = create_memo(move || reading.blocks(read).get().map_or(0, |list| list.len()));
         let shared = holding.blocks(held).signal();
         create_binding(move || {
             count.track();

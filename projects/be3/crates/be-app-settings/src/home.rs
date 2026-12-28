@@ -95,7 +95,7 @@ fn HomeView(editor: Editor) -> NodeId {
 fn Placed(editor: Editor, block: Uuid, place: Place) -> NodeId {
     let found = editor.blocks().blocks(BlockQuery::Block(block)).signal();
     let name = move || {
-        let types = editor.block_types().read();
+        let types = editor.block_types().get();
         found
             .get()
             .ok()

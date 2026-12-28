@@ -71,7 +71,7 @@ fn PrefixesView(editor: Editor) -> NodeId {
 fn DatabaseName(editor: Editor, database: Uuid) -> NodeId {
     let found = editor.blocks().blocks(BlockQuery::Block(database)).signal();
     let name = create_memo(move || {
-        let types = editor.block_types().read();
+        let types = editor.block_types().get();
         found
             .get()
             .ok()

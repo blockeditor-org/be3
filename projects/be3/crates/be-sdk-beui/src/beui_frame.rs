@@ -105,7 +105,7 @@ pub(crate) fn FrameChrome(
     let items = menu_scope();
     beui::styled::provide_frame_anchor(editor.frame_anchor().signal());
     let placed = editor.placed_content();
-    beui::dock::provide_dock_shows_through(create_memo(move || placed.read().is_some()));
+    beui::dock::provide_dock_shows_through(create_memo(move || placed.get().is_some()));
     let palette = create_signal(false);
     let host = editor.host();
     let host_palette = host.host_palette();
@@ -192,7 +192,7 @@ pub(crate) fn FrameChrome(
                 on_action={move |(id, key): (u64, String)| {
                     notices.update(|shown| shown.retain(|toast| toast.id != id));
                     if key == VERSION_HISTORY {
-                        let history = editor.history(block).get();
+                        let history = editor.history(block).current();
                         editor.host().show_history(block, history.and_then(|it| it.restarted_at));
                     }
                 }}
@@ -296,7 +296,7 @@ impl Watched {
                 .blocks()
                 .blocks(BlockQuery::Block(self.editor.block_id()))
         });
-        list.read().ok()?.into_iter().next()
+        list.get().ok()?.into_iter().next()
     }
 
     fn is_session(&self) -> bool {
@@ -314,7 +314,7 @@ impl Watched {
     }
 
     fn read(&self) -> BarState {
-        let editable = self.editor.editable().read() && self.can_edit();
+        let editable = self.editor.editable().get() && self.can_edit();
         // An editor's own history says itself what it can step.
         let steps = editable || self.editor.own_history().is_some();
         let history = self.history();
@@ -438,7 +438,7 @@ fn export_actions(editor: Editor, live: Memo<bool>) -> Vec<Action> {
             // The type's exporter of this name, as the catalog lists it: the host runs the
             // one of the type's own editor, so an editor that is not it offers none.
             let listed = create_memo(move || {
-                let types = editor.block_types().read();
+                let types = editor.block_types().get();
                 editor.host().block_type().and_then(|block_type| {
                     types
                         .exporters(block_type)
@@ -516,7 +516,7 @@ fn frame_actions(
         .enabled(can(|state| state.can_redo))
         .register(),
         rename: Action::new("editor.rename", "Rename", move || {
-            let tab = editor.frame_anchor().get();
+            let tab = editor.frame_anchor().current();
             editor.rename_block(id, crate::PickAnchor::from(tab))
         })
         .glyph(ICON_PENCIL_LINE)

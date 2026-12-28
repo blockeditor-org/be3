@@ -184,7 +184,7 @@ impl ViewData {
             database_id,
             BlockQuery::References,
             move |references| {
-                let types = editor.block_types().read();
+                let types = editor.block_types().get();
                 references
                     .into_iter()
                     .map(|reference| (reference.id, reference.label(types.as_ref())))
@@ -454,7 +454,7 @@ impl ViewData {
         let blocks = self.editor.blocks();
         let container = blocks
             .info(self.editor.block_id())
-            .read()
+            .get()
             .and_then(|info| info.parent)
             .and_then(BlockParent::block);
         let mut view = DatabaseView::of(database);
@@ -880,7 +880,7 @@ fn watch_database_blocks<T: Clone + PartialEq + Default + 'static>(
         let list = client.blocks(query(database_id));
         let derive = Rc::clone(&derive);
         create_binding(move || {
-            if let Ok(blocks) = list.read() {
+            if let Ok(blocks) = list.get() {
                 found.set(derive(blocks));
             }
         });

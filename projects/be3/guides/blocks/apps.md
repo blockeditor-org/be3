@@ -208,8 +208,8 @@ is applied, in registration order. Those of a `Live` wait while
 callbacks run inside `pump` and `operate`. A read between frames (`ready`,
 `read`, `take_projected`) adopts the updates waiting and asks for a pump
 (`on_due`) when it took anything a callback announces. A framework adapts these and nothing
-else: be-sdk-beui reads a `Live` tracked (`LiveExt::read`) or as a memo (`LiveExt::signal`), so
-beui editors never see callbacks. `read` outside a memo waits at the nearest `Loading` while the
+else: be-sdk-beui reads a `Live` tracked (`LiveExt::get`, as any signal) or as a memo (`LiveExt::signal`), so
+beui editors never see callbacks. `get` outside a memo waits at the nearest `Loading` while the
 value has not arrived.
 
 The editor state over `EditorHost` is plain too (`be-sdk/src/editor_state.rs`):
@@ -289,8 +289,8 @@ shows as a badge (`CountBadge`).
 What a block takes on the server is no part of it, as an edit in a block changes its size and
 that of everything above it: the `sizes` subject of the same query says it (`BlockSize`: `own`,
 the block alone, and `tree`, with everything below it; zero where the reader only knows it
-exists), so a listing hears nothing of a key typed below it. `editor.blocks().block_sizes(query)`
-follows it for as long as it is held or read: read it only while something shows or sorts
+exists), so a listing hears nothing of a key typed below it. `editor.blocks().block_size(query, id)`
+follows one block's for as long as it is held or read, and tells of that one alone: read it only while something shows or sorts
 by size, as the files do for a container sorted by size, their Inspect dialog while it is open and
 the Storage page do. A size comes from there, never from walking the children. A list sorted by
 size keeps its order while the pointer is over it, and takes its new one once the pointer leaves.

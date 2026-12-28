@@ -157,7 +157,7 @@ impl Scene {
                     .editor
                     .blocks()
                     .info(state.editor.block_id())
-                    .read()
+                    .get()
                     .and_then(|info| info.name())
                     .filter(|name| !name.trim().is_empty())
                     .unwrap_or_else(|| "Canvas".to_owned());
@@ -173,7 +173,7 @@ impl Scene {
         if entities.is_empty() {
             return Err(Pending::Failed("There is nothing to export.".to_owned()));
         }
-        let catalog = state.editor.block_types().read();
+        let catalog = state.editor.block_types().get();
         let embeds = entities
             .iter()
             .filter(|entity| entity.shape.embeds_block())
@@ -292,7 +292,7 @@ impl CanvasReader {
             editor,
             content,
             entities: Entities::new(content),
-            references: create_memo(move || listed.read()),
+            references: create_memo(move || listed.get()),
         }
     }
 }

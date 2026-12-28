@@ -119,7 +119,7 @@ impl Exporter {
 
     /// What a block of `block_type` exports as, each with its label.
     pub fn formats(&self, block_type: Uuid) -> Vec<(ExportFormat, String)> {
-        let types = self.editor.block_types().read();
+        let types = self.editor.block_types().get();
         let own = types.plain_file(block_type).then(|| {
             let name = types.display_name(block_type).unwrap_or_default();
             match name.to_lowercase().ends_with("file") {

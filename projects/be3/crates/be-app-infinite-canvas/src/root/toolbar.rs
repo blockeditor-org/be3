@@ -59,7 +59,7 @@ pub(crate) const STAGE: &str = "stage";
 pub(crate) const TOOLS: &str = "tools";
 pub(crate) const ZOOM: &str = "zoom";
 
-pub(crate) fn tools_open(state: CanvasState, shown: ReadSignal<bool>) -> Memo<bool> {
+pub(crate) fn tools_open(state: CanvasState, shown: Memo<bool>) -> Memo<bool> {
     let previewing = state.previewing();
     create_memo(move || shown.get() && !previewing)
 }

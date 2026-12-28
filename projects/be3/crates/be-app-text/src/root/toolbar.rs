@@ -382,10 +382,10 @@ fn pick_block(state: State) {
                 .inner()
                 .client
                 .set_parent(block.block_id, BlockParent::Block(state.block_id));
-            let types = state.host().block_types().get();
+            let types = state.host().block_types().current();
             let name = match (
                 block.name.clone(),
-                state.inner().client.info(block.block_id).read(),
+                state.inner().client.info(block.block_id).current(),
             ) {
                 (Some(name), _) => name,
                 (None, Some(info)) => info.label(types.as_ref()).name,

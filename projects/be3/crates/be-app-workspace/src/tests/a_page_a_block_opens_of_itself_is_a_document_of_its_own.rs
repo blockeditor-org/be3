@@ -31,7 +31,7 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
         ));
         fixture.settle();
         fixture.test.settle();
-        (fixture.open_tabs(), fixture.host.focused().get().editor)
+        (fixture.open_tabs(), fixture.host.focused().current().editor)
     };
     show(&mut fixture, block, None);
     let alone = fixture.open_tabs();

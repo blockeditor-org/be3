@@ -18,7 +18,7 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
         .blocks(BlockQuery::Block(editor.block_id()))
         .signal();
     let roots = create_memo(move || {
-        let types = editor.block_types().read();
+        let types = editor.block_types().get();
         let info =
             listed.with(|listed| listed.as_ref().ok().and_then(|list| list.first().cloned()));
         vec![
@@ -60,7 +60,7 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 .and_then(|list| list.first())
                 .map(|info| {
                     // Never this editor: a child placed with the editor holding it shares its view.
-                    let types = editor.block_types().read();
+                    let types = editor.block_types().get();
                     ChildTarget {
                         editor: types
                             .editors_for(info.block_type, None)

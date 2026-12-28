@@ -57,7 +57,7 @@ impl Editor {
         }
         self.blocks()
             .info(settings)
-            .read()
+            .get()
             .filter(|info| info.access.can_view())
             .map(|_| settings)
     }
@@ -80,14 +80,14 @@ impl Editor {
     pub fn settings_block(&self, owner: Uuid) -> Option<Uuid> {
         self.blocks()
             .info(owner)
-            .read()
+            .get()
             .and_then(|info| info.metadata.get(&SETTINGS))
             .map(|found| found.0)
             .or_else(|| self.state().settings.borrow().created.get(&owner).copied())
     }
 
     pub fn settings_owner(&self, settings: Uuid) -> Option<Uuid> {
-        let info = self.blocks().info(settings).read()?;
+        let info = self.blocks().info(settings).get()?;
         match (info.block_type == Settings::CONTENT_TYPE, info.parent) {
             (true, Some(BlockParent::Block(owner))) => Some(owner),
             _ => None,
@@ -97,7 +97,7 @@ impl Editor {
     pub fn edit_kind(&self, owner: Uuid, kind: Uuid) -> Option<Uuid> {
         self.blocks()
             .info(owner)
-            .read()
+            .get()
             .and_then(|info| info.metadata.get(&edit_kind_key(kind)))
             .map(|found| found.0)
             .or_else(|| {
@@ -117,7 +117,7 @@ impl Editor {
         for _ in 0..MAX_DEPTH {
             let Some(info) = blocks
                 .info(current)
-                .read()
+                .get()
                 .filter(|info| info.access.can_view())
             else {
                 break;
@@ -161,7 +161,7 @@ impl Editor {
         for _ in 0..MAX_DEPTH {
             let Some(info) = blocks
                 .info(current)
-                .read()
+                .get()
                 .filter(|info| info.access.can_view())
             else {
                 self.open_above(block, &mut found);
@@ -206,7 +206,7 @@ impl Editor {
 
     fn held_by(&self, block: Uuid, block_type: Uuid, parent: Uuid) -> bool {
         let blocks = self.blocks();
-        if blocks.info(block).read().is_none() {
+        if blocks.info(block).get().is_none() {
             let state = self.state();
             let mut cache = state.settings.borrow_mut();
             cache
@@ -214,7 +214,7 @@ impl Editor {
                 .entry(block)
                 .or_insert_with(|| state.shared.run(|| blocks.blocks(BlockQuery::Block(block))));
         }
-        blocks.info(block).read().is_some_and(|info| {
+        blocks.info(block).get().is_some_and(|info| {
             info.block_type == block_type && info.parent == Some(BlockParent::Block(parent))
         })
     }
@@ -226,7 +226,7 @@ impl Editor {
             .borrow()
             .walks
             .get(&block)
-            .map(|[_, _, open]| open.read().unwrap_or_default())
+            .map(|[_, _, open]| open.get().unwrap_or_default())
             .unwrap_or_default();
         for info in open {
             let Some(BlockParent::Block(settings)) = info.parent else {
@@ -373,7 +373,7 @@ impl Editor {
     }
 
     fn create_settings_block(&self, owner: Uuid, content: SettingsContent) -> Option<Uuid> {
-        if !self.blocks().access(owner).get().can_manage() {
+        if !self.blocks().access(owner).current().can_manage() {
             return None;
         }
         let blocks = self.blocks();
@@ -462,7 +462,7 @@ impl Editor {
         if let Some(found) = untrack(|| self.edit_kind(owner, kind)) {
             return Some(found);
         }
-        if !self.blocks().access(owner).get().can_edit() {
+        if !self.blocks().access(owner).current().can_edit() {
             return None;
         }
         let block = Uuid::now_v7();

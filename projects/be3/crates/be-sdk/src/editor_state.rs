@@ -416,8 +416,8 @@ impl EditorCore {
         self.0.host.resized(size);
     }
 
-    pub fn report_presence_visible(&self, visible: bool) {
-        self.0.shown.presence_visible.set(visible);
+    pub fn report_visible(&self, visible: bool) {
+        self.0.shown.visible.set(visible);
     }
 
     pub fn content_rect(&self) -> Rect {

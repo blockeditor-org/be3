@@ -18,6 +18,8 @@ pub(crate) enum Subject {
     Block(BlockSubject),
     /// The blocks a query lists and their order: not what is known of each.
     Order(BlockQuery),
+    /// The size of one of the blocks a query lists.
+    Size(BlockQuery, Uuid),
     /// What is known of a block, whichever query listed it.
     Info(Uuid),
     /// Whether a query of the editor's failed.
@@ -33,8 +35,8 @@ pub(crate) enum Subject {
     Shown(ShownValue),
 }
 
-/// What the host tells an editor now, which changes: `get` reads it, and `on_change` hears that
-/// it did.
+/// What the host tells an editor now, which changes: `current` reads it, and `on_change` hears
+/// that it did.
 ///
 /// Taking one is what has it fetched. One of a block, a query or a search is followed until its
 /// last holder drops it, and any other for the editor's life.
@@ -76,7 +78,7 @@ impl<T: 'static> Live<T> {
         self
     }
 
-    pub fn get(&self) -> T {
+    pub fn current(&self) -> T {
         (self.read)()
     }
 
@@ -90,7 +92,7 @@ impl<T: 'static> Live<T> {
         }
     }
 
-    /// For a toolkit: why `value`, which `get` answered, is not there yet, of what may not have
+    /// For a toolkit: why `value`, which `current` answered, is not there yet, of what may not have
     /// arrived.
     pub fn pending<'a>(&self, value: &'a T) -> Option<&'a Pending> {
         self.pending.and_then(|pending| pending(value))
@@ -152,6 +154,11 @@ impl Told {
 
     pub(crate) fn raise(&self) {
         self.flags.raise();
+    }
+
+    /// The subjects a callback hears of.
+    pub(crate) fn heard(&self) -> Vec<Subject> {
+        self.heard.keys()
     }
 
     /// Notes that `subject` changed, for `tell` to say.

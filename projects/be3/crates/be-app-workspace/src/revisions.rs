@@ -92,7 +92,7 @@ impl RevisionHistory {
         // None until the host answers, so that what it lists is what the head names.
         let head = create_memo(move || {
             let block = listed.get()?.id;
-            Some((block, editor.history(block).read()?.head))
+            Some((block, editor.history(block).get()?.head))
         });
         let host = editor.host();
         let state = store(Requests::default());

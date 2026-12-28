@@ -373,7 +373,6 @@ impl<A: BeuiRoot> Parts<A> {
     }
 }
 
-/// An editor that took its placer's frame shows the placer's world around its content.
 /// Has `editor` take in what came, inside the document, as its callbacks change what it shows.
 fn take_turn(editor: Option<&crate::Editor>, document: &mut Document) {
     if let Some(editor) = editor {
@@ -381,8 +380,9 @@ fn take_turn(editor: Option<&crate::Editor>, document: &mut Document) {
     }
 }
 
+/// An editor that took its placer's frame shows the placer's world around its content.
 fn shows_through(editor: Option<&crate::Editor>) -> bool {
-    editor.is_some_and(|editor| editor.placed_content().get().is_some())
+    editor.is_some_and(|editor| editor.placed_content().current().is_some())
 }
 
 fn steer(document: &mut Document, control: Option<DialogControl>, host: &EditorHost, view: &View) {
@@ -831,7 +831,7 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
 
     fn presence_visible(&mut self, visible: bool) {
         if let Some(editor) = &self.parts.views.borrow().editor {
-            editor.report_presence_visible(visible);
+            editor.report_visible(visible);
         }
     }
 

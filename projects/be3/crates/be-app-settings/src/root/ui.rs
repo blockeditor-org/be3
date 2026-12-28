@@ -86,7 +86,7 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     // Nothing of it shows before the account's settings are known, which say what of it can be
     // changed: it would be drawn twice.
     let known = create_memo(move || ours.get().is_some());
-    let failed = create_memo(move || match roots.with(|roots| roots.read()) {
+    let failed = create_memo(move || match roots.with(|roots| roots.get()) {
         Err(Pending::Failed(why)) => Some(why),
         Ok(_) | Err(Pending::Loading) => None,
     });
@@ -336,12 +336,7 @@ pub(super) fn workspaces(editor: Editor) -> Memo<Vec<Uuid>> {
             .collect();
         found.sort_by_key(|id| {
             (
-                editor
-                    .blocks()
-                    .info(*id)
-                    .read()
-                    .and_then(|info| info.author)
-                    != Some(account),
+                editor.blocks().info(*id).get().and_then(|info| info.author) != Some(account),
                 *id,
             )
         });
@@ -361,7 +356,7 @@ fn Workspaces(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<ListI
             return CollectionItem::default();
         };
         let set = editor.settings_block(workspace).is_some();
-        let manages = editor.blocks().access(workspace).read().can_manage();
+        let manages = editor.blocks().access(workspace).get().can_manage();
         CollectionItem {
             label: block::name_of(editor, workspace),
             description: match (set, manages) {
@@ -496,7 +491,7 @@ fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<Lis
                     links={vec![Link::Policies]}
                     item={move |_| CollectionItem {
                         label: "Policies".to_owned(),
-                        description: match editor.blocks().access(settings.get()).read().can_manage() {
+                        description: match editor.blocks().access(settings.get()).get().can_manage() {
                             true => "You administer them",
                             false => "Set by its administrators",
                         }
@@ -525,7 +520,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
     let _roots = store(editor.blocks().blocks(BlockQuery::Roots));
     let parent = create_memo(move || {
         listed
-            .read()
+            .get()
             .ok()
             .and_then(|list| list.into_iter().next())
             .and_then(|info| info.parent?.block())

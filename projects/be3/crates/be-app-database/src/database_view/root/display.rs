@@ -91,7 +91,7 @@ pub fn DisplayOptions(data: Data) -> NodeId {
                         let editor = data.editor();
                         let found = editor.blocks().blocks(BlockQuery::Block(other)).signal();
                         let name = create_memo(move || {
-                            let types = editor.block_types().read();
+                            let types = editor.block_types().get();
                             found
                                 .get()
                                 .ok()

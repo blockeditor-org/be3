@@ -317,7 +317,7 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
     }
 
     fn focused(&self) -> Option<Uuid> {
-        self.host.focused().get().block_id
+        self.host.focused().current().block_id
     }
 
     fn says(&self, words: &str) -> bool {
