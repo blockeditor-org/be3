@@ -302,7 +302,9 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
                             compact=true
                         >||
                             <Switch
-                                on={Binding::new(on, move |keep: bool| layered.set(&setting, Some(keep)))}
+                                on={Binding::new(on, move |keep: bool| {
+                                    layered.set(&setting, Some(keep));
+                                })}
                                 label="Keep for offline use"
                                 disabled={fixed}
                                 @test_id={format!("settings.offline.{workspace}")}

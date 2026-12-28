@@ -27,10 +27,10 @@ fn nothing_is_made_beside_settings_that_may_open_later() {
         unreachable!()
     };
     assert_eq!(failure.why, NotOpened::Settings, "{}", failure.detail);
-    for _ in 0..20 {
-        core.step(&mut |_, _| false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    // What a step makes is in the graph once the stack took it.
+    core.step(&mut |_, _| false);
+    be_host_stack::flush_and_send();
+    core.step(&mut |_, _| false);
     assert_eq!(core.showing(), None);
     let inside = be_host_stack::Query::Children(other);
     assert!(be_host_stack::query(inside).is_empty(), "nothing was made");
