@@ -34,6 +34,11 @@ fn a_listing_the_server_fails_is_asked_again_by_itself_ever_less_often() {
             reconnect_delay(failures, 0.0),
             reconnect_delay(failures, 1.0),
         );
+        // The worker reckons the wait from its clock, once it handled the failure.
+        let now = clock.now();
+        wait_until("the next try is due", |shared| {
+            (shared.parked.flatten()).is_some_and(|at| (now + least..=now + most).contains(&at))
+        });
         clock.advance(least - Duration::from_millis(1));
         crate::flush_and_send();
         assert_eq!(asked(), failures + 1, "it waits first");

@@ -22,6 +22,7 @@ fn opening_a_block_sends_its_editor_the_content_once() {
         );
         block
     });
+    be_host_stack::flush_and_send();
     // Counts the snapshots `block` was sent until an edit made after them came back.
     let mut count = 0;
     let mut snapshots = |editor: &mut Editor, block: Uuid| {
@@ -58,6 +59,12 @@ fn opening_a_block_sends_its_editor_the_content_once() {
             editor.to_replica(block, CounterContent::CONTENT_TYPE, &FromEditor::Resend);
             assert_eq!(snapshots(&mut editor, block), 1);
         }
+        // An editor that opens while the block still closes for the last one is sent its edit in the
+        // snapshot, not by itself.
+        be_host_stack::flush_and_send();
         editor.served.close_all();
+        be_host_stack::wait_until("the blocks let go of", |shared| {
+            (!shared.blocks.contains_key(&own) && !shared.blocks.contains_key(&other)).then_some(())
+        });
     }
 }
