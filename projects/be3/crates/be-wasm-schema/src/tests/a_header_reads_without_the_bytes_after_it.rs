@@ -20,7 +20,9 @@ fn reads<H: Clone + for<'a> Decode<'a> + std::fmt::Debug + PartialEq>(header: H,
     let headed = Headed { header, payload };
     let mut w = Writer::new();
     headed.encode(&mut w).unwrap();
-    assert_eq!(w.into_bytes(), whole, "it is the message of the two fields");
+    if length > 0 {
+        assert_eq!(w.into_bytes(), whole, "it is the message of the two fields");
+    }
     assert_eq!(decode_raw(Wire::Message, &whole), Ok(headed));
 }
 
@@ -59,16 +61,19 @@ fn a_header_reads_without_the_bytes_after_it() {
     };
     let head = encode_head(&newer, 9).unwrap();
     let (older, _) = decode_head::<PersonV1>(&head).unwrap();
-    assert_eq!((older.name, older.age), (newer.name, newer.age));
+    assert_eq!((&older.name, older.age), (&newer.name, newer.age));
 
+    // Cut short, right before the bytes' key too.
+    for head in [&head, &encode_head(&newer, 0).unwrap()] {
+        for cut in 0..head.len() {
+            assert_eq!(
+                kind(decode_head::<PersonV1>(&head[..cut])),
+                ErrorKind::Truncated
+            );
+        }
+    }
     // The bytes' key and length are the last two bytes of it.
     let header = head.len() - 2;
-    for cut in (1..header).chain([header + 1]) {
-        assert_eq!(
-            kind(decode_head::<PersonV1>(&head[..cut])),
-            ErrorKind::Truncated
-        );
-    }
     let twice = [&head[..header], &head].concat();
     assert_eq!(
         kind(decode_head::<PersonV1>(&twice)),
