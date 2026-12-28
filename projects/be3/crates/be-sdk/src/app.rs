@@ -192,6 +192,8 @@ pub struct Frame {
     pub stopped: Option<be_sdk_api::Stopped>,
     pub asks: Vec<be_sdk_api::WindowRequest>,
     pub anchored: Vec<Anchored>,
+    /// What the view dims, one it anchored (`frame-report.scrim`).
+    pub scrim: Option<be_sdk_api::Scrim>,
     pub fitted: Option<Vec2>,
     /// The opaque color the view is cleared to; see `FrameReport::backdrop`.
     pub backdrop: Option<be_sdk_api::accessibility::Color>,

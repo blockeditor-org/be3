@@ -253,13 +253,7 @@ impl Document {
         self.arena.recycle(released);
         let mut window_damage = None;
         let mut window_moves = Vec::new();
-        let scrims = ctx.windows().paints_scrims();
-        let rescrimmed = self.painted_scrims.replace(scrims) != Some(scrims);
-        if !repaints.is_empty()
-            || self.paint_revision != self.arena.revision
-            || rescrimmed
-            || hosted_anew
-        {
+        if !repaints.is_empty() || self.paint_revision != self.arena.revision || hosted_anew {
             measurement.painted = true;
             let tools = crate::paint_tools::installed_paint_tools();
             let previous = tools.is_some().then(|| {
@@ -441,7 +435,8 @@ impl Document {
             if !shown {
                 continue;
             }
-            let scrim = (ctx.windows().paints_scrims()).then(|| self.overlay_scrim(overlay));
+            // An escaped layer's host fills its scrim (`EscapedLayer::scrim`).
+            let scrim = (!layer.escapes).then(|| self.overlay_scrim(overlay));
             let content = self.overlay_content(overlay);
             let beak = self.overlay_beak(overlay);
             let painter = ctx.window_painter(layer.window);
@@ -468,10 +463,7 @@ impl Document {
                 });
             for root in [scrim, content, beak].into_iter().flatten() {
                 if self.rects.contains_key(&root) {
-                    let painter = match (&zoomed, Some(root) == scrim) {
-                        (Some(zoomed), false) => zoomed,
-                        _ => &painter,
-                    };
+                    let painter = zoomed.as_ref().unwrap_or(&painter);
                     paint::paint(self, painter, &self.rects, root);
                     roots.push((into, root));
                 }

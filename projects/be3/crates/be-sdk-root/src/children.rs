@@ -3699,6 +3699,7 @@ impl Children {
                 let inert = view
                     .hangs_from
                     .is_some_and(|from| escaping.inert.contains(&from));
+                layers.extend(view.scrim);
                 self.layers(&view.request, view.layer, &mut layers, escaping);
                 for layer in layers.iter_mut().filter(|_| inert) {
                     layer.input.inert = true;

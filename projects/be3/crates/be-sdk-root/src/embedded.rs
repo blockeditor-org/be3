@@ -38,6 +38,7 @@ use be_sdk_api::Preferences;
 use be_sdk_api::ScreenId;
 use be_sdk_api::ScreenPlacement;
 use be_sdk_api::ScreenRequest;
+use be_sdk_api::Scrim;
 use be_sdk_api::SurfaceSpec;
 use be_sdk_api::TimedInput;
 use be_sdk_api::Vec2 as ViewVec2;
@@ -401,6 +402,8 @@ struct State {
     /// How each view the app anchored hangs (`frame-report.anchored`), by the screen it opened
     /// for it, as its last layout's report said: it closes once a layout no longer lists it.
     anchored: HashMap<ScreenId, Hanging>,
+    /// What each of those dims beneath itself (`frame-report.scrim`).
+    scrims: HashMap<ScreenId, Scrim>,
     /// The screens the root asks for (`Embedded::show`), without the windows it floats.
     asked: Vec<ScreenRequest>,
     /// The places of its screens it is told nothing of for now (`Embedding::place_carried`).
@@ -633,6 +636,7 @@ impl Embedded {
             last_backdrop: None,
             used: HashMap::default(),
             anchored: HashMap::default(),
+            scrims: HashMap::default(),
             asked: Vec::new(),
             places: HeldPlaces::default(),
             floating: Vec::new(),
@@ -1769,6 +1773,18 @@ impl Embedded {
         self.state.borrow().layer(self.instance, screen, origin)
     }
 
+    /// How dark what its anchored views dim is now, each by the layer filling it
+    /// (`AnchoredView::scrim`).
+    pub(crate) fn scrim_colors(&self) -> Vec<(LayerId, [u8; 4])> {
+        let state = self.state.borrow();
+        let scrims = state.scrims.iter();
+        let colors = scrims.map(|(screen, scrim)| {
+            let layer = screen_layer(self.instance, *screen);
+            (LayerId::scrim_of(layer), rgba(scrim.color))
+        });
+        colors.collect()
+    }
+
     /// Where its screens take a press their own way, each by the layer showing it (`layer`).
     pub(crate) fn press_areas(&self) -> Vec<(LayerId, PressAreas)> {
         let state = self.state.borrow();
@@ -2015,8 +2031,14 @@ impl Embedded {
                         ..LayerInput::default()
                     },
                 };
+                let scrim = state.scrims.get(screen).map(|scrim| {
+                    let id = LayerId::scrim_of(layer.id);
+                    let rect = scrim.rect.translate(shift);
+                    Layer::filled(id, rect, scrim.radius, rgba(scrim.color))
+                });
                 Some(AnchoredView {
                     layer,
+                    scrim,
                     placement: placement.clone(),
                     screen: *screen,
                     editor: painted.instance,
@@ -2575,6 +2597,8 @@ impl DockUpdates {
 pub struct AnchoredView {
     /// The layer showing it where it hangs.
     pub layer: Layer,
+    /// The layer filling what it dims, right under its own.
+    pub scrim: Option<Layer>,
     pub placement: AnchoredPlacement,
     /// The screen the app opened for it.
     pub screen: ScreenId,
@@ -2592,6 +2616,10 @@ pub struct AnchoredView {
     pub opened: u64,
     /// Where it takes presses, in the window's points (`frame-report.floating`).
     pub floating: Vec<Rect>,
+}
+
+fn rgba(color: Color) -> [u8; 4] {
+    [color.red, color.green, color.blue, color.alpha]
 }
 
 /// How a view an app anchored hangs, as its last layout said.
@@ -3257,6 +3285,7 @@ impl State {
                 self.described.retain(|screen, _| laid_out(screen));
                 self.used.retain(|screen, _| laid_out(screen));
                 self.anchored.retain(|screen, _| laid_out(screen));
+                self.scrims.retain(|screen, _| laid_out(screen));
                 // A window the layout no longer lists closed (its editor did).
                 let floated = self.floating.len();
                 self.floating.retain(|window| laid_out(&window.screen));
@@ -3390,6 +3419,16 @@ impl State {
                             ));
                             return;
                         }
+                    }
+                    // How dark it is marks no change: the layers drawn are given it as they are
+                    // drawn (`scrim_colors`), and a sheet on its way changes only that.
+                    let was = match report.scrim {
+                        Some(scrim) => self.scrims.insert(report.screen, scrim),
+                        None => self.scrims.remove(&report.screen),
+                    };
+                    let place = |scrim: Scrim| (scrim.rect, scrim.radius);
+                    if was.map(place) != report.scrim.map(place) {
+                        changed();
                     }
                     match &report.anchored {
                         Some(anchored) => {

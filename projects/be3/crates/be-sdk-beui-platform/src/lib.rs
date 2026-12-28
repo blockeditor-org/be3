@@ -88,7 +88,6 @@ fn launch(
         .windows()
         .set_window_hosting(WindowHosting::Placed);
     runner.context().windows().set_shows_main(false);
-    runner.context().windows().set_paints_scrims(false);
     let waker = host
         .module()
         .map_or_else(|| host.waker(), |module| module.waker());

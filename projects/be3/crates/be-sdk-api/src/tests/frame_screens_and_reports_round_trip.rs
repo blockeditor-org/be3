@@ -86,6 +86,16 @@ fn frame_screens_and_reports_round_trip() {
                 tree: (&checklist_tree()).into(),
             }),
             anchored: None,
+            scrim: Some(crate::Scrim {
+                rect: Rect::from_min_size(Pos2::ZERO, Vec2::new(390.0, 800.0)),
+                radius: 12.0,
+                color: crate::accessibility::Color {
+                    red: 0,
+                    green: 0,
+                    blue: 0,
+                    alpha: 160,
+                },
+            }),
             laid_view: Some(crate::ViewFrame {
                 view: Rect::from_min_size(Pos2::new(-40.0, 12.0), Vec2::new(800.0, 600.0)),
                 scale: 0.5,

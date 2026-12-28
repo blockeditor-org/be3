@@ -540,9 +540,13 @@ impl Element for OverlayNode {
         let viewport = doc.viewport_rect();
         // One that dims goes on dimming once it blocks nothing, as it leaves.
         if self.scrim_covers() && self.kind() != LayerKind::BlocksParent {
-            let covered = match doc.viewport_window().is_main() {
-                true => doc.with_insets(viewport),
-                false => viewport,
+            let window = doc.viewport_window();
+            let space = doc.escape_space(self.placement, window);
+            let covered = match (self.placement, space) {
+                // One held to an edge of all its host shows covers all of that.
+                (Placement::Edge(_), Some(space)) => space.area(),
+                _ if window.is_main() => doc.with_insets(viewport),
+                _ => viewport,
             };
             crate::layout::layout(doc, painter, self.scrim.id(), covered, out);
         }
@@ -912,6 +916,13 @@ impl Document {
     pub fn is_overlay_open(&self, overlay: NodeId) -> bool {
         self.overlay_of(overlay)
             .is_some_and(|overlay| self.arena.get_as(overlay).open)
+    }
+
+    /// The colour it dims what it covers in, if it does, and the radius of its corners.
+    pub(crate) fn overlay_dims(&self, overlay: NodeOf<OverlayNode>) -> Option<(Color, f32)> {
+        let node = self.arena.get_as::<OverlayNode>(overlay);
+        let style = &self.arena.get_as::<FrameNode>(node.scrim).style;
+        node.dims.then_some((style.fill, style.radius.top_left))
     }
 
     /// The frame over what the overlay covers, which `set_overlay_scrim` colours.

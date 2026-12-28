@@ -10,6 +10,7 @@ fn hung(editor: u64, view: u64, parent: u64) -> AnchoredView {
     let rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(40.0, 20.0));
     AnchoredView {
         layer: shown_at((0.0, 0.0), 1.0),
+        scrim: None,
         placement: AnchoredPlacement {
             parent: ViewId(parent),
             anchor: ViewAnchor::Rect(rect),

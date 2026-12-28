@@ -796,7 +796,8 @@ views hanging from it. Everything else is the screen's own, in its own points,
 which are host points from its rectangle's top-left corner: what it painted,
 where it takes input (`floating`), its accessibility
 description, which the host places where the view is drawn and leaves out of
-its parent's, and its child placements (`child-placements.view` naming it),
+its parent's, what it dims beneath itself (`frame-report.scrim`, in host
+coordinates), and its child placements (`child-placements.view` naming it),
 which the host places in host coordinates, ordered against the view's pixels
 by their `layer`, clipped to the view and its bounds and hidden by no
 occluder; a child's own frame appears one frame after the view that holds it.
@@ -805,8 +806,8 @@ points, so a menu opened in a view shown at half size is as large as any
 other menu, at the screen's raster divided by `to-host`'s scale, in pixels per
 host point: the host window's own density, whatever the view's zoom, since the
 screen's raster already counts it. The host draws anchored views after every
-view, in the order they opened across every view of the window: each one's
-`painted` rectangles from its surface; it draws nothing of
+view, in the order they opened across every view of the window: each one's scrim, filled
+over everything beneath, then its `painted` rectangles from its surface; it draws nothing of
 one outside `painted`, and the commit that opens one draws it in the same host
 frame. When the view a chain hangs from moves, the host moves the chain
 rigidly by the difference between the `to-host` it shows that view at and the

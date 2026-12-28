@@ -14,7 +14,7 @@ use crate::context::Context;
 use crate::display::{Display, Group, Layer as Shown};
 use crate::document::Document;
 use crate::frame_output::{EscapedOutput, WindowOutput};
-use crate::layer::LayerKind;
+use crate::layer::{Layer, LayerKind};
 use crate::node::NodeOf;
 use crate::painter::Shape;
 use be_lib_window_system::window::WindowState;
@@ -23,6 +23,7 @@ use beui_types::Corners;
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
+use beui_types::layer::Scrim;
 use beui_types::{Pos2, Rect, Rotation, Vec2};
 
 use beui_types::{EscapedLayer, HostTransform, LayerPlacement, LayerSpace, Placement};
@@ -180,13 +181,7 @@ impl Document {
             .map(|escape| escape.id)
     }
 
-    fn painting_bounds(
-        &self,
-        paint: WindowId,
-        overlay: NodeOf<OverlayNode>,
-        to_host: HostTransform,
-    ) -> Rect {
-        let scrim = self.overlay_scrim(overlay);
+    fn painting_bounds(&self, paint: WindowId) -> Rect {
         self.escapes
             .paintings
             .iter()
@@ -196,15 +191,25 @@ impl Document {
                     .iter()
                     .fold(Rect::NOTHING, |bounds, (display, at)| {
                         let drawn = display.bounds.translate(*at);
-                        if !drawn.is_positive() {
-                            return bounds;
+                        match drawn.is_positive() {
+                            true => bounds.union(drawn),
+                            false => bounds,
                         }
-                        bounds.union(match display.node == scrim {
-                            true => to_host.rect(drawn),
-                            false => drawn,
-                        })
                     })
             })
+    }
+
+    /// What the host of the escaped `layer` fills beneath it, where `to_host` takes it.
+    fn escaped_scrim(&self, layer: &Layer, to_host: HostTransform) -> Option<Scrim> {
+        layer.content?;
+        let overlay = layer.overlay?;
+        let (fill, radius) = self.overlay_dims(overlay)?;
+        let rect = self.node_rect(self.overlay_scrim(overlay));
+        Some(Scrim {
+            rect: to_host.rect(rect.filter(Rect::is_positive)?),
+            color: self.preferences().resolve_color(fill),
+            radius: radius * to_host.scale.x,
+        })
     }
 
     /// In layer order, each after its parent.
@@ -245,18 +250,22 @@ impl Document {
                 .map(|rect| to_host.rect(rect))
                 .collect();
             let content = layer.content.and_then(|content| self.node_rect(content));
-            let floating = match layer.kind {
-                LayerKind::Inert => layer.shuts_out.and_then(|node| self.node_rect(node)),
+            let scrim = self.escaped_scrim(layer, to_host);
+            let floating = match (layer.kind, node.placement()) {
+                (LayerKind::Inert, _) => layer.shuts_out.and_then(|node| self.node_rect(node)),
+                // Presses on what it dims are its own.
+                (_, Placement::Edge(_)) if scrim.is_some() => Some(space.area()),
                 _ => content,
             };
             let floating = floating
                 .map(|rect| to_host.rect(rect))
                 .into_iter()
                 .collect();
-            let drawn = painted.iter().fold(
-                self.painting_bounds(paint, overlay, to_host),
-                |bounds, rect| bounds.union(*rect),
-            );
+            let drawn = painted
+                .iter()
+                .fold(self.painting_bounds(paint), |bounds, rect| {
+                    bounds.union(*rect)
+                });
             let drawn = drawn.intersect(space.bounds);
             let painted: Vec<Rect> = drawn.is_positive().then_some(drawn).into_iter().collect();
             let rect = match node.placement() {
@@ -280,6 +289,7 @@ impl Document {
                 },
                 painted,
                 floating,
+                scrim,
                 // One that dims (a confirmation) blocks only its own frame, inside which the
                 // document shuts presses out itself: a press in a sibling frame leaves it open.
                 dismiss_on_outside_press: layer.reports_outside
@@ -360,7 +370,12 @@ impl Document {
                 continue;
             };
             let paint = escape.paint;
-            let changed = damaged(paint) || escape.shown.as_ref() != Some(&layer);
+            // Its scrim is none of what it shows.
+            let placed = EscapedLayer {
+                scrim: None,
+                ..layer.clone()
+            };
+            let changed = damaged(paint) || escape.shown.as_ref() != Some(&placed);
             let painting = self
                 .escapes
                 .paintings
@@ -369,19 +384,14 @@ impl Document {
                 .map(|(_, painting)| painting.clone())
                 .unwrap_or_default();
             let to_host = space.to_host;
-            let scrim = self.overlay_scrim(escape.overlay);
-            let offset = to_host.origin - layer.rect.min;
             let size = layer.rect.size();
             let scale = to_host.scale.x;
             let shown: Vec<Shown> = painting
                 .iter()
                 .map(|(display, at)| {
-                    let (offset, scale) = match display.node == scrim {
-                        true => (offset, scale),
-                        false => (-layer.rect.min.to_vec2(), 1.0),
-                    };
+                    let offset = -layer.rect.min.to_vec2();
                     Shown::Group(
-                        Group::Transform { offset, scale },
+                        Group::Transform { offset, scale: 1.0 },
                         Rc::new([Shown::Display(*at, Rc::clone(display))]),
                     )
                 })
@@ -412,7 +422,7 @@ impl Document {
                 .iter_mut()
                 .find(|escape| escape.id == layer.id)
             {
-                escape.shown = Some(layer.clone());
+                escape.shown = Some(placed);
             }
             outputs.push(EscapedOutput { layer, output });
         }
@@ -451,16 +461,19 @@ pub fn composite_layers(
     region: Color32,
 ) -> WindowOutput {
     let corner = space.bounds.min.to_vec2();
+    let filled = |rect: Rect, radius: f32, color: Color32| {
+        Shown::Shape(Shape::Rect {
+            rect: rect.translate(-corner),
+            corner_radius: Corners::all(radius),
+            stroke_width: 0.0,
+            color,
+            rotation: Rotation::NONE,
+            clip: Rect::EVERYTHING,
+        })
+    };
     let to_host = space.to_host;
     let shown = Rect::from_min_size(Pos2::ZERO, main.size);
-    let backdrop = Shown::Shape(Shape::Rect {
-        rect: to_host.rect(shown).translate(-corner),
-        corner_radius: Corners::default(),
-        stroke_width: 0.0,
-        color: region,
-        rotation: Rotation::NONE,
-        clip: Rect::EVERYTHING,
-    });
+    let backdrop = filled(to_host.rect(shown), 0.0, region);
     let placed = Shown::Group(
         Group::Transform {
             offset: to_host.origin.to_vec2() - corner,
@@ -470,14 +483,17 @@ pub fn composite_layers(
     );
     let layers = std::iter::once(backdrop)
         .chain(std::iter::once(placed))
-        .chain(escaped.iter().map(|escaped| {
-            Shown::Group(
+        .chain(escaped.iter().flat_map(|escaped| {
+            let scrim = escaped.layer.scrim;
+            let scrim = scrim.map(|scrim| filled(scrim.rect, scrim.radius, scrim.color));
+            let layer = Shown::Group(
                 Group::Transform {
                     offset: escaped.layer.rect.min.to_vec2() - corner,
                     scale: 1.0,
                 },
                 escaped.output.layers.iter().cloned().collect(),
-            )
+            );
+            scrim.into_iter().chain([layer])
         }))
         .collect();
     WindowOutput {
