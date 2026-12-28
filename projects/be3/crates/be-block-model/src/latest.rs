@@ -4,7 +4,9 @@ use be_wasm_schema::{Decode, Encode, Schema};
 use uuid::Uuid;
 
 use crate::stored::{decode, decode_item, encode, encode_item};
-use crate::{Change, Encoded, Field, FieldRef, Object, ObjectId, ReadWhole, Shape, Tree, Value};
+use crate::{
+    Change, Encoded, Field, FieldRef, Object, ObjectId, ReadWhole, Shape, Tree, Value, schema,
+};
 
 /// What orders writes to a `Latest` or a `LatestMap` key: its time, then its origin, and the
 /// highest is kept, live or in a merge. A write is made after the one it replaces (`after`,
@@ -163,6 +165,10 @@ impl<T: Encode + for<'a> Decode<'a> + Default> Field for Latest<T> {
 
     fn blank() -> Value {
         Value::Latest(BTreeMap::new())
+    }
+
+    fn unset() -> Option<Vec<u8>> {
+        schema::untold_default::<T>()
     }
 
     fn shape() -> Shape {
