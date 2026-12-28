@@ -1,7 +1,9 @@
 # A list stacks its rows with its spacing between them, keeps them in the
 # order its signal gives, and grows as rows are added.
+# Children that grow share the room left, a `whole` one never less than it needs.
 clock stop
 wait 'Rows 3 in 160x80'
+wait 'Shares 50 30'
 click '#list.add'
 wait 'Rows 4 in 160x110'
 wait '#list.row4'

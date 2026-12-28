@@ -8,7 +8,6 @@ use be_sdk_shell::Workspace;
 
 use super::calendar::DesktopCalendar;
 use super::notifications::{DesktopNotifications, LIST_HEIGHT, NotificationList};
-use super::popup::BarPopup;
 use beui::{Align, Direction};
 
 const SPACING: Space = Space::Xl;
@@ -48,14 +47,14 @@ pub(crate) fn ClockButton(
             .is_none_or(|room| room.x <= 0.0 || room.x >= beside_width.get() + 2.0 * SPACING.px())
     });
     view! {
-        <BarPopup
+        <Button
             label={move || match count.get() {
                 0 => clock.get(),
                 1 => format!("{}, 1 new notification", clock.get()),
                 count => format!("{}, {count} new notifications", clock.get()),
             }}
             icon_only=true
-            width={move || match offered.get() && beside.get() {
+            popover_width={move || match offered.get() && beside.get() {
                 true => Size::Custom(beside_width.get()),
                 false => calendar.get(),
             }}
@@ -96,7 +95,7 @@ pub(crate) fn ClockButton(
                 room={room}
                 popover={handle}
             />
-        </BarPopup>
+        </Button>
     }
 }
 

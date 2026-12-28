@@ -1,9 +1,9 @@
 use beui_view::reactive::*;
-use beui_view::types::MainPointer;
+use beui_view::types::Direction;
 
 use crate::button::title_row;
 use crate::text::{provide_on_glass, use_text_room};
-use crate::tokens::Size;
+use crate::tokens::{Size, Space};
 
 /// Where what is being built is, for what looks different there. A button is outlined and full
 /// size on a page of its own, and plain, in the size of what it is among, in a bar, a row or beside
@@ -13,13 +13,17 @@ use crate::tokens::Size;
 pub enum Place {
     #[default]
     Page,
-    Bar,
+    /// A tool bar going this way: a tool is as long across it as every control is, and shorter
+    /// along it, so that the bar holds more of them.
+    Bar(Direction),
     /// A row, or a heading or field no taller than one.
     Row,
     /// A title bar, whose pieces its buttons fill.
     Title,
-    /// Beside fields, in a setting, or in a bar for fingers: as tall as on a page.
+    /// Beside fields, or in a setting: as tall as on a page.
     Line,
+    /// In a field, inside its border.
+    Field,
 }
 
 /// The [`Place`] of what is being built, which may change while it is there (a row's controls are
@@ -31,10 +35,9 @@ pub(crate) enum Placed {
     Changing(Memo<Place>),
 }
 
-/// Whether the tool bar around what is being built stands upright: its tools have none beside them
-/// to be as high as, and higher ones would make it longer.
-#[derive(Clone, Copy)]
-pub(crate) struct Upright(pub(crate) Memo<bool>);
+/// Between a field's border and what shows of a button in it, which is pressed as high as the
+/// field is.
+pub(crate) const FIELD_INSET: Space = Space::Xs2;
 
 impl Placed {
     pub(crate) fn here() -> Self {
@@ -56,23 +59,13 @@ impl Placed {
         }
     }
 
-    /// Of the buttons in a row or a field: a finger presses them as large as on a page.
-    pub(crate) fn in_row() -> Self {
-        let pointer = use_main_pointer();
-        Placed::Changing(create_memo(move || match pointer.get() {
-            MainPointer::Fine => Place::Row,
-            MainPointer::Coarse => Place::Line,
-        }))
-    }
-
     /// How high the controls of the line are here.
     pub(crate) fn row(self) -> Memo<Size> {
-        let upright = use_context::<Upright>();
         let title = title_row();
         let control = use_text_room(Size::Control);
         create_memo(move || match self.get() {
             Place::Title => title.get(),
-            Place::Bar if upright.is_some_and(|Upright(upright)| upright.get()) => Size::Toolbar,
+            Place::Field => Size::Custom(control.get().px() - 2.0 * FIELD_INSET.px()),
             _ => control.get(),
         })
     }
@@ -106,12 +99,5 @@ pub fn AtPlace(place: Prop<Place>, #[prop(children)] content: Build<NodeId>) -> 
         place => Placed::Changing(place.memo()),
     }
     .provide();
-    content.call()
-}
-
-/// What `content` builds, as in a row (`Placed::in_row`).
-#[component]
-pub(crate) fn InRow(#[prop(children)] content: Build<NodeId>) -> NodeId {
-    Placed::in_row().provide();
     content.call()
 }

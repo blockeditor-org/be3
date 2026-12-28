@@ -3,13 +3,14 @@ use std::hash::Hash;
 use crate::choice::{ChoiceLine, SegmentFace};
 use crate::frame::{Border, Frame, Radius};
 use crate::list::List;
-use crate::tokens::Space;
+use crate::text::use_text_room;
+use crate::tokens::{Size, Space};
 use beui_components_unstyled::{ChoiceItem, ChoiceOptionHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
 
-pub(crate) const TRACK_PADDING: Space = Space::Xs2;
+const TRACK_PADDING: Space = Space::Xs2;
 const SEGMENT_SPACING: Space = Space::Xs2;
 
 /// One of a few short options, a value or which of a place's views to show: a radio group drawn as
@@ -37,7 +38,12 @@ where
     let control = view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             <ListItem shrink=1.0>
-                <Frame border=Border::DEFAULT radius=Radius::Md padding=TRACK_PADDING>
+                <Frame
+                    height={use_text_room(Size::Control)}
+                    border=Border::DEFAULT
+                    radius=Radius::Md
+                    padding=TRACK_PADDING
+                >
                     <ChoiceLine
                         api=choice
                         options

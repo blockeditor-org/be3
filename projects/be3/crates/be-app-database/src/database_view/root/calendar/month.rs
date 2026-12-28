@@ -45,7 +45,7 @@ pub(super) fn MonthGrid(
                 </ForEach>
             </List>
             <ForEach value={weeks}>|start: i64|
-                <ListItem grow=1.0>
+                <ListItem grow=1.0 whole=true>
                     <MonthWeek
                         start={start}
                         anchor={anchor}

@@ -68,11 +68,12 @@ pub fn ContextMenu(
 
 /// A text with a selection, growing by `grow`, with the popup and toolbar of the menu it
 /// is placed in: the menu never opens as a sheet, which would cover the text. A
-/// field in a bar higher than it is in the bar's middle.
+/// field takes all the height it is given to press it by, and a finger's bar is higher than the
+/// field (a row's title among its tools), which is in the bar's middle there.
 #[component]
 pub(crate) fn TextMenuParts(grow: Prop<f32>, children: Child) -> NodeId {
     let justify = Placed::here().look(|place| match place {
-        Place::Bar => Justify::Center,
+        Place::Bar(_) => Justify::Center,
         _ => Justify::Start,
     });
     view! {

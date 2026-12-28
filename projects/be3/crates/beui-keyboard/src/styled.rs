@@ -14,13 +14,13 @@ use beui_components_styled::List;
 use beui_components_styled::border::Separator;
 use beui_components_styled::button::Button;
 use beui_components_styled::frame::{ColorRole, Frame, Radius};
+use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::scroll::Scroll;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
-use beui_components_styled::toolbar::Toolbar;
 use beui_view::types::{Align, Align2, Direction, Justify};
 
-pub const BAR_HEIGHT: f32 = 32.0;
+pub const BAR_HEIGHT: f32 = Size::Control.px();
 pub const PADDING: Space = Space::Xs;
 const GAP: Space = Space::Xs2;
 const EMOJI_SIZE: f32 = 44.0;
@@ -49,7 +49,7 @@ pub fn key_center(keyboard: Rect, layer: Layer, value: Value) -> Option<beui_vie
 pub fn close_center(keyboard: Rect) -> beui_view::types::Pos2 {
     let inner = keyboard.shrink(PADDING.px());
     beui_view::types::pos2(
-        inner.right() - Size::Toolbar.px() / 2.0,
+        inner.right() - Size::Control.px() / 2.0,
         inner.top() + Stroke::Hairline.px() + BAR_HEIGHT / 2.0,
     )
 }
@@ -91,7 +91,7 @@ fn KeyboardBar() -> NodeId {
             justify=Justify::End
             align=Align::Center
         >
-            <Toolbar direction=Direction::Vertical>||
+            <AtPlace place=Place::Line>||
                 <Button
                     icon_only=true
                     @test_id="keyboard.close"
@@ -99,7 +99,7 @@ fn KeyboardBar() -> NodeId {
                     label="Close the keyboard"
                     on_click={close_keyboard}
                 />
-            </Toolbar>
+            </AtPlace>
         </List>
     }
 }

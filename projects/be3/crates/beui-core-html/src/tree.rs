@@ -243,7 +243,10 @@ impl ParentKind for ListKind {
         set_placed_style(
             child,
             min,
-            (sizing.min > 0.0 || !held_at_content).then(|| px(sizing.min)),
+            match sizing.whole {
+                true => Some("auto".to_owned()),
+                false => (sizing.min > 0.0 || !held_at_content).then(|| px(sizing.min)),
+            },
         );
         set_placed_style(child, max, sizing.max.is_finite().then(|| px(sizing.max)));
         set_placed_style(

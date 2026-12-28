@@ -6,14 +6,12 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{Editor, HostDisplay, LayeredSettings, RotationPicker};
 
-use super::popup::BarPopup;
-
 const SPACING: Space = Space::Md;
 
 #[component]
 pub(crate) fn RotateButton(editor: Editor, display: Memo<Option<HostDisplay>>) -> NodeId {
     view! {
-        <BarPopup
+        <Button
             label="Rotate the screen"
             glyph=ICON_ROTATE_CW_SQUARE
             icon_only=true
@@ -28,7 +26,7 @@ pub(crate) fn RotateButton(editor: Editor, display: Memo<Option<HostDisplay>>) -
                     on_picked={picked}
                 />
             }
-        }</BarPopup>
+        }</Button>
     }
 }
 
