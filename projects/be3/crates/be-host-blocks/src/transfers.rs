@@ -2376,9 +2376,10 @@ fn refuse_unread(container: Uuid, child: &str, done: &str, why: Misread) {
             "{child} wasn't {done}: a newer version of be-host changed {container}. Update this \
              device, then try again."
         ),
-        Misread::Damaged => {
-            format!("{child} wasn't {done}: some of {container} is damaged.")
-        }
+        Misread::Damaged => format!(
+            "{child} wasn't {done}: some of {container} is damaged. Replace or remove what is \
+             damaged there, then try again."
+        ),
     });
 }
 

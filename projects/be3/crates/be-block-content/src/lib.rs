@@ -97,7 +97,9 @@ pub fn unread(misread: Misread) -> &'static str {
 pub fn not_changed(what: &str, misread: Misread) -> String {
     match misread {
         Misread::Newer => changed_by_newer(what),
-        Misread::Damaged => format!("Some of {what} is damaged, so it can't be changed."),
+        Misread::Damaged => format!(
+            "Some of {what} is damaged. Replace or remove what is damaged there, then try again."
+        ),
     }
 }
 

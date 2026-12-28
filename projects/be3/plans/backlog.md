@@ -261,6 +261,10 @@ Read in the code, not seen.
   the block shows the blank here for good. Done when: a commit told whole that is refused is let go
   of, and the block opens on the head the server has.
 
+- **What is damaged in a database can't always be found.** A cell of a column removed since, and a
+  row's `links`, are shown damaged nowhere, so a move or removal refused for one names no row to
+  repair. Done when: the refusal, or the table, says which row it is.
+
 ## 92. Layers drawn again though they look the same
 
 - **A row's hit areas have an app's whole layer composited again.** `changed_area`
