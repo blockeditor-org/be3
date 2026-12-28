@@ -41,11 +41,14 @@ fn a_listing_the_server_fails_is_asked_again_by_itself_ever_less_often() {
         failed(failures + 2);
     }
 
+    // Coming back to it leaves what is shown; the person's own try shows that it loads.
     crate::retry_now();
     failed(6);
+    crate::try_again();
+    failed(7);
 
     harness.server.fail_reads(None);
-    clock.advance(reconnect_delay(5, 1.0));
+    clock.advance(reconnect_delay(6, 1.0));
     wait_until("answered", |shared| shared.graph.ready(Query::Block(block)));
     assert_eq!(crate::failure(Query::Block(block)), None);
 }

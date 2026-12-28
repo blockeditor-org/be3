@@ -1998,7 +1998,7 @@ impl Session<'_> {
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .graph
-                        .ask_again(true);
+                        .ask_again(false);
                     false
                 }
                 Woken::Disconnected => {
@@ -6874,13 +6874,15 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
                     Arc::ptr_eq(&asked_on, &peer.connection()),
                     peer.is_attached(),
                 );
+                let for_now = error.is_for_now();
                 record(shared, error);
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 match unreachable {
                     true => held.graph.unfetch(listing),
-                    false => held
-                        .graph
-                        .failed(listing, listing_failure(listing).to_owned()),
+                    false => {
+                        let said = listing_failure(listing).to_owned();
+                        held.graph.failed(listing, said, for_now);
+                    }
                 }
                 continue;
             }

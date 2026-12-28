@@ -237,6 +237,8 @@ struct Listed {
     /// What the person is told of the last fetch that failed, until one is answered, also while it
     /// is fetched again: what fails for a while would blink otherwise.
     failure: Option<String>,
+    /// That fetch failed for now, so it is asked again after a while (`Graph::ask_again`).
+    unanswered: bool,
 }
 
 /// An entry point the mirror follows because some node it holds lies in its tree
@@ -627,6 +629,7 @@ impl Graph {
                     answered: false,
                     kept: false,
                     failure: None,
+                    unanswered: false,
                 },
             );
             changed = true;
@@ -852,9 +855,10 @@ impl Graph {
         }
     }
 
-    /// The server did not list `listing`, for `error`: it is asked again after a while
-    /// (`Graph::ask_again`), and what this device kept of it answers for it meanwhile.
-    pub fn failed(&mut self, listing: Listing, error: String) {
+    /// The server did not list `listing`, for `error`: `for_now`, it is asked again after a while
+    /// (`Graph::ask_again`), else only when a person asks or the server says that it changed. What
+    /// this device kept of it answers for it meanwhile.
+    pub fn failed(&mut self, listing: Listing, error: String, for_now: bool) {
         let Some(listed) = self.listings.get_mut(&listing) else {
             return;
         };
@@ -863,24 +867,26 @@ impl Graph {
             true => Fetch::Wanted,
             false => {
                 listed.failure = Some(error);
+                listed.unanswered = for_now;
                 Fetch::Failed
             }
         };
         self.moved();
     }
 
-    /// Whether something the server did not answer waits to be asked again.
+    /// Whether something the server did not answer for now waits to be asked again.
     pub fn asks_again(&self) -> bool {
         let mut listings = self.listings.values();
-        listings.any(|listed| listed.fetch == Fetch::Failed)
+        listings.any(|listed| listed.fetch == Fetch::Failed && listed.unanswered)
             || self.follows.values().any(|follow| follow.unanswered)
     }
 
-    /// Asks again for what the server did not answer: `afresh`, as the person asked for it, it is
-    /// shown as loading rather than failed until it is answered.
+    /// Asks again for what the server did not answer for now: `afresh`, as the person asked for it,
+    /// for all that failed, which is shown as loading rather than failed until it is answered.
     pub fn ask_again(&mut self, afresh: bool) {
-        let failed = self.listings.iter().filter(|(_, listed)| {
-            listed.fetch == Fetch::Failed || (afresh && listed.failure.is_some())
+        let failed = self.listings.iter().filter(|(_, listed)| match afresh {
+            true => listed.failure.is_some(),
+            false => listed.fetch == Fetch::Failed && listed.unanswered,
         });
         let failed: Vec<Listing> = failed.map(|(listing, _)| *listing).collect();
         if !failed.is_empty() {
@@ -1047,6 +1053,8 @@ impl Graph {
         })
     }
 
+    /// What the person is told of `query`, which failed. Nothing where what this device kept
+    /// answers it, as offline: it may be out of date, and is there to use.
     pub fn failure(&self, query: Query) -> Option<String> {
         let mut needed = HashSet::new();
         self.listings_for(query, &mut needed);
@@ -1059,7 +1067,7 @@ impl Graph {
         })
     }
 
-    /// How many listings failed to load, asked for again after a while.
+    /// How many listings failed to load.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn failed_listings(&self) -> usize {
         self.listings
