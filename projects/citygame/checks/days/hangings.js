@@ -1,9 +1,9 @@
 // What hangs on the walls of public floors and workplaces hangs in the building, on a wall, and covers no sign.
-const HUNG = ["mural", "frames", "pinWall", "showcase", "hooks", "wallBars", "neon", "trellis", "gauges", "bills", "highShelf"];
+const HUNG = ["mural", "frames", "pinWall", "showcase", "hooks", "wallBars", "neon", "trellis", "gauges", "bills", "highShelf", "dials", "keyWall"];
 let hung = null, sink = null; for (const k of HUNG) { const make = F[k]; F[k] = (...a) => { if (!TRYING && hung) { sink = S; hung.push([k, tryOn(() => make(...a))]); } return make(...a); }; }
 const out = [], over = []; let floors = 0, all = 0, signs = 0;
 for (const b of B) for (let f = b.lo; f < b.hi; f++) {
-    const type = floorType(b, f)[1], where = `${b.name} ${f} ${type}`, A = footAt(b, f); if (["flat", "shared", "hotel"].includes(type)) continue;
+    const type = floorType(b, f)[1], where = `${b.name} ${f} ${type}`, A = footAt(b, f); if (["flat", "shared"].includes(type)) continue;
     hung = []; sink = null; buildChunk(b, f); floors++; all += hung.length;
     // each corner of each box, a turned rectangle in the plane, and its height
     for (const [k, Q] of hung) if (!Q.length || Q.some((q) => q[1] - q[4] < f * FH || q[1] + q[4] > f * FH + 3.75 || [[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([i, j]) => sdPoly(A, q[0] + i * q[3] * q[6] + j * q[5] * q[7], q[2] - i * q[3] * q[7] + j * q[5] * q[6]) > -0.1))) out.push(`${where}: ${k} at ${Q.length ? toL(b.F, Q[0][0], Q[0][2]).map((v) => v.toFixed(1)) : "-"}`);

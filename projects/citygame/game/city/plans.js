@@ -91,6 +91,12 @@ function shareOut(u, k) {
   if (rooms.length < 2) return false; const wash = rooms.length > 3 ? rooms.shift() : null; for (const q of rooms) { if (q[0] === lo) q[0] = u.xa; if (q[1] === hi) q[1] = u.xb; }
   u.share = { s, c, rooms, wash }; u.dx = c + s * .75; return true;
 }
+/** The corridor of a guest house: the keys on their wall across from the lift, and on most mornings the trolley with fresh linen before a room. */
+function hotelHall(b, f, o) {
+  RN = rng(b.seed * 3 + f * 61 + 5); const L = []; for (const u of o.units) if (u.r === 2) { const lo = u.xa + .15, hi = u.xb - .15, out = [u.dx - .85, u.dx + .85], sg = u.sg > 0 ? [out[0], u.dx + 1.5] : [u.dx - 1.5, out[1]]; if (sg[0] - lo > .9) L.push([lo, sg[0], u]); if (hi - sg[1] > .9) L.push([sg[1], hi, u]); }
+  const put = (w, eps, fn) => { for (const q of [...L].sort((p, q) => Math.abs(p[0] + p[1]) - Math.abs(q[0] + q[1]))) { const c = clamp(0, q[0] + w / 2, q[1] - w / 2); if (q[1] - q[0] < w) continue; const go = () => at(0, 0, 0, 2, () => fn(c)); if (tryOn(go).some(e => SP[0].hit(e, eps))) continue; go(); L.splice(L.indexOf(q), 1); return; } };
+  put(1.2, .015, x => F.keyWall(x, 1.044, 2, 1.1)); if (hsh(b.id, f, 67) < .6) { put(1.3, .05, x => F.trolley(x, 1.035, 2)); }
+}
 /** A floor of rooms: the corridor and the passages from it, the walls, and every tenant's rooms with a lock on the door. */
 function* roomsFloor(b, f, ty, low) {
   const t = ty[1], o = planOf(b, f), E = ext(b, f), [, , paint, fc, fm, li] = PRIVATE[t], wall = paint[(b.id + f) % paint.length], shops = t === 'shops', A = pts(b, f, -.3), top = 3.55, hallC = shops ? 0xb59a7c : b.p ? 0x7f8f92 : 0x9c5a48, hallM = shops ? 19 : 4, glow9 = shops ? 0xffd6a0 : 0xffe9cf;
@@ -108,5 +114,6 @@ function* roomsFloor(b, f, ty, low) {
       NEST = 0; finishAs(lookOf(t, b.id, f, ui)); roomIn(u, b.poly && u.ends[0] ? -99 : u.x0, u.z0, b.poly && u.ends[1] ? 99 : u.x1, u.z1, fc, fm, li, .95, true); yield; NEST = 1; { const main9 = R; furnish(t, u); R = main9; for (const q of u.lampAt || []) lampOver(q.x, q.z); } finishAs(halls); NEST = 0; UN = -1; R = hall; yield;
     }
   });
+  if (t === 'hotel' && !b.poly) { R = hall; hotelHall(b, f, o); }
   if (!b.poly) for (const s of [-1, 1]) if (!(b.doors[f] || []).some(d => d.ang * s > 1)) F.plant(s > 0 ? E[2] - .7 : E[0] + .7, .6, 1.2);
 }
