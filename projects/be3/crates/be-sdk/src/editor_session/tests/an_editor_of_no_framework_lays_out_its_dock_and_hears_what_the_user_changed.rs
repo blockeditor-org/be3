@@ -89,7 +89,7 @@ impl Documents {
 
 fn sent(session: &mut EditorSession, root: &mut HeldTree) -> Vec<DockNodeId> {
     let mut commit = commit();
-    session.commit(&mut commit);
+    session.report_states(&mut commit);
     let edits = commit
         .docks
         .into_iter()

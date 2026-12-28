@@ -76,13 +76,10 @@ impl<P> Surface<P> {
         self.pending
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    /// Leaves nothing to paint: what was is painted, or is for no one to see.
     pub fn settle(&mut self) {
         self.pending = None;
     }
-
-    #[cfg(target_arch = "wasm32")]
-    pub fn settle(&mut self) {}
 
     fn keep(&mut self, region: &ShownView) {
         self.size = (region.pixels[0], region.pixels[1]);

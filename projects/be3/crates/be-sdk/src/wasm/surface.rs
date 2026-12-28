@@ -177,9 +177,18 @@ impl Surfaces {
         // still load, and shows their paintings.
         if !ran.painting.is_empty() {
             let painted = ran.painting.clone();
-            if let Some((gpu, format)) = &self.gpu {
-                self.panes
-                    .paint(&gpu.device, &gpu.queue, *format, screens, ran.painting)?;
+            match &self.gpu {
+                Some((gpu, format)) => {
+                    self.panes
+                        .paint(&gpu.device, &gpu.queue, *format, screens, ran.painting)?;
+                }
+                None => {
+                    for placement in ran.painting {
+                        if let Some(session) = screens.session(placement.instance) {
+                            session.unrendered(placement.view);
+                        }
+                    }
+                }
             }
             for placement in &painted {
                 self.fresh.remove(&placement.surface);
