@@ -257,9 +257,9 @@ impl RootSettings {
     }
 
     /// The settings block that may open later, which nothing is made anew before
-    /// (`be_block::root_settings::RootSettings::awaited`).
+    /// (`be_block::root_settings::awaited`).
     pub fn awaited(&self) -> Option<Uuid> {
-        self.root.awaited(&self.graph())
+        be_block::root_settings::awaited(&self.graph())
     }
 
     pub fn ensure(&mut self) -> Option<Uuid> {

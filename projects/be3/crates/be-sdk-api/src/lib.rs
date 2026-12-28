@@ -3214,8 +3214,8 @@ pub mod blocks {
         /// The host is offline and holds no version of the block's content whole, so the block
         /// can be neither opened nor changed until it reconnects.
         pub out_of_reach: bool,
-        /// What of the block's content was had and does not read, unless it is all a newer
-        /// version's, which an update reads and its editors say.
+        /// What of the block's content does not read, unless that may pass: all of it a newer
+        /// version's, which an update reads, or not all of it had yet. Its editors say those.
         pub unreadable: Option<Unreadable>,
         /// How many things in the block's content this account has not read, for a type
         /// that counts them (a chat's new messages); zero otherwise.
@@ -3228,6 +3228,9 @@ pub mod blocks {
     pub enum Unreadable {
         /// All of it is damaged, so its editors show nothing until its head moves.
         Damaged,
+        /// Part of what its head names is nowhere to be found any more, so its editors show nothing
+        /// until its head moves.
+        Gone,
         /// A newer version made some of it: that is kept, and what it is part of takes no change.
         PartNewer,
         /// As `PartNewer`, for what is damaged.
