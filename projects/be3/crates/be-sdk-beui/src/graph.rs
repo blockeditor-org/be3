@@ -129,6 +129,16 @@ impl Blocks {
         }
     }
 
+    /// Whether the host failed to list something the editor watches (`BlockGraph::failing`): asked
+    /// where what failed is shown, so that it offers to try again only where that helps.
+    pub fn failing(&self) -> ReadSignal<bool> {
+        let failing = create_signal(self.graph.failing());
+        let graph = self.graph.clone();
+        let changes = (self.graph).on_any_change(move || failing.set(graph.failing()));
+        on_cleanup(move || drop(changes));
+        failing.read_only()
+    }
+
     /// The sizes of the blocks `query` lists, which change with every edit in one or below it:
     /// watch them only while something shows or sorts by them.
     pub fn watch_sizes(&self, query: BlockQuery) -> BlockSizes {
