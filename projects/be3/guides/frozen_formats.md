@@ -74,7 +74,8 @@ again at the next open. A database with a higher number, or a column this build 
 
 The steps of `accounts.sqlite3` and `be-refs.sqlite3` run on the block stack's own thread, which
 answers nothing meanwhile: after ten seconds the root says that the app does not respond
-(`arrival::Silence`), and trying again from there begins the steps anew.
+(`arrival::Silence`), and trying again from there begins the steps anew. The first step that can take that long must
+therefore first have the stack tell the page that it is at work ("Updating your data").
 
 ## The tests
 

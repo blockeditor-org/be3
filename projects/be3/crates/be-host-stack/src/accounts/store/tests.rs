@@ -6,6 +6,7 @@ mod active_account_round_trips;
 mod client_id_persists_across_reopen;
 mod fresh_store_has_no_accounts;
 mod identity_secrets_belong_to_their_account_and_leave_with_it;
+mod damage_beside_what_a_newer_build_kept_is_said_to_be_newer;
 mod push_keys_are_made_once_and_a_push_is_shown_once;
 mod removing_an_account_clears_active_selection;
 mod saved_accounts_and_last_organization_survive_reopen;
