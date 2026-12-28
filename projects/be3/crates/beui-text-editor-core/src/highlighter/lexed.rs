@@ -12,6 +12,8 @@ pub(super) struct State {
     pub(super) declared: Option<Scope>,
     /// How many of TOML's arrays are open: a `[` at the start of a line in one is no header.
     pub(super) arrays: u32,
+    /// How many of TOML's inline tables are, in which a line may begin with a name.
+    pub(super) tables: u32,
     /// What a blank at the start of the line looks like: what is before it.
     before: Option<Scope>,
 }

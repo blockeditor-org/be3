@@ -2270,6 +2270,19 @@ fn key_event(key: Key, pressed: bool) -> Input {
     })
 }
 
+/// The work of each frame that takes `act`.
+fn frames_of(
+    harness: &mut Harness,
+    act: impl FnOnce(&mut Harness),
+) -> Vec<beui_core::performance::FrameWork> {
+    let before = harness.document().performance().latest().number;
+    act(harness);
+    harness.frame(Vec::new());
+    let done = harness.document().performance().snapshot();
+    let frames = done.frames.iter().filter(|frame| frame.number > before);
+    frames.map(|frame| frame.work).collect()
+}
+
 /// Where the caret of a text area stands at `byte`, in the window.
 pub(crate) fn text_caret(
     harness: &mut Harness,

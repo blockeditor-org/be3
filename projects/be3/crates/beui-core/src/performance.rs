@@ -53,6 +53,8 @@ pub struct FrameWork {
     pub told_nodes: usize,
     /// Effects and memos run since the frame before, on the document's thread.
     pub computed: usize,
+    /// Those woken by what they read, run or not: each is gone through (`computations_woken`).
+    pub woken: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
