@@ -5,13 +5,8 @@ use super::*;
 /// What the frames that take `act` do in all: the nodes measured, placed, painted and described,
 /// and the effects and memos run.
 fn work_of(harness: &mut Harness, act: impl FnOnce(&mut Harness)) -> [usize; 5] {
-    let before = harness.document().performance().latest().number;
-    act(harness);
-    harness.frame(Vec::new());
-    let done = harness.document().performance().snapshot();
     let mut sums = [0; 5];
-    for frame in done.frames.iter().filter(|frame| frame.number > before) {
-        let work = frame.work;
+    for work in frames_of(harness, act) {
         let counts = [
             work.measured,
             work.placed,

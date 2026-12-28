@@ -52,6 +52,19 @@ fn code_over_several_lines_is_coloured_by_what_it_goes_on_from() {
         "<variable>a <punctuation_important>= <punctuation>[\n  [<literal>1<punctuation>, <literal>2<punctuation>],\n]\n[<keyword_storage>b<punctuation>]\n"
     );
 
+    // An array still being typed doesn't take what follows it.
+    assert_eq!(
+        toml("a = [1,\n[b.c]\n"),
+        "<variable>a <punctuation_important>= <punctuation>[<literal>1<punctuation>,\n[<keyword_storage>b<punctuation>.<keyword_storage>c<punctuation>]\n"
+    );
+    assert_eq!(
+        toml("a = [[1,\nb = 2\n[c]\n"),
+        "<variable>a <punctuation_important>= <punctuation>[[<literal>1<punctuation>,\n<variable>b <punctuation_important>= <literal>2\n<punctuation>[<keyword_storage>c<punctuation>]\n"
+    );
+    assert_eq!(
+        toml("a = [{\n  b = 1 },\n  [true],\n  [2]\n]\n"),
+        "<variable>a <punctuation_important>= <punctuation>[{\n  <variable>b <punctuation_important>= <literal>1 <punctuation>},\n  [<literal>true<punctuation>],\n  [<literal>2<punctuation>]\n]\n"
+    );
     assert_eq!(
         zig("const a =\n    \\\\b \"c\n;\nconst d = '\"';\nvar"),
         "<keyword_storage>const <variable_constant>a <keyword>=\n    <punctuation>\\\\<literal_string>b \"c\n<punctuation>;\n<keyword_storage>const <variable_constant>d <keyword>= <punctuation>'<literal_string>\"<punctuation>';\n<keyword_storage>var"

@@ -15,8 +15,7 @@ use beui_view::types::{FontFamily, FontId, TextAlign, TextLayout};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 
-use super::cursors::LineCursors;
-use super::cursors::Selected;
+use super::cursors::{LineCursors, Selected};
 use super::hooks::{
     CaretKind, MarkerKind, RowCaret, TextGutterHandle, TextInlineHandle, TextInvisible,
     TextLeafHandle, TextLineHandle, TextMarkerHandle, TextRowHandle, TextSelection,
@@ -423,7 +422,9 @@ fn bytes_hash(bytes: &[u8]) -> u64 {
 
 /// The row of a line: `row` as its text has it, wherever the line is. Each edit asks for the row and
 /// the start of every line shown, so they are signals rather than memos: what a row shows is woken
-/// by the row that changed alone.
+/// by the row that changed alone. They are as of the last flush, while
+/// `with_snapshot` is current at once: an effect reads them tracked, and only an event or a timer
+/// untracked.
 #[derive(Clone, Copy)]
 pub(super) struct RowModel {
     pub row: ReadSignal<Rc<Row>>,
