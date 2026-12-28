@@ -5,6 +5,10 @@ const STAGE: u64 = 0;
 const SPLITTER: u64 = 1;
 const GATHERED: u64 = 2;
 
+/// The edges of the window that the stage, beside the panes gathered from around it, lies along.
+#[derive(Clone, Copy)]
+pub(super) struct StageEdges(pub(super) InsetSides);
+
 #[component]
 pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
     let state = dock.state;
@@ -32,6 +36,12 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
                 value={move || (portrait.get(), folded.get(), stage.get(), gathered.get())}
             >|(portrait, folded, stage, gathered): (bool, bool, Option<LeafId>, bool)| {
                 let dock = dock;
+                if gathered {
+                    provide_context(StageEdges(match portrait {
+                        true => InsetSides::ALL.bottom(false),
+                        false => InsetSides::ALL.right(false),
+                    }));
+                }
                 let stage = match stage {
                     Some(leaf) => view! {
                         <DockPanelView dock tree leaf hoisted=false />
@@ -59,7 +69,7 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
                                 <List direction spacing=0.0>
                                     <ListItem grow=1.0>{stage}</ListItem>
                                     <ListItem length=across>
-                                        <DockGathered dock tree vertical={!portrait} folded=true />
+                                        <DockGathered dock tree portrait folded=true />
                                     </ListItem>
                                 </List>
                             </ListItem>
@@ -86,12 +96,7 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
                                         </CanvasItem>
                                         <CanvasItem arranged={GATHERED}>
                                             <Frame padding={of_gathered}>
-                                                <DockGathered
-                                                    dock
-                                                    tree
-                                                    vertical=false
-                                                    folded=false
-                                                />
+                                                <DockGathered dock tree portrait folded=false />
                                             </Frame>
                                         </CanvasItem>
                                         <CanvasItem arranged={SPLITTER}>
@@ -226,8 +231,11 @@ fn DockCompactSplitter(
 }
 
 #[component]
-fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId {
+fn DockGathered(dock: State, tree: Tree, portrait: bool, folded: bool) -> NodeId {
     let state = dock.state;
+    // Folded beside the stage it is a column of icons; its row of tabs is above its body.
+    let vertical = folded && !portrait;
+    let edges = InsetSides::ALL.top(false).left(portrait);
     let tabs = create_memo(move || state.with(|state| state.gathered_tabs(tree)));
     let shown = create_memo(move || state.with(|state| state.gathered_shown(tree)));
     let direction = match vertical {
@@ -287,7 +295,10 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
             <DockPlate
                 dock
                 see_through={create_memo(|| false)}
-                shape={create_memo(|| DockPlateShape::WHOLE)}
+                shape={create_memo(move || DockPlateShape {
+                    floating: false,
+                    edges,
+                })}
             >
                 <DockShownBody dock shown />
             </DockPlate>

@@ -209,14 +209,6 @@ pub struct DockPlateShape {
     pub edges: InsetSides,
 }
 
-impl DockPlateShape {
-    /// A phone's: the page has all of the screen's width.
-    const WHOLE: Self = Self {
-        floating: false,
-        edges: InsetSides::ALL,
-    };
-}
-
 /// What a pane lays its shown tab's body on, below or beside its tabs.
 pub struct DockPlateHandle {
     pub see_through: Memo<bool>,
@@ -295,6 +287,8 @@ pub struct DockCoverHandle {
     pub page: Option<DockStackPage>,
     /// Whether to say that it loads.
     pub late: Memo<bool>,
+    /// Whether the page moves aside, with another beside it.
+    pub moving: Memo<bool>,
 }
 
 /// What a stacked dock's bar holds of one page.
@@ -1374,9 +1368,13 @@ impl State {
 
     fn plate_shape(&self, pane: LeafId) -> Memo<DockPlateShape> {
         let dock = *self;
+        let stage = use_context::<compact::StageEdges>();
         create_memo(move || {
             if dock.mode.get() != DockMode::Tiled {
-                return DockPlateShape::WHOLE;
+                return DockPlateShape {
+                    floating: false,
+                    edges: stage.map_or(InsetSides::ALL, |compact::StageEdges(edges)| edges),
+                };
             }
             // Parting for a pane beside it in its tab, the page lies as its pane there would.
             let kept = dock.kept_within(pane);
@@ -2875,6 +2873,7 @@ fn DockStack(dock: State) -> NodeId {
                 let covered = create_memo(move || !dock.whole(to));
                 let page = page_beneath(dock, to, false);
                 let late = create_memo(|| false);
+                let moving = create_memo(|| true);
                 view! {
                     <Layers>
                         <PagePreview dock tab=to />
@@ -2883,7 +2882,7 @@ fn DockStack(dock: State) -> NodeId {
                                 {dock
                                 .loading
                                 .map(|loading| {
-                                    loading.call(DockCoverHandle { page: Some(page), late })
+                                    loading.call(DockCoverHandle { page: Some(page), late, moving })
                                 })}
                             </Layers>
                         </Show>
@@ -2905,7 +2904,11 @@ fn DockStack(dock: State) -> NodeId {
                     <Layers>
                         {dock
                         .loading
-                        .map(|loading| loading.call(DockCoverHandle { page: None, late }))}
+                        .map(|loading| loading.call(DockCoverHandle {
+                            page: None,
+                            late,
+                            moving: create_memo(move || slid.with(Option::is_some)),
+                        }))}
                         <Unpressable />
                     </Layers>
                 </Show>

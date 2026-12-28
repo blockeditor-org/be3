@@ -76,6 +76,8 @@ pub fn define_colors<M1>(definitions: impl IntoPropValue<Prop<ColorDefinitions>,
     });
 }
 
+/// What `color` is in the document whose tree asks, tracked. It panics where no document is current,
+/// unless `color` is a literal.
 pub fn resolve_color(color: Color) -> Color32 {
     if let Some(color) = color.as_literal() {
         return color;

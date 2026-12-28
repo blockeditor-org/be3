@@ -5,7 +5,8 @@ the page behind it is told its insets (projects/be3/guides/beui/docking.md, Mode
 other bars and the bar's pieces are still to become. Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md, which
 rewrites the types every view would report its glass in.
 
-What is known and left so: Space draws with a `Glazier` of its own, since only one listener hears when glass is newly ready.
+What is known and left so: Space draws with a `Glazier` of its own, since only one listener hears when glass is newly ready;
+and the shade over the page beneath one that is moved aside (`back_shade`), which the dock draws itself, is not seen through a phone's bar.
 
 Windows, title bars, tabs, tool bars and popups can be slabs of refracting glass, after
 github.com/pfgithub/glassui: what lies behind bends through their edges, blurs behind frosted parts and

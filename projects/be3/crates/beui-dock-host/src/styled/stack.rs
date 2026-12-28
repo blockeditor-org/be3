@@ -6,7 +6,7 @@ use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Vec2, vec2};
 
-use crate::styled::DockMenu;
+use crate::styled::{DockMenu, PLATE_REACH};
 use crate::unstyled::{
     DockCoverHandle, DockMarks, DockStackHandle, DockStackPage, DockSwitcherCardHandle,
     DockSwitcherHandle,
@@ -39,6 +39,8 @@ const BAR_PADDING: Space = Space::Xs;
 /// How far behind the bar the page is whole, where only the bar's round ends show it: from there it
 /// fades out to the window's edge, so that what a phone shows there (its clock) is read over it.
 const FADE_BEHIND: Space = Space::Md;
+/// How much of it is hidden there, but on e-paper, where nothing is half hidden.
+const VEIL: f32 = 0.7;
 /// What its round ends keep of what it holds.
 const BAR_ENDS: Space = Space::Md;
 const BAR_SPACING: Space = Space::Xs2;
@@ -117,6 +119,10 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         ThemeKind::EPaper => Sides::ZERO,
         _ => Sides::ZERO.bottom(covers.get().top + fade_length),
     });
+    let veil = create_memo(move || match theme.get() {
+        ThemeKind::EPaper => 1.0,
+        _ => VEIL,
+    });
     // Over the page lie what it fades into above the bar, where a phone's clock is too, and the bar,
     // which takes what is pressed between its buttons.
     let [over, slab] = std::array::from_fn(|_| NodeRef::new());
@@ -131,7 +137,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                             inert=true
                             @test_id={"dock.stack.fade"}
                         >
-                            <Pane material=Material::Veil />
+                            <Frame fill=ColorRole::Background opacity={veil} />
                         </Frame>
                     </primitives::Frame>
                 </ListItem>
@@ -398,9 +404,16 @@ fn DockMarkRow(count: usize, at: Memo<f32>, opacity: Memo<f32>) -> NodeId {
 /// that it loads once that is `late`.
 #[component]
 pub(crate) fn DockCover(handle: DockCoverHandle) -> NodeId {
-    let DockCoverHandle { page, late } = handle;
+    let DockCoverHandle { page, late, moving } = handle;
     view! {
-        <Frame fill=ColorRole::Background fill_insets=true>
+        <Pane
+            material=Material::Plate
+            reach={move || match moving.get() {
+                true => Sides::symmetric(0.0, PLATE_REACH),
+                false => Sides::all(PLATE_REACH),
+            }}
+            fill_insets=true
+        >
             <List spacing=Space::None>
                 <Show value={late}>
                     <ListItem grow=1.0>
@@ -422,7 +435,7 @@ pub(crate) fn DockCover(handle: DockCoverHandle) -> NodeId {
                     }
                 })}
             </List>
-        </Frame>
+        </Pane>
     }
 }
 
