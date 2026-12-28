@@ -262,9 +262,7 @@ impl Table {
             | Self::LetGo
             | Self::ContactNames
             | Self::NameCards
-            | Self::Announcement
-            // The person was told that they were not sent as they were set aside.
-            | Self::SetAside => Unreads::HadAgain,
+            | Self::Announcement => Unreads::HadAgain,
             Self::Summary | Self::Listing | Self::ListingEntry | Self::ListedThrough if served => {
                 Unreads::ListedAgain
             }
@@ -297,7 +295,20 @@ impl Table {
             Self::JournalBase | Self::JournalEntry | Self::OpenEdits | Self::OpenEdit => {
                 Unreads::Edits
             }
+            Self::SetAside => Unreads::SetAside,
         }
+    }
+
+    /// Whether its values start with the number of the form they are in (`EDITS_FORM`).
+    fn holds_edits(self) -> bool {
+        matches!(
+            self,
+            Self::JournalBase
+                | Self::JournalEntry
+                | Self::OpenEdits
+                | Self::OpenEdit
+                | Self::SetAside
+        )
     }
 
     pub fn from_code(code: u8) -> Option<Self> {
@@ -318,7 +329,10 @@ enum Unreads {
     HadUnlessOwn,
     /// The edits of its block that no commit holds yet, which go as the block opens, with a word to
     /// the person (`Refs::let_unread_edits_go`): they are of formats that change with any update.
+    /// Those a newer build kept (`EDITS_FORM`) cost what `Block` does.
     Edits,
+    /// Nothing: it stays, for a build that reads it. The person was told as it was set aside.
+    SetAside,
     /// Its block does not open (`Unread::blocks`), and it stays.
     Block,
     /// What a key of an account with no server opens does not open, and it stays.
@@ -335,6 +349,8 @@ struct Unread {
     blocks: HashMap<Uuid, Misread>,
     /// Why a key does not read, if one does not.
     keys: Option<Misread>,
+    /// The blocks with edits set aside that do not read.
+    set_aside: HashSet<Uuid>,
 }
 
 impl Unread {
@@ -386,9 +402,11 @@ impl Row {
     /// The block it is of, for a table keyed by one, or by one and a place.
     fn block(&self) -> Result<Uuid, StoreError> {
         match self.table {
-            Table::NotAppended | Table::LogEntry | Table::OpenEdit | Table::JournalEntry => {
-                Ok(self.key::<PlaceKey>()?.block)
-            }
+            Table::NotAppended
+            | Table::LogEntry
+            | Table::OpenEdit
+            | Table::JournalEntry
+            | Table::SetAside => Ok(self.key::<PlaceKey>()?.block),
             _ => self.key(),
         }
     }
@@ -1240,7 +1258,7 @@ struct State {
     open_edits: HashMap<Uuid, OpenEdits>,
     /// The rows of a block's edits that do not read, to go as it opens (`Unreads::Edits`).
     unread_edits: HashMap<Uuid, Vec<Row>>,
-    set_aside: HashMap<Uuid, Vec<SetAside>>,
+    set_aside: HashMap<Uuid, BTreeMap<u64, SetAside>>,
     /// Blocks whose local edits were discarded with their unsent edits (`discard_unsent`):
     /// none are kept or sealed for them until a join says this account may edit them again
     /// (`may_edit_again`). Forgetting a block keeps its mark: its replica may still be open,
@@ -1451,8 +1469,6 @@ pub struct KeptCarried {
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct SetAside {
-    /// Names it among the block's, as the newest are kept.
-    pub id: Uuid,
     /// How many edits were set aside.
     #[schema(with = u64)]
     pub count: usize,
@@ -1465,24 +1481,19 @@ impl SetAside {
     /// never dropped, however many: a later build's among them waits for a build that reads it.
     pub const KEPT: usize = 3;
 
-    /// Drops the oldest tombstones past `KEPT`, never an entry whose edits are kept.
-    fn trim(aside: &mut Vec<SetAside>) {
-        let mut over = aside
-            .iter()
-            .filter(|entry| entry.kept.is_none())
-            .count()
-            .saturating_sub(SetAside::KEPT);
-        aside.retain(|entry| {
-            let dropped = over > 0 && entry.kept.is_none();
-            over -= usize::from(dropped);
-            !dropped
-        });
+    /// Drops `block`'s oldest tombstones past `KEPT`, never an entry whose edits are kept.
+    fn trim(block: Uuid, aside: &mut BTreeMap<u64, SetAside>, rows: &mut Vec<Row>) {
+        let tombstones = aside.iter().filter(|(_, entry)| entry.kept.is_none());
+        let tombstones: Vec<u64> = tombstones.map(|(place, _)| *place).collect();
+        let over = tombstones.len().saturating_sub(SetAside::KEPT);
+        for place in &tombstones[..over] {
+            aside.remove(place);
+            rows.push(gone_row(Table::SetAside, &place_key(block, *place)));
+        }
     }
 }
 
-/// A local edit the host gave a replica: an editor's frame, or a change the host made. One a
-/// later build kept, which this one cannot replay, makes the block's kept edits unreadable
-/// here (`Peer::open_edits`), so they are set aside and never sent.
+/// A local edit the host gave a replica: an editor's frame, or a change the host made.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub enum KeptEdit {
@@ -1491,18 +1502,6 @@ pub enum KeptEdit {
         bytes: Vec<u8>,
     },
     Change(KeptChange),
-    #[schema(unknown)]
-    Later(be_wasm_schema::UnknownVariant),
-}
-
-impl KeptEdit {
-    /// Whether a later build kept it, or a change in it, which this build cannot replay.
-    pub fn is_later(&self) -> bool {
-        matches!(
-            self,
-            KeptEdit::Later(_) | KeptEdit::Change(KeptChange::Later(_))
-        )
-    }
 }
 
 /// A change the host asked of a replica (`be_sdk_type_api::Change`), as kept.
@@ -1523,8 +1522,6 @@ pub enum KeptChange {
     Replace(Vec<u8>),
     Undo,
     Redo,
-    #[schema(unknown)]
-    Later(be_wasm_schema::UnknownVariant),
 }
 
 #[derive(Clone, Debug)]
@@ -1665,6 +1662,16 @@ impl State {
                 Unreads::HadAgain => gone.push(row.goes()),
                 Unreads::ListedAgain => unlisted.push((row, error)),
                 Unreads::HadUnlessOwn => unless_own.push((row, row.block()?, error)),
+                Unreads::Edits if matches!(error, StoreError::Newer) => {
+                    unread.close(row.block()?, row, Misread::Newer);
+                }
+                Unreads::SetAside => {
+                    let PlaceKey { block, place } = row.key()?;
+                    unread.keep(row);
+                    unread.set_aside.insert(block);
+                    // None set aside since takes its place.
+                    state.next = state.next.max(place + 1);
+                }
                 Unreads::Edits => {
                     let edits = state.unread_edits.entry(row.block()?).or_default();
                     edits.push(row.goes());
@@ -1917,6 +1924,14 @@ impl State {
     }
 
     fn add(&mut self, row: &Row, value: &[u8]) -> Result<(), StoreError> {
+        let value = match row.table.holds_edits() {
+            true => match value.split_first() {
+                Some((form, _)) if *form > EDITS_FORM => return Err(StoreError::Newer),
+                Some((_, value)) => value,
+                None => return Err(StoreError::Corrupt),
+            },
+            false => value,
+        };
         match row.table {
             Table::Session => self.session = Some(decode(value)?),
             Table::Head => {
@@ -1998,7 +2013,13 @@ impl State {
                     .insert(sequence, decode(value)?);
             }
             Table::SetAside => {
-                self.set_aside.insert(row.key()?, decode(value)?);
+                let PlaceKey { block, place } = row.key()?;
+                let aside = decode(value)?;
+                self.next = self.next.max(place + 1);
+                self.set_aside
+                    .entry(block)
+                    .or_default()
+                    .insert(place, aside);
             }
             Table::Dropped => {
                 self.dropped.insert(row.key()?);
@@ -3611,23 +3632,16 @@ impl Refs {
             return Ok(());
         };
         state.unsent_changed(block);
-        let aside = state.set_aside.entry(block).or_default();
-        aside.push(SetAside {
-            id: Uuid::new_v4(),
+        let mut rows = open_edit_rows_gone(block, &kept);
+        rows.push(gone_row(Table::OpenEdits, &block));
+        let place = state.take();
+        let entry = SetAside {
             count: kept.edits.len(),
             kept: Some(kept),
-        });
-        SetAside::trim(aside);
-        let aside = aside.clone();
-        let kept = aside.last().and_then(|entry| entry.kept.as_ref());
-        let mut rows = vec![
-            row(Table::SetAside, &block, &aside),
-            gone_row(Table::OpenEdits, &block),
-        ];
-        rows.extend(
-            kept.into_iter()
-                .flat_map(|kept| open_edit_rows_gone(block, kept)),
-        );
+        };
+        rows.push(row(Table::SetAside, &place_key(block, place), &entry));
+        let aside = state.set_aside.entry(block).or_default();
+        aside.insert(place, entry);
         drop(state);
         self.write(rows)
     }
@@ -3637,7 +3651,7 @@ impl Refs {
     /// base, or what this build can not read (`holds_unread`). A collection leaves the block's
     /// unnamed parts alone while it does (`Peer::collect_unnamed`).
     pub fn keeps_edits(&self, block: Uuid) -> bool {
-        if self.unread(block).is_some() {
+        if self.unread(block).is_some() || self.unread.set_aside.contains(&block) {
             return true;
         }
         let state = self.state.lock().unwrap();
@@ -3649,7 +3663,7 @@ impl Refs {
             || state
                 .set_aside
                 .get(&block)
-                .is_some_and(|aside| aside.iter().any(|aside| aside.kept.is_some()))
+                .is_some_and(|aside| aside.values().any(|aside| aside.kept.is_some()))
             || state
                 .journals
                 .get(&block)
@@ -3686,8 +3700,8 @@ impl Refs {
         self.state.lock().unwrap().is_unsealed_here(block)
     }
 
-    /// Every block's kept edits set aside.
-    pub fn set_aside_edits(&self) -> Vec<(Uuid, Vec<SetAside>)> {
+    /// Every block's kept edits set aside, each by its place among them, the oldest first.
+    pub fn set_aside_edits(&self) -> Vec<(Uuid, BTreeMap<u64, SetAside>)> {
         let state = self.state.lock().unwrap();
         state
             .set_aside
@@ -3696,20 +3710,20 @@ impl Refs {
             .collect()
     }
 
-    /// Leaves `block`'s set-aside edits `id` a tombstone, once they read and were told.
-    pub fn tombstone_set_aside(&self, block: Uuid, id: Uuid) -> Result<(), StoreError> {
+    /// Leaves `block`'s edits set aside at `place` a tombstone, once they read and were told.
+    pub fn tombstone_set_aside(&self, block: Uuid, place: u64) -> Result<(), StoreError> {
         let mut state = self.state.lock().unwrap();
         let Some(aside) = state.set_aside.get_mut(&block) else {
             return Ok(());
         };
-        let Some(entry) = aside.iter_mut().find(|entry| entry.id == id) else {
+        let Some(entry) = aside.get_mut(&place) else {
             return Ok(());
         };
         entry.kept = None;
-        SetAside::trim(aside);
-        let aside = aside.clone();
+        let mut rows = vec![row(Table::SetAside, &place_key(block, place), &*entry)];
+        SetAside::trim(block, aside, &mut rows);
         drop(state);
-        self.write(vec![row(Table::SetAside, &block, &aside)])
+        self.write(rows)
     }
 
     /// The blocks the search indexer let go (`let_go`).
@@ -4604,17 +4618,13 @@ impl Refs {
                 if let Some(kept) = state.open_edits.get(block) {
                     rows.extend(open_edit_rows_gone(*block, kept));
                 }
-                for (table, gone_too) in [
-                    (Table::OpenEdits, {
-                        state.unsent_changed(*block);
-                        state.open_edits.remove(block).is_some()
-                    }),
-                    (Table::SetAside, state.set_aside.remove(block).is_some()),
-                ] {
-                    if gone_too {
-                        rows.push(gone_row(table, block));
-                    }
+                state.unsent_changed(*block);
+                if state.open_edits.remove(block).is_some() {
+                    rows.push(gone_row(Table::OpenEdits, block));
                 }
+                let aside = state.set_aside.remove(block).unwrap_or_default();
+                let aside = aside.into_keys().map(|place| place_key(*block, place));
+                rows.extend(aside.map(|key| gone_row(Table::SetAside, &key)));
                 for (table, held) in [
                     (Table::Head, &mut state.heads),
                     (Table::Remote, &mut state.remotes),
@@ -5123,8 +5133,9 @@ fn local_thumbnail_gone(block: Uuid) -> [Row; 2] {
 }
 
 /// The key of a row keyed by a block and a place in what the block keeps there: its log's and
-/// access log's (`Table::LogEntry`, `Table::LogPlace`), or the sequence of an edit, a journal entry
-/// or an entry refused (`Table::OpenEdit`, `Table::JournalEntry`, `Table::NotAppended`).
+/// access log's (`Table::LogEntry`, `Table::LogPlace`), or the sequence of an edit, a journal entry,
+/// an entry refused or edits set aside (`Table::OpenEdit`, `Table::JournalEntry`,
+/// `Table::NotAppended`, `Table::SetAside`).
 #[derive(be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 struct PlaceKey {
@@ -5191,12 +5202,23 @@ fn row_key<K: Encode>(key: &K) -> Vec<u8> {
     w.into_bytes()
 }
 
-/// A row of a table: the version, then its value in be-wasm-schema's format.
+/// The form this build keeps edits in, one more at each change of a type they are kept as
+/// (`tests::a_change_of_how_edits_are_kept_raises_their_form`). Those types are not frozen, so
+/// what does not read of them says by nothing else whether a newer build kept it, which reads it
+/// again, or an older one, which no build does.
+const EDITS_FORM: u8 = 1;
+
+/// A row of a table: its value in be-wasm-schema's format, after `EDITS_FORM` where the table holds
+/// edits.
 fn row<K: Encode, T: Encode>(table: Table, key: &K, value: &T) -> Row {
+    let mut value = encode(value);
+    if table.holds_edits() {
+        value.insert(0, EDITS_FORM);
+    }
     Row {
         table,
         key: row_key(key),
-        value: Some(encode(value)),
+        value: Some(value),
     }
 }
 
