@@ -555,9 +555,12 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
 
     /// The cross direction's, which reach every row; its rows' ends are where it is scrolled to.
     fn pass_insets(&self, _doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
-        let across = InsetSides::across(self.direction);
+        let across = InsetSides::across(self.direction).of(offered);
+        if across == Sides::ZERO {
+            return;
+        }
         for row in self.shown() {
-            offer(row.node, across.of(offered));
+            offer(row.node, across);
         }
     }
 

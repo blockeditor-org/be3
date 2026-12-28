@@ -420,8 +420,8 @@ fn empty() -> RenderFn<WindowHandle, NodeId> {
 }
 
 impl<A: BeuiRoot> Shown for Parts<A> {
-    fn host(&self) -> EditorHost {
-        self.host.clone()
+    fn host(&self) -> &EditorHost {
+        &self.host
     }
 
     fn generation(&self) -> u64 {
