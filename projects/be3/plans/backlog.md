@@ -314,3 +314,20 @@ Read in the code, not seen.
 What a stop of the server leaves half done when it comes while a company's timer deletes is tested in
 halves, not end to end. Done when: a test stops the server inside such a deletion, starts it again
 and finds the deletion finished once.
+
+## 95. Going to where another person is
+
+An editor shows other people's cursors and selections, but nobody can go to one that is out of view.
+There was such a jump once: the canvas and the text each scrolled to a peer when the host told them
+to. Whatever told them to is long gone, so it never ran. What each did is `reveal_peer` in
+be-app-infinite-canvas and the `revealed()` effect in be-app-text's `surface.rs`, as of commit
+21f3ed67a6. Nothing in the app lists who is in a document either, so there is nothing to press.
+
+Done when:
+
+- a document shows who else is in it, each in the colour of their cursor, on a phone too;
+- pressing one brings their cursor into view, or their selection where they have no cursor there, in
+  every editor that publishes where its person is;
+- someone who hasn't said where they are can't be pressed;
+- a host test has two people in one text and one canvas, one of them out of the other's view, and
+  goes to them.
