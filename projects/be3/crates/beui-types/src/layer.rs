@@ -40,21 +40,45 @@ pub enum LayerLevel {
     Normal,
     /// Over its window but under menus and dialogs (a dock's floating tool bars).
     Raised,
-    /// Over every window and dialog (a drag preview, toasts, so a toast stays pressable
-    /// while a dialog is open).
+    /// Among the menus and dialogs, whichever came or was raised last on top: a toast comes over
+    /// the dialog that is open, where it can be pressed, and what is opened after it covers it.
+    Latest,
+    /// Over every window, dialog and toast (a drag preview).
     Top,
 }
 
 impl LayerLevel {
-    /// The level a layer stacks at: a `Normal` layer that makes everything beneath it inert
-    /// counts as `Raised`, over the normal layers that don't, so a menu or modal still opens
-    /// over `Raised` bars.
-    pub fn stacked(self, blocks_all: bool) -> LayerLevel {
-        match (self, blocks_all) {
-            (LayerLevel::Normal, true) => LayerLevel::Raised,
-            (level, _) => level,
+    /// The level a layer stacks at: one that makes everything beneath it inert is at least
+    /// `Latest`, so a menu or modal opens over `Raised` bars.
+    fn stacked(self, blocks_all: bool) -> LayerLevel {
+        match blocks_all {
+            true => self.max(LayerLevel::Latest),
+            false => self,
         }
     }
+}
+
+/// How an open layer stacks among the others: the highest level on its chain, then for each step
+/// of the chain whether anything from there on is at least `Latest`, and when it was raised.
+pub type StackKey<Raised> = (LayerLevel, Vec<(bool, Raised)>);
+
+/// The `StackKey` of the last layer of `chain`, the open layers it hangs in outermost first and
+/// then itself: each its level, whether it makes everything beneath it inert
+/// (`InertBelow::Everything`), and when it was raised.
+pub fn stack_key<Raised>(
+    chain: impl IntoIterator<Item = (LayerLevel, bool, Raised)>,
+) -> StackKey<Raised> {
+    let mut steps: Vec<(LayerLevel, Raised)> = chain
+        .into_iter()
+        .map(|(level, blocks_all, raised)| (level.stacked(blocks_all), raised))
+        .collect();
+    let mut highest = LayerLevel::Normal;
+    for (level, _) in steps.iter_mut().rev() {
+        highest = highest.max(*level);
+        *level = highest;
+    }
+    let over = |(level, raised)| (level >= LayerLevel::Latest, raised);
+    (highest, steps.into_iter().map(over).collect())
 }
 
 /// What a core reports to its document's layer listener (`set_layer_listener`): a fact, never

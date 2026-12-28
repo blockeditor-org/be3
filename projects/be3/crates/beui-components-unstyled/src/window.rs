@@ -369,7 +369,9 @@ pub fn Window(
             level: match (fullscreen.get(), leveled.get()) {
                 (true, _) => WindowLevel::Fullscreen,
                 (false, LayerLevel::Normal) => WindowLevel::Normal,
-                (false, LayerLevel::Raised | LayerLevel::Top) => WindowLevel::Above,
+                (false, LayerLevel::Raised | LayerLevel::Latest | LayerLevel::Top) => {
+                    WindowLevel::Above
+                }
             },
             fit: fit.get(),
         })

@@ -31,10 +31,12 @@ Stacking:
   (`Document::raise_overlay`). Raising a window therefore never lifts it over
   a dialog.
 - `LayerLevel` puts a layer and everything above it over every layer of a lower
-  level: `Raised` (a dock's floating tool bars; a `Normal` layer that blocks
-  everything counts as `Raised`, see `LayerLevel::stacked`, so menus and modals
-  still open over those bars), `Top` (drag preview, the level toast, toasts, so a
-  toast stays pressable while a dialog is open).
+  level: `Raised` (a dock's floating tool bars), `Latest` (toasts), `Top` (drag
+  preview, the level toast). A layer that blocks everything is at least
+  `Latest`, so menus and modals open over the bars, and toasts, menus and
+  modals lie in the order they came: a toast comes over the dialog that is
+  open, where it can be pressed, and what is opened after it covers it. Both
+  cores order the layers by `beui_types::layer::stack_key`.
 - Opening a layer raises it and every layer it hangs in, so a menu opened in a
   covered window brings that window up. An `Inert` layer rises alone, so a
   tooltip leaves its window where it was.
@@ -417,7 +419,8 @@ one of them asks for meanwhile is its own once that layer goes (`Windows::keyed`
 
 `unstyled::Toasts` is a `Pass` overlay at an `Inside*` edge with a live region;
 `styled::Toasts` takes any anchor, so the desktop stacks toasts in a display's
-corner above its bar, at `LayerLevel::Top`. A root guest shows the host's
+corner above its bar, at `LayerLevel::Latest`: each toast that comes raises
+the stack over what is open. A root guest shows the host's
 notices as toasts on a surface of its own over everything, anchored to a
 rectangle (`OverlayAnchor::Rect`), whose layer is hit only where the
 document's overlays are (`Document::overlay_rects`, through be-sdk-beui-root's
@@ -587,7 +590,10 @@ be-sdk-beui-platform's `escaped.rs` maps one onto the other
 
 `Placement::escapes()` decides what escapes: the anchored placements, `Center`
 and `Edge` (a sheet on an edge of the bounds, as `ModalSheet` uses) do; `Fill`,
-`At` (windows) and the `Inside*` placements (toasts, `Floating`) stay. A
+`At` (windows) and the `Inside*` placements (toasts, `Floating`) stay. What
+escapes is drawn over all that stays, so a layer at `Raised` or higher that
+stacks over an escaped one escapes with it (a toast that comes while a sheet is
+open), and what is drawn on top is what is pressed. A
 `Center` overlay that escapes is still centred on its window. An overlay that
 is a window of its own never escapes. A blocking scrim still covers only its
 window.

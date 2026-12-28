@@ -3,6 +3,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use beui_tree::reactive::Callback;
+#[cfg(target_arch = "wasm32")]
+use beui_types::layer::{StackKey, stack_key};
 use beui_types::{Color, InertBelow, LayerLevel, Placement, Rect};
 
 use crate::css::px;
@@ -256,8 +258,7 @@ fn stack_order() -> Vec<Rc<Layer>> {
                 (Some(dialog), Some(host)) if dialog.contains(Some(host.as_ref()))
             )
     };
-    let blocks = |index: usize| open[index].kind() == LayerKind::BlocksAll;
-    let mut keyed: Vec<((LayerLevel, Vec<(bool, usize)>), usize)> = (0..open.len())
+    let mut keyed: Vec<(StackKey<usize>, usize)> = (0..open.len())
         .map(|index| {
             let mut chain: Vec<(usize, usize)> = (0..open.len())
                 .filter(|outer| within(*outer, index))
@@ -269,18 +270,12 @@ fn stack_order() -> Vec<Rc<Layer>> {
                 })
                 .collect();
             chain.sort();
-            let chain: Vec<usize> = chain
-                .into_iter()
-                .map(|(_, outer)| outer)
-                .chain([index])
-                .collect();
-            let level = chain
-                .iter()
-                .map(|layer| open[*layer].level.get().stacked(blocks(*layer)))
-                .max()
-                .unwrap_or_default();
-            let steps = chain.iter().map(|layer| (blocks(*layer), *layer)).collect();
-            ((level, steps), index)
+            let outer = chain.into_iter().map(|(_, outer)| outer);
+            let key = stack_key(outer.chain([index]).map(|at| {
+                let blocks = open[at].inert_below.get() == InertBelow::Everything;
+                (open[at].level.get(), blocks, at)
+            }));
+            (key, index)
         })
         .collect();
     keyed.sort();

@@ -118,6 +118,7 @@ impl Document {
         self.layout_pass = self.layout_pass.wrapping_add(1);
         let rects = Rc::clone(&self.rects);
         self.placements.clear();
+        self.lift_over_escapes();
         let mut removing = false;
         if let Some(root) = self.root {
             let painter = ctx.window_painter(ctx.drawing_window());

@@ -10,6 +10,7 @@ use beui_types::{Pos2, Rect};
 
 use crate::node::ANCESTOR_LIMIT;
 
+use beui_types::layer::{StackKey, stack_key};
 use beui_types::{AboveEmbeds, InertBelow, LayerLevel, LayerReport, OpenLayer};
 
 #[derive(Default)]
@@ -110,8 +111,6 @@ impl Layer {
         self.reports_outside
     }
 }
-
-type StackKey = (LayerLevel, Vec<(bool, u64)>);
 
 type Hanging = (
     NodeOf<OverlayNode>,
@@ -275,7 +274,7 @@ impl Document {
     /// layer's parent holds the node it hangs from. Among siblings, those that block
     /// everything sit above those that don't, then by when opened or raised
     /// (`raise_overlay`), so raising a window never lifts it over a dialog; a higher
-    /// `LayerLevel::stacked` lifts a layer and everything above it. Paint, hit testing,
+    /// `LayerLevel` lifts a layer and everything above it (`stack_key`). Paint, hit testing,
     /// focus, Escape, back and key dispatch all walk it. Cached until the tree or the layers
     /// change.
     pub fn layers(&self) -> Layers {
@@ -320,7 +319,7 @@ impl Document {
                 .find(|(id, _, _)| *id == overlay)
                 .and_then(|(_, parent, _)| *parent)
         };
-        let mut keyed: Vec<(StackKey, usize)> = Vec::with_capacity(entries.len());
+        let mut keyed: Vec<(StackKey<u64>, usize)> = Vec::with_capacity(entries.len());
         for (index, (overlay, _, _)) in entries.iter().enumerate() {
             let mut chain = vec![*overlay];
             let mut current = parent_of(*overlay);
@@ -332,23 +331,12 @@ impl Document {
                 current = parent_of(parent);
             }
             chain.reverse();
-            let level = chain
-                .iter()
-                .map(|overlay| {
-                    let node = self.arena.get_as::<OverlayNode>(*overlay);
-                    node.level.stacked(node.kind() == LayerKind::BlocksAll)
-                })
-                .max()
-                .unwrap_or_default();
-            let seqs = chain
-                .iter()
-                .map(|overlay| {
-                    let blocks =
-                        self.arena.get_as::<OverlayNode>(*overlay).kind() == LayerKind::BlocksAll;
-                    (blocks, seq_of(*overlay))
-                })
-                .collect();
-            keyed.push(((level, seqs), index));
+            let key = stack_key(chain.iter().map(|overlay| {
+                let node = self.arena.get_as::<OverlayNode>(*overlay);
+                let blocks = node.inert_below == InertBelow::Everything;
+                (node.level, blocks, seq_of(*overlay))
+            }));
+            keyed.push((key, index));
         }
         keyed.sort();
         let mut layers = Vec::with_capacity(keyed.len() + 1);
@@ -387,6 +375,7 @@ impl Document {
                 escapes: false,
             });
         }
+        let mut escaped = Vec::new();
         for at in 1..layers.len() {
             let overlay = layers[at]
                 .overlay
@@ -406,11 +395,18 @@ impl Document {
             {
                 layers[at].window = layers[parent].window;
             }
-            let node = self.arena.get_as::<OverlayNode>(overlay);
+            // What escapes is drawn over all that stays in the window, so what stacks over it,
+            // by a level that keeps it there, leaves the window as well.
+            let window = layers[at].window;
+            let over = layers[at].level > LayerLevel::Normal && escaped.contains(&window);
+            let placement = self.arena.get_as::<OverlayNode>(overlay).placement();
             layers[at].escapes = self.real_window(overlay).is_none()
                 && self
-                    .escape_space(node.placement(), layers[at].window)
-                    .is_some();
+                    .layer_space(window)
+                    .is_some_and(|space| space.covered || placement.escapes() || over);
+            if layers[at].escapes {
+                escaped.push(window);
+            }
         }
         Layers(layers.into())
     }

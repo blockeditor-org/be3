@@ -41,6 +41,7 @@ struct Escape {
 pub(crate) struct Escapes {
     spaces: HashMap<WindowId, LayerSpace>,
     held: Vec<Escape>,
+    lifted: Vec<NodeId>,
     next: u64,
     pub(crate) paintings: Vec<(WindowId, Painting)>,
     asked: Vec<NodeOf<OverlayNode>>,
@@ -82,13 +83,38 @@ impl Document {
         self.escapes.spaces.get(&window).copied()
     }
 
+    /// The layer space the overlay being laid out in `window` is laid out in, if it escapes.
     pub(crate) fn escape_space(
         &self,
         placement: Placement,
         window: WindowId,
     ) -> Option<LayerSpace> {
+        let lifted = || {
+            let overlay = self.laying_out();
+            overlay.is_some_and(|overlay| self.escapes.lifted.contains(&overlay))
+        };
         self.layer_space(window)
-            .filter(|space| space.covered || placement.escapes())
+            .filter(|space| space.covered || placement.escapes() || lifted())
+    }
+
+    /// Notes, before a layout, which overlays escape only as they stack over one that does: the
+    /// layers can't be worked out while a node of theirs is out of the arena, being laid out.
+    pub(crate) fn lift_over_escapes(&mut self) {
+        self.escapes.lifted.clear();
+        if self.escapes.spaces.is_empty() {
+            return;
+        }
+        let layers = self.layers();
+        let escaping = layers.iter().filter(|layer| layer.escapes);
+        let lifted = escaping
+            .filter_map(|layer| layer.overlay)
+            .filter(|overlay| {
+                let overlay = self.arena.get_as::<OverlayNode>(*overlay);
+                !overlay.placement().escapes()
+            })
+            .map(NodeOf::id);
+        let lifted = lifted.collect();
+        self.escapes.lifted = lifted;
     }
 
     pub fn opener_of(&self, node: NodeId) -> NodeId {
