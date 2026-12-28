@@ -88,7 +88,6 @@ fn frame_screens_and_reports_round_trip() {
             anchored: None,
             scrim: Some(crate::Scrim {
                 rect: Rect::from_min_size(Pos2::ZERO, Vec2::new(390.0, 800.0)),
-                radius: 12.0,
                 color: crate::accessibility::Color {
                     red: 0,
                     green: 0,

@@ -80,7 +80,8 @@ use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
     DockChild, DockUpdate, EditorInstanceId, EditorShown, Fonts, FrameChrome, FrameSpec,
     HostTransform, Insets, ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec,
-    TopBar, Vec2 as ViewVec2, ViewFrame, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
+    TopBar, Vec2 as ViewVec2, ViewAnchor, ViewFrame, ViewId, ViewPlacement, ViewRef,
+    ViewportMetrics,
     shell_types::SurfaceEvent,
     shell_types::{ActionOf, ActionRun, ShellMessage},
 };
@@ -3681,16 +3682,19 @@ impl Children {
     ) {
         let mut hung = Vec::new();
         self.hung_layers(parent, only, &mut hung, escaping);
-        hung.sort_by_key(|(opened, _)| *opened);
-        layers.extend(hung.into_iter().flat_map(|(_, layers)| layers));
+        hung.sort_by_key(|hung| hung.opened);
+        for Hung { dims, shown, .. } in hung {
+            layers.extend(dims.and_then(|dims| dims.layer(layers, &escaping.displays)));
+            layers.extend(shown);
+        }
     }
 
-    /// `anchored_layers`, each view's layers with when it opened.
+    /// `anchored_layers`, each view's apart.
     fn hung_layers(
         &self,
         parent: &Embedded,
         only: Option<EditorInstanceId>,
-        hung: &mut Vec<(u64, Vec<Layer>)>,
+        hung: &mut Vec<Hung>,
         escaping: &mut Escaping,
     ) {
         for view in parent.anchored() {
@@ -3699,13 +3703,20 @@ impl Children {
                 let inert = view
                     .hangs_from
                     .is_some_and(|from| escaping.inert.contains(&from));
-                layers.extend(view.scrim);
                 self.layers(&view.request, view.layer, &mut layers, escaping);
                 for layer in layers.iter_mut().filter(|_| inert) {
                     layer.input.inert = true;
                     escaping.inert.insert(layer.id);
                 }
-                hung.push((view.opened, layers));
+                let from = match view.placement.anchor {
+                    ViewAnchor::Edge(_) => None,
+                    ViewAnchor::Rect(_) => view.hangs_from,
+                };
+                hung.push(Hung {
+                    opened: view.opened,
+                    dims: view.scrim.map(|scrim| Dims { scrim, from }),
+                    shown: layers,
+                });
             }
         }
         for child in self.shown.iter() {
@@ -4738,11 +4749,50 @@ pub fn set_window(metrics: ViewportMetrics, at: Pos2) {
     }
 }
 
+/// The layers of a view anchored outside its groups (`Children::anchored_layers`).
+struct Hung {
+    opened: u64,
+    dims: Option<Dims>,
+    shown: Vec<Layer>,
+}
+
+/// What such a view dims, as its app says.
+struct Dims {
+    scrim: Layer,
+    /// The layer of the view it hangs from: none for one held to an edge.
+    from: Option<LayerId>,
+}
+
+impl Dims {
+    /// The layer filling it over `layers`: within what shows of the view it hangs from, and for
+    /// one held to an edge all of its display of `displays`, what covers the display's edges too,
+    /// where its app shows nothing.
+    fn layer(self, layers: &[Layer], displays: &[Rect]) -> Option<Layer> {
+        let said = self.scrim.bounds();
+        let dimmed = match self.from {
+            None => {
+                let mut displays = displays.iter().copied();
+                displays
+                    .find(|display| display.contains(said.center()))
+                    .unwrap_or(said)
+            }
+            Some(from) => {
+                let from = layers.iter().find(|layer| layer.id == from)?;
+                said.intersect(from.bounds())
+            }
+        };
+        let color = self.scrim.fill.filter(|_| dimmed.is_positive())?;
+        Some(Layer::filled(self.scrim.id, dimmed, color))
+    }
+}
+
 /// The layers that escape where they are placed, which the layers made of children
 /// (`Children::layers`, `window_layers`, `anchored_layers`) gather for the root to draw over
 /// every window.
 #[derive(Debug, Default)]
 pub struct Escaping {
+    /// The whole of each display the layers are for, in the window's points.
+    displays: Vec<Rect>,
     /// The popups of the program windows placed (`set_host_popups`), each a layer of its
     /// window's surface clipped to it: over every window, as be-host's own UI drew a window's
     /// popups over everything.
@@ -4752,6 +4802,16 @@ pub struct Escaping {
     pub presented: Vec<Layer>,
     /// The layers placed only to be looked at (`LayerInput::inert`), as is each view anchored to one.
     inert: HashSet<LayerId>,
+}
+
+impl Escaping {
+    /// None yet, of layers for `displays`: the whole of each in the window's points.
+    pub fn on(displays: Vec<Rect>) -> Self {
+        Self {
+            displays,
+            ..Self::default()
+        }
+    }
 }
 
 /// The screen an editor `editor` that presents is asked for: its main view over the whole window

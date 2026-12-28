@@ -203,12 +203,11 @@ impl Document {
     fn escaped_scrim(&self, layer: &Layer, to_host: HostTransform) -> Option<Scrim> {
         layer.content?;
         let overlay = layer.overlay?;
-        let (fill, radius) = self.overlay_dims(overlay)?;
+        let fill = self.overlay_dims(overlay)?;
         let rect = self.node_rect(self.overlay_scrim(overlay));
         Some(Scrim {
             rect: to_host.rect(rect.filter(Rect::is_positive)?),
             color: self.preferences().resolve_color(fill),
-            radius: radius * to_host.scale.x,
         })
     }
 
@@ -461,10 +460,10 @@ pub fn composite_layers(
     region: Color32,
 ) -> WindowOutput {
     let corner = space.bounds.min.to_vec2();
-    let filled = |rect: Rect, radius: f32, color: Color32| {
+    let filled = |rect: Rect, color: Color32| {
         Shown::Shape(Shape::Rect {
             rect: rect.translate(-corner),
-            corner_radius: Corners::all(radius),
+            corner_radius: Corners::ZERO,
             stroke_width: 0.0,
             color,
             rotation: Rotation::NONE,
@@ -473,7 +472,7 @@ pub fn composite_layers(
     };
     let to_host = space.to_host;
     let shown = Rect::from_min_size(Pos2::ZERO, main.size);
-    let backdrop = filled(to_host.rect(shown), 0.0, region);
+    let backdrop = filled(to_host.rect(shown), region);
     let placed = Shown::Group(
         Group::Transform {
             offset: to_host.origin.to_vec2() - corner,
@@ -485,7 +484,7 @@ pub fn composite_layers(
         .chain(std::iter::once(placed))
         .chain(escaped.iter().flat_map(|escaped| {
             let scrim = escaped.layer.scrim;
-            let scrim = scrim.map(|scrim| filled(scrim.rect, scrim.radius, scrim.color));
+            let scrim = scrim.map(|scrim| filled(scrim.rect, scrim.color));
             let layer = Shown::Group(
                 Group::Transform {
                     offset: escaped.layer.rect.min.to_vec2() - corner,

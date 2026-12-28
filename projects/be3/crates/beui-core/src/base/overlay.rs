@@ -918,11 +918,10 @@ impl Document {
             .is_some_and(|overlay| self.arena.get_as(overlay).open)
     }
 
-    /// The colour it dims what it covers in, if it does, and the radius of its corners.
-    pub(crate) fn overlay_dims(&self, overlay: NodeOf<OverlayNode>) -> Option<(Color, f32)> {
+    /// The colour it dims what it covers in, if it does.
+    pub(crate) fn overlay_dims(&self, overlay: NodeOf<OverlayNode>) -> Option<Color> {
         let node = self.arena.get_as::<OverlayNode>(overlay);
-        let style = &self.arena.get_as::<FrameNode>(node.scrim).style;
-        node.dims.then_some((style.fill, style.radius.top_left))
+        (node.dims).then(|| self.arena.get_as::<FrameNode>(node.scrim).style.fill)
     }
 
     /// The frame over what the overlay covers, which `set_overlay_scrim` colours.
