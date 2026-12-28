@@ -4,10 +4,10 @@ use be_sdk_api::{DockTabPath, ViewState};
 use beui::Image;
 use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
-    DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab,
-    DockDragStage, DockEdge, DockGoingBack, DockHosted, DockHostedArea, DockMode, DockOpener,
-    DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane,
-    DockState, DockWindowOpening, DockWindowPlace, TabId, joined_host,
+    DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost,
+    DockDeclaredTab, DockDragStage, DockEdge, DockGoingBack, DockHosted, DockHostedArea, DockMode,
+    DockOpener, DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
+    DockSpecPane, DockState, DockWindowOpening, DockWindowPlace, TabId, joined_host,
 };
 use beui::icons::Glyph;
 
@@ -84,6 +84,16 @@ pub fn declaration_to_api(
     api::DockDeclaration {
         focus: declaration.spec.focus.map(own),
         groups: groups.collect(),
+        closed: (declaration.closed.iter())
+            .map(|closed| api::DockClosedTab {
+                tab: own(closed.tab),
+                title: closed.title.clone(),
+                glyph: closed
+                    .icon
+                    .map(|icon| icon.as_str().to_owned())
+                    .unwrap_or_default(),
+            })
+            .collect(),
         tabs: declaration
             .described()
             .filter_map(|tab| {
@@ -255,6 +265,13 @@ pub(crate) fn declaration_from_api(
         bars,
         groups: groups.collect(),
         hosts,
+        closed: (declaration.closed.iter())
+            .map(|closed| DockDeclaredClosed {
+                tab: paths.tab(&closed.tab),
+                title: closed.title.clone(),
+                icon: Glyph::from_codepoint(&closed.glyph),
+            })
+            .collect(),
         arranged: None,
     }
 }
