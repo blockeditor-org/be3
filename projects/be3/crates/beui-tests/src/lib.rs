@@ -580,10 +580,29 @@ fn ListFixture() -> NodeId {
     let measured = measured_rect(list);
     let report =
         create_memo(move || format!("Rows {} in {}", rows.with(Vec::len), size(measured.get())));
+    let shares = [50.0, 10.0].map(|height| {
+        view! {
+            <List spacing=0.0>
+                <Frame width=160.0 height={height} fill={GREEN} />
+            </List>
+        }
+    });
+    let heights = shares.map(measured_rect);
+    let shared = create_memo(move || {
+        let [full, spare] = heights.map(|rect| rect.get().map_or(0.0, |rect| rect.height()));
+        format!("Shares {full:.0} {spare:.0}")
+    });
     view! {
         <List spacing=12.0>
             {list}
             <Text color={INK}>{report}</Text>
+            <Frame height=80.0>
+                <List spacing=0.0>
+                    <ListItem grow=1.0 whole=true>{shares[0]}</ListItem>
+                    <ListItem grow=1.0 whole=true>{shares[1]}</ListItem>
+                </List>
+            </Frame>
+            <Text color={INK}>{shared}</Text>
             <Button
                 id="list.add"
                 label="Add a row"

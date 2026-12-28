@@ -23,7 +23,6 @@ use beui_view::types::TextAlign;
 use beui_view::types::{Align, Direction};
 
 const PADDING_HORIZONTAL: Space = Space::Md;
-const CLEAR_PADDING: Space = Space::Sm;
 
 #[component]
 pub fn TextInput(
@@ -146,32 +145,28 @@ pub(crate) fn TextInputFrame(
                     </Show>
                     <ListItem grow=1.0>{field}</ListItem>
                     <Show value={move || clearable.get() && !empty.get()}>
-                        <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
-                            <Interactive capture_presses=true press_focus=false>
-                                <AtPlace place=Place::Line>||
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_X
-                                        label="Clear"
-                                        on_click={clear}
-                                    />
-                                </AtPlace>
-                            </Interactive>
-                        </Frame>
+                        <Interactive capture_presses=true press_focus=false>
+                            <AtPlace place=Place::Field>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_X
+                                    label="Clear"
+                                    on_click={clear}
+                                />
+                            </AtPlace>
+                        </Interactive>
                     </Show>
                     <Show value={copyable}>
-                        <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
-                            <Interactive capture_presses=true press_focus=false>
-                                <AtPlace place=Place::Line>||
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_COPY
-                                        label={copy_label}
-                                        on_click={copy}
-                                    />
-                                </AtPlace>
-                            </Interactive>
-                        </Frame>
+                        <Interactive capture_presses=true press_focus=false>
+                            <AtPlace place=Place::Field>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_COPY
+                                    label={copy_label}
+                                    on_click={copy}
+                                />
+                            </AtPlace>
+                        </Interactive>
                     </Show>
                 </List>
             </Frame>

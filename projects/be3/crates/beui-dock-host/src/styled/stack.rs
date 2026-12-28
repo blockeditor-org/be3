@@ -16,8 +16,10 @@ use beui_components_styled::button::Button;
 use beui_components_styled::empty_state::{EmptyState, LoadingLate};
 use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
-use beui_components_styled::text::{Icon, Text, TextColor, TextStyle, provide_on_glass};
-use beui_components_styled::theme::{ThemeKind, use_tap_room, use_theme};
+use beui_components_styled::text::{
+    Icon, Text, TextColor, TextStyle, provide_on_glass, use_text_room,
+};
+use beui_components_styled::theme::{ThemeKind, use_theme};
 use beui_components_styled::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
@@ -36,6 +38,8 @@ const BAR_MARGIN: Space = Space::Md;
 /// How far below it a page begins at rest.
 const BAR_CLEAR: Space = Space::Xs;
 const BAR_PADDING: Space = Space::Xs;
+/// What it holds is lower, so that it stays as high whatever the page brings.
+const BAR_HEIGHT: Size = Size::Touch;
 /// How far behind the bar the page is whole, where only the bar's round ends show it: from there it
 /// fades out to the window's edge, so that what a phone shows there (its clock) is read over it.
 const FADE_BEHIND: Space = Space::Md;
@@ -152,8 +156,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                         padding={Padding::symmetric(BAR_ENDS, BAR_PADDING)}
                         @test_id={"dock.stack"}
                     >
-                        <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
-                            <ListItem grow=1.0>
+                        <Frame height={use_text_room(BAR_HEIGHT)}>
                                 <Layers>
                                     <Dynamic value={beneath} fallback=()>|tab: TabId| {
                                         let page = beneath_page.call(tab);
@@ -180,8 +183,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                                         <DockStackMarks marks={page.marks} below={below.read_only()} cover />
                                     </Frame>
                                 </Layers>
-                            </ListItem>
-                        </List>
+                        </Frame>
                     </Pane>
                 </Interactive>
             </Frame>
@@ -267,8 +269,8 @@ fn DockTitleButton(
     });
     let noticed = create_memo(move || notice.with(Option::is_some));
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
-    // As high as any button beside it, so that the bar stays as it is when the page brings them.
-    let target = use_tap_room(Size::Xl);
+    // As high as the tools beside it.
+    let target = use_text_room(Size::Control);
     view! {
         <unstyled::Button
             @test_id={"dock.switch"}

@@ -284,10 +284,20 @@ pub fn ToolbarFixture() -> NodeId {
         MenuNode::action(&rename),
     ];
     let report = create_memo(move || format!("Ran {}", ran.get()));
+    let title = create_signal(String::from("bc"));
+    let titled = create_memo(move || format!("Titled {}", title.get()));
     view! {
         <List spacing=Space::Md>
             <Toolbar actions={menu} test_prefix={"bar".to_owned()} />
             <Text>{report}</Text>
+            <Toolbar>||
+                <Button label="Before" />
+                <Frame width=Size::Custom(120.0)>
+                    <TextInput value={title} label="Title" @test_id="bar.title" />
+                </Frame>
+                <Button label="After" />
+            </Toolbar>
+            <Text>{titled}</Text>
         </List>
     }
 }

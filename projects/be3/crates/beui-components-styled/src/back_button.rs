@@ -2,6 +2,7 @@ use beui_components_unstyled::steps_back;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
+use beui_view::types::Direction;
 use beui_view::types::icons::ICON_ARROW_LEFT;
 
 use crate::button::Button;
@@ -14,7 +15,7 @@ use crate::place::{AtPlace, Place};
 pub fn BackButton(label: Prop<String>, on_click: Callback<()>) -> NodeId {
     steps_back(true, on_click);
     view! {
-        <AtPlace place=Place::Bar>||
+        <AtPlace place={Place::Bar(Direction::Horizontal)}>||
             <Button icon_only=true glyph=ICON_ARROW_LEFT label on_click={on_click} />
         </AtPlace>
     }

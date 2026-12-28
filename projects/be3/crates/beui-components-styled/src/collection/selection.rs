@@ -1,19 +1,18 @@
-use super::MenuButtonFace;
 use crate::border::Separator;
-use crate::button::Button;
+use crate::button::{Button, ButtonFace};
 use crate::frame::{ColorRole, Frame};
 use crate::list::List;
 use crate::text::Text;
 use crate::tokens::{Padding, Space};
 use crate::toolbar::Toolbar;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{ButtonHandle, CollectionSelectionHandle, ToolbarRoom};
+use beui_components_unstyled::{ButtonHandle, CollectionSelectionHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Overflow;
-use beui_view::types::icons::ICON_X;
+use beui_view::types::icons::{ICON_ELLIPSIS, ICON_X};
 
-const PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
+const PADDING: Padding = Padding::horizontal(Space::Md);
 
 /// How many items a finger selected, and what to do with them.
 #[component]
@@ -24,11 +23,12 @@ pub(super) fn SelectionBar(selection: CollectionSelectionHandle) -> NodeId {
         select_all,
         done,
     } = selection;
+    let more = create_memo(|| Some(ICON_ELLIPSIS));
     view! {
         <List spacing=Space::None>
             <Separator />
             <Frame fill=ColorRole::Surface padding=PADDING>
-                <Toolbar label="Selection" room=ToolbarRoom::Phone spacing=Space::Md>||
+                <Toolbar label="Selection" spacing=Space::Md>||
                     <Button
                         icon_only=true
                         glyph=ICON_X
@@ -50,7 +50,7 @@ pub(super) fn SelectionBar(selection: CollectionSelectionHandle) -> NodeId {
                         <unstyled::CollectionSelectionMenuButton
                             @test_id="collection.selection.menu"
                         >|handle: ButtonHandle|
-                            <MenuButtonFace handle />
+                            <ButtonFace handle={ButtonHandle { glyph: more, ..handle }} />
                         </unstyled::CollectionSelectionMenuButton>
                     </Show>
                 </Toolbar>
