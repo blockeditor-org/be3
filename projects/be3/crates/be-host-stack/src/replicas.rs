@@ -46,6 +46,11 @@ impl be_block_type_host::Host for Shared {
         held.progressed += 1;
     }
 
+    fn connecting(shared: &Arc<Mutex<Self>>) -> bool {
+        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.connecting()
+    }
+
     fn set_locked(shared: &Arc<Mutex<Self>>, block: Uuid, locked: bool) {
         super::worker::set_locked(shared, block, locked);
     }

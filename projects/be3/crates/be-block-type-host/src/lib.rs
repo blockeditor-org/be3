@@ -53,6 +53,12 @@ pub trait Host: Sized + 'static {
 
     fn report(shared: &Arc<Mutex<Self>>, block: Option<Uuid>, message: String);
 
+    /// Whether this device connects to its server for the first time since it started: work under
+    /// way, which ends in a connection or a failure.
+    fn connecting(_shared: &Arc<Mutex<Self>>) -> bool {
+        false
+    }
+
     /// Whether `block` waits for a key this device does not hold: set as a read meets one,
     /// cleared by `Replicas::unlock` as keys arrive.
     fn set_locked(shared: &Arc<Mutex<Self>>, block: Uuid, locked: bool);

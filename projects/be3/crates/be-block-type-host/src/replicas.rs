@@ -2258,6 +2258,9 @@ pub struct Replicas<H: Host> {
     /// (`take_openings_due`), after a while or once it is there for the account to view, until it
     /// opens, fails for good or closes.
     unopened: HashMap<Uuid, be_sdk_type_guest::Retry>,
+    /// Blocks this device holds nothing of to open, asked for while it connects for the first time
+    /// (`Host::connecting`): opened again once that attempt ends, as their editors still load.
+    unlinked: HashSet<Uuid>,
     /// Blocks whose replica opens beside the host's commands while its join is out (`open`).
     opening: HashMap<Uuid, EarlyOpening>,
     /// How many early opens (`Io::EarlyOpened`) were sent and not yet taken: the host is not
@@ -2378,6 +2381,7 @@ impl<H: Host> Replicas<H> {
             held_calls: Vec::new(),
             uncreated: HashSet::new(),
             unopened: HashMap::new(),
+            unlinked: HashSet::new(),
             opening: HashMap::new(),
             early_sent: Arc::default(),
             holding: HashSet::new(),
@@ -3008,8 +3012,9 @@ impl<H: Host> Replicas<H> {
     }
 
     /// The blocks whose join failed for now that are due to be opened again (`open_beside`), and
-    /// those that were nowhere, or that this account might not view, and are there now.
-    pub fn take_openings_due(&mut self, peer: &Peer<H::Store>) -> Vec<Uuid> {
+    /// those that were nowhere, or that this account might not view, and are there now, and those
+    /// asked for while the device connected for the first time, once it did or could not.
+    pub fn take_openings_due(&mut self, (peer, shared): Ctx<'_, H>) -> Vec<Uuid> {
         let now = self.modules.clock().now().as_millis() as u64;
         for (block, retry) in &mut self.unopened {
             let waits = retry.at().is_none() && !self.opening.contains_key(block);
@@ -3017,24 +3022,32 @@ impl<H: Host> Replicas<H> {
                 retry.hasten(now);
             }
         }
-        self.unopened
-            .iter_mut()
+        let mut due: Vec<Uuid> = (self.unopened.iter_mut())
             .filter_map(|(block, retry)| retry.take_due(now).then_some(*block))
-            .collect()
+            .collect();
+        if !self.unlinked.is_empty() && !H::connecting(shared) {
+            due.extend(self.unlinked.drain());
+        }
+        due
     }
 
     /// Has the host open `block`, whose join failed for now with `why`, again after a while
     /// (`opens_at`). Not while disconnected: reconnecting opens what the host wants. The answer
-    /// `open` gives: once it failed `TOLD_UNOPENED` times in a row, why, which its editors show
-    /// until it opens.
+    /// `open` gives, which its editors show until it opens: that it is not here while
+    /// disconnected, but nothing while the device connects for the first time, else why once it
+    /// failed `TOLD_UNOPENED` times in a row.
     fn open_later(
         &mut self,
-        peer: &Peer<H::Store>,
+        (peer, shared): Ctx<'_, H>,
         block: Uuid,
         why: String,
     ) -> Result<(), String> {
         if !peer.is_attached() {
-            return Ok(());
+            if H::connecting(shared) {
+                self.unlinked.insert(block);
+                return Ok(());
+            }
+            return Err(be_block_content::NOT_HERE_YET.to_owned());
         }
         let now = self.modules.clock().now().as_millis() as u64;
         let retry = self.unopened.entry(block).or_default();
@@ -3209,7 +3222,7 @@ impl<H: Host> Replicas<H> {
                     // Whether the key is here cannot be told: neither locked nor opened, so
                     // the kept edits stay as they are.
                     Err(error) if error.is_unreachable() => {
-                        return self.open_later(peer, block, error.to_string());
+                        return self.open_later((peer, shared), block, error.to_string());
                     }
                     Err(_) => false,
                 },
@@ -3238,6 +3251,12 @@ impl<H: Host> Replicas<H> {
                 ),
             );
         }
+        // That the account may not view it is the server's to say, not what was kept of it.
+        let hidden = cannot_join(peer, block) && !peer.uncreated(block);
+        let unsaid = match hidden && peer.is_attached() {
+            true => (peer.summary(block).await.err()).filter(ClientError::is_for_now),
+            false => None,
+        };
         let known = peer
             .known_summary(block)
             .is_some_and(|summary| summary.content_type == content_type);
@@ -3283,6 +3302,9 @@ impl<H: Host> Replicas<H> {
             return Ok(());
         } else {
             async {
+                if let Some(error) = unsaid {
+                    return Err(error);
+                }
                 peer.find(block, content_type).await?;
                 // Until the drain sends its creation the server does not know the block, and
                 // without access to it the server refuses its session: it opens as offline does
@@ -3477,9 +3499,9 @@ impl<H: Host> Replicas<H> {
                 let head = known_head_of(peer, block);
                 // Known without a head, it may have one by now, which the join would have told:
                 // connected, it is not shown as an empty block.
+                let hidden = cannot_join(peer, block) && !peer.uncreated(block);
                 let may_hold_more = head.is_some()
-                    || why.is_some()
-                        && peer.is_attached()
+                    || (hidden || why.is_some() && peer.is_attached())
                         && peer.sealed_journal(block).is_none()
                         && peer.open_edits(block).is_none();
                 if may_hold_more && peer.held_head(block).is_none() {
@@ -3498,18 +3520,27 @@ impl<H: Host> Replicas<H> {
                         H::status(shared, block, &status);
                         return Err(be_block_content::unopened(status.misread, gone).to_owned());
                     }
+                    // It opens once the account may view it (`take_openings_due`). Of one the server
+                    // did not answer for, nothing is said.
+                    if cannot_join(peer, block) && why.is_none() {
+                        let hidden = !peer.uncreated(block) && !peer.is_attached();
+                        if hidden && H::connecting(shared) {
+                            self.unlinked.insert(block);
+                            return Ok(());
+                        }
+                        self.unopened
+                            .insert(block, be_sdk_type_guest::Retry::default());
+                        return match peer.uncreated(block) {
+                            true => Ok(()),
+                            false => Err(be_block_content::NOWHERE.to_owned()),
+                        };
+                    }
                     // Nothing to read: the block opens once its join succeeds, and meanwhile
                     // takes no edits it could never journal or publish.
-                    if let Some(why) = why {
-                        return self.open_later(peer, block, why);
+                    if why.is_some() || !peer.is_attached() {
+                        return self.open_later((peer, shared), block, why.unwrap_or_default());
                     }
-                    // Or once the account may view it (`created`).
-                    match cannot_join(peer, block) {
-                        true => self
-                            .unopened
-                            .insert(block, be_sdk_type_guest::Retry::default()),
-                        false => self.unopened.remove(&block),
-                    };
+                    self.unopened.remove(&block);
                     return Ok(());
                 }
                 (client, session_of(client), head, true, None)
@@ -3531,19 +3562,35 @@ impl<H: Host> Replicas<H> {
             Err(error) if error.is_for_now() => {
                 let why = error.to_string();
                 H::record_sync(shared, error);
-                return self.open_later(peer, block, why);
+                return self.open_later((peer, shared), block, why);
             }
-            // Nowhere, or nowhere this account may know of: nothing is made of it, and it opens once
-            // this device learns that it is there (`take_openings_due`).
-            Err(error @ ClientError::Refused(ErrorCode::BlockNotFound, _)) => {
+            // Nowhere, or nowhere this account may open it: nothing is made of it, and it opens once
+            // this device learns that it may (`take_openings_due`).
+            Err(
+                error @ ClientError::Refused(
+                    ErrorCode::BlockNotFound | ErrorCode::PermissionDenied,
+                    _,
+                ),
+            ) => {
+                // This device still knew it as one to open, and would open it again at once:
+                // asked for, its summary goes, or says what became of it.
+                if peer.known_summary(block).is_some() && !cannot_join(peer, block) {
+                    let _ = peer.summary(block).await;
+                    if peer.known_summary(block).is_some() && !cannot_join(peer, block) {
+                        return self.open_later((peer, shared), block, error.to_string());
+                    }
+                }
                 self.unopened
                     .insert(block, be_sdk_type_guest::Retry::default());
-                let status = Status {
-                    unreadable: Some(error.to_string()),
-                    gone: true,
-                    ..Status::default()
-                };
-                H::status(shared, block, &status);
+                let there = peer.known_summary(block);
+                if there.is_none_or(|summary| !summary.access.can_know_exists()) {
+                    let status = Status {
+                        unreadable: Some(error.to_string()),
+                        gone: true,
+                        ..Status::default()
+                    };
+                    H::status(shared, block, &status);
+                }
                 return Err(be_block_content::NOWHERE.to_owned());
             }
             Err(error) => {

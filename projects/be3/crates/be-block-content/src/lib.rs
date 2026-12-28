@@ -127,6 +127,9 @@ pub fn unopened(misread: Option<Misread>, gone: bool) -> &'static str {
 pub const NOWHERE: &str =
     "This isn't there. It may have been deleted, or you no longer have access to it.";
 
+/// What the person is told offline in place of a block this device holds nothing of to open.
+pub const NOT_HERE_YET: &str = "This isn't on this device yet. It opens once you're back online.";
+
 /// What the person is told above a block some of whose content does not read, as `misread` says.
 pub fn partly_unread(misread: Misread) -> String {
     match misread {

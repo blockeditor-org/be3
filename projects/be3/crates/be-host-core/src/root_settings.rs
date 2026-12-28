@@ -637,10 +637,10 @@ impl RootSettings {
             }
             self.chosen_profile = None;
         }
-        let stored = stored.filter(|profile| !nowhere(*profile));
-        if stored.is_some() {
+        let there = stored.filter(|profile| !nowhere(*profile));
+        if there.is_some() {
             self.created_profile = None;
-            return stored;
+            return there;
         }
         if self.created_profile.is_some() {
             return self.created_profile;
@@ -675,6 +675,9 @@ impl RootSettings {
         }
         self.edit(&Settings::add_profile(client, profile));
         self.created_profile = Some(profile);
+        if stored.is_some() {
+            be_host_base::notices::report(be_block::root_settings::SETTINGS_LOST.to_owned());
+        }
         Some(profile)
     }
 

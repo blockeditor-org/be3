@@ -1331,11 +1331,12 @@ impl Shared {
             true => self.seen.graph.take_nodes_moved(),
             false => imbl::OrdSet::new(),
         };
-        // A local account holds everything it has: nothing of it is out of reach.
+        // A local account holds everything it has: nothing of it is out of reach. Nor is a block
+        // known to be while the server is first being reached.
         let Some(peer) = self
             .peer
             .clone()
-            .filter(|_| !self.seen.connected && !self.seen.local)
+            .filter(|_| !self.seen.connected && !self.seen.connecting() && !self.seen.local)
         else {
             if self.reach_offline {
                 self.reach_offline = false;
@@ -2217,7 +2218,7 @@ impl Session<'_> {
             }
             self.replicas.follow_due((peer, shared));
             self.replicas.load_due();
-            for block in self.replicas.take_openings_due(peer) {
+            for block in self.replicas.take_openings_due((peer, shared)) {
                 if let Some(content_type) = self.opens_as(block) {
                     open_wanted(
                         peer,
@@ -2968,11 +2969,11 @@ async fn drain_outbox(
                     // with what was made in it; one it has stays, without the edit.
                     be_block_client::Drained::SetAside { block, .. } => {
                         match peer.refused_creation(*block) {
-                            Some(_) => shared
+                            Some(why) => shared
                                 .lock()
                                 .unwrap_or_else(PoisonError::into_inner)
                                 .graph
-                                .forget(*block),
+                                .refused(*block, not_made(why)),
                             None => shown_as_refused(peer, shared, *block),
                         }
                     }
@@ -5028,6 +5029,10 @@ async fn apply(
                     {
                         replicas.not_appended((peer, shared), *block);
                         set_marked(shared, *block, peer.discarded(*block));
+                        // One the server refused to make was answered as that (`Graph::refused`).
+                        (shared.lock().unwrap_or_else(PoisonError::into_inner))
+                            .graph
+                            .relist(Listing::Block(*block));
                     }
                     if moved {
                         shown_as_refused(peer, shared, block);
@@ -5509,7 +5514,7 @@ async fn apply(
                         .await;
                     Ok(())
                 }
-                false => match ensure_type(peer, shared, block, content_type).await {
+                false => match peer.find(block, content_type).await {
                     Ok(()) => {
                         publish_written(peer, replicas, shared, block, content_type, content).await
                     }
@@ -6866,6 +6871,15 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
     .await;
     let mut listed = Vec::with_capacity(wanted.len());
     for (listing, answer) in wanted.into_iter().zip(answers) {
+        // Its summary answers from this device alone (`Peer::summary`).
+        if let Listing::Block(block) = listing
+            && let Some(why) = peer.refused_creation(block)
+        {
+            (shared.lock().unwrap_or_else(PoisonError::into_inner))
+                .graph
+                .refused(block, not_made(why));
+            continue;
+        }
         let (sequence, summaries) = match answer {
             Ok(listed) => (listed.sequence, listed.blocks),
             // Nothing heard before it was asked outlasts that.
@@ -6928,6 +6942,7 @@ async fn keep_listed(
         let kept = match listing {
             Listing::Block(block) => peer
                 .kept_summary(block)
+                .filter(|_| peer.refused_creation(block).is_none())
                 .map(|summary| (summary.changed, vec![summary])),
             _ => match listing.served() {
                 Some(served) => peer
@@ -6947,6 +6962,12 @@ async fn keep_listed(
         .unwrap_or_else(PoisonError::into_inner)
         .graph
         .kept(kept);
+}
+
+/// What is said of a block the server refused to make, for `why`, where it alone is asked for.
+fn not_made(why: be_block_client::Aside) -> String {
+    let why = crate::aside(why);
+    format!("The server refused to make this: {why}. It waits among the unsent edits.")
 }
 
 /// What `answers` hold for the graph: each listing with the summaries that answered it, and the

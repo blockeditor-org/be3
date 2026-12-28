@@ -2086,6 +2086,19 @@ impl Graph {
         }
     }
 
+    /// The server refused to make `block`, `why` in words for the person: it leaves the files for
+    /// the unsent edits, and what asks for it alone is told so. An empty answer would say that it
+    /// is nowhere, though this device has it.
+    pub fn refused(&mut self, block: Uuid, why: String) {
+        self.forget(block);
+        let listing = Listing::Block(block);
+        if let Some(listed) = self.listings.get_mut(&listing) {
+            listed.again = false;
+            listed.kept = false;
+            self.failed(listing, why, false);
+        }
+    }
+
     pub fn get(&self, block: Uuid) -> Option<&Node> {
         self.nodes.get(&block).map(|node| &**node)
     }

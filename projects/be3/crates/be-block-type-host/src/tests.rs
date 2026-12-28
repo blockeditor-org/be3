@@ -21,13 +21,16 @@ mod a_block_closed_while_its_rejoin_is_held_and_opened_online_again_holds_its_jo
 mod a_block_closed_while_its_rejoin_is_held_lets_go_of_the_join_and_closes;
 mod a_block_closing_as_the_connection_comes_back_closes;
 mod a_block_known_without_a_head_whose_join_fails_is_not_shown_empty;
+mod a_block_not_on_this_device_opened_offline_is_said_to_open_online;
 mod a_block_opened_again_as_it_closes_opens_again;
 mod a_block_opened_and_closed_again_as_it_rejoins_closes;
 mod a_block_opened_without_access_opens_once_the_account_has_it;
+mod a_block_out_of_reach_when_last_heard_of_loads_until_the_first_connect_ends;
 mod a_block_read_once_an_editor_has_it_open_is_read_as_it_is;
 mod a_block_reopened_while_its_rejoin_is_held_opens_again_holding_its_journaled_edits;
 mod a_block_sent_while_its_replica_owes_a_seal_is_asked_for_it_once;
 mod a_block_the_host_reads_sends_its_own_editor_no_snapshot;
+mod a_block_whose_access_came_back_unheard_opens_at_once;
 mod a_block_whose_access_comes_back_joins_again_without_reconnecting;
 mod a_block_whose_creation_waits_joins_once_it_is_sent_not_on_reconnecting;
 mod a_block_whose_kept_edits_stop_opening_as_its_replica_starts_opens_again_unlocked;
@@ -62,6 +65,7 @@ mod a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_th
 mod a_journal_on_a_commit_gone_everywhere_opens_on_the_head;
 mod a_journal_that_does_not_open_is_kept_and_opened_once_it_does;
 mod a_key_searched_for_in_vain_is_searched_for_again_after_reconnecting;
+mod a_known_block_the_server_says_is_not_there_is_joined_once;
 mod a_large_paste_waiting_behind_an_edit_in_flight_over_a_restart_lands_after_a_crash;
 mod a_load_a_loaded_replica_is_refused_leaves_it_open_as_it_is;
 mod a_load_that_fails_for_good_waits_for_a_new_head_or_the_blocks_access_not_a_timer;
@@ -207,6 +211,8 @@ struct Quiet {
     contents: std::collections::HashMap<Uuid, Vec<u8>>,
     /// The blocks found locked, until keys arrive.
     locked: std::collections::HashSet<Uuid>,
+    /// Whether it connects for the first time.
+    connecting: bool,
 }
 
 impl Host for Quiet {
@@ -236,6 +242,10 @@ impl Host for Quiet {
     fn report(shared: &Arc<Mutex<Self>>, _: Option<Uuid>, message: String) {
         eprintln!("{message}");
         shared.lock().unwrap().reported.push(message);
+    }
+
+    fn connecting(shared: &Arc<Mutex<Self>>) -> bool {
+        shared.lock().unwrap().connecting
     }
 
     fn set_locked(shared: &Arc<Mutex<Self>>, block: Uuid, locked: bool) {
