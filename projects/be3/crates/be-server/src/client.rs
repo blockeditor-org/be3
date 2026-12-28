@@ -429,17 +429,10 @@ impl Followed {
     }
 }
 
-/// The topic a read of `query` follows with `follow`; none for one that follows nothing.
+/// The topic of the organization or the account that a read of `query` follows with `follow`; none
+/// for one that follows nothing, or blocks (`Client::answer_following`).
 fn topic_of(query: &Query) -> Option<Topic> {
     Some(match query {
-        Query::Tree { entry, .. } => Topic::Tree(*entry),
-        Query::Blocks {
-            blocks,
-            contents: false,
-            ..
-        } if blocks.len() == 1 => Topic::Known(blocks[0]),
-        Query::Session { block, .. } => Topic::Session(*block),
-        Query::BlockLog { block, .. } => Topic::BlockLog(*block),
         Query::Keys { .. } => Topic::Keys,
         Query::KeyWork => Topic::KeyWork,
         Query::List {
@@ -1251,11 +1244,17 @@ impl Client {
             let page = self.answer(admitted, query).await?;
             return Ok(self.lied(account, page));
         }
-        let topic = topic_of(&query).ok_or_else(|| invalid("this query has nothing to follow"))?;
-        match topic {
-            // Followed by its own handlers, which follow before they read.
-            Topic::Tree(_) | Topic::Known(_) | Topic::Session(_) | Topic::BlockLog(_) => {}
-            topic => {
+        match &query {
+            // Followed by their own handlers, which follow before they read.
+            Query::Tree { .. }
+            | Query::Blocks {
+                contents: false, ..
+            }
+            | Query::Session { .. }
+            | Query::BlockLog { .. } => {}
+            query => {
+                let topic =
+                    topic_of(query).ok_or_else(|| invalid("this query has nothing to follow"))?;
                 let followed = Followed::of(organization, &topic)
                     .ok_or_else(|| invalid("this topic is followed in another organization"))?;
                 self.following.topics.insert(followed);
@@ -1317,35 +1316,39 @@ impl Client {
             Query::Blocks {
                 blocks,
                 contents: false,
-                held,
+                ..
             } => {
                 let identity = admitted.identity()?;
                 let connection = &self.connection;
-                let place = Place {
-                    organization: identity.organization,
-                    block: blocks[0],
-                };
-                // Followed before it is read, so no change during the read is missed. The read
-                // starts what the follow tells changes of, or lets it go when the caller may not
-                // know of the block, which tells it nothing of it (`answer`).
-                connection
-                    .hub
-                    .follow_known(connection.client, place)
-                    .await?;
-                let query = Query::Blocks {
-                    blocks,
-                    contents: false,
-                    held,
-                };
-                let page = self.answer(admitted, query).await;
-                if page.is_err() {
-                    let connection = &self.connection;
-                    connection
-                        .hub
-                        .unfollow_known(connection.client, place)
-                        .await;
+                let hub = &connection.hub;
+                few_enough_summaries(&blocks)?;
+                let places: Vec<Place> = blocks
+                    .iter()
+                    .map(|block| Place {
+                        organization: identity.organization,
+                        block: *block,
+                    })
+                    .collect();
+                // Followed before they are read, so no change during the read is missed.
+                let new = hub.follow_known(connection.client, &places).await?;
+                let read = connection
+                    .store
+                    .read_summaries(identity, blocks, SUMMARY_BYTES)
+                    .await;
+                let answered = read.as_deref().unwrap_or_default();
+                let states = answered
+                    .iter()
+                    .map(|summary| summary.as_ref().map(crate::blocks::KnownState::of));
+                hub.known_read(connection.client, places.iter().copied().zip(states))
+                    .await;
+                // One this read began to follow and did not answer is not followed.
+                for place in places[answered.len()..]
+                    .iter()
+                    .filter(|place| new.contains(place))
+                {
+                    hub.unfollow_known(connection.client, *place).await;
                 }
-                page
+                read.map(Page::Summaries)
             }
             Query::BlockLog {
                 block,
@@ -1539,32 +1542,12 @@ impl Client {
                 contents: false,
                 ..
             } => {
-                if blocks.len() > be_block_protocol::MAX_SUMMARIES_ASKED {
-                    return Err(invalid(format!(
-                        "ask for at most {} summaries at a time",
-                        be_block_protocol::MAX_SUMMARIES_ASKED
-                    )));
-                }
-                let identity = admitted.identity()?;
-                let read = store
-                    .read_summaries(identity, blocks.clone(), SUMMARY_BYTES)
-                    .await?;
-                // A read of a block followed as one known of is what its next change is told
-                // past (`WatchHub::known_read`).
-                if connection.hub.follows_known(connection.client).await {
-                    for (block, summary) in blocks.iter().zip(&read) {
-                        let place = Place {
-                            organization: identity.organization,
-                            block: *block,
-                        };
-                        let state = summary.as_ref().map(crate::blocks::KnownState::of);
-                        connection
-                            .hub
-                            .known_read(connection.client, place, state)
-                            .await;
-                    }
-                }
-                Page::Summaries(read)
+                few_enough_summaries(&blocks)?;
+                Page::Summaries(
+                    store
+                        .read_summaries(admitted.identity()?, blocks, SUMMARY_BYTES)
+                        .await?,
+                )
             }
             Query::Blocks {
                 blocks,
@@ -3571,6 +3554,17 @@ async fn tell_known(store: &ServerStore, hub: &WatchHub, organization: Uuid, pat
             Some(state) if read != Some(state) => hub.known_changed(client, place).await,
             Some(_) => {}
         }
+    }
+}
+
+/// Refuses a read of more summaries than one may ask for.
+fn few_enough_summaries(blocks: &[Uuid]) -> Result<(), ServerError> {
+    match blocks.len() > be_block_protocol::MAX_SUMMARIES_ASKED {
+        true => Err(invalid(format!(
+            "ask for at most {} summaries at a time",
+            be_block_protocol::MAX_SUMMARIES_ASKED
+        ))),
+        false => Ok(()),
     }
 }
 
