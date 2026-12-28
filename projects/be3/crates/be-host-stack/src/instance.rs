@@ -750,15 +750,11 @@ impl Stack {
     }
 
     fn count_saved(&self, executor: &Executor) {
-        // What the worker is doing wakes the stack while drive waits on it or the stack is
-        // hurried, which seals what the worker owes a seal.
-        let stepping = self.0.in_step.wanted();
-        crate::follow_progress(stepping || self.0.hurried.get());
         self.count_saving(executor);
         if self.0.state.wanted() {
             self.0.state.count(state_now());
         }
-        if stepping {
+        if self.0.in_step.wanted() {
             self.0.in_step.count(self.in_step_now());
         }
     }
@@ -1192,10 +1188,7 @@ impl stack::Guest for Stack {
             reply,
         });
         let served = Rc::clone(&self.0);
-        // Looked at again once its time is over.
-        if let Some(clock) = crate::running_clock() {
-            be_wasm_ops::guest::spawn(clock.sleep(be_wasm_stack_api::PRESSED_PATIENCE));
-        }
+        crate::step_again_in(be_wasm_stack_api::PRESSED_PATIENCE);
         Box::pin(async move {
             let opened = answer.await;
             drop(served);

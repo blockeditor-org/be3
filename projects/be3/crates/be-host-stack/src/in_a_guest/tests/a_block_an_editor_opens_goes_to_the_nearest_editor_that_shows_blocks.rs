@@ -72,7 +72,7 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
             matches!(request, ShowRequest::Block(show) if show.open.block_id == other.into_bytes())
         })
     };
-    app.until(shown);
+    served.until(&mut app, shown);
     drop(served);
     let _ = std::fs::remove_dir_all(&directory);
 }

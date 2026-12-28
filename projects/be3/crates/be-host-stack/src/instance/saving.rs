@@ -24,8 +24,9 @@ fn left(state: &SavingState) -> u8 {
 /// host that is closing.
 #[derive(Default)]
 pub(super) struct Telling {
-    /// Since when it is otherwise than was last told, on the stack's clock.
-    settled: Cell<Option<Duration>>,
+    /// Since when as much is left as now and it is otherwise than was last told, on the stack's
+    /// clock, and how much is.
+    settled: Cell<Option<(Duration, u8)>>,
     /// Since when changes are unsaved with no save finished, and how many had by then.
     unsaved: Cell<Option<(Duration, u64)>>,
     slow: Cell<bool>,
@@ -66,8 +67,11 @@ impl Telling {
             self.settled.set(None);
             return (now, slow_at);
         };
-        let since = self.settled.get().unwrap_or(at);
-        self.settled.set(Some(since));
+        let since = match self.settled.get() {
+            Some((since, held)) if held == left(&now) => since,
+            _ => at,
+        };
+        self.settled.set(Some((since, left(&now))));
         match at >= since + SETTLED {
             true => {
                 self.settled.set(None);

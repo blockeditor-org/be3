@@ -70,7 +70,7 @@ fn a_block_placed_as_it_is_made_opens_once_the_stack_took_it() {
         !served.completed.contains_key(&asked.op()),
         "it waits for the call the placement names"
     );
-    app.until(|| true);
+    app.pass();
     let editor = served.answer(asked).expect("the block is made by then");
     assert_eq!(editor.editor, COUNTER_EDITOR);
 
