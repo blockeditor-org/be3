@@ -417,14 +417,26 @@ mod web {
         pixels(&styled(element, side))
     }
 
+    /// How far from its place the frames around `target`, up to `scroller`, draw it, as one gliding
+    /// there is: a scroll goes to its place, as natively.
+    fn drawn_off(target: &web_sys::Element, scroller: &web_sys::Element, axis: &Axis) -> f32 {
+        let mut off = 0.0;
+        let mut at = Some(target.clone());
+        while let Some(element) = at.filter(|at| at != scroller) {
+            off += translated(&element, axis);
+            at = element.parent_element();
+        }
+        off
+    }
+
     /// Where `anchor` starts in the content of `scroller`, but for the translations of the
     /// frames it is in, which move what is drawn and not where the reader is, and for their
     /// padding, which a scroll makes up for no more than CSS does.
     fn settled_start(anchor: &web_sys::Element, scroller: &web_sys::Element, axis: &Axis) -> f32 {
-        let mut shift = translated(anchor, axis);
+        let mut shift = drawn_off(anchor, scroller, axis);
         let mut above = anchor.parent_element();
         while let Some(element) = above.filter(|above| above != scroller) {
-            shift += translated(&element, axis) + padded(&element, axis);
+            shift += padded(&element, axis);
             above = element.parent_element();
         }
         axis.span(anchor).0 - shift
@@ -574,7 +586,9 @@ mod web {
             && let Some(target) = crate::dom::element(target)
             && element.contains(Some(target.as_ref()))
         {
-            let (start, end) = axis.part(axis.span(&target), part);
+            let off = drawn_off(&target, &element, &axis);
+            let (start, end) = axis.span(&target);
+            let (start, end) = axis.part((start - off, end - off), part);
             let (before, after) = scroller.insets.get().along(direction);
             // As natively, what is as near the followed end as counts as it is shown there.
             let revealed =
