@@ -1,4 +1,5 @@
 use be_sdk_beui::be_block_content::{Misread, partly_unread, unread};
+use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_TRIANGLE_ALERT;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -10,7 +11,7 @@ use super::panel::TabInfo;
 use super::workspace::Workspace;
 
 /// Says a block's content does not all read (`BlockInfo::unreadable`), above its editor, and
-/// offers to delete one that is damaged whole, which can be undone.
+/// offers to delete one that is damaged whole or gone, which can be undone.
 #[component]
 pub(crate) fn UnreadableBar(
     workspace: Workspace,
@@ -23,15 +24,6 @@ pub(crate) fn UnreadableBar(
                 .filter(|_| info.access.can_view() && info.deleted.is_none())
         })
     });
-    let block = move || -> Option<(BlockInfo, Option<uuid::Uuid>)> {
-        info.with(|info| {
-            let info = info.as_ref()?;
-            Some((workspace.info(info.item.id)?, info.container))
-        })
-    };
-    let stays = create_memo(move || {
-        block().is_none_or(|(block, container)| !permissions(&workspace, &block, container).delete)
-    });
     view! {
         <Match value={shown}>
             <Case is={Some(Unreadable::Damaged)}>
@@ -41,22 +33,17 @@ pub(crate) fn UnreadableBar(
                     title="Damaged block"
                     caption="It can't be read."
                 >
-                    <Button
-                        @test_id={"workspace.damaged.delete"}
-                        label="Delete"
-                        disabled={stays}
-                        on_click={move || {
-                            if let Some((block, container)) = untrack(block) {
-                                apply(
-                                    &workspace,
-                                    &block,
-                                    container,
-                                    BlockAction::Delete,
-                                    PickAnchor::Centre,
-                                );
-                            }
-                        }}
-                    />
+                    <DeleteButton workspace info />
+                </NoticeBar>
+            </Case>
+            <Case is={Some(Unreadable::Gone)}>
+                <NoticeBar
+                    @test_id={"workspace.gone"}
+                    glyph=ICON_TRIANGLE_ALERT
+                    title="Lost block"
+                    caption="Part of it is gone."
+                >
+                    <DeleteButton workspace info />
                 </NoticeBar>
             </Case>
             <Case is={Some(Unreadable::PartNewer)}>
@@ -76,5 +63,37 @@ pub(crate) fn UnreadableBar(
                 />
             </Case>
         </Match>
+    }
+}
+
+/// Deletes the block `info` shows, where the person may.
+#[component]
+fn DeleteButton(workspace: Workspace, info: ReadSignal<Option<TabInfo>>) -> NodeId {
+    let block = move || -> Option<(BlockInfo, Option<uuid::Uuid>)> {
+        info.with(|info| {
+            let info = info.as_ref()?;
+            Some((workspace.info(info.item.id)?, info.container))
+        })
+    };
+    let stays = create_memo(move || {
+        block().is_none_or(|(block, container)| !permissions(&workspace, &block, container).delete)
+    });
+    view! {
+        <Button
+            @test_id={"workspace.unreadable.delete"}
+            label="Delete"
+            disabled={stays}
+            on_click={move || {
+                if let Some((block, container)) = untrack(block) {
+                    apply(
+                        &workspace,
+                        &block,
+                        container,
+                        BlockAction::Delete,
+                        PickAnchor::Centre,
+                    );
+                }
+            }}
+        />
     }
 }

@@ -98,9 +98,11 @@ Each account keeps what is its own in an organization under one top-level
 account's). When two devices each made one before seeing the other's, both are
 read as one (`Settings::merged`, lowest id winning a clash) and written through
 the lowest. One that does not open (`root_settings::Unopened`) leaves the others
-to be read. While one may still open later (`RootSettings::awaited`), nothing it
-may name is made anew: no settings, profile or session, and the screen says why
-it waits. New settings are made once none is left but those gone for good, and a
+to be read. While one may still open later (`root_settings::awaited`), nothing it
+may name is made anew: no settings, profile, session or block of a settings
+kind. The screen says why it waits, and an app's control whose kind has no block
+yet says why it changes nothing (`Unwritten::Unopened`). New settings are made
+once none is left but those gone for good, and a
 new session or profile once the one the settings name is known to be no block.
 (A listing the server fails to answer is no empty one:
 projects/be3/guides/blocks/host.md, "Readiness".) The settings editor shows

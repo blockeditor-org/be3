@@ -56,18 +56,16 @@ pub(crate) fn TouchSetting(editor: Editor, choice: TouchChoice) -> NodeId {
 fn TouchWriter(editor: Editor, choice: TouchChoice) -> NodeId {
     let settings = LayeredSettings::<DisplaySettings>::this_device(editor);
     let ready = settings.ready();
-    let set = settings.setter(&DisplaySettings::canvas_touch_setting());
     let preferences = use_preferences();
     let written = StoredCell::new(None);
     create_effect(move || {
         let Some(chosen) = choice.asked.get().filter(|_| ready.get()) else {
             return;
         };
-        if written.replace(Some(chosen)) != Some(chosen) {
-            set.call(Some(chosen));
-        }
-        // Read back: from here on the settings say.
-        if preferences.get().canvas_touch == chosen {
+        let refused = written.replace(Some(chosen)) != Some(chosen)
+            && !settings.set(&DisplaySettings::canvas_touch_setting(), Some(chosen));
+        // Read back, or not kept: from here on the settings say.
+        if preferences.get().canvas_touch == chosen || refused {
             written.set(None);
             choice.asked.set(None);
         }

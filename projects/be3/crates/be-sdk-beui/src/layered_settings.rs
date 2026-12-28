@@ -49,12 +49,16 @@ impl<R: 'static> Clone for LayeredSettings<R> {
 
 impl<R: 'static> Copy for LayeredSettings<R> {}
 
+/// Whether the account's settings that open were read (`RootSettings::read`).
 fn settings_loaded(editor: &Editor) -> bool {
     let Some(blocks) = own_settings_blocks(editor) else {
         return false;
     };
     let client = editor.host().client_id();
-    blocks.iter().all(|block| {
+    let mut opening = blocks
+        .iter()
+        .filter(|block| editor.unopened(**block).is_none());
+    opening.all(|block| {
         editor.settings(*block).is_some_and(|settings| {
             settings
                 .profile(client)
@@ -152,13 +156,6 @@ where
         create_memo(move || target.get() == Target::ThisDevice)
     }
 
-    fn layer<V: Clone>(&self, setting: &Setting<R, V>) -> Option<SettingsLayer> {
-        match self.target.get_untracked() {
-            Target::ThisDevice => Some(self.here.with_untracked(|here| setting.layer(here))),
-            Target::Block(_) => None,
-        }
-    }
-
     pub fn value<V: Clone + PartialEq + 'static>(
         &self,
         setting: &Setting<R, V>,
@@ -199,21 +196,26 @@ where
         })
     }
 
-    pub fn set<V: Clone + PartialEq + 'static>(&self, setting: &Setting<R, V>, value: Option<V>) {
-        let Some(layer) = self.layer(setting) else {
-            if let Target::Block(block) = self.target.get_untracked() {
-                self.told(self.write_block(block, setting, value));
-            }
-            return;
+    /// Whether `setting` is now `value`: the person is told why not (`told`).
+    pub fn set<V: Clone + PartialEq + 'static>(
+        &self,
+        setting: &Setting<R, V>,
+        value: Option<V>,
+    ) -> bool {
+        let layer = match self.target.get_untracked() {
+            Target::ThisDevice => self.here.with_untracked(|here| setting.layer(here)),
+            Target::Block(block) => return self.told(self.write_block(block, setting, value)),
         };
         let old = self.every.with_untracked(|every| setting.get(every));
         let every = layer == SettingsLayer::EveryDevice;
         if every && old == value {
-            return;
+            return true;
         }
-        if self.told(self.write(layer, setting, value)) && every {
+        let written = self.told(self.write(layer, setting, value));
+        if written && every {
             self.note(setting, old);
         }
+        written
     }
 
     pub fn setter<V: Clone + PartialEq + 'static>(
@@ -221,7 +223,9 @@ where
         setting: &Setting<R, V>,
     ) -> Callback<Option<V>> {
         let (this, setting) = (*self, setting.clone());
-        Callback::new(move |value: Option<V>| this.set(&setting, value))
+        Callback::new(move |value: Option<V>| {
+            this.set(&setting, value);
+        })
     }
 
     pub fn reset<V: Clone + PartialEq + 'static>(&self, setting: &Setting<R, V>) {
@@ -249,10 +253,14 @@ where
     }
 
     pub fn block_for<V: Clone>(&self, setting: &Setting<R, V>) -> Option<Uuid> {
-        match (self.target.get_untracked(), self.layer(setting)) {
-            (Target::Block(block), _) => Some(block),
-            (Target::ThisDevice, Some(layer)) => self.ensure(layer),
-            (Target::ThisDevice, None) => None,
+        match self.target.get_untracked() {
+            Target::Block(block) => Some(block),
+            Target::ThisDevice => {
+                let made = self.ensure(self.here.with_untracked(|here| setting.layer(here)));
+                let block = made.as_ref().ok().copied();
+                self.told(made.map(|_| ()));
+                block
+            }
         }
     }
 
@@ -378,10 +386,14 @@ where
     /// not loaded (a block made on another device) is rare: the person sees the setting not
     /// taking, and it is tried again on the next change.
     fn told(&self, written: Result<(), Unwritten>) -> bool {
-        if let Err(Unwritten::Newer(why)) = &written {
-            self.editor.host().report_failure(why);
+        match written {
+            Ok(()) => true,
+            Err(Unwritten::NotLoaded) => false,
+            Err(why) => {
+                self.editor.host().report_failure(why.to_string());
+                false
+            }
         }
-        written.is_ok()
     }
 
     /// Applies `edits` to this kind in `layer` as whole edits of its content (a map entry, say,
@@ -394,7 +406,7 @@ where
         })
     }
 
-    fn ensure(&self, layer: SettingsLayer) -> Option<Uuid> {
+    fn ensure(&self, layer: SettingsLayer) -> Result<Uuid, Unwritten> {
         untrack(|| {
             self.blocks
                 .with(|blocks| blocks.ensure(&self.editor, layer))
