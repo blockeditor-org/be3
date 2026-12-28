@@ -1,18 +1,14 @@
-use super::SynHlColorScope;
+use super::SynHlColorScope as Scope;
+use super::lexed::{Inside, State};
 
-pub(super) fn scopes(bytes: &[u8]) -> Vec<SynHlColorScope> {
-    use SynHlColorScope as Scope;
-
-    let mut scopes = vec![Scope::Unstyled; bytes.len()];
-    let mut index = 0;
-    let mut line_start = true;
+pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
+    let mut index = match state.inside {
+        Inside::Quotes(quote) => string_body(bytes, 0, scopes, quote, 3, state),
+        _ => 0,
+    };
+    let mut line_start = index == 0;
     while index < bytes.len() {
         let byte = bytes[index];
-        if byte == b'\n' {
-            line_start = true;
-            index += 1;
-            continue;
-        }
         if byte.is_ascii_whitespace() {
             index += 1;
             continue;
@@ -25,11 +21,11 @@ pub(super) fn scopes(bytes: &[u8]) -> Vec<SynHlColorScope> {
             continue;
         }
         if byte == b'[' && at_line_start {
-            index = header(bytes, index, &mut scopes);
+            index = header(bytes, index, scopes, state);
             continue;
         }
         if byte == b'"' || byte == b'\'' {
-            let end = string(bytes, index, &mut scopes);
+            let end = string(bytes, index, scopes, state);
             if followed_by_equals(bytes, end) {
                 scopes[index..end].fill(Scope::Variable);
             }
@@ -60,7 +56,6 @@ pub(super) fn scopes(bytes: &[u8]) -> Vec<SynHlColorScope> {
         };
         index += 1;
     }
-    scopes
 }
 
 fn is_bare(byte: u8) -> bool {
@@ -91,9 +86,7 @@ fn followed_by_equals(bytes: &[u8], mut index: usize) -> bool {
     matches!(bytes.get(index), Some(b'=' | b'.'))
 }
 
-fn header(bytes: &[u8], start: usize, scopes: &mut [SynHlColorScope]) -> usize {
-    use SynHlColorScope as Scope;
-
+fn header(bytes: &[u8], start: usize, scopes: &mut [Scope], state: &mut State) -> usize {
     let end = line_end(bytes, start);
     let mut index = start;
     while index < end {
@@ -103,7 +96,7 @@ fn header(bytes: &[u8], start: usize, scopes: &mut [SynHlColorScope]) -> usize {
                 return end;
             }
             b'"' | b'\'' => {
-                let after = string(bytes, index, scopes);
+                let after = string(bytes, index, scopes, state);
                 scopes[index..after].fill(Scope::KeywordStorage);
                 index = after;
             }
@@ -121,20 +114,32 @@ fn header(bytes: &[u8], start: usize, scopes: &mut [SynHlColorScope]) -> usize {
     end
 }
 
-fn string(bytes: &[u8], start: usize, scopes: &mut [SynHlColorScope]) -> usize {
-    use SynHlColorScope as Scope;
-
+fn string(bytes: &[u8], start: usize, scopes: &mut [Scope], state: &mut State) -> usize {
     let quote = bytes[start];
     let triple = bytes[start..].starts_with(&[quote; 3]);
     let open = if triple { 3 } else { 1 };
     scopes[start..start + open].fill(Scope::Punctuation);
-    let mut index = start + open;
+    if triple {
+        state.inside = Inside::Quotes(quote);
+    }
+    string_body(bytes, start + open, scopes, quote, open, state)
+}
+
+fn string_body(
+    bytes: &[u8],
+    mut index: usize,
+    scopes: &mut [Scope],
+    quote: u8,
+    open: usize,
+    state: &mut State,
+) -> usize {
     while index < bytes.len() {
-        if !triple && bytes[index] == b'\n' {
+        if open == 1 && bytes[index] == b'\n' {
             return index;
         }
         if bytes[index..].starts_with(&[quote; 3][..open]) {
             scopes[index..index + open].fill(Scope::Punctuation);
+            state.inside = Inside::Code;
             return index + open;
         }
         if quote == b'"' && bytes[index] == b'\\' {
