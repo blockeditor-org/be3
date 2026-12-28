@@ -639,10 +639,6 @@ impl Editor {
         crate::RelatedContent::new(*self, block)
     }
 
-    pub fn seed_content<C: be_block_content::BlockContent>(&self, block: Uuid, content: &C) {
-        self.state().core.host().seed_content(block, content);
-    }
-
     pub fn replace_content<C: be_block_content::BlockContent>(&self, block: Uuid, content: &C) {
         self.state().core.host().replace_content(block, content);
     }

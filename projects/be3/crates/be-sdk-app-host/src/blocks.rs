@@ -202,7 +202,6 @@ pub struct Written {
     pub block: Uuid,
     pub content_type: Uuid,
     pub content: be_lib_parts::WrittenContent,
-    pub replace: bool,
 }
 
 /// What a host's blocks are to the dispatcher. Each call that changes something returns whether
@@ -353,11 +352,7 @@ fn may(store: &impl BlockStore, instance: EditorInstanceId, call: &Call) -> bool
         Call::CreateBlock { block, parent, .. } | Call::CreateBlockOfFile { block, parent, .. } => {
             !store.lists(Uuid::from_bytes(*block)) && store.may_place_in(instance, *parent)
         }
-        // First content is for a block that has none, which nothing may list yet: only one
-        // listed as less than Edit is refused.
-        Call::WriteContent { block, replace, .. } => {
-            edits(block) || (!replace && !store.lists(Uuid::from_bytes(*block)))
-        }
+        Call::WriteContent { block, .. } => edits(block),
         _ => true,
     }
 }
@@ -407,7 +402,6 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             block,
             content_type,
             content,
-            replace,
         } => done(
             reply,
             store.write_content(
@@ -416,7 +410,6 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
                     block: Uuid::from_bytes(block),
                     content_type: Uuid::from_bytes(content_type),
                     content,
-                    replace,
                 },
             ),
         ),

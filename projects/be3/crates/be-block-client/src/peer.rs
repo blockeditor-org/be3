@@ -4111,36 +4111,6 @@ impl<S: ObjectStore> Peer<S> {
         self.summary(block).await.map(|_| ())
     }
 
-    /// Makes `block` unless it is there (`find`), or, with the server out of reach, unless this
-    /// device knows it.
-    pub async fn ensure_type(
-        &self,
-        block: Uuid,
-        content_type: Uuid,
-        parent: BlockParent,
-    ) -> Result<(), ClientError> {
-        match self.find(block, content_type).await {
-            Ok(()) => return Ok(()),
-            Err(ClientError::Refused(ErrorCode::BlockNotFound, _)) => {}
-            Err(error) if error.is_unreachable() => {}
-            Err(error) => return Err(error),
-        }
-        match self
-            .create_block(
-                block,
-                content_type,
-                parent,
-                &BlockMetadata::default(),
-                false,
-            )
-            .await
-        {
-            Ok(_) => Ok(()),
-            Err(ClientError::Refused(ErrorCode::BlockAlreadyExists, _)) => Ok(()),
-            Err(error) => Err(error),
-        }
-    }
-
     pub async fn summary(&self, block: Uuid) -> Result<BlockSummary, ClientError> {
         // A local account holds every block it has: one it does not hold is not there, as a
         // server answers of a block it does not know.

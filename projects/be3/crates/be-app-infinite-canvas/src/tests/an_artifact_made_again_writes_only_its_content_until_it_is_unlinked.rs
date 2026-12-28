@@ -7,9 +7,9 @@ use be_type_image::ImageContent;
 /// How many times the artifact instance `keeping` replaced the content of `image`.
 fn remade(keeping: &BeuiTest<CanvasRoot>, image: Uuid) -> usize {
     keeping
-        .seeded()
+        .written()
         .into_iter()
-        .filter(|seeded| seeded.block == image && seeded.replace)
+        .filter(|written| written.block == image && written.replace)
         .count()
 }
 

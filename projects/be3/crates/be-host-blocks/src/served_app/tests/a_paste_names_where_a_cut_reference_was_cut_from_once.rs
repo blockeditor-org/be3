@@ -42,7 +42,8 @@ fn a_paste_names_where_a_cut_reference_was_cut_from_once() {
     harness.connect();
     knows(DatabaseViewContent::CONTENT_TYPE);
     knows(CounterContent::CONTENT_TYPE);
-    let (holder, linked, folder) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let holder = made(DatabaseViewContent::CONTENT_TYPE);
+    let (linked, folder) = (Uuid::now_v7(), Uuid::now_v7());
     for block in [linked, folder] {
         be_host_stack::create(
             block,
@@ -54,15 +55,14 @@ fn a_paste_names_where_a_cut_reference_was_cut_from_once() {
         );
     }
     let mut editor = Editor::open(holder, DatabaseViewContent::CONTENT_TYPE);
-    let seeded = editor.ask(|| {
+    let written = editor.ask(|| {
         blocks::write_content(
             holder.into_bytes(),
             DatabaseViewContent::CONTENT_TYPE.into_bytes(),
             DatabaseViewContent::new(&DatabaseView::of(linked)).written(),
-            false,
         )
     });
-    assert_eq!(seeded.take(), Some(Ok(())));
+    assert_eq!(written.take(), Some(Ok(())));
     editor.to_replica(
         holder,
         DatabaseViewContent::CONTENT_TYPE,

@@ -464,27 +464,18 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
 
     fn write_content(
         &mut self,
-        instance: EditorInstanceId,
+        _: EditorInstanceId,
         written: Written,
     ) -> Result<bool, OpError> {
         let Written {
             block,
             content_type,
             content,
-            replace,
         } = written;
-        // First content is only for a block the editor made or shows.
-        let holds = || {
-            let entry = self.serving.blocks.get(&instance);
-            entry.is_some_and(|entry| entry.holds(block))
-        };
-        if !(replace || holds()) || !be_host_stack::is_known(content_type) {
+        if !be_host_stack::is_known(content_type) {
             return Err(OpError::Denied);
         }
-        match replace {
-            true => be_host_stack::replace(block, content_type, content),
-            false => be_host_stack::seed(block, content_type, content),
-        }
+        be_host_stack::replace(block, content_type, content);
         Ok(false)
     }
 

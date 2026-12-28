@@ -3789,15 +3789,13 @@ pub mod blocks {
             name: String,
             stored: Vec<u8>,
         );
-        /// Gives a block content. With `replace`, replaces the content of a block
-        /// the editor may edit; without, seeds a block the editor holds, unless it
-        /// already has content. A part `content` reuses by its ref (a file the
-        /// host stored for a drop on the editor) is resealed for the block.
+        /// Replaces the content of a block the editor may edit. A part `content`
+        /// reuses by its ref (a file the host stored for a drop on the editor) is
+        /// resealed for the block.
         async fn write_content(
             block: BlockId,
             content_type: ContentTypeId,
             content: be_lib_parts::WrittenContent,
-            replace: bool,
         );
     }
 }

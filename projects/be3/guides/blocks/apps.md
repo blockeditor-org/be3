@@ -53,7 +53,7 @@ the instance and the replica.
   edits when it hears and lets them go once an answer passes them (each still
   counts in a snapshot's `applied`).
 - `write-content` writes content outright, since it may name a block nothing
-  follows (projects/be3/guides/blocks/host.md, "Creating, seeding and replacing").
+  follows (projects/be3/guides/blocks/host.md, "Creating and replacing").
 
 On the app side, `editor.block_content::<C>()` is a `ContentProjection` built
 on `be_sdk_type_guest::editor::EditorMirror<C>`. `operate` applies to what the
@@ -330,7 +330,7 @@ pre-order (`BlockContent::written`, whole as one part unless it reuses a
 part), so a part the app holds by its ref alone, such as a dropped file the host stored (`Blob::stored`), travels as
 that ref and is resealed under the new block's key as the host writes it. An
 open block's replica takes a replacement whole, so the host refuses a
-replacing `write-content` that reuses a part while the block is open; be-sdk sends it, `set-parent` and `define` in the
+`write-content` that reuses a part while the block is open; be-sdk sends it, `set-parent` and `define` in the
 order the app made them (`GraphCommand`). The host takes them only when the
 account may edit the block and the parent. `owner-only` makes a block only the
 account reads (projects/be3/guides/settings.md, Owner only).
