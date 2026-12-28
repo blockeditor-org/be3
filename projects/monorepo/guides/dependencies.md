@@ -27,6 +27,11 @@ entry that has them on. A new crate or version: edit the root's entry, then `./s
 which uploads its files first: in an agent's cloud session, run it with
 `BE3_DEPS_STORAGE_KEY=proxy-injected`, as the proxy injects the CDN's key (below, after the pins).
 
+A crate we change is overlaid file by file: `third-party/rust/fixups.bzl` names the files of
+`third-party/rust/overlays` that replace its own, and says why. Such a file is the crate's at the version
+crates.bzl pins, with every change marked by a comment that begins `beui:` in vello_gpu's (0.4.0). To move to
+another version, start from its file and carry over what is marked.
+
 ## dependencies.json
 
 Each entry, by name:

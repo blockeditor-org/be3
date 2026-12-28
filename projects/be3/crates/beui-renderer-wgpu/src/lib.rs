@@ -1699,7 +1699,7 @@ impl Renderer {
         self.paint_steps(device, queue, encoder, &mut onto, &held, 0);
         self.flush(device, queue, encoder, &mut onto);
         self.steps = held;
-        // No view outlives the frame: a presented swapchain texture, a layer replaced.
+        // No view of a drawn target outlives the frame: a presented swapchain texture, a layer replaced.
         self.views.0.clear();
         self.forget_unused();
     }
