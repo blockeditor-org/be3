@@ -18,12 +18,15 @@ fn key(key: Key, pressed: bool) -> Input {
 #[test]
 fn a_modifier_pressed_and_let_go_alone_is_a_tap() {
     let mut keys = Intercepting {
-        taps: vec![Key::Logo],
+        editors: vec![Taking {
+            taps: vec![Key::Logo],
+            ..taking(&[])
+        }],
         ..Intercepting::default()
     };
     let (down, up) = (key(Key::Logo, true), key(Key::Logo, false));
     assert_eq!(keys.tap(None, &down, SUPER), None);
-    assert_eq!(keys.tap(None, &up, Modifiers::NONE), Some(Key::Logo));
+    assert_eq!(keys.tap(None, &up, Modifiers::NONE), Some((0, Key::Logo)));
 
     keys.tap(None, &down, SUPER);
     keys.tap(None, &key(Key::A, true), SUPER);

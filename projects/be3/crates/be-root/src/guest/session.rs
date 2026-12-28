@@ -944,6 +944,26 @@ impl Root {
         }
     }
 
+    /// Has the editors around what has the keyboard take the chords they intercept ahead of it
+    /// (`Children::interceptors`).
+    pub(super) fn intercept_around(&self) {
+        let (at_dock, focused) = {
+            let embedding = self.embedding.borrow();
+            let layer = embedding.focused(None).map(|layer| layer.id);
+            let at_dock = layer.is_none_or(|layer| layer == DOCK_LAYER);
+            let editor = embedding.focused_editor(None).map(|(_, editor, _)| editor);
+            (at_dock, editor.filter(|_| !at_dock))
+        };
+        let front = match &*self.dock.borrow() {
+            Some(dock) if at_dock => dock.front(),
+            _ => None,
+        };
+        let around =
+            self.with_session(|hosted, children| children.interceptors(hosted, focused, front));
+        let around = around.unwrap_or_default();
+        self.embedding.borrow_mut().intercept_for(&around);
+    }
+
     /// `follow_focus`, once a person moved the keyboard, by a press or a key: the root's dock's ask for
     /// it gives way, but to its own bars.
     pub(super) fn follow_person(&self) {

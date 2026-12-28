@@ -359,7 +359,7 @@ impl Intake {
                         self.window = window;
                         events.push(Event::PointerWindow(window));
                     }
-                    self.input(input, drain, events);
+                    self.input(input, window, drain, events);
                 }
                 Entry::Layer { window, input, .. } => {
                     if take(drain, window, &input, time) {
@@ -370,7 +370,7 @@ impl Intake {
                         self.window = window;
                         events.push(Event::PointerWindow(window));
                     }
-                    self.input(input, drain, events);
+                    self.input(input, window, drain, events);
                 }
             }
             if let Some(at) = time
@@ -402,13 +402,21 @@ impl Intake {
             | Input::PointerRested(_)
             | Input::PointerButton { .. }
             | Input::PointerLeft
-            | Input::PointersCancelled => self.input(input.clone(), drain, &mut unheard),
+            | Input::PointersCancelled => {
+                self.input(input.clone(), self.window, drain, &mut unheard)
+            }
             _ => {}
         }
     }
 
-    /// Turns `input`, in its window's points, into the document's events.
-    fn input(&mut self, input: Input, drain: &Drain<'_>, events: &mut Vec<Event>) {
+    /// Turns `input`, in the points of `window`, which it came in, into the document's events.
+    fn input(
+        &mut self,
+        input: Input,
+        window: WindowId,
+        drain: &Drain<'_>,
+        events: &mut Vec<Event>,
+    ) {
         match input {
             Input::Key(stroke) => self.key(stroke, events),
             Input::Scroll(scroll) => {
@@ -502,13 +510,16 @@ impl Intake {
                 key,
                 pressed,
                 repeat,
-            } => events.push(Event::InterceptedKey(KeyPress {
-                key,
-                pressed,
-                repeat,
-                modifiers: self.modifiers,
-            })),
-            Input::InterceptedTap(key) => events.push(Event::InterceptedTap(key)),
+            } => events.push(Event::InterceptedKey {
+                window,
+                press: KeyPress {
+                    key,
+                    pressed,
+                    repeat,
+                    modifiers: self.modifiers,
+                },
+            }),
+            Input::InterceptedTap(key) => events.push(Event::InterceptedTap { window, key }),
             Input::Text(text) => events.push(Event::Text(text)),
             Input::PastePiece(piece) => self.paste_pieces.extend(piece.data),
             Input::Paste(mut pasted) => {

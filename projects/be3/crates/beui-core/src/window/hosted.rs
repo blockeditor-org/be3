@@ -54,6 +54,8 @@ pub struct DocumentWindows {
     /// window's focusables in order (`Document::keep_focus`).
     kept_focus: HashMap<WindowId, (NodeId, Option<usize>)>,
     host_focused: Option<WindowId>,
+    /// The window whose view answers the key the host intercepted, while it does.
+    pub(crate) intercepts: Option<WindowId>,
     pub(crate) focus_resized: bool,
     pub(crate) appearances: HashMap<WindowId, be_lib_window_system::window::Appearance>,
     fit_nodes: HashMap<WindowId, crate::window::WindowFit>,
@@ -79,6 +81,7 @@ impl Default for DocumentWindows {
             laying: Vec::new(),
             kept_focus: HashMap::default(),
             host_focused: None,
+            intercepts: None,
             focus_resized: false,
             appearances: HashMap::default(),
             fit_nodes: HashMap::default(),
@@ -278,9 +281,11 @@ impl Document {
             .is_none_or(|window| self.view_of(node) == self.view_of_window(window))
     }
 
-    /// Whether `window` is of the view that has the keyboard.
+    /// Whether `window` is of the view that has the keyboard, or that a key its host intercepted is
+    /// for.
     pub fn window_in_key_view(&self, window: WindowId) -> bool {
-        self.key_window()
+        (self.windows.intercepts)
+            .or_else(|| self.key_window())
             .is_none_or(|key| self.windows_in_one_view(window, key))
     }
 

@@ -12,9 +12,9 @@ use crate::context::Context;
 use crate::input::event_times;
 use crate::keys::{AtNode, Handler, Placed, Stop};
 use beui_types::Event;
-use beui_types::Vec2;
 use beui_types::{BackGesture, ImeEvent, Key, KeyChord, KeyPress, Modifiers};
 use beui_types::{KeyEvent, KeyInput, KeyPhase, KeyTarget};
+use beui_types::{Vec2, WindowId};
 
 use crate::current::{run_in, with_document};
 use crate::document::{Acted, Document};
@@ -154,12 +154,12 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
         }
         Event::PointerUnlocked if ctx.cursor().locked() => doc.update_focus(None),
         Event::Back(gesture) => doc.back(*gesture),
-        Event::InterceptedKey(press) => {
-            from_program(doc, KeyInput::Press(*press));
+        Event::InterceptedKey { window, press } => {
+            from_program(doc, *window, KeyInput::Press(*press));
             return Ok(false);
         }
-        Event::InterceptedTap(key) => {
-            from_program(doc, KeyInput::Tap(*key));
+        Event::InterceptedTap { window, key } => {
+            from_program(doc, *window, KeyInput::Tap(*key));
             return Ok(false);
         }
         Event::Key { press, .. } => {
@@ -569,7 +569,7 @@ fn scattered(doc: &Document, route: &Route) -> impl Fn(NodeId) -> bool {
     }
 }
 
-fn from_program(doc: &mut Document, input: KeyInput) {
+fn from_program(doc: &mut Document, window: WindowId, input: KeyInput) {
     let route = Route {
         target: KeyTarget {
             node: None,
@@ -580,8 +580,10 @@ fn from_program(doc: &mut Document, input: KeyInput) {
         inhibited: false,
     };
     let event = event_for(input, &route);
+    doc.windows.intercepts = Some(window).filter(|window| *window != WindowId::MAIN);
     let grabbed = outer(doc, &route, KeyPhase::Capture);
     let _ = answer(doc, grabbed, event);
+    doc.windows.intercepts = None;
 }
 
 fn cycle_step(modifiers: Modifiers) -> isize {
@@ -603,7 +605,7 @@ fn taps(doc: &mut Document, events: &[Event]) -> Vec<usize> {
                 doc.input.tapping = None;
                 taps.push(index);
             }
-            Event::Key { press, .. } | Event::InterceptedKey(press) if press.pressed => {
+            Event::Key { press, .. } | Event::InterceptedKey { press, .. } if press.pressed => {
                 doc.input.tapping = None;
             }
             Event::PointerButton { pressed: true, .. }

@@ -17,13 +17,20 @@ fn a_chord_the_roots_dock_takes_goes_to_it_before_the_session() {
         holds_back: false,
     });
     let hands = HandsTo {
-        screen: Some(Handed::Screen(SESSION, SESSION_SURFACE)),
+        editors: vec![Some(Handed::Screen(SESSION, SESSION_SURFACE))],
         by: Some(Handed::Screen(DOCK, DOCK_SURFACE)),
     };
     let mut hear =
         |pressed, modifiers| {
             let pressed = to(ROOT, Surface::Root(0), tab(pressed), modifiers);
-            let heard = keys.hand(None, ROOT, hands, Hearer::default(), vec![pressed], None);
+            let heard = keys.hand(
+                None,
+                ROOT,
+                hands.clone(),
+                Hearer::default(),
+                vec![pressed],
+                None,
+            );
             assert!(heard.iter().any(|delivery| matches!(
                 delivery.input,
                 Input::InterceptedKey { key: Key::Tab, .. }

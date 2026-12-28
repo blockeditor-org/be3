@@ -389,8 +389,17 @@ pub enum Event {
     FileHoverCancelled,
     FileDropped(DroppedFile),
     Back(BackGesture),
-    InterceptedKey(KeyPress),
-    InterceptedTap(Key),
+    /// A key its host took ahead of the focus for an action of `window`'s view; of any in the main
+    /// window (`Document::window_in_key_view`).
+    InterceptedKey {
+        window: crate::window::WindowId,
+        press: KeyPress,
+    },
+    /// As `InterceptedKey`, for a modifier tapped.
+    InterceptedTap {
+        window: crate::window::WindowId,
+        key: Key,
+    },
     PointerWindow(crate::window::WindowId),
     /// The platform gave the window the keyboard or took it (`WindowReport::Focused`), at its
     /// place among the input: what was typed before it goes where the focus was until then.
@@ -444,14 +453,14 @@ impl Event {
                 | Self::Text(_)
                 | Self::Ime(_)
                 | Self::Modifiers(_)
-                | Self::InterceptedKey(_)
-                | Self::InterceptedTap(_)
+                | Self::InterceptedKey { .. }
+                | Self::InterceptedTap { .. }
         )
     }
 
     pub fn modifiers(&self) -> Option<Modifiers> {
         match self {
-            Self::Key { press, .. } | Self::InterceptedKey(press) => Some(press.modifiers),
+            Self::Key { press, .. } | Self::InterceptedKey { press, .. } => Some(press.modifiers),
             Self::Modifiers(modifiers) | Self::PointerButton { modifiers, .. } => Some(*modifiers),
             _ => None,
         }

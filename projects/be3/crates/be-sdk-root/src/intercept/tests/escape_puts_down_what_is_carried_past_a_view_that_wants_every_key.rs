@@ -10,6 +10,7 @@ fn escape_puts_down_what_is_carried_past_a_view_that_wants_every_key() {
     let every_key = Hearer {
         at: Some((PROGRAM, PROGRAM_SURFACE)),
         every_key: true,
+        keeps_chords: false,
         holds_pointer: false,
     };
     let mut escape = |carries| {
@@ -29,7 +30,7 @@ fn escape_puts_down_what_is_carried_past_a_view_that_wants_every_key() {
             text: None,
         });
         let hands = HandsTo {
-            screen: None,
+            editors: Vec::new(),
             by: Some(Handed::Screen(DOCK, DOCK_SURFACE)),
         };
         let routed = vec![to(ROOT, Surface::Root(0), press, Modifiers::NONE)];

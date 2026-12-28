@@ -14,7 +14,7 @@ fn listed(host: &mut HostTest) -> Vec<String> {
 
 #[test]
 fn quick_opens_a_file_from_the_workspace() {
-    // With two texts made and the tab of one closed, the workspace's Ctrl+P opens quick open in
+    // With two texts made and the tab of one closed, the workspace's Ctrl+K opens quick open in
     // the one palette the root draws, listing the blocks the stack's instance finds for what is typed
     // (`stack.find-blocks`); choosing the text that is not open opens it in a tab
     // (`stack.open-block`).
@@ -33,7 +33,7 @@ fn quick_opens_a_file_from_the_workspace() {
     // The workspace's own focus: its tab menu's button, once the menu closes.
     host.click("#dock.editors.menu");
     host.key("Escape");
-    host.key("ctrl+p");
+    host.key("ctrl+k");
     host.wait("#root.palette.search");
     host.type_text("text");
     host.run(&["settle"]);
@@ -51,7 +51,7 @@ fn quick_opens_a_file_from_the_workspace() {
     );
     host.click("#dock.editors.menu");
     host.key("Escape");
-    host.key("ctrl+p");
+    host.key("ctrl+k");
     host.wait("#root.palette.search");
     host.type_text("text");
     host.run(&["settle"]);

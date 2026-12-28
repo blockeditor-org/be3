@@ -98,6 +98,8 @@ struct Body {
     slot: EmbedSlot,
     tab: Option<DockTabControl>,
     pane: Option<DockPaneControl>,
+    /// Whether its tab is the dock's focused one.
+    focused: Cell<bool>,
     /// How far from each of its edges the dock draws over it, as a stacked dock its bar.
     covered: ReadSignal<Sides>,
 }
@@ -488,6 +490,13 @@ impl RootDock {
         self.surface.ime(layer)
     }
 
+    /// The view its focused tab shows, if one is.
+    pub(super) fn front(&self) -> Option<DockTabPath> {
+        let bodies = self.held.bodies.borrow();
+        let front = bodies.iter().find(|body| body.focused.get());
+        front.map(|body| body.path.clone())
+    }
+
     /// The chords it takes ahead of the apps in its bodies, and whether it goes back
     /// (`Embedding::intercept_by`).
     pub(super) fn interceptor(&mut self) -> Interceptor {
@@ -802,7 +811,12 @@ fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>)
         slot,
         tab,
         pane: use_dock_pane(),
+        focused: Cell::new(false),
     });
+    if let Some(tab) = tab {
+        let body = Rc::clone(&body);
+        create_effect(move || body.focused.set(tab.focused()));
+    }
     let id = body.id;
     dock_opening(create_memo(move || {
         opened.with(|opened| !opened.contains(&id))

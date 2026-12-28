@@ -12,11 +12,11 @@ fn a_tap_is_handed_on_unless_another_view_of_the_app_heard_its_keys() {
         surface: 7,
     };
     let session = Some((SESSION, SESSION_SURFACE));
-    assert_eq!(to.tapped(&Hearer::default()), session, "nothing focused");
-    assert_eq!(to.tapped(&focused(view(4))), session, "another app");
-    assert_eq!(to.tapped(&focused(PALETTE_SURFACE)), session);
+    assert_eq!(to.tapped(0, &Hearer::default()), session, "nothing focused");
+    assert_eq!(to.tapped(0, &focused(view(4))), session, "another app");
+    assert_eq!(to.tapped(0, &focused(PALETTE_SURFACE)), session);
     assert_eq!(
-        to.tapped(&focused(view(3))),
+        to.tapped(0, &focused(view(3))),
         None,
         "a panel of the session's on another display hears the keys themselves"
     );
