@@ -55,35 +55,37 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             whole: false,
             references: vec![Uuid::new_v4()],
             metadata: vec![6],
-            journal: some.then_some(be_block_protocol::JournalSeal {
-                tag: Hash::of(b"build"),
-                run: be_block_commit::Run {
-                    order: 5,
-                    number: 3,
-                },
-                base: be_block_protocol::JournalBase {
-                    commit: Some(commit(b"commit")),
-                    sequence: 9,
-                    state: vec![10],
-                    parts: Vec::new(),
-                },
-            }),
-            journaled: some,
-            numbered: vec![be_block_protocol::Journal {
-                tag: Hash::of(b"build"),
-                run: be_block_commit::Run {
-                    order: 5,
-                    number: 3,
-                },
-                base: be_block_protocol::JournalBase {
-                    commit: some.then_some(commit(b"base")),
-                    sequence: 9,
-                    state: vec![10],
-                    parts: vec![Hash::of(b"part")],
-                },
-                entries: Vec::new(),
-                lost: false,
-            }],
+            journals: InJournals {
+                seal: some.then_some(be_block_protocol::JournalSeal {
+                    tag: Hash::of(b"build"),
+                    run: be_block_commit::Run {
+                        order: 5,
+                        number: 3,
+                    },
+                    base: be_block_protocol::JournalBase {
+                        commit: Some(commit(b"commit")),
+                        sequence: 9,
+                        state: vec![10],
+                        parts: Vec::new(),
+                    },
+                }),
+                journaled: some,
+                numbered: vec![be_block_protocol::Journal {
+                    tag: Hash::of(b"build"),
+                    run: be_block_commit::Run {
+                        order: 5,
+                        number: 3,
+                    },
+                    base: be_block_protocol::JournalBase {
+                        commit: some.then_some(commit(b"base")),
+                        sequence: 9,
+                        state: vec![10],
+                        parts: vec![Hash::of(b"part")],
+                    },
+                    entries: Vec::new(),
+                    lost: false,
+                }],
+            },
         };
         let creation = Creation {
             block,

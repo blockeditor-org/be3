@@ -66,7 +66,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Takes back `commit`, a seal or merge of `block` whose edits the server's journal holds
-    /// (`Pending::journaled`), if `published` says the server will never take it, or that it goes
+    /// (`InJournals::journaled`), if `published` says the server will never take it, or that it goes
     /// on a commit set aside: set aside, it would keep those edits twice. The seal's replica makes another once its content may pass.
     pub fn take_back_refused(
         &self,
@@ -888,8 +888,13 @@ impl<S: ObjectStore> Peer<S> {
             if skip(block) || stopped.contains(&block) {
                 continue;
             }
-            // It says nothing this build could send, and what came after goes on it.
-            if let Op::Unread(_) = op {
+            // It says nothing this build could send, and what came after goes on it. Nor is a block
+            // made before what waits of it reads: that may move it from where others would see it.
+            let unread = match &op {
+                Op::Create(_) => self.refs.holds_unread(block),
+                op => matches!(op, Op::Unread(_)),
+            };
+            if unread {
                 stopped.insert(block);
                 outcomes.push(Drained::Failed {
                     block,
@@ -1015,9 +1020,10 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Option<be_block_protocol::JournalSeal> {
         let waiting: HashMap<CommitId, _> = self.refs.pending_for(block, |ops| {
             ops.filter_map(|(_, op)| match op {
-                Op::Publish(pending) => {
-                    Some((pending.commit, (pending.journal.clone(), pending.expected)))
-                }
+                Op::Publish(pending) => Some((
+                    pending.commit,
+                    (pending.journals.seal.clone(), pending.expected),
+                )),
                 _ => None,
             })
             .collect()
@@ -1574,11 +1580,9 @@ impl<S: ObjectStore> Peer<S> {
         &self,
         pending: &Pending,
     ) -> Option<Result<PublishOutcome, ClientError>> {
-        pending.journal.as_ref()?;
-        let unsealing = Pending {
-            journal: None,
-            ..pending.clone()
-        };
+        pending.journals.seal.as_ref()?;
+        let mut unsealing = pending.clone();
+        unsealing.journals.seal = None;
         Some(self.send_pending(&unsealing).await)
     }
 
