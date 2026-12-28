@@ -12,7 +12,7 @@ use be_wasm_schema::{Decode, Encode};
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
-use be_host_base::host_state::{HostStateError, open_or_clear, settings};
+use be_host_base::host_state::{HostStateError, settings};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServerLocation {
@@ -303,7 +303,9 @@ impl AccountStore {
             .settings
             .get(key)
             .map(|value| be_wasm_schema::decode(value));
-        Ok(value.transpose()?)
+        value.transpose().map_err(|error| {
+            HostStateError::unreadable(format!("The accounts' {key} does not read: {error}"))
+        })
     }
 
     fn set_setting<T: Encode>(&self, key: &str, value: &T) -> Result<(), HostStateError> {
@@ -371,7 +373,7 @@ impl AccountStore {
         saved: &SavedAccount,
     ) -> Result<Option<Organization>, HostStateError> {
         self.setting(&organization_key(saved)).map_err(|error| {
-            HostStateError::from(format!("the saved organization is unreadable: {error}"))
+            HostStateError::unreadable(format!("The saved organization does not read: {error}"))
         })
     }
 
@@ -463,11 +465,7 @@ pub struct AccountKeeper {
 
 impl AccountKeeper {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, HostStateError> {
-        let connection = open_or_clear(
-            path.as_ref(),
-            SCHEMA,
-            "This device's saved sign-ins came from an incompatible build of be-host, so they were cleared",
-        )?;
+        let connection = be_host_base::host_state::open(path.as_ref(), SCHEMA)?;
         Ok(Self { connection })
     }
 
@@ -536,7 +534,7 @@ impl AccountKeeper {
         rows.into_iter()
             .map(|(server, account, secret)| {
                 let secret: [u8; 32] = secret.try_into().map_err(|_| {
-                    HostStateError::from("a stored identity secret is corrupt".to_owned())
+                    HostStateError::unreadable("a stored identity secret is corrupt".to_owned())
                 })?;
                 Ok(((server, account), secret))
             })

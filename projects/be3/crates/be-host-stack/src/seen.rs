@@ -190,6 +190,7 @@ crate::diff::whole!(
     Vec<Frame>,
     Vec<Conflict>,
     Option<be_block_protocol::AccountStorage>,
+    Option<be_wasm_stack_api::OpeningFailure>,
     Option<Comparison>,
     Option<HashMap<Uuid, be_block_protocol::NotifyMode>>,
     HashSet<Uuid>,
@@ -271,6 +272,8 @@ pub struct Seen, delta SeenDelta {
     pub recounting: bool,
     pub draining: bool,
     pub error: Option<String>,
+    /// Why the stack could not open what this device keeps, or reach its server, as last tried.
+    pub failed: Option<be_wasm_stack_api::OpeningFailure>,
     /// What went wrong sending: a refused or failed drain of the outbox, or a refused append to
     /// a session's journal. Unlike `error`, it is about being in step with the server, so it
     /// clears once the device is connected and nothing waits to be sent (`report`).

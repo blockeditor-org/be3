@@ -24,6 +24,7 @@ cargo_test(
         "BASE_LIBRARY_WASM": "$(location //projects/be3/crates/be-sdk-library-base:module)",
         "BEUI_LIBRARY_WASM": "$(location //projects/be3/crates/be-sdk-library-beui:module)",
         "BE_ROOT_WASM": "$(location :module)",
+        "SILENT_APP_WASM": "$(location //projects/be3/crates/be-wasm-capabilities-testing:app)",
     },
     snapshots = True,
 )

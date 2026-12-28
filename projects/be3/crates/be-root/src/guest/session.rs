@@ -27,7 +27,9 @@ use beui::{Align, NodeId, TextAlign};
 use be_wasm_stack_api::ShownBlock;
 
 use super::notices::{failure_toast, show_own_toast};
-use super::{CoreCommand, DOCK_LAYER, DisplayShown, Root, RootView, ask_core, host, waits_for};
+use super::{
+    CoreCommand, DOCK_LAYER, DisplayShown, Reaching, Root, RootView, ask_core, host, waits_for,
+};
 use crate::{
     CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, ROOT_LAYER, SESSION_NOTICE_LAYER, lock_layer,
 };
@@ -167,7 +169,8 @@ fn roughly(ahead: Duration) -> String {
 /// What the session's notice shows.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum SessionShown {
-    Loading,
+    /// The work under way that ends in the session or in a failure, in words.
+    Loading(&'static str),
     Failed(Failure),
 }
 
@@ -192,9 +195,14 @@ impl Root {
             if let Some(Session {
                 state: Showing::Running(hosted),
                 mut children,
+                round,
                 ..
             }) = session.take()
             {
+                // One that never answered is not to be opened in again.
+                if reload && self.arrival.covers(round) {
+                    hosted.app.end();
+                }
                 let mut embedding = self.embedding.borrow_mut();
                 children.release(&mut embedding);
                 be_sdk_root::release_pooled(&hosted.app, hosted.editor, &mut embedding);
@@ -305,23 +313,65 @@ impl Root {
         ) {
             *self.dock.borrow_mut() = None;
         }
-        let (failed, on_its_way) = match &*session {
-            None => {
-                let core = self.core.borrow();
-                let notice = clock_ahead_notice(&core);
-                // Else the stack has yet to say which session it shows.
-                let on_its_way = notice.is_none() && waits_for(&core).is_none();
-                (notice, on_its_way)
+        // The work under way that ends in the session, in words, or why it shows nothing; and whose
+        // answer it waits for: the block stack's, or that of the app of this instance.
+        let (under_way, failed, stack, app) = {
+            let core = self.core.borrow();
+            let reaching = matches!(core.reaching, Reaching::Starting | Reaching::Silent);
+            match &*session {
+                None => match clock_ahead_notice(&core) {
+                    Some(notice) => (None, Some(notice), false, None),
+                    None => {
+                        let work = match waits_for(&core) {
+                            Some(_) => None,
+                            None => core.under_way(),
+                        };
+                        (work, None, reaching || work.is_some(), None)
+                    }
+                },
+                Some(session) => match &session.state {
+                    Showing::Loading => (Some(LOADING_APP), None, true, None),
+                    Showing::Running(hosted) => {
+                        let covered = self.arrival.covers(session.round);
+                        let main = session_screen(hosted.editor);
+                        let silent = covered
+                            && draws
+                            && hosted.app.started()
+                            && hosted.app.painted_size(main).is_none();
+                        (
+                            covered.then_some(LOADING_APP),
+                            None,
+                            reaching,
+                            silent.then(|| (hosted.app.instance(), hosted.name.clone())),
+                        )
+                    }
+                    Showing::Failed(failure) => (
+                        None,
+                        Some(SessionShown::Failed(failure.clone())),
+                        reaching,
+                        None,
+                    ),
+                },
             }
-            Some(session) => match &session.state {
-                Showing::Loading => (None, true),
-                Showing::Running(_) => (None, self.arrival.covers(session.round)),
-                Showing::Failed(failure) => (Some(SessionShown::Failed(failure.clone())), false),
-            },
         };
         drop(session);
-        let notice = match self.arrival.settle(on_its_way, time) {
-            true => Some(SessionShown::Loading),
+        let silent = self.settle_silence(stack, app.as_ref().map(|(app, _)| *app), time);
+        let (under_way, failed) = match app {
+            Some((_, name)) if silent && !stack => (
+                None,
+                Some(SessionShown::Failed(Failure {
+                    title: format!("{name} is not responding"),
+                    detail: "It started and has shown nothing since.".to_owned(),
+                    reload: true,
+                })),
+            ),
+            _ => (under_way, failed),
+        };
+        if silent && stack {
+            self.stand(Reaching::Silent);
+        }
+        let notice = match self.arrival.settle(under_way.is_some(), time) {
+            true => under_way.map(SessionShown::Loading),
             false => failed,
         };
         self.heard(&grabbed);
@@ -406,23 +456,8 @@ impl Root {
 
     /// Shows a toast of its own saying `what` failed for `why`, with Copy report.
     pub(super) fn toast_failure(&self, what: &str, why: &str) {
-        self.toast_own(what, why, None);
-    }
-
-    /// Shows a toast as `toast_failure` does, with Retry, and waits until the person asks for it
-    /// again. Shown once the root's toasts are, which nothing is before its first frame.
-    pub(super) async fn retry_failure(&self, what: &str, why: &str) {
-        while self.toasts.borrow().is_none() {
-            be_sdk_root::next_frame().await;
-        }
-        let (retry, asked) = be_wasm_ops::guest::oneshot();
-        self.toast_own(what, why, Some(retry));
-        asked.await;
-    }
-
-    fn toast_own(&self, what: &str, why: &str, retry: Option<be_wasm_ops::guest::Sender<()>>) {
         show_own_toast(&self.toasts, &self.own_toasts, |own| {
-            failure_toast(own, what, why, retry)
+            failure_toast(own, what, why)
         });
     }
 
@@ -940,8 +975,8 @@ impl Root {
     pub(super) fn session_notice_layer(&self) -> Option<Layer> {
         let hit = match self.session_notice_shown.get()?.get_untracked()? {
             // Until the frame that uncovers the session.
-            SessionShown::Loading if !self.arrival.under_way() => return None,
-            SessionShown::Loading => Area::Nowhere,
+            SessionShown::Loading(_) if !self.arrival.under_way() => return None,
+            SessionShown::Loading(_) => Area::Nowhere,
             SessionShown::Failed(_) => Area::Whole,
         };
         let surface = self.session_notice.borrow();
@@ -1035,7 +1070,10 @@ pub(super) fn SessionNotice(
     notice: Signal<Option<SessionShown>>,
     reload: Rc<Cell<bool>>,
 ) -> NodeId {
-    let loading = create_memo(move || matches!(notice.get(), Some(SessionShown::Loading)));
+    let loading = create_memo(move || match notice.get() {
+        Some(SessionShown::Loading(work)) => Some(work),
+        _ => None,
+    });
     let failure = create_memo(move || match notice.get() {
         Some(SessionShown::Failed(failure)) => Some(failure),
         _ => None,
@@ -1063,7 +1101,9 @@ pub(super) fn SessionNotice(
                             <Frame />
                         }}
                     >
-                        <LoadingLate label={LOADING_APP} />
+                        <LoadingLate
+                            label={create_memo(move || loading.get().unwrap_or_default().to_owned())}
+                        />
                     </Show>
                 }}
             >|failure: ReadSignal<Failure>| {

@@ -249,6 +249,17 @@ impl Table {
         )
     }
 
+    /// Whether a row of it that does not read can go: what it held is found again by itself, a log
+    /// checked from its start as it is next read and a picture drawn as it is next shown. Every
+    /// other table holds what this device alone knows, or what would be missed without a word, so
+    /// a row there that does not read keeps its scope from opening (`State::load`).
+    fn found_again(self) -> bool {
+        matches!(
+            self,
+            Self::Logs | Self::LogPlace | Self::LocalThumbnail | Self::LocalThumbnailPicture
+        )
+    }
+
     pub fn from_code(code: u8) -> Option<Self> {
         Self::ALL.into_iter().find(|table| table.code() == code)
     }
@@ -358,6 +369,21 @@ impl RefsDb {
             .map_or(Ok(Vec::new()), |value| decode(&value))
     }
 
+    /// Forgets all this device keeps of `organization` for `account` on `server`, what it never
+    /// sent among it: for rows that no longer read (`State::load`).
+    pub fn forget(
+        &self,
+        server: &str,
+        account: Uuid,
+        organization: Uuid,
+    ) -> Result<(), StoreError> {
+        self.backend.forget(&Scope {
+            server: server.to_owned(),
+            account,
+            organization,
+        })
+    }
+
     /// Whether `scope` keeps a thumbnail of `block` for this device alone, as the database
     /// holds it (`Refs::keep_local_thumbnail`): for tests that a forgotten one left no row.
     pub fn holds_local_thumbnail(&self, scope: &Scope, block: Uuid) -> Result<bool, StoreError> {
@@ -403,7 +429,7 @@ impl RefsDb {
 
     pub(crate) fn scope(&self, scope: Scope) -> Result<Refs, StoreError> {
         let rows = self.backend.load(&scope)?;
-        let state = State::load(rows);
+        let state = State::load(rows)?;
         Ok(Refs {
             backend: Arc::clone(&self.backend),
             scope,
@@ -1393,11 +1419,26 @@ impl State {
         be_block_commit::Run::first(database.unwrap_or_default())
     }
 
-    fn load(rows: Vec<Row>) -> Self {
+    /// What `rows` hold, or why one of them does not read (`Table::found_again`).
+    fn load(rows: Vec<Row>) -> Result<Self, StoreError> {
         let mut state = Self::default();
         for row in rows {
             let Some(value) = &row.value else { continue };
-            let _ = state.add(&row, value);
+            if let Err(error) = state.add(&row, value) {
+                let found_again = row.table.found_again();
+                eprintln!(
+                    "be-block-client: a kept {:?} row does not read{}: {error}",
+                    row.table,
+                    if found_again {
+                        ", and is found again"
+                    } else {
+                        ""
+                    }
+                );
+                if !found_again {
+                    return Err(error);
+                }
+            }
         }
         let mut places = std::mem::take(&mut state.log_places);
         // A log whose places do not all read back is dropped, as never kept: its next read
@@ -1411,7 +1452,7 @@ impl State {
             }
         }
         state.touched = state.summaries.keys().copied().collect();
-        state
+        Ok(state)
     }
 
     /// Bumps `unsent_revision` when `block` is set aside or has refused entries: what
@@ -4953,7 +4994,7 @@ fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
 }
 
 fn decode_raw<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
-    be_wasm_schema::decode(bytes).map_err(|_| StoreError::Corrupt)
+    Ok(be_wasm_schema::decode(bytes)?)
 }
 
 fn wrap_key(key: Uuid, wrapped_by: &WrappedBy) -> Vec<u8> {

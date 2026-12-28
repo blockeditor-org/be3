@@ -42,6 +42,74 @@ pub mod types {
         Failed(String),
     }
 
+    /// What stands between the person and the session of the organization open, while none shows and
+    /// nothing waits for the person (`core-view.opening`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Opening {
+        /// Work under way, which ends in the session or in a failure: all the root says loads.
+        UnderWay(OpeningWork),
+        Failed(OpeningFailure),
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum OpeningWork {
+        /// The stack starts, and reads what this device keeps.
+        Starting,
+        /// It reaches its server for the first time.
+        Connecting,
+        /// It reads the account's settings, which name the session.
+        ReadingSettings,
+    }
+
+    /// Why no session opens.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct OpeningFailure {
+        pub why: NotOpened,
+        /// The same as the stack had it, for a report.
+        pub detail: String,
+        /// When it tries again by itself: none for what an instance started in its place would.
+        pub tries: Option<Tries>,
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum NotOpened {
+        /// What this device keeps does not read, which `core-command.start-over` removes.
+        Unreadable(Keeps),
+        /// Its server is not reached, and this device holds no copy to open meanwhile.
+        Unreached,
+        /// Its server is another build's.
+        OtherBuild,
+        /// The account's settings, which name the session, do not read, and its server would hand
+        /// them out the same again.
+        Settings,
+        Other,
+    }
+
+    /// What of this device's data does not read.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Keeps {
+        /// The accounts, with their keys: nothing of any of them can be opened.
+        Accounts,
+        /// What it holds of every organization, of every account.
+        Organizations,
+        /// What it holds of the organization open.
+        Organization,
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Tries {
+        /// It is trying.
+        Now,
+        /// In this many milliseconds from when this was told.
+        In(u64),
+    }
+
     /// The notification a push this device opened shows (`open-push`): titled with the block's
     /// name and naming its sender as this device knows them, never from what the sender wrote;
     /// pressing it opens `block` of `organization` (`open-pushed`).
@@ -901,6 +969,8 @@ pub mod types {
         /// What the block stack waits for the person to do, which the root
         /// shows its area for; none once an organization's blocks are open.
         pub waits_for: Option<CoreWait>,
+        /// What the session waits for otherwise, or why it does not open: none once it shows.
+        pub opening: Option<Opening>,
         /// The accounts this device keeps.
         pub accounts: Vec<AccountRow>,
         /// Adding an account, while the stack is at it.
@@ -1090,6 +1160,13 @@ pub mod types {
         /// Drop a block's unsent changes for good, which the root asks the
         /// person to confirm first.
         DiscardUnsent(BlockId),
+        /// Try again now what `opening` says it tries again by itself. What it does not, an
+        /// instance started in its place does.
+        TryAgain,
+        /// Remove what `opening` says does not read, for an instance started in its place to open
+        /// afresh: its accounts, or what it holds of the organization open. The root asks the
+        /// person to confirm it first.
+        StartOver,
         /// Open the account of this key, in the organization it was in last.
         OpenAccount(String),
         /// Open the account of this key, choosing its organization afresh.
@@ -1897,12 +1974,13 @@ pub use types::{
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
     CoreView, CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp,
     HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands,
-    Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow,
-    MembersArea, NewAccount, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PlacedAfter,
-    PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
-    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
-    SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown,
-    ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StackStateShown,
-    StackStopped, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
+    Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps, Leaving, MemberRole,
+    MemberRow, MembersArea, NewAccount, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
+    OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    PairingApproval, PairingRequest, PanMode, PlacedAfter, PreviewPicture, PreviewedHead,
+    PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState,
+    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside,
+    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
+    ShownPreview, ShownWindow, SigningIn, StackStateShown, StackStopped, StoredThumbnail,
+    SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
 };

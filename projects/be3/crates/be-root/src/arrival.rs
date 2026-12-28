@@ -115,5 +115,42 @@ impl Arrival {
     }
 }
 
+/// How long an instance that loaded may say nothing while the session waits for its answer, before
+/// it is judged not to respond. Said again as soon as it answers.
+const SILENT: Duration = Duration::from_secs(10);
+
+/// How often what may be silent is looked at. A frame longer after the last counts as this long, so
+/// a device that slept meanwhile judges nothing by its sleep.
+pub const HEARKENS: Duration = Duration::from_secs(1);
+
+/// How long whoever the session waits for has been silent.
+#[derive(Default)]
+pub struct Silence {
+    /// Which answer is waited for.
+    of: Cell<Option<u64>>,
+    waited: Cell<Duration>,
+    last: Cell<Duration>,
+}
+
+impl Silence {
+    /// Notes in the frame for `now` which answer the session waits for, if one of an instance that
+    /// loaded, and says whether it did not come for so long that the instance does not respond.
+    pub fn judge(&self, of: Option<u64>, now: Duration) -> bool {
+        let last = self.last.replace(now);
+        if self.of.replace(of) != of {
+            self.waited.set(Duration::ZERO);
+        } else if of.is_some() {
+            let since = now.saturating_sub(last).min(HEARKENS);
+            self.waited.set(self.waited.get() + since);
+        }
+        self.waited.get() >= SILENT
+    }
+
+    /// When to look again.
+    pub fn next(&self) -> Option<Duration> {
+        self.of.get().map(|_| self.last.get() + HEARKENS)
+    }
+}
+
 #[cfg(test)]
 mod tests;

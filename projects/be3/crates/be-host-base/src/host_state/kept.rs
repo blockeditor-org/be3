@@ -67,7 +67,7 @@ enum Opened {
 impl Opened {
     fn into_error(self) -> HostStateError {
         match self {
-            Self::Incompatible(problems) => HostStateError::from(problems),
+            Self::Incompatible(problems) => HostStateError::unreadable(problems),
             Self::Failed(error) => error,
         }
     }
@@ -96,29 +96,20 @@ fn with_schema(connection: Connection, schema: &str) -> Result<Connection, Opene
     Ok(connection)
 }
 
-/// Opens the database at `path` with `schema`; one an incompatible build made is deleted and
-/// made afresh, which the person is told of as `cleared`.
-pub fn open_or_clear(
-    path: &Path,
-    schema: &str,
-    cleared: &str,
-) -> Result<Connection, HostStateError> {
+/// Opens the database at `path` with `schema`.
+pub fn open(path: &Path, schema: &str) -> Result<Connection, HostStateError> {
+    with_schema(be_lib_sqlite_schema::open(path)?, schema).map_err(Opened::into_error)
+}
+
+/// `open`, but one an incompatible build made is deleted and made afresh, which the person is told
+/// of as `cleared`: for what they can do without.
+fn open_or_clear(path: &Path, schema: &str, cleared: &str) -> Result<Connection, HostStateError> {
     match with_schema(be_lib_sqlite_schema::open(path)?, schema) {
         Err(Opened::Incompatible(problems)) => {
-            for stale in [
-                path.to_owned(),
-                path.with_extension("sqlite3-wal"),
-                path.with_extension("sqlite3-shm"),
-            ] {
-                match std::fs::remove_file(&stale) {
-                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                        return Err(HostStateError::from(error.to_string()));
-                    }
-                    _ => {}
-                }
-            }
+            be_lib_sqlite_schema::delete(path)
+                .map_err(|error| HostStateError::from(error.to_string()))?;
             crate::notices::report(format!("{cleared}: {problems}"));
-            with_schema(be_lib_sqlite_schema::open(path)?, schema).map_err(Opened::into_error)
+            open(path, schema)
         }
         opened => opened.map_err(Opened::into_error),
     }
