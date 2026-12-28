@@ -25,7 +25,9 @@ use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::input::PointerId;
 use beui_view::types::window::{WindowId, WindowPlacement, WindowReport};
-use beui_view::types::{Align, Align2, Color, Direction, LayerLevel, Placement, PointerPress};
+use beui_view::types::{
+    Align, Align2, Color, Direction, Extent, LayerLevel, Placement, PointerPress,
+};
 use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2, vec2};
 use beui_view::window::WindowHandle;
 
@@ -1199,7 +1201,13 @@ fn DockBarFloats(dock: State, holder: BarHolder) -> NodeId {
             <DockBarFloat dock holder edge=DockEdge::Top align=DockAlign::Center taken={top} />
             <DockBarFloat dock holder edge=DockEdge::Top align=DockAlign::End taken={top} />
             <DockBarFloat dock holder edge=DockEdge::Bottom align=DockAlign::Start taken={bottom} />
-            <DockBarFloat dock holder edge=DockEdge::Bottom align=DockAlign::Center taken={bottom} />
+            <DockBarFloat
+                dock
+                holder
+                edge=DockEdge::Bottom
+                align=DockAlign::Center
+                taken={bottom}
+            />
             <DockBarFloat dock holder edge=DockEdge::Bottom align=DockAlign::End taken={bottom} />
             <DockBarFloat dock holder edge=DockEdge::Left align=DockAlign::Start taken={left} />
             <DockBarFloat dock holder edge=DockEdge::Left align=DockAlign::Center taken={left} />
@@ -1411,8 +1419,14 @@ fn DockBarLine(
     let scale = pixels_per_point();
     let padding = create_signal(Sides::all(margin));
     let held_in = NodeRef::new();
+    // As long as the edge whatever its padding, which is worked out from that length: a line that
+    // could be longer would widen its pane, and hold it open as it shrinks.
+    let (wide, high) = match edge.direction() {
+        Direction::Horizontal => (Extent::fraction(1.0), Extent::INTRINSIC),
+        Direction::Vertical => (Extent::INTRINSIC, Extent::fraction(1.0)),
+    };
     let built = view! {
-        <Frame padding={padding}>
+        <Frame width={wide} height={high} padding={padding}>
             <Frame @node_ref=&held_in align={float_align(edge, align)}>
                 <List @node_ref=&held direction={direction} spacing={margin}>
                     <ForEach value={bars}>|bar: TabId| {
@@ -1476,8 +1490,7 @@ fn DockBarLine(
         let Some(area) = area.get() else {
             return;
         };
-        // A line of no bars keeps no room for the others: as long as the edge, it would hold the pane
-        // at that length as it shrinks.
+        // A line of no bars has nothing to keep clear of the others.
         if bars.with(Vec::is_empty) {
             padding.set(resting(Sides::all(margin)));
             return;
@@ -1503,19 +1516,15 @@ fn DockBarLine(
                 }
             }
         };
-        // Never more than there is, or the room kept for the others would widen the pane.
-        let most = (room - margin).max(0.0);
-        let before = before.clamp(0.0, most);
-        let after = after.clamp(0.0, most - before);
         let mut sides = Sides::all(margin);
         match run {
             Direction::Horizontal => {
-                sides.left += before;
-                sides.right += after;
+                sides.left += before.max(0.0);
+                sides.right += after.max(0.0);
             }
             Direction::Vertical => {
-                sides.top += before;
-                sides.bottom += after;
+                sides.top += before.max(0.0);
+                sides.bottom += after.max(0.0);
             }
         }
         padding.set(resting(sides));
