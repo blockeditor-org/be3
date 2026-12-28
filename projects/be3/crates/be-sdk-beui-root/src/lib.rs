@@ -51,7 +51,7 @@ use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::platform::{Lost, PlatformHandle};
-use be_sdk_root::{Delivery, OwnShown, OwnSurface, OwnTree};
+use be_sdk_root::{Delivery, OwnShown, OwnSurface, OwnTree, PressAreas};
 use be_wasm_root_api::host::guest as host;
 use beui_core::accesskit::TreeUpdate;
 use beui_core::context::{Context, RendererInfo};
@@ -673,10 +673,18 @@ impl BeuiSurface {
 
     /// What the root tells of it each frame it shows it in (`Embedding::own_surfaces`).
     pub fn told(&self) -> OwnShown {
+        let areas = self.areas.borrow();
+        let (claims, keeps) = (areas.claims.iter(), areas.keeps_focus.iter());
         OwnShown {
             surface: self.id,
             serial: self.serial,
             handles_back: self.requests().handles_back,
+            presses: PressAreas {
+                claims: claims
+                    .map(|(modifiers, rect)| (*modifiers, self.pixels(*rect)))
+                    .collect(),
+                keeps_focus: keeps.map(|rect| self.pixels(*rect)).collect(),
+            },
         }
     }
 
@@ -977,13 +985,6 @@ impl BeuiSurface {
     pub fn layer(&self, id: LayerId, origin: Pos2) -> Layer {
         let whole = OwnSurface::new(self.id, self.canvas.size);
         let mut layer = whole.layer(id, origin, self.canvas.raster);
-        let areas = self.areas.borrow();
-        let claims = areas.claims.iter();
-        layer.input.claims = claims
-            .map(|(modifiers, rect)| (*modifiers, self.pixels(*rect)))
-            .collect();
-        let keeps = areas.keeps_focus.iter();
-        layer.input.keeps_focus = keeps.map(|rect| self.pixels(*rect)).collect();
         layer.keeps_finger = self.requests().keeps_finger;
         layer
     }
