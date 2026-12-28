@@ -19,7 +19,8 @@ fn a_place_key_begins_with_its_blocks_own_and_every_key_reads_back() {
         let row = super::row(Table::Listing, &listing, &7_u64);
         assert_eq!(row.key::<Listing>().unwrap(), listing);
     }
-    let commit = CommitId::from_hash(Hash::from_bytes([3; 32]));
-    let replaced = row(Table::Replaced, &commit, &());
-    assert_eq!(replaced.key::<CommitId>().unwrap(), commit);
+    let before = CommitId::from_hash(Hash::from_bytes([3; 32]));
+    let replaced = row(Table::Replaced, &ReplacedKey { block, before }, &());
+    let read: ReplacedKey = replaced.key().unwrap();
+    assert_eq!((read.block, read.before), (block, before));
 }

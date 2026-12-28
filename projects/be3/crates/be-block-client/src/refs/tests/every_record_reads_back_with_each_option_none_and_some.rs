@@ -189,9 +189,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             payload: some.then(|| vec![15]),
         };
         reads_back(&kept_rows::KeptEntry::to(&entry).unwrap());
-        // The table's row holds a block's set-aside edits, a list.
-        reads_back(&vec![SetAside {
-            id: Uuid::new_v4(),
+        reads_back(&SetAside {
             count: 2,
             kept: some.then(|| OpenEdits {
                 origin: 1,
@@ -204,7 +202,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 edits: std::collections::BTreeMap::from([(1, vec![5])]),
                 carried: vec![vec![6]],
             }),
-        }]);
+        });
         reads_back(&Unsent {
             head: some.then_some(commit(b"head")),
             since: 9,
