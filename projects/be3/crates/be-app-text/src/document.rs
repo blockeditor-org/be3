@@ -27,7 +27,7 @@ impl TextField for TextBody {
 
     fn settings(&self, content: &Content<TextBlock>) -> Option<(TextLanguage, TextIndentation)> {
         Some((
-            editor_language(content.field(ObjectId::ROOT, TextBlock::LANGUAGE)),
+            editor_language(&content.field(ObjectId::ROOT, TextBlock::LANGUAGE)),
             editor_indentation(content.field(ObjectId::ROOT, TextBlock::INDENTATION)),
         ))
     }
@@ -49,23 +49,24 @@ pub fn inside_block_url(bytes: &[u8], index: usize) -> bool {
         .any(|url| url.range.start + start < index && index < url.range.end + start)
 }
 
-pub const fn block_language(language: TextLanguage) -> be_type_text::TextLanguage {
-    match language {
-        TextLanguage::Markdown | TextLanguage::RichText => be_type_text::TextLanguage::Markdown,
-        TextLanguage::PlainText => be_type_text::TextLanguage::PlainText,
-        TextLanguage::Rust => be_type_text::TextLanguage::Rust,
-        TextLanguage::Zig => be_type_text::TextLanguage::Zig,
-        TextLanguage::Toml => be_type_text::TextLanguage::Toml,
-    }
+pub fn block_language(language: TextLanguage) -> be_type_text::TextLanguage {
+    be_type_text::TextLanguage::of(match language {
+        TextLanguage::Markdown | TextLanguage::RichText => "md",
+        TextLanguage::PlainText => "txt",
+        TextLanguage::Rust => "rs",
+        TextLanguage::Zig => "zig",
+        TextLanguage::Toml => "toml",
+    })
 }
 
-pub const fn editor_language(language: be_type_text::TextLanguage) -> TextLanguage {
-    match language {
-        be_type_text::TextLanguage::Markdown => TextLanguage::Markdown,
-        be_type_text::TextLanguage::PlainText => TextLanguage::PlainText,
-        be_type_text::TextLanguage::Rust => TextLanguage::Rust,
-        be_type_text::TextLanguage::Zig => TextLanguage::Zig,
-        be_type_text::TextLanguage::Toml => TextLanguage::Toml,
+/// What the editor takes a text to be in: one of a language it does not know is plain.
+pub fn editor_language(language: &be_type_text::TextLanguage) -> TextLanguage {
+    match language.extension() {
+        "md" => TextLanguage::Markdown,
+        "rs" => TextLanguage::Rust,
+        "zig" => TextLanguage::Zig,
+        "toml" => TextLanguage::Toml,
+        _ => TextLanguage::PlainText,
     }
 }
 

@@ -7,14 +7,10 @@ use super::*;
 #[test]
 fn text_in_any_language_answers_its_whole_text_as_one_document() {
     let source = "# Groceries\n\nOat milk and *rye* bread.\n";
-    for language in [
-        TextLanguage::Markdown,
-        TextLanguage::PlainText,
-        TextLanguage::Rust,
-        TextLanguage::Zig,
-        TextLanguage::Toml,
-    ] {
-        let content = TextBlock::new(source).with_language(language).content();
+    for language in ["md", "txt", "rs", "py"] {
+        let content = TextBlock::new(source)
+            .with_language(TextLanguage::of(language))
+            .content();
         let parts = PartReader::new(|_, _, _| panic!("text is loaded whole and reads no part"));
         assert_eq!(
             pollster::block_on(content.search_text(None, &HashSet::new(), parts)),
@@ -24,7 +20,7 @@ fn text_in_any_language_answers_its_whole_text_as_one_document() {
                 name: None,
                 body: Some(source.to_owned()),
             }]),
-            "{language:?} is one document of its whole text"
+            "{language} is one document of its whole text"
         );
     }
 }

@@ -36,7 +36,7 @@ fn a_text_file_becomes_a_text_block_and_back() {
     let source = b"pub fn a() {}\n";
     let content = from_file(None, "lib.rs", source);
     let decoded = TextContent::decode(&content).unwrap();
-    assert_eq!(decoded.root().language, TextLanguage::Rust);
+    assert_eq!(decoded.root().language, TextLanguage::of("rs"));
     assert_eq!(
         pollster::block_on(module.to_file(TextContent::CONTENT_TYPE, content.clone())),
         Ok(Some(PlainFile {
@@ -50,7 +50,7 @@ fn a_text_file_becomes_a_text_block_and_back() {
     let edited = from_file(Some(content), "lib.rs", b"pub fn a() {}\npub fn b() {}\n");
     let edited = TextContent::decode(&edited).unwrap();
     assert_eq!(TextBlock::text(&edited), "pub fn a() {}\npub fn b() {}\n");
-    assert_eq!(edited.root().language, TextLanguage::Rust);
+    assert_eq!(edited.root().language, TextLanguage::of("rs"));
 
     // The host makes a new block from a file with no client of its own: client 0 is the
     // sequence's loaded buffer, which no edit may claim.
