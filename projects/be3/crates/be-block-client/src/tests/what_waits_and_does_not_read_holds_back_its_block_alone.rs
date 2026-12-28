@@ -3,8 +3,9 @@ use be_type_text::TextBlock;
 use super::*;
 
 /// An operation a newer build wrote, or a damaged one, does not keep the account from opening: all
-/// that was made offline of other blocks goes up, and what was made of its own waits behind it,
-/// with what was made in a block it makes, until a build reads it.
+/// that was made offline of other blocks goes up, and what was made of its own waits, with what was
+/// made in a block it makes, until a build reads it. A block is not made while what waits of it does
+/// not read: that may move it from where others would see it.
 #[tokio::test]
 async fn what_waits_and_does_not_read_holds_back_its_block_alone() {
     let harness = Harness::start().await;
@@ -25,25 +26,27 @@ async fn what_waits_and_does_not_read_holds_back_its_block_alone() {
         let on = peer.local_head(note);
         peer.save(note, &TextBlock::of(said), on).await.unwrap();
     };
-    let (made, inside) = {
+    let (made, inside, later) = {
         let offline = harness.offline(&owner, &file.open(), &store);
         write(&offline, first, "away").await;
         write(&offline, second, "away").await;
         let made = note_offline(&offline, "made away", team).await;
         let inside = note_offline(&offline, "in it", made).await;
+        let later = note_offline(&offline, "made, and more", team).await;
         offline.write_waiting().unwrap();
-        (made, inside)
+        (made, inside, later)
     };
 
-    // Turns the first operation of each of `first` and `made` into one of another kind, or back.
+    // Turns the first operation of each of `first` and `made`, and the second of `later`, into one
+    // of another kind, or back.
     let turn = || {
         let database = rusqlite::Connection::open(&file.0).unwrap();
-        for block in [first, made] {
+        for (block, nth) in [(first, 0), (made, 0), (later, 1)] {
             let (key, mut value): (Vec<u8>, Vec<u8>) = database
                 .query_row(
                     "SELECT key, value FROM refs WHERE kind = ?1 AND instr(value, ?2) > 0
-                     ORDER BY key",
-                    rusqlite::params![refs::Table::Outbox.code(), block.as_bytes()],
+                     ORDER BY key LIMIT 1 OFFSET ?3",
+                    rusqlite::params![refs::Table::Outbox.code(), block.as_bytes(), nth],
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .unwrap();
@@ -74,10 +77,11 @@ async fn what_waits_and_does_not_read_holds_back_its_block_alone() {
                 _ => None,
             })
             .collect();
-        assert_eq!(failed, [first, made], "{outcomes:?}");
+        assert_eq!(failed, [first, made, later], "{outcomes:?}");
         assert_eq!(text(&owner, second).await, "away");
         assert_eq!(text(&owner, first).await, "before");
         assert!(owner.summary(made).await.is_err());
+        assert!(owner.summary(later).await.is_err());
         assert!(laptop.uncreated(made) && laptop.uncreated(inside));
         assert_eq!(text(&laptop, first).await, "away, and since");
         laptop.write_waiting().unwrap();
@@ -89,6 +93,7 @@ async fn what_waits_and_does_not_read_holds_back_its_block_alone() {
     assert_eq!(text(&owner, first).await, "away, and since");
     assert_eq!(text(&owner, made).await, "made away");
     assert_eq!(text(&owner, inside).await, "in it");
+    assert_eq!(text(&owner, later).await, "made, and more");
 
     harness.stop().await;
 }

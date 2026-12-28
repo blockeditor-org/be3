@@ -366,7 +366,7 @@ block's head when the first submission arrives.
   a seal made in another order is merged, never taken for held by its number.
 - A seal trims it: the journal starts from the seal's commit at the sequence it holds, keeping what
   came after. The server's is trimmed by the seal's publish itself (`Write::seals_journal`, kept
-  with the commit in the outbox (`Pending::journal`, with its tag) so a drained seal trims too),
+  with the commit in the outbox (`InJournals::seal`, with its tag) so a drained seal trims too),
   only as it wins the head; `Peer::rebase_journal` trims this device's, and `Peer::trim_journal` the
   server's with no new commit (a publish of the head on itself, which the server takes only from the
   holder; none for a base with no commit, which stays on this device). A seal says its tag and its
@@ -446,7 +446,7 @@ block's head when the first submission arrives.
   from the nearest commit both hold with the entries both count replayed on it by the type's module
   (`MergeBase::Replayed`, `Peer::shared_journal`, be-block-type-host's merge_base.rs;
   projects/be3/decisions/a_merge_base_replays_the_shared_entries.md). Entries trimmed from this
-  device's journal stay with the newest commit that waits for that (`Pending::numbered`); where
+  device's journal stay with the newest commit that waits for that (`InJournals::numbered`); where
   they are gone or of other formats, what waits is set aside (`Aside::Uncombined`), and a replica
   with nothing waiting is told `Resume::Uncombined`. A cut history of the block's head
   also holds the commit the server last took from this device (`left_head`). A device numbers
@@ -844,11 +844,13 @@ sends it. `Peer::write` does both.
   their creator, and `Peer::remove_member` removes one.
 - **What waits is kept in forms of its own** (`refs/kept_ops.rs`), never the protocol's
   types, which change with the server: it may be days of work made offline, and an update has to
-  read it. What a publish says of its block's journal is the exception, let go of by a build that
-  writes journals another way: the commit says itself what it counts of them. An operation that
+  read it. What a publish says of its block's journal is the exception, let go of whole by a build
+  that writes journals another way: the commit says itself what it counts of them, and is no longer
+  taken to be in the server's journal. An operation that
   does not read all the same (`Op::Unread`, a newer build's or a damaged one) stays as it is: the
-  drain says `Drained::Failed` of it and holds back what was made of its block since and in a
-  block it makes, and sends the rest.
+  drain says `Drained::Failed` of it and holds back what was made of its block since, the block's
+  making and what was made in it if that waits too, and sends the rest. How a form may grow is in
+  kept_ops.rs. `BlockParent` alone is be-block-graph's own, used by all that is saved.
 - **`Peer::drain`** publishes the outbox in order once attached and reports a
   `Drained` per block. A rejected publish whose remote head already contains
   the commit is settled, not diverged; an entry is settled once a published
@@ -913,7 +915,7 @@ sends it. `Peer::write` does both.
   the waiting commits it brings in aside with it, as they would be merged the same way again,
   and while it waits the drain sends it in their place (`Refs::merged_by_waiting`). Only the
   drain settles what a merge outside a session is refused for (`Replicas::merge_diverged`).
-  A commit whose edits the server's journal holds (`Pending::journaled`: a seal of the
+  A commit whose edits the server's journal holds (`InJournals::journaled`: a seal of the
   server's order, an open replica's merge of one, a merge of such seals alone) is taken back
   instead, in the drain (`Drained::TakenBack`) or as it is published
   (`Peer::take_back_refused`), since a copy set aside would keep them twice. The replica makes
