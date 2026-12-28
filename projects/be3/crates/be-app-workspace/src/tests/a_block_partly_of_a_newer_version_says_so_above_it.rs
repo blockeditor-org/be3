@@ -15,7 +15,7 @@ fn a_block_partly_of_a_newer_version_says_so_above_it() {
     fixture
         .test
         .snapshot("a_block_partly_of_a_newer_version_says_so_above_it");
-    assert!(!fixture.test.shown("workspace.damaged.delete"));
+    assert!(!fixture.test.shown("workspace.unreadable.delete"));
     fixture.test.set_size(Vec2::new(390.0, 800.0));
     fixture.settle();
     fixture
