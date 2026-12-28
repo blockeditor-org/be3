@@ -58,6 +58,7 @@ mod checkboxes_and_block_chips_line_up_with_their_text;
 mod classifies_markdown_image;
 mod code_is_painted_on_its_background;
 mod control_characters_take_the_room_of_their_names;
+mod each_language_is_saved_by_the_name_it_was;
 mod foreign_organization_url_is_not_an_embed;
 mod hex_view_keys_follow_apples_conventions_there_and_ctrls_elsewhere;
 mod image_embed_directive_uses_markdown_image;

@@ -1,8 +1,9 @@
 use super::*;
 use crate::packing::{ZSTD, pack};
 
-/// What `pack` gives of `text`, as its hash. When it changes, zstd or its level did: what is
-/// stored still opens, but nothing saved from then on deduplicates against it.
+/// What `pack` gives of `text`, as its hash. When it changes, zstd or its level did, and it may:
+/// record the new one. What is stored still opens (`SEALED` holds that, whatever the version, and
+/// must never be recorded again), but nothing saved from then on deduplicates against it.
 const PACKED: &str = "534145d3cfe36e2be7b423fc912087053b6fb6e93fb92d96019b088d4a5f20d1";
 /// `SEALED_TEXT` as a chunk sealed under the key of `keys(1)`.
 const SEALED: &str = "6265334b0000000000000000000000000000000101059dcecc9067b327ca9591a8f6ce2c189f3b67ceaf5c1078f8c896ef95a5d61fea24ac40edfdaf8aa6437030165112b53bd41d78ea623e76dd2d25bce24142";
