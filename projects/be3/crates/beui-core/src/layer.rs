@@ -10,7 +10,7 @@ use beui_types::{Pos2, Rect};
 
 use crate::node::ANCESTOR_LIMIT;
 
-use beui_types::{AboveEmbeds, InertBelow, LayerLevel, LayerReport, OpenLayer, layer::Scrim};
+use beui_types::{AboveEmbeds, InertBelow, LayerLevel, LayerReport, OpenLayer};
 
 #[derive(Default)]
 pub struct OpenLayers {
@@ -803,25 +803,6 @@ impl Document {
     fn paints_scrims(&self) -> bool {
         self.context()
             .is_none_or(|ctx| ctx.windows().paints_scrims())
-    }
-
-    pub fn overlay_scrims(&self, window: WindowId) -> Vec<Scrim> {
-        self.window_overlays(window)
-            .iter()
-            .filter_map(|(_, layer)| self.layer_scrim(layer))
-            .collect()
-    }
-
-    pub(crate) fn layer_scrim(&self, layer: &Layer) -> Option<Scrim> {
-        layer.content?;
-        let overlay = layer.overlay?;
-        let node = self.arena.get_as::<OverlayNode>(overlay);
-        let rect = self.node_rect(self.overlay_scrim(overlay))?;
-        (node.dims() && rect.is_positive()).then(|| Scrim {
-            rect,
-            color: self.preferences().resolve_color(node.scrim_color()),
-            radius: node.scrim_radius(),
-        })
     }
 
     fn window_overlays(&self, window: WindowId) -> Vec<(usize, Layer)> {

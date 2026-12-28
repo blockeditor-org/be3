@@ -10,10 +10,9 @@ use std::{
     time::Duration,
 };
 
-use crate::PressAreas;
 use crate::changes::{self, Marked, changed};
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
-use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
+use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, PressAreas, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_lib_ui_types::KeyChord;
 use be_lib_ui_types::input::{Input, Keystroke, Modifiers, PenPhase, TouchPhase};
@@ -385,12 +384,9 @@ struct State {
     /// What each screen's overlays paint, less its marks, in its points, as its last layout's
     /// frame report said (`frame-report.floating-painted`): drawn over the windows it opens.
     overlays: HashMap<ScreenId, Vec<Rect>>,
-    /// Where each screen takes a press while modifiers are held, ahead of the children it
-    /// places, in its points, as its last layout's frame report said (`frame-report.claims`).
-    claims: HashMap<ScreenId, Vec<be_sdk_api::PressClaim>>,
-    /// Where a press on each screen leaves the keyboard with the app's screen that has it, in its
-    /// points (`frame-report.keeps-focus`).
-    keeps_focus: HashMap<ScreenId, Vec<Rect>>,
+    /// Where each screen takes a press its own way, in its points, as its last layout's frame
+    /// report said (`frame-report.claims`, `frame-report.keeps-focus`).
+    press_areas: HashMap<ScreenId, PressAreas>,
     /// The view each screen's editor was handed when it last laid the screen out, in its points
     /// (`frame-report.laid-view`).
     laid_views: HashMap<ScreenId, (Rect, f32)>,
@@ -631,8 +627,7 @@ impl Embedded {
             contents: HashMap::default(),
             floats: HashMap::default(),
             overlays: HashMap::default(),
-            claims: HashMap::default(),
-            keeps_focus: HashMap::default(),
+            press_areas: HashMap::default(),
             laid_views: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
@@ -1777,11 +1772,20 @@ impl Embedded {
     /// Where its screens take a press their own way, each by the layer showing it (`layer`).
     pub(crate) fn press_areas(&self) -> Vec<(LayerId, PressAreas)> {
         let state = self.state.borrow();
-        let screens = state.claims.keys().chain(state.keeps_focus.keys());
-        let screens: HashSet<ScreenId> = screens.copied().collect();
-        let areas = screens.into_iter().filter_map(|screen| {
-            let areas = state.press_areas(screen)?;
-            Some((screen_layer(self.instance, screen), areas))
+        let areas = state.press_areas.iter().filter_map(|(screen, areas)| {
+            let pixels = raster(shown_from(&state.run, &state.painted, *screen)?);
+            let claims = areas.claims.iter();
+            let areas = PressAreas {
+                claims: claims
+                    .map(|(modifiers, rect)| (*modifiers, rect.scaled(pixels)))
+                    .collect(),
+                keeps_focus: areas
+                    .keeps_focus
+                    .iter()
+                    .map(|rect| rect.scaled(pixels))
+                    .collect(),
+            };
+            Some((screen_layer(self.instance, *screen), areas))
         });
         areas.collect()
     }
@@ -2815,19 +2819,6 @@ impl State {
         })
     }
 
-    /// Where `screen` takes a press its own way, in the pixels its layer shows.
-    fn press_areas(&self, screen: ScreenId) -> Option<PressAreas> {
-        let pixels = raster(shown_from(&self.run, &self.painted, screen)?);
-        let claims = self.claims.get(&screen).into_iter().flatten();
-        let keeps_focus = self.keeps_focus.get(&screen).into_iter().flatten();
-        Some(PressAreas {
-            claims: claims
-                .map(|claim| (claim.modifiers, claim.rect.scaled(pixels)))
-                .collect(),
-            keeps_focus: keeps_focus.map(|rect| rect.scaled(pixels)).collect(),
-        })
-    }
-
     /// The last frame of each screen that stays once the app's layout leaves it out
     /// (`frames_kept`): none of a view it anchored or a window it opened, which close for good
     /// once it leaves them out.
@@ -3259,8 +3250,7 @@ impl State {
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.floats.retain(|screen, _| laid_out(screen));
                 self.overlays.retain(|screen, _| laid_out(screen));
-                self.claims.retain(|screen, _| laid_out(screen));
-                self.keeps_focus.retain(|screen, _| laid_out(screen));
+                self.press_areas.retain(|screen, _| laid_out(screen));
                 self.laid_views.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
                 self.bars.retain(laid_out);
@@ -3360,12 +3350,14 @@ impl State {
                             .copied()
                             .collect(),
                     );
-                    // Only a press goes by these (`PressAreas`), so neither marks a change.
-                    let claims = report.claims.iter().copied();
-                    let claims = claims.filter(|claim| claim.modifiers.any()).collect();
-                    self.claims.insert(report.screen, claims);
-                    self.keeps_focus
-                        .insert(report.screen, report.keeps_focus.clone());
+                    // Only a press goes by these, so they mark no change.
+                    let claims = report.claims.iter();
+                    let claims = claims.filter(|claim| claim.modifiers.any());
+                    let areas = PressAreas {
+                        claims: claims.map(|claim| (claim.modifiers, claim.rect)).collect(),
+                        keeps_focus: report.keeps_focus.clone(),
+                    };
+                    self.press_areas.insert(report.screen, areas);
                     match report.laid_view {
                         Some(view) => {
                             keep(&mut self.laid_views, report.screen, (view.view, view.scale))

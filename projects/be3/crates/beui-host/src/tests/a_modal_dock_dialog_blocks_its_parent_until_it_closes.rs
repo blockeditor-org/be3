@@ -41,13 +41,7 @@ fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
         attended.with_untracked(|attended| attended.is_empty()),
         "without calling the dialog's attention"
     );
-    assert!(
-        harness
-            .document()
-            .overlay_scrims(crate::WindowId::MAIN)
-            .is_empty(),
-        "nor is it dimmed"
-    );
+    assert!(scrim_of(&harness, dialog).is_none(), "nor is it dimmed");
     pressed.update(|pressed| pressed.clear());
 
     dialogs.set(vec![(10, 1, true)]);
@@ -57,15 +51,9 @@ fn a_modal_dock_dialog_blocks_its_parent_until_it_closes() {
         Some(dialog),
         "made modal, the dialog takes the focus back"
     );
-    let dimmed = harness
-        .document()
-        .overlay_scrims(crate::WindowId::MAIN)
-        .into_iter()
-        .map(|scrim| scrim.rect)
-        .collect::<Vec<_>>();
     assert_eq!(
-        dimmed,
-        vec![harness.rect(harness.find("content.1"))],
+        scrim_of(&harness, dialog),
+        Some(harness.rect(harness.find("content.1"))),
         "a scrim dims the parent while the dialog blocks it"
     );
     let inside = harness.center(dialog);
