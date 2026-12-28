@@ -90,6 +90,9 @@ An action's result is wrong when running it again gives another. To find and rem
   runs the action. Its row in the index goes when re-storage next starts.
 - Relays answer what they hold for up to 20 minutes, and buck2's daemon keeps what it built: on each machine
   that built with it, `./scripts/buck kill`, kill the relay by PID (below) and remove `buck-out`.
+- A build still running while its checkout changes (a branch switched, a file edited) uploads a result under the
+  digest of what it read first. Stop the build itself (`./scripts/buck kill`) before switching: killing the script
+  that started it leaves it running.
 - Fix what made it depend on the machine before anyone builds it again. A builder's failed test is never such an
   entry: only one that passed is uploaded.
 
