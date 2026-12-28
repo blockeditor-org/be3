@@ -4,7 +4,7 @@ use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Image, ImageFit, NodeId, Pos2, Rect, Thumbhash, Vec2};
-use be_sdk_beui::{ContentFileReplace, Editor, fit_content};
+use be_sdk_beui::{ContentFileReplace, Editor, LiveExt, fit_content};
 
 use super::picture::{thumbhash, watch};
 use super::{filter, imported};
@@ -101,7 +101,7 @@ fn Artwork(
     thumbhash: Memo<Option<Thumbhash>>,
 ) -> NodeId {
     let room = create_signal(Vec2::ZERO);
-    let world = editor.world();
+    let world = editor.world().signal();
     let placeholder = create_memo(move || thumbhash.get().map(|thumbhash| thumbhash.size()));
     let shape = create_memo(move || {
         let Some(size) = image
@@ -122,7 +122,7 @@ fn Artwork(
     let built = view! {
         <Frame>
             <Bleed>
-                <Canvas @node_ref=&canvas view={editor.canvas()}>
+                <Canvas @node_ref=&canvas view={editor.canvas().signal()}>
                     <CanvasItem
                         x={move || shape.get().left()}
                         y={move || shape.get().top()}

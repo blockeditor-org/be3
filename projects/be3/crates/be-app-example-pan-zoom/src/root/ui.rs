@@ -7,7 +7,7 @@ use be_sdk_beui::beui::icons::ICON_PANEL_LEFT_OPEN;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{CursorIcon, NodeId, Rect, Vec2, pos2, vec2};
-use be_sdk_beui::{Editor, ZoomBar};
+use be_sdk_beui::{Editor, LiveExt, ZoomBar};
 
 const STAGE: &str = "stage";
 const CARDS_TAB: &str = "cards";
@@ -102,7 +102,7 @@ pub fn PanZoom(editor: Editor) -> NodeId {
     editor.content(&stage);
     editor.keep_fitted(|| Some(Fit::Area(Rect::from_min_size(pos2(0.0, 0.0), WORLD))));
 
-    let chrome = editor.chrome_shown();
+    let chrome = editor.chrome_shown().signal();
 
     view! {
         <Docking>
@@ -194,13 +194,13 @@ fn FocusRow(editor: Editor, index: usize, selected: Signal<Option<usize>>) -> No
 
 #[component]
 fn Stage(editor: Editor, selected: Signal<Option<usize>>) -> NodeId {
-    let scale = editor.scale();
+    let scale = editor.scale().signal();
     let canvas = NodeRef::new();
     editor.name_canvas(&canvas);
     view! {
         <Frame>
             <Bleed>
-                <Canvas @node_ref=&canvas view={editor.canvas()} @test_id={"pan_zoom.stage"}>
+                <Canvas @node_ref=&canvas view={editor.canvas().signal()} @test_id={"pan_zoom.stage"}>
                     <ForEach value={card_indices()}>|index: usize|
                         <CardView index scale={scale} selected={selected} />
                     </ForEach>
@@ -211,7 +211,7 @@ fn Stage(editor: Editor, selected: Signal<Option<usize>>) -> NodeId {
 }
 
 #[component]
-fn CardView(index: usize, scale: ReadSignal<f32>, selected: Signal<Option<usize>>) -> CanvasItem {
+fn CardView(index: usize, scale: Memo<f32>, selected: Signal<Option<usize>>) -> CanvasItem {
     let card: &'static Card = &CARDS[index];
     let chosen = create_memo(move || selected.get() == Some(index));
     let outline = create_memo(move || match chosen.get() {
@@ -262,6 +262,6 @@ fn CardView(index: usize, scale: ReadSignal<f32>, selected: Signal<Option<usize>
     }
 }
 
-fn scaled(scale: ReadSignal<f32>, base: f32) -> Memo<f32> {
+fn scaled(scale: Memo<f32>, base: f32) -> Memo<f32> {
     create_memo(move || (base * scale.get()).max(1.0))
 }

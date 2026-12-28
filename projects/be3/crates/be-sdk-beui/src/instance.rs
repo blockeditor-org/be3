@@ -382,7 +382,7 @@ fn take_turn(editor: Option<&crate::Editor>, document: &mut Document) {
 }
 
 fn shows_through(editor: Option<&crate::Editor>) -> bool {
-    editor.is_some_and(|editor| editor.placed_content().get_untracked().is_some())
+    editor.is_some_and(|editor| editor.placed_content().get().is_some())
 }
 
 fn steer(document: &mut Document, control: Option<DialogControl>, host: &EditorHost, view: &View) {

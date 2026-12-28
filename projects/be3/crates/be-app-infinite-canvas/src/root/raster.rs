@@ -1,3 +1,4 @@
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::canvas::Drawing;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -505,7 +506,7 @@ pub(crate) fn RasterGuideDrawing(
     corner: Memo<Pos2>,
 ) -> NodeId {
     let theme = use_theme();
-    let scale = state.editor().scale();
+    let scale = state.editor().scale().signal();
     let grid = state.raster.grid;
     let guide = create_memo(move || {
         let entity = entity.get()?;

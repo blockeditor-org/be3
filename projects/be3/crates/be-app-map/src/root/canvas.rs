@@ -1,3 +1,4 @@
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Interactive};
 use std::rc::Rc;
 
@@ -29,8 +30,8 @@ const HALO: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 200);
 #[component]
 pub(crate) fn MapCanvas(state: MapState) -> NodeId {
     let tiles_changed = state.tiles_changed;
-    let sized = state.editor().world();
-    let laid_out = state.editor().placed();
+    let sized = state.editor().world().signal();
+    let laid_out = state.editor().placed().signal();
     let world = create_memo(move || {
         state.displayed_region.track();
         sized.track();

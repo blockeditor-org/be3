@@ -1,4 +1,5 @@
 use be_sdk_beui::Editor;
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, icons::*};
@@ -140,7 +141,7 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                             (cursor.visible && !peek.get()).then_some(cursor)
                         }}
                         colors={session.colors}
-                        input={move || editor.editable().get() && connected.get() && !peek.get()}
+                        input={move || editor.editable().read() && connected.get() && !peek.get()}
                         wheel={program}
                         on_input={move |input: TerminalInput| session.input(input)}
                         on_wheel={move |wheel: TerminalWheel| session.wheel(wheel)}

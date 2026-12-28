@@ -1,3 +1,4 @@
+use be_sdk_beui::LiveExt;
 use std::rc::Rc;
 
 use be_sdk_beui::Editor;
@@ -35,7 +36,7 @@ pub fn World(editor: Editor) -> NodeId {
             (false, gems) => format!("{} of {gems} gems found.", world.found()),
         })
     });
-    let editable = editor.editable();
+    let editable = editor.editable().signal();
     let new_world = move || {
         if let Ok(edit) = hunt.read(|content| content.root().new_world(super::seed())) {
             hunt.operate(edit);

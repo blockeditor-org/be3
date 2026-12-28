@@ -223,7 +223,7 @@ impl Slides {
             };
             slides.block.operate(edit);
             let still = slides.selected.get_untracked() == Some(id);
-            if still && !slides.editor.presenting().get_untracked() {
+            if still && !slides.editor.presenting().get() {
                 slides.selected.set(Some(slide));
             }
             if let Some(notes) = notes {

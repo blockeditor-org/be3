@@ -194,8 +194,7 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
 
     let arriving = use_drop_site(
         Func::new(move |arrival: Arrival| {
-            state.editor().editable().get_untracked()
-                && arrival.blocks_into(state.block_id()).is_some()
+            state.editor().editable().get() && arrival.blocks_into(state.block_id()).is_some()
         }),
         Func::new(move |_: Arrival| {
             let rows: Vec<ClipRow> = untrack(|| edit.with(timeline::lane_rows));

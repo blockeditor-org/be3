@@ -512,22 +512,18 @@ Not listed: what keeps its name and its place.
 | `block_content`, `content_of` | `content(block).signal()` |
 | `related_content` | `ContentProjection::following` |
 | `editor.content(&node)` | `editor.frame(&node)` |
-| `read_only` | `!editable` |
-| `presence_visible` | `visible` |
 | `focused_block` | `focused` |
 | `watch::<W>`, `offered::<W>` | the subject's `Live` |
 | `watch_while::<W>` | the two callbacks of `Desktop` above, set while they are needed |
-| `canvas_rect`, `content_rect`, `frame_anchor` | `Surface`, but for `canvas_rect`, which the map, the PDF and the game read: `canvas().rect` |
+| `canvas_rect`, `content_rect`, `frame_anchor` | `Surface`, but for `canvas_rect`, which the map, the PDF and the game read |
 
 ## Building it
 
 Each lands by itself, callers moved, nothing kept beside it:
 
-1. What an editor is told of how it is shown (`editable`, `visible`, `presenting`, `chrome_shown`, `placed`,
-   `placed_content`, `pixels_per_point`, `canvas`, `world`, `scale`) as a `Live<T>` each, as what it is told of blocks and people is.
-2. `Opening`, `App::views`, and `ShownView` with its editor.
-3. The six objects only some apps get, and `Surface`, with the callbacks of its events and of `Desktop`'s.
-4. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore` and `BlockGraph` go. The
+1. `Opening`, `App::views`, and `ShownView` with its editor.
+2. The six objects only some apps get, and `Surface`, with the callbacks of its events and of `Desktop`'s.
+3. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore` and `BlockGraph` go. The
    apps' callers are moved by a script that can be run again.
 
 What must not get slower is what is read most: `info` for each row of the file tree, and `scale` and `canvas` at each step of a

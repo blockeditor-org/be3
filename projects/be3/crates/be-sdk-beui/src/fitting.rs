@@ -1,3 +1,4 @@
+use crate::LiveExt;
 use beui::Rect;
 use beui::reactive::*;
 
@@ -20,7 +21,7 @@ impl Editor {
         let world = self.world();
         let core = self.core();
         let area = create_memo(move || {
-            world.track();
+            world.read();
             fit.get().map(|fit| core.fit_area(fit))
         });
         create_effect(move || {

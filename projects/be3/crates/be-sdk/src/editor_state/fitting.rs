@@ -42,12 +42,12 @@ impl EditorCore {
     }
 
     pub fn fit_now(&self, fit: Option<Fit>) {
-        let shown = self.shown();
-        if shown.chrome && shown.placed_content.is_none() {
+        let shown = &self.0.shown;
+        if shown.chrome.get() && shown.placed_content.get().is_none() {
             self.fit_view();
             return;
         }
-        let (Some(fit), Some(world)) = (fit, shown.world) else {
+        let (Some(fit), Some(world)) = (fit, shown.world.get()) else {
             return;
         };
         let world = match fit {
@@ -57,6 +57,6 @@ impl EditorCore {
             }
             Fit::Area(rect) => rect,
         };
-        self.fit(world, shown.placed, f32::INFINITY);
+        self.fit(world, shown.placed.get(), f32::INFINITY);
     }
 }

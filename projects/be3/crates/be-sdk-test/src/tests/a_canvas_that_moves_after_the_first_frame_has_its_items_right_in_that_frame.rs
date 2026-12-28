@@ -1,3 +1,4 @@
+use be_sdk_beui::LiveExt;
 use beui::canvas::{Canvas, CanvasItem};
 use std::cell::Cell;
 
@@ -34,7 +35,7 @@ fn Moving(editor: Editor) -> NodeId {
     editor.name_canvas(&canvas);
     let bar = create_signal(false);
     BAR_SHOWN.with(|shown| shown.set(Some(bar)));
-    let view: ReadSignal<Option<CanvasView>> = editor.canvas();
+    let view: Memo<Option<CanvasView>> = editor.canvas().signal();
     view! {
         <List @node_ref=&content spacing=Space::None align=Align::Stretch>
             <Show value={move || bar.get()}>

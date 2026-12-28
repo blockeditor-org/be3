@@ -1,3 +1,4 @@
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::CanvasView;
 use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Drawing, Interactive};
 use std::cell::RefCell;
@@ -71,8 +72,8 @@ pub(crate) fn Stage(
 ) -> NodeId {
     let table = NodeRef::new();
     editor.name_canvas(&table);
-    let canvas = editor.canvas();
-    let world_size = editor.world();
+    let canvas = editor.canvas().signal();
+    let world_size = editor.world().signal();
     let annotations = create_linked_signal(move || {
         layout.track();
         Vec::<Annotation>::new()
@@ -83,7 +84,7 @@ pub(crate) fn Stage(
     });
     let bar = create_signal(Rect::ZERO);
 
-    let canvas_rect = editor.canvas_rect();
+    let canvas_rect = editor.canvas_rect().signal();
     // The table's camera in the frame's points, which the pointer, the hand bar and the
     // carries are in, by the corner of where the canvas was laid out.
     let view_now = move || {
@@ -694,7 +695,7 @@ fn SpotItem(spot: Spot, layout: Memo<Layout>, play: Play) -> CanvasItem {
 }
 
 #[component]
-fn FlightItem(id: ItemId, motion: Motion, canvas_rect: ReadSignal<Rect>) -> CanvasItem {
+fn FlightItem(id: ItemId, motion: Motion, canvas_rect: Memo<Rect>) -> CanvasItem {
     let flight = create_memo(move || {
         motion
             .flights

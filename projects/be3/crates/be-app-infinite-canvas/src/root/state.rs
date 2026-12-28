@@ -783,7 +783,7 @@ impl CanvasState {
         let picking_from = create_memo(move || {
             let (stage, at) = (stage.get(), picking_at.get());
             let seen = Rect::from_min_size(Pos2::ZERO, stage.size());
-            camera_view(editor.canvas().get(), editor.world().get(), seen, None)
+            camera_view(editor.canvas().read(), editor.world().read(), seen, None)
                 .map_or(stage.center(), |camera| {
                     camera.to_screen(pos2(at.x, at.y)) + stage.min.to_vec2()
                 })
@@ -942,8 +942,8 @@ impl CanvasState {
     /// it (`world_at`) has none either, and bails.
     pub(crate) fn camera(&self) -> Option<CanvasView> {
         camera_view(
-            self.editor.canvas().get_untracked(),
-            self.editor.world().get_untracked(),
+            self.editor.canvas().get(),
+            self.editor.world().get(),
             self.clear(),
             self.framed(),
         )
@@ -3724,7 +3724,7 @@ impl CanvasState {
             move |_, _| state.autosize_direct_editors(),
         );
         let state = self;
-        let visible = self.editor.presence_visible();
+        let visible = self.editor.visible().signal();
         create_effect_on(
             move || {
                 visible.track();
@@ -3774,7 +3774,7 @@ impl CanvasState {
 
     /// Whether what is dragged in from elsewhere can go on the canvas.
     pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
-        self.editor.editable().get_untracked()
+        self.editor.editable().get()
             && self.focused_editor.get_untracked().is_none()
             && (arrival.files().is_some()
                 || arrival.blocks_into(self.block_id()).is_some()
@@ -3867,7 +3867,7 @@ impl CanvasState {
     }
 
     fn publish_presence(&self) {
-        let cursor = self.editor.presence_visible().get_untracked().then(|| {
+        let cursor = self.editor.visible().get().then(|| {
             let color = self.cells.value().color.get().unwrap_or_else(|| {
                 let used = self
                     .peers
@@ -3954,7 +3954,7 @@ impl CanvasState {
     }
 
     fn fit_into_view_within(&self, bounds: WorldRect, max_scale: f32) {
-        let Some(view) = self.editor.canvas().get_untracked() else {
+        let Some(view) = self.editor.canvas().get() else {
             return;
         };
         let Some(camera) = self.camera() else {

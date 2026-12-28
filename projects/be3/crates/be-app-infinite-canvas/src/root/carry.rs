@@ -7,6 +7,7 @@
 //! copy of it would, and shows at home here meanwhile: the canvas it is dropped on takes
 //! them from this one (`CanvasState::take_arrival`).
 
+use be_sdk_beui::LiveExt;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -220,7 +221,7 @@ fn edge_scroll(state: CanvasState, surface: NodeRef) {
     let unregister = Rc::clone(&board);
     on_cleanup(move || unregister.unregister_scroller(edge));
     // The world moved under a still pointer: the place under it is another.
-    let camera = state.editor().canvas();
+    let camera = state.editor().canvas().signal();
     create_effect_on(
         move || camera.track(),
         move |_, _| {

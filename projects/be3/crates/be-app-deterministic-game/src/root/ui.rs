@@ -9,7 +9,7 @@ use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Editor, LoadingPane};
+use be_sdk_beui::{Editor, LiveExt, LoadingPane};
 use tabletop_api::{Board, Control, GameActionOption, GameScreen, Gesture, Spot};
 
 mod annotations;
@@ -312,7 +312,7 @@ fn GamePlay(
         let size = drawn.with(|layout| layout.size);
         editor.set_intrinsic_size((size.x > 0.0 && size.y > 0.0).then_some(size));
     });
-    let world = editor.world();
+    let world = editor.world().signal();
     editor.keep_fitted(|| Some(Fit::World));
     let layout = create_memo(move || drawn.with(|layout| layout.centered_in(world.get())));
     let steps = Steps { game, count, shown };
@@ -327,7 +327,7 @@ fn GamePlay(
     };
     let stage = NodeRef::new();
     editor.content(&stage);
-    let chrome = editor.chrome_shown();
+    let chrome = editor.chrome_shown().signal();
     view! {
         <List spacing=Space::None>
             <Show
