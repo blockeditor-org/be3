@@ -16,7 +16,7 @@ use be_sdk_beui::be_block_content::{BlockContent, CREATED_BY, SETTINGS, ViewStat
 use be_sdk_beui::be_sdk_ui::{BlockTypes, Reach, bytes_label};
 use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::beui::icons::{
-    Glyph, ICON_BOXES, ICON_CROWN, ICON_DATABASE, ICON_INBOX, ICON_PIN, ICON_ROTATE_CCW_CLOCK,
+    Glyph, ICON_BOXES, ICON_CLOCK, ICON_CROWN, ICON_DATABASE, ICON_INBOX, ICON_PIN, ICON_ROTATE_CCW_CLOCK,
     ICON_USERS, named,
 };
 use be_sdk_beui::beui::reactive::*;
@@ -25,7 +25,8 @@ use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode,
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
     AccessLevel, AccountRole, Arrival, BlockInfo, BlockList, BlockParent, BlockQuery, BlockSize,
-    BlockSizes, Blocks, ChildOperations, Editor, Press, RoleWatch, label_glyph,
+    BlockSizes, Blocks, ChildOperations, Editor, Press, Recent, RoleWatch, SavedDocument,
+    label_glyph,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
 use uuid::Uuid;
@@ -36,6 +37,10 @@ use super::ui::Carried;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Schema)]
 #[schema(unfrozen, closed)]
 pub(crate) enum RowKey {
+    /// "Recent": the shell's tabs shown last.
+    Recent,
+    /// One of them, by the view of its document shown last.
+    RecentTab(Uuid),
     Block(Vec<Uuid>),
     /// "Offered to you": the blocks whose owners offered them to this account.
     Offered,
@@ -133,6 +138,8 @@ pub(crate) struct Outlined {
     /// Whether what is above it is deleted.
     trashed: bool,
     open: bool,
+    /// The other blocks of a tab shown last.
+    with: Vec<Uuid>,
     /// What a row that shows no block says.
     note: String,
 }
@@ -147,6 +154,7 @@ impl Outlined {
             section: None,
             trashed: false,
             open: false,
+            with: Vec::new(),
             note: String::new(),
         }
     }
@@ -160,6 +168,7 @@ impl Outlined {
             section: None,
             trashed: false,
             open: false,
+            with: Vec::new(),
             note: note.to_owned(),
         }
     }
@@ -167,6 +176,7 @@ impl Outlined {
     /// The row where it shows no block: a heading or a note.
     fn row(&self) -> Row {
         let (label, glyph) = match self.key {
+            RowKey::Recent => ("Recent", ICON_CLOCK),
             RowKey::Offered => ("Offered to you", ICON_CROWN),
             RowKey::Shared => ("Shared with me", ICON_USERS),
             RowKey::Orphans => ("Recently Deleted", ICON_ROTATE_CCW_CLOCK),
@@ -178,7 +188,8 @@ impl Outlined {
                     ..Row::note(self.key.clone(), self.depth, "Pinned")
                 };
             }
-            RowKey::Block(_)
+            RowKey::RecentTab(_)
+            | RowKey::Block(_)
             | RowKey::Offer(_)
             | RowKey::Note(_)
             | RowKey::SharedNote
@@ -256,6 +267,7 @@ struct Opened {
     shared_closed: bool,
     system: bool,
     unfiled: bool,
+    recent_closed: bool,
 }
 
 impl ViewStateKind for Opened {
@@ -268,6 +280,7 @@ struct Folded {
     shared_closed: bool,
     system_open: bool,
     unfiled_open: bool,
+    recent_closed: bool,
 }
 
 const GRACE: Duration = Duration::from_millis(300);
@@ -597,6 +610,7 @@ impl Tree {
                         shared_closed: opened.shared_closed,
                         system_open: opened.system,
                         unfiled_open: opened.unfiled,
+                        recent_closed: opened.recent_closed,
                     });
                 }
             },
@@ -608,6 +622,7 @@ impl Tree {
                     shared_closed,
                     system_open,
                     unfiled_open,
+                    recent_closed,
                 } = folded.get();
                 expanded.sort_unstable();
                 collapsed.sort_unstable();
@@ -618,6 +633,7 @@ impl Tree {
                     shared_closed,
                     system: system_open,
                     unfiled: unfiled_open,
+                    recent_closed,
                 }
             },
         );
@@ -649,6 +665,7 @@ impl Tree {
         let role = editor.watch::<RoleWatch>();
         let my_files = my_files(host.organization_id(), host.account_id());
 
+        let recent = recent_tabs(editor);
         let placed = KeyedStore::new();
         let tree = Self {
             outline: create_signal(Vec::new()),
@@ -733,6 +750,7 @@ impl Tree {
                 open,
                 list: &list,
             };
+            outline.recent(recent.get(), !folded.recent_closed);
             if !guest {
                 match failed {
                     Some(why) => outline.push(Outlined::note(RowKey::Note(Vec::new()), 0, &why)),
@@ -861,6 +879,7 @@ impl Tree {
 
     pub(crate) fn toggle(&self, key: &RowKey, expanded: bool) {
         match key {
+            RowKey::Recent => self.fold(|folded| folded.recent_closed ^= true),
             RowKey::Orphans => self.fold(|folded| folded.orphans_open ^= true),
             RowKey::Shared => self.fold(|folded| folded.shared_closed ^= true),
             RowKey::System => self.fold(|folded| folded.system_open ^= true),
@@ -878,7 +897,8 @@ impl Tree {
                     false => set.remove(&id),
                 });
             }
-            RowKey::Offered
+            RowKey::RecentTab(_)
+            | RowKey::Offered
             | RowKey::Offer(_)
             | RowKey::Note(_)
             | RowKey::SharedNote
@@ -917,6 +937,23 @@ impl Tree {
             self.fold(|folded| folded.system_open = true);
         }
     }
+}
+
+/// The view block of the shell the files are shown in, which keeps the tabs it showed last.
+pub(crate) fn shell_view(editor: Editor) -> Option<Uuid> {
+    let own = editor.blocks().info(editor.view_block()?)?;
+    match own.parent {
+        Some(BlockParent::Block(shell)) => Some(shell),
+        _ => None,
+    }
+}
+
+fn recent_tabs(editor: Editor) -> Memo<Vec<Vec<SavedDocument>>> {
+    create_memo(move || {
+        let kept = shell_view(editor).map(|shell| editor.view_state::<Recent>().get_in(shell));
+        let recent = kept.and_then(|kept| kept.ok().flatten());
+        recent.unwrap_or_default().listed()
+    })
 }
 
 fn pinned_in(editor: Editor, section: Uuid) -> Vec<Uuid> {
@@ -1003,6 +1040,28 @@ impl Outline<'_> {
             if entered {
                 let children = (self.list)(BlockQuery::References(id));
                 self.walk(listed(children), &[id], 3, false, None);
+            }
+        }
+    }
+
+    /// The tabs shown last, while there are any: each by its document shown last, with the others.
+    fn recent(&mut self, tabs: Vec<Vec<SavedDocument>>, open: bool) {
+        if tabs.is_empty() {
+            return;
+        }
+        self.push(Outlined {
+            open,
+            ..Outlined::note(RowKey::Recent, 0, "")
+        });
+        for documents in tabs.into_iter().filter(|_| open) {
+            let [shown, others @ ..] = &documents[..] else {
+                continue;
+            };
+            if let Some(view) = shown.view.block() {
+                self.push(Outlined {
+                    with: others.iter().map(|held| held.block).collect(),
+                    ..Outlined::block(RowKey::RecentTab(view), 1, shown.block)
+                });
             }
         }
     }
@@ -1113,6 +1172,14 @@ fn watch_row(
         });
         create_memo(move || listing.read().ok())
     });
+    let naming = client.clone();
+    let beside = KeyedItems::new(move |id| {
+        let naming = naming.clone();
+        create_memo(move || {
+            let info = naming.info(id)?;
+            Some(info.label(editor.block_types().as_ref()).name)
+        })
+    });
     create_memo(move || {
         let place = placed.try_get(&key)?.get();
         let Some(id) = place.id else {
@@ -1143,6 +1210,12 @@ fn watch_row(
             // A container listed sorted keeps its own order: nothing is dropped among its children.
             row.orders_children = false;
             row.sorted = Some(sort);
+        }
+        let names = beside.map(place.with.clone());
+        let names = names.items().iter().filter_map(|name| name.get());
+        let names: Vec<String> = names.collect();
+        if !names.is_empty() {
+            row.detail = Some(format!("with {}", names.join(", ")));
         }
         let unfiled = (place.section == Some(RowKey::Unfiled)).then_some(id);
         if let Some(used) = uses.map(unfiled.into_iter().collect()).items().first() {
@@ -1200,7 +1273,10 @@ fn describe(
         None => source != BlockParent::Detached,
     };
     // A pin and an offer only point at the block: what is done with it is done where it is.
-    let pointer = matches!(place.key, RowKey::Pinned(_) | RowKey::Offer(_));
+    let pointer = matches!(
+        place.key,
+        RowKey::Pinned(_) | RowKey::Offer(_) | RowKey::RecentTab(_)
+    );
     let workspace = place.depth == 0;
     let expandable = workspace || (!pointer && !is_reference && !info.references.is_empty());
     let label = info.label(types).deleted(info.deleted && !place.trashed);
