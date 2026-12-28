@@ -310,6 +310,35 @@ impl Children {
         body.or_else(surface).or_else(child)
     }
 
+    /// The keyboard went into `layer`: the body of the root's dock that shows, as `docked_into` says.
+    /// An ask for another body ends, as the person went elsewhere meanwhile.
+    pub fn went_into(&mut self, layer: LayerId) -> Option<ChildId> {
+        let into = self.docked_into(layer);
+        if let Some(asked) = self.root_dock.ask.filter(|_| into.is_some())
+            && !self.docked_holds(asked, layer)
+        {
+            self.root_dock.ask = None;
+        }
+        into
+    }
+
+    /// Whether `layer` shows the body `asked` of the root's dock, or something in it.
+    fn docked_holds(&self, asked: ChildId, layer: LayerId) -> bool {
+        let mut bodies = self.root_dock.bodies.iter();
+        self.docked_into(layer) == Some(asked)
+            || bodies.find(|body| body.body == asked).is_some_and(|body| {
+                self.joined_in(body)
+                    .any(|held| self.owner_holds(held, layer))
+            })
+    }
+
+    /// The bodies of joined docks shown in `body` of the root's.
+    fn joined_in<'a>(&'a self, body: &'a TabAsk) -> impl Iterator<Item = &'a TabAsk> {
+        let shown =
+            move |held: &&TabAsk| (held.editor, held.view) == (body.editor, ViewId(body.tab));
+        self.bodies.iter().filter(shown)
+    }
+
     /// Where the root's dock's ask for the keyboard moves it.
     pub(super) fn docked_keyboard(
         &mut self,
@@ -319,13 +348,7 @@ impl Children {
         let asked = self.root_dock.ask?;
         let bodies = &self.root_dock.bodies;
         let body = bodies.iter().find(|body| body.body == asked)?;
-        let shown = |held: &&TabAsk| (held.editor, held.view) == (body.editor, ViewId(body.tab));
-        let holds = |focused| {
-            let mut joined = self.bodies.iter().filter(shown);
-            self.docked_into(focused) == Some(asked)
-                || joined.any(|held| self.owner_holds(held, focused))
-        };
-        if focused.is_some_and(holds) {
+        if focused.is_some_and(|focused| self.docked_holds(asked, focused)) {
             self.root_dock.ask = None;
             return None;
         }
@@ -335,7 +358,7 @@ impl Children {
             .waiting_bodies()
             .any(|(editor, view, _)| (editor, view) == (body.editor, ViewId(body.tab)));
         let stands = |held: &TabAsk| self.body_layer(held).is_some_and(drawn);
-        if unshown && !self.bodies.iter().filter(shown).any(stands) {
+        if unshown && !self.joined_in(body).any(stands) {
             return None;
         }
         let layer = self.root_dock.layer(body).filter(|layer| drawn(*layer))?;

@@ -255,16 +255,16 @@ the system's does. The root holds a page open (`Children::take_opened_docked`) u
 drawn its content (`Embedded::loading`) and its dock has joined.
 
 Where nothing slides, a pane goes on showing what it did, over the tab that takes its place, until that
-one is whole, or for `LOADING_GRACE` at most however many tabs go by (`leaving.rs`; `waited` is the wait of
-both). So does a document whose first link puts it in a group with what it opened: it stays over the
+one is whole, or for `LOADING_GRACE` at most however many tabs go by (`leaving.rs`; `waited` is the wait
+of both). So does a document whose first link puts it in a group with what it opened: it stays over the
 group, strip and all. What stays is `inert`: it takes no press, has no keyboard and is not read, its
-editor's layers too (`LayerInput::inert`), and so is what lies beneath, which may be drawn long before all
-of it is whole: what is typed meanwhile reaches neither, and a tab given the keyboard takes it as its page
-is seen (`State::keep_keyboard_from`). What is seen though
-the state shows another, there or beneath a page that slides, still counts as visible to the editors
-joined to the dock (`State::linger`), which draw no other bodies. The panel of a gathered dock, a
-stacked page switched to without a slide, and a `see_through` tab, behind which the new one would show,
-hold nothing: there the new one shows as far as it is.
+editor's layers too (`LayerInput::inert`), and so is what lies beneath, which may be drawn long before
+all of it is whole: what is typed meanwhile reaches neither, and a tab given the keyboard takes it as
+its page is seen (`State::keep_keyboard_from`). What is seen though the state shows another, there or
+beneath a page that slides, still counts as visible to the editors joined to the dock (`State::linger`),
+which draw no other bodies. The panel of a gathered dock, a stacked page switched to without a slide,
+and a `see_through` tab, behind which the new one would show, hold nothing: there the new one shows as
+far as it is.
 
 `DockState::documents_of` is what says which tab a tab or document is in, as the person knows it, that tab's
 documents, and which of them it is, for the bar, the switchers and going back alike.
