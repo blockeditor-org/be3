@@ -25,6 +25,7 @@ mod a_block_not_on_this_device_opened_offline_is_said_to_open_online;
 mod a_block_opened_again_as_it_closes_opens_again;
 mod a_block_opened_and_closed_again_as_it_rejoins_closes;
 mod a_block_opened_without_access_opens_once_the_account_has_it;
+mod a_block_out_of_reach_when_last_heard_of_loads_until_the_first_connect_ends;
 mod a_block_read_once_an_editor_has_it_open_is_read_as_it_is;
 mod a_block_reopened_while_its_rejoin_is_held_opens_again_holding_its_journaled_edits;
 mod a_block_sent_while_its_replica_owes_a_seal_is_asked_for_it_once;
@@ -209,6 +210,8 @@ struct Quiet {
     contents: std::collections::HashMap<Uuid, Vec<u8>>,
     /// The blocks found locked, until keys arrive.
     locked: std::collections::HashSet<Uuid>,
+    /// Whether it connects for the first time.
+    connecting: bool,
 }
 
 impl Host for Quiet {
@@ -238,6 +241,10 @@ impl Host for Quiet {
     fn report(shared: &Arc<Mutex<Self>>, _: Option<Uuid>, message: String) {
         eprintln!("{message}");
         shared.lock().unwrap().reported.push(message);
+    }
+
+    fn connecting(shared: &Arc<Mutex<Self>>) -> bool {
+        shared.lock().unwrap().connecting
     }
 
     fn set_locked(shared: &Arc<Mutex<Self>>, block: Uuid, locked: bool) {

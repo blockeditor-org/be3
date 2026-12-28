@@ -3513,6 +3513,12 @@ impl<H: Host> Replicas<H> {
                     }
                     // It opens once the account may view it (`take_openings_due`).
                     if cannot_join(peer, block) {
+                        // What is kept may be out of date, and the server is about to say.
+                        let hidden = !peer.uncreated(block) && !peer.is_attached();
+                        if hidden && H::connecting(shared) {
+                            self.unlinked.insert(block);
+                            return Ok(());
+                        }
                         self.unopened
                             .insert(block, be_sdk_type_guest::Retry::default());
                         return match peer.uncreated(block) {
