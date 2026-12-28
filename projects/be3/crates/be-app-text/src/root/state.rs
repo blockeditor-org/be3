@@ -78,6 +78,9 @@ pub(crate) struct Inner {
     pub embed_children: RefCell<HashMap<FocusedEmbed, ChildState>>,
     published_cursor: Cell<Option<TextCursor>>,
     pub focus_confirmed: Cell<bool>,
+    /// The view had the keyboard when a text of it last looked: one built anew, back from its bytes,
+    /// was not given it.
+    pub had_keyboard: Cell<bool>,
     pub hex_pending_nibble: Cell<Option<u8>>,
     pub hex_selection_anchor: Cell<Option<usize>>,
 }
@@ -154,6 +157,7 @@ impl State {
                 embed_children: RefCell::new(HashMap::new()),
                 published_cursor: Cell::new(None),
                 focus_confirmed: Cell::new(false),
+                had_keyboard: Cell::new(false),
                 hex_pending_nibble: Cell::new(None),
                 hex_selection_anchor: Cell::new(None),
             }),

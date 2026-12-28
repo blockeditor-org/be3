@@ -84,7 +84,7 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
     });
 
     select_where_opened(state);
-    caret_when_given_the_keyboard(state);
+    caret_when_given_the_keyboard(state, surface);
     view! {
         <TextArea
             state={state.text}
@@ -105,24 +105,24 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
     }
 }
 
-/// An empty text given the keyboard (an editor that just made it handed it over, as a deck's
-/// "Add notes" does) puts its caret in the text, so typing starts there. It watches this
+/// A text given the keyboard (its tab shown, a double click on it in the files, an editor that just
+/// made it, as a deck's "Add notes" does) puts its caret in the text, so typing starts there: where
+/// the caret was, or at the start. It watches this
 /// instance's own views (`Editor::has_keyboard`), not the app's: every text of the app shares one
-/// document, and another empty text taking the caret would take the keyboard from this one.
-fn caret_when_given_the_keyboard(state: State) {
+/// document, and another text taking the caret would take the keyboard from this one.
+fn caret_when_given_the_keyboard(state: State, surface: NodeRef) {
     let keyboard = state.editor.has_keyboard();
     let editable = state.editable();
     let armed = StoredCell::new(false);
-    let had = StoredCell::new(false);
     create_effect(move || {
         let given = keyboard.get();
         state.text.content().track();
         if !given {
-            had.set(false);
+            state.inner().had_keyboard.set(false);
             armed.set(false);
             return;
         }
-        if !had.replace(true) {
+        if !state.inner().had_keyboard.replace(true) {
             armed.set(true);
         }
         untrack(|| {
@@ -131,10 +131,15 @@ fn caret_when_given_the_keyboard(state: State) {
             }
             armed.set(false);
             let empty = state.text.bytes().is_empty();
-            // Whatever else has the focus is what the window gave its first focusable (a window
-            // that has just taken the keyboard does), which is not the person's choice; an
-            // embed they pressed into is.
-            if empty && editable.get() && state.focused_embed.get_untracked().is_none() {
+            // The text's scroll has the focus where the window gave it to its first focusable (a
+            // window that has just taken the keyboard does), which is not the person's choice, and
+            // in an empty text nothing is; a field or an embed they pressed into is.
+            let chosen = !empty
+                && focused_node().is_some()
+                && !surface
+                    .try_get()
+                    .is_some_and(|surface| surface.focus_is_within());
+            if !chosen && editable.get() && state.focused_embed.get_untracked().is_none() {
                 state.text.focus();
             }
         });

@@ -400,7 +400,7 @@ one takes the keyboard back, unless it went elsewhere meanwhile. A child never
 reads what its placer's view stores (`Placer` names the app with a plain
 string), as a child's effects can outlive the placer's view.
 
-An empty text block given the keyboard puts its caret in its text. It reads its
+A text block given the keyboard puts its caret in its text. It reads its
 own views' keyboard (`Editor::has_keyboard`), not the document's
 (`use_document_keyboard`): an app's instances share one document, and an
 instance reading the document's would act on a keyboard given to another.
