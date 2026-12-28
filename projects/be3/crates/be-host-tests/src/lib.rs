@@ -231,10 +231,10 @@ impl Host {
         }
     }
 
-    fn put_on_phone(&mut self) -> Result<(), String> {
+    fn put_on_phone(&mut self, held: in_process::Held) -> Result<(), String> {
         match self {
             Self::Process(_) => Err("a host in a process of its own has its own window".to_owned()),
-            Self::InProcess(host) => host.put_on_phone(),
+            Self::InProcess(host) => host.put_on_phone(held),
         }
     }
 
@@ -415,11 +415,22 @@ impl HostTest {
     /// which shows `shown`: a host run in process only.
     pub fn restart_on_a_phone(&mut self, shown: &str) {
         self.steps.push("# on a phone".to_owned());
+        self.restart_held(in_process::Held::Upright, shown);
+    }
+
+    /// As [`HostTest::restart_on_a_phone`] does, the phone on its side with its camera's cutout at
+    /// the left.
+    pub fn restart_on_a_phone_on_its_side(&mut self, shown: &str) {
+        self.steps.push("# on a phone on its side".to_owned());
+        self.restart_held(in_process::Held::OnItsSide, shown);
+    }
+
+    fn restart_held(&mut self, held: in_process::Held, shown: &str) {
         let put = self
             .host
             .as_mut()
             .expect("the host is still open")
-            .put_on_phone();
+            .put_on_phone(held);
         if let Err(error) = put {
             self.fail(&format!("the host was not put on a phone: {error}"));
         }
@@ -461,7 +472,7 @@ impl HostTest {
         let host = self.host.as_mut().expect("the host is still open");
         let started = match host {
             Host::Process(_) => Err("a host in a process of its own is not recorded".to_owned()),
-            Host::InProcess(host) => (host.put_on_phone())
+            Host::InProcess(host) => (host.put_on_phone(in_process::Held::Upright))
                 .and_then(|()| host.record_start(into, hung))
                 .and_then(|()| host.restart()),
         };
