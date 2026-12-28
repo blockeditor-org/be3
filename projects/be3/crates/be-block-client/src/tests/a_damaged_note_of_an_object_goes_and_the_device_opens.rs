@@ -1,9 +1,9 @@
 use super::*;
 
-/// The device's notes of objects no block names yet are of every organization. One that does not
-/// read goes, and leaves its object where it is: nothing else stops opening for it.
+/// The device's notes of objects no block names yet are of every organization. A damaged
+/// one goes, and leaves its object where it is: nothing else stops opening for it.
 #[tokio::test]
-async fn a_note_of_an_object_that_does_not_read_goes_and_the_device_opens() {
+async fn a_damaged_note_of_an_object_goes_and_the_device_opens() {
     let harness = Harness::start().await;
     let owner = harness.owner("owner@example.com").await;
     let file = RefsFile::new();
@@ -24,7 +24,10 @@ async fn a_note_of_an_object_that_does_not_read_goes_and_the_device_opens() {
     let unnamed = refs::Table::Unnamed.code();
     let database = || rusqlite::Connection::open(&file.0).unwrap();
     let damaged = database()
-        .execute("UPDATE refs SET value = X'ff' WHERE kind = ?1", [unnamed])
+        .execute(
+            "UPDATE refs SET value = substr(value, 1, length(value) - 1) WHERE kind = ?1",
+            [unnamed],
+        )
         .unwrap();
     assert_eq!(damaged, objects.len());
 
