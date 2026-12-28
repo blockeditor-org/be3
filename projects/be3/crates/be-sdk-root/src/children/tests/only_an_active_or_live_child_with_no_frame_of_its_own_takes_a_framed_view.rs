@@ -46,7 +46,12 @@ fn only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view() {
     let taking = framing(&placed, &screens, &rules(&none, &none));
     assert_eq!(
         taking,
-        [(EditorInstanceId(1), ViewId::MAIN, ChildId(5), Uuid::from_bytes([1; 16]))]
+        [(
+            EditorInstanceId(1),
+            ViewId::MAIN,
+            ChildId(5),
+            Uuid::from_bytes([1; 16])
+        )]
     );
 
     // One taken back from the frame, or as an active child, leaves it to the next.

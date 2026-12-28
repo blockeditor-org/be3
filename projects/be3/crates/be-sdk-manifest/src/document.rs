@@ -246,8 +246,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for InOrder<T> {
 }
 
 fn block_type(source: &str) -> Result<Uuid, ManifestError> {
-    Uuid::parse_str(source)
-        .map_err(|_| ManifestError::InvalidBlockType)
+    Uuid::parse_str(source).map_err(|_| ManifestError::InvalidBlockType)
 }
 
 fn edits(source: Option<&str>) -> Result<Edits, ManifestError> {
@@ -338,8 +337,7 @@ impl BlockTypeDocument {
 
 impl EditorDocument {
     fn into_manifest(self, name: String) -> Result<EditorManifest, ManifestError> {
-        let id = Uuid::parse_str(&self.id)
-            .map_err(|_| ManifestError::InvalidEditorId)?;
+        let id = Uuid::parse_str(&self.id).map_err(|_| ManifestError::InvalidEditorId)?;
         let edits = edits(self.edits.as_deref())?;
         let templates = self
             .templates
@@ -377,10 +375,7 @@ impl EditorDocument {
             opens: self
                 .opens
                 .iter()
-                .map(|editor| {
-                    Uuid::parse_str(editor)
-                        .map_err(|_| ManifestError::InvalidEditorId)
-                })
+                .map(|editor| Uuid::parse_str(editor).map_err(|_| ManifestError::InvalidEditorId))
                 .collect::<Result<_, _>>()?,
             exporters: self
                 .exporters

@@ -856,10 +856,7 @@ fn shown_row(
 pub fn value_block_filter(field_name: &str, request: DatabaseBlockPickRequest) -> BlockFilter {
     BlockFilter {
         name: field_name.to_owned(),
-        block_types: request
-            .block_type
-            .into_iter()
-            .collect(),
+        block_types: request.block_type.into_iter().collect(),
         excluded: Vec::new(),
         templates: false,
         place: None,

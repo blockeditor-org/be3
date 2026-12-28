@@ -53,8 +53,7 @@ const COUNTER_APP: &str = r#"{"id":"be3.counter","name":"Counter","version":"0.1
 const INSTANCE: u64 = 7;
 
 /// The counter's editor, as its manifest names it.
-const COUNTER_EDITOR: Uuid =
-    *Uuid::from_u128(0x1c13640d_d444_4406_b19b_3fa0c75a073a).as_bytes();
+const COUNTER_EDITOR: Uuid = *Uuid::from_u128(0x1c13640d_d444_4406_b19b_3fa0c75a073a).as_bytes();
 
 /// An app that holds an editor of the stack's by its grant, as the root has the sandbox hand it
 /// over (`Grant::Sibling`): what the two say of the editor crosses the pipe between them alone.

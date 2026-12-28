@@ -21,16 +21,11 @@ fn an_app_opens_a_block_it_made_only_once_the_server_took_it() {
     let open = |editor: &mut Editor| {
         let made = Uuid::now_v7();
         assert_eq!(
-            editor.create(made, BlockLocation::Root, Vec::new()),
+            editor.create(made, BlockParent::Root, Vec::new()),
             Some(Ok(()))
         );
-        let opened = editor.ask(|| {
-            services::set_access(
-                made,
-                be_block_graph::ANYONE_INSIDE,
-                AccessLevel::View,
-            )
-        });
+        let opened = editor
+            .ask(|| services::set_access(made, be_block_graph::ANYONE_INSIDE, AccessLevel::View));
         (made, opened)
     };
     let (made, opened) = open(&mut editor);

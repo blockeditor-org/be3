@@ -23,8 +23,8 @@ pub mod types {
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::BlockTypeId;
     use be_wasm_ops::ids::OrganizationId;
-    use uuid::Uuid;
     use be_wasm_schema::Schema;
+    use uuid::Uuid;
 
     /// How the block stack's sync stands.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]

@@ -517,10 +517,7 @@ impl Embedded {
             },
         );
         let editor = match app
-            .open_editor(
-                Shown::Block(spawn.shown),
-                session_kind(shows),
-            )
+            .open_editor(Shown::Block(spawn.shown), session_kind(shows))
             .await
         {
             Ok(editor) => editor,

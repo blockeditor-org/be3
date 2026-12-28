@@ -75,10 +75,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
     let sent = Rc::new(RefCell::new(Vec::new()));
     let into = Rc::clone(&sent);
     let replica = app.under(|| {
-        let replica = Rc::new(Replica::new(
-            block,
-            CounterContent::CONTENT_TYPE,
-        ));
+        let replica = Rc::new(Replica::new(block, CounterContent::CONTENT_TYPE));
         let mut frames = replica.frames();
         let resend = replica.send(FromEditor::Resend.encode().into());
         spawn(async move {

@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use be_sdk_api::BlockCommand;
-use be_sdk_api::BlockLocation;
+use be_sdk_api::BlockParent;
 use be_sdk_api::BlockQuery;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::MetadataEntries;
@@ -25,18 +25,11 @@ use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::encode;
 use uuid::Uuid;
 
-/// What a block watch follows.
+/// What a watch an editor holds open follows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Subject {
-    Blocks(BlockQuery),
-    /// The sizes of the blocks a query lists.
-    Sizes(BlockQuery),
-    History(Uuid),
-    Head(Uuid),
-    Artifact(Uuid),
-    Version,
-    /// The accounts that may view the editor's own block, named (`block-subject.members`).
-    Members,
+    /// A `block-watch`.
+    Block(BlockSubject),
     /// The blocks, histories and panels the host asks the editor to show, a queue the store
     /// hands over when the watch waits (`BlockStore::take_shows`).
     Shows,
@@ -45,34 +38,18 @@ pub enum Subject {
     Search(OpId),
 }
 
-impl From<BlockSubject> for Subject {
-    fn from(subject: BlockSubject) -> Self {
-        match subject {
-            BlockSubject::Blocks(query) => Self::Blocks(query),
-            BlockSubject::Sizes(query) => Self::Sizes(query),
-            BlockSubject::History(block) => Self::History(block),
-            BlockSubject::Head(block) => Self::Head(block),
-            BlockSubject::Artifact(block) => Self::Artifact(block),
-            BlockSubject::Version => Self::Version,
-            BlockSubject::Members => Self::Members,
-        }
-    }
-}
-
-impl Subject {
-    /// Whether `value` is of this subject's variant.
-    pub fn answered_by(self, value: &BlockValue) -> bool {
-        matches!(
-            (self, value),
-            (Self::Blocks(_), BlockValue::Blocks(_))
-                | (Self::Sizes(_), BlockValue::Sizes(_))
-                | (Self::History(_), BlockValue::History(_))
-                | (Self::Head(_), BlockValue::Head(_))
-                | (Self::Artifact(_), BlockValue::Artifact(_))
-                | (Self::Version, BlockValue::Version(_))
-                | (Self::Members, BlockValue::Members(_))
-        )
-    }
+/// Whether `value` is of the variant of `subject`.
+fn answers_to(subject: BlockSubject, value: &BlockValue) -> bool {
+    matches!(
+        (subject, value),
+        (BlockSubject::Blocks(_), BlockValue::Blocks(_))
+            | (BlockSubject::Sizes(_), BlockValue::Sizes(_))
+            | (BlockSubject::History(_), BlockValue::History(_))
+            | (BlockSubject::Head(_), BlockValue::Head(_))
+            | (BlockSubject::Artifact(_), BlockValue::Artifact(_))
+            | (BlockSubject::Version, BlockValue::Version(_))
+            | (BlockSubject::Members, BlockValue::Members(_))
+    )
 }
 
 struct Watch {
@@ -105,20 +82,26 @@ pub struct EditorBlocks {
 }
 
 impl EditorBlocks {
-    pub fn watching(&self) -> impl Iterator<Item = Subject> + '_ {
-        self.watches.values().map(|watch| watch.subject)
+    /// What its block watches follow.
+    pub fn watching(&self) -> impl Iterator<Item = BlockSubject> + '_ {
+        self.watches().map(|(_, subject)| subject)
     }
 
-    /// Each watch, by its op, with what it follows.
-    pub fn watches(&self) -> impl Iterator<Item = (OpId, Subject)> + '_ {
-        self.watches.iter().map(|(op, watch)| (*op, watch.subject))
+    /// Each block watch, by its op, with what it follows.
+    pub fn watches(&self) -> impl Iterator<Item = (OpId, BlockSubject)> + '_ {
+        self.watches
+            .iter()
+            .filter_map(|(op, watch)| match watch.subject {
+                Subject::Block(subject) => Some((*op, subject)),
+                Subject::Shows | Subject::Search(_) => None,
+            })
     }
 
     /// Offers the watches of `subject` its latest value, a `BlockValue` of the variant of the
     /// same name. A watch already answered that value is not answered it again.
-    pub fn offer(&mut self, subject: Subject, value: &BlockValue) {
-        debug_assert!(subject.answered_by(value), "{subject:?} offered {value:?}");
-        self.offer_encoded(subject, value);
+    pub fn offer(&mut self, subject: BlockSubject, value: &BlockValue) {
+        debug_assert!(answers_to(subject, value), "{subject:?} offered {value:?}");
+        self.offer_encoded(Subject::Block(subject), value);
     }
 
     /// Offers the search watch `op` its latest results.
@@ -162,7 +145,7 @@ impl EditorBlocks {
 pub struct Created {
     pub block: Uuid,
     pub block_type: Uuid,
-    pub parent: BlockLocation,
+    pub parent: BlockParent,
     pub defined: MetadataEntries,
     pub content: Option<be_lib_parts::WrittenContent>,
     pub owner_only: bool,
@@ -172,7 +155,7 @@ pub struct Created {
 /// whose type the host's types decide.
 pub struct CreatedOfFile {
     pub block: Uuid,
-    pub parent: BlockLocation,
+    pub parent: BlockParent,
     pub name: String,
     /// The file's part, as be-sdk-api's `StoredFile.stored` names it.
     pub stored: Vec<u8>,
@@ -208,9 +191,9 @@ pub trait BlockStore {
     fn may_edit(&self, instance: EditorInstanceId, block: Uuid) -> bool;
 
     /// Whether the account may put a block at `parent`.
-    fn may_place_in(&self, instance: EditorInstanceId, parent: BlockLocation) -> bool {
+    fn may_place_in(&self, instance: EditorInstanceId, parent: BlockParent) -> bool {
         match parent {
-            BlockLocation::Block(block) => self.may_edit(instance, block),
+            BlockParent::Block(block) => self.may_edit(instance, block),
             _ => true,
         }
     }
@@ -478,7 +461,7 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             }
         }
         Call::BlockWatchNew { resource, subject } => {
-            let subject = Subject::from(subject);
+            let subject = Subject::Block(subject);
             changed(
                 watch(store, instance, resource.op(), subject)
                     .is_some_and(|op| store.watch_opened(instance, op, subject)),
@@ -491,9 +474,8 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
         } => {
             let op = resource.op();
             changed(
-                watch(store, instance, op, Subject::Search(op)).is_some_and(|op| {
-                    store.search_opened(instance, op, text, within)
-                }),
+                watch(store, instance, op, Subject::Search(op))
+                    .is_some_and(|op| store.search_opened(instance, op, text, within)),
             )
         }
         Call::ShowRequestsNew { resource } => changed(

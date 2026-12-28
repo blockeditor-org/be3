@@ -277,10 +277,7 @@ impl Share {
             }
             ShareAction::SetAccess(account, access) => {
                 if listing.is_some_and(|listing| {
-                    listing
-                        .grants
-                        .iter()
-                        .any(|grant| grant.account == account)
+                    listing.grants.iter().any(|grant| grant.account == account)
                 }) {
                     grants.push((account, access));
                 }
@@ -522,11 +519,7 @@ fn member(
     offered: &Offered,
     name_of: &impl Fn(Uuid) -> String,
 ) -> Member {
-    let fixed = match (
-        grant.administrator,
-        grant.account == me,
-        grant.author,
-    ) {
+    let fixed = match (grant.administrator, grant.account == me, grant.author) {
         (true, _, _) => Some("Administrators can open every block"),
         (false, true, _) => Some("This is you"),
         (false, false, true) => Some("Owns this block"),

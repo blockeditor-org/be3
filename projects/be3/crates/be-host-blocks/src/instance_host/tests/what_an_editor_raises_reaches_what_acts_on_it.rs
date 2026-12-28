@@ -159,7 +159,9 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         from,
         command(
             Uuid::from_u128(2),
-            BlockCommand::Restore { change: Uuid::nil() },
+            BlockCommand::Restore {
+                change: Uuid::nil(),
+            },
         ),
         &mut targets,
     );
@@ -200,7 +202,8 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
             format!(
                 "transfer {block} Reorder {{ change: {:?}, parent: {:?}, from: None, after: None }} \
                  from None",
-                Uuid::from_bytes([4; 16]), Uuid::from_bytes([3; 16])
+                Uuid::from_bytes([4; 16]),
+                Uuid::from_bytes([3; 16])
             ),
             format!("transfer {block} Undo from None"),
         ],

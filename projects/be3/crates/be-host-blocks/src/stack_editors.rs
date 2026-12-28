@@ -344,9 +344,7 @@ impl StackEditors {
                     child,
                     crate::child_status::ChildFacts {
                         shown,
-                        will_show: will_show
-                            .as_ref()
-                            .and_then(|(app, id, _)| app.editor(id)),
+                        will_show: will_show.as_ref().and_then(|(app, id, _)| app.editor(id)),
                         creation,
                         by_shell,
                         desktop,
@@ -394,8 +392,7 @@ impl StackEditors {
             let inner = placed.within(within).into_iter().find_map(|child| {
                 let shows = self.opened.get(&child)?.block?;
                 let says = said(child)?.focus.as_ref()?;
-                (shows == block && says.block_id.is_some())
-                    .then(|| (child, says.clone()))
+                (shows == block && says.block_id.is_some()).then(|| (child, says.clone()))
             });
             placer = inner.as_ref().map(|(child, _)| *child);
             focus = inner.map(|(_, says)| says).or(focus);
@@ -1298,9 +1295,7 @@ fn editor_of(
     let opened = EditorBlock {
         id: block,
         block_type: node.content_type,
-        view_block: shown
-            .view_block
-            .or(shell.map(|_| block)),
+        view_block: shown.view_block.or(shell.map(|_| block)),
     };
     let (app, editor) = crate::apps::editor_app(
         &be_host_stack::apps::manifests(),

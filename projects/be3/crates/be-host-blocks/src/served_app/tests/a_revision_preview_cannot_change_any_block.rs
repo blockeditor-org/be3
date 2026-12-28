@@ -34,24 +34,19 @@ fn a_revision_preview_cannot_change_any_block() {
             editor.to_replica(target, counter, &FromEditor::Resend);
             editor.to_replica(target, counter, &add());
             let content = CounterContent::default().written();
-            assert!(editor.denied(|| blocks::write_content(
-                target,
-                counter,
-                content,
-                true
-            )));
+            assert!(editor.denied(|| blocks::write_content(target, counter, content, true)));
             for command in [BlockCommand::Undo, BlockCommand::Share, BlockCommand::Leave] {
                 assert!(editor.denied(|| blocks::act(target, command)));
             }
             assert!(editor.denied(|| services::restore_revision(target, head)));
         }
         assert_eq!(
-            editor.create(Uuid::now_v7(), BlockLocation::Root, Vec::new()),
+            editor.create(Uuid::now_v7(), BlockParent::Root, Vec::new()),
             Some(Err(OpError::Denied))
         );
         assert!(editor.denied(|| blocks::create_block_of_file(
             Uuid::now_v7(),
-            BlockLocation::Root,
+            BlockParent::Root,
             "notes.txt".to_owned(),
             Vec::new(),
         )));

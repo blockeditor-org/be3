@@ -1027,9 +1027,7 @@ fn node_from(node: wire::Node) -> (accesskit::NodeId, accesskit::Node) {
                     focus: position_from(selection.focus),
                 })
             }
-            wire::NodeProperty::TreeId(tree) => {
-                built.set_tree_id(accesskit::TreeId(tree))
-            }
+            wire::NodeProperty::TreeId(tree) => built.set_tree_id(accesskit::TreeId(tree)),
             wire::NodeProperty::CustomActions(actions) => built.set_custom_actions(
                 actions
                     .into_iter()

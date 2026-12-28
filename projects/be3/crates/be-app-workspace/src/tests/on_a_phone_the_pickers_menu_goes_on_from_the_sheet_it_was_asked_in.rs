@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::BlockLocation;
+use be_sdk_beui::BlockParent;
 
 /// The menu it was asked from is another app's sheet, which goes as this one shows: this one
 /// begins as high and goes over to its own height.
@@ -7,8 +7,7 @@ use be_sdk_beui::BlockLocation;
 fn on_a_phone_the_pickers_menu_goes_on_from_the_sheet_it_was_asked_in() {
     let (mut workspace, _) = editor_sized(Some(Vec2::new(390.0, 844.0)));
     workspace.test.catalog(catalog());
-    let picking =
-        |stands: u32| picking_with(&workspace, filter(), BlockLocation::Root, Some(stands));
+    let picking = |stands: u32| picking_with(&workspace, filter(), BlockParent::Root, Some(stands));
     let height = |fixture: &Fixture<PickerRoot>| {
         fixture.test.size().y - fixture.test.rect_of("sheet.handle").top()
     };

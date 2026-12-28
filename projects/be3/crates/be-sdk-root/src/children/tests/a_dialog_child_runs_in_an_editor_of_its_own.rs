@@ -16,7 +16,11 @@ fn a_dialog_child_runs_in_an_editor_of_its_own() {
     // its placer's own, never shared, and the block it renames being open above refuses neither.
     let mut other = form.clone();
     other.child = ChildId(8);
-    let opened = reconcile(Vec::new(), vec![wanted(form), wanted(other)], &[Uuid::from_bytes([5; 16])]);
+    let opened = reconcile(
+        Vec::new(),
+        vec![wanted(form), wanted(other)],
+        &[Uuid::from_bytes([5; 16])],
+    );
     assert_eq!(opened.opened, vec![0, 1]);
     assert!(!Rc::ptr_eq(&opened.kept[0].editor, &opened.kept[1].editor));
 

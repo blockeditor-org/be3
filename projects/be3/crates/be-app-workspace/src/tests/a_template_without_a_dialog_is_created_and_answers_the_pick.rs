@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, ChildContent, CreationProgress, PickedBlock};
+use be_sdk_beui::{BlockParent, ChildContent, CreationProgress, PickedBlock};
 
 use super::*;
 
@@ -7,11 +7,7 @@ fn a_template_without_a_dialog_is_created_and_answers_the_pick() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
     let parent = Uuid::new_v4();
-    let mut fixture = picking(
-        &fixture,
-        filter(),
-        BlockLocation::Block(parent),
-    );
+    let mut fixture = picking(&fixture, filter(), BlockParent::Block(parent));
     fixture.settle();
 
     fixture
@@ -35,15 +31,12 @@ fn a_template_without_a_dialog_is_created_and_answers_the_pick() {
         .expect("the template is placed for the host to create");
     assert_eq!(
         fixture.test.take_child_commits(),
-        vec![(child, BlockLocation::Block(parent), None)],
+        vec![(child, BlockParent::Block(parent), None)],
         "a template without a dialog is committed at once, under the block that asked"
     );
 
     let created = Uuid::new_v4();
-    report_creation(
-        &mut fixture,
-        CreationProgress::Created(created),
-    );
+    report_creation(&mut fixture, CreationProgress::Created(created));
 
     assert_eq!(
         fixture.test.take_picked(),

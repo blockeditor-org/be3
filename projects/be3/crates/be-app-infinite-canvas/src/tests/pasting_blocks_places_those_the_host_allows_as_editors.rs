@@ -38,13 +38,7 @@ fn pasting_blocks_places_those_the_host_allows_as_editors() {
     let [(reply, asked)]: [_; 1] = asked
         .try_into()
         .unwrap_or_else(|asked: Vec<_>| panic!("the paste asks the host once, asked {asked:?}"));
-    assert_eq!(
-        asked,
-        [
-            Uuid::from_u128(1),
-            Uuid::from_u128(2)
-        ]
-    );
+    assert_eq!(asked, [Uuid::from_u128(1), Uuid::from_u128(2)]);
     editor.answer(
         reply,
         Ok(vec![be_sdk_beui::PastedBlock {

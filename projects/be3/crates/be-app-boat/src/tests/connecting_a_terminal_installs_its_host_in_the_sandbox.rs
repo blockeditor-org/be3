@@ -77,11 +77,7 @@ fn connecting_a_terminal_installs_its_host_in_the_sandbox() {
         HostCall::RemoveAgent { reply, agent } => Ok((reply, agent)),
         call => Err(call),
     });
-    assert_eq!(
-        removed,
-        agent,
-        "disconnecting removes the agent"
-    );
+    assert_eq!(removed, agent, "disconnecting removes the agent");
     boat.test.answer(reply, Ok(()));
     let stop = boat.ran("sudo systemctl disable --now", DONE);
     assert!(stop.contains(&format!("be-terminal@{block}.service")));

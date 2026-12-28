@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockCommand, BlockLocation, CreationProgress, PickedBlock};
+use be_sdk_beui::{BlockCommand, BlockParent, CreationProgress, PickedBlock};
 
 use super::*;
 
@@ -8,9 +8,9 @@ fn a_folder_chosen_on_the_location_page_holds_the_block_made_there() {
     fixture.test.catalog(catalog());
     let places = places(&mut fixture);
     let mut placing = filter();
-    placing.place = Some(BlockLocation::Block(places.work));
+    placing.place = Some(BlockParent::Block(places.work));
     let asked = Uuid::new_v4();
-    let mut fixture = picking(&fixture, placing, BlockLocation::Block(asked));
+    let mut fixture = picking(&fixture, placing, BlockParent::Block(asked));
     fixture.settle();
     assert!(
         fixture.says("Work"),
@@ -37,15 +37,12 @@ fn a_folder_chosen_on_the_location_page_holds_the_block_made_there() {
             .into_iter()
             .map(|(_, parent, name)| (parent, name))
             .collect::<Vec<_>>(),
-        vec![(BlockLocation::Block(asked), None)],
+        vec![(BlockParent::Block(asked), None)],
         "the block is made with the name its type gives it"
     );
 
     let created = Uuid::new_v4();
-    report_creation(
-        &mut fixture,
-        CreationProgress::Created(created),
-    );
+    report_creation(&mut fixture, CreationProgress::Created(created));
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
@@ -62,7 +59,7 @@ fn a_folder_chosen_on_the_location_page_holds_the_block_made_there() {
             .take_block_commands()
             .iter()
             .any(|(block, command)| *block == created
-                && matches!(command, BlockCommand::Place { parent, .. } if *parent == BlockParent::Block(places.q4).encode())),
+                && matches!(command, BlockCommand::Place { parent, .. } if *parent == BlockParent::Block(places.q4))),
         "the new block is placed in the folder chosen"
     );
 }

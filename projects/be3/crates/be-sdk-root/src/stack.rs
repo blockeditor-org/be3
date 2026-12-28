@@ -1130,7 +1130,10 @@ pub fn relay_push_sync() {
 /// one after the other.
 fn pressed_block(opens: &[u8]) -> Option<(Uuid, Uuid)> {
     let (organization, block) = opens.split_first_chunk::<16>()?;
-    Some((Uuid::from_bytes(*organization), Uuid::from_slice(block).ok()?))
+    Some((
+        Uuid::from_bytes(*organization),
+        Uuid::from_slice(block).ok()?,
+    ))
 }
 
 /// How the stack's instance `stack` answers a push ask of the host's.

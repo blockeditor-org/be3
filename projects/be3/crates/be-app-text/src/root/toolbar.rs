@@ -386,15 +386,7 @@ fn pick_block(state: State) {
             let name = match (block.name.clone(), state.inner().client.info(block.id())) {
                 (Some(name), _) => name,
                 (None, Some(info)) => info.label(types.as_ref()).name,
-                (None, None) => {
-                    BlockLabel::new(
-                        types.as_ref(),
-                        block.block_type,
-                        None,
-                        false,
-                    )
-                    .name
-                }
+                (None, None) => BlockLabel::new(types.as_ref(), block.block_type, None, false).name,
             };
             let block_type = block.block_type;
             state.embed(block.id(), block_type, &name);

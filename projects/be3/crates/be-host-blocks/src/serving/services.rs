@@ -486,8 +486,7 @@ impl Serving {
                 };
                 match preview.opened.clone() {
                     Some(opened) => {
-                        let opened =
-                            opened.map(|preview| self.local(instance, preview));
+                        let opened = opened.map(|preview| self.local(instance, preview));
                         self.answer_now(reply, opened);
                     }
                     None => {
@@ -563,18 +562,13 @@ impl Serving {
                 name,
             } => {
                 let answering = self.answering(instance, reply);
-                be_host_stack::file_of_content(
-                    block_type,
-                    content,
-                    name,
-                    move |file| {
-                        answering.send_or_fail(file.map(|file| SavedFile {
-                            name: file.name.unwrap_or_default(),
-                            mime_type: file.media_type,
-                            data: file.bytes,
-                        }));
-                    },
-                );
+                be_host_stack::file_of_content(block_type, content, name, move |file| {
+                    answering.send_or_fail(file.map(|file| SavedFile {
+                        name: file.name.unwrap_or_default(),
+                        mime_type: file.media_type,
+                        data: file.bytes,
+                    }));
+                });
             }
             Call::ImportBlocks { reply, parent } => {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
@@ -774,10 +768,7 @@ impl Serving {
                 access,
             } => {
                 let answering = self.answering(instance, reply);
-                let (block, access) = (
-                    block,
-                    be_host_stack::app_graph::access_of(access),
-                );
+                let (block, access) = (block, be_host_stack::app_graph::access_of(access));
                 // An app without `sharing` gets here only to open a block it made: that waits
                 // for the server to take the create, so a block it named that the server
                 // already holds, unseen here, is never opened.
@@ -807,17 +798,13 @@ impl Serving {
                 account,
             } => {
                 let answering = self.answering(instance, reply);
-                be_host_stack::transfer_ownership(
-                    block,
-                    account,
-                    move |set| answering.send_or_fail(set),
-                );
+                be_host_stack::transfer_ownership(block, account, move |set| {
+                    answering.send_or_fail(set)
+                });
             }
             Call::AcceptOwnership { reply, block } => {
                 let answering = self.answering(instance, reply);
-                be_host_stack::accept_ownership(block, move |set| {
-                    answering.send_or_fail(set)
-                });
+                be_host_stack::accept_ownership(block, move |set| answering.send_or_fail(set));
             }
             Call::SetMute { reply, block, mode } => {
                 let answering = self.answering(instance, reply);
@@ -852,10 +839,7 @@ impl Serving {
                 access,
             } => {
                 let answering = self.answering(instance, reply);
-                let offer = (
-                    block,
-                    be_host_stack::app_graph::access_of(access),
-                );
+                let offer = (block, be_host_stack::app_graph::access_of(access));
                 be_host_stack::make_contact_link(Some(offer), move |made| {
                     answering.send_or_fail(made.map(SecretText::from))
                 });
@@ -896,11 +880,9 @@ impl Serving {
             Call::RevokeShareLink { reply, block, link } => {
                 let answering = self.answering(instance, reply);
                 match Uuid::parse_str(&link) {
-                    Ok(link) => be_host_stack::revoke_share_link(
-                        block,
-                        link,
-                        move |revoked| answering.send_or_fail(revoked),
-                    ),
+                    Ok(link) => be_host_stack::revoke_share_link(block, link, move |revoked| {
+                        answering.send_or_fail(revoked)
+                    }),
                     Err(_) => answering.send_or_fail(Err("That is not a share link.".to_owned())),
                 }
             }

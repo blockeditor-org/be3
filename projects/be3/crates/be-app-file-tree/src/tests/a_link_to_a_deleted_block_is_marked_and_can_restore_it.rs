@@ -39,7 +39,12 @@ fn a_link_to_a_deleted_block_is_marked_and_can_restore_it() {
     fixture.choose(draft, "Restore");
     assert_eq!(
         fixture.asked(),
-        vec![(draft, BlockCommand::Restore { change: Uuid::nil() })],
+        vec![(
+            draft,
+            BlockCommand::Restore {
+                change: Uuid::nil()
+            }
+        )],
         "the link offers to bring the deleted block back"
     );
 

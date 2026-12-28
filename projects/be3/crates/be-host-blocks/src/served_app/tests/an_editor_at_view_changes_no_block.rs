@@ -17,7 +17,7 @@ fn an_editor_at_view_changes_no_block() {
     be_host_stack::simulate_access(viewed, Some(Access::View));
     let parent = |block: Uuid| be_host_stack::node(block).and_then(|node| node.parent);
     let before = parent(viewed);
-    let inside = || BlockLocation::Block(viewed);
+    let inside = || BlockParent::Block(viewed);
     let mut editor = Editor::open(viewed, counter);
 
     let content = CounterContent::default().written();
@@ -36,7 +36,7 @@ fn an_editor_at_view_changes_no_block() {
     let finish = BlockCommand::Version(VersionCommand::Finish {
         description: "mine".to_owned(),
     });
-    let leave = BlockCommand::SetParent(BlockLocation::Block(mine));
+    let leave = BlockCommand::SetParent(BlockParent::Block(mine));
     for command in [define, finish, leave] {
         let shown = format!("{command:?}");
         assert!(editor.denied(|| blocks::act(viewed, command)), "{shown}");
@@ -48,10 +48,7 @@ fn an_editor_at_view_changes_no_block() {
     );
     let adopt = BlockCommand::Version(VersionCommand::Adopt { block_id: viewed });
     let mut own = Editor::open(mine, counter);
-    assert!(
-        own.denied(|| blocks::act(mine, adopt)),
-        "adopted it"
-    );
+    assert!(own.denied(|| blocks::act(mine, adopt)), "adopted it");
 
     assert_eq!(
         editor.create(Uuid::now_v7(), inside(), Vec::new()),

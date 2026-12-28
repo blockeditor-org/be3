@@ -52,11 +52,9 @@ fn a_host_component_runs_on_one_type_and_shares_no_id_with_an_editor() {
     assert_eq!(
         manifest.hosts,
         [HostManifest {
-            id: uuid::Uuid::parse_str("8a7f3b5c-1d2e-4f60-9a1b-2c3d4e5f6072")
-                .unwrap(),
+            id: uuid::Uuid::parse_str("8a7f3b5c-1d2e-4f60-9a1b-2c3d4e5f6072").unwrap(),
             name: "world-host".into(),
-            edits: uuid::Uuid::parse_str("8a7f3b5c-1d2e-4f60-9a1b-2c3d4e5f6000")
-                .unwrap(),
+            edits: uuid::Uuid::parse_str("8a7f3b5c-1d2e-4f60-9a1b-2c3d4e5f6000").unwrap(),
             levels: vec![
                 OfferedLevel {
                     access: OfferedAccess::Join,

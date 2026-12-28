@@ -22,8 +22,8 @@ pub mod types {
     pub use be_wasm_ops::ids::BlockTypeId;
     pub use be_wasm_ops::ids::OrganizationId;
     pub use be_wasm_ops::ids::SurfaceId;
-    use uuid::Uuid;
     use be_wasm_schema::Schema;
+    use uuid::Uuid;
 
     /// What the host's command palette lists: the actions of the instance
     /// and those around it, or blocks to open.
@@ -496,7 +496,7 @@ pub mod types {
     /// editor never learns Unfiled's id.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
-    pub enum BlockLocation {
+    pub enum BlockParent {
         Root,
         Detached,
         Block(BlockId),
@@ -513,7 +513,7 @@ pub mod types {
         pub block_types: Vec<BlockTypeId>,
         pub excluded: Vec<BlockId>,
         pub templates: bool,
-        pub place: Option<BlockLocation>,
+        pub place: Option<BlockParent>,
     }
 
     /// A block chosen in a pick, and whether it was linked or placed. `name` is
@@ -556,7 +556,7 @@ pub mod types {
         DockTab(DockTabPath),
         Picker {
             filter: BlockFilter,
-            parent: BlockLocation,
+            parent: BlockParent,
         },
         /// A form renaming a block: the host runs it in the editor whose
         /// manifest accepts `rename` (opened with `opening-kind.rename`), which an
@@ -1029,7 +1029,7 @@ pub mod types {
     }
 
     /// The block an editor's focus is in, and the blocks it is shown through.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Focus {
         pub block_id: Option<BlockId>,
@@ -1103,7 +1103,7 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct OpenPicker {
         pub filter: BlockFilter,
-        pub parent: BlockLocation,
+        pub parent: BlockParent,
         /// Placed in a view attached to an edge: the picker draws itself as
         /// a sheet, laid out for touch, which goes on from this height
         /// (`child-placement.stands`).
@@ -1993,8 +1993,8 @@ pub mod types {
 /// do there: AccessKit's shapes, as the app and host exchange them.
 pub mod accessibility {
     pub use be_lib_ui_types::types::KeyChord;
-    use uuid::Uuid;
     use be_wasm_schema::Schema;
+    use uuid::Uuid;
 
     /// A tree's id, AccessKit's uuid.
     pub type TreeId = Uuid;
@@ -2607,7 +2607,7 @@ pub mod shell_types {
     pub use super::blocks::ChannelEvent;
     pub use super::blocks::MemberEvent;
     pub use super::blocks::SearchLocation;
-    pub use super::types::BlockLocation;
+    pub use super::types::BlockParent;
     pub use super::types::BlockPick;
     pub use super::types::EditorId;
     pub use super::types::EditorState;
@@ -2926,7 +2926,7 @@ pub mod shell_types {
     #[schema(unfrozen)]
     pub struct ChildCreation {
         pub child: crate::ChildId,
-        pub parent: BlockLocation,
+        pub parent: BlockParent,
         pub name: Option<String>,
     }
 
@@ -3152,7 +3152,9 @@ pub mod shell {
 /// a block's content, history and version control, and asks to open blocks.
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod blocks {
-    pub use super::types::BlockLocation;
+    use std::collections::BTreeMap;
+
+    pub use super::types::BlockParent;
     pub use super::types::EditorId;
     pub use super::types::ExportRequest;
     pub use super::types::Failure;
@@ -3163,9 +3165,9 @@ pub mod blocks {
     pub use be_wasm_ops::ids::BlockTypeId;
     pub use be_wasm_ops::ids::CommitId;
     pub use be_wasm_ops::ids::ContentTypeId;
-    use uuid::Uuid;
     pub use be_wasm_password::HoldsSecrets;
     use be_wasm_schema::Schema;
+    use uuid::Uuid;
 
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
@@ -3190,8 +3192,8 @@ pub mod blocks {
         OwnerOffers,
     }
 
-    /// Metadata keyed by the uuid of its kind, each value its encoded bytes.
-    pub type MetadataEntries = Vec<(Uuid, Vec<u8>)>;
+    /// Metadata by the uuid of its kind, each value its encoded bytes.
+    pub type MetadataEntries = BTreeMap<Uuid, Vec<u8>>;
 
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -3206,7 +3208,7 @@ pub mod blocks {
         pub block_id: BlockId,
         pub block_type: BlockTypeId,
         pub author: Option<AccountId>,
-        pub parent: Option<BlockLocation>,
+        pub parent: Option<BlockParent>,
         pub references: Vec<BlockId>,
         pub access: AccessLevel,
         pub metadata: BlockMetadata,
@@ -3309,12 +3311,12 @@ pub mod blocks {
         Delete {
             change: Uuid,
             block_type: BlockTypeId,
-            source: BlockLocation,
+            source: BlockParent,
         },
         Move {
             change: Uuid,
             block_type: BlockTypeId,
-            source: BlockLocation,
+            source: BlockParent,
             destination: BlockId,
             is_reference: bool,
         },
@@ -3332,7 +3334,7 @@ pub mod blocks {
         Place {
             change: Uuid,
             block_type: BlockTypeId,
-            parent: BlockLocation,
+            parent: BlockParent,
             linked: bool,
         },
         Restore {
@@ -3345,7 +3347,7 @@ pub mod blocks {
         Export(ExportRequest),
         Leave,
         CloseEditor,
-        SetParent(BlockLocation),
+        SetParent(BlockParent),
         /// Defines the block's metadata under `key`. By `change`, if it is named, `step-changes`
         /// takes it back, only while the metadata is as this left it.
         Define {
@@ -3764,7 +3766,7 @@ pub mod blocks {
         async fn create_block(
             block: BlockId,
             block_type: BlockTypeId,
-            parent: BlockLocation,
+            parent: BlockParent,
             defined: MetadataEntries,
             content: Option<be_lib_parts::WrittenContent>,
             owner_only: bool,
@@ -3776,7 +3778,7 @@ pub mod blocks {
         /// file's bytes in the store.
         async fn create_block_of_file(
             block: BlockId,
-            parent: BlockLocation,
+            parent: BlockParent,
             name: String,
             stored: Vec<u8>,
         );
@@ -3935,7 +3937,7 @@ pub mod app {
 #[be_wasm_ops::interface(package = "be3:app")]
 pub mod host_services {
     pub use super::account::NotifyMode;
-    pub use super::types::BlockLocation;
+    pub use super::types::BlockParent;
     pub use super::types::Failure;
     pub use be_lib_ui_types::types::FileFilter;
     pub use be_lib_ui_types::types::FileSave;
@@ -4195,7 +4197,7 @@ pub mod host_services {
         ) -> Result<SavedFile, Failure>;
         /// Asks the user for a block file and imports it into `parent`, none when
         /// they cancel.
-        async fn import_blocks(parent: BlockLocation) -> Result<Option<ImportedBlock>, Failure>;
+        async fn import_blocks(parent: BlockParent) -> Result<Option<ImportedBlock>, Failure>;
         /// The editor cut references to `blocks` that it holds in `holder`. The
         /// host records the cut, not the clip, and only when `holder` may be
         /// changed: the first paste of a block whose parent `holder` was moves it
@@ -4211,7 +4213,7 @@ pub mod host_services {
         /// later ones add references.
         async fn paste_blocks(
             blocks: Vec<BlockId>,
-            parent: BlockLocation,
+            parent: BlockParent,
             moves: bool,
         ) -> Result<Vec<PastedBlock>, Failure>;
         /// Takes back (`undone`), or makes again, changes this editor asked for (a delete, move,
@@ -4223,7 +4225,7 @@ pub mod host_services {
         /// Copies `source` and everything inside it into `parent`.
         async fn copy_blocks(
             source: BlockId,
-            parent: BlockLocation,
+            parent: BlockParent,
         ) -> Result<Option<ImportedBlock>, Failure>;
         /// Everyone who has access to the block or could be given it.
         async fn list_access(block: BlockId) -> Result<AccessListing, Failure>;
@@ -5361,8 +5363,8 @@ pub mod debug {
     pub mod debug {
         pub use be_wasm_ops::access::AccessLevel;
         pub use be_wasm_ops::ids::BlockId;
-        use uuid::Uuid;
         use be_wasm_schema::Schema;
+        use uuid::Uuid;
 
         #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen, closed)]
@@ -5574,7 +5576,7 @@ pub use types::{
     ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
 };
 pub use types::{
-    BlockFilter, BlockLocation, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,
+    BlockFilter, BlockParent, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,
     PickedBlock,
 };
 pub use types::{
@@ -5679,6 +5681,24 @@ pub const MAX_OPAQUE_DESCRIPTOR_BYTES: usize = 64 * 1024;
 pub const MAX_CHILDREN: usize = 256;
 pub const MAX_ACCESSIBILITY_NODES: usize = 64 * 1024;
 pub const MAX_LISTED_BLOCKS: usize = 16 * 1024;
+
+impl BlockParent {
+    pub const fn block(self) -> Option<Uuid> {
+        match self {
+            Self::Block(id) => Some(id),
+            Self::Detached | Self::Root | Self::Unfiled => None,
+        }
+    }
+}
+
+impl SearchHit {
+    /// The ranges of `matches` that lie within the snippet, on character boundaries.
+    pub fn matched(&self) -> impl Iterator<Item = std::ops::Range<usize>> + '_ {
+        (self.matches.iter())
+            .map(|(start, end)| *start as usize..*end as usize)
+            .filter(move |range| self.snippet.get(range.clone()).is_some())
+    }
+}
 
 impl PickedBlock {
     /// Whether the editor that asked should start naming it: it was made just now, and has no
@@ -6353,7 +6373,7 @@ fn descriptor(data: &[u8]) -> Result<(), DecodeError> {
 
 fn metadata(entries: &MetadataEntries) -> Result<(), DecodeError> {
     collection(entries.len())?;
-    entries.iter().try_for_each(|(_, value)| descriptor(value))
+    entries.values().try_for_each(|value| descriptor(value))
 }
 
 fn collection(length: usize) -> Result<(), DecodeError> {

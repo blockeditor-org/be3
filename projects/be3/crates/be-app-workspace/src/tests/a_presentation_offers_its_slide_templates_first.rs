@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, CreationProgress, PickedBlock};
+use be_sdk_beui::{BlockParent, CreationProgress, PickedBlock};
 
 use super::*;
 
@@ -26,7 +26,7 @@ fn a_presentation_offers_its_slide_templates_first() {
     asked.name = "Slide".to_owned();
     asked.templates = true;
     let deck = Uuid::new_v4();
-    let mut fixture = picking(&fixture, asked, BlockLocation::Block(deck));
+    let mut fixture = picking(&fixture, asked, BlockParent::Block(deck));
     fixture.settle();
 
     assert!(
@@ -55,10 +55,7 @@ fn a_presentation_offers_its_slide_templates_first() {
     fixture.settle();
     fixture.settle();
     let created = Uuid::new_v4();
-    report_creation(
-        &mut fixture,
-        CreationProgress::Created(created),
-    );
+    report_creation(&mut fixture, CreationProgress::Created(created));
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {

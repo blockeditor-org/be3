@@ -186,8 +186,7 @@ impl Serving {
         }
         match answer {
             EditorAnswer::Created(created) => {
-                let created = created
-                    .map_err(|failure| failure.to_string());
+                let created = created.map_err(|failure| failure.to_string());
                 host.emit(&self.app_id, instance, ServedEvent::Created(created));
             }
             EditorAnswer::Regenerated(outcome) => {

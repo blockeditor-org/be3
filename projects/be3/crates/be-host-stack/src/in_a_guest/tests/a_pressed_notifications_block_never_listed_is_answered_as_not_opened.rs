@@ -36,11 +36,7 @@ fn a_pressed_notifications_block_never_listed_is_answered_as_not_opened() {
     let pressed = be_wasm_host::Clock::origin() + Duration::from_nanos(served.clock.now());
     served.clock.hold(Some(pressed));
 
-    let opening = stack::open_pushed(
-        &mut served.connection,
-        organization,
-        block,
-    );
+    let opening = stack::open_pushed(&mut served.connection, organization, block);
     // The guest took the call once it answered what was sent after it.
     served.report("running");
     assert!(!served.completed.contains_key(&opening.op()));

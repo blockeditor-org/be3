@@ -115,24 +115,22 @@ impl SubregionContent {
             Self::Host(panel) => ChildContent::Host(*panel),
             Self::Window(window) => ChildContent::Window(*window),
             Self::Creation { editor, template } => ChildContent::Creation {
-                editor,
+                editor: *editor,
                 template: template.clone(),
             },
-            Self::ArtifactSettings { block } => ChildContent::ArtifactSettings {
-                block_id: block,
-            },
+            Self::ArtifactSettings { block } => ChildContent::ArtifactSettings { block_id: *block },
             Self::Picker { filter, parent } => ChildContent::Picker {
                 filter: filter.clone(),
-                parent: parent.encode(),
+                parent: *parent,
             },
             Self::DockTab(tab) => ChildContent::DockTab(tab.clone()),
-            Self::Rename(block) => ChildContent::Rename(block),
+            Self::Rename(block) => ChildContent::Rename(*block),
             Self::Export {
                 block,
                 exporter,
                 settings,
             } => ChildContent::Export {
-                block_id: block,
+                block_id: *block,
                 request: be_sdk_api::ExportRequest {
                     exporter: exporter.clone(),
                     settings: settings.clone(),

@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, CreationProgress, DialogAnswer};
+use be_sdk_beui::{BlockParent, CreationProgress, DialogAnswer};
 
 use super::*;
 
@@ -8,7 +8,7 @@ fn a_pick_made_with_no_place_commits_its_block_to_unfiled() {
     let mut dialog = catalog();
     dialog.templates[0].dialog = true;
     fixture.test.catalog(dialog);
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Unfiled);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Unfiled);
     fixture.settle();
     fixture
         .test
@@ -29,7 +29,7 @@ fn a_pick_made_with_no_place_commits_its_block_to_unfiled() {
             .into_iter()
             .map(|(_, parent, name)| (parent, name))
             .collect::<Vec<_>>(),
-        vec![(BlockLocation::Unfiled, None)],
+        vec![(BlockParent::Unfiled, None)],
         "asked by an editor with no block of its own and no place, the new block goes to Unfiled"
     );
 }

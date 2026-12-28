@@ -202,18 +202,14 @@ impl BlockCatalog {
     pub fn exporters(&self, block_type: Uuid) -> &[ExporterEntry] {
         self.editors
             .iter()
-            .find(|editor| {
-                editor.extensions.is_empty() && editor.edits == Edits::Type(block_type)
-            })
+            .find(|editor| editor.extensions.is_empty() && editor.edits == Edits::Type(block_type))
             .map_or(&[], |editor| editor.exporters.as_slice())
     }
 
     pub fn own_editor(&self, block_type: Uuid, file_name: Option<&str>) -> Option<Uuid> {
         self.editors
             .iter()
-            .find(|editor| {
-                editor.extensions.is_empty() && editor.edits == Edits::Type(block_type)
-            })
+            .find(|editor| editor.extensions.is_empty() && editor.edits == Edits::Type(block_type))
             .or_else(|| self.programs_for(block_type, file_name).next())
             .map(|editor| editor.editor)
     }

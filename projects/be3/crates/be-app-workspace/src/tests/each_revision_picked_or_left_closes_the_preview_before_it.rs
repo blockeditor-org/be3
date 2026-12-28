@@ -22,9 +22,7 @@ fn preview(fixture: &mut Fixture, commit: u8) {
         .pop()
         .expect("picking a revision asks for its preview");
     assert_eq!(asked.commit, [commit; 32]);
-    fixture
-        .test
-        .answer(asked.reply, Ok(Uuid::new_v4()));
+    fixture.test.answer(asked.reply, Ok(Uuid::new_v4()));
     fixture.settle();
 }
 
@@ -38,9 +36,7 @@ fn each_revision_picked_or_left_closes_the_preview_before_it() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ListRevisions { reply, block, .. } if block == opened => {
-                Some(reply)
-            }
+            HostCall::ListRevisions { reply, block, .. } if block == opened => Some(reply),
             _ => None,
         })
         .expect("the active file lists its history");

@@ -1,4 +1,4 @@
-use crate::{AccessLevel, BlockIdRole, BlockInfo, BlockLocation, VersionCommand};
+use crate::{AccessLevel, BlockIdRole, BlockInfo, BlockParent, VersionCommand};
 
 #[test]
 fn every_block_id_a_message_carries_is_visited() {
@@ -6,7 +6,7 @@ fn every_block_id_a_message_carries_is_visited() {
         block_id: Uuid::from_bytes([1; 16]),
         block_type: Uuid::from_bytes([9; 16]),
         author: Some([9; 16]),
-        parent: Some(BlockLocation::Block(Uuid::from_bytes([1; 16]))),
+        parent: Some(BlockParent::Block(Uuid::from_bytes([1; 16]))),
         references: vec![Uuid::from_bytes([1; 16])],
         access: AccessLevel::Edit,
         metadata: crate::BlockMetadata::default(),
@@ -38,7 +38,9 @@ fn every_block_id_a_message_carries_is_visited() {
         host: None,
         offered: None,
     };
-    let mut command = VersionCommand::Adopt { block_id: Uuid::from_bytes([1; 16]) };
+    let mut command = VersionCommand::Adopt {
+        block_id: Uuid::from_bytes([1; 16]),
+    };
     let mut said = crate::EditorState {
         focus: Some(crate::Focus {
             block_id: Some(Uuid::from_bytes([1; 16])),

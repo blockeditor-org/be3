@@ -8,9 +8,7 @@ fn listings(fixture: &mut Fixture, block: Uuid) -> usize {
         .test
         .take_requests()
         .into_iter()
-        .filter(|call| {
-            matches!(call, HostCall::ListAccess { block: asked, .. } if *asked == block)
-        })
+        .filter(|call| matches!(call, HostCall::ListAccess { block: asked, .. } if *asked == block))
         .count()
 }
 

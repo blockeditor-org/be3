@@ -15,12 +15,7 @@ fn an_app_seeds_only_blocks_it_holds() {
         seeded.apply(&Counter::add(5));
         editor
             .ask(|| {
-                blocks::write_content(
-                    block,
-                    CounterContent::CONTENT_TYPE,
-                    seeded.written(),
-                    false,
-                )
+                blocks::write_content(block, CounterContent::CONTENT_TYPE, seeded.written(), false)
             })
             .take()
     };

@@ -86,9 +86,7 @@ fn a_folders_settings_say_what_is_set_here_and_what_comes_from_above() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ListAccess { reply, block } if block == hotbar => {
-                Some(reply)
-            }
+            HostCall::ListAccess { reply, block } if block == hotbar => Some(reply),
             _ => None,
         })
         .expect("a manager is shown who can read the hotbar");
@@ -144,10 +142,7 @@ fn a_folders_settings_say_what_is_set_here_and_what_comes_from_above() {
                 block,
                 account,
                 access,
-            } => Some((
-                reply,
-                (block, account, access),
-            )),
+            } => Some((reply, (block, account, access))),
             _ => None,
         })
         .expect("choosing who can read the hotbar asks the host");

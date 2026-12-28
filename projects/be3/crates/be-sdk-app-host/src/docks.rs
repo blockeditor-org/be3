@@ -262,8 +262,7 @@ impl Docks {
             tree: self.numbered,
             owner,
             tab,
-            block: placed
-                .map_or(Uuid::nil(), |(_, _, record)| record.block),
+            block: placed.map_or(Uuid::nil(), |(_, _, record)| record.block),
         };
         self.tell_root(root, instance, DockUpdate::Joined(joined.clone()));
         let tree = joined.tree;

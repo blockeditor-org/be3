@@ -8,10 +8,8 @@ use uuid::Uuid;
 /// its organization lists it, as the session's editor would show it: answered once it opened.
 #[test]
 fn a_pressed_notifications_block_opens_once_the_stack_lists_it() {
-    let directory = std::env::temp_dir().join(format!(
-        "be-host-stack-instance-pressed-{}",
-        Uuid::new_v4()
-    ));
+    let directory =
+        std::env::temp_dir().join(format!("be-host-stack-instance-pressed-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let config = StartConfig {
         dev_workspace: Some(be_wasm_stack_api::DevWorkspace::default()),
@@ -35,11 +33,7 @@ fn a_pressed_notifications_block_opens_once_the_stack_lists_it() {
     let block = Uuid::new_v4();
     assert_eq!(served.report(&format!("count {block} 0 0")), "counted 0");
 
-    let opening = stack::open_pushed(
-        &mut served.connection,
-        organization,
-        block,
-    );
+    let opening = stack::open_pushed(&mut served.connection, organization, block);
     assert_eq!(
         served.answer(opening),
         Ok(()),

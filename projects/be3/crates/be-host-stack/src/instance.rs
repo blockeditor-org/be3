@@ -1084,18 +1084,11 @@ impl stack::Guest for Stack {
     fn ask_core(&self, command: CoreCommand) -> LocalFuture<()> {
         match command {
             // The editors run the host components (`Editors::stop_hosting`).
-            CoreCommand::StopHosting(block) => self
-                .0
-                .editors
-                .borrow_mut()
-                .stop_hosting(block),
+            CoreCommand::StopHosting(block) => self.0.editors.borrow_mut().stop_hosting(block),
             CoreCommand::HostBlock(task) => {
                 let (block, block_type) = (task.block, task.block_type);
                 self.with_core(|core| core.ask(CoreCommand::HostBlock(task)));
-                self.0
-                    .editors
-                    .borrow_mut()
-                    .host(block, block_type);
+                self.0.editors.borrow_mut().host(block, block_type);
             }
             // Nothing of the accounts opens without them: all the stack keeps goes, as long as
             // they do not read when they are opened once more.
@@ -1175,11 +1168,7 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
-    fn open_pushed(
-        &self,
-        organization: Uuid,
-        block: Uuid,
-    ) -> LocalFuture<Result<(), String>> {
+    fn open_pushed(&self, organization: Uuid, block: Uuid) -> LocalFuture<Result<(), String>> {
         let (reply, answer) = oneshot::channel();
         self.0.pressed.borrow_mut().push(Pressed {
             organization,
@@ -1260,15 +1249,9 @@ impl stack::Guest for Stack {
         last: bool,
     ) -> LocalFuture<Result<Option<Vec<u8>>, String>> {
         answered(&self.0, |reply| {
-            crate::store_dropped(
-                block,
-                writer,
-                chunk,
-                last,
-                move |stored| {
-                    reply(stored.map(|part| part.map(|part| be_wasm_ops::encode(&part))));
-                },
-            );
+            crate::store_dropped(block, writer, chunk, last, move |stored| {
+                reply(stored.map(|part| part.map(|part| be_wasm_ops::encode(&part))));
+            });
         })
     }
 

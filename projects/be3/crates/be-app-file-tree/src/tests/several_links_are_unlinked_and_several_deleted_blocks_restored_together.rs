@@ -42,7 +42,11 @@ fn several_links_are_unlinked_and_several_deleted_blocks_restored_together() {
     fixture.choose(gone[1].id, "Restore");
     assert_eq!(
         fixture.asked(),
-        gone.each_ref()
-            .map(|block| (block.id, BlockCommand::Restore { change: Uuid::nil() }))
+        gone.each_ref().map(|block| (
+            block.id,
+            BlockCommand::Restore {
+                change: Uuid::nil()
+            }
+        ))
     );
 }

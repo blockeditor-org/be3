@@ -686,11 +686,7 @@ impl Fixture {
                     block_id,
                     view_block,
                     ..
-                } => Some((
-                    block_id,
-                    view_block,
-                    placement.rect,
-                )),
+                } => Some((block_id, view_block, placement.rect)),
                 _ => None,
             })
             .collect()

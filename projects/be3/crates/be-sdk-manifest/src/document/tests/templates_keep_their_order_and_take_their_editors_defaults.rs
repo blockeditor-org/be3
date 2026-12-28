@@ -25,7 +25,6 @@ fn templates_keep_their_order_and_take_their_editors_defaults() {
     assert!(another.dialog);
     assert_eq!(
         another.block_type,
-        Uuid::parse_str("00007072-6573-656e-7461-74696f6e0001")
-            .expect("a uuid")
+        Uuid::parse_str("00007072-6573-656e-7461-74696f6e0001").expect("a uuid")
     );
 }

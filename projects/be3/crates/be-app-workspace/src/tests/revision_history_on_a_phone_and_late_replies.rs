@@ -12,9 +12,7 @@ fn revision_history_on_a_phone_and_late_replies() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ListRevisions { reply, block, .. } if block == opened => {
-                Some(reply)
-            }
+            HostCall::ListRevisions { reply, block, .. } if block == opened => Some(reply),
             _ => None,
         })
         .unwrap();

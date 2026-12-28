@@ -68,10 +68,7 @@ fn a_change_from_elsewhere_reaches_who_waits_on_the_stacks_instance() {
     let (held, edits) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(0)));
     let heard = (Rc::clone(&held), Rc::clone(&edits));
     let _replica = app.under(|| {
-        let replica = Rc::new(Replica::new(
-            block,
-            CounterContent::CONTENT_TYPE,
-        ));
+        let replica = Rc::new(Replica::new(block, CounterContent::CONTENT_TYPE));
         let mut frames = replica.frames();
         let resend = replica.send(FromEditor::Resend.encode().into());
         spawn(async move {

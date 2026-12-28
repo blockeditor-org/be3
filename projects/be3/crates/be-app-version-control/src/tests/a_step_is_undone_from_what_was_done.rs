@@ -38,7 +38,9 @@ fn a_step_is_undone_from_what_was_done() {
         editor.take_block_commands(),
         vec![(
             own(&editor),
-            BlockCommand::Version(VersionCommand::Undo { operation: Uuid::from_bytes([2; 16]) })
+            BlockCommand::Version(VersionCommand::Undo {
+                operation: Uuid::from_bytes([2; 16])
+            })
         )]
     );
 }

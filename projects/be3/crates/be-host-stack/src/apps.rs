@@ -109,10 +109,8 @@ impl Apps {
             return;
         }
         for block_type in &manifest.block_types {
-            self.types.insert(
-                block_type.content_type(),
-                block_type.descriptor.clone(),
-            );
+            self.types
+                .insert(block_type.content_type(), block_type.descriptor.clone());
         }
         self.manifests.push(Arc::clone(manifest));
     }
@@ -137,16 +135,13 @@ impl Apps {
     }
 
     fn unprovided(manifest: &AppManifest) -> impl Iterator<Item = Uuid> + '_ {
-        manifest
-            .editors
-            .iter()
-            .flat_map(|editor| {
-                editor
-                    .edits
-                    .block_type()
-                    .into_iter()
-                    .chain(editor.templates.iter().map(|template| template.block_type))
-            })
+        manifest.editors.iter().flat_map(|editor| {
+            editor
+                .edits
+                .block_type()
+                .into_iter()
+                .chain(editor.templates.iter().map(|template| template.block_type))
+        })
     }
 }
 
@@ -180,9 +175,7 @@ pub fn exported_whole(content_type: Uuid) -> bool {
         .manifests
         .iter()
         .flat_map(|manifest| &manifest.block_types)
-        .any(|block_type| {
-            block_type.exported_whole && block_type.content_type() == content_type
-        })
+        .any(|block_type| block_type.exported_whole && block_type.content_type() == content_type)
 }
 
 /// Whether an app's manifest says `content_type` counts what is unread (`counts_unread`), so the
@@ -192,9 +185,7 @@ pub fn counts_unread(content_type: Uuid) -> bool {
         .manifests
         .iter()
         .flat_map(|manifest| &manifest.block_types)
-        .any(|block_type| {
-            block_type.counts_unread && block_type.content_type() == content_type
-        })
+        .any(|block_type| block_type.counts_unread && block_type.content_type() == content_type)
 }
 
 /// The levels a block of `content_type` is shared at when it is hosted: an app's manifest names

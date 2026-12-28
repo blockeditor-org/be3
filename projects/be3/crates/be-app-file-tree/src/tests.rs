@@ -141,7 +141,11 @@ impl Fixture {
 
     /// The host says what the blocks `container` lists take, each with nothing inside.
     fn sizes<const N: usize>(&mut self, container: Uuid, sizes: [(Uuid, u64); N]) {
-        let sizes = sizes.map(|(id, own)| (id, be_sdk_beui::BlockSize { own, tree: own }));
+        let sizes = sizes.map(|(block_id, own)| be_sdk_beui::BlockSize {
+            block_id,
+            own,
+            tree: own,
+        });
         self.host
             .set_sizes(be_sdk_beui::BlockQuery::References(container), sizes);
         self.settle();
@@ -337,10 +341,7 @@ fn paste_into_folder(fixture: &mut Fixture, folder: Uuid, block: Uuid, cut_from:
         .unwrap_or_else(|asked: Vec<_>| panic!("the paste asks the host once, asked {asked:?}"));
     assert_eq!(
         (blocks, parent),
-        (
-            vec![block],
-            be_sdk_beui::BlockParent::Block(folder).encode()
-        ),
+        (vec![block], be_sdk_beui::BlockParent::Block(folder)),
         "the clip goes into the folder the menu was opened on"
     );
     fixture.test.answer(

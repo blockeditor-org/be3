@@ -19,7 +19,7 @@ fn a_viewers_calls_that_change_a_block_are_refused() {
             command: command.clone(),
         })
     };
-    let within = |block: Uuid| BlockLocation::Block(block);
+    let within = |block: Uuid| BlockParent::Block(block);
 
     for command in [
         BlockCommand::Undo,
@@ -29,36 +29,31 @@ fn a_viewers_calls_that_change_a_block_are_refused() {
             key: Uuid::from_bytes([4; 16]),
             value: None,
         },
-        BlockCommand::SetParent(BlockLocation::Root),
+        BlockCommand::SetParent(BlockParent::Root),
         BlockCommand::Version(VersionCommand::Fork),
     ] {
         assert!(!acts(viewed, command.clone()), "a viewer's {command:?}");
         assert!(acts(edited, command.clone()), "an editor's {command:?}");
     }
     assert!(!acts(edited, BlockCommand::SetParent(within(viewed))));
-    let adopt = VersionCommand::Adopt {
-        block_id: viewed,
-    };
+    let adopt = VersionCommand::Adopt { block_id: viewed };
     assert!(!acts(edited, BlockCommand::Version(adopt)));
     assert!(acts(viewed, BlockCommand::Share), "shows a dialog");
 
-    let mut creates = |block: Uuid, parent: BlockLocation| {
+    let mut creates = |block: Uuid, parent: BlockParent| {
         taken(&|op| Call::CreateBlock {
             reply: reply(op),
             block,
             block_type: Uuid::from_bytes([5; 16]),
             parent,
-            defined: Vec::new(),
+            defined: Default::default(),
             content: None,
             owner_only: false,
         })
     };
     assert!(!creates(unlisted, within(viewed)));
     assert!(creates(unlisted, within(edited)));
-    assert!(
-        !creates(edited, BlockLocation::Root),
-        "a block there already"
-    );
+    assert!(!creates(edited, BlockParent::Root), "a block there already");
 
     let mut writes = |block: Uuid, replace: bool| {
         taken(&|op| Call::WriteContent {

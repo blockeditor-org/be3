@@ -7,9 +7,8 @@ use std::{rc::Rc, sync::Arc};
 
 use be_host_base::host;
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_sdk_api::blocks::BlockValue;
+use be_sdk_api::blocks::{BlockSubject, BlockValue};
 use be_sdk_api::{EditorInstanceId, ReplicaFrame};
-use be_sdk_app_host::blocks::Subject;
 use be_sdk_type_guest::editor::{FromEditor, Gesture, ToEditor};
 use uuid::Uuid;
 
@@ -302,7 +301,9 @@ impl Serving {
             && let Some(entry) = self.blocks.get_mut(&instance)
             && entry.heads.wants(block, commit)
         {
-            entry.held.offer(Subject::Head(block), &head_value(head));
+            entry
+                .held
+                .offer(BlockSubject::Head(block), &head_value(head));
         }
     }
 
@@ -314,7 +315,7 @@ impl Serving {
             if entry.watches_members()
                 && let Some(value) = entry.members.value()
             {
-                entry.held.offer(Subject::Members, &value);
+                entry.held.offer(BlockSubject::Members, &value);
             }
         }
     }
@@ -510,7 +511,7 @@ impl InstanceBlocks {
         }
         let watched: Vec<_> = self.held.watching().collect();
         for subject in watched {
-            let (Subject::Blocks(query) | Subject::Sizes(query)) = subject else {
+            let (BlockSubject::Blocks(query) | BlockSubject::Sizes(query)) = subject else {
                 continue;
             };
             let graph_query = be_host_stack::app_graph::query_of(query);
@@ -522,7 +523,7 @@ impl InstanceBlocks {
                 },
             };
             let value = match subject {
-                Subject::Sizes(_) => BlockValue::Sizes(listed.map(|()| {
+                BlockSubject::Sizes(_) => BlockValue::Sizes(listed.map(|()| {
                     let mut sizes = be_host_stack::app_graph::sizes(query);
                     Serving::translated(scope, false, |visit| {
                         for size in &mut sizes {
@@ -555,25 +556,8 @@ impl InstanceBlocks {
             .map(|(op, asked)| (*op, asked.clone()))
             .collect();
         for (op, asked) in asked {
-            let Some(found) = be_host_stack::searched(&asked) else {
+            let Some(mut results) = be_host_stack::searched(&asked) else {
                 continue;
-            };
-            let mut results = be_sdk_api::SearchResults {
-                hits: found
-                    .hits
-                    .into_iter()
-                    .map(|hit| be_sdk_api::SearchHit {
-                        block_id: hit.block,
-                        key: hit.key,
-                        snippet: hit.snippet,
-                        matches: hit
-                            .matches
-                            .into_iter()
-                            .map(|range| (range.start as u32, range.end as u32))
-                            .collect(),
-                    })
-                    .collect(),
-                complete: found.complete,
             };
             Serving::translated(scope, false, |visit| results.visit_block_ids(visit));
             self.held.offer_search(op, &results);
@@ -592,7 +576,7 @@ impl InstanceBlocks {
             .held
             .watching()
             .filter_map(|watched| match watched {
-                Subject::Blocks(query) | Subject::Sizes(query) => {
+                BlockSubject::Blocks(query) | BlockSubject::Sizes(query) => {
                     Some(be_host_stack::app_graph::query_of(query))
                 }
                 _ => None,
@@ -617,7 +601,7 @@ impl InstanceBlocks {
                     && self
                         .held
                         .watching()
-                        .any(|watched| watched == Subject::Version) =>
+                        .any(|watched| watched == BlockSubject::Version) =>
             {
                 vec![(block.id, block.block_type)]
             }
@@ -629,7 +613,7 @@ impl InstanceBlocks {
         if !self
             .held
             .watching()
-            .any(|watched| watched == Subject::Version)
+            .any(|watched| watched == BlockSubject::Version)
         {
             return;
         }
@@ -640,14 +624,14 @@ impl InstanceBlocks {
         {
             self.version_sent = Some(revision);
             self.held
-                .offer(Subject::Version, &BlockValue::Version(status));
+                .offer(BlockSubject::Version, &BlockValue::Version(status));
         }
     }
 
     fn watches_members(&self) -> bool {
         self.held
             .watching()
-            .any(|watched| watched == Subject::Members)
+            .any(|watched| watched == BlockSubject::Members)
     }
 
     /// Asks the server to name its block's members, when it watches them and they may have
@@ -665,7 +649,7 @@ impl InstanceBlocks {
             self.members.request(instance, epoch, block.id, reads);
         }
         if let Some(value) = self.members.value() {
-            self.held.offer(Subject::Members, &value);
+            self.held.offer(BlockSubject::Members, &value);
         }
     }
 
@@ -805,7 +789,7 @@ impl InstanceBlocks {
             || self
                 .held
                 .watching()
-                .any(|watched| watched == Subject::History(block))
+                .any(|watched| watched == BlockSubject::History(block))
             || self.heads.follows(block)
     }
 }
@@ -816,14 +800,14 @@ impl InstanceBlocks {
             .held
             .watching()
             .filter_map(|watched| match watched {
-                Subject::History(block) => Some(block),
+                BlockSubject::History(block) => Some(block),
                 _ => None,
             })
             .collect();
         for block in blocks {
             let history = self.history(block);
             self.held
-                .offer(Subject::History(block), &BlockValue::History(history));
+                .offer(BlockSubject::History(block), &BlockValue::History(history));
         }
     }
 

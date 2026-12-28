@@ -521,9 +521,7 @@ impl Versions {
     ) -> Result<(), String> {
         refresh_heads(context).await?;
         match command {
-            VersionCommand::Adopt { block_id } => {
-                self.adopt(context, block, block_id).await
-            }
+            VersionCommand::Adopt { block_id } => self.adopt(context, block, block_id).await,
             VersionCommand::Finish { description } => {
                 let description = description.trim().to_owned();
                 if description.is_empty() {
@@ -549,12 +547,9 @@ impl Versions {
                 self.new_checkout(context, block, &branch).await.map(|_| ())
             }
             VersionCommand::Resolve { block_id, take } => {
-                self.resolve(context, block, block_id, take)
-                    .await
+                self.resolve(context, block, block_id, take).await
             }
-            VersionCommand::Undo { operation } => {
-                self.undo(context, block, operation).await
-            }
+            VersionCommand::Undo { operation } => self.undo(context, block, operation).await,
             VersionCommand::Fork => self.fork(context, block).await.map(|_| ()),
             VersionCommand::PullUpstream => self.pull(context, block).await,
             VersionCommand::PushUpstream => self.push(context, block).await,
