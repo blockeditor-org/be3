@@ -55,7 +55,7 @@ fn a_joined_channel_opens_to_its_host_and_again_to_the_next() {
     assert_eq!(
         heard,
         vec![
-            ChannelEvent::Open(first.account().into_bytes()),
+            ChannelEvent::Open(first.account()),
             ChannelEvent::Said(b"you see a door".to_vec()),
         ]
     );
@@ -110,10 +110,7 @@ fn a_joined_channel_opens_to_its_host_and_again_to_the_next() {
     let heard = channel_until("heard the channel made again", block, |count| count >= 2);
     assert_eq!(
         heard,
-        vec![
-            ChannelEvent::Closed,
-            ChannelEvent::Open(first.account().into_bytes()),
-        ],
+        vec![ChannelEvent::Closed, ChannelEvent::Open(first.account()),],
         "a stray message of the old channel did not end the new handshake"
     );
 
@@ -159,10 +156,7 @@ fn a_joined_channel_opens_to_its_host_and_again_to_the_next() {
     });
     second.admit(&mut second_events, block);
     let heard = channel_until("heard the second host", block, |count| count >= 1);
-    assert_eq!(
-        heard,
-        vec![ChannelEvent::Open(second.account().into_bytes())]
-    );
+    assert_eq!(heard, vec![ChannelEvent::Open(second.account())]);
     assert_eq!(channel_host(block), Some(second.account()));
 
     want_channel(joiner, None);

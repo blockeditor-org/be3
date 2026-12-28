@@ -176,7 +176,7 @@ impl Invitations {
                 .rows
                 .iter()
                 .map(|invite| be_wasm_stack_api::InvitationRow {
-                    id: invite.id.into_bytes(),
+                    id: invite.id,
                     state: match invite.state {
                         be_block_protocol::InvitationState::Waiting => State::Waiting,
                         be_block_protocol::InvitationState::Opened => State::Opened,

@@ -118,7 +118,7 @@ pub struct Hosted {
     /// Which gestures over its content move its camera (`stack.editor-of`'s `pan`).
     pub pan: be_wasm_stack_api::PanMode,
     /// The editor, as its app's manifest names it (`stack.editor-of`'s `editor`).
-    pub shows: [u8; 16],
+    pub shows: uuid::Uuid,
     /// Whether the stack's instance shows the windows it opens from its main view as its own, which the
     /// root floats (`stack.editor-of`'s `hosts-windows`).
     pub hosts_windows: bool,
@@ -517,10 +517,7 @@ impl Embedded {
             },
         );
         let editor = match app
-            .open_editor(
-                Shown::Block(spawn.shown),
-                session_kind(uuid::Uuid::from_bytes(shows)),
-            )
+            .open_editor(Shown::Block(spawn.shown), session_kind(shows))
             .await
         {
             Ok(editor) => editor,

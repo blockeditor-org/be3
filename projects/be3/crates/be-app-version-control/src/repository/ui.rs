@@ -49,7 +49,7 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
             adopt,
             move |picked| {
                 editor.version(VersionCommand::Adopt {
-                    block_id: picked.id().into_bytes(),
+                    block_id: picked.block_id,
                 });
             },
         );

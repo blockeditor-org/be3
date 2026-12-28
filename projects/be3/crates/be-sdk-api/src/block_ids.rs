@@ -3,6 +3,7 @@ use crate::{
     ChildPlacements, EditorContext, EditorInstanceId, EditorState, Focus, LayoutCommit, Opening,
     OpeningKind, SearchResults, VersionCommand, blocks::OpenRequest,
 };
+use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BlockIdRole {
@@ -10,7 +11,7 @@ pub enum BlockIdRole {
     Created,
 }
 
-type Visit<'a> = dyn FnMut(EditorInstanceId, BlockIdRole, &mut [u8; 16]) + 'a;
+type Visit<'a> = dyn FnMut(EditorInstanceId, BlockIdRole, &mut Uuid) + 'a;
 
 impl LayoutCommit {
     pub fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
@@ -51,8 +52,7 @@ impl ChildPlacements {
                 }
                 ChildContent::Picker { filter, parent, .. } => {
                     let instance = self.instance;
-                    let mut existing =
-                        |id: &mut [u8; 16]| visit(instance, BlockIdRole::Existing, id);
+                    let mut existing = |id: &mut Uuid| visit(instance, BlockIdRole::Existing, id);
                     filter.excluded.iter_mut().for_each(&mut existing);
                     if let Some(place) = &mut filter.place {
                         location(place, &mut existing);
@@ -67,7 +67,7 @@ impl ChildPlacements {
 impl Opening {
     pub fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
         let instance = self.instance;
-        let mut existing = |id: &mut [u8; 16]| visit(instance, BlockIdRole::Existing, id);
+        let mut existing = |id: &mut Uuid| visit(instance, BlockIdRole::Existing, id);
         self.context.visit_block_ids(&mut existing);
         (self.settings.iter_mut()).for_each(|(block, _)| existing(block));
         match &mut self.kind {
@@ -96,7 +96,7 @@ impl Opening {
 }
 
 impl EditorContext {
-    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
+    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut Uuid)) {
         self.focus
             .iter_mut()
             .for_each(|focus| focused(focus, visit));
@@ -104,26 +104,26 @@ impl EditorContext {
 }
 
 impl EditorState {
-    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
+    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut Uuid)) {
         self.focus
             .iter_mut()
             .for_each(|focus| focused(focus, visit));
     }
 }
 
-fn focused(focus: &mut Focus, visit: &mut impl FnMut(&mut [u8; 16])) {
+fn focused(focus: &mut Focus, visit: &mut impl FnMut(&mut Uuid)) {
     focus.block_id.iter_mut().for_each(&mut *visit);
     focus.via.iter_mut().for_each(visit);
 }
 
-fn location(location: &mut BlockLocation, visit: &mut impl FnMut(&mut [u8; 16])) {
+fn location(location: &mut BlockLocation, visit: &mut impl FnMut(&mut Uuid)) {
     if let BlockLocation::Block(block_id) = location {
         visit(block_id);
     }
 }
 
 impl crate::host_services::embed::Call {
-    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
+    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut Uuid)) {
         match self {
             Self::ListRevisions { block, .. }
             | Self::RevisionPreviewNew { block, .. }
@@ -170,7 +170,7 @@ impl crate::host_services::embed::Call {
     }
 }
 
-type Ids<'a> = dyn FnMut(BlockIdRole, &mut [u8; 16]) + 'a;
+type Ids<'a> = dyn FnMut(BlockIdRole, &mut Uuid) + 'a;
 
 impl BlockLocation {
     pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {

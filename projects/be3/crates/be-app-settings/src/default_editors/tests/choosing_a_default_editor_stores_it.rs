@@ -16,7 +16,7 @@ fn choosing_a_default_editor_stores_it() {
     editor.hold(None, EditorSettingsContent::default());
     editor.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: block_type.into_bytes(),
+            block_type,
             display_name: "Note".to_owned(),
             color: None,
             icon_codepoint: String::new(),
@@ -27,15 +27,15 @@ fn choosing_a_default_editor_stores_it() {
         templates: Vec::new(),
         editors: vec![
             EditorDescriptor {
-                editor: built_in.into_bytes(),
-                edits: be_sdk_beui::Edits::Type(block_type.into_bytes()),
+                editor: built_in,
+                edits: be_sdk_beui::Edits::Type(block_type),
                 name: "Note".to_owned(),
                 icon_codepoint: String::new(),
                 extensions: Vec::new(),
                 exporters: Vec::new(),
             },
             EditorDescriptor {
-                editor: debug.into_bytes(),
+                editor: debug,
                 edits: be_sdk_beui::Edits::Any,
                 name: "Debug view".to_owned(),
                 icon_codepoint: String::new(),

@@ -12,7 +12,7 @@ fn a_frame_sent_to_a_replica_is_answered_once_the_host_takes_it_in() {
     let held = Rc::new(RefCell::new(None));
     let keeping = Rc::clone(&held);
     holding.under(|| {
-        let replica = Replica::new([2; 16], [3; 16]);
+        let replica = Replica::new(Uuid::from_bytes([2; 16]), Uuid::from_bytes([3; 16]));
         let first = replica.send(vec![1].into());
         let second = replica.send(vec![2].into());
         *keeping.borrow_mut() = Some(replica);

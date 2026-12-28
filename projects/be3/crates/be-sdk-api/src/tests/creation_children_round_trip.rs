@@ -8,7 +8,7 @@ fn creation_children_round_trip() {
         children: vec![ChildPlacement {
             child: ChildId(6),
             content: ChildContent::Creation {
-                editor: [7; 16],
+                editor: Uuid::from_bytes([7; 16]),
                 template: "main".into(),
             },
             rect: Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(320.0, 96.0)),

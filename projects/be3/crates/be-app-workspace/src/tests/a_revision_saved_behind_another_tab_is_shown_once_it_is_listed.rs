@@ -18,7 +18,7 @@ fn list(fixture: &mut Fixture, block: Uuid, commits: &[u8]) {
             reply,
             block: asked,
             ..
-        } if asked == block.into_bytes() => Some(reply),
+        } if asked == block => Some(reply),
         _ => None,
     });
     let reply = listings.next_back().expect("the history is listed");

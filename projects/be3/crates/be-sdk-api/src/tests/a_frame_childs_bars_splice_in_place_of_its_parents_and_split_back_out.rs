@@ -21,7 +21,7 @@ fn bar(tab: u64, key: &str, owner: u64, edge: DockEdge) -> DockBar {
 #[test]
 fn a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out() {
     let child = ChildId(9);
-    let prefix = dock_prefix("editor", [9; 16]);
+    let prefix = dock_prefix("editor", Uuid::from_bytes([9; 16]));
     let mut inner = child_declaration();
     inner.bars.push(bar(7, "tools", 4, DockEdge::Bottom));
     assert_eq!(inner.validate_own(), Ok(()));

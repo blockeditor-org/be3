@@ -53,8 +53,8 @@ fn zoomed_into_a_folder_new_adds_straight_into_it() {
     assert_eq!(filter.place, Some(BlockParent::Block(folder).encode()));
     let made = Uuid::from_u128(11);
     fixture.test.answer_picker(Ok(Some(PickedBlock {
-        block_id: made.into_bytes(),
-        block_type: Uuid::from_u128(7).into_bytes(),
+        block_id: made,
+        block_type: Uuid::from_u128(7),
         linked: false,
         name: None,
         placed: false,

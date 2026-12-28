@@ -8,9 +8,9 @@ fn a_folder_chosen_on_the_location_page_holds_the_block_made_there() {
     fixture.test.catalog(catalog());
     let places = places(&mut fixture);
     let mut placing = filter();
-    placing.place = Some(BlockLocation::Block(places.work.into_bytes()));
+    placing.place = Some(BlockLocation::Block(places.work));
     let asked = Uuid::new_v4();
-    let mut fixture = picking(&fixture, placing, BlockLocation::Block(asked.into_bytes()));
+    let mut fixture = picking(&fixture, placing, BlockLocation::Block(asked));
     fixture.settle();
     assert!(
         fixture.says("Work"),
@@ -37,20 +37,17 @@ fn a_folder_chosen_on_the_location_page_holds_the_block_made_there() {
             .into_iter()
             .map(|(_, parent, name)| (parent, name))
             .collect::<Vec<_>>(),
-        vec![(BlockLocation::Block(asked.into_bytes()), None)],
+        vec![(BlockLocation::Block(asked), None)],
         "the block is made with the name its type gives it"
     );
 
     let created = Uuid::new_v4();
-    report_creation(
-        &mut fixture,
-        CreationProgress::Created(created.into_bytes()),
-    );
+    report_creation(&mut fixture, CreationProgress::Created(created));
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
-            block_id: created.into_bytes(),
-            block_type: TEMPLATE_TYPE.into_bytes(),
+            block_id: created,
+            block_type: TEMPLATE_TYPE,
             linked: false,
             name: None,
             placed: true,

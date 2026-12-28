@@ -23,12 +23,12 @@ fn an_offer_of_ownership_is_withdrawn_by_its_owner_and_accepted_by_whom_it_was_m
                 HostCall::ListAccess {
                     reply,
                     block: asked,
-                } if asked == block.into_bytes() => Some(reply),
+                } if asked == block => Some(reply),
                 _ => None,
             })
             .expect("opening the share dialog asks who can open the block");
         let grant = |account: Uuid, name: &str, author: bool| AccessGrant {
-            account: account.into_bytes(),
+            account,
             email: format!("{}@example.org", name.to_lowercase()),
             display_name: name.to_owned(),
             administrator: false,
@@ -39,7 +39,7 @@ fn an_offer_of_ownership_is_withdrawn_by_its_owner_and_accepted_by_whom_it_was_m
                 true => AccessLevel::Manage,
                 false => AccessLevel::Edit,
             },
-            source: Some(block.into_bytes()),
+            source: Some(block),
             waiting: false,
             through_link: false,
             guest: false,
@@ -60,7 +60,7 @@ fn an_offer_of_ownership_is_withdrawn_by_its_owner_and_accepted_by_whom_it_was_m
                 set_inside: 0,
                 levels: Vec::new(),
                 host: None,
-                offered: Some(offered.into_bytes()),
+                offered: Some(offered),
             }),
         );
         fixture.settle();

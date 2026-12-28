@@ -3,11 +3,11 @@ use crate::{AccessLevel, BlockIdRole, BlockInfo, BlockLocation, VersionCommand};
 #[test]
 fn every_block_id_a_message_carries_is_visited() {
     let mut info = BlockInfo {
-        block_id: [1; 16],
-        block_type: [9; 16],
+        block_id: Uuid::from_bytes([1; 16]),
+        block_type: Uuid::from_bytes([9; 16]),
         author: Some([9; 16]),
-        parent: Some(BlockLocation::Block([1; 16])),
-        references: vec![[1; 16]],
+        parent: Some(BlockLocation::Block(Uuid::from_bytes([1; 16]))),
+        references: vec![Uuid::from_bytes([1; 16])],
         access: AccessLevel::Edit,
         metadata: crate::BlockMetadata::default(),
         locked: false,
@@ -19,7 +19,7 @@ fn every_block_id_a_message_carries_is_visited() {
     };
     let mut listing = crate::AccessListing {
         grants: vec![crate::AccessGrant {
-            account: [9; 16],
+            account: Uuid::from_bytes([9; 16]),
             email: String::new(),
             display_name: String::new(),
             administrator: false,
@@ -27,7 +27,7 @@ fn every_block_id_a_message_carries_is_visited() {
             granted: None,
             inherited: AccessLevel::None,
             effective: AccessLevel::Edit,
-            source: Some([1; 16]),
+            source: Some(Uuid::from_bytes([1; 16])),
             waiting: false,
             through_link: false,
             guest: false,
@@ -38,24 +38,26 @@ fn every_block_id_a_message_carries_is_visited() {
         host: None,
         offered: None,
     };
-    let mut command = VersionCommand::Adopt { block_id: [1; 16] };
+    let mut command = VersionCommand::Adopt {
+        block_id: Uuid::from_bytes([1; 16]),
+    };
     let mut said = crate::EditorState {
         focus: Some(crate::Focus {
-            block_id: Some([1; 16]),
-            block_type: [9; 16],
-            editor: Some([9; 16]),
-            via: vec![[1; 16]],
+            block_id: Some(Uuid::from_bytes([1; 16])),
+            block_type: Uuid::from_bytes([9; 16]),
+            editor: Some(Uuid::from_bytes([9; 16])),
+            via: vec![Uuid::from_bytes([1; 16])],
         }),
         ..crate::EditorState::default()
     };
-    let mut visit = |role, block_id: &mut [u8; 16]| {
+    let mut visit = |role, block_id: &mut Uuid| {
         assert_eq!(role, BlockIdRole::Existing);
-        *block_id = [5; 16];
+        *block_id = Uuid::from_bytes([5; 16]);
     };
     info.visit_block_ids(&mut visit);
     command.visit_block_ids(&mut visit);
     listing.visit_block_ids(&mut visit);
-    said.visit_block_ids(&mut |block_id| *block_id = [5; 16]);
+    said.visit_block_ids(&mut |block_id| *block_id = Uuid::from_bytes([5; 16]));
     for visited in [
         format!("{info:?}"),
         format!("{command:?}"),

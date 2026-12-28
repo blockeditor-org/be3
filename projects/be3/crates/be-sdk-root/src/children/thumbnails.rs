@@ -30,6 +30,7 @@ use crate::stack::Keep;
 use super::{
     Child, Editor, Embedding, Showing, SpawnWith, Spawning, close, open_with, preview_screen_of,
 };
+use uuid::Uuid;
 
 /// How many renders run at once, so a folder of many blocks never starts their apps together.
 pub(super) const RENDERS_AT_ONCE: usize = 2;
@@ -150,13 +151,13 @@ struct Renders {
     /// The image the next kept thumbnail is offered as.
     next_image: u64,
     /// The blocks, with the content they were drawn from, whose renders failed.
-    failed: be_lib_stable_hash::HashSet<([u8; 16], Vec<u8>)>,
+    failed: be_lib_stable_hash::HashSet<(Uuid, Vec<u8>)>,
 }
 
 thread_local! {
     static RENDERS: RefCell<Renders> = RefCell::new(Renders::default());
     /// The heads of the blocks shown as previews, as the stack said them last.
-    static HEADS: RefCell<HashMap<[u8; 16], Vec<u8>>> = RefCell::new(HashMap::default());
+    static HEADS: RefCell<HashMap<Uuid, Vec<u8>>> = RefCell::new(HashMap::default());
 }
 
 /// When the next render running has had its turn (`RENDER_TIMEOUT`), on the frame clock.
@@ -688,7 +689,7 @@ pub(super) fn step(
     spawning: &Spawning,
     now: Duration,
     embedding: &mut Embedding,
-    live: &be_lib_stable_hash::HashSet<[u8; 16]>,
+    live: &be_lib_stable_hash::HashSet<Uuid>,
 ) {
     let editor = &child.editor;
     // Drawn live too while its block is, not from a picture the edits made there would outdate.
@@ -850,7 +851,7 @@ pub(super) fn kept_as(editor: &Editor, kept: Option<u64>) -> bool {
 /// Remembers that a render of `block` from its content `source` failed (`failed`). Each block's
 /// every content would be remembered otherwise: past `MOST_FAILED`, all go, and one that fails
 /// again is drawn once more before it is remembered again.
-pub(super) fn remember_failed(block: [u8; 16], source: Vec<u8>) {
+pub(super) fn remember_failed(block: Uuid, source: Vec<u8>) {
     RENDERS.with_borrow_mut(|renders| {
         if renders.failed.len() >= MOST_FAILED {
             renders.failed.clear();
@@ -871,7 +872,7 @@ pub(super) const MOST_FAILED: usize = 1024;
 /// Whether a render of `block` from its content `source` failed already (it timed out, its
 /// editor did not open, or its picture was not kept): one that would fail again is not run
 /// for each place it shows in, until its content changes.
-pub(super) fn failed(block: [u8; 16], source: &[u8]) -> bool {
+pub(super) fn failed(block: Uuid, source: &[u8]) -> bool {
     RENDERS.with_borrow(|renders| renders.failed.contains(&(block, source.to_vec())))
 }
 

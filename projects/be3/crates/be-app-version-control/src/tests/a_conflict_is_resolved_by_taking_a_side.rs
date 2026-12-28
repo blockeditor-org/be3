@@ -33,7 +33,7 @@ fn a_conflict_is_resolved_by_taking_a_side() {
         vec![(
             own(&editor),
             BlockCommand::Version(VersionCommand::Resolve {
-                block_id: note.into_bytes(),
+                block_id: note,
                 take: ConflictSide::Theirs,
             })
         )]

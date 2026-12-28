@@ -7,8 +7,8 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
     let editor = Uuid::from_u128(0x9a6e);
     let mut catalog = catalog();
     catalog.editors.push(be_sdk_beui::EditorDescriptor {
-        editor: editor.into_bytes(),
-        edits: be_sdk_beui::Edits::Type(SHOWN_TYPE.into_bytes()),
+        editor,
+        edits: be_sdk_beui::Edits::Type(SHOWN_TYPE),
         name: "Storage".to_owned(),
         icon_codepoint: "\u{e0ed}".to_owned(),
         extensions: Vec::new(),

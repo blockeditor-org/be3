@@ -250,8 +250,8 @@ impl Harness {
 fn attach(chat: &mut Harness, block: Uuid, linked: bool) {
     chat.click("chat.attach");
     chat.editor.answer_picker(Ok(Some(PickedBlock {
-        block_id: block.into_bytes(),
-        block_type: TEXT.into_bytes(),
+        block_id: block,
+        block_type: TEXT,
         linked,
         name: Some("Notes".to_owned()),
         placed: false,
@@ -273,7 +273,7 @@ fn deleted(chat: &mut Harness) -> Vec<Uuid> {
 /// editor names it by.
 fn made_in_chat(chat: &mut Harness, block: Uuid, name: &str) {
     chat.editor.block_types(vec![BlockTypeDescriptor {
-        block_type: TEXT.into_bytes(),
+        block_type: TEXT,
         display_name: "Text".to_owned(),
         color: None,
         icon_codepoint: "\u{e0cc}".to_owned(),

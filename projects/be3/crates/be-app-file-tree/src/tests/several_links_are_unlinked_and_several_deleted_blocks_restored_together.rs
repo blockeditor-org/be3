@@ -30,7 +30,7 @@ fn several_links_are_unlinked_and_several_deleted_blocks_restored_together() {
         (
             block.id,
             BlockCommand::Unlink {
-                container: MY_FILES.into_bytes(),
+                container: MY_FILES,
             },
         )
     };
@@ -42,7 +42,11 @@ fn several_links_are_unlinked_and_several_deleted_blocks_restored_together() {
     fixture.choose(gone[1].id, "Restore");
     assert_eq!(
         fixture.asked(),
-        gone.each_ref()
-            .map(|block| (block.id, BlockCommand::Restore { change: [0; 16] }))
+        gone.each_ref().map(|block| (
+            block.id,
+            BlockCommand::Restore {
+                change: Uuid::nil()
+            }
+        ))
     );
 }

@@ -30,7 +30,7 @@ pub fn VersionHistory(log: Memo<Vec<VersionCommit>>) -> NodeId {
                 fallback={|| view! {
                     <EmptyState title="No changes have been saved yet." />
                 }}
-            >|(id, change, message, conflicted): ([u8; 32], [u8; 16], String, bool)| {
+            >|(id, change, message, conflicted): ([u8; 32], uuid::Uuid, String, bool)| {
                 let commit_test_id = format!("version.commit.{}", short_id(&id));
                 let message = match message.is_empty() {
                     true => "(no description)".to_owned(),
@@ -42,7 +42,7 @@ pub fn VersionHistory(log: Memo<Vec<VersionCommit>>) -> NodeId {
                         spacing=Space::Md
                         @test_id={commit_test_id}
                     >
-                        <Text style=TextStyle::CAPTION>{short_id(&change)}</Text>
+                        <Text style=TextStyle::CAPTION>{short_id(change.as_bytes())}</Text>
                         <Text>{message}</Text>
                         {conflicted.then(|| view! {
                             <Text style=TextStyle::CAPTION>"still has clashing edits"</Text>
@@ -81,8 +81,8 @@ pub fn VersionSteps(
                 fallback={|| view! {
                     <EmptyState title="Nothing has been done yet." />
                 }}
-            >|(id, description, undone): ([u8; 16], String, bool)| {
-                let short = short_id(&id);
+            >|(id, description, undone): (uuid::Uuid, String, bool)| {
+                let short = short_id(id.as_bytes());
                 let (step_test_id, undo_test_id) =
                     (format!("version.step.{short}"), format!("version.undo.{short}"));
                 view! {

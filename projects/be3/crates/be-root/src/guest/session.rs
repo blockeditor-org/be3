@@ -33,6 +33,7 @@ use super::{
 use crate::{
     CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, ROOT_LAYER, SESSION_NOTICE_LAYER, lock_layer,
 };
+use uuid::Uuid;
 
 /// The screen the root asks of the editor `editor` of the block its session shows: the window,
 /// under everything else it shows. Its app may run the session's children too (be-sdk-root's
@@ -53,7 +54,7 @@ fn session_surface(draws: bool) -> SurfaceSpec {
 
 /// The editor of the block the session shows, as far as it got.
 pub(super) struct Session {
-    pub(super) block: [u8; 16],
+    pub(super) block: Uuid,
     /// Counts the sessions shown, so an app spawned for one that went is let go.
     pub(super) round: u64,
     pub(super) state: Showing,
@@ -90,7 +91,7 @@ impl Session {
 
     /// The block the editor `editor` edits: the session's own, or one its children show, any
     /// number of levels deep.
-    pub(super) fn block_of(&self, editor: EditorInstanceId) -> Option<[u8; 16]> {
+    pub(super) fn block_of(&self, editor: EditorInstanceId) -> Option<Uuid> {
         match &self.state {
             Showing::Running(hosted) if hosted.editor == editor => Some(self.block),
             _ => self.children.block_of(editor),
@@ -492,7 +493,7 @@ impl Root {
 
     /// Spawns the app that edits `block` and has the host open its editor in it, for the
     /// session shown as `round` at the frame clock's `time`.
-    async fn load_session(self, block: [u8; 16], round: u64, time: Duration, draws: bool) {
+    async fn load_session(self, block: Uuid, round: u64, time: Duration, draws: bool) {
         let window = self.window.clone();
         let spawned = Embedded::spawn_block(
             BlockSpawn {

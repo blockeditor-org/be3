@@ -10,7 +10,7 @@ fn a_link_to_a_deleted_block_is_marked_and_can_restore_it() {
     let text_type = Uuid::from_u128(7);
     fixture.test.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: text_type.into_bytes(),
+            block_type: text_type,
             display_name: "Text".to_owned(),
             color: None,
             icon_codepoint: be_sdk_beui::beui::icons::ICON_FILE_TEXT.as_str().to_owned(),
@@ -39,7 +39,12 @@ fn a_link_to_a_deleted_block_is_marked_and_can_restore_it() {
     fixture.choose(draft, "Restore");
     assert_eq!(
         fixture.asked(),
-        vec![(draft, BlockCommand::Restore { change: [0; 16] })],
+        vec![(
+            draft,
+            BlockCommand::Restore {
+                change: Uuid::nil()
+            }
+        )],
         "the link offers to bring the deleted block back"
     );
 

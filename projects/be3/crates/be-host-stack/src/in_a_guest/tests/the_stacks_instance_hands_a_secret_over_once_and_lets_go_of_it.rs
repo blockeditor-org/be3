@@ -61,7 +61,7 @@ fn the_stacks_instance_hands_a_secret_over_once_and_lets_go_of_it() {
 
     let asked = stack::make_secret(
         &mut served.connection,
-        SecretCommand::InvitationLink([9; 16]),
+        SecretCommand::InvitationLink(Uuid::from_bytes([9; 16])),
     );
     assert!(
         served.answer(asked).is_none(),

@@ -41,7 +41,7 @@ fn the_stacks_instance_tells_the_catalog_of_the_apps_staged() {
     assert!(
         told.types
             .iter()
-            .any(|descriptor| descriptor.block_type == *counter.as_bytes()),
+            .any(|descriptor| descriptor.block_type == counter),
         "its block type, as an app is told it"
     );
     let _ = std::fs::remove_dir_all(&directory);

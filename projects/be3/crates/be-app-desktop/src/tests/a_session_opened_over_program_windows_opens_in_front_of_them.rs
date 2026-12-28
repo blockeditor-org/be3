@@ -40,7 +40,7 @@ fn a_session_opened_over_program_windows_opens_in_front_of_them() {
         assert!(
             matches!(
                 front_at(&fixture, overlap.center()),
-                Some(ChildContent::Block { block_id, .. }) if Uuid::from_bytes(block_id) == block
+                Some(ChildContent::Block { block_id, .. }) if block_id == block
             ),
             "the session opens in front of window {window}"
         );

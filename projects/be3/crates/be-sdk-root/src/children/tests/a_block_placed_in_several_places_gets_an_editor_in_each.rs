@@ -1,7 +1,7 @@
 use super::*;
 
 /// Block 1 placed as child `id` of editor 1's main view, `mode`, at `rect`, naming `editor`.
-fn at(id: u64, rect: Rect, mode: ChildMode, editor: Option<[u8; 16]>) -> Child {
+fn at(id: u64, rect: Rect, mode: ChildMode, editor: Option<Uuid>) -> Child {
     let mut placement = placed(rect, mode);
     placement.child = ChildId(id);
     if let ChildContent::Block { editor: named, .. } = &mut placement.content {
@@ -51,7 +51,7 @@ fn a_block_placed_in_several_places_gets_an_editor_in_each() {
         first.kept,
         vec![
             at(1, small, ChildMode::Live, None),
-            at(4, small, ChildMode::Live, Some([3; 16])),
+            at(4, small, ChildMode::Live, Some(Uuid::from_bytes([3; 16]))),
             at(6, small, ChildMode::Passive, None),
         ],
         &[],

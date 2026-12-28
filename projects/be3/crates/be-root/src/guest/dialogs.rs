@@ -57,7 +57,7 @@ pub(super) fn KeepDisplayDialog(
 pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
     // A memo per area of the core's view: this one changes only when the unsent edits do.
     let edits = create_memo(move || core.with(|view| view.stack.unsent.clone()));
-    let discarding = create_signal(None::<[u8; 16]>);
+    let discarding = create_signal(None::<Uuid>);
     let asked = create_memo(move || {
         let block = discarding.get()?;
         edits.with(|edits| edits.iter().find(|edit| edit.block == block).cloned())
@@ -112,7 +112,6 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                                 }}
                             >|edit: ReadSignal<UnsentEdit>| {
                                 let block = edit.with_untracked(|edit| edit.block);
-                                let id = be_lib_ui_types::clipboard::Uuid::from_bytes(block);
                                 let name = create_memo(move || edit.with(edit_name));
                                 let detail = create_memo(move || edit.with(edit_detail));
                                 view! {
@@ -132,14 +131,14 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                                                 label="Restore"
                                                 role=ButtonRole::Primary
                                                 disabled={move || edit.with(|edit| !restorable(edit))}
-                                                @test_id={format!("unsent.{id}.restore")}
+                                                @test_id={format!("unsent.{block}.restore")}
                                                 on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
                                             />
                                             <Button
                                                 icon_only=true
                                                 glyph=ICON_TRASH
                                                 label="Discard"
-                                                @test_id={format!("unsent.{id}.discard")}
+                                                @test_id={format!("unsent.{block}.discard")}
                                                 on_click={move || discarding.set(Some(block))}
                                             />
                                         </Toolbar>
@@ -540,7 +539,7 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
     let members = create_memo(move || area.with(|area| area.members.clone()));
     let busy = create_memo(move || area.with(|area| area.busy || !area.listed));
     let error = create_memo(move || area.with(|area| area.error.clone()));
-    let removing = create_signal(None::<[u8; 16]>);
+    let removing = create_signal(None::<Uuid>);
     let asked = create_memo(move || {
         let account = removing.get()?;
         members.with(|members| {
@@ -646,7 +645,7 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
                                         <Button
                                             label={role_label}
                                             disabled={fixed}
-                                            @test_id={format!("host.members.role.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
+                                            @test_id={format!("host.members.role.{}", account)}
                                             on_click={change}
                                         />
                                         <Button
@@ -654,7 +653,7 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
                                             glyph=ICON_USER_MINUS
                                             label="Remove member"
                                             disabled={kept}
-                                            @test_id={format!("host.members.ask-remove.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
+                                            @test_id={format!("host.members.ask-remove.{}", account)}
                                             on_click={move || removing.set(Some(account))}
                                         />
                                     </Toolbar>
@@ -784,7 +783,7 @@ pub(super) fn ContactsDialog(
                 .map(|card| format!("You and {} are now contacts.", card_named(card)))
         })
     });
-    let removing = create_signal(None::<[u8; 16]>);
+    let removing = create_signal(None::<Uuid>);
     let asked = create_memo(move || {
         let account = removing.get()?;
         contacts.with(|contacts| contacts.iter().find(|it| it.account == account).cloned())

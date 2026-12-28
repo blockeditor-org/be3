@@ -358,11 +358,10 @@ impl Boat {
             call => Err(call),
         });
         assert_eq!(name, format!("boat VM {RUNNING}"));
-        let block = Uuid::from_bytes(block);
         self.test.answer(
             reply,
             Ok(BlockAgent {
-                agent: agent.into_bytes(),
+                agent,
                 credentials: credentials("first-token").into(),
             }),
         );

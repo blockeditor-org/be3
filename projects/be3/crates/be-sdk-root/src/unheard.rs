@@ -14,7 +14,7 @@ impl Unheard {
     /// Holds `drag`, the first the editor is to hear, until `named`: the blocks its items name.
     pub(crate) fn enter(&self, drag: DragOver) -> Vec<BlockId> {
         let refs = drag.items.iter().flatten().flat_map(|item| &item.refs);
-        let blocks = refs.map(|block| block.into_bytes()).collect();
+        let blocks = refs.copied().collect();
         *self.0.borrow_mut() = Some(drag);
         blocks
     }
@@ -25,7 +25,7 @@ impl Unheard {
         let mut drag = self.0.borrow_mut().take()?;
         let items = drag.items.iter_mut().flatten();
         for (block, known) in items.flat_map(|item| &mut item.refs).zip(known) {
-            *block = uuid::Uuid::from_bytes(known);
+            *block = known;
         }
         Some(drag)
     }

@@ -209,9 +209,9 @@ impl VideoState {
         self.editor
             .pick_block(BlockFilter::default(), PickAnchor::Centre, move |picked| {
                 if state.inner.is_alive() {
-                    state.adopt(picked.id());
+                    state.adopt(picked.block_id);
                     state.insert_clip(
-                        picked.id(),
+                        picked.block_id,
                         attachment,
                         state.playhead.get_untracked(),
                         None,

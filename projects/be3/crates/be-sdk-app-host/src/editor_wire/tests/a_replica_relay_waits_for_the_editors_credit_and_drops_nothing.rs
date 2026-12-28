@@ -24,7 +24,7 @@ fn a_replica_relay_waits_for_the_editors_credit_and_drops_nothing() {
     let (go, reading) = oneshot::<()>();
     let kept = Rc::clone(&received);
     holding.under(|| {
-        let replica = Replica::new([2; 16], [3; 16]);
+        let replica = Replica::new(Uuid::from_bytes([2; 16]), Uuid::from_bytes([3; 16]));
         let mut frames = replica.frames();
         spawn(async move {
             reading.await;

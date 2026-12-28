@@ -21,12 +21,12 @@ fn the_share_dialog_grants_no_knows_it_exists_but_shows_one_held() {
             HostCall::ListAccess {
                 reply,
                 block: asked,
-            } if asked == block.into_bytes() => Some(reply),
+            } if asked == block => Some(reply),
             _ => None,
         })
         .expect("opening the share dialog asks who can open the block");
     let grant = |account: Uuid, name: &str, granted: Option<AccessLevel>| AccessGrant {
-        account: account.into_bytes(),
+        account,
         email: format!("{}@example.org", name.to_lowercase()),
         display_name: name.to_owned(),
         administrator: false,
@@ -34,7 +34,7 @@ fn the_share_dialog_grants_no_knows_it_exists_but_shows_one_held() {
         granted,
         inherited: AccessLevel::None,
         effective: granted.unwrap_or(AccessLevel::None),
-        source: granted.map(|_| block.into_bytes()),
+        source: granted.map(|_| block),
         waiting: false,
         through_link: false,
         guest: false,

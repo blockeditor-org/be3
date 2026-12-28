@@ -52,9 +52,9 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
         "a late answer keeps nothing"
     );
     // Remembered, so its block is not drawn again from the same content, but is once it changes.
-    assert!(thumbnails::failed([2; 16], &[2]));
-    assert!(!thumbnails::failed([2; 16], &[3]));
-    assert!(!thumbnails::failed([4; 16], &[4]));
+    assert!(thumbnails::failed(Uuid::from_bytes([2; 16]), &[2]));
+    assert!(!thumbnails::failed(Uuid::from_bytes([2; 16]), &[3]));
+    assert!(!thumbnails::failed(Uuid::from_bytes([4; 16]), &[4]));
     while thumbnails::start_next(late).is_some() {}
     assert_eq!(rendering(&children), vec![4, 5]);
     assert!(!thumbnails::gave_up(&children[2].editor, late, false));
@@ -62,11 +62,11 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
 
     // Only so many failures are remembered: past the most, those before are let go.
     for count in 0..thumbnails::MOST_FAILED as u64 {
-        thumbnails::remember_failed([9; 16], count.to_le_bytes().to_vec());
+        thumbnails::remember_failed(Uuid::from_bytes([9; 16]), count.to_le_bytes().to_vec());
     }
     assert!(thumbnails::failed_count() <= thumbnails::MOST_FAILED);
     assert!(thumbnails::failed(
-        [9; 16],
+        Uuid::from_bytes([9; 16]),
         &(thumbnails::MOST_FAILED as u64 - 1).to_le_bytes()
     ));
 }

@@ -30,7 +30,7 @@ fn rename_and_host_menu_children_round_trip() {
         instance: EditorInstanceId(3),
         view: ViewId::MAIN,
         children: vec![
-            child(1, ChildContent::Rename([1; 16])),
+            child(1, ChildContent::Rename(Uuid::from_bytes([1; 16]))),
             child(2, ChildContent::Host(HostPanel::Menu)),
         ],
         occluders: Vec::new(),
@@ -43,10 +43,10 @@ fn rename_and_host_menu_children_round_trip() {
             (instance, role),
             (EditorInstanceId(3), BlockIdRole::Existing)
         );
-        *block_id = [5; 16];
+        *block_id = Uuid::from_bytes([5; 16]);
     });
     assert_eq!(
         message.children[0].children[0].content,
-        ChildContent::Rename([5; 16])
+        ChildContent::Rename(Uuid::from_bytes([5; 16]))
     );
 }

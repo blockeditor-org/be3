@@ -156,7 +156,7 @@ impl Contacts {
         let contacts: Vec<be_sdk_api::HostContact> = be_host_stack::contacts()
             .into_iter()
             .map(|contact| be_sdk_api::HostContact {
-                account: contact.account.into_bytes(),
+                account: contact.account,
                 display_name: contact.display_name,
                 email: contact.email,
                 verified: contact.public.is_some(),
@@ -239,7 +239,7 @@ impl Contacts {
             contacts: be_host_stack::contacts()
                 .into_iter()
                 .map(|contact| be_wasm_stack_api::ContactRow {
-                    account: contact.account.into_bytes(),
+                    account: contact.account,
                     name: named(&contact.display_name, &contact.email),
                     email: contact.email,
                     verified: contact.public.is_some(),

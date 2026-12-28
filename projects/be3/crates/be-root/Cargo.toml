@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-lib-layers = { path = "../be-lib-layers" }
+uuid = { workspace = true, features = ["default"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 be-root-accounts-ui = { path = "../be-root-accounts-ui" }

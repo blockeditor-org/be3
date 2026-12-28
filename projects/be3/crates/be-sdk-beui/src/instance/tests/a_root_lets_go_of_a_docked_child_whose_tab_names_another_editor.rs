@@ -37,6 +37,6 @@ fn a_root_lets_go_of_a_docked_child_whose_tab_names_another_editor() {
     assert_ne!(placed[0].child, child);
     assert!(matches!(
         placed[0].content,
-        ChildContent::Block { editor: Some(editor), .. } if editor == other.into_bytes()
+        ChildContent::Block { editor: Some(editor), .. } if editor == other
     ));
 }

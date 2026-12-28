@@ -367,8 +367,8 @@ impl Picker {
 
 fn unnamed(block: Uuid, block_type: Uuid) -> ImportedBlock {
     ImportedBlock {
-        block_id: block.into_bytes(),
-        block_type: block_type.into_bytes(),
+        block_id: block,
+        block_type,
         name: None,
     }
 }

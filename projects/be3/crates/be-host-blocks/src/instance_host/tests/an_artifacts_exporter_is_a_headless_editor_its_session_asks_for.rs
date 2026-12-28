@@ -48,9 +48,7 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
             key: 7,
             app: "be3.chart".to_owned(),
             module: "chart.wasm".to_owned(),
-            role: be_wasm_stack_api::HeadlessRole::Exporter {
-                block: block.id.into_bytes(),
-            },
+            role: be_wasm_stack_api::HeadlessRole::Exporter { block: block.id },
         }]
     );
 

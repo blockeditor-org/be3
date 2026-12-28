@@ -16,12 +16,12 @@ pub fn query_of(query: BlockQuery) -> Query {
         BlockQuery::Shared => Query::Shared,
         // With nobody signed in there is no Unfiled: the nil block's children, which are none.
         BlockQuery::Unfiled => Query::Children(crate::unfiled().unwrap_or_else(Uuid::nil)),
-        BlockQuery::Children(id) => Query::Children(Uuid::from_bytes(id)),
-        BlockQuery::References(id) => Query::References(Uuid::from_bytes(id)),
-        BlockQuery::Backrefs(id) => Query::Backrefs(Uuid::from_bytes(id)),
-        BlockQuery::Parents(id) => Query::Parents(Uuid::from_bytes(id)),
-        BlockQuery::Block(id) => Query::Block(Uuid::from_bytes(id)),
-        BlockQuery::OpenSettings(id) => Query::OpenSettings(Uuid::from_bytes(id)),
+        BlockQuery::Children(id) => Query::Children(id),
+        BlockQuery::References(id) => Query::References(id),
+        BlockQuery::Backrefs(id) => Query::Backrefs(id),
+        BlockQuery::Parents(id) => Query::Parents(id),
+        BlockQuery::Block(id) => Query::Block(id),
+        BlockQuery::OpenSettings(id) => Query::OpenSettings(id),
         BlockQuery::OwnerOffers => Query::OwnerOffers,
     }
 }
@@ -33,7 +33,7 @@ pub fn parent_of(location: BlockLocation) -> Option<be_block_graph::BlockParent>
     Some(match location {
         BlockLocation::Root => be_block_graph::BlockParent::Root,
         BlockLocation::Detached => be_block_graph::BlockParent::Detached,
-        BlockLocation::Block(id) => be_block_graph::BlockParent::Block(Uuid::from_bytes(id)),
+        BlockLocation::Block(id) => be_block_graph::BlockParent::Block(id),
         BlockLocation::Unfiled => be_block_graph::BlockParent::Block(
             crate::unfiled().filter(|unfiled| crate::node(*unfiled).is_some())?,
         ),
@@ -47,7 +47,7 @@ pub fn location_of(parent: be_block_graph::BlockParent, unfiled: Option<Uuid>) -
         be_block_graph::BlockParent::Root => BlockLocation::Root,
         be_block_graph::BlockParent::Detached => BlockLocation::Detached,
         be_block_graph::BlockParent::Block(id) if unfiled == Some(id) => BlockLocation::Unfiled,
-        be_block_graph::BlockParent::Block(id) => BlockLocation::Block(id.into_bytes()),
+        be_block_graph::BlockParent::Block(id) => BlockLocation::Block(id),
     }
 }
 
@@ -87,7 +87,7 @@ pub fn grants_of(
             .entries
             .into_iter()
             .map(|entry| be_sdk_api::AccessGrant {
-                account: entry.account.into_bytes(),
+                account: entry.account,
                 email: entry.email,
                 display_name: entry.display_name,
                 administrator: matches!(
@@ -98,15 +98,15 @@ pub fn grants_of(
                 granted: entry.granted.map(level_of),
                 inherited: level_of(entry.inherited),
                 effective: level_of(entry.effective),
-                source: entry.source.map(Uuid::into_bytes),
+                source: entry.source,
                 waiting: entry.waiting,
                 through_link: entry.through_link,
                 guest: matches!(entry.role, be_block_protocol::OrganizationRole::Guest),
             })
             .collect(),
         company: list.company,
-        host: list.host.map(Uuid::into_bytes),
-        offered: list.offered.map(Uuid::into_bytes),
+        host: list.host,
+        offered: list.offered,
         set_inside: list.set_inside,
         levels: levels
             .into_iter()
@@ -164,7 +164,7 @@ pub fn members_of(named: &[be_block_protocol::AccountName]) -> Vec<be_sdk_api::B
                 (None, _) => (named.display_name.clone(), false),
             };
             be_sdk_api::BlockMember {
-                account: named.account.into_bytes(),
+                account: named.account,
                 name,
                 verified,
             }
@@ -191,11 +191,11 @@ pub fn info_of(
     unreadable: Option<Unreadable>,
 ) -> BlockInfo {
     BlockInfo {
-        block_id: node.id.into_bytes(),
-        block_type: node.content_type.into_bytes(),
-        author: node.author.map(Uuid::into_bytes),
+        block_id: node.id,
+        block_type: node.content_type,
+        author: node.author,
         parent: node.parent.map(|parent| location_of(parent, unfiled)),
-        references: node.contents().into_iter().map(Uuid::into_bytes).collect(),
+        references: node.contents(),
         access: level_of(node.access),
         metadata: be_sdk_api::BlockMetadata {
             defined: wire_entries(&node.metadata.defined),
@@ -222,7 +222,7 @@ fn listed(query: BlockQuery) -> impl Iterator<Item = Node> {
 pub fn sizes(query: BlockQuery) -> Vec<BlockSize> {
     listed(query)
         .map(|node| BlockSize {
-            block_id: node.id.into_bytes(),
+            block_id: node.id,
             own: node.size,
             tree: node.tree_size,
         })
@@ -261,15 +261,12 @@ pub fn answer(query: BlockQuery) -> Vec<BlockInfo> {
 pub fn wire_entries(entries: &be_block_content::Entries) -> MetadataEntries {
     entries
         .iter()
-        .map(|(key, value)| (key.into_bytes(), value.clone()))
+        .map(|(key, value)| (*key, value.clone()))
         .collect()
 }
 
 pub fn entries_of(entries: MetadataEntries) -> be_block_content::Entries {
-    entries
-        .into_iter()
-        .map(|(key, value)| (Uuid::from_bytes(key), value))
-        .collect()
+    entries.into_iter().collect()
 }
 
 /// Offline, whether this device holds none of a block's heads whole (`Peer::held_head`), so it

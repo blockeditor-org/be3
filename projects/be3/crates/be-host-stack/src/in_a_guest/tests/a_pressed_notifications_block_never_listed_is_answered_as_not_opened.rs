@@ -2,6 +2,7 @@ use be_wasm_stack_api::stack::embed as stack;
 use be_wasm_stack_api::{StagedApp, StartConfig};
 
 use super::*;
+use uuid::Uuid;
 
 /// A pressed notification whose block the stack never lists is answered as not opened once
 /// `PRESSED_PATIENCE` is over on the clock the instance is given.
@@ -9,7 +10,7 @@ use super::*;
 fn a_pressed_notifications_block_never_listed_is_answered_as_not_opened() {
     let directory = std::env::temp_dir().join(format!(
         "be-host-stack-instance-never-listed-{}",
-        uuid::Uuid::new_v4()
+        Uuid::new_v4()
     ));
     std::fs::create_dir_all(&directory).expect("the guest's directory is made");
     let config = StartConfig {
@@ -27,19 +28,15 @@ fn a_pressed_notifications_block_never_listed_is_answered_as_not_opened() {
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config);
     let running = served.report("running");
-    let organization: uuid::Uuid = running
+    let organization: Uuid = running
         .strip_prefix("running ")
         .and_then(|id| id.parse().ok())
         .unwrap_or_else(|| panic!("the stack runs in an organization: {running}"));
-    let block = uuid::Uuid::new_v4();
+    let block = Uuid::new_v4();
     let pressed = be_wasm_host::Clock::origin() + Duration::from_nanos(served.clock.now());
     served.clock.hold(Some(pressed));
 
-    let opening = stack::open_pushed(
-        &mut served.connection,
-        organization.into_bytes(),
-        block.into_bytes(),
-    );
+    let opening = stack::open_pushed(&mut served.connection, organization, block);
     // The guest took the call once it answered what was sent after it.
     served.report("running");
     assert!(!served.completed.contains_key(&opening.op()));

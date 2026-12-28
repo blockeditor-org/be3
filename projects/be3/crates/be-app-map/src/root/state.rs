@@ -199,7 +199,7 @@ impl MapState {
         self.editor
             .pick_block(BlockFilter::default(), anchor, move |picked| {
                 if self.inner.is_alive() {
-                    self.place_picked(picked.id(), at);
+                    self.place_picked(picked.block_id, at);
                 }
             });
     }

@@ -23,7 +23,7 @@ fn an_editor_not_docked_draws_its_dock_itself_and_declares_nothing() {
     let [child] = placed.as_slice() else {
         panic!("the shown tab's body should place its child block, not {placed:?}");
     };
-    assert_eq!(child.content.block_id(), Some(DOCKED_CHILD.into_bytes()));
+    assert_eq!(child.content.block_id(), Some(DOCKED_CHILD));
     assert_eq!(
         child.docks,
         Some(1),

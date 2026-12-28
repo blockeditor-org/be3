@@ -42,8 +42,8 @@ fn pasting_several_blocks_is_one_undo_step_with_their_fits() {
         })
         .expect("the paste asks the host");
     let pasted = |id: u128| be_sdk_beui::PastedBlock {
-        block_id: Uuid::from_u128(id).into_bytes(),
-        block_type: Uuid::from_u128(77).into_bytes(),
+        block_id: Uuid::from_u128(id),
+        block_type: Uuid::from_u128(77),
         moved: false,
         cut_from: None,
     };

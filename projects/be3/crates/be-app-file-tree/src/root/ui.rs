@@ -1297,7 +1297,7 @@ impl Picker {
             BlockFilter {
                 name: "Block".to_owned(),
                 block_types: Vec::new(),
-                excluded: excluded.into_iter().map(Uuid::into_bytes).collect(),
+                excluded: excluded.into_iter().collect(),
                 templates: false,
                 place: Some(place.encode()),
             },
@@ -1325,16 +1325,16 @@ fn picker(
     // it selects its row here, so it is named in place there too.
     let phone = phone_layout();
     let picked: Picked = std::rc::Rc::new(move |picked, parent| {
-        let block_type = Uuid::from_bytes(picked.block_type);
+        let block_type = picked.block_type;
         let container = editor.block_types().press(block_type) == Press::Zoom;
         if picked.wants_a_name() && (container || !phone.get_untracked()) {
-            renaming.rename_when_shown(picked.id(), Some(parent));
+            renaming.rename_when_shown(picked.block_id, Some(parent));
         }
         // One the picker put there stays, and is taken back by deleting it, while it is there.
         let into = BlockParent::Block(parent);
-        let change = host.place_block(picked.id(), block_type, into, picked.linked);
+        let change = host.place_block(picked.block_id, block_type, into, picked.linked);
         history.changed(vec![change]);
-        host.open_block_via(picked.id(), block_type, parent);
+        host.open_block_via(picked.block_id, block_type, parent);
     });
     Picker {
         inner: store(PickerInner { picked, collection }),

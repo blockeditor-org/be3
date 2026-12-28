@@ -10,7 +10,7 @@ fn front_block_at(fixture: &Fixture, at: Pos2) -> Option<Uuid> {
         .rev()
         .filter(|placement| placement.clip.contains_half_open(at))
         .find_map(|placement| match placement.content {
-            ChildContent::Block { block_id, .. } => Some(Uuid::from_bytes(block_id)),
+            ChildContent::Block { block_id, .. } => Some(block_id),
             _ => None,
         })
 }

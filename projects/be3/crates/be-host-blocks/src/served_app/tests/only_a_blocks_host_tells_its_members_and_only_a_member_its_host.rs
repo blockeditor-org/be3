@@ -21,7 +21,7 @@ fn only_a_blocks_host_tells_its_members_and_only_a_member_its_host() {
     };
     let tell_host = || BlockCommand::TellHost(b"hi".to_vec());
     let denied = |editor: &mut Editor, block: Uuid, command: BlockCommand| {
-        editor.denied(|| blocks::act(block.into_bytes(), command))
+        editor.denied(|| blocks::act(block, command))
     };
 
     let mut editor = Editor::open(own, counter);
