@@ -207,11 +207,11 @@ fn SubregionView(
     } = placing;
     let slot = EmbedSlot::new();
     let placed = placed.memo();
-    let layer = create_memo(move || layer.get());
+    let layer = layer.memo();
     let below = create_memo(move || matches!(layer.get(), ChildLayer::Below));
-    let mode = create_memo(move || mode.get());
-    let turn = create_memo(move || rotation.get());
-    let fade = create_memo(move || opacity.get());
+    let mode = mode.memo();
+    let turn = rotation.memo();
+    let fade = opacity.memo();
     let docked = beui::dock::use_dock_tab().filter(|tab| tab.is_hosted());
     let join = beui::dock::use_dock_join();
     let dock_tab = docked

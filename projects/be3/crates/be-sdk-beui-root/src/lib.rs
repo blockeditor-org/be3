@@ -44,14 +44,14 @@ use std::{
 };
 
 use be_lib_geometry::Pos2;
-use be_lib_layers::{Area, Layer, LayerId, Surface};
+use be_lib_layers::{Area, Layer, LayerId, PressAreas, Surface};
 use be_lib_ui_types::effect::{EffectPane, EffectSlab};
 use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::platform::{Lost, PlatformHandle};
-use be_sdk_root::{Delivery, OwnShown, OwnSurface, OwnTree, PressAreas};
+use be_sdk_root::{Delivery, OwnShown, OwnSurface, OwnTree};
 use be_wasm_root_api::host::guest as host;
 use beui_core::accesskit::TreeUpdate;
 use beui_core::context::{Context, RendererInfo};
@@ -505,9 +505,9 @@ struct Areas {
     /// Its overlays (`BeuiSurface::overlay_area`).
     overlays: Vec<Rect>,
     /// Where it takes a press while the modifiers are held, ahead of what is placed over it
-    /// (`LayerInput::claims`).
+    /// (`PressAreas::claims`).
     claims: Vec<(Modifiers, Rect)>,
-    /// Where a press leaves the keyboard where it is (`LayerInput::keeps_focus`).
+    /// Where a press leaves the keyboard where it is (`PressAreas::keeps_focus`).
     keeps_focus: Vec<Rect>,
 }
 

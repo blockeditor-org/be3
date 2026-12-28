@@ -1,6 +1,5 @@
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 
-use crate::color::Color32;
 use crate::window::WindowId;
 
 /// What an open layer makes inert beneath it: a mechanism a core keeps for the layer. Which one
@@ -356,15 +355,8 @@ pub enum LayerPlacement {
     Edge(LayerEdge),
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Scrim {
-    pub rect: Rect,
-    pub color: Color32,
-    pub radius: f32,
-}
-
-/// One escaped layer, painted into a surface of its own. `rect`, `painted`, `floating`
-/// and `scrims` are in host coordinates; `placement` is in window points for a layer of the
+/// One escaped layer, painted into a surface of its own. `rect`, `painted` and `floating`
+/// are in host coordinates; `placement` is in window points for a layer of the
 /// window and host coordinates for one nested in another escaped layer (`parent`).
 /// `blocks_owner` is false for a layer that blocks only its parent: the document itself
 /// blocks it there and never asks it to close on a press outside.
@@ -377,7 +369,6 @@ pub struct EscapedLayer {
     pub rect: Rect,
     pub painted: Vec<Rect>,
     pub floating: Vec<Rect>,
-    pub scrims: Vec<Scrim>,
     pub dismiss_on_outside_press: bool,
     pub trigger: Option<Rect>,
     pub keyboard: bool,

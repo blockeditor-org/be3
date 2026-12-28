@@ -182,8 +182,6 @@ pub struct OverlayNode {
     pub(crate) shown_in: Option<WindowId>,
     scrim: NodeOf<FrameNode>,
     dims: bool,
-    scrim_color: Color,
-    scrim_radius: f32,
     pub(crate) open: bool,
     pub(crate) anchor: OverlayAnchor,
     bounds: Option<Rect>,
@@ -225,8 +223,6 @@ impl OverlayNode {
             shown_in: None,
             scrim,
             dims: false,
-            scrim_color: Color::TRANSPARENT,
-            scrim_radius: 0.0,
             open: false,
             anchor,
             bounds: None,
@@ -470,16 +466,9 @@ impl OverlayNode {
         )
     }
 
-    pub(crate) fn dims(&self) -> bool {
+    /// Whether it dims what it covers (`Document::set_overlay_scrim`).
+    pub fn dims(&self) -> bool {
         self.dims
-    }
-
-    pub(crate) fn scrim_color(&self) -> Color {
-        self.scrim_color
-    }
-
-    pub(crate) fn scrim_radius(&self) -> f32 {
-        self.scrim_radius
     }
 
     pub(crate) fn scrim_covers(&self) -> bool {
@@ -802,12 +791,8 @@ impl Document {
         let color = color.into();
         let node = self.arena.get_as::<OverlayNode>(overlay);
         let (scrim, dims) = (node.scrim, !color.is_clear());
-        let (held, dimmed) = (node.scrim_color, node.dims);
         // Its frame paints it: only whether it dims at all has the overlay laid out again.
-        if held != color {
-            self.arena.state_mut_as::<OverlayNode>(overlay).scrim_color = color;
-        }
-        if dimmed != dims {
+        if node.dims != dims {
             self.arena.get_mut_as::<OverlayNode>(overlay).dims = dims;
             self.layers_changed();
         }
@@ -815,11 +800,7 @@ impl Document {
     }
 
     pub fn set_overlay_scrim_radius(&mut self, overlay: NodeOf<OverlayNode>, radius: f32) {
-        let node = self.arena.get_as::<OverlayNode>(overlay);
-        let scrim = node.scrim;
-        if node.scrim_radius != radius {
-            self.arena.get_mut_as::<OverlayNode>(overlay).scrim_radius = radius;
-        }
+        let scrim = self.arena.get_as::<OverlayNode>(overlay).scrim;
         let style = self.arena.get_as::<FrameNode>(scrim).style.clone();
         self.set_frame_style(
             scrim,
@@ -933,7 +914,8 @@ impl Document {
             .is_some_and(|overlay| self.arena.get_as(overlay).open)
     }
 
-    pub(crate) fn overlay_scrim(&self, overlay: NodeOf<OverlayNode>) -> NodeId {
+    /// The frame over what the overlay covers, which `set_overlay_scrim` colours.
+    pub fn overlay_scrim(&self, overlay: NodeOf<OverlayNode>) -> NodeId {
         self.arena.get_as::<OverlayNode>(overlay).scrim.id()
     }
 

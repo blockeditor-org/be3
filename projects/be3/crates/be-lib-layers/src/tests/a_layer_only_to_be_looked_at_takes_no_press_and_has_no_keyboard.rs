@@ -11,12 +11,12 @@ fn a_layer_only_to_be_looked_at_takes_no_press_and_has_no_keyboard() {
         [true, false, false],
         "the third is not there"
     );
-    layers.layers[1].input.captures = true;
+    layers.window.layers[1].input.captures = true;
     let at = pos2(10.0, 10.0);
     assert_eq!(layers.topmost(at), Some(LayerId(1)), "nor takes a press");
     assert!(layers.keyable(LayerId(1)), "nor keeps one, or the keyboard");
-    layers.layers[1].input.inert = false;
-    layers.layers[1].input.captures = false;
+    layers.window.layers[1].input.inert = false;
+    layers.window.layers[1].input.captures = false;
     assert_eq!(layers.topmost(at), Some(LayerId(2)));
     assert_eq!(keyable(&layers), [true, true, false]);
 }
