@@ -10,10 +10,10 @@ use be_sdk_type_guest::BlobFile;
 #[schema(unfrozen)]
 pub struct ImageHeader {
     pub source_name: String,
+    /// By the name until it was measured, then what the bytes are.
     pub media_type: String,
     pub width: u32,
     pub height: u32,
-    pub failure: Option<String>,
     pub thumbhash: Option<Vec<u8>>,
     #[schema(unknown)]
     pub rest: Unknown,
@@ -22,6 +22,13 @@ pub struct ImageHeader {
 impl ImageHeader {
     pub fn size(&self) -> Option<(u32, u32)> {
         (self.width > 0 && self.height > 0).then_some((self.width, self.height))
+    }
+
+    /// Whether an app decoded the image and wrote what it found, which is done once: other bytes
+    /// come with a header of their own (`Replace image…`), and what another build's decoder says of
+    /// these, or that it cannot read them, is not the image's.
+    pub fn measured(&self) -> bool {
+        self.size().is_some() && self.thumbhash.is_some()
     }
 }
 
