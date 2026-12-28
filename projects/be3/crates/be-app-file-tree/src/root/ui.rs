@@ -217,7 +217,10 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
         }
         if let RowKey::RecentTab(view) = key {
             if let Some(shell) = untrack(|| shell_view(editor)) {
-                editor.host().open_block_via(view, VIEW_TYPE, shell);
+                match clicks >= 2 {
+                    true => editor.host().go_to_block(view, VIEW_TYPE, Some(shell)),
+                    false => editor.host().open_block_via(view, VIEW_TYPE, shell),
+                }
             }
             return;
         }
