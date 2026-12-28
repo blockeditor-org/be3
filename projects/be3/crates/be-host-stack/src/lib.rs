@@ -102,7 +102,7 @@ pub fn refs_in(root: &std::path::Path) -> Result<be_block_client::RefsDb, StoreE
 /// Removes what this device `keeps` of an organization of `config`'s server, or of every one, whose
 /// stack does not run, for the next to start over: what a server has comes from it again, and the
 /// rest is lost. The file of every organization goes only as long as it does not read, and one's part of
-/// it only out of a file that does.
+/// it only out of a file that does. What a newer build made stays, for an update to read.
 pub fn start_over(config: &Config, keeps: be_wasm_stack_api::Keeps) -> Result<(), StoreError> {
     use be_wasm_stack_api::Keeps;
     // A local account's rows name no server (`Peer::local`).
@@ -116,7 +116,7 @@ pub fn start_over(config: &Config, keeps: be_wasm_stack_api::Keeps) -> Result<()
             Uuid::from_bytes(kept.account),
             Uuid::from_bytes(kept.organization),
         ),
-        (Err(StoreError::Io(error)), _) => Err(StoreError::Io(error)),
+        (Err(error), _) if error.is_newer() || matches!(error, StoreError::Io(_)) => Err(error),
         (Err(_), Keeps::Organizations) => Ok(be_lib_sqlite_schema::delete(
             &config.data_dir.join(REFS_FILE),
         )?),

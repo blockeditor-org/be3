@@ -8,6 +8,7 @@
 use std::{cell::RefCell, collections::BTreeMap, path::Path};
 
 use be_block_protocol::Organization;
+use be_lib_sqlite_schema::Database;
 use be_wasm_schema::{Decode, Encode};
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
@@ -69,6 +70,11 @@ impl std::fmt::Debug for SavedAccount {
 /// The file the accounts are kept in, in the device's data directory.
 pub const ACCOUNTS_FILE: &str = "accounts.sqlite3";
 
+const DATABASE: Database = Database {
+    schema: SCHEMA,
+    steps: &[],
+};
+
 const SCHEMA: &str = "
     CREATE TABLE saved_accounts (
         server_key        TEXT NOT NULL,
@@ -108,9 +114,40 @@ const ACTIVE: &str = "active_account";
 /// be-host-core's `StackState::keep_clean_mark`): how many runs in a row that makes, with none
 /// settled between them. Found at start, so many ended mid-work (a panic, a kill, power lost).
 const UNCLEAN: &str = "active_unclean_runs";
+/// This device's id among its account's devices.
+const CLIENT: &str = "client_id";
+/// What the keys start with that hold an account's last organization.
+const ORGANIZATION: &str = "organization ";
 
 fn organization_key(saved: &SavedAccount) -> String {
-    format!("organization {} {}", saved.server.key(), saved.id)
+    format!("{ORGANIZATION}{} {}", saved.server.key(), saved.id)
+}
+
+/// Why the accounts do not read, for the `error` found first: a newer build's among `settings`
+/// before damage, so that nobody is asked to start over from both.
+fn newer_first(settings: &BTreeMap<String, Vec<u8>>, error: HostStateError) -> HostStateError {
+    fn newer<T: for<'de> Decode<'de>>(value: &[u8]) -> Option<HostStateError> {
+        let error = be_wasm_schema::decode::<T>(value).err()?;
+        (error.is_newer()).then(|| error.into())
+    }
+    if !error.is_unreadable() {
+        return error;
+    }
+    let newer = settings.iter().find_map(|(key, value)| {
+        let error = match key.as_str() {
+            ACTIVE => newer::<(String, Uuid)>(value),
+            UNCLEAN => newer::<u32>(value),
+            CLIENT => newer::<Uuid>(value),
+            key if key.starts_with(ORGANIZATION) => newer::<Organization>(value),
+            _ => None,
+        }?;
+        Some(does_not_read(key, error))
+    });
+    newer.unwrap_or(error)
+}
+
+fn does_not_read(key: &str, error: HostStateError) -> HostStateError {
+    error.of(&format!("The accounts' {key} does not read"))
 }
 
 /// What `ACTIVE` holds while `saved` is the active account.
@@ -237,7 +274,7 @@ impl AccountWrite {
             Self::RemoveSettings(keys) if keys.iter().any(|key| key == ACTIVE) => {
                 "switching accounts".to_owned()
             }
-            Self::SetSetting(key, _) if key.starts_with("organization ") => {
+            Self::SetSetting(key, _) if key.starts_with(ORGANIZATION) => {
                 "the organization you last opened".to_owned()
             }
             Self::SetLastOrganization(..) => "the organization you last opened".to_owned(),
@@ -303,9 +340,9 @@ impl AccountStore {
             .settings
             .get(key)
             .map(|value| be_wasm_schema::decode(value));
-        value.transpose().map_err(|error| {
-            HostStateError::unreadable(format!("The accounts' {key} does not read: {error}"))
-        })
+        value
+            .transpose()
+            .map_err(|error| newer_first(&held.settings, does_not_read(key, error.into())))
     }
 
     fn set_setting<T: Encode>(&self, key: &str, value: &T) -> Result<(), HostStateError> {
@@ -372,9 +409,7 @@ impl AccountStore {
         &self,
         saved: &SavedAccount,
     ) -> Result<Option<Organization>, HostStateError> {
-        self.setting(&organization_key(saved)).map_err(|error| {
-            HostStateError::unreadable(format!("The saved organization does not read: {error}"))
-        })
+        self.setting(&organization_key(saved))
     }
 
     pub fn set_last_organization_details(
@@ -404,11 +439,11 @@ impl AccountStore {
 
     /// This device's id among its account's devices, made the first time it is asked for.
     pub fn client_id(&self) -> Result<Uuid, HostStateError> {
-        if let Some(existing) = self.setting("client_id")? {
+        if let Some(existing) = self.setting(CLIENT)? {
             return Ok(existing);
         }
         let id = Uuid::new_v4();
-        self.set_setting("client_id", &id)?;
+        self.set_setting(CLIENT, &id)?;
         Ok(id)
     }
 
@@ -465,23 +500,24 @@ pub struct AccountKeeper {
 
 impl AccountKeeper {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, HostStateError> {
-        let connection = be_host_base::host_state::open(path.as_ref(), SCHEMA)?;
+        let connection = be_host_base::host_state::open(path.as_ref(), &DATABASE)?;
         Ok(Self { connection })
     }
 
     fn in_memory() -> Self {
         let connection = Connection::open_in_memory().expect("in-memory sqlite always opens");
-        be_lib_sqlite_schema::ensure(&connection, SCHEMA)
-            .unwrap_or_else(|_| panic!("in-memory sqlite always initializes"));
+        (DATABASE.prepare(&connection)).expect("in-memory sqlite always initializes");
         Self { connection }
     }
 
     /// Everything the store holds a copy of (`AccountStore`).
     pub fn read(&self) -> Result<AccountsHeld, HostStateError> {
+        let settings = settings(&self.connection, "account_settings")?;
+        let judged = |error| newer_first(&settings, error);
         Ok(AccountsHeld {
-            accounts: self.accounts()?,
-            settings: settings(&self.connection, "account_settings")?,
-            identities: self.identities()?,
+            accounts: self.accounts().map_err(judged)?,
+            identities: self.identities().map_err(judged)?,
+            settings,
         })
     }
 
