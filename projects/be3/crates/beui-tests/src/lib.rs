@@ -589,8 +589,7 @@ fn ListFixture() -> NodeId {
     });
     let heights = shares.map(measured_rect);
     let shared = create_memo(move || {
-        let [full, spare] =
-            heights.map(|rect| rect.get().map_or(0.0, |rect| rect.height()));
+        let [full, spare] = heights.map(|rect| rect.get().map_or(0.0, |rect| rect.height()));
         format!("Shares {full:.0} {spare:.0}")
     });
     view! {

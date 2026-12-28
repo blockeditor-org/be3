@@ -32,7 +32,7 @@ each is and whether it is hidden. Each part lays itself out along its bar's dire
 
 Things that place relative to the bars:
 
-- A bar button's panel (`BarPopup`) opens away from the bar's edge, as every popup of a bar does:
+- A bar button's panel opens away from the bar's edge, as every popup of a bar does:
   each bar provides a `PopupArea` (`bar::keep_popups_clear`). The root keeps what a bar opens inside
   what the display's bars leave of it (its `AnchorSpace.bounds`), so it never covers another bar.
 - Toasts gather in the corner of the windows' area nearest the Status bar (`bar::toast_corner`,
