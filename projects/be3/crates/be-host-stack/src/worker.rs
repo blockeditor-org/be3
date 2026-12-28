@@ -1459,6 +1459,8 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         super::changes::stale,
     ));
     replicas.modules.hold_clock(held_clock);
+    // What a session opens in, which the person waits for.
+    replicas.modules.start(be_block_content::VIEW_TYPE);
     replicas.modules.ready().await;
     crate::changes::wake();
     let kept = match config.is_local() {

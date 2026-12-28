@@ -18,7 +18,9 @@ fn a_code_cache_entry_v8_refuses_costs_only_the_compile() {
     let local = v8::Local::new(scope, &context);
     let scope = &mut v8::ContextScope::new(scope, local);
 
-    let module = cache::compile_with(scope, &bytes, b"not a serialized module".to_vec())
+    // In parts, as a library with fewer exports is handed over.
+    let (first, last) = bytes.split_at(bytes.len() / 2);
+    let module = cache::compile_with(scope, &[first, last], b"not a serialized module".to_vec())
         .expect("a corrupt entry is refused and the bytes compiled");
     let compiled = module.get_compiled_module();
     assert_eq!(

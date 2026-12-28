@@ -10,7 +10,7 @@ use wasm_encoder::{
     ImportSection, TypeSection, ValType,
 };
 
-use crate::engine::{self, Defined, Module};
+use crate::engine::{self, Defined, Module, Source};
 use crate::gpu::{contained, stop};
 use crate::instance;
 use crate::state::{View, state_of};
@@ -35,7 +35,7 @@ pub(crate) fn define<'s>(
     let module = match compiled.get() {
         Some(module) => module,
         None => {
-            let module = engine::compile_uncached(scope, &around(&owing))?;
+            let module = engine::compile_uncached(scope, &Source::whole(around(&owing))?)?;
             compiled.get_or_init(|| module)
         }
     };

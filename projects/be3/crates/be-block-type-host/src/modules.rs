@@ -554,6 +554,13 @@ impl Modules {
         }
     }
 
+    /// Starts the module of `content_type`, if it has one, without waiting for it.
+    pub fn start(&mut self, content_type: Uuid) {
+        if let Some(module) = self.module_of(content_type) {
+            self.wake(module);
+        }
+    }
+
     fn wake(&mut self, module: usize) {
         if !self.modules[module].launched {
             self.launch(module);
@@ -705,10 +712,10 @@ impl Modules {
 
     pub async fn ready(&mut self) {
         self.until(|modules| {
-            modules
-                .modules
-                .iter()
-                .all(|module| module.hello || module.worker.is_none())
+            modules.modules.iter().all(|module| {
+                let declares = module.source.declared.is_some();
+                declares || module.hello || module.worker.is_none()
+            })
         })
         .await;
     }

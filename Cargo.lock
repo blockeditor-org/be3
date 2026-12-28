@@ -1866,6 +1866,7 @@ dependencies = [
  "be-wasm-root-api",
  "be-wasm-root-host",
  "be-wasm-sandbox-host",
+ "be-wasm-stack-api",
  "beui-font-skrifa",
 ]
 
