@@ -3,7 +3,7 @@
 //! (projects/be3/guides/settings.md, projects/be3/guides/blocks/workspaces.md).
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use be_block::root_settings::{SettingsGraph, Unopened};
 use be_block::settings::{Settings, SettingsProfile};
@@ -44,11 +44,17 @@ pub struct ProfileEntry {
     pub current: bool,
 }
 
-/// Whether `block`, which the settings name or the person chose, is known to be there; `owner` asks
-/// for it.
-fn present(owner: be_host_stack::Owner, block: Uuid) -> bool {
-    be_host_stack::want(owner, vec![be_host_stack::Query::Block(block)]);
+/// Whether `block`, which the settings name or the person chose, is known to be there, asked for by
+/// `owner` with the others in `named`.
+fn present(owner: be_host_stack::Owner, named: &BTreeSet<Uuid>, block: Uuid) -> bool {
+    let queries = named.iter().copied().map(be_host_stack::Query::Block);
+    be_host_stack::want(owner, queries.collect());
     be_host_stack::node(block).is_some()
+}
+
+/// Whether `block`, `present` or not, is known to be no block.
+fn nowhere(present: bool, block: Uuid) -> bool {
+    !present && be_host_stack::ready(be_host_stack::Query::Block(block))
 }
 
 fn decode<C: BlockContent>(block: Uuid) -> Option<C> {
@@ -64,10 +70,18 @@ struct Cache {
     roots: Option<Vec<(Uuid, Uuid, Uuid)>>,
     settings: HashMap<Uuid, Settings>,
     profiles: HashMap<Uuid, SettingsProfile>,
+    /// The profiles asked for (`present`): the settings may each name one, and those asked for in
+    /// turn would each let go of the other, and of the ones to choose from.
+    named: BTreeSet<Uuid>,
     offline: HashMap<Uuid, OfflineSettings>,
 }
 
 impl Cache {
+    fn profile_present(&mut self, block: Uuid) -> bool {
+        self.named.insert(block);
+        present(be_host_stack::Owner::Profile, &self.named, block)
+    }
+
     fn read<T: Clone>(
         held: &mut HashMap<Uuid, T>,
         block: Uuid,
@@ -146,11 +160,11 @@ impl SettingsGraph for Stack<'_> {
     }
 
     fn settings_profile(&self, block: Uuid) -> Option<SettingsProfile> {
+        let mut cache = self.0.borrow_mut();
         // One that is nowhere would be made as it is held.
-        if !present(be_host_stack::Owner::Profile, block) {
+        if !cache.profile_present(block) {
             return None;
         }
-        let mut cache = self.0.borrow_mut();
         Cache::read(
             &mut cache.profiles,
             block,
@@ -608,7 +622,11 @@ impl RootSettings {
     pub fn ensure_profile(&mut self, client: Uuid, class: DeviceClass, name: &str) -> Option<Uuid> {
         self.ensure()?;
         let settings = self.settings()?;
-        let nowhere = |profile| Self::nowhere(be_host_stack::Owner::Profile, profile);
+        self.cache.borrow_mut().named.extend(settings.profiles());
+        let nowhere = |profile| {
+            let present = self.cache.borrow_mut().profile_present(profile);
+            nowhere(present, profile)
+        };
         let stored = settings.profile(client);
         if let Some(chosen) = self.chosen_profile {
             if stored != Some(chosen) && !nowhere(chosen) {
@@ -661,16 +679,19 @@ impl RootSettings {
         self.set_up.take()
     }
 
-    /// Whether `block` is known to be no block (`present`).
-    fn nowhere(owner: be_host_stack::Owner, block: Uuid) -> bool {
-        !present(owner, block) && be_host_stack::ready(be_host_stack::Query::Block(block))
-    }
-
     pub fn ensure_session(&mut self, client: Uuid, name: &str) -> Option<Uuid> {
         self.ensure()?;
         let settings = self.settings()?;
-        let nowhere = |session| Self::nowhere(be_host_stack::Owner::Session, session);
         let stored = settings.session(self.shell, client);
+        // The others too, which the person may choose from (`sessions`).
+        let mut named = BTreeSet::from_iter(settings.sessions());
+        named.extend(self.chosen_session.into_iter().chain(stored));
+        let nowhere = |session| {
+            nowhere(
+                present(be_host_stack::Owner::Session, &named, session),
+                session,
+            )
+        };
         if let Some(chosen) = self.chosen_session {
             if stored != Some(chosen) && !nowhere(chosen) {
                 return Some(chosen);
