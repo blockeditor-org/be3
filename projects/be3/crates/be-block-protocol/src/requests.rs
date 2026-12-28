@@ -67,7 +67,8 @@ pub enum Query {
     /// changed: watermark, block: ff..ff }`), at most `limit` blocks of each kind
     /// (projects/be3/guides/blocks/server.md, "Changes since"). `entry` is an entry point of the
     /// caller's (`BlockSummary::entry`). Needs View on `entry`. Followed, the connection hears
-    /// `Event::TreeAdvanced` as the tree advances.
+    /// `Event::TreeAdvanced` as the tree advances: once, and again only after it read the tree to
+    /// its end with `follow`. A page read without counts as read by nobody.
     Tree {
         entry: BlockId,
         after: ChangeCursor,
