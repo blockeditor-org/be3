@@ -45,8 +45,8 @@ impl Reveals {
     }
 
     /// Hands each waiting place to `reveal`. A place its editor took goes; one whose editor is
-    /// still opening waits on, and its clock starts over should that go; one with no editor goes once `PATIENCE` has
-    /// passed without one.
+    /// still opening waits on, and its clock starts over should that go; one with no editor goes
+    /// once `PATIENCE` has passed without one.
     pub fn deliver(
         &mut self,
         now: Duration,
