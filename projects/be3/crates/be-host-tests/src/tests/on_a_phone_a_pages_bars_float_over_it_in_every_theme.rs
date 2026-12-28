@@ -6,10 +6,7 @@ const THEMES: [(&str, &str); 3] = [
     ("E-paper", "e_paper"),
 ];
 /// What each page is called in the files, the pane it shows in, and its painting's name.
-const PAGES: [(&str, &str, &str); 2] = [
-    ("Line 1", "Text", "text"),
-    ("Canvas", "Canvas", "canvas"),
-];
+const PAGES: [(&str, &str, &str); 2] = [("Line 1", "Text", "text"), ("Canvas", "Canvas", "canvas")];
 
 #[test]
 fn on_a_phone_a_pages_bars_float_over_it_in_every_theme() {

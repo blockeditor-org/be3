@@ -183,7 +183,7 @@ fn layer(layer: Layer) -> NodeId {
     } = layer;
     let open = create_memo(move || open.get());
     let backdrop = OverlayBackdrop {
-        color: create_signal(Color::TRANSPARENT),
+        color: create_signal(None),
         radius: create_signal(0.0),
         claimed: StoredCell::new(false),
     };
@@ -193,7 +193,7 @@ fn layer(layer: Layer) -> NodeId {
         bounds,
         scrim: Prop::dynamic(move || match dims.get() {
             true => backdrop.color.get(),
-            false => Color::TRANSPARENT,
+            false => None,
         }),
         scrim_radius: Prop::dynamic(move || backdrop.radius.get()),
         inert_below,
@@ -224,7 +224,7 @@ pub(crate) struct OverlayProps {
     pub(crate) anchor: Prop<OverlayAnchor>,
     pub(crate) placement: Prop<Placement>,
     pub(crate) bounds: Prop<Option<Rect>>,
-    pub(crate) scrim: Prop<Color>,
+    pub(crate) scrim: Prop<Option<Color>>,
     pub(crate) scrim_radius: Prop<f32>,
     pub(crate) inert_below: Prop<InertBelow>,
     pub(crate) takes_input: Prop<bool>,
@@ -247,7 +247,7 @@ pub(crate) struct OverlayProps {
 /// Where a `Backdrop` in an overlay's content hands its colour and radius.
 #[derive(Clone, Copy)]
 struct OverlayBackdrop {
-    color: Signal<Color>,
+    color: Signal<Option<Color>>,
     radius: Signal<f32>,
     /// Whether a `Backdrop` holds it: an overlay has one scrim.
     claimed: StoredCell<bool>,
@@ -257,7 +257,7 @@ struct OverlayBackdrop {
 /// is placed: for what shows it somewhere else too.
 #[derive(Clone, Copy)]
 pub struct OverlayScrim {
-    pub color: ReadSignal<Color>,
+    pub color: Memo<Color>,
     pub radius: ReadSignal<f32>,
 }
 
@@ -265,7 +265,7 @@ pub fn use_overlay_scrim() -> OverlayScrim {
     let OverlayBackdrop { color, radius, .. } =
         use_context().expect("an overlay's scrim is read in its content");
     OverlayScrim {
-        color: color.read_only(),
+        color: create_memo(move || color.get().unwrap_or(Color::TRANSPARENT)),
         radius: radius.read_only(),
     }
 }
@@ -275,9 +275,9 @@ pub fn use_overlay_scrim() -> OverlayScrim {
 /// node it hangs from, rounded by `radius`. It is a marker, not a subtree of its own: the core
 /// keeps the scrim's node, so it covers exactly the blocked region, counts in what the layer
 /// covers for presses and embeds, and makes a layer that blocks everything modal to assistive
-/// technology while it dims. The scrim of a layer that escapes its window is its host's to fill
-/// (`EscapedLayer::scrim`). One per overlay, directly around its panel: a second
-/// in the same overlay panics. It returns its children.
+/// technology. A clear one does all that and paints nothing. The scrim of a layer that escapes its
+/// window is its host's to fill (`EscapedLayer::scrim`). One per overlay, directly around its
+/// panel: a second in the same overlay panics. It returns its children.
 #[component]
 pub fn Backdrop(
     color: Prop<Color>,
@@ -292,14 +292,14 @@ pub fn Backdrop(
     );
     // Bindings, not effects: the scrim is set as the content is built, in the flush the
     // overlay opens in, and even while a kept subtree holding it is paused.
-    create_binding(move || backdrop.color.set(color.get()));
+    create_binding(move || backdrop.color.set(Some(color.get())));
     create_binding(move || backdrop.radius.set(radius.get()));
     on_cleanup(move || {
         if backdrop.claimed.is_alive() {
             backdrop.claimed.set(false);
         }
         if backdrop.color.is_alive() {
-            backdrop.color.set(Color::TRANSPARENT);
+            backdrop.color.set(None);
             backdrop.radius.set(0.0);
         }
     });

@@ -367,7 +367,7 @@ impl Document {
                 level: *level,
                 traps: node.contains_focus && node.kind() != LayerKind::Inert,
                 reports_outside: !node.on_press_outside.is_empty(),
-                modal: node.kind() == LayerKind::BlocksAll && node.dims(),
+                modal: node.kind() == LayerKind::BlocksAll && node.scrimmed(),
                 window: self
                     .real_window(overlay)
                     .or_else(|| self.shown_in(overlay))

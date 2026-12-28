@@ -167,7 +167,7 @@ content, around its panel. It marks the overlay's scrim rather than being a
 subtree of its own: the core keeps the scrim's node and lays it beneath the
 content over what the layer makes inert (the window, or the node it hangs
 from), counts it in the layer's covers for presses and embeds, and makes the layer
-modal to assistive technology while it dims. A layer that escapes its window doesn't paint its scrim:
+modal to assistive technology, clear or not (a theme may dim nothing). A layer that escapes its window doesn't paint its scrim:
 `EscapedLayer::scrim` tells the host the rect (all of the layer space for a layer on an edge, else the
 window) and colour to fill beneath the layer, over what others show. No component draws one of its own: the face of a `Modal`, `Dialog`,
 `ModalSheet` or `Window` places it, always as a `Backdrop` (the styled one names a `Scrim` and

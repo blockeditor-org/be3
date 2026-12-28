@@ -68,7 +68,7 @@ pub mod treemap;
 
 pub use action_row::{ActionRow, RowWithControls};
 pub use back_button::BackButton;
-pub use back_slide::BackSlide;
+pub use back_slide::{BackSlide, PageEdge};
 pub use backdrop::{Backdrop, Scrim};
 pub use banner::Banner;
 pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
