@@ -4,6 +4,7 @@ use std::{
 };
 
 use be_block_commit::CommitId;
+use be_block_content::Misread;
 use be_block_graph::BlockParent;
 use be_block_protocol::{
     BlockSummary, ErrorCode, EscrowKey, Journal, JournalBase, JournalEntry, KeyRow, KeySet,
@@ -11,13 +12,14 @@ use be_block_protocol::{
 };
 use be_block_store::StoreError;
 use be_lib_parts::Hash;
-use be_wasm_schema::{Decode, Encode, ErrorKind, Via as _, Wire, Writer};
+use be_wasm_schema::{Decode, Encode, ErrorKind, Via, Wire, Writer};
 use uuid::Uuid;
 
 mod announcements;
 pub(crate) mod batch;
 mod kept_logs;
 mod kept_ops;
+mod kept_rows;
 mod sqlite;
 
 use announcements::Waiting;
@@ -248,29 +250,111 @@ impl Table {
         )
     }
 
-    /// Whether a row of it that does not read can go: what it held is found again by itself, a log
-    /// checked from its start as it is next read and a picture drawn as it is next shown. Every
-    /// other table holds what this device alone knows, or what would be missed without a word, so
-    /// a row there that does not read keeps its scope from opening (`State::load`).
-    fn found_again(self) -> bool {
-        matches!(
-            self,
-            Self::Logs | Self::LogPlace | Self::LocalThumbnail | Self::LocalThumbnailPicture
-        )
-    }
-
-    /// Whether it holds only what a server says of its blocks, which it says again to a device that
-    /// keeps none of it: one row that does not read takes them all along (`State::load`), as each
-    /// is told only what changed since the others.
-    fn listed_again(self) -> bool {
-        matches!(
-            self,
-            Self::Summary | Self::Listing | Self::ListingEntry | Self::ListedThrough
-        )
+    /// What a row of it that does not read costs, in a scope with a server (`served`) or without.
+    fn unread(self, served: bool) -> Unreads {
+        match self {
+            // Checked, drawn, listed or told again, by itself.
+            Self::Logs
+            | Self::LogPlace
+            | Self::LocalThumbnail
+            | Self::LocalThumbnailPicture
+            | Self::LogRedactions
+            | Self::LetGo
+            | Self::ContactNames
+            | Self::NameCards
+            | Self::Announcement => Unreads::HadAgain,
+            Self::Summary | Self::Listing | Self::ListingEntry | Self::ListedThrough if served => {
+                Unreads::ListedAgain
+            }
+            // Worked out from the summaries.
+            Self::Listing | Self::ListingEntry | Self::ListedThrough => Unreads::HadAgain,
+            Self::Key | Self::Wrap | Self::LogEntry if served => Unreads::HadAgain,
+            Self::Key | Self::Wrap => Unreads::Key,
+            Self::Head | Self::Remote | Self::Held if served => Unreads::HadUnlessOwn,
+            Self::Head
+            | Self::Remote
+            | Self::Held
+            | Self::LogEntry
+            | Self::Summary
+            | Self::Unsent
+            | Self::Unmade
+            | Self::NotAppended
+            | Self::LogHead
+            | Self::LogForks
+            | Self::Awaited
+            | Self::Unsure => Unreads::Block,
+            Self::Session
+            | Self::Contacts
+            | Self::Signers
+            | Self::Replaced
+            | Self::Outbox
+            | Self::Dropped
+            | Self::Objects
+            | Self::Workspaces
+            | Self::Unnamed
+            | Self::JournalBase
+            | Self::JournalEntry
+            | Self::OpenEdits
+            | Self::OpenEdit
+            | Self::SetAside => Unreads::Scope,
+        }
     }
 
     pub fn from_code(code: u8) -> Option<Self> {
         Self::ALL.into_iter().find(|table| table.code() == code)
+    }
+}
+
+/// What a row that does not read costs (`Table::unread`, `State::load`): never more than what it
+/// holds and nothing else does.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Unreads {
+    /// Nothing: it goes, and is had again.
+    HadAgain,
+    /// As `HadAgain`, but it takes all of these tables along, as a server says only what changed
+    /// since the others.
+    ListedAgain,
+    /// Nothing, unless its block has something of this device's own: then as `Block`.
+    HadUnlessOwn,
+    /// Its block does not open (`Unread::blocks`), and it stays.
+    Block,
+    /// What a key of an account with no server opens does not open, and it stays.
+    Key,
+    /// Nothing in the scope can be judged without it, so the scope does not open.
+    Scope,
+}
+
+/// The rows of a scope that do not read and stay as they are, for a build that reads them.
+#[derive(Default)]
+struct Unread {
+    rows: HashMap<Table, HashSet<Vec<u8>>>,
+    /// The blocks they are of, with why.
+    blocks: HashMap<Uuid, Misread>,
+    /// Why a key does not read, if one does not.
+    keys: Option<Misread>,
+}
+
+impl Unread {
+    fn keep(&mut self, row: &Row) {
+        let kept = self.rows.entry(row.table).or_default();
+        kept.insert(row.key.clone());
+    }
+
+    fn close(&mut self, block: Uuid, row: &Row, why: Misread) {
+        self.keep(row);
+        let held = self.blocks.entry(block).or_insert(why);
+        *held = why.max(*held);
+    }
+
+    fn holds(&self, row: &Row) -> bool {
+        (self.rows.get(&row.table)).is_some_and(|keys| keys.contains(&row.key))
+    }
+}
+
+fn why_unread(error: &StoreError) -> Misread {
+    match error.is_newer() {
+        true => Misread::Newer,
+        false => Misread::Damaged,
     }
 }
 
@@ -293,6 +377,16 @@ impl Row {
         match row_key(&key) == self.key {
             true => Ok(key),
             false => Err(be_wasm_schema::Error::new(ErrorKind::NotCanonical).into()),
+        }
+    }
+
+    /// The block it is of, for a table keyed by one, or by one and a place.
+    fn block(&self) -> Result<Uuid, StoreError> {
+        match self.table {
+            Table::NotAppended | Table::LogEntry | Table::OpenEdit | Table::JournalEntry => {
+                Ok(self.key::<PlaceKey>()?.block)
+            }
+            _ => self.key(),
         }
     }
 
@@ -400,7 +494,9 @@ impl RefsDb {
         rows.into_iter()
             .find(|row| row.table == Table::Workspaces)
             .and_then(|row| row.value)
-            .map_or(Ok(Vec::new()), |value| decode(&value))
+            .map_or(Ok(Vec::new()), |value| {
+                decode_as::<Vec<kept_rows::KeptOrganization>, _>(&value)
+            })
     }
 
     /// Forgets all this device keeps of `organization` for `account` on `server`, what it never
@@ -435,7 +531,11 @@ impl RefsDb {
     ) -> Result<(), StoreError> {
         self.backend.write(
             &Self::account_scope(server, account),
-            vec![row(Table::Workspaces, &(), &workspaces.to_vec())],
+            vec![row_as::<Vec<kept_rows::KeptOrganization>, _>(
+                Table::Workspaces,
+                &(),
+                &workspaces.to_vec(),
+            )],
         )
     }
 
@@ -450,25 +550,25 @@ impl RefsDb {
             account,
             organization,
         };
-        let served = !scope.server.is_empty();
         let rows = self.backend.load(&scope)?;
         let known = rows.iter().any(|row| row.table == Table::Session);
         if !known {
             // What it keeps of one is read as it connects, which would fail each time.
-            State::load(rows, served)?;
+            State::load(rows, &scope)?;
         }
         Ok(known)
     }
 
     pub(crate) fn scope(&self, scope: Scope) -> Result<Refs, StoreError> {
         let rows = self.backend.load(&scope)?;
-        let (state, gone) = State::load(rows, !scope.server.is_empty())?;
+        let (state, gone, unread) = State::load(rows, &scope)?;
         if !gone.is_empty() {
             self.backend.write(&scope, gone)?;
         }
         Ok(Refs {
             backend: Arc::clone(&self.backend),
             scope,
+            unread,
             state: Mutex::new(state),
             writing_journal: Mutex::new(()),
         })
@@ -547,10 +647,13 @@ impl be_block_store::Ledger for DeviceLedger {
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub(crate) struct Session {
+    #[schema(with = kept_rows::KeptRole)]
     pub role: OrganizationRole,
+    #[schema(with = kept_rows::KeptKind)]
     pub kind: OrganizationKind,
     pub escrows: Vec<EscrowKey>,
     pub pinned: crate::contacts::Pinned,
+    #[schema(with = Option<kept_rows::KeptServer>)]
     pub server: Option<be_block_protocol::ServerAccount>,
     /// The server's clock less this device's, as last measured (`Peer::server_now`), for
     /// stamping commits offline after a restart.
@@ -575,7 +678,7 @@ pub struct Pending {
     pub whole: bool,
     pub references: Vec<Uuid>,
     pub metadata: Vec<u8>,
-    #[schema(with = kept_ops::OfJournals)]
+    #[schema(with = kept_ops::OfBuild)]
     pub journals: InJournals,
 }
 
@@ -595,6 +698,28 @@ pub struct InJournals {
     /// (`Refs::keep_numbered`), sealed: what a merge with another head replays of the entries both
     /// count (`Peer::shared_journal`).
     pub numbered: Vec<Journal>,
+}
+
+/// An operation that lowers someone's access, sent with no answer yet (`Refs::set_unsure`).
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct SentLowering {
+    /// The signed records it appends to the logs they name (`Op::log_records`), by which any build
+    /// tells whether it landed.
+    pub records: Vec<Vec<u8>>,
+    /// The operation, to send again if it did not. None once another build kept it, which wrote
+    /// the server's operations another way.
+    #[schema(with = kept_ops::OfBuild)]
+    pub op: Option<be_block_protocol::Op>,
+}
+
+impl SentLowering {
+    pub fn of(op: &be_block_protocol::Op) -> Self {
+        Self {
+            records: op.log_records().into_iter().cloned().collect(),
+            op: Some(op.clone()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -1136,7 +1261,7 @@ struct State {
     awaited: HashMap<Uuid, BTreeSet<[u8; 32]>>,
     /// The logs this device appended a lowering to whose answer never came, until a read of
     /// each answers.
-    unsure: HashMap<Uuid, Vec<be_block_protocol::Op>>,
+    unsure: HashMap<Uuid, Vec<SentLowering>>,
     /// The places of kept logs as loaded, until `load` joins them to their logs.
     log_places: HashMap<Uuid, BTreeMap<u64, kept_logs::KeptPlace>>,
     next: u64,
@@ -1512,60 +1637,102 @@ impl State {
         be_block_commit::Run::first(database.unwrap_or_default())
     }
 
-    /// What `rows` hold and which of them are to go, or why one of them does not read
-    /// (`Table::found_again`, and of a scope with a server, `served`, `Table::listed_again`).
-    fn load(rows: Vec<Row>, served: bool) -> Result<(Self, Vec<Row>), StoreError> {
+    /// What `scope`'s `rows` hold, which of them are to go, and which do not read and stay, or why
+    /// the scope does not open (`Unreads`).
+    fn load(rows: Vec<Row>, scope: &Scope) -> Result<(Self, Vec<Row>, Unread), StoreError> {
+        let served = !scope.server.is_empty();
         let mut state = Self::default();
+        let mut unread = Unread::default();
         let mut gone = Vec::new();
-        // The listed rows that do not read, and why.
-        let mut unlisted = Vec::new();
+        let (mut unlisted, mut unless_own) = (Vec::new(), Vec::new());
         for row in &rows {
             let Some(value) = &row.value else { continue };
-            if let Err(error) = state.add(row, value) {
-                let listed_again = served && row.table.listed_again();
-                let kept = !listed_again && !row.table.found_again();
-                eprintln!(
-                    "be-block-client: a kept {:?} row does not read{}: {error}",
-                    row.table,
-                    if kept { "" } else { ", and is found again" }
-                );
-                match (kept, listed_again) {
-                    (true, _) => return Err(error),
-                    (_, true) => unlisted.push((row, error)),
-                    _ => gone.push(row.goes()),
+            let Err(error) = state.add(row, value) else {
+                continue;
+            };
+            let costs = row.table.unread(served);
+            eprintln!(
+                "be-block-client: a kept {:?} row does not read ({costs:?}): {error}",
+                row.table
+            );
+            match costs {
+                Unreads::HadAgain => gone.push(row.goes()),
+                Unreads::ListedAgain => unlisted.push((row, error)),
+                Unreads::HadUnlessOwn => unless_own.push((row, row.block()?, error)),
+                Unreads::Block => unread.close(row.block()?, row, why_unread(&error)),
+                Unreads::Key => {
+                    unread.keep(row);
+                    unread.keys = unread.keys.max(Some(why_unread(&error)));
                 }
+                Unreads::Scope => return Err(error),
+            }
+        }
+        for table in [Table::Unsure, Table::Awaited] {
+            for key in unread.rows.get(&table).into_iter().flatten() {
+                let row = Row {
+                    table,
+                    key: key.clone(),
+                    value: None,
+                };
+                // The log is read before anything is sealed by it.
+                state.unsure.entry(row.block()?).or_default();
+            }
+        }
+        for (row, block, error) in unless_own {
+            match state.holding_own().contains(&block) || unread.blocks.contains_key(&block) {
+                true => unread.close(block, row, why_unread(&error)),
+                false => gone.push(row.goes()),
             }
         }
         if !unlisted.is_empty() {
-            let own = state.holding_own();
-            // A summary whose key does not read may be of any block that should have one.
-            let missing = own.iter().any(|block| {
-                state.summarized_here_alone(*block) && !state.summaries.contains_key(block)
-            });
-            let lost = |row: &Row| {
-                row.table == Table::Summary
-                    && match row.key() {
-                        Ok(block) => state.summarized_here_alone(block),
-                        Err(_) => missing,
-                    }
+            let alone = |state: &Self, unread: &Unread, block: Uuid| {
+                state.summarized_here_alone(block) || unread.blocks.contains_key(&block)
             };
-            if let Some((_, error)) = unlisted.into_iter().find(|(row, _)| lost(row)) {
+            let mut unkeyed = None;
+            for (row, error) in &unlisted {
+                match row.key() {
+                    _ if row.table != Table::Summary => {}
+                    Ok(block) if alone(&state, &unread, block) => {
+                        unread.close(block, row, why_unread(error));
+                    }
+                    Ok(_) => {}
+                    Err(error) => unkeyed = Some(error),
+                }
+            }
+            let mut own = state.holding_own();
+            // A summary whose key does not read may be of any block that should have one.
+            if let Some(error) = unkeyed
+                && own.iter().any(|block| {
+                    state.summarized_here_alone(*block)
+                        && !state.summaries.contains_key(block)
+                        && !unread.blocks.contains_key(block)
+                })
+            {
                 return Err(error);
             }
+            own.extend(unread.blocks.keys());
             // What is made here of a block goes by its summary until it is listed again.
             let places = state.places_to_make_in();
             (state.summaries).retain(|block, _| own.contains(block) || places.contains(block));
             let stays = |row: &&Row| {
-                row.table == Table::Summary
-                    && (row.key()).is_ok_and(|block| state.summaries.contains_key(&block))
+                unread.holds(row)
+                    || row.table == Table::Summary
+                        && (row.key()).is_ok_and(|block| state.summaries.contains_key(&block))
             };
             let listed = rows
                 .iter()
-                .filter(|row| row.table.listed_again() && !stays(row));
+                .filter(|row| row.table.unread(served) == Unreads::ListedAgain && !stays(row));
             gone.extend(listed.map(Row::goes));
             state.listings.clear();
             state.listed_at.clear();
             state.listed_through.clear();
+        }
+        if let Some(why) = unread.blocks.get(&scope.organization) {
+            // Its own log judges every other.
+            return Err(match why {
+                Misread::Newer => StoreError::Newer,
+                Misread::Damaged => StoreError::Corrupt,
+            });
         }
         let mut places = std::mem::take(&mut state.log_places);
         // A log whose places do not all read back is dropped, as never kept: its next read
@@ -1579,7 +1746,7 @@ impl State {
             }
         }
         state.touched = state.summaries.keys().copied().collect();
-        Ok((state, gone))
+        Ok((state, gone, unread))
     }
 
     /// The blocks of which this device holds something of its own: what waits to be sent, what was
@@ -1685,7 +1852,7 @@ impl State {
     fn keep(&mut self, summary: BlockSummary, rows: &mut Vec<Row>) {
         let id = summary.id;
         self.touched.insert(id);
-        rows.push(row(Table::Summary, &id, &summary));
+        rows.push(row_as::<kept_rows::KeptSummary, _>(Table::Summary, &id, &summary));
         let parent = summary.parent;
         let (access, metadata) = (summary.access, summary.metadata.clone());
         let old = self.summaries.insert(id, summary);
@@ -1769,16 +1936,19 @@ impl State {
                     .insert(block);
             }
             Table::Summary => {
-                self.summaries.insert(row.key()?, decode(value)?);
+                self.summaries
+                    .insert(row.key()?, decode_as::<kept_rows::KeptSummary, _>(value)?);
             }
             Table::Key => {
-                self.keys.insert(row.key()?, decode(value)?);
+                self.keys
+                    .insert(row.key()?, decode_as::<kept_ops::KeptKey, _>(value)?);
             }
             Table::Wrap => {
                 let WrapKey { key, wrapped_by } = row.key()?;
-                let (sequence, wrap): (u64, WrappedKey) = decode(value)?;
+                let (sequence, wrap): (u64, kept_ops::KeptWrap) = decode(value)?;
                 self.next = self.next.max(sequence + 1);
-                self.wraps.insert((key, wrapped_by), (sequence, wrap));
+                self.wraps
+                    .insert((key, wrapped_by), (sequence, wrap.into_value()?));
             }
             Table::Contacts => self.contacts = decode(value)?,
             Table::ContactNames => self.contact_names = decode(value)?,
@@ -1791,8 +1961,8 @@ impl State {
             Table::Outbox => {
                 let sequence = row.key()?;
                 self.next = self.next.max(sequence + 1);
-                let waits: kept_ops::Waits = decode(value)?;
-                self.outbox.insert(sequence, waits.into_value()?);
+                self.outbox
+                    .insert(sequence, decode_as::<kept_ops::Waits, _>(value)?);
             }
             Table::Unsent => {
                 self.unsent_revision += 1;
@@ -1836,7 +2006,7 @@ impl State {
                 self.log_entries
                     .entry(block)
                     .or_default()
-                    .insert(seq, decode(value)?);
+                    .insert(seq, decode_as::<kept_rows::KeptEntry, _>(value)?);
             }
             Table::LetGo => {
                 self.let_go.insert(row.key()?, decode(value)?);
@@ -1935,6 +2105,7 @@ impl State {
 pub(crate) struct Refs {
     backend: Arc<Backend>,
     scope: Scope,
+    unread: Unread,
     state: Mutex<State>,
     /// Held as a journal changes until its rows are written, so they are written in the order the
     /// journal changed (`write_journal`).
@@ -1954,7 +2125,9 @@ impl Refs {
         self.state.lock().unwrap().outbox.visited.get()
     }
 
-    fn write(&self, rows: Vec<Row>) -> Result<(), StoreError> {
+    /// Writes `rows`, but none over one that does not read (`Unread`).
+    fn write(&self, mut rows: Vec<Row>) -> Result<(), StoreError> {
+        rows.retain(|row| !self.unread.holds(row));
         if rows.is_empty() {
             return Ok(());
         }
@@ -2668,7 +2841,7 @@ impl Refs {
             // Past every listing, so each still lists what lies in it now (`placed_in`).
             for (block, summary) in &mut state.summaries {
                 summary.changed = 1;
-                rows.push(row(Table::Summary, &block, summary));
+                rows.push(row_as::<kept_rows::KeptSummary, _>(Table::Summary, &block, summary));
             }
         }
         self.write(rows)
@@ -2704,6 +2877,16 @@ impl Refs {
             .values()
             .cloned()
             .collect()
+    }
+
+    /// Why `block` does not open: a row of it does not read, and nothing else has what it holds.
+    pub fn unread(&self, block: Uuid) -> Option<Misread> {
+        self.unread.blocks.get(&block).copied()
+    }
+
+    /// Why a key an account with no server kept does not read, if one does not.
+    pub fn unread_keys(&self) -> Option<Misread> {
+        self.unread.keys
     }
 
     pub fn keys(&self) -> KeySet {
@@ -2847,7 +3030,7 @@ impl Refs {
         let mut rows = vec![row(Table::LogHead, &block, &head)];
         let kept = state.log_entries.entry(block).or_default();
         for entry in entries {
-            rows.push(row(Table::LogEntry, &place_key(block, entry.seq), &entry));
+            rows.push(log_entry_row(block, &entry));
             kept.insert(entry.seq, entry);
         }
         state.log_heads.insert(block, head);
@@ -3009,7 +3192,7 @@ impl Refs {
 
     /// The ops that carried a lowering to `log` whose answer never came, in the order they were
     /// sent, as `set_unsure` kept them.
-    pub fn unsent_lowerings(&self, log: Uuid) -> Vec<be_block_protocol::Op> {
+    pub fn unsent_lowerings(&self, log: Uuid) -> Vec<SentLowering> {
         self.state
             .lock()
             .unwrap()
@@ -3024,7 +3207,7 @@ impl Refs {
     pub fn set_unsure(
         &self,
         log: Uuid,
-        unsent: Option<Vec<be_block_protocol::Op>>,
+        unsent: Option<Vec<SentLowering>>,
     ) -> Result<(), StoreError> {
         let mut state = self.state.lock().unwrap();
         if state.unsure.get(&log) == unsent.as_ref() {
@@ -3096,7 +3279,7 @@ impl Refs {
             }
             entry.clone()
         };
-        self.write(vec![row(Table::LogEntry, &place_key(block, seq), &entry)])?;
+        self.write(vec![log_entry_row(block, &entry)])?;
         Ok(Some(entry))
     }
 
@@ -3440,9 +3623,12 @@ impl Refs {
 
     /// Whether `block` keeps edits here that may name a part no commit names yet: its kept
     /// edits (`OpenEdits`), edits set aside and not yet read, its journal's entries past the
-    /// base, or an operation this build can not read (`Op::Unread`). A collection leaves the block's unnamed parts alone while it does
-    /// (`Peer::collect_unnamed`).
+    /// base, or what this build can not read (`holds_unread`). A collection leaves the block's
+    /// unnamed parts alone while it does (`Peer::collect_unnamed`).
     pub fn keeps_edits(&self, block: Uuid) -> bool {
+        if self.unread(block).is_some() {
+            return true;
+        }
         let state = self.state.lock().unwrap();
         state
             .open_edits
@@ -4355,7 +4541,9 @@ impl Refs {
         let forgotten = {
             let mut guard = self.state.lock().unwrap();
             let state = &mut *guard;
-            let gone: HashSet<Uuid> = blocks.difference(&state.holding_own()).copied().collect();
+            let mut kept = state.holding_own();
+            kept.extend(self.unread.blocks.keys());
+            let gone: HashSet<Uuid> = blocks.difference(&kept).copied().collect();
             let about = |listing: &Listing| match listing {
                 Listing::Children(BlockParent::Block(block))
                 | Listing::Backrefs(block)
@@ -4637,8 +4825,12 @@ impl Refs {
         }
     }
 
-    /// Whether an operation of `block` waits that this build can not read (`Op::Unread`).
+    /// Whether an operation of `block` waits that this build can not read (`Op::Unread`), or
+    /// something else kept of it does not read (`unread`).
     pub fn holds_unread(&self, block: Uuid) -> bool {
+        if self.unread(block).is_some() {
+            return true;
+        }
         let state = self.state.lock().unwrap();
         let mut waiting = state.outbox.of(block);
         waiting.any(|(_, op)| matches!(op, Op::Unread(_)))
@@ -4924,6 +5116,7 @@ struct ListingEntryKey {
 #[schema(unfrozen)]
 struct WrapKey {
     key: Uuid,
+    #[schema(with = kept_ops::KeptUnder)]
     wrapped_by: WrappedBy,
 }
 
@@ -4966,10 +5159,19 @@ fn row<K: Encode, T: Encode>(table: Table, key: &K, value: &T) -> Row {
     }
 }
 
+/// A row of a table that keeps its values as `V`.
+fn row_as<V: Encode + Via<T>, T>(table: Table, key: &impl Encode, value: &T) -> Row {
+    let kept = V::to(value).expect("a refs record always has its kept form");
+    row(table, key, &kept)
+}
+
 /// The row of `op`, which waits at `sequence`.
 fn outbox_row(sequence: u64, op: &Op) -> Row {
-    let waits = kept_ops::Waits::to(op).expect("an operation always encodes");
-    row(Table::Outbox, &sequence, &waits)
+    row_as::<kept_ops::Waits, _>(Table::Outbox, &sequence, op)
+}
+
+fn log_entry_row(block: Uuid, entry: &be_block_protocol::LogEntry) -> Row {
+    row_as::<kept_rows::KeptEntry, _>(Table::LogEntry, &place_key(block, entry.seq), entry)
 }
 
 /// That `table` has no row keyed `key` any more.
@@ -5009,6 +5211,11 @@ fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
         true => Err(StoreError::Corrupt),
         false => Ok(be_wasm_schema::decode(bytes)?),
     }
+}
+
+/// What `row_as` wrote as a `V`.
+fn decode_as<V: for<'any> Decode<'any> + Via<T>, T>(bytes: &[u8]) -> Result<T, StoreError> {
+    Ok(decode::<V>(bytes)?.into_value()?)
 }
 
 fn newest(state: &State) -> u64 {

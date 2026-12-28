@@ -3209,6 +3209,16 @@ impl<H: Host> Replicas<H> {
         if self.modules.kind(content_type).await.is_none() {
             return Err(NO_MODULE.to_owned());
         }
+        if let Some(misread) = peer.unread(block) {
+            self.unopened.remove(&block);
+            let status = Status {
+                unreadable: Some("what this device alone keeps of it does not read".to_owned()),
+                misread: Some(misread),
+                ..Status::default()
+            };
+            H::status(shared, block, &status);
+            return Err(be_block_content::unopened(status.misread, false).to_owned());
+        }
         let arrivals = peer.arrivals();
         // Edits this device kept of the block that do not open while its key is not here stay
         // kept, and the block waits for keys as one whose content is locked does: opened

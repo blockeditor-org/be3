@@ -24,7 +24,7 @@ use crate::{
     ClientError,
     connection::{Answer, Connection, Credentials},
     keys::KeyBook,
-    refs::{Creation, InJournals, ListedBlock, Pending, Refs, RefsDb, Scope, Session},
+    refs::{Creation, InJournals, ListedBlock, Pending, Refs, RefsDb, Scope, SentLowering, Session},
 };
 
 /// Where the creations and moves the server took stood when a listing was asked for
@@ -870,19 +870,14 @@ impl<S: ObjectStore> Peer<S> {
         taken
     }
 
-    /// Tells, for every log `op` lowers someone in, that the lowering it carries went through
+    /// Tells, for every log `sent` lowers someone in, that the lowering it carries went through
     /// or did not (`take_lowerings`), and for the organization too when it changes who is in it
     /// (a member record, which removing a plain member lowers no one by there).
-    fn tell_lowered(&self, op: &be_block_protocol::Op, went_through: bool) {
-        let mut logs = lowered_logs(op);
-        let membership = matches!(
-            op,
-            be_block_protocol::Op::AppendLog(be_block_protocol::LogRecord::Member { .. })
-                | be_block_protocol::Op::DeleteAgent {
-                    signed: Some(_),
-                    ..
-                }
-        );
+    fn tell_lowered(&self, sent: &SentLowering, went_through: bool) {
+        let mut logs = lowered_logs(&sent.records);
+        let membership = (sent.records.iter())
+            .filter_map(|record| be_block_keys::Entry::decode(record).ok())
+            .any(|entry| matches!(entry.record, be_block_keys::Record::Member(_)));
         if membership && !logs.contains(&self.organization) {
             logs.insert(0, self.organization);
         }
@@ -929,14 +924,17 @@ impl<S: ObjectStore> Peer<S> {
         keys.set_awaited(refs.awaited());
         keys.set_unsure(refs.unsure());
         keys.set_unmade(refs.unmade());
+        let mut kept = refs.keys();
         for (_, op) in refs.outbox() {
-            if let crate::refs::Op::Create(creation) = op
-                && let Some(root) = made_root(&creation)
-            {
-                keys.note_made(creation.block, root);
+            if let crate::refs::Op::Create(creation) = op {
+                if let Some(root) = made_root(&creation) {
+                    keys.note_made(creation.block, root);
+                }
+                // The server has none of them to give again, should a row of one not have read.
+                kept.extend(creation.keys);
             }
         }
-        keys.absorb(refs.keys());
+        keys.absorb(kept);
         let unnamed = config.refs.unnamed(store.identity())?;
         let peer = Self {
             connection: Arc::new(Mutex::new(connection)),
@@ -1976,6 +1974,18 @@ impl<S: ObjectStore> Peer<S> {
     /// be reached, it fails as that (`ClientError::is_unreachable`), to wait for a connection.
     pub async fn sealing_key(&self, block: Uuid) -> Result<Uuid, ClientError> {
         self.sealing_key_for(block, false).await
+    }
+
+    /// Why `block` does not open here though its content may read: something this device alone
+    /// keeps of it does not (`refs::State::load`).
+    pub fn unread(&self, block: Uuid) -> Option<Misread> {
+        self.refs.unread(block).or_else(|| {
+            // With no server to give it, a key a local account does not hold is one that does not
+            // read.
+            let why = self.refs.unread_keys()?;
+            let key = self.refs.summary(block)?.key?;
+            (!self.keys.has(key)).then_some(why)
+        })
     }
 
     /// Whether this device holds the key `block` is sealed with now, its keys asked for again
@@ -3475,19 +3485,19 @@ impl<S: ObjectStore> Peer<S> {
             return Vec::new();
         }
         let (mut resend, mut unknown) = (Vec::new(), Vec::new());
-        for op in self.refs.unsent_lowerings(log) {
-            let entries = unsent_entries(std::slice::from_ref(&op), log);
+        for sent in self.refs.unsent_lowerings(log) {
+            let entries = unsent_entries(std::slice::from_ref(&sent), log);
             // One op lands whole or not at all, in every log it carries records to.
             let landed = entries.iter().all(|entry| served.holds(&entry.hash()));
             match (landed, follows(&entries)) {
-                (false, Some(true)) => {
-                    resend.push(op);
+                (false, Some(true)) if sent.op.is_some() => {
+                    resend.push(sent);
                     continue;
                 }
                 // Whether it still follows the log is not known, an authority it cites not
                 // read this time: it stays for the next read, its mark with it.
                 (false, None) => {
-                    unknown.push(op);
+                    unknown.push(sent);
                     continue;
                 }
                 _ => {}
@@ -3498,14 +3508,14 @@ impl<S: ObjectStore> Peer<S> {
             // it, beside whatever else each awaits. Noted with `unsure_rows` held, so no mark
             // of theirs clears in between.
             if landed {
-                for record in op.log_records() {
+                for record in &sent.records {
                     if let Some(lowered) = self.keys.appended(record) {
                         self.keep_awaited_held(&mut unkept, lowered);
                     }
                 }
             }
-            self.tell_lowered(&op, landed);
-            self.forget_unsent(&op, log);
+            self.tell_lowered(&sent, landed);
+            self.forget_unsent(&sent, log);
         }
         if !resend.is_empty() || !unknown.is_empty() {
             // Only what is sent again, or not known yet, stays kept: what landed, or cannot,
@@ -3514,7 +3524,7 @@ impl<S: ObjectStore> Peer<S> {
             if let Err(error) = self.refs.set_unsure(log, Some(kept)) {
                 tracing::warn!("an access log's unsent lowerings were not kept: {error}");
             }
-            return resend;
+            return resend.into_iter().filter_map(|sent| sent.op).collect();
         }
         if self.keys.answered(log, generation) && !unkept.contains(&log) {
             self.clear_unsure(log);
@@ -3524,16 +3534,17 @@ impl<S: ObjectStore> Peer<S> {
         Vec::new()
     }
 
-    /// Drops `op`, settled, from the unsure rows of the logs it lowered other than `log`
+    /// Drops `sent`, settled, from the unsure rows of the logs it lowered other than `log`
     /// (which the caller rewrites), with `unsure_rows` held. Each row stays, so its mark is
     /// still answered by a read.
-    fn forget_unsent(&self, op: &be_block_protocol::Op, log: Uuid) {
-        for other in lowered_logs(op).into_iter().filter(|other| *other != log) {
+    fn forget_unsent(&self, sent: &SentLowering, log: Uuid) {
+        let logs = lowered_logs(&sent.records);
+        for other in logs.into_iter().filter(|other| *other != log) {
             let mut unsent = self.refs.unsent_lowerings(other);
-            if !unsent.contains(op) {
+            if !unsent.contains(sent) {
                 continue;
             }
-            unsent.retain(|kept| kept != op);
+            unsent.retain(|kept| kept != sent);
             if let Err(error) = self.refs.set_unsure(other, Some(unsent)) {
                 tracing::warn!("an access log's unsent lowerings were not kept: {error}");
             }
@@ -3552,11 +3563,11 @@ impl<S: ObjectStore> Peer<S> {
             match self.write_committing(vec![op.clone()], false).await {
                 Ok(Ok(())) => {
                     landed = true;
-                    self.tell_lowered(&op, true);
+                    self.tell_lowered(&SentLowering::of(&op), true);
                 }
                 Ok(Err(refused)) => {
                     tracing::warn!("a lowering sent again was refused: {refused}");
-                    self.tell_lowered(&op, false);
+                    self.tell_lowered(&SentLowering::of(&op), false);
                 }
                 Err(error) => tracing::info!("a lowering sent again went unanswered: {error}"),
             }
@@ -6299,12 +6310,13 @@ impl<S: ObjectStore> Peer<S> {
                 let Some(mark) = self.keys.sending(record) else {
                     continue;
                 };
-                marked.marks.push((mark, op.clone()));
+                let sent = SentLowering::of(op);
                 self.forget_log_reads(mark.log);
                 let mut unsent = self.refs.unsent_lowerings(mark.log);
-                if !unsent.contains(op) {
-                    unsent.push(op.clone());
+                if !unsent.contains(&sent) {
+                    unsent.push(sent.clone());
                 }
+                marked.marks.push((mark, sent));
                 self.refs.set_unsure(mark.log, Some(unsent))?;
             }
         }
@@ -6321,11 +6333,11 @@ impl<S: ObjectStore> Peer<S> {
         }
         let settled = matches!(written, Ok(_));
         // Popped one at a time, so a panic leaves the rest for `Marked` to settle.
-        while let Some((mark, op)) = marked.marks.pop() {
+        while let Some((mark, sent)) = marked.marks.pop() {
             let unkept = self.unsure_rows.lock().unwrap();
             let mut unsent = self.refs.unsent_lowerings(mark.log);
             if settled {
-                unsent.retain(|kept| *kept != op);
+                unsent.retain(|kept| *kept != sent);
             }
             // Another lowering to the log whose write went unanswered keeps the mark for a read
             // to answer. A lowering awaited only in memory is cleared from the refs by no mark:
@@ -6645,7 +6657,7 @@ impl<S: ObjectStore> Peer<S> {
 /// answer, so its mark stays for a read to answer.
 struct Marked<'a> {
     keys: &'a KeyBook,
-    marks: Vec<(crate::keys::Sending, be_block_protocol::Op)>,
+    marks: Vec<(crate::keys::Sending, SentLowering)>,
 }
 
 impl Drop for Marked<'_> {
@@ -6812,10 +6824,10 @@ fn named_blocks(entries: &[be_block_keys::Step]) -> impl Iterator<Item = Uuid> +
         .map(|link| Uuid::from_bytes(link.block))
 }
 
-/// The entries `ops` carry to `log`'s log, decoded: what a lowering sent again appends there.
-fn unsent_entries(ops: &[be_block_protocol::Op], log: Uuid) -> Vec<be_block_keys::Entry> {
-    ops.iter()
-        .flat_map(be_block_protocol::Op::log_records)
+/// The entries `sent` carry to `log`'s log, decoded: what a lowering sent again appends there.
+fn unsent_entries(sent: &[SentLowering], log: Uuid) -> Vec<be_block_keys::Entry> {
+    sent.iter()
+        .flat_map(|sent| &sent.records)
         .filter_map(|record| be_block_keys::Entry::decode(record).ok())
         .filter(|entry| entry.log.id() == log.into_bytes())
         .collect()
@@ -6830,12 +6842,12 @@ pub(crate) fn unread(id: Uuid, error: be_block_keys::KeyError) -> ClientError {
     }
 }
 
-/// The logs `op` carries a lowering to, each once: those its write marks unsure
+/// The logs `records`, an operation's, carry a lowering to, each once: those its write marks unsure
 /// (`KeyBook::sending`). One op can lower several: a member record and its revocations in each
 /// block, say.
-fn lowered_logs(op: &be_block_protocol::Op) -> Vec<Uuid> {
+fn lowered_logs(records: &[Vec<u8>]) -> Vec<Uuid> {
     let mut logs = Vec::new();
-    for record in op.log_records() {
+    for record in records {
         if let Ok(entry) = be_block_keys::Entry::decode(record)
             && entry.outline.lowers
             && !logs.contains(&Uuid::from_bytes(entry.log.id()))

@@ -577,7 +577,10 @@ impl<S: ObjectStore> Peer<S> {
         let mut stopped = HashSet::new();
         for (sequence, op) in self.refs.outbox() {
             let block = op.block();
-            if stopped.contains(&block) || !self.refs.holds(sequence) {
+            if stopped.contains(&block)
+                || !self.refs.holds(sequence)
+                || self.refs.unread(block).is_some()
+            {
                 continue;
             }
             let outcome = match op {
@@ -868,7 +871,10 @@ impl<S: ObjectStore> Peer<S> {
                 if skip(block) || logs.contains(&block) {
                     continue;
                 }
-                if self.refs.creating(block) || self.refs.holds_log_back(block) {
+                if self.refs.creating(block)
+                    || self.refs.holds_log_back(block)
+                    || self.refs.unread(block).is_some()
+                {
                     continue;
                 }
                 logs.insert(block);
@@ -892,7 +898,7 @@ impl<S: ObjectStore> Peer<S> {
             // made before what waits of it reads: that may move it from where others would see it.
             let unread = match &op {
                 Op::Create(_) => self.refs.holds_unread(block),
-                op => matches!(op, Op::Unread(_)),
+                op => matches!(op, Op::Unread(_)) || self.refs.unread(block).is_some(),
             };
             if unread {
                 stopped.insert(block);

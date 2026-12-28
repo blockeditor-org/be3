@@ -2,8 +2,8 @@ use super::*;
 
 /// A damaged row of what the server listed has all of it listed again, short of the summaries of the
 /// blocks with something of this device's: a refused entry, an edit no commit holds, a commit that
-/// waits. A summary of the server's that does not read itself stops the organization only where
-/// the server may no longer say it, as for the block with the refused entry.
+/// waits. A summary of the server's that does not read itself closes its block only where the server
+/// may no longer say it, as for the block with the refused entry.
 #[tokio::test]
 async fn what_this_device_made_keeps_its_summary_as_the_rest_is_listed_again() {
     let harness = Harness::start().await;
@@ -122,13 +122,6 @@ async fn what_this_device_made_keeps_its_summary_as_the_rest_is_listed_again() {
     assert_eq!(healed.pending().operations, 1, "it still waits");
     drop(healed);
 
-    let does_not_open = || {
-        let config = harness.config(carol, &file.open());
-        let error = Peer::cached(config, carol.account(), store.clone())
-            .err()
-            .expect("it does not open");
-        assert!(error.misread().is_some(), "{error}");
-    };
     // A summary whose key does not read may be of any block: it stops the organization while the
     // refused entry's has none.
     let key = |block: Uuid| be_wasm_schema::encode(&block).unwrap();
@@ -150,9 +143,15 @@ async fn what_this_device_made_keeps_its_summary_as_the_rest_is_listed_again() {
     drop(healed);
 
     rename(&key(revoked.note), &key(revoked.note)[..3]);
-    does_not_open();
+    let config = harness.config(carol, &file.open());
+    let error = Peer::cached(config, carol.account(), store.clone())
+        .err()
+        .expect("it does not open");
+    assert!(error.misread().is_some(), "{error}");
     rename(&key(revoked.note)[..3], &key(revoked.note));
     damage(revoked.note);
-    does_not_open();
+    let healed = harness.offline(carol, &file.open(), &store);
+    assert_eq!(healed.unread(revoked.note), Some(Misread::Damaged));
+    assert_eq!(healed.unread(waiting), None);
     harness.stop().await;
 }
