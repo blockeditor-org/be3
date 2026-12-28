@@ -185,6 +185,13 @@ fn pane(random: &mut Random, (width, height): (u32, u32)) -> EffectPane {
     }
 }
 
+fn no_slab() -> EffectSlab {
+    EffectSlab {
+        effect: NAME.to_owned(),
+        panes: Vec::new(),
+    }
+}
+
 #[test]
 fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
     // A phone's scale.
@@ -230,6 +237,8 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
         .map(|(index, surface)| layer(index as u32, surface, pos2(0.0, 0.0), scale.recip()))
         .collect();
     let mut panes: Vec<EffectPane> = (0..6).map(|_| pane(&mut random, pixels)).collect();
+    // Which of the first three surfaces, and which slabs, are there.
+    let (mut open, mut laid) = ([true; 3], [true; 2]);
     let steps = if glass { 100 } else { 150 };
     let mut wrong = Vec::new();
     let mut partly = 0;
@@ -238,7 +247,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
         for _ in 0..1 + random.below(3) {
             let index = random.below(4);
             let at = index as usize;
-            match random.below(if glass { 11 } else { 8 }) {
+            match random.below(if glass { 13 } else { 9 }) {
                 0..=3 => {
                     presented[at].present_part(&gpu, &mut random);
                     done.push(format!("{index} presented {:?}", presented[at].changed));
@@ -257,7 +266,17 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
                     layers[at].clip.min.y = top;
                     done.push(format!("{index} clipped at {top}"));
                 }
-                8 | 9 => {
+                8 => {
+                    let at = random.below(3) as usize;
+                    open[at] = !open[at];
+                    done.push(format!("{at} is there: {}", open[at]));
+                }
+                12 => {
+                    let slab = random.below(2) as usize;
+                    laid[slab] = !laid[slab];
+                    done.push(format!("slab {slab} is there: {}", laid[slab]));
+                }
+                9 | 11 => {
                     // The root paints anew where a pane of its changes.
                     let held = &mut panes[random.below(6) as usize];
                     let was = std::mem::replace(held, pane(&mut random, pixels)).rect;
@@ -292,6 +311,12 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
                 stack.insert(at, effect);
             }
         }
+        let slab = |slab: usize| Layer::effect(&layers[3], slab, no_slab()).id;
+        stack.retain(|layer| {
+            let surface = (0..3).any(|at| !open[at] && layer.id == layers[at].id);
+            let slab = (0..2).any(|at| !laid[at] && layer.id == slab(at));
+            !surface && !slab
+        });
         let list = LayerList {
             windows: vec![WindowLayers {
                 window: None,
