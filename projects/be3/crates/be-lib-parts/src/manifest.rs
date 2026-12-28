@@ -6,7 +6,7 @@ use crate::PartRef;
 /// its bytes, and the blocks the content said this part references (`Part::Node`), which a
 /// commit that reuses the node keeps without reading its bytes.
 #[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Node {
     pub parts: Vec<PartRef>,
     pub references: Vec<Uuid>,
@@ -16,7 +16,7 @@ pub struct Node {
 /// the stored form. A commit that changes one part costs that part's chunks and the nodes on
 /// the path to it; every other subtree is shared with the commit it was loaded from.
 #[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Manifest {
     pub content_type: Uuid,
     pub root: Option<PartRef>,
