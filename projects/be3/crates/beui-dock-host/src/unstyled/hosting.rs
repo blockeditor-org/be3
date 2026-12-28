@@ -878,9 +878,16 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
             })
         })
     });
+    let closed = create_memo(move || {
+        declared.with(|declared| {
+            let declared = declared.as_ref();
+            declared.map_or_else(Vec::new, |declared| declared.declaration.closed.clone())
+        })
+    });
     view! {
         <Dock
             config={DockConfig {
+                closed,
                 api,
                 state: Binding::from(layout.state),
                 on_close: Callback::new(move |tab: TabId| layout.close(tab)),

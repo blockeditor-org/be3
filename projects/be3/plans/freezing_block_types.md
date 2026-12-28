@@ -81,7 +81,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    components, which hold values and no such map, can hold too. A `RowRef` and a relation
    field name their database by a `BlockRef`, so it is a reference of the block. The other blocks a stored type names
    by a plain UUID stay so, as they are no references: a setting about a block
-   (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was opened (`RecentBlock`), the
+   (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was open (`SavedDocument`), the
    picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a conflict's `block`, an
    operation's `checkout`). What an edit writes back whole keeps the fields it does not know:
    `DatabaseNumberOptions`, `DatabaseBlockOptions`, `DatabaseRelationOptions`, `DatabaseViewSort`,

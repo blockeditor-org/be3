@@ -53,7 +53,7 @@ impl DockMapping<'_> {
         })
     }
 
-    fn openers(&self, from: &DockState) -> Vec<(TabId, DockOpener)> {
+    pub(super) fn openers(&self, from: &DockState) -> Vec<(TabId, DockOpener)> {
         let openers = from.openers().iter();
         let mapped = openers.filter_map(|(page, opener)| {
             let from = (self.tab)(opener.from)?;
@@ -71,7 +71,7 @@ impl DockMapping<'_> {
 }
 
 #[derive(Default)]
-struct Copied {
+pub(super) struct Copied {
     leaves: HashMap<LeafId, LeafId>,
     groups: HashMap<GroupId, GroupId>,
 }
@@ -615,11 +615,7 @@ impl DockState {
                 let mut entries = Vec::new();
                 let mut active = 0;
                 for (index, entry) in leaf.entries.iter().enumerate() {
-                    let entry = match entry {
-                        Entry::Tab(tab) => (map.tab)(*tab).map(|tab| self.hosted_entry(tab)),
-                        Entry::Group(group) => self.copy_group(from, *group, map, copied),
-                    };
-                    let Some(entry) = entry else {
+                    let Some(entry) = self.copy_entry(from, *entry, map, copied) else {
                         continue;
                     };
                     if index == leaf.active {
@@ -664,6 +660,19 @@ impl DockState {
                     (None, None) => None,
                 }
             }
+        }
+    }
+
+    pub(super) fn copy_entry(
+        &mut self,
+        from: &DockState,
+        entry: Entry,
+        map: &DockMapping<'_>,
+        copied: &mut Copied,
+    ) -> Option<Entry> {
+        match entry {
+            Entry::Tab(tab) => (map.tab)(tab).map(|tab| self.hosted_entry(tab)),
+            Entry::Group(group) => self.copy_group(from, group, map, copied),
         }
     }
 

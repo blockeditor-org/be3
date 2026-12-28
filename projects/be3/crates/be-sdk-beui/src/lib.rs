@@ -30,6 +30,7 @@ mod module;
 mod picking;
 mod popover;
 mod preview;
+mod recent;
 mod related_content;
 mod rotation;
 pub mod sections;
@@ -57,6 +58,7 @@ pub use layered_settings::{
 };
 pub use loading::{FailedChild, FailedPane, Loaded, LoadingPane, answer, hold_picture_while};
 pub use picking::PickAnchor;
+pub use recent::{Recent, RecentTab, SavedDocument};
 pub use related_content::RelatedContent;
 pub use rotation::RotationPicker;
 pub use version_control::{VersionHistory, VersionSteps};

@@ -48,6 +48,9 @@ pub struct DockSpec {
     pub openers: BTreeMap<TabId, super::DockOpener>,
     /// Where each tab declared here goes as it is added.
     pub opens_in: BTreeMap<TabId, DockOpensIn<TabId>>,
+    /// A tab closed before, whose documents declared here go back as they lay in it
+    /// (`DockState::parts`).
+    pub putting_back: Option<DockState>,
     /// The document each tab is a side pane of (`DockOpensIn::Beside`).
     pub side_panes: BTreeMap<TabId, TabId>,
     pub see_through: Vec<TabId>,
@@ -168,8 +171,8 @@ struct Step<'a> {
     first: bool,
 }
 
-struct Site<'a> {
-    pane: &'a DockSpecPane,
+pub(super) struct Site<'a> {
+    pub(super) pane: &'a DockSpecPane,
     path: Vec<usize>,
     holder: Holder<'a>,
     steps: Vec<Step<'a>>,
@@ -432,6 +435,9 @@ impl DockState {
         self.restore_kept(&sites);
         match restored {
             Restored::None => {
+                if let Some(part) = &spec.putting_back {
+                    self.put_back(part, &sites, &declared);
+                }
                 self.place_in_tabs(spec, &declared);
                 // Those that go in the tab of a document declared together with them, after it.
                 let waiting = spec.opens_in.iter().filter(|(tab, opens)| {
@@ -460,12 +466,18 @@ impl DockState {
     /// from the tab shown before.
     fn count_opened(&mut self, spec: &DockSpec, known: &HashSet<TabId>, before: Option<TabId>) {
         if let (Some(tab), Some(before)) = (self.stacked_tab(), before) {
-            let page = self.page_beside(tab, before);
+            let mut page = self.page_beside(tab, before);
+            // Of a tab put back, the document the one shown was opened from.
+            while let Some(opener) = self.openers.get(&page)
+                && !known.contains(&opener.from)
+            {
+                page = opener.from;
+            }
             let from = spec.opens_in.get(&page);
             let from = from.map(|opens| self.shown_of(opens.document()));
             let from = from.filter(|from| self.contains(*from)).unwrap_or(before);
             if !known.contains(&page) {
-                self.opened(tab, from, super::DockGoingBack::Closes);
+                self.opened(self.shown_of(page), from, super::DockGoingBack::Closes);
             }
         }
     }
@@ -1035,7 +1047,13 @@ impl DockState {
         });
     }
 
-    fn settle_entry(&mut self, sites: &[Site<'_>], index: usize, position: usize, entry: Entry) {
+    pub(super) fn settle_entry(
+        &mut self,
+        sites: &[Site<'_>],
+        index: usize,
+        position: usize,
+        entry: Entry,
+    ) {
         let site = &sites[index];
         if let Some(leaf) = self.leaf_by_key(&site.pane.key) {
             let at = self.neighbour_index(leaf, site.pane, position);
