@@ -981,7 +981,7 @@ impl Composited {
     ) {
         // Where the frame changed what the window shows: each layer whose place or texture
         // changed, where it was and where it is, and of a texture presented again in its place
-        // what that present changed. The same layers in the same order are redrawn there alone,
+        // what that present changed. Layers in the order they were in are redrawn there alone,
         // so an app's frame recomposites what it drew of its own layer and not the whole window.
         keep_glass(&self.drawn.borrow(), &mut layers, pixels_per_point);
         let damage = changed_area(&self.drawn.borrow(), &layers, pixels_per_point);
@@ -1201,62 +1201,89 @@ pub(super) fn keep_glass(
 }
 
 /// Where showing `layers` in place of `drawn` changes a window drawn at `pixels_per_point`, in its
-/// points: each layer that moved, where it was and where it is, and of each in its place what it
-/// shows anew (`Shown::change`). Glass shows anew what changed under it near it. None when the
-/// layers are not the same ones in the same order, which redraws the whole window.
+/// points: each layer that came, went or moved, where it was and where it is, and of each in its
+/// place what it shows anew (`Shown::change`). Glass shows anew what changed under it near it. None
+/// when the layers of both are not in the same order, or either is empty, which redraws the whole
+/// window.
 pub(crate) fn changed_area(
     drawn: &[(Layer, Shown)],
     layers: &[(Layer, Shown)],
     pixels_per_point: f32,
 ) -> Option<beui::native::Region> {
-    let same_stack = layers.len() == drawn.len()
-        && layers
-            .iter()
-            .zip(drawn)
-            .all(|((layer, _), (was, _))| layer.id == was.id);
-    same_stack.then(|| {
-        layers.iter().zip(drawn).fold(
-            beui::native::Region::NOTHING,
-            |damage, ((layer, shown), (was, showed))| {
-                let glass = shown.glass();
-                let damage = match glass {
-                    Some(glass) => through_glass(damage, layer, glass, pixels_per_point),
-                    None => damage,
-                };
-                if !looks_as(layer, was) {
-                    if let (Some(old), Some(new)) = (showed.glass(), glass)
-                        && let Some(parts) =
-                            changed_glass((was, old), (layer, new), pixels_per_point)
-                    {
-                        return parts
-                            .into_iter()
-                            .fold(damage, |damage, part| damage.union(around(part)));
-                    }
-                    return damage
-                        .union(around(was.bounds()))
-                        .union(around(layer.bounds()));
-                }
-                // Where it is drawn, on whole pixels: a part of it shows nowhere else.
-                let within = be_lib_glass::pixels(layer.bounds(), pixels_per_point)
-                    .scaled(pixels_per_point.recip());
-                match shown.change(showed) {
-                    Change::Nothing => damage,
-                    Change::Whole => damage.union(around(layer.bounds())),
-                    Change::Parts(parts) => parts.into_iter().fold(damage, |damage, part| {
-                        // A surface pixel shown scaled up blends into its neighbours' pixels
-                        // (bilinear sampling), as far as a surface pixel reaches in the window:
-                        // grown by one before it is mapped, a caret leaves no ghost mid-zoom.
-                        let part = part.expand(1.0).intersect(layer.clip);
-                        match part.is_positive() {
-                            true => damage
-                                .union(layer.to_window(part).expand(1.0).intersect(within).into()),
-                            false => damage,
-                        }
-                    }),
-                }
-            },
-        )
-    })
+    if drawn.is_empty() != layers.is_empty() {
+        return None;
+    }
+    let held = |among: &[(Layer, Shown)], id| among.iter().any(|(layer, _)| layer.id == id);
+    let mut damage = beui::native::Region::NOTHING;
+    // Whether a slab under this one came or went, which has each over it lie nearer or further.
+    let mut relaid = false;
+    let mut gone = drawn.iter().peekable();
+    let mut leave = |damage: &mut beui::native::Region, relaid: &mut bool| {
+        while let Some((was, showed)) = gone.next_if(|(was, _)| !held(layers, was.id)) {
+            *damage = damage.union(around(was.bounds()));
+            *relaid |= showed.glass().is_some();
+        }
+        gone.next()
+    };
+    for (layer, shown) in layers {
+        let was = match held(drawn, layer.id) {
+            true => Some(leave(&mut damage, &mut relaid).filter(|(was, _)| was.id == layer.id)?),
+            false => None,
+        };
+        if let Some(glass) = shown.glass() {
+            damage = through_glass(damage, layer, glass, pixels_per_point);
+            if relaid {
+                damage = damage.union(around(layer.bounds()));
+            }
+        }
+        damage = match was {
+            Some(was) => changed_layer(damage, was, (layer, shown), pixels_per_point),
+            None => {
+                relaid |= shown.glass().is_some();
+                damage.union(around(layer.bounds()))
+            }
+        };
+    }
+    leave(&mut damage, &mut relaid);
+    Some(damage)
+}
+
+/// `damage` and where `layer`, which was `was`, changed.
+fn changed_layer(
+    damage: beui::native::Region,
+    (was, showed): &(Layer, Shown),
+    (layer, shown): (&Layer, &Shown),
+    pixels_per_point: f32,
+) -> beui::native::Region {
+    if !looks_as(layer, was) {
+        if let (Some(old), Some(new)) = (showed.glass(), shown.glass())
+            && let Some(parts) = changed_glass((was, old), (layer, new), pixels_per_point)
+        {
+            return parts
+                .into_iter()
+                .fold(damage, |damage, part| damage.union(around(part)));
+        }
+        return damage
+            .union(around(was.bounds()))
+            .union(around(layer.bounds()));
+    }
+    // Where it is drawn, on whole pixels: a part of it shows nowhere else.
+    let within =
+        be_lib_glass::pixels(layer.bounds(), pixels_per_point).scaled(pixels_per_point.recip());
+    match shown.change(showed) {
+        Change::Nothing => damage,
+        Change::Whole => damage.union(around(layer.bounds())),
+        Change::Parts(parts) => parts.into_iter().fold(damage, |damage, part| {
+            // A surface pixel shown scaled up blends into its neighbours' pixels
+            // (bilinear sampling), as far as a surface pixel reaches in the window:
+            // grown by one before it is mapped, a caret leaves no ghost mid-zoom.
+            let part = part.expand(1.0).intersect(layer.clip);
+            match part.is_positive() {
+                true => damage.union(layer.to_window(part).expand(1.0).intersect(within).into()),
+                false => damage,
+            }
+        }),
+    }
 }
 
 /// Whether `layer` looks as it did as `was`, whatever input either takes, while it shows the same.
