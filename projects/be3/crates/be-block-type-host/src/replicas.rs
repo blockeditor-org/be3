@@ -1348,9 +1348,9 @@ fn operates(bytes: &[u8]) -> bool {
     matches!(FromEditor::decode(bytes), Some(FromEditor::Operate { .. }))
 }
 
-/// Uncounts the editors' operations nothing opened after a replica that ended holds: the
-/// local edits it was sent past the `held` ones its journal or seals hold, the last of those in
-/// its replay (which a status already cut to what its seals did not hold).
+/// Uncounts the editors' operations nothing opened after a replica that ended holds, as they
+/// could not be kept: the local edits it was sent past the `held` ones its journal or seals hold,
+/// the last of those in its replay (which a status already cut to what its seals did not hold).
 pub(crate) fn untaken(
     forwarded: &mut HashMap<(Uuid, EditorId), u64>,
     block: Uuid,
@@ -1379,8 +1379,8 @@ pub(crate) fn untaken(
     }
 }
 
-/// How many of `editor`'s operations a replica opened now holds before the host replays what it
-/// kept: all it sent, less those still in `replay`, which the replica is given again after.
+/// How many of `editor`'s operations a replica holds as the editor is attached to it: all it sent,
+/// less those in `replay`, which the replica is given only after.
 pub(crate) fn acknowledged(
     forwarded: &HashMap<(Uuid, EditorId), u64>,
     block: Uuid,
@@ -4410,14 +4410,19 @@ impl<H: Host> Replicas<H> {
         };
         let new = open.editors.insert(editor, editable).is_none();
         open.departed.remove(&editor);
-        let held = acknowledged(&self.forwarded, open.block, &open.replay, editor);
+        // This replica was given already whatever the host kept of the editor's edits, so it
+        // holds all the editor sent; a `withheld` one is yet to be given them.
+        let given = !open.withheld;
+        let still_to_give = match given {
+            true => &[],
+            false => open.replay.as_slice(),
+        };
+        let held = acknowledged(&self.forwarded, open.block, still_to_give, editor);
         let (module, handle) = (open.module, open.handle);
-        let (editable, withheld) = (editable && !open.marked, open.withheld);
+        let editable = editable && !open.marked;
         self.modules.call(module, |connection| {
             handle.attach(connection, editor, editable, held);
-            // This replica was given already whatever the host kept of the editor's edits, so
-            // its snapshot can go out at once; a `withheld` one is yet to be given others'.
-            if new && !withheld {
+            if new && given {
                 handle.resent(connection, editor);
             }
         });
@@ -8191,15 +8196,13 @@ impl<H: Host> Replicas<H> {
         // What opens after it holds the local edits the order holds, as a reopen counts them
         // (`Open::reported_clean`).
         let held = open.journaled_taken.max(open.status.sealed_taken);
-        untaken(
-            &mut self.forwarded,
-            open.block,
-            (open.sent, held),
-            &open.replay,
-        );
+        let sent = open.sent;
         // Kept on the device only as far as nothing holds them: none, once it ended clean.
         open.reported_clean(held);
-        let _ = open.keep(peer).await;
+        // What is kept, whatever opens after it is given again, so it stays counted.
+        if open.keep(peer).await.is_err() {
+            untaken(&mut self.forwarded, open.block, (sent, held), &open.replay);
+        }
         self.asked.retain(|_, (to, _)| *to != replica);
         // What it relayed that waits for a key goes with it: an opening in its place shows
         // what it holds afresh.
