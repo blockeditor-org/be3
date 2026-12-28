@@ -1,6 +1,6 @@
-use tree_sitter::Node;
-
-use super::{SynHlColorScope, identifier_end};
+use super::lexed::{Inside, State};
+use super::rust::string_body;
+use super::{SynHlColorScope as Scope, identifier_end};
 
 pub(super) fn chain_start_offset(kind: &str, source: &[u8]) -> usize {
     if kind.contains("function_declaration") && source.starts_with(b"pub ") {
@@ -10,19 +10,10 @@ pub(super) fn chain_start_offset(kind: &str, source: &[u8]) -> usize {
     }
 }
 
-pub(super) fn scopes(bytes: &[u8]) -> Vec<SynHlColorScope> {
-    use SynHlColorScope as Scope;
-
-    let mut scopes = vec![Scope::Invalid; bytes.len()];
+pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
     let mut index = 0;
-    let mut declaration: Option<Scope> = None;
     while index < bytes.len() {
         if bytes[index].is_ascii_whitespace() {
-            scopes[index] = if index == 0 {
-                Scope::Unstyled
-            } else {
-                scopes[index - 1]
-            };
             index += 1;
             continue;
         }
@@ -53,71 +44,9 @@ pub(super) fn scopes(bytes: &[u8]) -> Vec<SynHlColorScope> {
         }
         if bytes[index] == b'"' {
             scopes[index] = Scope::Punctuation;
-            index += 1;
-            while index < bytes.len() {
-                if bytes[index] == b'"' {
-                    scopes[index] = Scope::Punctuation;
-                    index += 1;
-                    break;
-                }
-                if bytes[index] == b'\\' {
-                    scopes[index] = Scope::Punctuation;
-                    index += 1;
-                    if index >= bytes.len() {
-                        break;
-                    }
-                    scopes[index] = match bytes[index] {
-                        b'n' | b'r' | b't' => Scope::Literal,
-                        b'\\' | b'\'' | b'"' => Scope::LiteralString,
-                        b'x' | b'u' => Scope::KeywordStorage,
-                        _ => Scope::Invalid,
-                    };
-                    let escape = bytes[index];
-                    index += 1;
-                    if escape == b'x' {
-                        for _ in 0..2 {
-                            if index < bytes.len() {
-                                scopes[index] = Scope::Literal;
-                                index += 1;
-                            }
-                        }
-                    } else if escape == b'u' && bytes.get(index) == Some(&b'{') {
-                        scopes[index] = Scope::Punctuation;
-                        index += 1;
-                        while index < bytes.len() && bytes[index] != b'}' {
-                            scopes[index] = Scope::Literal;
-                            index += 1;
-                        }
-                        if index < bytes.len() {
-                            scopes[index] = Scope::Punctuation;
-                            index += 1;
-                        }
-                    }
-                    continue;
-                }
-                if bytes[index] == b'{' {
-                    scopes[index] = Scope::Punctuation;
-                    index += 1;
-                    if bytes.get(index) == Some(&b'{') {
-                        scopes[index] = Scope::LiteralString;
-                        index += 1;
-                    }
-                    continue;
-                }
-                if bytes[index] == b'}' {
-                    if bytes.get(index + 1) == Some(&b'}') {
-                        scopes[index] = Scope::LiteralString;
-                        scopes[index + 1] = Scope::Punctuation;
-                        index += 2;
-                    } else {
-                        scopes[index] = Scope::Punctuation;
-                        index += 1;
-                    }
-                    continue;
-                }
-                scopes[index] = Scope::LiteralString;
-                index += 1;
-            }
+            index = string_body(bytes, scopes, index + 1, false, 0, state);
+            // One left open ends with its line.
+            state.inside = Inside::Code;
             continue;
         }
         if bytes[index] == b'@' {
@@ -130,13 +59,13 @@ pub(super) fn scopes(bytes: &[u8]) -> Vec<SynHlColorScope> {
             let end = identifier_end(bytes, index);
             let token = std::str::from_utf8(&bytes[index..end]).unwrap_or_default();
             let scope = if matches!(token, "const" | "var" | "fn") {
-                declaration = Some(match token {
+                state.declared = Some(match token {
                     "var" => Scope::PunctuationImportant,
                     "fn" => Scope::VariableFunction,
                     _ => Scope::VariableConstant,
                 });
                 Scope::KeywordStorage
-            } else if let Some(scope) = declaration.take() {
+            } else if let Some(scope) = state.declared.take() {
                 scope
             } else if matches!(token, "true" | "false" | "null" | "undefined") {
                 Scope::Literal
@@ -181,129 +110,6 @@ pub(super) fn scopes(bytes: &[u8]) -> Vec<SynHlColorScope> {
         };
         index += 1;
     }
-    scopes
-}
-
-#[allow(dead_code)]
-fn node_scope(node: Node<'_>, bytes: &[u8], byte_index: usize) -> SynHlColorScope {
-    use SynHlColorScope as Scope;
-
-    let kind = node.kind();
-    let start = node.start_byte();
-    let offset = byte_index.saturating_sub(start);
-    let byte = bytes.get(byte_index).copied().unwrap_or_default();
-
-    if matches!(
-        kind,
-        "line_comment" | "doc_comment" | "container_doc_comment"
-    ) {
-        let doc = bytes.get(start..start.saturating_add(3)) == Some(b"///")
-            || bytes.get(start..start.saturating_add(3)) == Some(b"//!");
-        return if doc {
-            if offset < 3 {
-                Scope::Keyword
-            } else {
-                Scope::MarkdownPlainText
-            }
-        } else if offset < 2 {
-            Scope::Punctuation
-        } else {
-            Scope::Comment
-        };
-    }
-
-    if matches!(kind, "escape_sequence" | "EscapeSequence") {
-        return match offset {
-            0 => Scope::Punctuation,
-            1 => match byte {
-                b'n' | b'r' | b't' => Scope::Literal,
-                b'\\' | b'\'' | b'"' => Scope::LiteralString,
-                b'x' | b'u' => Scope::KeywordStorage,
-                _ => Scope::Invalid,
-            },
-            _ if matches!(byte, b'{' | b'}') => Scope::Punctuation,
-            _ => Scope::Literal,
-        };
-    }
-
-    if kind.contains("string") || kind.contains("String") {
-        return if matches!(byte, b'"' | b'\'') {
-            Scope::Punctuation
-        } else {
-            Scope::LiteralString
-        };
-    }
-
-    if matches!(kind, "integer" | "float" | "INTEGER" | "FLOAT") {
-        return if offset < 2
-            && bytes.get(start) == Some(&b'0')
-            && matches!(bytes.get(start + 1), Some(b'x' | b'o' | b'b'))
-        {
-            Scope::KeywordStorage
-        } else {
-            Scope::Literal
-        };
-    }
-
-    if matches!(kind, "identifier" | "IDENTIFIER") {
-        return identifier_scope(node, bytes);
-    }
-
-    if matches!(kind, "const" | "var" | "fn") {
-        return Scope::KeywordStorage;
-    }
-    if matches!(kind, "true" | "false" | "null" | "undefined") {
-        return Scope::Literal;
-    }
-    if is_primitive(kind) {
-        return Scope::KeywordPrimitiveType;
-    }
-    if is_keyword(kind) || kind == "builtin_identifier" || kind == "BUILTINIDENTIFIER" {
-        return Scope::Keyword;
-    }
-    if matches!(
-        byte,
-        b'"' | b'\'' | b'{' | b'}' | b'(' | b')' | b'[' | b']' | b';' | b',' | b'\\'
-    ) {
-        return Scope::Punctuation;
-    }
-    if matches!(byte, b'.' | b'|') {
-        return Scope::PunctuationImportant;
-    }
-    if !node.is_named() || is_operator(kind) {
-        return Scope::Keyword;
-    }
-    Scope::Invalid
-}
-
-#[allow(dead_code)]
-fn identifier_scope(node: Node<'_>, bytes: &[u8]) -> SynHlColorScope {
-    use SynHlColorScope as Scope;
-    let Some(parent) = node.parent() else {
-        return Scope::Variable;
-    };
-    let kind = parent.kind();
-    if kind.contains("function_declaration") || matches!(kind, "FnProto") {
-        return Scope::VariableFunction;
-    }
-    if kind.contains("parameter") || matches!(kind, "ParamDecl") {
-        return Scope::VariableParameter;
-    }
-    if kind.contains("container_field") || matches!(kind, "ContainerField") {
-        return Scope::VariableConstant;
-    }
-    if kind.contains("variable_declaration") || matches!(kind, "VarDecl") {
-        let declaration = &bytes[parent.byte_range()];
-        return if declaration.starts_with(b"var") {
-            Scope::PunctuationImportant
-        } else {
-            Scope::VariableConstant
-        };
-    }
-    if kind.contains("call") || matches!(kind, "FieldOrFnCall") {
-        return Scope::VariableFunction;
-    }
-    Scope::Variable
 }
 
 fn is_primitive(kind: &str) -> bool {
@@ -370,24 +176,4 @@ fn is_keyword(kind: &str) -> bool {
             | "volatile"
             | "while"
     )
-}
-
-fn is_operator(kind: &str) -> bool {
-    kind.bytes().all(|byte| {
-        matches!(
-            byte,
-            b'+' | b'-'
-                | b'*'
-                | b'/'
-                | b'%'
-                | b'='
-                | b'!'
-                | b'<'
-                | b'>'
-                | b'&'
-                | b'^'
-                | b'?'
-                | b':'
-        )
-    })
 }
