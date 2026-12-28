@@ -336,7 +336,7 @@ impl Document {
             state,
             own: None,
         });
-        self.arena.touch_mut_as::<EmbedNode>(embed).own = Some(embed.id());
+        self.arena.state_mut_as::<EmbedNode>(embed).own = Some(embed.id());
         embed
     }
 

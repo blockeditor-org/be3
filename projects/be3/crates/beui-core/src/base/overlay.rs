@@ -733,7 +733,7 @@ impl Document {
         overlay: NodeOf<OverlayNode>,
         on_report: Callback<WindowReport>,
     ) {
-        self.arena.touch_mut_as::<OverlayNode>(overlay).on_report = on_report;
+        self.arena.state_mut_as::<OverlayNode>(overlay).on_report = on_report;
     }
 
     pub fn content_of_overlay(&self, node: NodeId) -> Option<NodeId> {
@@ -846,7 +846,7 @@ impl Document {
     ) {
         if self.arena.get_as::<OverlayNode>(overlay).contains_focus != contains_focus {
             self.arena
-                .touch_mut_as::<OverlayNode>(overlay)
+                .state_mut_as::<OverlayNode>(overlay)
                 .contains_focus = contains_focus;
             // An open layer that starts or stops trapping keeps the focus it gives back.
             if self.arena.get_as::<OverlayNode>(overlay).open {
@@ -905,7 +905,7 @@ impl Document {
         closed: Callback<()>,
     ) {
         self.arena
-            .touch_mut_as::<OverlayNode>(overlay)
+            .state_mut_as::<OverlayNode>(overlay)
             .on_closed_with_parent = closed;
     }
 
@@ -914,7 +914,7 @@ impl Document {
         overlay: NodeOf<OverlayNode>,
         on_escape: Callback<(), bool>,
     ) {
-        self.arena.touch_mut_as::<OverlayNode>(overlay).on_escape = on_escape;
+        self.arena.state_mut_as::<OverlayNode>(overlay).on_escape = on_escape;
     }
 
     pub fn set_overlay_on_press_outside(
@@ -923,7 +923,7 @@ impl Document {
         on_press_outside: Callback<bool>,
     ) {
         self.arena
-            .touch_mut_as::<OverlayNode>(overlay)
+            .state_mut_as::<OverlayNode>(overlay)
             .on_press_outside = on_press_outside;
     }
 

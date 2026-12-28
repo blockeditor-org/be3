@@ -541,11 +541,14 @@ impl AccessibilityTree {
         }
     }
 
+    /// `id` was placed in `parent`, which may be another node than listed it as the tree was
+    /// looked at last.
     pub(crate) fn mark_placed(&mut self, id: NodeId, parent: Option<NodeId>, arena: &Arena) {
-        if let Some(parent) = parent
-            && !self.parents.contains_key(&id)
-        {
-            self.parents.insert(id, SpaceId::of(parent));
+        if let Some(parent) = parent {
+            let held = self.parents.get(&id).map(|held| held.node());
+            if held != Some(parent) {
+                self.parents.insert(id, SpaceId::of(parent));
+            }
         }
         self.mark(id, Mark::MOVED, arena);
     }
@@ -561,6 +564,19 @@ impl AccessibilityTree {
         self.mark(id, Mark::LOST, arena);
         self.drop_kept(id);
         self.parents.remove(&id);
+    }
+
+    /// Whether nodes may have come or gone in one marked for `mark`, that holds the marked `dirty`,
+    /// none of them shown; they are no longer marked.
+    fn take_relisted(&mut self, mark: Mark, mut dirty: Vec<NodeId>) -> bool {
+        let relists = Mark::LISTS.and(Mark::LOST);
+        let mut relisted = mark.has(relists);
+        while let Some(id) = dirty.pop() {
+            let (mark, within) = self.take_marks(id);
+            relisted |= mark.has(relists);
+            dirty.extend(within);
+        }
+        relisted
     }
 
     /// Whether anything was kept of `id`, let go of now.
@@ -658,6 +674,43 @@ impl AccessibilityTree {
         }
     }
 
+    /// The first thing found kept other than `fresh`, made from nothing, has it, and of which node.
+    pub(crate) fn differs_from(&self, fresh: &Self) -> Option<(Option<NodeId>, String)> {
+        // Equal properties may be in another order.
+        let same = |kept: &Node, fresh: &Node| {
+            kept == fresh || format!("{kept:?}") == format!("{fresh:?}")
+        };
+        let ids = |tree: &Self| {
+            let entries = tree.entries.iter().map(|(id, _)| SpaceId::of(id));
+            let spaces = tree.spaces.keys().copied();
+            entries.chain(spaces).collect::<HashSet<SpaceId>>()
+        };
+        for id in ids(self).union(&ids(fresh)) {
+            let of = |tree: &Self| tree.entry(*id).map(|entry| entry.node.clone());
+            let (kept, fresh) = (of(self), of(fresh));
+            if !matches!((&kept, &fresh), (Some(kept), Some(fresh)) if same(kept, fresh)) {
+                let why = format!("{id:?} is kept as {kept:?} and made as {fresh:?}");
+                return Some((Some(id.node()), why));
+            }
+        }
+        let held = self.gathered.iter().chain(fresh.gathered.iter());
+        for (id, _) in held {
+            let of = |tree: &Self| tree.gathered.get(&id).map(|held| held.children.clone());
+            let (kept, fresh) = (of(self), of(fresh));
+            if kept != fresh {
+                let why = format!("it is kept holding {kept:?} and made holding {fresh:?}");
+                return Some((Some(id), why));
+            }
+        }
+        (self.focus != fresh.focus).then(|| {
+            let why = format!(
+                "the focus is kept at {:?}, made at {:?}",
+                self.focus, fresh.focus
+            );
+            (None, why)
+        })
+    }
+
     /// Tells where the spaces that moved are now.
     fn follow_moved_spaces(&mut self, document: &Document) {
         for space in std::mem::take(&mut self.moved) {
@@ -726,6 +779,12 @@ struct Look {
 struct Pass<'a> {
     document: &'a Document,
     tree: &'a mut AccessibilityTree,
+    work: Work,
+}
+
+/// How many nodes a pass described and visited.
+#[derive(Default)]
+struct Work {
     described: usize,
     walked: usize,
 }
@@ -750,7 +809,7 @@ impl Pass<'_> {
     /// Looks at `id`, which `parent` lists, for what it was marked for, and at what was marked in it.
     fn visit(&mut self, id: NodeId, parent: Option<SpaceId>, frame: Frame, force: bool) -> Told {
         let document = self.document;
-        self.walked += 1;
+        self.work.walked += 1;
         let (mark, dirty) = self.tree.take_marks(id);
         if !document.arena.contains(id) {
             return Told {
@@ -774,7 +833,7 @@ impl Pass<'_> {
         let Some((mut key, size)) = placed.and_then(|placed| self.locate(id, placed, frame)) else {
             let gone = self.tree.let_go(vec![id], &document.arena);
             told.changed |= gone;
-            told.within |= gone;
+            told.within |= gone | self.tree.take_relisted(mark, dirty);
             return told;
         };
         if overlay
@@ -924,7 +983,7 @@ impl Pass<'_> {
         let view = held.as_ref().and_then(|held| held.view);
         let children = looked.children;
         let children = children.or_else(|| Some(held?.node.children().to_vec()));
-        self.described += 1;
+        self.work.described += 1;
         let children = children.unwrap_or_default();
         let mut node = document.describe(id, key, size, explicit, text.as_deref(), children);
         if let Some(description) = document.description(id)
@@ -947,7 +1006,7 @@ impl Pass<'_> {
 
     /// Looks at the nodes `id` holds that were marked, and at all of them where `look` says so.
     /// What it lists is put together again only once one of them adds something else to it.
-    fn look_within(&mut self, id: NodeId, frame: Frame, look: Look) -> Looked {
+    fn look_within(&mut self, id: NodeId, frame: Frame, mut look: Look) -> Looked {
         let document = self.document;
         let inside = |child: NodeId| {
             let space = document.rects.placed(&child)?.space?;
@@ -999,6 +1058,10 @@ impl Pass<'_> {
                 look_at(self, *child);
             }
         }
+        // What is left does not show, though what holds it may read it (`reads_within`).
+        within |= self
+            .tree
+            .take_relisted(look.mark, std::mem::take(&mut look.dirty));
         let key = Spot {
             frame: frame.space,
             at: Pos2::ZERO + frame.shift,
@@ -1099,21 +1162,35 @@ impl Pass<'_> {
 }
 
 fn detached_spot(rects: &Rects, id: NodeId, frame: Option<SpaceId>) -> Option<Spot> {
-    let shown = rects.get(&id)?;
-    let around = rects.transform(frame);
+    let placed = rects.placed(&id)?;
+    let to_frame = rects.between(placed.space, frame);
     Some(Spot {
         frame,
-        at: around.local_pos(shown.min),
-        scale: rects.scale_of(&id) / around.scale,
+        at: to_frame.pos(placed.rect.min),
+        scale: to_frame.scale,
     })
 }
 
 impl Document {
     fn refresh_accessibility(&self) -> Option<AccessNodeId> {
         let mut tree = self.accessibility_tree.borrow_mut();
+        let (root, work) = self.refresh_tree(&mut tree);
+        self.work.note_described(work.described, work.walked);
+        if crate::paint_tools::installed_paint_tools().is_some() {
+            let mut fresh = AccessibilityTree::default();
+            let (fresh_root, _) = self.refresh_tree(&mut fresh);
+            assert_eq!(root, fresh_root, "the root of the kept accessibility tree");
+            self.verify_accessibility(&tree, &fresh);
+        }
+        root
+    }
+
+    /// Brings `tree` up to date with the document.
+    fn refresh_tree(&self, tree: &mut AccessibilityTree) -> (Option<AccessNodeId>, Work) {
+        let mut work = Work::default();
         let Some(root) = self.root else {
             tree.reset();
-            return None;
+            return (None, work);
         };
         if tree.root != Some(root) {
             tree.reset();
@@ -1166,25 +1243,23 @@ impl Document {
         if tree.marked(root) || !tree.known(root) {
             let mut pass = Pass {
                 document: self,
-                tree: &mut tree,
-                described: 0,
-                walked: 0,
+                tree,
+                work: Work::default(),
             };
             pass.visit(root, None, Frame::SCREEN, true);
-            let (described, walked) = (pass.described, pass.walked);
-            self.work.note_described(described, walked);
-            tree.focus = self.described_focus(&tree);
+            work = pass.work;
+            tree.focus = self.described_focus(tree);
         }
         tree.follow_moved_spaces(self);
         tree.pass = tree.pass.wrapping_add(1);
         if !tree.entries.contains_key(&root) {
             tree.reset();
-            return None;
+            return (None, work);
         }
         if rescaled {
             tree.changed.push(SpaceId::of(root));
         }
-        Some(self.access_node_id(root))
+        (Some(self.access_node_id(root)), work)
     }
 
     /// The outermost node that stands for the one with the focus.
@@ -1567,18 +1642,17 @@ impl Document {
     }
 
     fn place_space(&self, node: &mut Node, space: SpaceId, key: Spot) -> bool {
-        let (Some(_), Some(host)) = (self.rects.space_of(space), self.rects.get(&space.node()))
-        else {
+        let host = space.node();
+        let (Some(_), Some(placed)) = (self.rects.space_of(space), self.rects.placed(&host)) else {
             return false;
         };
-        let around = self.rects.transform(key.frame);
-        let inner = self.rects.transform(Some(space));
-        let at = around.local_pos(Pos2::ZERO + inner.offset);
-        let scale = inner.scale / around.scale;
+        let to_frame = self.rects.between(Some(space), key.frame);
+        let at = to_frame.offset;
         node.set_transform(
-            Affine::translate((at.x as f64, at.y as f64)) * Affine::scale(scale as f64),
+            Affine::translate((at.x as f64, at.y as f64)) * Affine::scale(to_frame.scale as f64),
         );
-        let seen = inner.local_rect(host);
+        let to_host = self.rects.between(Some(space), Some(SpaceId::of(host)));
+        let seen = to_host.local_rect(Rect::from_min_size(Pos2::ZERO, placed.rect.size()));
         node.set_bounds(AccessRect::new(
             seen.min.x as f64,
             seen.min.y as f64,

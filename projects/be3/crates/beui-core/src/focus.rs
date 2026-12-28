@@ -91,7 +91,7 @@ impl Document {
 
     pub(crate) fn focus_mut(&mut self, id: NodeOf<InteractiveNode>) -> &mut Focus {
         self.arena
-            .touch_mut_as::<InteractiveNode>(id)
+            .state_mut_as::<InteractiveNode>(id)
             .focus
             .as_mut()
             .expect("the node is focusable")

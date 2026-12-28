@@ -415,7 +415,7 @@ impl Document {
         cursor: Option<CursorIcon>,
     ) {
         if self.arena.get_as::<InteractiveNode>(id).cursor != cursor {
-            self.arena.touch_mut_as::<InteractiveNode>(id).cursor = cursor;
+            self.arena.state_mut_as::<InteractiveNode>(id).cursor = cursor;
         }
     }
 
@@ -425,7 +425,7 @@ impl Document {
         image: Option<CursorImage>,
     ) {
         if self.arena.get_as::<InteractiveNode>(id).cursor_image != image {
-            self.arena.touch_mut_as::<InteractiveNode>(id).cursor_image = image;
+            self.arena.state_mut_as::<InteractiveNode>(id).cursor_image = image;
         }
     }
 
@@ -433,7 +433,7 @@ impl Document {
         if self.arena.get_as::<InteractiveNode>(id).locks_pointer == locks {
             return;
         }
-        self.arena.touch_mut_as::<InteractiveNode>(id).locks_pointer = locks;
+        self.arena.state_mut_as::<InteractiveNode>(id).locks_pointer = locks;
         if locks {
             self.pointer_lockers.borrow_mut().push(id);
         }
@@ -458,19 +458,19 @@ impl Document {
 
     pub fn set_interactive_presses(&mut self, id: NodeOf<InteractiveNode>, presses: Presses) {
         if self.arena.get_as::<InteractiveNode>(id).presses != presses {
-            self.arena.touch_mut_as::<InteractiveNode>(id).presses = presses;
+            self.arena.state_mut_as::<InteractiveNode>(id).presses = presses;
         }
     }
 
     pub fn set_interactive_captures(&mut self, id: NodeOf<InteractiveNode>, captures: Area) {
         if self.arena.get_as::<InteractiveNode>(id).captures != captures {
-            self.arena.touch_mut_as::<InteractiveNode>(id).captures = captures;
+            self.arena.state_mut_as::<InteractiveNode>(id).captures = captures;
         }
     }
 
     pub fn set_interactive_hit_area(&mut self, id: NodeOf<InteractiveNode>, area: Area) {
         if self.arena.get_as::<InteractiveNode>(id).hit_area != area {
-            self.arena.touch_mut_as::<InteractiveNode>(id).hit_area = area;
+            self.arena.state_mut_as::<InteractiveNode>(id).hit_area = area;
         }
     }
 
@@ -496,7 +496,7 @@ impl Document {
 
     pub fn set_interactive_press_focus(&mut self, id: NodeOf<InteractiveNode>, press_focus: bool) {
         if self.arena.get_as::<InteractiveNode>(id).press_focus != press_focus {
-            self.arena.touch_mut_as::<InteractiveNode>(id).press_focus = press_focus;
+            self.arena.state_mut_as::<InteractiveNode>(id).press_focus = press_focus;
             self.arena.changed_above(id.id(), self.root);
             let held = self.press_focus.get_mut();
             match press_focus {
@@ -508,7 +508,7 @@ impl Document {
 
     pub fn set_interactive_takes_wheel(&mut self, id: NodeOf<InteractiveNode>, takes: bool) {
         if self.arena.get_as::<InteractiveNode>(id).takes_wheel != takes {
-            self.arena.touch_mut_as::<InteractiveNode>(id).takes_wheel = takes;
+            self.arena.state_mut_as::<InteractiveNode>(id).takes_wheel = takes;
         }
     }
 
@@ -516,7 +516,7 @@ impl Document {
         if self.arena.get_as::<InteractiveNode>(id).grabs_pointer == grabs {
             return;
         }
-        self.arena.touch_mut_as::<InteractiveNode>(id).grabs_pointer = grabs;
+        self.arena.state_mut_as::<InteractiveNode>(id).grabs_pointer = grabs;
         match grabs {
             true => self.pointers.grabber = Some(id.id()),
             false if self.pointers.grabber == Some(id.id()) => self.pointers.grabber = None,
@@ -534,12 +534,12 @@ impl Document {
             }
             _ => self.drawing_surfaces.remove(&id.id()),
         };
-        self.arena.touch_mut_as::<InteractiveNode>(id).takes = takes;
+        self.arena.state_mut_as::<InteractiveNode>(id).takes = takes;
     }
 
     pub fn set_interactive_touch_target(&mut self, id: NodeOf<InteractiveNode>, target: Area) {
         if self.arena.get_as::<InteractiveNode>(id).touch_target != target {
-            self.arena.touch_mut_as::<InteractiveNode>(id).touch_target = target;
+            self.arena.state_mut_as::<InteractiveNode>(id).touch_target = target;
         }
     }
 
@@ -614,7 +614,7 @@ impl Document {
     ) {
         if self.arena.get_as::<InteractiveNode>(id).inhibits_shortcuts != inhibits {
             self.arena
-                .touch_mut_as::<InteractiveNode>(id)
+                .state_mut_as::<InteractiveNode>(id)
                 .inhibits_shortcuts = inhibits;
         }
     }
@@ -622,7 +622,7 @@ impl Document {
     pub fn set_interactive_clipboard_keys(&mut self, id: NodeOf<InteractiveNode>, keys: bool) {
         if self.arena.get_as::<InteractiveNode>(id).clipboard_keys != keys {
             self.arena
-                .touch_mut_as::<InteractiveNode>(id)
+                .state_mut_as::<InteractiveNode>(id)
                 .clipboard_keys = keys;
         }
     }
@@ -657,7 +657,7 @@ impl Document {
     pub fn set_interactive_forwards_wheel(&mut self, id: NodeOf<InteractiveNode>, forwards: bool) {
         if self.arena.get_as::<InteractiveNode>(id).forwards_wheel != forwards {
             self.arena
-                .touch_mut_as::<InteractiveNode>(id)
+                .state_mut_as::<InteractiveNode>(id)
                 .forwards_wheel = forwards;
         }
     }
@@ -670,7 +670,7 @@ impl Document {
             true => self.press_claimants.remove(&id.id()),
             false => self.press_claimants.insert(id.id()),
         };
-        self.arena.touch_mut_as::<InteractiveNode>(id).claims = claims;
+        self.arena.state_mut_as::<InteractiveNode>(id).claims = claims;
     }
 
     pub fn set_interactive_on_press_outside(
@@ -683,7 +683,7 @@ impl Document {
             false => self.outside_watchers.insert(id.id()),
         };
         self.arena
-            .touch_mut_as::<InteractiveNode>(id)
+            .state_mut_as::<InteractiveNode>(id)
             .on_press_outside = on_press_outside;
     }
 

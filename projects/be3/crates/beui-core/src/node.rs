@@ -670,6 +670,31 @@ impl Rects {
         transform
     }
 
+    /// From `space` to `to`: read off the spaces between the two alone where `to` is above, so that
+    /// it stays the same to the bit as what holds both moves.
+    pub(crate) fn between(&self, space: Option<SpaceId>, to: Option<SpaceId>) -> SpaceTransform {
+        let mut transform = SpaceTransform::IDENTITY;
+        let mut current = space;
+        for _ in 0..ANCESTOR_LIMIT {
+            if current == to {
+                return transform;
+            }
+            let Some(held) = current.and_then(|id| self.space(id)) else {
+                break;
+            };
+            transform = SpaceTransform {
+                offset: transform.offset * held.scale + held.translation,
+                scale: transform.scale * held.scale,
+            };
+            current = held.parent;
+        }
+        let (from, around) = (self.transform(space), self.transform(to));
+        SpaceTransform {
+            offset: around.local_pos(Pos2::ZERO + from.offset).to_vec2(),
+            scale: from.scale / around.scale,
+        }
+    }
+
     pub fn space_clip(&self, space: Option<SpaceId>) -> Rect {
         let stamp = self.moves.get();
         let mut chain = self.clip_chain.borrow_mut();
@@ -929,10 +954,8 @@ impl Arena {
         self.downcast_mut(node)
     }
 
-    /// For fields neither layout nor paint reads (handlers, a cursor, a tab stop):
-    /// only the accessibility tree hears of the change.
-    pub fn touch_mut_as<T: Element>(&mut self, node: NodeOf<T>) -> &mut T {
-        self.changed.push(node.id);
+    /// As `state_mut`, for a node of a known kind (its handlers, a tab stop).
+    pub fn state_mut_as<T: Element>(&mut self, node: NodeOf<T>) -> &mut T {
         self.downcast_mut(node)
     }
 
@@ -942,18 +965,15 @@ impl Arena {
         self.marked.borrow_mut().push((id, Mark::OWN));
     }
 
+    /// Tells accessibility that `id` shows other children than it did, or in another order, though
+    /// it holds the same.
+    pub(crate) fn shows_others(&self, id: NodeId) {
+        self.marked.borrow_mut().push((id, Mark::LISTS));
+    }
+
     pub(crate) fn take_marked(&self) -> Vec<(NodeId, Mark)> {
         self.adopt();
         std::mem::take(&mut *self.marked.borrow_mut())
-    }
-
-    pub fn touch(&mut self, id: NodeId) {
-        self.changed.push(id);
-    }
-
-    pub fn touch_mut(&mut self, id: NodeId) -> &mut dyn Element {
-        self.changed.push(id);
-        self.element_mut(id)
     }
 
     pub(crate) fn downcast_mut<T: Element>(&mut self, node: NodeOf<T>) -> &mut T {
