@@ -89,8 +89,8 @@ const EXCERPT_CHARS: usize = 24;
 
 /// What a screen reader is told of the others editing a text: each one's selection by its
 /// words, cut to an excerpt and counted when long, or the line its caret is on; none while no
-/// one else is in it. A masked text says only that someone selects or edits it, since its words and lines are
-/// what it hides.
+/// one else is in it. A masked text says only that someone selects or edits it, since its words
+/// and lines are what it hides.
 fn others(
     bytes: &[u8],
     lines: &Lines,
