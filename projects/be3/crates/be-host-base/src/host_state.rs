@@ -12,21 +12,37 @@ pub const HOST_STATE_FILE: &str = "host.sqlite3";
 #[derive(Clone, Debug)]
 pub struct HostStateError {
     message: String,
-    /// Whether what is stored was read and is not what this build stores: another build's, or
-    /// damaged, so that reading it again fails the same.
-    unreadable: bool,
+    stands: Stands,
+}
+
+/// Whether reading what is stored again fails the same.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Stands {
+    /// It may read another time: the disk was full, or another process held it.
+    Passing,
+    /// It was read and is not what this build stores: another build's, or damaged. A value that
+    /// does not read is this even where it looks like a newer build's, as damage can look so too.
+    Unreadable,
+    /// A newer build stored it, as its database says, which an update of the app reads.
+    Newer,
 }
 
 impl HostStateError {
     pub fn unreadable(message: String) -> Self {
         Self {
             message,
-            unreadable: true,
+            stands: Stands::Unreadable,
         }
     }
 
+    /// Whether what is stored is damaged or another build's, and not surely a newer one's
+    /// (`is_newer`).
     pub fn is_unreadable(&self) -> bool {
-        self.unreadable
+        self.stands == Stands::Unreadable
+    }
+
+    pub fn is_newer(&self) -> bool {
+        self.stands == Stands::Newer
     }
 }
 
@@ -42,7 +58,7 @@ impl From<String> for HostStateError {
     fn from(message: String) -> Self {
         Self {
             message,
-            unreadable: false,
+            stands: Stands::Passing,
         }
     }
 }
@@ -50,6 +66,21 @@ impl From<String> for HostStateError {
 impl From<be_wasm_schema::Error> for HostStateError {
     fn from(error: be_wasm_schema::Error) -> Self {
         Self::unreadable(error.to_string())
+    }
+}
+
+impl From<be_lib_sqlite_schema::SchemaError> for HostStateError {
+    fn from(error: be_lib_sqlite_schema::SchemaError) -> Self {
+        use be_lib_sqlite_schema::SchemaError::{Database, Mismatch, Newer, Step};
+        let message = error.to_string();
+        let stands = match error {
+            Database(error) => return error.into(),
+            // An update of the app may mend the step.
+            Step { .. } => Stands::Passing,
+            Mismatch(_) => Stands::Unreadable,
+            Newer(_) => Stands::Newer,
+        };
+        Self { message, stands }
     }
 }
 
@@ -70,7 +101,10 @@ impl From<rusqlite::Error> for HostStateError {
         };
         Self {
             message: error.to_string(),
-            unreadable,
+            stands: match unreadable {
+                true => Stands::Unreadable,
+                false => Stands::Passing,
+            },
         }
     }
 }

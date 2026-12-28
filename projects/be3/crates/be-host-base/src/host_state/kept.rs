@@ -5,9 +5,15 @@
 
 use std::{collections::BTreeMap, path::Path};
 
+use be_lib_sqlite_schema::{Database, SchemaError};
 use rusqlite::{Connection, params};
 
 use super::{HostStateError, store::Held};
+
+pub(super) const DATABASE: Database = Database {
+    schema: SCHEMA,
+    steps: &[],
+};
 
 const SCHEMA: &str = "
     CREATE TABLE host_settings (
@@ -59,60 +65,15 @@ impl Write {
     }
 }
 
-enum Opened {
-    Incompatible(String),
-    Failed(HostStateError),
-}
-
-impl Opened {
-    fn into_error(self) -> HostStateError {
-        match self {
-            Self::Incompatible(problems) => HostStateError::unreadable(problems),
-            Self::Failed(error) => error,
-        }
-    }
-}
-
-impl From<rusqlite::Error> for Opened {
-    fn from(error: rusqlite::Error) -> Self {
-        Self::Failed(error.into())
-    }
-}
-
-impl From<be_lib_sqlite_schema::SchemaError> for Opened {
-    fn from(error: be_lib_sqlite_schema::SchemaError) -> Self {
-        match error {
-            be_lib_sqlite_schema::SchemaError::Mismatch(problems) => {
-                Self::Incompatible(problems.join("; "))
-            }
-            be_lib_sqlite_schema::SchemaError::Database(error) => error.into(),
-        }
-    }
-}
-
-fn with_schema(connection: Connection, schema: &str) -> Result<Connection, Opened> {
+fn prepared(connection: Connection, database: &Database) -> Result<Connection, SchemaError> {
     connection.pragma_update(None, "foreign_keys", true)?;
-    be_lib_sqlite_schema::ensure(&connection, schema)?;
+    database.prepare(&connection)?;
     Ok(connection)
 }
 
-/// Opens the database at `path` with `schema`.
-pub fn open(path: &Path, schema: &str) -> Result<Connection, HostStateError> {
-    with_schema(be_lib_sqlite_schema::open(path)?, schema).map_err(Opened::into_error)
-}
-
-/// `open`, but one an incompatible build made is deleted and made afresh, which the person is told
-/// of as `cleared`: for what they can do without.
-fn open_or_clear(path: &Path, schema: &str, cleared: &str) -> Result<Connection, HostStateError> {
-    match with_schema(be_lib_sqlite_schema::open(path)?, schema) {
-        Err(Opened::Incompatible(problems)) => {
-            be_lib_sqlite_schema::delete(path)
-                .map_err(|error| HostStateError::from(error.to_string()))?;
-            crate::notices::report(format!("{cleared}: {problems}"));
-            open(path, schema)
-        }
-        opened => opened.map_err(Opened::into_error),
-    }
+/// Opens the `database` at `path`.
+pub fn open(path: &Path, database: &Database) -> Result<Connection, HostStateError> {
+    Ok(prepared(be_lib_sqlite_schema::open(path)?, database)?)
 }
 
 /// The settings `table` holds, by key, each value as `be_wasm_schema` encodes it.
@@ -127,26 +88,48 @@ pub fn settings(
     Ok(settings)
 }
 
+const CLEARED: &str =
+    "This device's settings came from an incompatible build of be-host, so they were cleared";
+const NEWER: &str = "This device's settings were made by a newer version of the app, please \
+    update. Until then they are left as they are, and what you change of them is not kept.";
+const NOT_BROUGHT_ALONG: &str = "This device's settings could not be brought up to date. They are \
+    left as they are, and what you change of them now is not kept";
+
 /// Reads and writes `host.sqlite3`.
 pub struct Keeper {
     connection: Connection,
 }
 
 impl Keeper {
+    /// Opens what is kept at `path`. The person can do without it, so one of an incompatible build
+    /// is cleared. One of a newer build, or one a step fails on, is left as it is, and nothing is
+    /// kept as long as this runs. Each says so in a notice.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, HostStateError> {
-        let connection = open_or_clear(
-            path.as_ref(),
-            SCHEMA,
-            "This device's settings came from an incompatible build of be-host, so they were cleared",
-        )?;
+        let path = path.as_ref();
+        let connection = match prepared(be_lib_sqlite_schema::open(path)?, &DATABASE) {
+            Err(error @ (SchemaError::Newer(_) | SchemaError::Step { .. })) => {
+                let said = match error {
+                    SchemaError::Newer(_) => NEWER,
+                    _ => NOT_BROUGHT_ALONG,
+                };
+                crate::notices::report_with(said.to_owned(), error.to_string());
+                return Ok(Self::in_memory());
+            }
+            Err(SchemaError::Mismatch(problems)) => {
+                be_lib_sqlite_schema::delete(path)
+                    .map_err(|error| HostStateError::from(error.to_string()))?;
+                crate::notices::report(format!("{CLEARED}: {}", problems.join("; ")));
+                open(path, &DATABASE)?
+            }
+            opened => opened?,
+        };
         Ok(Self { connection })
     }
 
     pub(super) fn in_memory() -> Self {
         let connection = Connection::open_in_memory().expect("in-memory sqlite always opens");
         Self {
-            connection: with_schema(connection, SCHEMA)
-                .ok()
+            connection: prepared(connection, &DATABASE)
                 .expect("in-memory sqlite always initializes"),
         }
     }

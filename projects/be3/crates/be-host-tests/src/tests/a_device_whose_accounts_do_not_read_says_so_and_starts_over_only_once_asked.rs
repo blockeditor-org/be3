@@ -1,7 +1,6 @@
 use super::*;
 
-const SENTENCE: &str =
-    "The data on this device was made by another version of the app and can't be opened.";
+const SENTENCE: &str = "The data on this device was made by another version of the app or is damaged. Update the app, or start over.";
 
 /// A device whose accounts hold a value this build does not read, as another build left it, says
 /// so in place of a loader that never ends, on a desktop's window and a phone's, and deletes

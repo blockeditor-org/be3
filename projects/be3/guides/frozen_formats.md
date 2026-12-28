@@ -29,10 +29,10 @@ for app manifests and a standalone beui program's preferences; give it no new us
 A frozen format is one every later build must read, forever. It then changes
 only by adding to it:
 
-- **SQLite.** Add tables, indexes and columns with a default;
-  `be_lib_sqlite_schema::ensure` adds them to an existing database on open.
-  Never drop, rename or retype a column, or change how a value in one is
-  written.
+- **SQLite.** Add tables, indexes and columns with a default to a database's `schema`;
+  `be_lib_sqlite_schema::Database::prepare` adds them to an existing database on open. A table or
+  column dropped, renamed, retyped or split, or a value written another way, needs a step
+  (below).
 - **`Schema` types** (commits, manifests, metadata, the refs database's rows, documents and
   their registers). Mark them `#[schema(frozen)]`; what they may change then is
   be-wasm-schema's to say and check. A frozen type holds only frozen types, so freezing a
@@ -53,12 +53,56 @@ Only builds of main write data that must outlive them. Two branches that each ad
 frozen type can give it the same id, so data a preview deployment or a dev server writes from
 another branch may be misread later; it is thrown away, never kept.
 
+## A step for a table
+
+Each database is one `be_lib_sqlite_schema::Database`: the `schema` as this build declares it, and
+the `steps` that bring an older build's to it. None has a step yet. To change what cannot be added
+in place:
+
+1. Append a step to `steps`, whose `before` is a copy of `schema` as it is on main. What was added
+   in place since the step before has no number, so a database is brought to `before` first: it may
+   be of any build in between.
+2. Change `schema` to what it is to be.
+3. Write the step's `run`: `Run::Sql`, or `Run::Rust` where rows are read and written again. It
+   reads the old rows with its own copy of the types they were written with, which it alone keeps,
+   since the build's own types go on changing. To change a table's columns, make a new table, fill
+   it, drop the old one and rename the new. Neither begin nor commit; foreign keys are off while it
+   runs and checked after.
+4. Test it on rows of the build before, written out in the test. That it leads from `before` to
+   `schema` is tested already (`Database::check`, in each crate with a database).
+
+A constraint (a foreign key, `UNIQUE`, `CHECK`) needs a step, also with a column that could be added
+in place without it.
+
+A step that was on main is never changed, moved or removed: databases exist that ran it, and its
+place in the list is its number. A mistake in one is mended by another after it.
+
+The number of steps a database had is its `user_version`, which a backup carries along, so a server
+restores an older backup through the same steps. All that are missing, the additions and the new
+number are one transaction. One that fails or does not arrive at `schema` is a
+`SchemaError::Step`: the database is as it was, nobody is offered to delete it, and it is tried
+again at the next open. A file SQLite finds corrupt meanwhile is `SchemaError::Database`, as at any
+other time. A database with a higher number, or a table or column this build does not know, is
+`SchemaError::Newer`: it is left alone, and the person is asked to update the app. That proves a
+newer build; a row that does not read may as well be damaged, so there the person may also start
+over.
+
+The steps of `accounts.sqlite3` and `be-refs.sqlite3` run on the block stack's own thread, which
+answers nothing meanwhile: after ten seconds the root says that the app does not respond
+(`arrival::Silence`), and trying again from there begins the steps anew. The first step that can
+take that long must therefore first have the stack tell the page that it is at work ("Updating your
+data").
+
 ## The tests
 
 - **A `Schema` type.** `#[schema(frozen)]` adds the test itself: it checks the type against
   its descriptor and golden bytes recorded in the crate's `schema.frozen`. A document's record
   holds what each field reads as until it is set, as a field equal to that is not saved: changing it
   would change every old document that never set it.
+- **The tables of a database.** Nothing yet notices a change of `schema` that a database already
+  out there does not take: a test must compare it with the schema recorded at the freeze, for each
+  database. A snapshot of a whole server (below) covers the server's and `be-refs.sqlite3`, not
+  `accounts.sqlite3`.
 
 The rest exist with zero instances:
 

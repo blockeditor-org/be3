@@ -1,7 +1,7 @@
 use super::*;
 
 /// What the person agreed to remove goes only while it is still what does not read: a disk that is
-/// full, a database that is busy, or accounts that open by now remove nothing.
+/// full, a database that is busy, accounts that open by now, or a newer build's remove nothing.
 #[test]
 fn nothing_is_removed_unless_what_is_kept_still_does_not_read() {
     let directory = std::env::temp_dir().join(format!("be3-test-clear-{}", Uuid::new_v4()));
@@ -20,6 +20,8 @@ fn nothing_is_removed_unless_what_is_kept_still_does_not_read() {
         (None, unreadable()),
         (failed(NotOpened::Other), unreadable()),
         (unreadable(), None),
+        (unreadable(), failed(NotOpened::Newer(Keeps::Accounts))),
+        (failed(NotOpened::Newer(Keeps::Accounts)), unreadable()),
         (unreadable(), failed(NotOpened::Other)),
         (
             unreadable(),
