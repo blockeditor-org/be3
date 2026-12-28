@@ -6,7 +6,9 @@
 //! it enforces: no sharing outside and a storage quota in bytes), the personal organization (a
 //! folder shared with a contact made by link, who added a note to it that is charged to the
 //! folder's owner, a pending contact link, and that contact's change of recovery phrase), an object the owner uploaded that no block holds yet, and two
-//! invite codes that each make one account, one already used.
+//! invite codes that each make one account, one already used. Beside the server's is what a device of
+//! the owner's keeps (its refs database and objects), which has work that waits to be sent: a note
+//! made, one edited, named and moved, and entries in its log.
 //!
 //! Once a snapshot is taken, these values are what old data looks like: changing one stops the
 //! snapshots' test guarding that data. Add to the scene, with a `*_SINCE` snapshot name, rather
@@ -47,6 +49,21 @@ pub const PLAN: [&str; 2] = [
 pub const HOLIDAY: &str = "Holiday";
 pub const HOLIDAY_NOTE: &str = "Tickets are in the drawer.\n";
 pub const RECIPES: &str = "Pancakes: flour, eggs, milk.\n";
+
+/// What the owner's device wrote into a note of Team, before and after it lost its connection.
+pub const AWAY: [&str; 2] = ["Packed\n", "Packed\nand on the train\n"];
+/// What it named that note, where it had no connection.
+pub const AWAY_NAME: &str = "On the way";
+/// What it said in that note's log there, in order.
+pub const AWAY_LOG: [&str; 2] = ["Leaving", "Arrived"];
+/// The app that said it.
+pub const DEVICE_APP: &str = "test.app";
+/// Where a device's refs database and objects are in what it keeps.
+pub const DEVICE_REFS: &str = "refs.sqlite3";
+pub const DEVICE_OBJECTS: &str = "objects";
+/// What it named a note it made there while that was empty, and what it wrote in it then.
+pub const AWAY_NEW_NAME: &str = "New";
+pub const AWAY_NEW: &str = "Written on the train\n";
 
 pub const NOTES: &str = "Notes";
 pub const ARCHIVE: &str = "Archive";

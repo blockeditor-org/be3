@@ -57,12 +57,15 @@ another branch may be misread later; it is thrown away, never kept.
 The rest exist with zero instances:
 
 - **Whole servers.** `projects/be3/crates/be-block-frozen/src/snapshots/` holds zipped
-  servers (a data directory and a backup of it), made by the `freeze` example
+  servers (a data directory and a backup of it, and what a device keeps that has
+  work waiting to be sent), made by the `freeze` example
   from `scene.rs` (whose doc comment lists what is in it) and listed in
   `SNAPSHOTS` (src/snapshots.rs), which is empty. Its test serves each and
   reads it as the host and `be` do: signing in by emailed code, token and phrase,
   keys, names, content and history, contacts, the escrow chain, links,
-  invitations, and restoring the backup. Take one with:
+  invitations, what the device kept, read with no connection and then sent, and
+  restoring the backup. While none is listed the test checks nothing, so run it
+  over one made for that before taking another. Take one with:
 
 ```
 ./scripts/buck run //projects/be3/crates/be-block-frozen:example-freeze -- $PWD/projects/be3/crates/be-block-frozen/src/snapshots NAME

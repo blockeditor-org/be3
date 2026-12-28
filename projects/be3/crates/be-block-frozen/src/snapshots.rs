@@ -24,6 +24,11 @@ pub struct Snapshot {
     pub view: &'static str,
     pub database: &'static str,
     pub plan: &'static str,
+    /// The address a device's refs database (`device/`) holds its rows of the server under.
+    pub device_url: &'static str,
+    /// The note the device changed where it had no connection, and the one it made there.
+    pub away: &'static str,
+    pub away_new: &'static str,
     pub personal_files: &'static str,
     pub holiday: &'static str,
     pub holiday_note: &'static str,
@@ -41,7 +46,7 @@ pub struct Usage {
     pub agent_note: &'static str,
     /// What the friend made in the owner's shared Holiday folder, charged to the owner.
     pub friend_note: &'static str,
-    /// What the friend pays for: nothing, since the note is in the owner's tree.
+    /// What the friend pays for: its account's own block, not the note, in the owner's tree.
     pub friend_held: u64,
     pub owner_held: u64,
     pub owner_pending: u64,
