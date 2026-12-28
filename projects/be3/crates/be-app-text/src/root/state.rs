@@ -1,4 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::be_block_content::be_block_model::ObjectId;
 use be_wasm_schema::Schema;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -23,7 +24,7 @@ use crate::presence::TextCursor;
 
 use super::embeds::{ResolvedEmbed, image_embed_directive, resolve_embeds};
 use be_type_image::ImageContent;
-use be_type_text::TextContent;
+use be_type_text::{TextBlock, TextContent};
 
 /// Whether the gutter of line numbers is shown, kept in the view's state.
 #[derive(PartialEq, Schema)]
@@ -81,6 +82,13 @@ pub(crate) struct Inner {
 }
 
 impl State {
+    /// The language the text names, which may be one the editor takes as plain.
+    pub fn named_language(&self) -> Memo<be_type_text::TextLanguage> {
+        self.inner()
+            .content
+            .field(ObjectId::ROOT, TextBlock::LANGUAGE)
+    }
+
     pub fn new(editor: Editor) -> Self {
         let client = editor.blocks();
         let block_id = editor.block_id();

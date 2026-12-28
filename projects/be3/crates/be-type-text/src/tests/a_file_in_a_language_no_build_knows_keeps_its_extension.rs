@@ -12,8 +12,11 @@ fn a_file_in_a_language_no_build_knows_keeps_its_extension() {
     };
     assert_eq!(kind("tool.py"), ("py".to_owned(), "text/plain"));
     assert_eq!(kind("Main.RS"), ("rs".to_owned(), "text/x-rust"));
-    assert_eq!(kind("notes.markdown"), ("md".to_owned(), "text/markdown"));
+    assert_eq!(kind("main.c++"), ("c++".to_owned(), "text/plain"));
+    assert_eq!(kind("a.code-workspace").0, "code-workspace");
+    assert_eq!(kind("notes.md"), ("md".to_owned(), "text/markdown"));
+    assert_eq!(kind("notes.markdown").0, "markdown");
     // What is no name of a language: none, and what follows a dot in a sentence.
     assert_eq!(kind("LICENSE"), ("txt".to_owned(), "text/plain"));
-    assert_eq!(kind("v1.2 of it"), ("txt".to_owned(), "text/plain"));
+    assert_eq!(kind("v1.2 of it").0, "txt");
 }

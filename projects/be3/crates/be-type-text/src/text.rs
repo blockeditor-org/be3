@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use be_block_model::{Document, Edit, Model, ObjectId, Sequence, Text};
 use be_wasm_schema::Schema;
@@ -8,15 +8,24 @@ use be_block_content::plain::extension;
 use be_block_content::{ChildChange, Root, SearchDocument};
 use be_sdk_type_guest::DocumentFile;
 
-/// The longest extension a text keeps as its language.
-const LONGEST_EXTENSION: usize = 16;
-
-/// What a text is written in, named by the extension of a file of it: Markdown for the default,
-/// which holds none. Any name may be held, so a build that knows no such language still edits the
-/// text, as plain, and keeps the name for the file it exports and for a build that does.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+/// What a text is written in, by the extension of a file of it: up to 16 lower-case letters,
+/// digits, `-`, `+` and `_`, and none for Markdown, for good, as a text that never named one holds
+/// none. Any such name may be held: a build that knows no such language edits the text as plain,
+/// and keeps the name for the file it exports and for a build that does. It is the extension the
+/// file had, so two may name one language (`yml` and `yaml`): whoever asks which it is maps them,
+/// and never compares names for it.
+#[derive(Clone, Debug, Default, Schema)]
 #[schema(unfrozen)]
 pub struct TextLanguage(String);
+
+/// Another device wrote the name, so what it reads as counts, and not its bytes.
+impl PartialEq for TextLanguage {
+    fn eq(&self, other: &Self) -> bool {
+        self.extension() == other.extension()
+    }
+}
+
+impl Eq for TextLanguage {}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
@@ -35,11 +44,14 @@ impl Default for TextIndentation {
 }
 
 impl TextIndentation {
-    fn normalized(self) -> Self {
+    /// How wide spaces may be: a width beyond reads as the nearest of these.
+    pub const WIDTHS: RangeInclusive<u8> = 1..=8;
+
+    fn within(self) -> Self {
         match self {
             Self::Tabs => Self::Tabs,
             Self::Spaces { width } => Self::Spaces {
-                width: width.max(1),
+                width: width.clamp(*Self::WIDTHS.start(), *Self::WIDTHS.end()),
             },
         }
     }
@@ -58,25 +70,28 @@ pub type TextContent = Document<TextBlock>;
 impl TextLanguage {
     /// The language of a file ending in `extension`: plain text for one that names none.
     pub fn of(extension: &str) -> Self {
-        let named = (1..=LONGEST_EXTENSION).contains(&extension.len())
-            && extension.bytes().all(|byte| byte.is_ascii_alphanumeric());
-        Self(match extension {
-            "md" | "markdown" => String::new(),
-            extension if named => extension.to_owned(),
-            _ => "txt".to_owned(),
-        })
+        let held = Self(match extension {
+            "" => "txt".to_owned(),
+            extension => extension.to_ascii_lowercase(),
+        });
+        match held.extension() {
+            "md" => Self::default(),
+            named => Self(named.to_owned()),
+        }
     }
 
     pub fn extension(&self) -> &str {
+        let named = |byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'+' | b'_');
         match self.0.as_str() {
             "" => "md",
-            extension => extension,
+            name if name.len() <= 16 && name.bytes().all(named) => name,
+            _ => "txt",
         }
     }
 
     fn media_type(&self) -> &'static str {
         match self.extension() {
-            "md" => "text/markdown",
+            "md" | "markdown" => "text/markdown",
             "rs" => "text/x-rust",
             "zig" => "text/x-zig",
             "toml" => "application/toml",
@@ -168,9 +183,14 @@ impl TextBlock {
         Self::LANGUAGE.set(ObjectId::ROOT, &language).into()
     }
 
+    /// How the text is indented, which another device may have written out of bounds.
+    pub fn indentation(content: &TextContent) -> TextIndentation {
+        content.field(ObjectId::ROOT, Self::INDENTATION).within()
+    }
+
     pub fn set_indentation(indentation: TextIndentation) -> Edit {
         Self::INDENTATION
-            .set(ObjectId::ROOT, &indentation.normalized())
+            .set(ObjectId::ROOT, &indentation.within())
             .into()
     }
 
