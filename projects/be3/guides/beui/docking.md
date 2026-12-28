@@ -189,11 +189,10 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
   a surface with `fill_insets` (the standard panel, a band of bars) run on beneath the bar, and the
   rest is laid out below it. On a phone the page fills the screen, as what the system covers at its
   edges is offered with the bar's: the page fades out from beneath the bar's edge to the screen's, so
-  that the clock is read over it (on e-paper, which fades nothing, it ends above the bar). The bar comes before the page for the keyboard, and has an
-  icon and title, a count that opens a sheet of open tabs, and back. A tab's `Pin::Title` action
-  makes the title a button that runs it, and stays in the menu too. Beside the title there is room
+  that the clock is read over it (on e-paper, which fades nothing, it ends above the bar). The bar comes before the page for the keyboard, and has
+  back and the page's icon and title, which opens the switcher, a sheet. Beside the title there is room
   for one pinned icon, the menu's first (Undo); the rest are in the menu (`ToolbarRoom::Named`). A joined editor's stage (the one
-  bare pane of its group) is named and counted as the tab its dock took the place of
+  bare pane of its group) is named and listed as the tab its dock took the place of
   (`DockState::standing_in`), so a document reads as itself. No tab bars, splitters or
   windows, but the whole state is kept, so widening tiles it again. Locks are ignored while
   stacked.
@@ -249,8 +248,9 @@ in, while what it holds opens (`arriving.rs`). Its body and its menu come once t
 (`State::whole`), in place wherever the slide is; until then a cover takes its presses. One still opening
 as it comes to rest says that it loads, and a moment later (`LOADING_GRACE`) is uncovered as it is, for
 its app to say what it waits for. The dock's bar stays still over the pages: what it holds of each
-(`DockStackPage`) fades with how much of the one beneath the other covers (`DockStackHandle::cover`),
-never on a clock of its own, so a back gesture takes it back too. The bar's back slides the page away as
+(`DockStackPage`) follows the one value the pages move by (`DockStackHandle::moving`, a `PageMove`: where
+it goes and how much of the other page is still covered), never on a clock of its own, so a gesture takes
+it back too. The titles change places about halfway. The bar's back slides the page away as
 the system's does. The root holds a page open (`Children::take_opened_docked`) until each child in it has
 drawn its content (`Embedded::loading`) and its dock has joined.
 
@@ -266,7 +266,15 @@ joined to the dock (`State::linger`), which draw no other bodies. The panel of a
 stacked page switched to without a slide, and a `see_through` tab, behind which the new one would show,
 hold nothing: there the new one shows as far as it is.
 
-The switcher walks
+A swipe on the stacked bar's title goes to the document beside it in its tab (`DockState::document_beside`,
+the order of its panes, then of their rows), and marks along the bar's bottom say which of them is shown. The
+page beside is built as the swipe starts and moves with the finger; past the first and the last the page gives
+a little and comes back. A swipe that starts while the page still leaves ends that move and goes on from the
+next. It closes the on-screen keyboard, and is a switch: the page keeps the back it had.
+
+The stacked bar's switcher (`DockSwitcherHandle`) lists the documents of the tab shown, then the other tabs
+in the order they were shown, each one card however many documents it holds, then what doesn't close (the
+files) as rows. The one held open by keys walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;
 `dock.switch.next`/`previous`/`cancel` are actions and the shell picks the keys. Escape always cancels
 a switch, wherever the focus is: the overlay holds no focus, so the dock listens at the window.
