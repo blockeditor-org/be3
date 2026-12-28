@@ -23,7 +23,7 @@ export default async (p, ok) => {
                     if (out.bad.length < 5) out.bad.push([v[0], markAt(m.geometry, 0)[0] || m.name, T.map((q) => q.map((w) => +w.toFixed(2))).join(" / ")]);
                 }
             }
-            PIECES.add = add; return out;
+            PIECES.add = add; got = null; gc(); /* a copy of every mesh, gigabytes by the last view */ return out;
         }, i);
         for (const k in sum) sum[k] += r[k]; bad.push(...r.bad); whole.push(...r.whole);
     }
