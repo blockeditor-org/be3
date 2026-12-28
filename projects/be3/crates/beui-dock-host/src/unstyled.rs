@@ -3555,9 +3555,8 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
 fn DockTabBody(dock: State, leaf: LeafId, shown: Memo<Option<TabId>>) -> NodeId {
     // Of the tab shown here, as a page that stays while the next one opens is no longer the pane's.
     let bare = dock.see_through(None, dock.floats(leaf));
-    let see_through = create_memo(move || {
-        bare.get() || shown.get().is_some_and(|tab| dock.is_see_through(tab))
-    });
+    let see_through =
+        create_memo(move || bare.get() || shown.get().is_some_and(|tab| dock.is_see_through(tab)));
     let shape = dock.plate_shape(leaf);
     let occupied = create_memo(move || shown.with(Option::is_some));
     view! {
