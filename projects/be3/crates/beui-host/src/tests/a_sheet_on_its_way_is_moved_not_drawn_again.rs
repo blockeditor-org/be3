@@ -1,20 +1,29 @@
 use super::*;
 use crate::reactive::*;
-use crate::styled::{ColorRole, Detent, Frame, ModalSheet, Size};
+use crate::styled::{ColorRole, Detent, Frame, List, ModalSheet, Size, Space, VirtualList};
 
-/// An escaped sheet's picture is all of it, under the screen's end too, so rising, dragged and
-/// leaving it is only placed; what it holds changing draws it again.
+const ROW: f32 = 25.0;
+
+/// An escaped sheet's picture is all of it, under the screen's end too, a list's rows among it, so
+/// rising, dragged and leaving it is only placed; what it holds changing draws it again.
 #[test]
 fn a_sheet_on_its_way_is_moved_not_drawn_again() {
     let _root = RootScope::new();
     let open = create_signal(true);
     let filled = create_signal(ColorRole::Surface);
+    let built = StoredCell::new(0_usize);
     let document = build_node(move || {
         view! {
             <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
-                <Frame height=Size::Custom(1000.0)>
+                <List spacing=Space::None>
                     <Frame height=Size::Custom(50.0) fill={filled} />
-                </Frame>
+                    <VirtualList value={indices(40)} item_size=ROW>|_: ReadSignal<usize>| {
+                        built.set(built.get() + 1);
+                        view! {
+                            <Frame height=Size::Custom(ROW) fill=ColorRole::Accent />
+                        }
+                    }</VirtualList>
+                </List>
             </ModalSheet>
         }
     });
@@ -47,6 +56,8 @@ fn a_sheet_on_its_way_is_moved_not_drawn_again() {
     assert!(sized[0].0 > last.0 + 20.0, "it rises: {rising:?}");
     let drawn = sized.iter().filter(|(_, _, changed)| *changed).count();
     assert!(drawn <= 1, "drawn {drawn} times as it rose: {rising:?}");
+    let (tall, rows) = (last.1.y - 100.0, built.get());
+    assert!(rows as f32 * ROW > tall, "{rows} rows in {tall}");
 
     filled.set(ColorRole::Accent);
     let (rect, changed) = frame(&mut harness).expect("it is up");
