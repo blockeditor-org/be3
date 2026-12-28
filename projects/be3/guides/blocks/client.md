@@ -842,6 +842,13 @@ sends it. `Peer::write` does both.
   `Link` with its owner's card; accepting an invitation pins the
   escrow key it carries. Agents are members: `Peer::members` lists them with
   their creator, and `Peer::remove_member` removes one.
+- **What waits is kept in forms of its own** (`refs/kept_ops.rs`), never the protocol's
+  types, which change with the server: it may be days of work made offline, and an update has to
+  read it. What a publish says of its block's journal is the exception, let go of by a build that
+  writes journals another way: the commit says itself what it counts of them. An operation that
+  does not read all the same (`Op::Unread`, a newer build's or a damaged one) stays as it is: the
+  drain says `Drained::Failed` of it and holds back what was made of its block since and in a
+  block it makes, and sends the rest.
 - **`Peer::drain`** publishes the outbox in order once attached and reports a
   `Drained` per block. A rejected publish whose remote head already contains
   the commit is settled, not diverged; an entry is settled once a published

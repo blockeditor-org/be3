@@ -141,7 +141,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 redacts: Some(3),
             }),
         ] {
-            reads_back(&op);
+            reads_back(&kept_ops::Waits::to(&op).unwrap());
         }
         let mut frontier = be_block_keys::merkle::Frontier::default();
         frontier.push([13; 32]);

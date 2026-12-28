@@ -11,12 +11,13 @@ use be_block_protocol::{
 };
 use be_block_store::StoreError;
 use be_lib_parts::Hash;
-use be_wasm_schema::{Decode, Encode, ErrorKind, Wire, Writer};
+use be_wasm_schema::{Decode, Encode, ErrorKind, Via as _, Wire, Writer};
 use uuid::Uuid;
 
 mod announcements;
 pub(crate) mod batch;
 mod kept_logs;
+mod kept_ops;
 mod sqlite;
 
 use announcements::Waiting;
@@ -579,6 +580,7 @@ pub struct Pending {
     /// For a seal of the block's live session, the journal base it trims the server's journal
     /// to if it wins the head, its state sealed, and the build that sealed it
     /// (`Write::seals_journal`).
+    #[schema(with = kept_ops::OfJournals)]
     pub journal: Option<be_block_protocol::JournalSeal>,
     /// Whether every edit in it is in the server's journal too, or in a commit it goes on or
     /// brings in (`Write::journaled`): refused, it is taken back rather than set aside.
@@ -586,6 +588,7 @@ pub struct Pending {
     /// What this device's journal held of the server's order as it moved on while this waited
     /// (`Refs::keep_numbered`), sealed: what a merge with another head replays of the entries both
     /// count (`Peer::shared_journal`).
+    #[schema(with = kept_ops::OfJournals)]
     pub numbered: Vec<Journal>,
 }
 
@@ -598,6 +601,7 @@ pub struct Creation {
     pub metadata: Vec<u8>,
     pub references: Vec<Uuid>,
     pub key: Uuid,
+    #[schema(with = kept_ops::KeptKeys)]
     pub keys: KeySet,
     pub owner_only: bool,
     /// The root of the block's access log, made with it (`be_block_keys::Entry::root`).
@@ -721,8 +725,8 @@ pub struct Unsealed {
     pub(crate) redacts: Option<u64>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+/// What waits to be sent, kept as a `Waits`.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Op {
     Create(Creation),
     Publish(Pending),
@@ -731,6 +735,9 @@ pub enum Op {
     Hold(Holding),
     Append(Appending),
     Unsealed(Unsealed),
+    /// One this build can not read, as a newer one wrote it or it is damaged: it stays as it is,
+    /// and all that was made of its block since waits behind it.
+    Unread(kept_ops::Waits),
 }
 
 impl Op {
@@ -743,6 +750,16 @@ impl Op {
             Self::Hold(holding) => holding.block,
             Self::Append(appending) => appending.block,
             Self::Unsealed(unsealed) => unsealed.block,
+            Self::Unread(waits) => waits.block,
+        }
+    }
+
+    /// Whether it makes its block, which the server then does not have.
+    pub fn creates(&self) -> bool {
+        match self {
+            Self::Create(_) => true,
+            Self::Unread(waits) => waits.creates,
+            _ => false,
         }
     }
 }
@@ -750,11 +767,11 @@ impl Op {
 /// Why what this device made of a block was set aside among the unsent, short of this account
 /// losing access to it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum Aside {
     /// The server refused it, with the code it gave (a block it would not make, over a quota
     /// or too large).
-    Refused(ErrorCode),
+    Refused(#[schema(with = kept_ops::KeptCode)] ErrorCode),
     /// It was sealed offline under a key epoch its block's access log shows outdated, which
     /// someone who lost access may hold, and could not be sealed again under a new epoch
     /// (`Peer::reseal`: this account may no longer write the block, or no epoch could be made),
@@ -778,13 +795,15 @@ pub enum Aside {
     Entries,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub(crate) struct Unsent {
     pub head: Option<CommitId>,
     pub since: i64,
+    #[schema(with = Vec<kept_ops::Waits>)]
     pub ops: Vec<Op>,
     /// Why it was set aside (`Aside`), or none when this account lost access to it.
+    #[schema(with = Option<kept_ops::KeptAside>)]
     pub refused: Option<Aside>,
 }
 
@@ -831,7 +850,7 @@ impl Unsent {
     fn holds_creation_of(&self, block: Uuid) -> bool {
         self.ops
             .iter()
-            .any(|op| matches!(op, Op::Create(creation) if creation.block == block))
+            .any(|op| op.creates() && op.block() == block)
     }
 }
 
@@ -1579,7 +1598,7 @@ impl State {
     /// long, one saying that access was lost too.
     fn places_to_make_in(&self) -> HashSet<Uuid> {
         let waiting = self.outbox.values().filter_map(|op| match op {
-            Op::Create(creation) => Some(creation.block),
+            op if op.creates() => Some(op.block()),
             _ => None,
         });
         let set_aside = (self.unsent.iter())
@@ -1596,10 +1615,7 @@ impl State {
     fn summarized_here_alone(&self, block: Uuid) -> bool {
         self.unsent.contains_key(&block)
             || self.not_appended.contains_key(&block)
-            || self
-                .outbox
-                .of(block)
-                .any(|(_, op)| matches!(op, Op::Create(_)))
+            || self.outbox.of(block).any(|(_, op)| op.creates())
     }
 
     /// Bumps `unsent_revision` when `block` is set aside or has refused entries: what
@@ -1767,7 +1783,8 @@ impl State {
             Table::Outbox => {
                 let sequence = row.key()?;
                 self.next = self.next.max(sequence + 1);
-                self.outbox.insert(sequence, decode(value)?);
+                let waits: kept_ops::Waits = decode(value)?;
+                self.outbox.insert(sequence, waits.into_value()?);
             }
             Table::Unsent => {
                 self.unsent_revision += 1;
@@ -2208,7 +2225,12 @@ impl Refs {
                     head = Some(pending.commit);
                     summary.metadata = pending.metadata.clone();
                 }
-                Op::Create(_) | Op::Publish(_) | Op::Hold(_) | Op::Append(_) | Op::Unsealed(_) => {}
+                Op::Create(_)
+                | Op::Publish(_)
+                | Op::Hold(_)
+                | Op::Append(_)
+                | Op::Unsealed(_)
+                | Op::Unread(_) => {}
             }
         }
         summary
@@ -3409,8 +3431,8 @@ impl Refs {
     }
 
     /// Whether `block` keeps edits here that may name a part no commit names yet: its kept
-    /// edits (`OpenEdits`), edits set aside and not yet read, or its journal's entries past the
-    /// base. A collection leaves the block's unnamed parts alone while it does
+    /// edits (`OpenEdits`), edits set aside and not yet read, its journal's entries past the
+    /// base, or an operation this build can not read (`Op::Unread`). A collection leaves the block's unnamed parts alone while it does
     /// (`Peer::collect_unnamed`).
     pub fn keeps_edits(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
@@ -3426,6 +3448,15 @@ impl Refs {
                 .journals
                 .get(&block)
                 .is_some_and(|journal| !journal.entries.is_empty())
+            || (state.outbox.of(block).map(|(_, op)| op))
+                .chain(
+                    state
+                        .unsent
+                        .get(&block)
+                        .into_iter()
+                        .flat_map(|unsent| &unsent.ops),
+                )
+                .any(|op| matches!(op, Op::Unread(_)))
     }
 
     /// The blocks holding edits this device made that no commit holds (`is_unsealed_here`).
@@ -3617,7 +3648,7 @@ impl Refs {
             {
                 return Ok(false);
             }
-            let row = row(Table::Outbox, &sequence, &op);
+            let row = outbox_row(sequence, &op);
             state.outbox.insert(sequence, op);
             row
         };
@@ -3639,10 +3670,7 @@ impl Refs {
         {
             let mut state = self.state.lock().unwrap();
             let block = moving.block;
-            let creating = state
-                .outbox
-                .of(block)
-                .any(|(_, op)| matches!(op, Op::Create(_)));
+            let creating = state.outbox.of(block).any(|(_, op)| op.creates());
             let waiting = state.outbox.of(block).find_map(|(sequence, op)| match op {
                 Op::Move(waiting) if creating => Some((*sequence, waiting.from)),
                 _ => None,
@@ -3654,7 +3682,7 @@ impl Refs {
             }
             let sequence = state.take();
             let op = Op::Move(moving);
-            rows.push(row(Table::Outbox, &sequence, &op));
+            rows.push(outbox_row(sequence, &op));
             state.outbox.insert(sequence, op);
         }
         self.write(rows)
@@ -3686,10 +3714,7 @@ impl Refs {
             }
             let op = Op::Publish(pending);
             let sequence = state.take();
-            let rows = vec![
-                row(Table::Outbox, &sequence, &op),
-                row(Table::Head, &block, &head),
-            ];
+            let rows = vec![outbox_row(sequence, &op), row(Table::Head, &block, &head)];
             state.outbox.insert(sequence, op);
             state.heads.insert(block, head);
             (sequence, rows)
@@ -3872,7 +3897,7 @@ impl Refs {
             .retain(|held| from(held) != from(&numbered));
         pending.numbered.push(numbered);
         let op = Op::Publish(pending);
-        let row = row(Table::Outbox, &sequence, &op);
+        let row = outbox_row(sequence, &op);
         state.outbox.insert(sequence, op);
         Some(row)
     }
@@ -4070,10 +4095,7 @@ impl Refs {
 
     pub fn creating(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
-        state
-            .outbox
-            .of(block)
-            .any(|(_, op)| matches!(op, Op::Create(_)))
+        state.outbox.of(block).any(|(_, op)| op.creates())
     }
 
     /// The parent record of the block's creation waiting in the outbox, signed here.
@@ -4146,9 +4168,12 @@ impl Refs {
             .filter_map(|op| match op {
                 Op::Create(creation) => Some((creation.block, creation.parent)),
                 Op::Move(moving) => Some((moving.block, moving.parent)),
-                Op::Publish(_) | Op::Define(_) | Op::Hold(_) | Op::Append(_) | Op::Unsealed(_) => {
-                    None
-                }
+                Op::Publish(_)
+                | Op::Define(_)
+                | Op::Hold(_)
+                | Op::Append(_)
+                | Op::Unsealed(_)
+                | Op::Unread(_) => None,
             })
             .collect()
     }
@@ -4245,7 +4270,7 @@ impl Refs {
             }
             for (sequence, _, pending) in rewritten {
                 let op = Op::Publish(pending);
-                rows.push(row(Table::Outbox, &sequence, &op));
+                rows.push(outbox_row(sequence, &op));
                 state.outbox.insert(sequence, op);
             }
             if let Some(head) = state.heads.get(&block).and_then(|head| moved.get(head)) {
@@ -4474,7 +4499,7 @@ impl Refs {
             let mut moved = Vec::new();
             // What was said in the log of a block the server has is refused on its own, where
             // the app shows it, as the drain comes to it (`refuse_appends`).
-            let made_here = |op: &Op| matches!(op, Op::Create(creation) if creation.block == block);
+            let made_here = |op: &Op| op.creates() && op.block() == block;
             let logs_stay = refused.is_none()
                 && !state.outbox.of(block).any(|(_, op)| made_here(op))
                 && !state
@@ -4726,7 +4751,7 @@ impl Refs {
             }
             for op in unsent.ops {
                 let sequence = state.take();
-                rows.push(row(Table::Outbox, &sequence, &op));
+                rows.push(outbox_row(sequence, &op));
                 state.outbox.insert(sequence, op);
             }
             // What this device made since stays its head: what is restored waits beside it, to be
@@ -4923,6 +4948,12 @@ fn row<K: Encode, T: Encode>(table: Table, key: &K, value: &T) -> Row {
         key: row_key(key),
         value: Some(encode(value)),
     }
+}
+
+/// The row of `op`, which waits at `sequence`.
+fn outbox_row(sequence: u64, op: &Op) -> Row {
+    let waits = kept_ops::Waits::to(op).expect("an operation always encodes");
+    row(Table::Outbox, &sequence, &waits)
 }
 
 /// That `table` has no row keyed `key` any more.
