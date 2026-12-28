@@ -6,6 +6,7 @@ use beui_types::Direction;
 use beui_types::{Rect, Sides, Vec2, pos2, vec2};
 
 use crate::base::canvas::CanvasNode;
+use crate::base::frame::FrameNode;
 use crate::document::Document;
 use crate::node::{Element, NodeOf, Rects, ScrollAnchor, SpaceId};
 use beui_tree::callback::Callback;
@@ -30,8 +31,7 @@ enum Kept {
 
 struct OffsetAnchor {
     id: NodeId,
-    /// Where it starts in the content, but for the translations of the frames it is in, which
-    /// move what is drawn and not where the reader is.
+    /// Where it starts in the content, without the padding it is in.
     start: f32,
 }
 
@@ -171,10 +171,31 @@ impl OffsetNode {
         }
     }
 
-    fn content_start(&self, out: &Rects, host: NodeId, id: NodeId) -> Option<f32> {
-        let rect = out.get(&id)?;
-        let space = out.transform(Some(SpaceId::inside(host, 1)));
-        Some(self.direction.main(space.local_pos(rect.min).to_vec2()))
+    /// Where `id` starts and ends in the content. What a frame moves is where it is without that, as
+    /// one gliding there is drawn off its place and a scroll goes by the places.
+    fn content_span(
+        &self,
+        doc: &Document,
+        out: &Rects,
+        host: NodeId,
+        id: NodeId,
+    ) -> Option<(f32, f32)> {
+        let content = SpaceId::inside(host, 1);
+        let placed = out.placed(&id)?;
+        let (mut span, mut within) = (placed.rect, placed.space?);
+        for _ in 0..crate::node::ANCESTOR_LIMIT {
+            if within == content {
+                let start = self.direction.main(span.min.to_vec2());
+                return Some((start, start + self.direction.main(span.size())));
+            }
+            let (by, scale) = out.space_of(within)?;
+            let moves =
+                within.slot() > 0 && doc.arena.kind_of::<FrameNode>(within.node()).is_some();
+            let by = if moves { Vec2::ZERO } else { by };
+            span = span.scaled(scale).translate(by);
+            within = out.space_above(within)?;
+        }
+        None
     }
 
     fn unanchor(&mut self) {
@@ -202,10 +223,10 @@ impl OffsetNode {
         let mut moved = 0.0;
         if let Some((_, Kept::Shown { anchors, applied })) = &mut kept {
             while let Some(anchor) = anchors.last() {
-                let start = self.content_start(out, host, anchor.id);
-                if let Some(start) = start.filter(|_| doc.contains(anchor.id)) {
-                    let within = self.moved_within(doc, host, anchor.id);
-                    let drift = start - within - anchor.start;
+                if doc.contains(anchor.id)
+                    && let Some((start, _)) = self.content_span(doc, out, host, anchor.id)
+                {
+                    let drift = start - self.padded_within(doc, host, anchor.id) - anchor.start;
                     moved = drift - std::mem::replace(applied, drift);
                     break;
                 }
@@ -216,37 +237,19 @@ impl OffsetNode {
         moved
     }
 
-    /// How far what `node` is in, up to `host`, moves it along: each frame's translation, and the
-    /// padding it is laid in.
-    fn moved_within(&self, doc: &Document, host: NodeId, node: NodeId) -> f32 {
-        let mut moved = 0.0;
+    /// How far the padding of what `node` is in, up to `host`, puts it along.
+    fn padded_within(&self, doc: &Document, host: NodeId, node: NodeId) -> f32 {
+        let mut padded = 0.0;
         let mut above = doc.arena.parent(node);
         for _ in 0..ANCHOR_DEPTH {
             let Some(node) = above.filter(|above| *above != host) else {
                 break;
             };
             let element = doc.arena.get(node);
-            let by = element.scroll_anchor_shift().unwrap_or(Vec2::ZERO);
-            moved += self.direction.main(by + element.scroll_anchor_inset());
+            padded += self.direction.main(element.scroll_anchor_inset());
             above = doc.arena.parent(node);
         }
-        moved
-    }
-
-    /// How far from its place the frames around `node`, up to `host`, draw it, as one gliding there
-    /// is: a scroll that went after it there would leave its place, and lose it again.
-    fn drawn_off(&self, doc: &Document, host: NodeId, node: NodeId) -> f32 {
-        let mut off = 0.0;
-        let mut above = doc.arena.parent(node);
-        for _ in 0..crate::node::ANCESTOR_LIMIT {
-            let Some(node) = above.filter(|above| *above != host) else {
-                break;
-            };
-            let by = doc.arena.get(node).scroll_anchor_shift();
-            off += self.direction.main(by.unwrap_or(Vec2::ZERO));
-            above = doc.arena.parent(node);
-        }
-        off
+        padded
     }
 
     /// How far to go on from `offset` to show what is to be revealed. The rest of the frame's
@@ -285,7 +288,7 @@ impl OffsetNode {
             }
         }
         let Some((node, start, rect)) = shown.and_then(|node| {
-            let start = self.content_start(out, host, node)? - self.drawn_off(doc, host, node);
+            let (start, _) = self.content_span(doc, out, host, node)?;
             Some((node, start, out.get(&node)?))
         }) else {
             return 0.0;
@@ -335,33 +338,29 @@ impl OffsetNode {
         else {
             return (anchors, past_missing);
         };
-        let (mut shift, mut insets) = (0.0, 0.0);
+        let mut insets = 0.0;
         let end = shown.offset + shown.viewport;
         for _ in 0..ANCHOR_DEPTH {
-            anchors.extend(
-                self.content_start(out, host, anchor)
-                    .map(|start| OffsetAnchor {
-                        id: anchor,
-                        start: start - shift - insets,
-                    }),
-            );
+            anchors.extend(self.content_span(doc, out, host, anchor).map(|(start, _)| {
+                OffsetAnchor {
+                    id: anchor,
+                    start: start - insets,
+                }
+            }));
             if doc.is_culled(anchor) {
                 break;
             }
             let element = doc.arena.get(anchor);
-            let Some(by) = element.scroll_anchor_shift() else {
+            if !element.passes_scroll_anchor() {
                 break;
-            };
-            let within = shift + self.direction.main(by);
+            }
             let mut next = None;
             let mut rows_missing = false;
             element.for_each_scroll_anchor(&mut |child, takes| {
-                let Some((start, rect)) = self.content_start(out, host, child).zip(out.get(&child))
-                else {
+                let Some((start, ends)) = self.content_span(doc, out, host, child) else {
                     return ControlFlow::Continue(());
                 };
-                let start = start - within;
-                if start + self.direction.main(rect.size()) <= shown.offset {
+                if ends <= shown.offset {
                     return ControlFlow::Continue(());
                 }
                 if next.is_some() && start >= end {
@@ -385,7 +384,7 @@ impl OffsetNode {
             match next {
                 Some(next) => {
                     insets += self.direction.main(element.scroll_anchor_inset());
-                    (anchor, shift) = (next, within);
+                    anchor = next;
                 }
                 None => break,
             }
