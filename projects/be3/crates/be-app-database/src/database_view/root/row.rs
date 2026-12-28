@@ -115,11 +115,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
             <List spacing=Space::None>
                 <ListItem grow=1.0>
                     <Page>
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::Xs2
-                        >
+                        <Toolbar label="Row">||
                             <ListItem grow=1.0 shrink=1.0>
                                 <TextInput
                                     value={Binding::new(title, retitled)}
@@ -129,46 +125,44 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                     @test_id={"database-view.detail.title"}
                                 />
                             </ListItem>
-                            <Toolbar label="Row">||
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_CHEVRON_UP
-                                    label="Previous row"
-                                    @test_id={"database-view.detail.previous"}
-                                    on_click={move || step(-1)}
-                                />
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_CHEVRON_DOWN
-                                    label="Next row"
-                                    @test_id={"database-view.detail.next"}
-                                    on_click={move || step(1)}
-                                />
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_EXTERNAL_LINK
-                                    label="Open the page"
-                                    @test_id={"database-view.detail.open"}
-                                    on_click={open_page}
-                                />
-                                <Button
-                                    icon_only=true
-                                    label="More"
-                                    glyph=ICON_ELLIPSIS
-                                    @test_id={"database-view.detail.more"}
-                                    menu={view! {
-                                        <MenuItem
-                                            label="Delete row"
-                                            glyph=ICON_TRASH
-                                            danger=true
-                                            disabled={delete_off}
-                                            @test_id={"database-view.detail.delete".to_owned()}
-                                            on_click={remove}
-                                        />
-                                    }}
-                                />
-                            </Toolbar>
-                        </List>
+                            <Button
+                                icon_only=true
+                                glyph=ICON_CHEVRON_UP
+                                label="Previous row"
+                                @test_id={"database-view.detail.previous"}
+                                on_click={move || step(-1)}
+                            />
+                            <Button
+                                icon_only=true
+                                glyph=ICON_CHEVRON_DOWN
+                                label="Next row"
+                                @test_id={"database-view.detail.next"}
+                                on_click={move || step(1)}
+                            />
+                            <Button
+                                icon_only=true
+                                glyph=ICON_EXTERNAL_LINK
+                                label="Open the page"
+                                @test_id={"database-view.detail.open"}
+                                on_click={open_page}
+                            />
+                            <Button
+                                icon_only=true
+                                label="More"
+                                glyph=ICON_ELLIPSIS
+                                @test_id={"database-view.detail.more"}
+                                menu={view! {
+                                    <MenuItem
+                                        label="Delete row"
+                                        glyph=ICON_TRASH
+                                        danger=true
+                                        disabled={delete_off}
+                                        @test_id={"database-view.detail.delete".to_owned()}
+                                        on_click={remove}
+                                    />
+                                }}
+                            />
+                        </Toolbar>
                         <List spacing=Space::Xs2>
                             <ForEach value={properties}>|field: Uuid|
                                 <Property data={data} row={row} field={field} />

@@ -12,7 +12,8 @@ use crate::border::Separator;
 use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
-use crate::place::{Place, Placed};
+use crate::place::{Place, Placed, Upright};
+use crate::text::use_text_room;
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::types::MainPointer;
 use beui_view::types::{Align, Align2, Direction};
@@ -25,8 +26,8 @@ const LABEL_MARGIN: Space = Space::Xs2;
 /// A line of tools: its `children`, then the `actions` pinned to it that it has `room` for and
 /// the rest under More. A press on it leaves the focus where it was (a text field in it takes
 /// it), so its tools act on what is being edited; arrow keys move the focus along it. What it
-/// lies on is its place's to draw. By touch it is as wide as a finger needs while its tools are
-/// drawn no larger, as a finger beside one presses it.
+/// lies on is its place's to draw. All in it, fields too, is as high as one another
+/// (`Placed::row`); under a finger it is as wide as one needs, which beside a tool presses it.
 #[component]
 pub fn Toolbar(
     /// What its tools are for, which every one that is a set of tools says; as on
@@ -51,14 +52,18 @@ pub fn Toolbar(
         (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
     Placed::Changing(place).provide();
+    provide_context(Upright(create_memo(move || {
+        direction.get() == Direction::Vertical
+    })));
     let pointer = use_main_pointer();
+    let control = use_text_room(Size::Control);
+    // As thick upright as lying, so a bar carried from one edge of a page to another fits there.
     let across = move |along: Direction| {
-        create_memo(move || {
-            let touched = place.get() == Place::Bar && pointer.get() == MainPointer::Coarse;
-            match touched && direction.get() != along {
-                true => Length::AtLeast(Size::Touch),
-                false => Length::INTRINSIC,
-            }
+        create_memo(move || match (place.get(), pointer.get()) {
+            _ if direction.get() == along => Length::INTRINSIC,
+            (Place::Bar, MainPointer::Coarse) => Length::AtLeast(Size::Touch),
+            (Place::Bar, MainPointer::Fine) => Length::AtLeast(control.get()),
+            _ => Length::INTRINSIC,
         })
     };
     let (width, height) = (across(Direction::Horizontal), across(Direction::Vertical));

@@ -4,7 +4,7 @@ use crate::styled::Frame;
 use crate::styled::*;
 use crate::{Align, Align2};
 
-/// A tool in a bar is drawn as with a pointer, and pressed anywhere in the 48 points around it,
+/// A tool in a bar is drawn smaller than the bar, and pressed anywhere in the 48 points around it,
 /// halfway to the next one along the bar.
 #[test]
 fn a_finger_presses_a_bars_tool_above_below_and_beside_what_is_drawn() {
@@ -39,7 +39,10 @@ fn a_finger_presses_a_bars_tool_above_below_and_beside_what_is_drawn() {
     harness.settle();
     let [bar, first, second] = shown.each_ref().map(|node| harness.rect(node.get()));
     assert_eq!(bar.height(), 48.0);
-    assert_eq!(first.width(), first.height(), "drawn square");
+    assert!(
+        first.height() < bar.height(),
+        "drawn smaller than it is pressed"
+    );
     let between = (first.right() + second.left()) / 2.0;
     for at in [
         pos2(first.center().x, bar.top() + 1.0),

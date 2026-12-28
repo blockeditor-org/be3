@@ -183,36 +183,42 @@ fn Calendar(data: Data) -> NodeId {
             <ListItem grow=1.0>
                 <Frame padding={Padding::horizontal(GUTTER).bottom(GUTTER)}>
                     <List spacing=Space::None>
-                        <Dynamic value={layout}>|shown: Layout| {
-                            match shown {
-                                Layout::Month => view! {
-                                    <MonthGrid
-                                        anchor={create_memo(move || anchor.get())}
-                                        events={events}
-                                        on_pick_day={pick_day}
-                                        on_pick_event={pick_event}
-                                    />
-                                },
-                                Layout::Week => view! {
-                                    <Timeline
-                                        first_day={create_memo(move || week_start(anchor.get()))}
-                                        days=7
-                                        events={events}
-                                        on_pick_slot={pick_slot}
-                                        on_pick_event={pick_event}
-                                    />
-                                },
-                                Layout::Day => view! {
-                                    <Timeline
-                                        first_day={create_memo(move || anchor.get())}
-                                        days=1
-                                        events={events}
-                                        on_pick_slot={pick_slot}
-                                        on_pick_event={pick_event}
-                                    />
-                                },
-                            }
-                        }</Dynamic>
+                        <Dynamic value={layout}>|shown: Layout|
+                            <ListItem grow=1.0>
+                                {match shown {
+                                    Layout::Month => view! {
+                                        <Scroll>
+                                            <ListItem grow=1.0>
+                                                <MonthGrid
+                                                    anchor={create_memo(move || anchor.get())}
+                                                    events={events}
+                                                    on_pick_day={pick_day}
+                                                    on_pick_event={pick_event}
+                                                />
+                                            </ListItem>
+                                        </Scroll>
+                                    },
+                                    Layout::Week => view! {
+                                        <Timeline
+                                            first_day={create_memo(move || week_start(anchor.get()))}
+                                            days=7
+                                            events={events}
+                                            on_pick_slot={pick_slot}
+                                            on_pick_event={pick_event}
+                                        />
+                                    },
+                                    Layout::Day => view! {
+                                        <Timeline
+                                            first_day={create_memo(move || anchor.get())}
+                                            days=1
+                                            events={events}
+                                            on_pick_slot={pick_slot}
+                                            on_pick_event={pick_event}
+                                        />
+                                    },
+                                }}
+                            </ListItem>
+                        </Dynamic>
                     </List>
                 </Frame>
             </ListItem>

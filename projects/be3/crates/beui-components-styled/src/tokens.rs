@@ -155,7 +155,9 @@ pub enum Size {
     Xl3,
     Row,
     Toolbar,
-    Field,
+    /// How high a button, a field and everything else that stands in one line with them is, on a
+    /// page and in a tool bar, whatever points at it.
+    Control,
     /// The least a finger is given to tap.
     Touch,
     TouchRow,
@@ -177,7 +179,7 @@ impl Size {
         Size::Xl3,
         Size::Row,
         Size::Toolbar,
-        Size::Field,
+        Size::Control,
         Size::Touch,
         Size::TouchRow,
         Size::Menu,
@@ -197,7 +199,7 @@ impl Size {
             Size::Xl3 => 64.0,
             Size::Row => 28.0,
             Size::Toolbar => 32.0,
-            Size::Field => 36.0,
+            Size::Control => 40.0,
             Size::Touch => 48.0,
             Size::TouchRow => 52.0,
             Size::Menu => 200.0,
@@ -219,7 +221,7 @@ impl Size {
             Size::Xl3 => "3xl",
             Size::Row => "row",
             Size::Toolbar => "toolbar",
-            Size::Field => "field",
+            Size::Control => "control",
             Size::Touch => "touch",
             Size::TouchRow => "touch row",
             Size::Menu => "menu",

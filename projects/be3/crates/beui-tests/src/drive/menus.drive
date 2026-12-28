@@ -45,11 +45,11 @@ wait 'value="Chose Email fruit Cherry"'
 wait not 'MenuItem "Share"'
 click '#menus.card.focus'
 key ContextMenu
-wait 'MenuItem "Copy"' over 30,160
+wait 'MenuItem "Copy"' over 30,180
 key Escape
 wait not 'MenuItem "Copy"'
 key shift+F10
-wait 'MenuItem "Copy"' over 30,160
+wait 'MenuItem "Copy"' over 30,180
 key Escape
 wait not 'MenuItem "Copy"'
 # A button with a menu of its own inside the card opens that alone, by a right click, a held

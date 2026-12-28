@@ -91,7 +91,7 @@ fn KeyboardBar() -> NodeId {
             justify=Justify::End
             align=Align::Center
         >
-            <Toolbar>||
+            <Toolbar direction=Direction::Vertical>||
                 <Button
                     icon_only=true
                     @test_id="keyboard.close"
