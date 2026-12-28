@@ -1153,7 +1153,10 @@ impl RootShell {
         &mut self,
         keeper: Option<std::sync::Arc<dyn be_host_root::keeper::Keeper>>,
     ) {
-        self.reports = keeper.map(reports::Reports::new);
+        self.reports = keeper.map(|keeper| {
+            let kept = self.core.host_state.kept(Kept::Root).unwrap_or_default();
+            reports::Reports::new(keeper, kept)
+        });
     }
 
     /// Whether the list of reports has the window.
@@ -1940,10 +1943,14 @@ impl RootShell {
             }
             context.software_keyboard().set_share(asked.keyboard_share);
         }
-        if let Some(kept) = root.take_kept()
-            && let Err(why) = self.core.host_state.keep(Kept::Root, kept)
-        {
-            eprintln!("be-host: what the root keeps was not saved: {why}");
+        if let Some(kept) = root.take_kept() {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(reports) = &mut self.reports {
+                reports.root_keeps(&kept);
+            }
+            if let Err(why) = self.core.host_state.keep(Kept::Root, kept) {
+                eprintln!("be-host: what the root keeps was not saved: {why}");
+            }
         }
         self.next = done.next.map(Duration::from_nanos);
         self.owes = done.owes;
