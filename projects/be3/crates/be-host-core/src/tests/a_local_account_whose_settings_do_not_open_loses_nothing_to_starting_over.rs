@@ -1,19 +1,5 @@
 use super::*;
 
-struct Newer;
-
-impl be_block_content::BlockContent for Newer {
-    const CONTENT_TYPE: Uuid = be_block::SettingsContent::CONTENT_TYPE;
-
-    fn encode(&self) -> Vec<u8> {
-        b"of another build".to_vec()
-    }
-
-    fn decode(_: &[u8]) -> Result<Self, be_block_content::ContentError> {
-        Ok(Self)
-    }
-}
-
 /// The settings of a local account are of a newer build, and nothing says that its other blocks
 /// don't read: they are not what the page offers to remove, and an ask to start over removes
 /// nothing.

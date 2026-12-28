@@ -5,12 +5,8 @@ use super::*;
 #[test]
 fn nothing_is_started_over_for_a_failure_that_passes() {
     let harness = be_host_testing::Harness::start();
-    let data = kept_account(&harness);
+    let (data, _relay) = kept_account_without_roots(&harness);
     let mut core = started(&data, String::new());
-    be_host_stack::wait_until("listed the roots", |shared| {
-        (shared.graph.ready(be_host_stack::Query::Roots)).then_some(())
-    });
-    be_host_stack::fail_listings(be_host_stack::Query::Roots, "The server gave up.");
     opens(&mut core, |view| {
         matches!(view.opening, Some(Opening::Failed(_)))
     });
@@ -20,8 +16,8 @@ fn nothing_is_started_over_for_a_failure_that_passes() {
     });
     for keeps in [Keeps::Accounts, Keeps::Organizations, organization] {
         core.ask(CoreCommand::StartOver(keeps));
-        // One started again would have listed nothing yet.
-        assert!(be_host_stack::failure(be_host_stack::Query::Roots).is_some());
+        // Started over, it would stay stopped until the root's next instance.
+        assert_eq!(be_host_stack::account(), Some(harness.account()));
     }
     let _ = std::fs::remove_dir_all(&data);
 }

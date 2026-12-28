@@ -4786,20 +4786,24 @@ impl<S: ObjectStore> Peer<S> {
         .find(|head| self.holds(*head))
     }
 
-    /// Whether this device holds the content of the commit `head` whole.
+    /// Whether this device holds the content of the commit `head` whole, as far as its disk says.
     pub fn holds(&self, head: CommitId) -> bool {
+        self.held_whole(head).unwrap_or(false)
+    }
+
+    /// Whether this device holds the content of the commit `head` whole, or why that can't be told.
+    pub fn held_whole(&self, head: CommitId) -> Result<bool, ClientError> {
         if self.whole.lock().unwrap().contains(&head) {
-            return true;
+            return Ok(true);
         }
-        let vault = self.commits.vault();
-        let whole = matches!(
-            self.commits.try_get(head),
-            Ok(Some(commit)) if vault.holds_all(&commit.manifest).unwrap_or(false)
-        );
+        let whole = match self.commits.try_get(head)? {
+            Some(commit) => self.commits.vault().holds_all(&commit.manifest)?,
+            None => false,
+        };
         if whole {
             self.whole.lock().unwrap().insert(head);
         }
-        whole
+        Ok(whole)
     }
 
     /// `block`'s content as this device has it newest (`current`); none before its first save.

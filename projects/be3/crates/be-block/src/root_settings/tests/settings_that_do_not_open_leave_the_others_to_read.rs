@@ -1,56 +1,5 @@
 use super::*;
 
-/// The account's settings blocks, each as it reads: loaded, loading, or why it doesn't open.
-struct Several(RefCell<Vec<(Uuid, Result<Option<Settings>, Unopened>)>>);
-
-impl Several {
-    fn held(&self, block: Uuid) -> Result<Option<Settings>, Unopened> {
-        let blocks = self.0.borrow();
-        let mut found = blocks.iter().filter(|(held, _)| *held == block);
-        found.next().expect("it is asked for").1.clone()
-    }
-}
-
-impl SettingsGraph for Several {
-    fn roots(&self) -> Option<Vec<(Uuid, Uuid, Uuid)>> {
-        let blocks = self.0.borrow();
-        let of = |(block, _): &(Uuid, _)| (*block, Settings::CONTENT_TYPE, Uuid::nil());
-        Some(blocks.iter().map(of).collect())
-    }
-
-    fn account(&self) -> Uuid {
-        Uuid::nil()
-    }
-
-    fn settings(&self, block: Uuid) -> Option<Settings> {
-        self.held(block).ok().flatten()
-    }
-
-    fn unopened(&self, block: Uuid) -> Option<Unopened> {
-        self.held(block).err()
-    }
-
-    fn settings_profile(&self, _: Uuid) -> Option<SettingsProfile> {
-        None
-    }
-
-    fn create(
-        &self,
-        block: Uuid,
-        _: Uuid,
-        _: be_lib_parts::WrittenContent,
-        _: BlockParent,
-        _: bool,
-    ) -> Uuid {
-        self.0.borrow_mut().push((block, Ok(None)));
-        block
-    }
-
-    fn edit_settings(&self, _: Uuid, _: Edit) {}
-
-    fn edit_settings_profile(&self, _: Uuid, _: Edit) {}
-}
-
 /// Two devices offline each made the account its settings. One of them that doesn't open is not
 /// waited for: the other is read and written alone. One still loading is waited for. When none
 /// opens, new ones are made only once every one is gone for good.

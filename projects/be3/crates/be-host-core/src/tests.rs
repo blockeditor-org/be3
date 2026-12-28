@@ -16,16 +16,23 @@ mod a_run_without_a_ui_ended_mid_load_leaves_the_account_open;
 mod a_session_the_server_refuses_to_make_is_said_rather_than_waited_for;
 mod a_session_the_settings_name_that_is_nowhere_is_made_anew;
 mod a_stack_started_anew_is_no_guests_until_said;
+mod nothing_is_made_beside_settings_that_may_open_later;
 mod nothing_is_started_over_for_a_failure_that_passes;
 mod settings_gone_for_good_are_made_anew;
 mod the_open_organization_publishes_what_its_editors_watch_of_the_account;
 mod the_stack_stops_for_another_account_once_the_apps_put_away_what_they_hold;
 mod two_runs_in_a_row_ended_mid_work_start_on_the_account_list;
+mod what_a_failing_server_does_not_list_is_not_made_anew;
 
 /// A device's directory where the account of `harness` is kept, signed in and open.
 fn kept_account(harness: &be_host_testing::Harness) -> std::path::PathBuf {
+    kept_account_at(harness, harness.url().to_owned())
+}
+
+/// As `kept_account`, reaching the server at `url`.
+fn kept_account_at(harness: &be_host_testing::Harness, url: String) -> std::path::PathBuf {
     let account = SavedAccount {
-        server: ServerLocation::Remote(harness.url().to_owned()),
+        server: ServerLocation::Remote(url),
         id: harness.account(),
         email: String::new(),
         name: "Counter".to_owned(),
@@ -34,6 +41,24 @@ fn kept_account(harness: &be_host_testing::Harness) -> std::path::PathBuf {
         authorization: None,
     };
     kept(&account, harness.identity())
+}
+
+/// As `kept_account`, at a server whose store fails to list what lies at the root, with what keeps
+/// the network to it up.
+fn kept_account_without_roots(
+    harness: &be_host_testing::Harness,
+) -> (std::path::PathBuf, impl Sized) {
+    use be_block_graph::BlockParent;
+    use be_block_protocol::{Listing, Query};
+    let relay = harness.server().relay();
+    harness
+        .server()
+        .fail_reads(Some(std::sync::Arc::new(|query| {
+            let listing = Listing::Children(BlockParent::Root);
+            matches!(query, Query::List { listing: asked, .. } if *asked == listing)
+        })));
+    let data = kept_account_at(harness, format!("http://{}", relay.address()));
+    (data, relay)
 }
 
 /// The keys of `local`'s account.
@@ -56,7 +81,7 @@ fn local() -> (SavedAccount, std::path::PathBuf) {
     (account, data)
 }
 
-/// Stops `core` and its stack, then saves `content` in `block` of the local `account`.
+/// Stops `core` and its stack, then saves `content` in `block` of the local `account` (`saved`).
 fn stopped_over<C: be_block_content::BlockContent>(
     mut core: Box<dyn Core>,
     harness: &be_host_testing::Harness,
@@ -67,6 +92,16 @@ fn stopped_over<C: be_block_content::BlockContent>(
     core.stop();
     be_host_stack::stop_and_wait();
     drop(core);
+    saved(harness, account, block, content);
+}
+
+/// Saves `content` in `block` of the local `account`, whose stack doesn't run.
+fn saved<C: be_block_content::BlockContent>(
+    harness: &be_host_testing::Harness,
+    account: &SavedAccount,
+    block: Uuid,
+    content: &C,
+) {
     let config = be_host_stack::Config {
         local: true,
         server_url: String::new(),
@@ -76,6 +111,21 @@ fn stopped_over<C: be_block_content::BlockContent>(
         ..harness.config(be_host_stack::instance::DATA.into())
     };
     be_host_stack::testing::save_locally(&config, block, content);
+}
+
+/// Settings as a newer build writes them.
+struct Newer;
+
+impl be_block_content::BlockContent for Newer {
+    const CONTENT_TYPE: Uuid = be_block::SettingsContent::CONTENT_TYPE;
+
+    fn encode(&self) -> Vec<u8> {
+        b"of another build".to_vec()
+    }
+
+    fn decode(_: &[u8]) -> Result<Self, be_block_content::ContentError> {
+        Ok(Self)
+    }
 }
 
 /// The settings `core` shows a session by, once it does.

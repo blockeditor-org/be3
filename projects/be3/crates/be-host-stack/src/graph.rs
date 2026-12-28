@@ -186,6 +186,8 @@ pub enum Owner {
     Editor(u64),
     /// The session the account's settings name for this device.
     Session,
+    /// The profile they name for it.
+    Profile,
     /// The blocks a root guest asks the host for the editors of, until it names or opens them.
     Root,
 }

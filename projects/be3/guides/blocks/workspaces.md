@@ -97,10 +97,14 @@ Each account keeps what is its own in an organization under one top-level
 `Settings` block it authored, found by author (an administrator sees every
 account's). When two devices each made one before seeing the other's, both are
 read as one (`Settings::merged`, lowest id winning a clash) and written through
-the lowest. One that does not open (`root_settings::Unopened`) leaves the others to be read
-and written, and says nothing until it opens; once all there are are gone for good, new ones
-are made. A session the settings name that is no block any more is made anew. The settings editor shows someone else's `Settings` or profile
-with a notice and changes nothing.
+the lowest. One that does not open (`root_settings::Unopened`) leaves the others
+to be read. While one may still open later (`RootSettings::awaited`), nothing it
+may name is made anew: no settings, profile or session, and the screen says why
+it waits. New settings are made once none is left but those gone for good, and a
+new session or profile once the one the settings name is known to be no block.
+(A listing the server fails to answer is no empty one:
+projects/be3/guides/blocks/host.md, "Readiness".) The settings editor shows
+someone else's `Settings` or profile with a notice and changes nothing.
 
 A settings profile is a `SettingsProfile` child of `Settings` (listed in its
 `profiles`) with `kinds` of its own and a `class` (`DeviceClass`: Desktop,

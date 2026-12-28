@@ -45,26 +45,28 @@ is unreadable. Its editors show one sentence for it, the same in every app
 holds a variant or a critical field this build does not know. A part that does not read shows the
 field's default and is kept as it was through this build's saves: a newer one takes no change here,
 and a damaged one is written over. A block the host holds itself (settings, input remaps) is reset
-when it does not open for damage, with a notice, and never when it opens; one the server has yet to take too, as the blank is
-written here. One a newer build wrote is left as it is, as devices of other
-builds share it, and a notice says that this device needs an update. Nor is one reset that is locked,
-or gone for good (below), which for a local account is every block whose head this device lacks.
+when it does not open for damage, with a notice, and never when it opens; one the server has yet to
+take too, as the blank is written here. One a newer build wrote is left as it is, as devices of
+other builds share it, and a notice says that this device needs an update. Nor is one reset that is
+locked, or gone for good (below), which for a local account is every block whose head this device
+lacks.
 
 A load that fails otherwise answers `load-error.not-yet`, and the replica, if it had not loaded yet,
 is opened again (`Replicas::not_yet`): once the block's head moves on, the connection comes back or
 the account has the block back, and after a while where the failure passes by itself, as a busy
 server's or a store's that cannot be read (`Replicas::load_retries`). A replica that loaded goes on
-with what it holds, and its module tries again. So is one whose objects are not to be had now, loaded or not: the commit is a head
-another device replaced, which the server drops at once (it keeps no history the organization did
-not ask for, so a device that heard of a head can find it gone), or the connection is down. It is
-opened again at once when what it loaded is no longer the head,
-once the head moves on or its join answers when it loaded the head it knew while joining, and once
-the connection comes back for a lost one. The same commit missing again after it opened, once a join
-has answered (or after a few openings while it still joins), is unreadable (`Replicas::retried`), so
-the wait is bounded, and nothing is reset for it (`Replicas::gone`): a journal that rests on that
-commit, or names it, is opened without its entries on the head, and the replica tells its edits were
-lost (`openable`). A replica that waits stays unopened rather than loading: it runs its jobs on no
-content, as an unreadable one does, so one asked to close closes.
+with what it holds, and its module tries again. So is one whose objects are not to be had now,
+loaded or not: the commit is a head another device replaced, which the server drops at once (it
+keeps no history the organization did not ask for, so a device that heard of a head can find it
+gone), or the connection is down. It is opened again at once when what it loaded is no longer the
+head, once the head moves on or its join answers when it loaded the head it knew while joining, and
+once the connection comes back for a lost one. The same commit missing again after it opened is
+unreadable, so the wait is bounded, and nothing is reset for it: gone for good once a join has
+answered (`Replicas::gone`), and after a few openings while it still joins (`Replicas::retried`)
+until that answer, which opens it again. A journal that rests on a commit that is gone, or names it,
+is opened without its entries on the head, and the replica tells its edits were lost (`openable`). A
+replica that waits stays unopened rather than loading: it runs its jobs on no content, as an
+unreadable one does, so one asked to close closes.
 
 The host keeps `be-objects/` and the refs database across builds.
 
@@ -734,6 +736,9 @@ of, which wait until the stack read their listing).
   held; the server keeps nothing for it.
 - **Readiness.** A query answers only once its listings loaded
   (`be_host_stack::ready`), so an editor never sees a loading folder as empty.
+  A refusal is an empty answer only where it says the block the listing is of
+  is not there for this account (`not_to_be_read`); a server in trouble fails
+  the listing (`be_host_stack::failure`), as what is empty may be made anew.
 - **Following trees.** Each node names its entry point (`Node::entry`, the
   server's `BlockSummary::entry`), and the graph counts the nodes it holds in
   each (`Follow::nodes`, kept as nodes are inserted and removed, so following
