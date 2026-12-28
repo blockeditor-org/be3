@@ -1,5 +1,5 @@
 use crate::painter::PainterState;
-use beui_types::{Pos2, Rect, Vec2, pos2};
+use beui_types::{Direction, Pos2, Rect, Vec2, pos2};
 
 pub const CULLING_MARGIN: f32 = 256.0;
 const BINDING: f32 = 0.01;
@@ -52,6 +52,21 @@ impl Sight {
                 return sight;
             }
         }
+        sight
+    }
+
+    /// As long as what is seen starts in `starts`, its end left out, and ends in `ends`, its start
+    /// left out, along `direction`.
+    pub fn within_rows(direction: Direction, starts: (f32, f32), ends: (f32, f32)) -> Self {
+        let mut sight = Self::ANYWHERE;
+        let axis = match direction {
+            Direction::Horizontal => Axis::X,
+            Direction::Vertical => Axis::Y,
+        };
+        let (start, end) = axis.of_mut(&mut sight.within);
+        (*start, *end) = (starts.0 - CULLING_MARGIN, ends.1 + CULLING_MARGIN);
+        let (start, end) = axis.of_mut(&mut sight.reach);
+        (*start, *end) = (starts.1 - CULLING_MARGIN, ends.0 + CULLING_MARGIN);
         sight
     }
 

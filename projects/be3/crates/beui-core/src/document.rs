@@ -1744,6 +1744,13 @@ impl Document {
         None
     }
 
+    /// The layout of `id`, which is running, holds as long as `sight` does too.
+    pub(crate) fn limit_sight(&mut self, id: NodeId, sight: Sight) {
+        if let Some(held) = self.placements.get_mut(id) {
+            held.sight = held.sight.and(sight);
+        }
+    }
+
     pub(crate) fn note_space_reads(&mut self, id: NodeId, reads: bool, base: usize) {
         let Some(held) = self.placements.get(id) else {
             return;
