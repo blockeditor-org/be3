@@ -274,10 +274,10 @@ pub fn use_overlay_scrim() -> OverlayScrim {
 /// the overlay lays it beneath its content over what it makes inert, the whole window or the
 /// node it hangs from, rounded by `radius`. It is a marker, not a subtree of its own: the core
 /// keeps the scrim's node, so it covers exactly the blocked region, counts in what the layer
-/// covers for presses and embeds, makes a layer that blocks everything modal to assistive
-/// technology while it dims, and is handed to a host that paints scrims itself across other
-/// apps (`Context::hosts_scrims`) as a colour and a radius. One per overlay, directly around
-/// its panel: a second in the same overlay panics. It returns its children.
+/// covers for presses and embeds, and makes a layer that blocks everything modal to assistive
+/// technology while it dims. It is painted unless the program paints none
+/// (`Context::windows().set_paints_scrims`). One per overlay, directly around its panel: a second
+/// in the same overlay panics. It returns its children.
 #[component]
 pub fn Backdrop(
     color: Prop<Color>,

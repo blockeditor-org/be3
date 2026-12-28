@@ -655,16 +655,6 @@ pub mod types {
         pub occluders: Vec<Occluder>,
     }
 
-    /// A dimming scrim of one of a view's overlays, for the host to draw.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct Scrim {
-        pub rect: be_lib_geometry::Rect,
-        pub color: Color,
-        /// The radius of its corners, matching what it dims.
-        pub radius: f32,
-    }
-
     /// How far a rectangle sits inside a view, from each of its edges.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -754,10 +744,8 @@ pub mod types {
         /// above the view's children: their content, with the view's clear
         /// color erased under it, so only what the overlays and the view
         /// draw there shows over the children and windows. A scrim is never
-        /// painted into the view's surface: a clear one only blocks
-        /// input, and the host draws each one that dims (`scrims`) over the
-        /// view's children and under the content, so the children show
-        /// dimmed through it.
+        /// painted, into the view's surface or by the host: it only blocks
+        /// input.
         pub floating_painted: Vec<be_lib_geometry::Rect>,
         /// The parts of `floating` that are marks over the view's own
         /// children (a dock splitter reaching over them), not overlays, and
@@ -766,7 +754,6 @@ pub mod types {
         /// and only the overlays above those windows.
         pub marks: Vec<be_lib_geometry::Rect>,
         pub marks_painted: Vec<be_lib_geometry::Rect>,
-        pub scrims: Vec<Scrim>,
         pub drawing: Vec<be_lib_geometry::Rect>,
         pub claims: Vec<PressClaim>,
         /// Where a press leaves the keyboard with the app's view that has it (a tool bar in a view
@@ -5563,7 +5550,7 @@ pub use types::{
     Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
     HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
     OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
-    ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat, SurfaceRect,
+    ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, SurfaceFormat, SurfaceRect,
     SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
     ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
 };

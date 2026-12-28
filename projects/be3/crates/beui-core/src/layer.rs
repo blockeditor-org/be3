@@ -790,7 +790,7 @@ impl Document {
         };
         let scrim = layer
             .overlay
-            .filter(|_| !self.hosts_scrims())
+            .filter(|_| self.paints_scrims())
             .filter(|overlay| self.arena.get_as::<OverlayNode>(*overlay).dims())
             .and_then(|overlay| self.node_rect(self.overlay_scrim(overlay)));
         scrim
@@ -800,9 +800,9 @@ impl Document {
             .collect()
     }
 
-    pub(crate) fn hosts_scrims(&self) -> bool {
+    fn paints_scrims(&self) -> bool {
         self.context()
-            .is_some_and(|ctx| ctx.windows().hosts_scrims())
+            .is_none_or(|ctx| ctx.windows().paints_scrims())
     }
 
     pub fn overlay_scrims(&self, window: WindowId) -> Vec<Scrim> {
@@ -848,14 +848,15 @@ impl Document {
             .collect()
     }
 
-    /// Only what the window's overlays paint (their content, and a scrim that dims unless
-    /// the host draws scrims), plus nodes marked `Paints`. `overlay_rects` is
-    /// where they take input. Escaped layers are in neither.
+    /// Only what the window's overlays paint over what other documents show in it, plus nodes
+    /// marked `Paints`: their content, no scrim, which dims this document alone. `overlay_rects`
+    /// is where they take input. Escaped layers are in neither.
     pub fn overlay_painted_rects(&self, window: WindowId) -> Vec<Rect> {
         let over = self.windows_over(window);
         self.window_overlays(window)
             .iter()
-            .flat_map(|(_, layer)| self.layer_paints(layer))
+            .filter_map(|(_, layer)| self.node_rect(layer.content?))
+            .filter(Rect::is_positive)
             .chain(self.above_embeds_in(window, true).map(|(_, rect)| rect))
             .flat_map(|rect| outside(rect, &over))
             .collect()
