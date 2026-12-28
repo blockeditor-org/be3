@@ -273,3 +273,13 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    platform says so (macOS, Windows, GNOME and KDE by the desktop portal): each platform reports it as it reports the system's
    theme and motion. Done when: a host test turns the report on and finds plain fills, and On still draws glass; the platforms'
    code compiles. Depends on: none. Crates: be-lib-ui-preferences, the beui-platform crates, be-sdk-root, be-host.
+9. **Nothing drawn under what is opaque.** Only if glass is measured to be slow on a real device. Of the 1,030 ms a small
+   window dragged at 4K costs (107 without glass), 420 are the layers under the glass, 300 the glass, 75 its frost and
+   45 the copies: 0.5 million pixels change, and what lies under the glass is drawn over as much more as it reaches, 1.0 million under
+   the window and 1.6 million under the dock's slab. There the window's fill and the shell's screen are drawn whole,
+   though opaque plates cover nearly all of them. `areas` (`src/root/window/glass.rs`) goes from the top down, so it can leave out
+   what lies under the inside of a plate of an opaque slab and under an upright, square-cornered, opaque fill: by the
+   pixels an estimated 150 to 200 ms less. A phone gains little: of the 220 ms its bar adds to a scroll, 150 are the glass over
+   the page that moves. What is wrongly taken for opaque leaves a hole, so done when:
+   `what_the_root_window_repaints_is_what_it_shows_drawn_whole` has plates, fills, turned and faded layers over each other, and the
+   drag is measured again. Depends on: none. Crates: be-host, be-lib-glass.
