@@ -126,7 +126,10 @@ fn MonthCell(
     view! {
         <Frame
             fill={fill}
-            border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
+            border={match today {
+                true => Border::new(ColorRole::Accent).width(Stroke::Focus),
+                false => Border::DEFAULT,
+            }}
             radius=Radius::Sm
             padding={Padding::symmetric(Space::Xs2, Space::Xs)}
         >

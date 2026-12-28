@@ -15,7 +15,6 @@ use crate::geometry::*;
 use super::sketch::{Ink, Mark, Sketch, rough_reach};
 use super::text::path_label_reach;
 
-pub(crate) const SELECTION: Color32 = Color32::from_rgb(140, 200, 255);
 pub(crate) const PLACEHOLDER: Color32 = Color32::from_rgb(35, 35, 35);
 const ARROW_SPREAD: f32 = 0.45;
 
@@ -49,6 +48,7 @@ pub(crate) struct Palette {
     pub(crate) control: Color32,
     pub(crate) border: Color32,
     pub(crate) muted: Color32,
+    pub(crate) shade: Color32,
 }
 
 #[derive(Clone)]
@@ -241,7 +241,7 @@ impl EntityPaint {
         painter.rect_filled(
             title_bar,
             (4.0 * scale * self.camera.scale).clamp(1.0, 8.0),
-            with_opacity(self.palette.muted, opacity * 0.25),
+            with_opacity(self.palette.shade, opacity),
         );
         self.fill_uncovered(painter, content, opacity);
         let font_size = (16.0 * scale * self.camera.scale).clamp(8.0, 32.0);

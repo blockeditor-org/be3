@@ -106,10 +106,12 @@ fn KeyboardBar() -> NodeId {
 
 fn key_fill(pressed: bool, latch: Latch, active: bool, faded: bool, role: Role) -> ColorRole {
     match (pressed, latch, active) {
+        (true, Latch::Locked, _) => ColorRole::State(StateShade::AccentActive),
         (true, _, _) => ColorRole::State(StateShade::Pressed),
         _ if faded => ColorRole::None,
         (_, Latch::Locked, _) => ColorRole::Accent,
-        (_, Latch::Latched, _) | (_, _, true) => ColorRole::AccentSoft,
+        (_, Latch::Latched, _) => ColorRole::AccentSoft,
+        (_, _, true) => ColorRole::Picked,
         _ if role == Role::Normal => ColorRole::Control,
         _ => ColorRole::Surface,
     }
@@ -342,7 +344,7 @@ fn EmojiTab(
                 view! {
                     <Frame
                         fill={move || match (selected.get(), button.hovered.get()) {
-                            (true, _) => ColorRole::AccentSoft,
+                            (true, _) => ColorRole::Picked,
                             (false, true) => ColorRole::State(StateShade::Hover),
                             (false, false) => ColorRole::None,
                         }}

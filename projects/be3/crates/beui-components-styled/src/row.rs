@@ -143,8 +143,8 @@ pub(crate) fn RowFace(
         }
         match (active.get(), selected.get(), hovered.get()) {
             (true, _, _) => ColorRole::State(StateShade::Pressed),
-            (false, true, true) => ColorRole::State(StateShade::AccentSoftHover),
-            (false, true, false) => ColorRole::AccentSoft,
+            (false, true, true) => ColorRole::State(StateShade::PickedHover),
+            (false, true, false) => ColorRole::Picked,
             (false, false, true) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::None,
         }

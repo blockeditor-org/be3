@@ -61,6 +61,10 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
     let mark = create_memo(move || Size::Custom(MARK_SIZE * scale.get()));
     let fill_color = create_memo(move || box_fill(disabled.get(), checked.get(), hovered.get()));
     let border = create_memo(move || (!checked.get()).then_some(Border::DEFAULT));
+    let mark_color = create_memo(move || match disabled.get() {
+        true => ColorRole::TextMuted,
+        false => ColorRole::OnAccent,
+    });
     let label_color = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
         false => TextColor::Default,
@@ -87,7 +91,7 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
                             <Frame
                                 width=mark
                                 height=mark
-                                fill=ColorRole::OnAccent
+                                fill={mark_color}
                                 radius=Radius::Xs
                             />
                         </Show>
@@ -120,6 +124,6 @@ fn box_fill(disabled: bool, checked: bool, hovered: bool) -> ColorRole {
         (true, false) => ColorRole::Accent,
         (true, true) => ColorRole::State(StateShade::AccentHover),
         (false, false) => ColorRole::Control,
-        (false, true) => ColorRole::State(StateShade::Pressed),
+        (false, true) => ColorRole::Track,
     }
 }

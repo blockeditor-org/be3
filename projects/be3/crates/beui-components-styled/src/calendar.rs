@@ -260,7 +260,8 @@ fn cell_fill(selected: bool, disabled: bool, hovered: bool, active: bool) -> Col
 
 fn cell_ink(selected: bool, disabled: bool, quiet: bool) -> TextColor {
     match (selected, disabled, quiet) {
-        (true, _, _) => TextColor::OnAccent,
+        (true, true, _) => TextColor::Muted,
+        (true, false, _) => TextColor::OnAccent,
         (false, true, _) => TextColor::Faint,
         (false, false, true) => TextColor::Muted,
         (false, false, false) => TextColor::Default,

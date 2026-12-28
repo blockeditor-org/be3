@@ -123,7 +123,12 @@ where
                 (false, _, true) => ColorRole::State(StateShade::Hover),
             },
         );
-    let border = Some(Border::new(ColorRole::Border).width(Stroke::Hairline));
+    let border = move || {
+        Border::new(ColorRole::Border).width(match opens.get() {
+            true => Stroke::Focus,
+            false => Stroke::Hairline,
+        })
+    };
     let (label_width, label_height, detail_height) = [LABEL_WIDTH, LABEL_HEIGHT, DETAIL_HEIGHT]
         .map(|least| least.px() + 2.0 * TILE_MARGIN.px())
         .into();

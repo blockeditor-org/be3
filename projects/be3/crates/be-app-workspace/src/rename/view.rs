@@ -203,6 +203,7 @@ fn RenameBody(
     accept: Callback<()>,
     dismiss: Callback<()>,
 ) -> NodeId {
+    let theme = use_theme();
     let set_icon = Callback::new(move |icon: Option<&'static str>| {
         editor
             .blocks()
@@ -261,7 +262,7 @@ fn RenameBody(
                             color={move || {
                                 shown
                                     .get()
-                                    .map_or(TextColor::Muted, |color| TextColor::Custom(color.into()))
+                                    .map_or(TextColor::Muted, |color| TextColor::Custom(theme.own_color(color)))
                             }}
                             size=TextSize::Xl
                             align=TextAlign::Center
@@ -361,6 +362,7 @@ fn IconTile(
     shown: Memo<Option<Color32>>,
     set_icon: Callback<Option<&'static str>>,
 ) -> NodeId {
+    let theme = use_theme();
     let (id, label) = match tile {
         Tile::Default => ("default".to_owned(), "Block type icon".to_owned()),
         Tile::Icon(name) => (name.to_owned(), name.replace('-', " ")),
@@ -374,9 +376,9 @@ fn IconTile(
         Tile::Icon(name) => look.get().icon == Some(name),
     });
     let color = create_memo(move || {
-        shown
-            .get()
-            .map_or(TextColor::Muted, |color| TextColor::Custom(color.into()))
+        shown.get().map_or(TextColor::Muted, |color| {
+            TextColor::Custom(theme.own_color(color))
+        })
     });
     view! {
         <TileButton

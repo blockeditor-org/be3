@@ -1,4 +1,3 @@
-use crate::state_shade::StateShade;
 use std::rc::Rc;
 
 use beui_components_unstyled as unstyled;
@@ -12,7 +11,7 @@ use beui_view::types::{Align, Color, Direction, FillRule, Path, Pos2, Rect, Text
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::text::{Text, TextColor, TextStyle};
-use crate::theme::use_theme;
+use crate::theme::{PICKED, ThemeStore, use_theme};
 use crate::tokens::{Length, Size, Space, Stroke};
 
 /// A series of a chart: what it is called, and its colour, by convention the chart colour of
@@ -34,6 +33,9 @@ impl ChartSeries {
 
 const SWATCH: Size = Size::Xs;
 const LEGEND_SPACING: Space = Space::Xs;
+/// How far apart the stripes of the series after a chart's second are, where patterns tell them
+/// apart.
+const STRIPES: [f32; 4] = [3.0, 5.0, 8.0, 12.0];
 /// The gap between neighbouring bars, where they are wide enough to keep one.
 const BAR_GAP: Stroke = Stroke::Hairline;
 
@@ -42,9 +44,10 @@ const BAR_GAP: Stroke = Stroke::Hairline;
 /// higher. `reference` draws a hairline across at a value (a budget). A click or the arrow keys
 /// pick a bar, which `picked` holds, Home and End the oldest and newest, and Escape, or Right
 /// past the newest, let it go; `on_hover_change` tells of the bar under the pointer. The face
-/// bands the bar hovered and, in the accent, the one picked. A caller telling of a bar tells
+/// bands the bar hovered and the one picked. A caller telling of a bar tells
 /// of the one hovered, else the one picked, else the newest, as a screen reader hears it. Bars
-/// are drawn as one path per series, so a chart of many bars costs a handful of shapes.
+/// are drawn as one path per series, so a chart of many bars costs a handful of shapes. Where the
+/// theme has no colours to tell series apart (`ThemeTokens::lined`), patterns do.
 #[component]
 pub fn BarChart(
     bars: Prop<Rc<[ChartBar]>>,
@@ -70,14 +73,67 @@ pub fn BarChart(
     }
 }
 
+/// How a series' part of a bar is filled.
+#[derive(Clone, Copy, PartialEq)]
+enum Pattern {
+    Solid,
+    Hollow,
+    Striped(f32),
+}
+
+impl Pattern {
+    fn of(place: usize, theme: &ThemeStore) -> Self {
+        match (theme.lined.get(), place) {
+            (false, _) | (true, 0) => Pattern::Solid,
+            (true, 1) => Pattern::Hollow,
+            (true, place) => Pattern::Striped(STRIPES[(place - 2) % STRIPES.len()]),
+        }
+    }
+
+    fn add(self, path: Path, rect: Rect) -> Path {
+        let line = Stroke::Hairline.px();
+        let gap = match self {
+            _ if rect.width() <= 2.0 * line || rect.height() <= 2.0 * line => {
+                return rectangle(path, rect);
+            }
+            Pattern::Solid => return rectangle(path, rect),
+            Pattern::Hollow => f32::INFINITY,
+            Pattern::Striped(gap) => gap,
+        };
+        let (left, right) = (rect.left(), rect.right());
+        let across = |path: Path, top: f32| {
+            let stripe = Rect::from_min_max(pos2(left, top), pos2(right, top + line));
+            rectangle(path, stripe)
+        };
+        let mut path = across(across(path, rect.top()), rect.bottom() - line);
+        let mut stripe = rect.bottom() - line - gap;
+        while stripe > rect.top() + line {
+            path = across(path, stripe);
+            stripe -= gap;
+        }
+        [left, right - line].into_iter().fold(path, |path, left| {
+            let side = Rect::from_min_max(pos2(left, rect.top()), pos2(left + line, rect.bottom()));
+            rectangle(path, side)
+        })
+    }
+}
+
+fn series_ink(series: &ChartSeries, place: usize, theme: &ThemeStore) -> (Pattern, Color) {
+    let role = match theme.lined.get() {
+        true => ColorRole::Text,
+        false => series.color,
+    };
+    (Pattern::of(place, theme), role.resolve(theme))
+}
+
 #[derive(Clone, PartialEq)]
 struct Chart {
     bars: Rc<[ChartBar]>,
     slots: usize,
-    colors: Rc<[Color]>,
+    inks: Rc<[(Pattern, Color)]>,
     top: f32,
     reference: Option<(f32, Color)>,
-    hovered: Option<(u64, Color)>,
+    hovered: Option<(u64, Color, Color)>,
     picked: Option<(u64, Color)>,
 }
 
@@ -90,31 +146,32 @@ fn BarChartFace(
     height: Prop<Length>,
 ) -> NodeId {
     let theme = use_theme();
-    let colors = create_memo(move || {
+    let inks = create_memo(move || {
         series.with(|series| {
             series
                 .iter()
-                .map(|series| series.color.resolve(&theme))
-                .collect::<Rc<[Color]>>()
+                .enumerate()
+                .map(|(place, series)| series_ink(series, place, &theme))
+                .collect::<Rc<[(Pattern, Color)]>>()
         })
     });
     // The chart's fields are shared, so neither the memo nor the drawing copies the bars.
     let chart = create_memo(move || Chart {
         bars: handle.bars.get(),
         slots: handle.slots.get(),
-        colors: colors.get(),
+        inks: inks.get(),
         top: top.get(),
         reference: reference
             .get()
             .map(|value| (value, ColorRole::TextMuted.resolve(&theme))),
-        hovered: handle
-            .hovered
-            .get()
-            .map(|key| (key, ColorRole::State(StateShade::Pressed).resolve(&theme))),
+        hovered: handle.hovered.get().map(|key| {
+            let outline = ColorRole::ControlOutline.resolve(&theme);
+            (key, ColorRole::Track.resolve(&theme), outline)
+        }),
         picked: handle
             .picked
             .get()
-            .map(|key| (key, ColorRole::AccentSoft.resolve(&theme))),
+            .map(|key| (key, ColorRole::Picked.resolve(&theme))),
     });
     let draw = Prop::dynamic(move || {
         let chart = chart.get();
@@ -149,34 +206,60 @@ impl Chart {
             let left = rect.left() + bar_slot(index, self.bars.len(), slots) as f32 * slot;
             (left, left + slot - gap)
         };
-        for (index, bar) in self.bars.iter().enumerate() {
-            let band = [self.hovered, self.picked]
-                .into_iter()
-                .flatten()
-                .find(|(key, _)| *key == bar.key);
-            if let Some((_, color)) = band {
-                let (left, right) = span(index);
-                let band = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
-                painter.rect_filled(grid.snap_rect(band), 0.0, color);
-            }
+        let placed = |key: u64| self.bars.iter().position(|bar| bar.key == key);
+        let band = |index: usize| {
+            let (left, right) = span(index);
+            grid.snap_rect(Rect::from_min_max(
+                pos2(left, rect.top()),
+                pos2(right, rect.bottom()),
+            ))
+        };
+        let picked = self
+            .picked
+            .filter(|(key, _)| self.hovered.is_none_or(|(hovered, ..)| hovered != *key))
+            .and_then(|(key, color)| Some((placed(key)?, color)));
+        if let Some((index, color)) = picked {
+            painter.rect_filled(band(index), 0.0, color);
+        }
+        let hovered = self
+            .hovered
+            .and_then(|(key, color, outline)| Some((placed(key)?, color, outline)));
+        if let Some((index, color, outline)) = hovered {
+            painter.rect_filled(band(index), 0.0, color);
+            painter.rect_stroke(band(index), 0.0, Stroke::Hairline.px(), outline);
         }
         // One path per series: each bar's segment of it a rectangle on the one below.
-        let mut paths = vec![Path::new(); self.colors.len()];
-        for (index, bar) in self.bars.iter().enumerate() {
+        let stack = |paths: &mut [Path], index: usize, bar: &ChartBar| {
             let (left, right) = span(index);
             let mut bottom = rect.bottom();
-            for (path, value) in paths.iter_mut().zip(&bar.values) {
+            for ((path, value), (pattern, _)) in
+                paths.iter_mut().zip(&bar.values).zip(self.inks.iter())
+            {
                 let top = bottom - height(*value);
                 if bottom - top > 0.0 {
                     let segment =
                         grid.snap_rect(Rect::from_min_max(pos2(left, top), pos2(right, bottom)));
-                    *path = rectangle(std::mem::take(path), segment);
+                    *path = pattern.add(std::mem::take(path), segment);
                 }
                 bottom = top;
             }
+        };
+        let fill = |painter: &Painter, paths: &[Path]| {
+            for (path, (_, color)) in paths.iter().zip(self.inks.iter()) {
+                painter.fill_path(path, FillRule::NonZero, *color);
+            }
+        };
+        let mut paths = vec![Path::new(); self.inks.len()];
+        for (index, bar) in self.bars.iter().enumerate() {
+            if picked.is_none_or(|(picked, _)| picked != index) {
+                stack(&mut paths, index, bar);
+            }
         }
-        for (path, color) in paths.iter().zip(self.colors.iter()) {
-            painter.fill_path(path, FillRule::NonZero, *color);
+        fill(painter, &paths);
+        if let Some((index, _)) = picked {
+            let mut paths = vec![Path::new(); self.inks.len()];
+            stack(&mut paths, index, &self.bars[index]);
+            fill(&painter.in_palette(PICKED), &paths);
         }
         if let Some((value, color)) = self.reference {
             let y = rect.bottom() - height(value);
@@ -204,6 +287,7 @@ pub fn ChartLegend(
     series: Prop<Vec<ChartSeries>>,
     #[prop(default = Vec::new())] values: Prop<Vec<String>>,
 ) -> NodeId {
+    let theme = use_theme();
     let series = series.memo();
     let values = values.memo();
     let rows = create_memo(move || (0..series.with(Vec::len)).collect::<Vec<_>>());
@@ -211,7 +295,23 @@ pub fn ChartLegend(
         <List spacing=LEGEND_SPACING>
             <ForEach value={rows}>|place: usize| {
                 let entry = create_memo(move || series.with(|series| series.get(place).cloned()));
-                let color = create_memo(move || entry.with(|entry| entry.as_ref().map_or(ColorRole::None, |entry| entry.color)));
+                let ink = create_memo(move || {
+                    entry.with(|entry| Some(series_ink(entry.as_ref()?, place, &theme)))
+                });
+                let plain = create_memo(move || {
+                    let solid = ink.get().filter(|(pattern, _)| *pattern == Pattern::Solid);
+                    solid.map_or(ColorRole::None, |(_, color)| ColorRole::Custom(color))
+                });
+                let patterned = Prop::dynamic(move || {
+                    let ink = ink.get().filter(|(pattern, _)| *pattern != Pattern::Solid);
+                    Rc::new(move |painter: &Painter, rect: Rect| {
+                        if let Some((pattern, color)) = ink {
+                            let rect = painter.pixel_grid().snap_rect(rect);
+                            let path = pattern.add(Path::new(), rect);
+                            painter.fill_path(&path, FillRule::NonZero, color);
+                        }
+                    }) as Draw
+                });
                 let name = create_memo(move || entry.with(|entry| entry.as_ref().map(|entry| entry.label.clone()).unwrap_or_default()));
                 let value = create_memo(move || values.with(|values| values.get(place).cloned().unwrap_or_default()));
                 view! {
@@ -223,9 +323,11 @@ pub fn ChartLegend(
                         <Frame
                             width={Length::Size(SWATCH)}
                             height={Length::Size(SWATCH)}
-                            fill={color}
+                            fill={plain}
                             radius=Radius::Xs
-                        />
+                        >
+                            <Drawing draw={patterned} />
+                        </Frame>
                         <ListItem grow=1.0>
                             <Text style=TextStyle::CAPTION>{name}</Text>
                         </ListItem>

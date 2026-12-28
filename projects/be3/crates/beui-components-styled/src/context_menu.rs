@@ -667,8 +667,8 @@ fn MenuCard(on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
 
 fn row_background(focused: bool, pointed: bool) -> ColorRole {
     match (focused, pointed) {
-        (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::State(StateShade::Pressed),
+        (true, _) => ColorRole::Picked,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     }
 }

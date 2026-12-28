@@ -50,7 +50,7 @@ fn EmojiRow(handle: CompletionRowHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match highlighted.get() {
-        true => ColorRole::AccentSoft,
+        true => ColorRole::Picked,
         false => ColorRole::None,
     });
     view! {
