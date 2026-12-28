@@ -60,7 +60,7 @@ pub trait Layer {
 
     /// A layer that paces frames (an XR headset) blocks for the next one and returns
     /// its predicted display time. While any layer paces, the runner turns vsync off
-    /// and keeps framing a window with no size (minimised), unseen at its last size.
+    /// and keeps framing a window with no size, unseen at its last size.
     fn pace(&mut self) -> Option<Instant> {
         None
     }
