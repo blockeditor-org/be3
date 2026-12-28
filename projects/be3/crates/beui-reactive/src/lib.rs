@@ -15,6 +15,7 @@ pub use arena::live_values;
 mod async_memo;
 mod computation;
 mod handed_on;
+mod key_order;
 mod keyed;
 mod loading;
 mod memo;
@@ -35,7 +36,8 @@ pub use computation::{
     create_linked_signal,
 };
 pub use handed_on::{HandedOn, before_handed_on, on_handed_on};
-pub use keyed::{KeyedItems, KeyedStore, Mapping, OwnedKeyedStore, SortedItem, numbered};
+pub use key_order::{KeyOrder, Numbered, Reordered};
+pub use keyed::{KeyedItems, KeyedStore, Mapping, OwnedKeyedStore, SortedItem};
 pub use loading::{Boundary, ErrorBoundary, Pending, Ready, hold};
 pub use memo::{Compute, Fresh, FromPrevious, Memo, create_memo};
 pub use reader::Reader;

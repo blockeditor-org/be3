@@ -25,7 +25,7 @@ use beui_core_html::css;
 use beui_core_html::document::{create, set_insets, set_style};
 use beui_core_html::insets::Role;
 use beui_core_html::rows::{Watch, follow_row, main_length, spacer, start_within, visible_span};
-use beui_reactive::numbered;
+use beui_reactive::KeyOrder;
 
 const ROW_LIMIT: usize = 4096;
 const FIRST_REACH: f32 = 1024.0;
@@ -39,8 +39,7 @@ struct Rows<K: Clone + Hash + Eq + 'static> {
     slot: SlotId,
     owner: Option<ScopeContext>,
     direction: Cell<Direction>,
-    keys: RefCell<Vec<(K, usize)>>,
-    sizes: RefCell<HashMap<(K, usize), f32>>,
+    order: RefCell<KeyOrder<K>>,
     metrics: RefCell<RowMetrics>,
     items: KeyedItems<(K, usize), NodeId>,
     shown: Cell<(usize, usize)>,
@@ -62,29 +61,16 @@ struct Rows<K: Clone + Hash + Eq + 'static> {
 }
 
 impl<K: Clone + Hash + Eq + 'static> Rows<K> {
-    fn set_keys(&self, keys: Vec<K>) {
-        let keys = numbered(keys);
-        if *self.keys.borrow() == keys {
+    fn set_keys(&self, keys: &[K]) {
+        let Some(changed) = self.order.borrow_mut().set(keys) else {
             return;
-        }
-        let entries = {
-            let mut sizes = self.sizes.borrow_mut();
-            let indices: HashMap<&(K, usize), usize> =
-                keys.iter().enumerate().map(|(at, key)| (key, at)).collect();
-            sizes.retain(|key, _| indices.contains_key(key));
-            let mut entries: Vec<(usize, f32)> = sizes
-                .iter()
-                .map(|(key, length)| (indices[key], *length))
-                .collect();
-            entries.sort_unstable_by_key(|(at, _)| *at);
-            entries
         };
         if let Some(fill) = self.fill {
-            fill.keys(keys.iter().map(|(key, _)| key.clone()).collect());
+            fill.keys(Rc::from(keys));
         }
-        let estimated = self.metrics.borrow().estimated();
-        *self.metrics.borrow_mut() = RowMetrics::measured(keys.len(), estimated, entries);
-        *self.keys.borrow_mut() = keys;
+        self.metrics
+            .borrow_mut()
+            .reorder(changed.first, &changed.before);
         self.stale.set(true);
         beui_core_html::frame::request_frame();
     }
@@ -94,8 +80,7 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
         if self.metrics.borrow().estimated() == estimated {
             return;
         }
-        self.sizes.borrow_mut().clear();
-        let count = self.keys.borrow().len();
+        let count = self.order.borrow().keys().len();
         *self.metrics.borrow_mut() = RowMetrics::new(count, estimated);
         self.stale.set(true);
         beui_core_html::frame::request_frame();
@@ -131,7 +116,7 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
     }
 
     fn build(&self, range: (usize, usize)) {
-        let keys = self.keys.borrow()[range.0..range.1].to_vec();
+        let keys = self.order.borrow().keys()[range.0..range.1].to_vec();
         let mapping = match &self.owner {
             Some(owner) if owner.is_alive() => owner.run(|| self.items.map(keys)),
             _ => self.items.map(keys),
@@ -156,7 +141,8 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
     /// Hands each built row its place, forgets the rows no longer built, and tells the
     /// handle, if any.
     fn place(&self, (start, end): (usize, usize)) {
-        let keys = self.keys.borrow();
+        let order = self.order.borrow();
+        let keys = order.keys();
         let built = &keys[start.min(keys.len())..end.min(keys.len())];
         let mut places = self.places.borrow_mut();
         let kept: be_lib_stable_hash::HashSet<&(K, usize)> = built.iter().collect();
@@ -184,7 +170,7 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
                 })
             })
             .collect();
-        drop((places, nodes, keys));
+        drop((places, nodes, order));
         fill.rows(rows);
     }
 
@@ -203,18 +189,12 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
     fn measure(&self) -> bool {
         let direction = self.direction.get();
         let (start, _) = self.shown.get();
-        let keys = self.keys.borrow();
         let mut metrics = self.metrics.borrow_mut();
-        let mut sizes = self.sizes.borrow_mut();
         let mut changed = false;
         for (at, node) in self.nodes.borrow().iter().enumerate() {
             let index = start + at;
-            let (Some(key), Some(length)) = (keys.get(index), main_length(*node, direction)) else {
-                continue;
-            };
-            if metrics.record(index, length) {
-                sizes.insert(key.clone(), length);
-                changed = true;
+            if let Some(length) = main_length(*node, direction) {
+                changed |= metrics.record(index, length);
             }
         }
         changed
@@ -228,7 +208,7 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
         };
         let (from, _) = self.shown.get();
         let built = self.nodes.borrow().iter().position(|built| *built == node);
-        let same = built.is_some_and(|at| self.keys.borrow().get(from + at) == Some(&key));
+        let same = built.is_some_and(|at| self.order.borrow().keys().get(from + at) == Some(&key));
         let direction = self.direction.get();
         let Some(now) = start_within(self.list, node, direction).filter(|_| same) else {
             return;
@@ -241,7 +221,8 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
 
     fn keep(&self, window: Option<(f32, f32)>) {
         let (from, to) = self.shown.get();
-        let keys = self.keys.borrow();
+        let order = self.order.borrow();
+        let keys = order.keys();
         let named = self.anchor.borrow().as_ref().and_then(|anchor| {
             let at = keys.get(from..to)?.iter().position(|key| key == anchor)?;
             Some(from + at)
@@ -327,8 +308,7 @@ where
         slot,
         owner: owner_scope(),
         direction: Cell::new(Direction::Vertical),
-        keys: RefCell::default(),
-        sizes: RefCell::default(),
+        order: RefCell::default(),
         metrics: RefCell::new(RowMetrics::new(0, 0.0)),
         items: KeyedItems::new(move |numbered: (K, usize)| {
             let place = create_signal(0);
@@ -357,7 +337,7 @@ where
     let held = Rc::clone(&rows);
     create_binding(move || {
         let keys = keys.get();
-        untrack(|| held.set_keys(keys));
+        untrack(|| held.set_keys(&keys));
     });
     untrack(|| rows.lay_out());
     beui_core_html::document::set_state(list, Box::new(Rc::clone(&rows)));
@@ -370,10 +350,6 @@ where
 /// Where the row of `key` starts along `list`, from the sizes measured so far, as natively.
 pub(crate) fn row_offset<K: Clone + Hash + Eq + 'static>(list: NodeId, key: &K) -> Option<f32> {
     let rows = beui_core_html::document::state::<Rc<Rows<K>>>(list)?;
-    let index = rows
-        .keys
-        .borrow()
-        .iter()
-        .position(|numbered| numbered.0 == *key && numbered.1 == 0)?;
+    let index = rows.order.borrow().place(&(key.clone(), 0))?;
     Some(rows.metrics.borrow().position(index))
 }

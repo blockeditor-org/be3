@@ -1527,7 +1527,8 @@ pub fn TextArea(
     let shown = create_memo(move || {
         content.track();
         state.with_snapshot(|snapshot| {
-            let hidden: Vec<Range<usize>> = snapshot.folds.iter().map(Fold::hidden).collect();
+            let mut hidden: Vec<Range<usize>> = snapshot.folds.iter().map(Fold::hidden).collect();
+            hidden.sort_unstable_by_key(|lines| lines.start);
             (snapshot.lines.count(), hidden)
         })
     });
@@ -1538,9 +1539,14 @@ pub fn TextArea(
     });
     let visible = create_memo(move || {
         shown.with(|(count, hidden)| {
-            (0..*count)
-                .filter(|line| !hidden.iter().any(|lines| lines.contains(line)))
-                .collect::<Vec<usize>>()
+            let mut visible = Vec::with_capacity(*count);
+            let mut next = 0;
+            for lines in hidden {
+                visible.extend(next..lines.start);
+                next = next.max(lines.end);
+            }
+            visible.extend(next..*count);
+            visible
         })
     });
     let cursors = create_set_selector(move || {
