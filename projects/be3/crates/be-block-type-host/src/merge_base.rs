@@ -1,10 +1,10 @@
-//! The base of a merge no commit makes (`be_block_commit::MergeBase::Replayed`): a commit both
+//! The base of a merge no commit makes (`be_block_store::MergeBase::Replayed`): a commit both
 //! sides hold, with the entries of the session's order both count replayed on it by the block's
 //! type (projects/be3/decisions/a_merge_base_replays_the_shared_entries.md).
 
 use be_block_client::{ClientError, Peer, SharedJournal, Write};
-use be_block_commit::{CommitId, SharedEntries};
-use be_block_store::ObjectStore;
+use be_block_commit::CommitId;
+use be_block_store::{ObjectStore, SharedEntries};
 use be_sdk_type_api::ops::{Connection, OpError};
 use be_sdk_type_api::replicas::embed as replicas;
 use be_sdk_type_api::{Failure, Loaded, LoadedCommit, Ticket, Written};

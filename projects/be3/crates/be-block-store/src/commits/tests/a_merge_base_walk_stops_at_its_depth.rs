@@ -1,7 +1,5 @@
 use super::*;
 
-use be_block_store::ObjectStore;
-
 /// What the walk found, and how many commits it reached.
 fn walk(
     store: &CommitStore<MemoryStore>,

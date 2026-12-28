@@ -4,9 +4,7 @@ use std::{
 };
 
 use be_block::OrganizationPolicies;
-use be_block_commit::{
-    Commit, CommitId, CommitStore, Descent, DescentWalk, MergeBase, MergeBaseWalk, now_milliseconds,
-};
+use be_block_commit::{Commit, CommitId, now_milliseconds};
 use be_block_content::{BlockContent, BlockMetadata, Entries, Root, derived_metadata};
 use be_block_graph::{Access, BlockParent};
 use be_block_keys::{RecoveryPublic, RecoverySecret};
@@ -15,8 +13,11 @@ use be_block_protocol::{
     HistoryEntry, JournalBase, JournalSeal, KeyKind, KeySet, Listing, ObjectChange,
     OrganizationKind, OrganizationRole, PublishOutcome, ReferenceChange, ServerAccount, WrappedBy,
 };
-use be_block_store::{ChunkerConfig, Keyring, Manifest, ObjectStore, StoreError, Vault};
-use be_lib_parts::{Hash, LoadedPart, Part, Stored};
+use be_block_store::{
+    CommitStore, Descent, DescentWalk, Keyring, MergeBase, MergeBaseWalk, ObjectStore, StoreError,
+    Vault,
+};
+use be_lib_parts::{ChunkerConfig, Hash, LoadedPart, Manifest, Part, Stored};
 use uuid::Uuid;
 
 use crate::{
@@ -409,7 +410,7 @@ pub enum Reconciled {
         base: Option<CommitId>,
         /// The entries both sides count that `base` lacks, which it stands with replayed on it
         /// (`MergeBase::Replayed`).
-        shared: Option<be_block_commit::SharedEntries>,
+        shared: Option<be_block_store::SharedEntries>,
         ours: CommitId,
         theirs: CommitId,
     },
@@ -5534,7 +5535,7 @@ impl<S: ObjectStore> Peer<S> {
         let vault = self.commits.vault();
         let mut objects = Vec::new();
         for part in parts {
-            let manifest = be_block_store::Manifest {
+            let manifest = be_lib_parts::Manifest {
                 content_type: Uuid::nil(),
                 root: Some(*part),
             };

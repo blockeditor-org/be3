@@ -15,7 +15,7 @@ be-type-image = { path = "../be-type-image" }
 uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
-be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-commit = { path = "../be-block-commit" }
 be-sdk-test = { path = "../be-sdk-test" }
 
 [lints]

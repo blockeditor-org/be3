@@ -6,8 +6,8 @@ use std::sync::{
 use be_block_content::{BlockContent, BlockMetadata, ContentError, Signer};
 use be_block_graph::BlockParent;
 use be_block_protocol::Listing;
-use be_block_store::{ChunkerConfig, MemoryStore, ObjectStore, StoreError};
-use be_lib_parts::Hash;
+use be_block_store::{Keyring, MemoryStore, ObjectStore, StoreError};
+use be_lib_parts::{ChunkerConfig, Hash};
 use be_server::Running;
 use uuid::Uuid;
 
@@ -16,7 +16,6 @@ use be_block_graph::Access;
 use be_block_keys::{Authority, Entry, Grant, Level, Record, RecoveryPhrase, Reduced, Step};
 use be_block_keys::{CarriedKey, EntryHash, Heads, Party, RecoveryPublic};
 use be_block_protocol::KeyKind;
-use be_block_store::Keyring;
 use be_type_image::{ImageContent, ImageHeader};
 use be_type_text::{TextBlock, TextContent};
 

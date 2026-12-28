@@ -8,8 +8,8 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 use be_block_client::{ClientError, Peer};
 use be_block_commit::CommitId;
-use be_block_store::Manifest;
 use be_block_type_host::Merged;
+use be_lib_parts::Manifest;
 use be_sdk_type_api::{Change, ClientId, Description};
 use std::sync::Mutex;
 use tokio::sync::{mpsc::UnboundedSender, oneshot};

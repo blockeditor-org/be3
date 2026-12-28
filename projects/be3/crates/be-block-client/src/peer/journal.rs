@@ -2,10 +2,10 @@
 //! order since its last seal, sealed with the block's key, kept on the server and in this
 //! device's refs database.
 
-use be_block_commit::{CommitId, Descent, SharedEntries};
+use be_block_commit::CommitId;
 use be_block_protocol::{Journal, JournalBase, JournalEntry};
 use be_block_session::Submission;
-use be_block_store::ObjectStore;
+use be_block_store::{Descent, ObjectStore, SharedEntries};
 use be_lib_parts::Hash;
 use uuid::Uuid;
 

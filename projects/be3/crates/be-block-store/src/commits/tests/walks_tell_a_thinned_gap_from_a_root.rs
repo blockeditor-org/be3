@@ -1,7 +1,5 @@
 use super::*;
 
-use be_block_store::ObjectStore;
-
 /// Retention thins a block's early history (one commit a minute in its first hour), so a walk
 /// can meet a commit the store lacks: past it lies more history, not a root.
 #[test]

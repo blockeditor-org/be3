@@ -14,7 +14,7 @@ be-block-model = { path = "../be-block-model" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-protocol = { path = "../be-block-protocol" }
-be-block-session = { path = "../be-block-session", default-features = false }
+be-block-session = { path = "../be-block-session" }
 be-block-store = { path = "../be-block-store" }
 be-lib-parts = { path = "../be-lib-parts" }
 be-lib-build-id = { path = "../be-lib-build-id" }

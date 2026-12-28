@@ -27,7 +27,6 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -45,7 +44,6 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -63,7 +61,6 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -81,7 +78,6 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -99,7 +95,6 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -117,7 +112,6 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -135,7 +129,6 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],
@@ -153,7 +146,6 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//third-party/rust:pollster-0.4.0",
             ],
             "test_features": [],

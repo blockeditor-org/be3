@@ -1,7 +1,5 @@
 use super::*;
 
-use be_block_store::ObjectStore;
-
 /// A commit written on a seal keeps the seal's place as the server thins the seal away, and with
 /// it what it holds of the order: another device's seal of the same entries is the base.
 #[test]

@@ -23,10 +23,10 @@ Why the stack is split this way: `projects/be3/decisions/block_stack_separates_d
 ## The layers
 
 ```
-be-lib-parts           hashes, parts, the written form         everything content passes
-be-block-store         objects, chunking, encryption            client + server
-be-block-commit        commit DAG, retention, merge             client + server
-be-block-session       sealing lease, order, resume             client + server
+be-lib-parts           hashes, parts, chunking, manifests       everything content passes
+be-block-store         objects, encryption, commits, retention  hosts + server, no app
+be-block-commit        what a commit is, merge                  client + server
+be-block-session       sealing lease, order                     client + server
 be-block-graph         parents, edges, access, refcounts        server (and host mirror)
 be-block-protocol      the wire format (`be3:server`)           client + server
 be-block-keys          account-level cryptography               client + server

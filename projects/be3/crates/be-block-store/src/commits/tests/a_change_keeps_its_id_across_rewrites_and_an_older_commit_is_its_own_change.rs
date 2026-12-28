@@ -1,4 +1,4 @@
-use be_block_store::Manifest;
+use be_lib_parts::Manifest;
 
 use super::*;
 

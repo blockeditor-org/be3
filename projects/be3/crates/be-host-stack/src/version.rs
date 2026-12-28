@@ -9,9 +9,7 @@ use std::sync::Mutex;
 use be_block_repository::{Action, Kept, Operation, View, masked, scope_mask};
 
 use be_block_client::{ClientError, Peer, Saved, Write};
-use be_block_commit::{
-    ChangeId, Commit, CommitId, CommitKind, Descent, MergeBase, MergeBaseWalk, now_milliseconds,
-};
+use be_block_commit::{ChangeId, Commit, CommitId, CommitKind, now_milliseconds};
 use be_block_content::{
     BlockContent, BlockMetadata, Root,
     be_block_model::BlockRef,
@@ -20,9 +18,9 @@ use be_block_content::{
 use be_block_graph::BlockParent;
 use be_block_protocol::ErrorCode;
 use be_block_repository::{Checkout, CheckoutConflict, ConflictKind, MAIN_BRANCH, Repository};
-use be_block_store::Manifest;
+use be_block_store::{Descent, MergeBase, MergeBaseWalk};
 use be_block_vcs::{Entry, Side, Tree};
-use be_lib_parts::Hash;
+use be_lib_parts::{Hash, Manifest};
 use be_sdk_api::{
     BlockIdRole, ConflictSide, VersionBranch, VersionChange, VersionChangeKind, VersionCommand,
     VersionCommit, VersionOperation, VersionStatus,

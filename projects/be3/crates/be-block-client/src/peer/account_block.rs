@@ -15,7 +15,8 @@ use be_block_model::Edit;
 use be_block_protocol::{
     ErrorCode, KeySet, OrganizationKind, OrganizationRole, WrappedBy, WrappedKey,
 };
-use be_block_store::{ChunkerConfig, MemoryStore, StoreError};
+use be_block_store::{MemoryStore, StoreError};
+use be_lib_parts::ChunkerConfig;
 use uuid::Uuid;
 
 use super::{Peer, PeerConfig, Saved};

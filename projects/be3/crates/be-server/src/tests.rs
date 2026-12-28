@@ -1,6 +1,6 @@
 use std::{path::PathBuf, time::Duration};
 
-use be_block_commit::{Commit, CommitId, CommitStore};
+use be_block_commit::{Commit, CommitId};
 use be_block_graph::BlockParent;
 use be_block_protocol::{
     Authenticated, BlockSummary, ChangeCursor, ClientId, DeviceLoginAnswer, DeviceLoginStep, Done,
@@ -8,9 +8,8 @@ use be_block_protocol::{
     Listing, ObjectLength, Op, OrganizationRole, PairingMessage, PutKeys, Query, SessionEvent,
     SessionSend, SessionState, Target, Topic, UploadUrl, WrappedBy, WrappedKey, WriteError, server,
 };
-use be_block_session::{Resume, resume};
-use be_block_store::{ChunkerConfig, ContentKey, Keyring, MemoryStore, ObjectStore, Vault};
-use be_lib_parts::Hash;
+use be_block_store::{CommitStore, ContentKey, Keyring, MemoryStore, ObjectStore, Vault};
+use be_lib_parts::{ChunkerConfig, Hash};
 use be_wasm_ops::net::{Caller, Peer, Stream};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::oneshot;

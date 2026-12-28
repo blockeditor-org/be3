@@ -1,5 +1,6 @@
 use be_block_content::BlockMetadata;
-use be_block_store::{ChunkerConfig, ContentKey, Keyring, Manifest, MemoryStore, Vault};
+use be_block_store::{ContentKey, Keyring, MemoryStore, Vault};
+use be_lib_parts::{ChunkerConfig, Manifest};
 use uuid::Uuid;
 
 use super::*;

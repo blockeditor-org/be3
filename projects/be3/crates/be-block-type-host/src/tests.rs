@@ -5,7 +5,7 @@ use be_block_client::{ClientError, Credentials, Peer, PeerConfig, RefsDb};
 use be_block_commit::CommitId;
 use be_block_content::BlockContent;
 use be_block_graph::BlockParent;
-use be_block_store::Manifest;
+use be_lib_parts::Manifest;
 use be_sdk_type_api::{Description, EditorId};
 use be_sdk_type_testing::ledger::Ledger;
 use be_sdk_type_testing::probe::{self, Probe};

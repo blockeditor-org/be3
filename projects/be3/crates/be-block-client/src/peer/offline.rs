@@ -1,10 +1,10 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use be_block_commit::{CommitId, Descent, MergeBase, now_milliseconds};
+use be_block_commit::{CommitId, now_milliseconds};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{BlockSummary, ErrorCode, Listing, PublishOutcome};
-use be_block_store::ObjectStore;
+use be_block_store::{Descent, MergeBase, ObjectStore};
 use be_lib_parts::Hash;
 use uuid::Uuid;
 

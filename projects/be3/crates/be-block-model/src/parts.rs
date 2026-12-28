@@ -27,8 +27,7 @@ use std::{
     rc::Rc,
 };
 
-use be_block_store::{ChunkerConfig, first_chunk};
-use be_lib_parts::{Hash, LoadedPart, PartRef};
+use be_lib_parts::{ChunkerConfig, Hash, LoadedPart, PartRef, first_chunk};
 use be_wasm_schema::{Error, Items, Key, MAX_DEPTH, Reader, Wire, Writer};
 use uuid::Uuid;
 

@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use crate::{DAY, HOUR, MINUTE, WEEK, commit::CommitId};
+use be_block_commit::{CommitId, DAY, HOUR, MINUTE, WEEK};
+
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bucket {

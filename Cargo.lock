@@ -1215,7 +1215,6 @@ dependencies = [
  "be-block-graph",
  "be-block-input",
  "be-block-model",
- "be-block-store",
  "be-lib-parts",
  "be-lib-ui-preferences",
  "be-sdk-manifest",
@@ -1286,7 +1285,6 @@ dependencies = [
 name = "be-block-commit"
 version = "0.1.0"
 dependencies = [
- "be-block-store",
  "be-lib-diff",
  "be-lib-parts",
  "be-wasm-schema",
@@ -1389,7 +1387,6 @@ version = "0.1.0"
 dependencies = [
  "be-block-commit",
  "be-block-model-derive",
- "be-block-store",
  "be-lib-diff",
  "be-lib-parts",
  "be-lib-sequence",
@@ -1452,7 +1449,6 @@ version = "0.1.0"
 dependencies = [
  "be-block-commit",
  "be-block-protocol",
- "be-block-store",
  "be-lib-parts",
  "be-wasm-schema",
  "uuid",
@@ -1462,6 +1458,7 @@ dependencies = [
 name = "be-block-store"
 version = "0.1.0"
 dependencies = [
+ "be-block-commit",
  "be-block-keys",
  "be-lib-parts",
  "be-wasm-schema",
@@ -1550,6 +1547,7 @@ dependencies = [
  "be-block-content",
  "be-block-repository",
  "be-block-store",
+ "be-lib-parts",
  "be-wasm-schema",
  "uuid",
 ]
@@ -3585,7 +3583,6 @@ dependencies = [
  "be-block-commit",
  "be-block-content",
  "be-block-model",
- "be-block-store",
  "be-sdk-type-guest",
  "be-wasm-schema",
  "pollster",

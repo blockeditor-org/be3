@@ -5,7 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-commit = { path = "../be-block-commit" }
 be-block-content = { path = "../be-block-content" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
