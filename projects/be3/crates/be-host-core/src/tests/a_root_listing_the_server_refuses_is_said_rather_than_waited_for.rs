@@ -12,8 +12,8 @@ fn a_root_listing_the_server_refuses_is_said_rather_than_waited_for() {
         (shared.graph.ready(be_host_stack::Query::Roots)).then_some(())
     });
     be_host_stack::fail_listings(be_host_stack::Query::Roots, "The server gave up.");
-    let view = opens(&mut core, |opening| {
-        matches!(opening, Some(Opening::Failed(_)))
+    let view = opens(&mut core, |view| {
+        matches!(view.opening, Some(Opening::Failed(_)))
     });
     let Some(Opening::Failed(failure)) = view.opening else {
         unreachable!()
@@ -22,6 +22,6 @@ fn a_root_listing_the_server_refuses_is_said_rather_than_waited_for() {
     assert_eq!(failure.detail, "The server gave up.");
 
     be_host_stack::refetch(be_host_stack::Query::Roots);
-    opens(&mut core, |opening| opening.is_none());
+    opens(&mut core, |view| view.settings.is_some());
     let _ = std::fs::remove_dir_all(&data);
 }

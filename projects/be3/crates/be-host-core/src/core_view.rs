@@ -9,8 +9,8 @@ use be_host_stack::accounts::SavedAccount;
 pub use be_wasm_stack_api::CoreWait;
 use be_wasm_stack_api::Invitation;
 use be_wasm_stack_api::{
-    AgentRow, AgentsArea, CoreView, DefaultServer, Keeps, Leaving, NotOpened, OpenableBlock,
-    Opening, OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, NotOpened, OpenableBlock, Opening,
+    OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, Refusal, SessionKind, SessionRow,
     SessionsArea, SetAside, UnlockArea, UnsentEdit,
 };
@@ -65,10 +65,7 @@ impl StackState {
         let failed = be_host_stack::failed().filter(|failed| failed.tries.is_none() || lacks);
         if let Some(detail) = unopened {
             return Some(Opening::Failed(OpeningFailure {
-                why: match status.local {
-                    true => NotOpened::Unreadable(Keeps::Organization),
-                    false => NotOpened::Settings,
-                },
+                why: NotOpened::Settings,
                 detail,
                 tries: None,
             }));

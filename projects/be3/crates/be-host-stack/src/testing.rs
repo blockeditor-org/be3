@@ -416,3 +416,34 @@ impl Member {
             .expect("the host's message goes");
     }
 }
+
+/// Saves `content` in `block`, made at the root where it is not there yet, of a local account whose
+/// stack, that of `config`, does not run.
+pub fn save_locally<C: be_block_content::BlockContent>(
+    config: &crate::Config,
+    block: Uuid,
+    content: &C,
+) {
+    let directory = &config.data_dir;
+    let peer = be_block_client::Peer::local(
+        be_block_client::PeerConfig::new(
+            String::new(),
+            be_block_keys::RecoverySecret::from_bytes(config.identity),
+            be_block_client::Credentials::Token(String::new()),
+        )
+        .organization(Some(config.organization))
+        .refs(crate::refs_in(directory).expect("the refs open")),
+        config.account,
+        config.organization,
+        be_block_store::FileStore::open(directory.join("be-objects")).expect("the objects open"),
+    )
+    .expect("the account opens");
+    runtime().block_on(async {
+        (peer
+            .ensure::<C>(block, be_block_graph::BlockParent::Root)
+            .await)
+            .expect("the block is there");
+        let head = peer.newest_head(block).await.expect("its head is known");
+        (peer.save(block, content, head).await).expect("the content is saved");
+    });
+}

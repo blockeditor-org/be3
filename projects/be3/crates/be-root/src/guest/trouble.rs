@@ -92,9 +92,7 @@ impl RootView {
             NotOpened::Unreadable(_) => {
                 "The data on this device was made by another version of the app and can't be opened."
             }
-            NotOpened::Settings => {
-                "This account's settings were made by another version of the app and can't be opened."
-            }
+            NotOpened::Settings => "This account's settings can't be opened.",
             NotOpened::Unreached => {
                 "The server can't be reached, and there is no copy on this device to open."
             }
@@ -231,8 +229,8 @@ pub(super) fn FailureCard(
         match remedy.get() {
         Some(Remedy::StartOver(Keeps::Accounts)) => EVERY_ACCOUNT.to_owned(),
         Some(Remedy::StartOver(keeps)) => match (keeps, core.with(RootView::is_local)) {
-            (Keeps::Organization, true) => "This removes the blocks of this account. They are kept nowhere else and are lost for good.".to_owned(),
-            (Keeps::Organization, false) => "This removes this device's copy of this organization. It is downloaded again from the server, and changes that never reached the server are lost.".to_owned(),
+            (Keeps::Organization(_), true) => "This removes the blocks of this account. They are kept nowhere else and are lost for good.".to_owned(),
+            (Keeps::Organization(_), false) => "This removes this device's copy of this organization. It is downloaded again from the server, and changes that never reached the server are lost.".to_owned(),
             (_, _) => "This removes this device's copies of the blocks of every account. The blocks of a local account are kept nowhere else and are lost for good. The others are downloaded again from their server, and changes that never reached it are lost.".to_owned(),
         },
         _ => losing_all(&format!("{EVERY_ACCOUNT} This device's settings go too. Then it quits."), losing.get()),
