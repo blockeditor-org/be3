@@ -50,8 +50,9 @@ pub const ANSWER_WAIT: Duration = Duration::from_secs(5);
 /// before it. The server is asked then whether it has caught up (`server::Server::caught_up`), and
 /// a read still unanswered as it says so fails (`ClientError::Unanswered`), so whoever asked can say
 /// so and ask again. The server answers calls in turn, so one it still works out, or whose answer is
-/// on its way, however slow it or the line, comes first. What changes something waits as long as
-/// the connection lives: asked twice, it could be done twice.
+/// on its way, however slow it or the line, comes first: one that hangs in the server for ever is
+/// waited for as long as its connection lives. So does what changes something: asked twice, it
+/// could be done twice.
 pub const READ_WAIT: Duration = Duration::from_secs(30);
 
 pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, ClientError>> + Send>>;
