@@ -4,13 +4,13 @@ use super::*;
 fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     // The window: a large layer below, a small one above it, each with its last present.
     let drawn = vec![
-        (layer(1, 0.0, 1000.0), (7, 6, None)),
-        (layer(2, 100.0, 20.0), (3, 2, None)),
+        (layer(1, 0.0, 1000.0), presented(7, 6, None)),
+        (layer(2, 100.0, 20.0), presented(3, 2, None)),
     ];
 
     let moved = vec![
-        (layer(1, 0.0, 1000.0), (7, 6, None)),
-        (layer(2, 130.0, 20.0), (3, 2, None)),
+        (layer(1, 0.0, 1000.0), presented(7, 6, None)),
+        (layer(2, 130.0, 20.0), presented(3, 2, None)),
     ];
     let damage = changed_area(&drawn, &moved, 1.0).expect("the same layers");
     assert_eq!(
@@ -20,8 +20,8 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     );
 
     let redrawn = vec![
-        (layer(1, 0.0, 1000.0), (7, 6, None)),
-        (layer(2, 100.0, 20.0), (4, 3, None)),
+        (layer(1, 0.0, 1000.0), presented(7, 6, None)),
+        (layer(2, 100.0, 20.0), presented(4, 3, None)),
     ];
     let damage = changed_area(&drawn, &redrawn, 1.0).expect("the same layers");
     assert_eq!(
@@ -32,8 +32,8 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     // The large layer presented again, naming the caret it changed: only that part of it.
     let caret = Rect::from_min_max(pos2(300.0, 40.0), pos2(302.0, 56.0));
     let typed = vec![
-        (layer(1, 0.0, 1000.0), (8, 7, Some(vec![caret]))),
-        (layer(2, 100.0, 20.0), (3, 2, None)),
+        (layer(1, 0.0, 1000.0), presented(8, 7, Some(vec![caret]))),
+        (layer(2, 100.0, 20.0), presented(3, 2, None)),
     ];
     let damage = changed_area(&drawn, &typed, 1.0).expect("the same layers");
     assert_eq!(
@@ -51,8 +51,8 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         vec![(zoomed, serials)]
     };
     let damage = changed_area(
-        &zoomed(3.0, (7, 6, None)),
-        &zoomed(3.0, (8, 7, Some(vec![caret]))),
+        &zoomed(3.0, presented(7, 6, None)),
+        &zoomed(3.0, presented(8, 7, Some(vec![caret]))),
         1.0,
     )
     .expect("the same layers");
@@ -64,8 +64,8 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     // At a fractional scale its edges fall between the window's pixels, which the point around
     // it covers.
     let damage = changed_area(
-        &zoomed(1.5, (7, 6, None)),
-        &zoomed(1.5, (8, 7, Some(vec![caret]))),
+        &zoomed(1.5, presented(7, 6, None)),
+        &zoomed(1.5, presented(8, 7, Some(vec![caret]))),
         1.0,
     )
     .expect("the same layers");
@@ -75,8 +75,8 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         "at 1.5 times, the caret's surface pixel and a point around it"
     );
     let skipped = vec![
-        (layer(1, 0.0, 1000.0), (9, 8, Some(vec![caret]))),
-        (layer(2, 100.0, 20.0), (3, 2, None)),
+        (layer(1, 0.0, 1000.0), presented(9, 8, Some(vec![caret]))),
+        (layer(2, 100.0, 20.0), presented(3, 2, None)),
     ];
     let damage = changed_area(&drawn, &skipped, 1.0).expect("the same layers");
     assert_eq!(

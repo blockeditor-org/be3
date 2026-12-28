@@ -5,8 +5,8 @@
 //! One eye sits before the middle of the picture, so glass bends what is behind it by where it is.
 //! `Glass::lay` places the slabs of a frame, bottom first; each is then drawn (`Glass::draw`) into
 //! the `Picture` once what lies under it is. A pixel of glass shows nothing further from it than
-//! `REACH`, so only what is that near a change is drawn again. How thick glass is, how it bends light and how its
-//! edges shine are constants here and in `glass.wgsl`: all glass is one glass.
+//! `REACH`, so only what is that near a change is drawn again. How thick glass is, how it bends
+//! light and how its edges shine are constants here and in `glass.wgsl`: all glass is one glass.
 
 use be_lib_geometry::{Rect, pos2, vec2};
 use be_lib_ui_types::effect::{EffectPane, HostEffects};
@@ -50,7 +50,6 @@ pub struct GlassPane {
     pub rect: Rect,
     /// The rounding of its corners, from its top left clockwise.
     pub radii: [f32; 4],
-    /// The colour of a plate (`GlassLook::plate`), as sRGB red, green and blue.
     pub look: GlassLook,
 }
 

@@ -13,20 +13,20 @@ fn hosting_glass_changes_no_node_or_rect_of_a_dock() {
         (staged_dock().0, PHONE_VIEWPORT),
     ] {
         let mut harness = Harness::sized(document, viewport);
-        let opaque = laid_out(&mut harness, &[]);
-        let glass = laid_out(&mut harness, &[NAME]);
+        let opaque = laid_out(&mut harness, None);
+        let glass = laid_out(&mut harness, Some(NAME));
         assert!(
             viewport == PHONE_VIEWPORT
                 || !harness.document().effect_panes(WindowId::MAIN).is_empty(),
             "some of it is glass"
         );
         assert_eq!(opaque, glass);
-        assert_eq!(opaque, laid_out(&mut harness, &[]));
+        assert_eq!(opaque, laid_out(&mut harness, None));
     }
 }
 
-fn laid_out(harness: &mut Harness, effects: &[&'static str]) -> Vec<(NodeId, Option<Rect>)> {
-    harness.context().windows().set_hosted_effects(effects);
+fn laid_out(harness: &mut Harness, effect: Option<&'static str>) -> Vec<(NodeId, Option<Rect>)> {
+    harness.context().windows().set_hosted_effect(effect);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     let document = harness.document();

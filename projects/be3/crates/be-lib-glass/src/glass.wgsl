@@ -260,17 +260,25 @@ fn fresnel(c: f32) -> f32 {
   let x = (1.0 - IOR) / (1.0 + IOR);
   return x * x + (1.0 - x * x) * pow(1.0 - clamp(c, 0.0, 1.0), 5.0);
 }
+// `c` as bright as `light`, its hue kept as far as it can be: a colour that can shine no brighter
+// goes towards white.
+fn asBright(c: vec3f, light: f32) -> vec3f {
+  let shown = clamp(c, vec3f(0.0), vec3f(1.0));
+  let is = luminance(shown);
+  if (is > light) { return shown * light / is; }
+  return mix(shown, vec3f(1.0), clamp((light - is) / max(1.0 - is, 1e-4), 0.0, 1.0));
+}
 // What is behind keeps its hue, made stronger, while its brightness is held to where text on the
 // glass can be read. Nothing is laid over it, so colour comes through and black stays black.
 fn stained(c: vec3f, stain: f32) -> vec3f {
   let light = luminance(c);
   if (stain > 0.0) {
     let held = stain * (1.0 - exp(-light * 1.15 / stain));
-    return max(vec3f(held) + (c - vec3f(light)) * (held / max(light, 1e-4)) * 1.45, vec3f(0.0));
+    return asBright(vec3f(held) + (c - vec3f(light)) * (held / max(light, 1e-4)) * 1.45, held);
   }
   if (stain < 0.0) {
     let held = -stain + (0.90 + stain) * pow(clamp(light, 0.0, 1.0), 0.7);
-    return clamp(vec3f(held) + (c - vec3f(light)) * min(1.9, 0.55 * held / max(light, 0.02)), vec3f(0.0), vec3f(1.0));
+    return asBright(vec3f(held) + (c - vec3f(light)) * min(1.9, 0.55 * held / max(light, 0.02)), held);
   }
   return c;
 }

@@ -30,7 +30,7 @@ fn an_effect_stands_for_a_frames_plain_outline_but_not_for_one_over_it() {
         output.main().shapes().iter().any(ring)
     };
     assert!(ringed(&harness.frame(Vec::new())));
-    harness.context().windows().set_hosted_effects(&["ripples"]);
+    harness.context().windows().set_hosted_effect(Some("ripples"));
     assert!(!ringed(&harness.frame(Vec::new())));
     over.set(true);
     assert!(ringed(&harness.frame(Vec::new())));

@@ -232,9 +232,8 @@ impl Document {
         if let Some(flashes) = &self.flashes {
             flashes.prune(now);
         }
-        let effects = ctx.windows().hosted_effects();
-        let hosted_anew = self.painted_effects != effects;
-        self.painted_effects = effects;
+        let effect = ctx.windows().hosted_effect();
+        let hosted_anew = std::mem::replace(&mut self.painted_effect, effect) != effect;
         if self.arena.take_everything() || hosted_anew {
             self.damage.everything();
             self.paint_cache.get_mut().clear();
