@@ -40,7 +40,7 @@ fn edits_that_do_not_read_go_as_their_block_opens_and_no_others() {
         let mut kept = rows(block);
         for row in &mut kept {
             if row.table == damaged {
-                row.value = Some(vec![0xff]);
+                row.value = Some(vec![EDITS_FORM, 0xff]);
             }
         }
         kept.extend(rows(other));

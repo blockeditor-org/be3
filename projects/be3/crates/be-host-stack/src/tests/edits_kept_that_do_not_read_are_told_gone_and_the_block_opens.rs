@@ -27,11 +27,12 @@ fn edits_kept_that_do_not_read_are_told_gone_and_the_block_opens() {
     wait_for_count(block, 5);
     kill();
 
-    // Its journal and the edits kept for its replica (`Table::JournalEntry`, `Table::OpenEdit`).
+    // Its journal and the edits kept for its replica (`Table::JournalEntry`, `Table::OpenEdit`),
+    // in the form this build keeps edits in and damaged after.
     let changed = rusqlite::Connection::open(directory.join(crate::REFS_FILE))
         .and_then(|database| {
             database.execute(
-                "UPDATE refs SET value = X'ff' WHERE kind IN (12, 39) AND instr(key, ?1) > 0",
+                "UPDATE refs SET value = X'01ff' WHERE kind IN (12, 39) AND instr(key, ?1) > 0",
                 [block.as_bytes()],
             )
         })

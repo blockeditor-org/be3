@@ -102,6 +102,16 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    `CanvasTransform`, `CanvasPoint`, `CanvasPathPoint`, `CanvasBinding` and `CanvasPointsFrame`.
    Depends on: step 4.
 
+Right after the freeze:
+
+6. **A block whose damaged row the server cannot make good can be started over.** A damaged `Unsure`,
+   `Awaited`, `LogHead` or `LogForks` row of a block a server has keeps it closed at every start
+   (`Table::unread`). The page offers to go on without it, only for a damaged row, never for a newer
+   build's. `LogHead` and `LogForks` are never fetched again in silence, as they guard against a
+   server that rewrites its log: the page says that this device can no longer tell whether what it
+   saw of the log before was changed.
+   Depends on: step 3.
+
 ## When another type is frozen
 
 No step freezes these; whichever does has more to settle than its bytes.
