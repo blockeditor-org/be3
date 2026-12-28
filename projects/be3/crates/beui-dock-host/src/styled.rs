@@ -17,9 +17,9 @@ pub use crate::unstyled::{
 };
 use crate::unstyled::{
     DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCurves,
-    DockDialogHandle, DockDialogSheetHandle, DockGripHandle, DockPlateHandle, DockPlateShape,
-    DockPreviewHandle, DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle,
-    DockSwitcherHandle, DockTabHandle,
+    DockDialogHandle, DockDialogSheetHandle, DockGripHandle, DockLoadingHandle, DockPlateHandle,
+    DockPlateShape, DockPreviewHandle, DockSplitterHandle, DockStackHandle, DockStripHandle,
+    DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
 };
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
@@ -168,8 +168,15 @@ pub fn DockHost(
             away={move |handle: DockAwayHandle| view! {
                 <DockAwayFace handle />
             }}
-            loading={move |late: Memo<bool>| view! {
-                <Frame fill=ColorRole::Background fill_insets=true>
+            loading={move |DockLoadingHandle { late, moving }: DockLoadingHandle| view! {
+                <Pane
+                    material=Material::Plate
+                    reach={move || match moving.get() {
+                        true => Sides::symmetric(0.0, PLATE_REACH),
+                        false => Sides::all(PLATE_REACH),
+                    }}
+                    fill_insets=true
+                >
                     <List spacing=Space::None>
                         <Show value={late}>
                             <ListItem grow=1.0>
@@ -177,7 +184,7 @@ pub fn DockHost(
                             </ListItem>
                         </Show>
                     </List>
-                </Frame>
+                </Pane>
             }}
             stack={move |handle: DockStackHandle| view! {
                 <DockStackBar handle />

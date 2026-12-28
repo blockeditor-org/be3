@@ -209,12 +209,13 @@ pub struct DockPlateShape {
     pub edges: InsetSides,
 }
 
-impl DockPlateShape {
-    /// A phone's: the page has all of the screen's width.
-    const WHOLE: Self = Self {
-        floating: false,
-        edges: InsetSides::ALL,
-    };
+/// What stands over a page that has yet to open, all across a phone.
+#[derive(Clone, Copy)]
+pub struct DockLoadingHandle {
+    /// Whether it has taken long enough to be told of.
+    pub late: Memo<bool>,
+    /// Whether the page moves aside, with another beside it.
+    pub moving: Memo<bool>,
 }
 
 /// What a pane lays its shown tab's body on, below or beside its tabs.
@@ -409,7 +410,7 @@ struct State {
     empty: RenderFn<LeafId, NodeId>,
     fullscreen: RenderFn<NodeId, NodeId>,
     away: RenderFn<DockAwayHandle, NodeId>,
-    loading: Option<RenderFn<Memo<bool>, NodeId>>,
+    loading: Option<RenderFn<DockLoadingHandle, NodeId>>,
     chrome: RenderFn<DockChromeHandle, NodeId>,
     plate: RenderFn<DockPlateHandle, NodeId>,
     bar: RenderFn<DockBarHandle, NodeId>,
@@ -1358,9 +1359,13 @@ impl State {
 
     fn plate_shape(&self, pane: LeafId) -> Memo<DockPlateShape> {
         let dock = *self;
+        let stage = use_context::<compact::StageEdges>();
         create_memo(move || {
             if dock.mode.get() != DockMode::Tiled {
-                return DockPlateShape::WHOLE;
+                return DockPlateShape {
+                    floating: false,
+                    edges: stage.map_or(InsetSides::ALL, |compact::StageEdges(edges)| edges),
+                };
             }
             // Parting for a pane beside it in its tab, the page lies as its pane there would.
             let kept = dock.kept_within(pane);
@@ -2126,7 +2131,7 @@ pub(crate) struct DockConfig {
     pub(crate) empty: RenderFn<LeafId, NodeId>,
     pub(crate) fullscreen: Option<RenderFn<NodeId, NodeId>>,
     pub(crate) away: Option<RenderFn<DockAwayHandle, NodeId>>,
-    pub(crate) loading: Option<RenderFn<Memo<bool>, NodeId>>,
+    pub(crate) loading: Option<RenderFn<DockLoadingHandle, NodeId>>,
     pub(crate) chrome: Option<RenderFn<DockChromeHandle, NodeId>>,
     pub(crate) plate: Option<RenderFn<DockPlateHandle, NodeId>>,
     pub(crate) bar: Option<RenderFn<DockBarHandle, NodeId>>,
@@ -2842,12 +2847,15 @@ fn DockStack(dock: State) -> NodeId {
                 beside.set(Some(to));
                 on_cleanup(move || beside.set(None));
                 let covered = create_memo(move || !dock.whole(to));
-                let still = create_memo(|| false);
+                let loading = DockLoadingHandle {
+                    late: create_memo(|| false),
+                    moving: create_memo(|| true),
+                };
                 view! {
                     <Layers>
                         <PagePreview dock tab=to />
                         <Show value={covered}>
-                            <Layers>{dock.loading.map(|loading| loading.call(still))}</Layers>
+                            <Layers>{dock.loading.map(|shown| shown.call(loading))}</Layers>
                         </Show>
                     </Layers>
                 }
@@ -2864,7 +2872,10 @@ fn DockStack(dock: State) -> NodeId {
                 </Frame>
                 <Show value={covered}>
                     <Layers>
-                        {dock.loading.map(|loading| loading.call(late))}
+                        {dock.loading.map(|loading| loading.call(DockLoadingHandle {
+                            late,
+                            moving: create_memo(move || slid.with(Option::is_some)),
+                        }))}
                         <Unpressable />
                     </Layers>
                 </Show>

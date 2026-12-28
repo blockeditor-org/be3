@@ -39,6 +39,8 @@ const BAR_PADDING: Space = Space::Xs;
 /// How far behind the bar the page is whole, where only the bar's round ends show it: from there it
 /// fades out to the window's edge, so that what a phone shows there (its clock) is read over it.
 const FADE_BEHIND: Space = Space::Md;
+/// How much of it is hidden there, but on e-paper, where nothing is half hidden.
+const VEIL: f32 = 0.7;
 /// What its round ends keep of what it holds.
 const BAR_ENDS: Space = Space::Md;
 const BAR_SPACING: Space = Space::Xs2;
@@ -111,6 +113,10 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         ThemeKind::EPaper => Sides::ZERO,
         _ => Sides::ZERO.bottom(covers.get().top + fade_length),
     });
+    let veil = create_memo(move || match theme.get() {
+        ThemeKind::EPaper => 1.0,
+        _ => VEIL,
+    });
     // Over the page lie what it fades into above the bar, where a phone's clock is too, and the bar,
     // which takes what is pressed between its buttons.
     let [over, slab] = std::array::from_fn(|_| NodeRef::new());
@@ -125,7 +131,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                             inert=true
                             @test_id={"dock.stack.fade"}
                         >
-                            <Pane material=Material::Veil />
+                            <Frame fill=ColorRole::Background opacity={veil} />
                         </Frame>
                     </primitives::Frame>
                 </ListItem>

@@ -245,7 +245,8 @@ it at once, also in a dock restored on another page.
 
 A page opened in a stacked dock slides in over the one it was opened from, from the frame it is opened
 in, while what it holds opens (`arriving.rs`). Its body and its menu come once the page is whole
-(`State::whole`), in place wherever the slide is; until then a cover takes its presses. One still opening
+(`State::whole`), in place wherever the slide is; until then a cover takes its presses, a plate where the dock
+is glass, so that the bar shows it and not the page beneath. One still opening
 as it comes to rest says that it loads, and a moment later (`LOADING_GRACE`) is uncovered as it is, for
 its app to say what it waits for. The dock's bar stays still over the pages: what it holds of each
 (`DockStackPage`) follows the one value the pages move by (`DockStackHandle::moving`, a `PageMove`: where
