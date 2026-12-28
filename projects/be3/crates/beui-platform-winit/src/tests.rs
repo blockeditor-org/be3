@@ -1,5 +1,6 @@
 use super::*;
 
+mod a_frame_asked_for_runs_without_the_redraw_that_never_comes;
 mod a_held_field_turns_on_no_input_method_until_it_is_tapped;
 mod a_key_is_named_by_its_layout_and_placed_by_its_evdev_code;
 mod a_redraw_that_never_comes_holds_input_back_only_briefly;

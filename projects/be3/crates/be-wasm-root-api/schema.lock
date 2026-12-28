@@ -172,6 +172,7 @@ enum HostCommand
   19 DeleteDeviceData
   20 StayOpen
   21 Refuse
+  22 Raise
 
 struct HostConfigureDisplaysArgs
   1 config
