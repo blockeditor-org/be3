@@ -16,6 +16,11 @@ fn an_editor_still_opening_after_patience_still_gets_the_place() {
             !reveals.is_empty(),
             "an editor still opening at {seconds}s keeps the place waiting"
         );
+        assert_eq!(
+            reveals.gives_up_at(),
+            None,
+            "nothing is to be looked at again for it"
+        );
     }
 
     let mut told = Vec::new();

@@ -387,6 +387,13 @@ fn with<R>(act: impl FnOnce(&mut Host) -> R) -> R {
     HOST.with(|host| act(&mut host.borrow_mut()))
 }
 
+impl Host {
+    fn stands_at(&mut self, now: Instant) {
+        let started = *self.started.get_or_insert(now);
+        self.now = now.saturating_duration_since(started);
+    }
+}
+
 pub struct Frame {
     pub now: Option<Instant>,
     pub wall: Option<Duration>,
@@ -427,8 +434,7 @@ pub fn start(frame: Frame) {
         host.presents_late = frame.presents_late;
         host.held = frame.held;
         if let Some(now) = frame.now {
-            let started = *host.started.get_or_insert(now);
-            host.now = now.saturating_duration_since(started);
+            host.stands_at(now);
         }
         if let Some(wall) = frame.wall {
             host.wall = wall;
@@ -439,6 +445,13 @@ pub fn start(frame: Frame) {
         host.output = Output::default();
     });
     deliver();
+}
+
+/// Moves the time `now` answers to the clock's, where no frame does (`start`): the stack's
+/// instance steps rather than draws.
+pub fn step_clock() {
+    let now = clock();
+    with(|host| host.stands_at(now));
 }
 
 pub fn finish() -> Output {
