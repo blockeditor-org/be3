@@ -3392,10 +3392,9 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
     }
 }
 
+/// What the pane `leaf` shows of `shown`, a tab of it.
 #[component]
-fn DockTabBody(dock: State, leaf: LeafId) -> NodeId {
-    let state = dock.state;
-    let shown = create_memo(move || state.with(|state| state.active_tab(leaf)));
+fn DockTabBody(dock: State, leaf: LeafId, shown: Memo<Option<TabId>>) -> NodeId {
     let occupied = create_memo(move || shown.with(Option::is_some));
     view! {
         <List spacing=0.0>
