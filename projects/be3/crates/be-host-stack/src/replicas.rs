@@ -183,11 +183,7 @@ impl be_block_type_host::Host for Shared {
             held.locked.contains(&block)
         };
         if !locked || status.unreadable.is_none() {
-            let told = status
-                .unreadable
-                .as_ref()
-                .map(|why| (why.as_str(), status.misread));
-            super::worker::set_unreadable(shared, block, told);
+            super::worker::set_unreadable(shared, block, Some(status));
         }
     }
 

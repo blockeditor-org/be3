@@ -91,13 +91,15 @@ pub fn changed_by_newer(what: &str) -> String {
 }
 
 /// What the person is told in place of a block whose content does not open: `misread` says why
-/// this build does not read it, or None that it was not had. The host logs the reason in full.
-pub fn unopened(misread: Option<Misread>) -> &'static str {
+/// this build does not read it, or None that it was not had, `gone` for good or not. The host logs
+/// the reason in full.
+pub fn unopened(misread: Option<Misread>, gone: bool) -> &'static str {
     match misread {
         Some(Misread::Newer) => {
             "A newer version of be-host changed this. Update this device to open it."
         }
         Some(Misread::Damaged) => "This is damaged, so it can't be read.",
+        None if gone => "Part of this was lost, so it can't be opened.",
         None => "Not all of this is available on this device, so it can't be opened.",
     }
 }
