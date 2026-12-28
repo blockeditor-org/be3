@@ -56,7 +56,7 @@ mod web {
     use beui_types::{Rect, pos2, vec2};
     use wasm_bindgen::JsCast;
 
-    use beui_types::drive::{Description, describe, ids, render, waited};
+    use beui_types::drive::{Description, describe, ids, render, still_waiting, waited};
     use beui_types::target::{locate, place, shown_at};
 
     use super::{Command, Line, hidden, parse};
@@ -357,13 +357,10 @@ mod web {
                 _ => {}
             }
             if wall_milliseconds() > deadline {
-                let what = match present {
-                    true => "no line of the tree contains",
-                    false => "a line of the tree still contains",
-                };
                 return Err(format!(
-                    "after {}s {what} {text:?}; the tree:\n{}",
+                    "after {}s {}; the tree:\n{}",
                     timeout.as_secs_f32(),
+                    still_waiting(&lines, text, over, present),
                     render(&lines)
                 ));
             }
