@@ -252,6 +252,9 @@ Read in the code, not seen.
   rest of the metadata the head defines, which it reads from that commit (`prepare_write`), so it
   fails and the block stays unreadable. Done when: such a block is reset, its name taken from the
   server's copy of the metadata where that opens.
+- **A past version some of which does not read says nothing of it.** `BlockInfo::unreadable` tells
+  of what an open replica said (`Status::misread`), and a preview of a past version has none
+  (projects/be3/crates/be-host-stack/src/revisions.rs). Done when: the bar shows above one too.
 - **A blank refused after a restart stays in the outbox.** A reset cut off as it publishes waits
   there (`Pending::whole`). When another device saved over the damaged head meanwhile, the drain
   answers `Drained::Diverged`, and the merge needs the damaged commit as its base, so it fails and
