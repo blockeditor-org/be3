@@ -47,9 +47,9 @@ pub fn Toggle(
         None => checked,
     };
     let disabled = action_disabled(action.as_ref(), disabled);
-    let label = create_memo(move || label.get());
-    let glyph = create_memo(move || glyph.get());
-    let icon_only = create_memo(move || icon_only.get());
+    let label = label.memo();
+    let glyph = glyph.memo();
+    let icon_only = icon_only.memo();
     let tooltip = create_memo(move || match icon_only.get() {
         true => tooltip.get(),
         false => String::new(),
@@ -59,8 +59,8 @@ pub fn Toggle(
     let active = create_signal(false);
     let focused = create_signal(false);
     let (by_pointer, by_key) = crate::press::pressed_by_either(active);
-    let disabled = create_memo(move || disabled.get());
-    let mixed = create_memo(move || mixed.get());
+    let disabled = disabled.memo();
+    let mixed = mixed.memo();
 
     let accessibility = accessibility.unwrap_or_else(|| Prop::Static(Node::new(role)));
     component_accessibility(create_memo(move || {

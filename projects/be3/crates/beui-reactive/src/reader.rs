@@ -1,6 +1,6 @@
 use crate::async_memo::AsyncMemo;
 use crate::loading::Ready;
-use crate::memo::Memo;
+use crate::memo::{Memo, create_memo};
 use crate::runtime::check_tracked_read;
 use crate::signal::{Get, ReadSignal, Signal};
 use crate::source::Source;
@@ -44,6 +44,17 @@ impl<T: 'static> Reader<T> {
     /// instead when the result changes less often than what it reads.
     pub fn new(read: impl Fn() -> T + 'static) -> Self {
         Self(Held::Function(store(Box::new(read))))
+    }
+
+    /// A memo of what it reads: the memo itself where it reads one, so nothing is made for it.
+    pub fn memo(self) -> Memo<T>
+    where
+        T: Clone + PartialEq,
+    {
+        match self.0 {
+            Held::Memo(memo) => memo,
+            _ => create_memo(move || self.get()),
+        }
     }
 
     pub fn is_alive(&self) -> bool {

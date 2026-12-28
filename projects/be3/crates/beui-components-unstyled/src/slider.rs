@@ -88,7 +88,7 @@ pub fn Slider(
     let current = create_memo(move || value.get().clamp(min, max));
     let fraction = create_memo(move || scale.fraction_of(current.get(), min, max));
     let focused = create_signal(false);
-    let disabled = create_memo(move || disabled.get());
+    let disabled = disabled.memo();
 
     let accessibility = crate::labelled_node(Role::Slider, accessibility, label);
     component_accessibility(create_memo(move || {

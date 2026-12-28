@@ -142,7 +142,7 @@ where
                 .map(|option| option_key(option))
         })
     });
-    let disabled = create_memo(move || disabled.get());
+    let disabled = disabled.memo();
     let root = SelectRoot {
         trigger: NodeRef::new(),
         keys: create_memo(move || {
@@ -162,7 +162,7 @@ where
             }
         }),
         chosen,
-        title: create_memo(move || label.get()),
+        title: label.memo(),
         disabled,
         lists: [ComponentRef::new(), ComponentRef::new()],
         sheet: create_signal(false),

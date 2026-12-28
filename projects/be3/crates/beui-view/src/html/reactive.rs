@@ -74,7 +74,7 @@ pub(crate) fn stacked_at(
 }
 
 pub(crate) fn focus_ring(focused: Prop<bool>) -> Memo<bool> {
-    beui_core_html::focus::focus_ring(create_memo(move || focused.get()))
+    beui_core_html::focus::focus_ring(focused.memo())
 }
 
 pub(crate) fn focus_visible() -> bool {

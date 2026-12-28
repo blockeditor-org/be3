@@ -84,7 +84,7 @@ impl Place {
 pub fn AtPlace(place: Prop<Place>, #[prop(children)] content: Build<NodeId>) -> NodeId {
     match place {
         Prop::Static(place) => Placed::Fixed(place),
-        place => Placed::Changing(create_memo(move || place.get())),
+        place => Placed::Changing(place.memo()),
     }
     .provide();
     content.call()

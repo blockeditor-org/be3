@@ -76,7 +76,7 @@ pub fn ChoiceItem<T>(
 where
     T: 'static,
 {
-    let label = create_memo(move || label.get());
+    let label = label.memo();
     ChoiceItem {
         key: next_key(),
         value,
@@ -156,7 +156,7 @@ pub fn Choice<T>(
 where
     T: Clone + Eq + Hash + 'static,
 {
-    let values = create_memo(move || values.get());
+    let values = values.memo();
     let roving = Roving::new(
         values,
         create_memo(move || selected.get()),
@@ -215,7 +215,7 @@ where
         cursor,
         ..
     } = state;
-    let label = create_memo(move || label.get());
+    let label = label.memo();
     let selected = state.selector.memo({
         let value = value.clone();
         move || Some(value.clone())

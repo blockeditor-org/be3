@@ -31,7 +31,7 @@ pub fn NumberInput(
     on_preview: Callback<Option<f64>>,
     on_scrub: Callback<ValueDrag>,
 ) -> NodeId {
-    let label = create_memo(move || label.get());
+    let label = label.memo();
     view! {
         <unstyled::NumberInput
             value

@@ -45,7 +45,7 @@ pub fn Table(
     children: Children<ListItem>,
 ) -> NodeId {
     let heading = create_memo(move || TableColumn::new(heading.get()));
-    let columns = create_memo(move || columns.get());
+    let columns = columns.memo();
     view! {
         <unstyled::Table label>
             <List spacing=Space::None>
@@ -74,7 +74,7 @@ fn TableHeader(heading: Memo<TableColumn>, columns: Memo<Vec<TableColumn>>) -> N
 
 #[component]
 fn ColumnHeading(weight: f32, column: Prop<TableColumn>) -> ListItem {
-    let column = create_memo(move || column.get());
+    let column = column.memo();
     let title = create_memo(move || column.with(|column| column.title.clone()));
     let caption = create_memo(move || column.with(|column| column.caption.clone()));
     let label = create_memo(move || spoken(&title.get(), &caption.get()));
@@ -98,7 +98,7 @@ pub fn TableRow(
     #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
     Place::Row.provide();
-    let label = create_memo(move || label.get());
+    let label = label.memo();
     view! {
         <unstyled::TableRow>
             <List spacing=Space::None>
@@ -133,8 +133,8 @@ pub fn TableCell(
     #[prop(default = String::new())] caption: Prop<String>,
     #[prop(default = TextColor::Default)] color: Prop<TextColor>,
 ) -> ListItem {
-    let text = create_memo(move || text.get());
-    let caption = create_memo(move || caption.get());
+    let text = text.memo();
+    let caption = caption.memo();
     let label = create_memo(move || spoken(&text.get(), &caption.get()));
     view! {
         <ListItem grow=CELL_WEIGHT>
