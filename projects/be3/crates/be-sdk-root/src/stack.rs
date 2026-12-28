@@ -189,6 +189,7 @@ pub fn respawns(started: std::time::Duration, stopped: std::time::Duration) -> b
 }
 
 use be_wasm_stack_api::{STAGED_APP, STAGED_ENTRY};
+use uuid::Uuid;
 
 impl Stack {
     /// Spawns the staged block stack's instance (`STAGED_APP`), as `spawn` does.
@@ -612,7 +613,7 @@ thread_local! {
 /// The host's file is let go of either way. Answered with the file as the editor hears it, its
 /// part in be-wasm-ops' encoding.
 pub async fn store_file(
-    block: [u8; 16],
+    block: Uuid,
     file: &be_wasm_root_api::input::DroppedFile,
 ) -> Result<be_sdk_api::clipboard::StoredFile, String> {
     let writer = STORED.with(|stored| {
@@ -638,7 +639,7 @@ pub async fn store_file(
 
 /// The size of the picture it is, if it is one, and its part.
 async fn stream_file(
-    block: [u8; 16],
+    block: Uuid,
     writer: u64,
     file: u64,
     size: u64,
@@ -1127,9 +1128,12 @@ pub fn relay_push_sync() {
 
 /// The organization and block a notification the root showed opens: its `opens`, the two ids
 /// one after the other.
-fn pressed_block(opens: &[u8]) -> Option<([u8; 16], [u8; 16])> {
+fn pressed_block(opens: &[u8]) -> Option<(Uuid, Uuid)> {
     let (organization, block) = opens.split_first_chunk::<16>()?;
-    Some((*organization, block.try_into().ok()?))
+    Some((
+        Uuid::from_bytes(*organization),
+        Uuid::from_slice(block).ok()?,
+    ))
 }
 
 /// How the stack's instance `stack` answers a push ask of the host's.
@@ -1172,7 +1176,7 @@ async fn push(stack: &Stack, ask: be_wasm_root_api::PushAskKind) -> be_wasm_root
                     shown.map(|shown| be_wasm_root_api::ShownNotification {
                         title: shown.title,
                         body: shown.body,
-                        opens: [shown.organization, shown.block].concat(),
+                        opens: [shown.organization.into_bytes(), shown.block.into_bytes()].concat(),
                     })
                 }),
         ),

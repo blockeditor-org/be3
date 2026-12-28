@@ -258,10 +258,10 @@ const EDITOR: Asker = Some((7, 3));
 /// A move of a note from `from` to `to`, by the id `change`.
 fn moving(change: Uuid, from: Uuid, to: Uuid) -> BlockCommand {
     BlockCommand::Move {
-        change: change.into_bytes(),
-        block_type: NOTE.into_bytes(),
+        change,
+        block_type: NOTE,
         source: be_host_stack::app_graph::location_of(BlockParent::Block(from), None),
-        destination: to.into_bytes(),
+        destination: to,
         is_reference: false,
     }
 }
@@ -301,8 +301,8 @@ fn step_changes(
 /// A placement, by the id `change`, of `block_type` in `parent`, or of a link to it (`linked`).
 fn placing(change: Uuid, block_type: Uuid, parent: BlockParent, linked: bool) -> BlockCommand {
     BlockCommand::Place {
-        change: change.into_bytes(),
-        block_type: block_type.into_bytes(),
+        change,
+        block_type,
         parent: be_host_stack::app_graph::location_of(parent, None),
         linked,
     }
@@ -311,8 +311,8 @@ fn placing(change: Uuid, block_type: Uuid, parent: BlockParent, linked: bool) ->
 /// A delete, by the id `change`, of a block of `block_type` from `source`.
 fn deleting(change: Uuid, block_type: Uuid, source: BlockParent) -> BlockCommand {
     BlockCommand::Delete {
-        change: change.into_bytes(),
-        block_type: block_type.into_bytes(),
+        change,
+        block_type,
         source: be_host_stack::app_graph::location_of(source, None),
     }
 }
@@ -320,10 +320,10 @@ fn deleting(change: Uuid, block_type: Uuid, source: BlockParent) -> BlockCommand
 /// Puts a child of `parent` that is after `from` after `after`, by the id `change`.
 fn reordering(change: Uuid, parent: Uuid, from: Option<Uuid>, after: Option<Uuid>) -> BlockCommand {
     BlockCommand::Reorder {
-        change: change.into_bytes(),
-        parent: parent.into_bytes(),
-        from: from.map(Uuid::into_bytes),
-        after: after.map(Uuid::into_bytes),
+        change,
+        parent,
+        from,
+        after,
     }
 }
 

@@ -5,7 +5,7 @@ use be_type_example_counter::CounterContent;
 
 /// Whether the host refuses `editor` an agent for `block`.
 fn refused(editor: &mut Editor, block: Uuid) -> bool {
-    editor.denied(|| services::create_block_agent(block.into_bytes(), "boat VM".to_owned()))
+    editor.denied(|| services::create_block_agent(block, "boat VM".to_owned()))
 }
 
 /// An app makes agents, and reads what one runs, only if its manifest sets `block_agents`, and
@@ -35,7 +35,7 @@ fn an_app_makes_a_blocks_agent_only_if_its_manifest_allows_and_only_for_its_own_
     let folder = made(BlockParent::Root, "be3.files");
 
     let mut editor = Editor::open(own, CounterContent::CONTENT_TYPE);
-    let agent = Uuid::new_v4().into_bytes();
+    let agent = Uuid::new_v4();
     assert!(refused(&mut editor, own));
     assert!(editor.denied(|| services::rotate_agent_token(agent)));
     assert!(editor.denied(|| services::remove_agent(agent)));

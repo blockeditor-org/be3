@@ -44,7 +44,7 @@ pub fn block_types(manifests: &[Arc<AppManifest>]) -> HashMap<Uuid, BlockTypeDes
                 .flat_map(|manifest| &manifest.block_types)
                 .map(|block_type| block_type.descriptor.clone()),
         )
-        .map(|descriptor| (Uuid::from_bytes(descriptor.block_type), descriptor))
+        .map(|descriptor| (descriptor.block_type, descriptor))
         .collect()
 }
 
@@ -74,7 +74,7 @@ impl Apps {
         if let Some(block_type) = manifest
             .block_types
             .iter()
-            .map(|block_type| Uuid::from_bytes(block_type.content_type()))
+            .map(|block_type| block_type.content_type())
             .find(|block_type| self.types.contains_key(block_type))
         {
             self.errors.push(format!(
@@ -90,7 +90,7 @@ impl Apps {
         }) {
             self.errors.push(format!(
                 "{source}: {} is already the id of an editor that was found first",
-                Uuid::from_bytes(editor.id)
+                editor.id
             ));
             return;
         }
@@ -104,15 +104,13 @@ impl Apps {
         }) {
             self.errors.push(format!(
                 "{source}: {} already has a host component in an app found first",
-                Uuid::from_bytes(host.edits)
+                host.edits
             ));
             return;
         }
         for block_type in &manifest.block_types {
-            self.types.insert(
-                Uuid::from_bytes(block_type.content_type()),
-                block_type.descriptor.clone(),
-            );
+            self.types
+                .insert(block_type.content_type(), block_type.descriptor.clone());
         }
         self.manifests.push(Arc::clone(manifest));
     }
@@ -137,17 +135,13 @@ impl Apps {
     }
 
     fn unprovided(manifest: &AppManifest) -> impl Iterator<Item = Uuid> + '_ {
-        manifest
-            .editors
-            .iter()
-            .flat_map(|editor| {
-                editor
-                    .edits
-                    .block_type()
-                    .into_iter()
-                    .chain(editor.templates.iter().map(|template| template.block_type))
-            })
-            .map(Uuid::from_bytes)
+        manifest.editors.iter().flat_map(|editor| {
+            editor
+                .edits
+                .block_type()
+                .into_iter()
+                .chain(editor.templates.iter().map(|template| template.block_type))
+        })
     }
 }
 
@@ -181,9 +175,7 @@ pub fn exported_whole(content_type: Uuid) -> bool {
         .manifests
         .iter()
         .flat_map(|manifest| &manifest.block_types)
-        .any(|block_type| {
-            block_type.exported_whole && Uuid::from_bytes(block_type.content_type()) == content_type
-        })
+        .any(|block_type| block_type.exported_whole && block_type.content_type() == content_type)
 }
 
 /// Whether an app's manifest says `content_type` counts what is unread (`counts_unread`), so the
@@ -193,9 +185,7 @@ pub fn counts_unread(content_type: Uuid) -> bool {
         .manifests
         .iter()
         .flat_map(|manifest| &manifest.block_types)
-        .any(|block_type| {
-            block_type.counts_unread && Uuid::from_bytes(block_type.content_type()) == content_type
-        })
+        .any(|block_type| block_type.counts_unread && block_type.content_type() == content_type)
 }
 
 /// The levels a block of `content_type` is shared at when it is hosted: an app's manifest names
@@ -207,7 +197,7 @@ pub fn offered_levels(content_type: Uuid) -> Vec<be_sdk_manifest::OfferedLevel> 
         .manifests
         .iter()
         .flat_map(|manifest| &manifest.hosts)
-        .find(|host| host.edits == content_type.into_bytes())
+        .find(|host| host.edits == content_type)
         .map(|host| host.levels.clone())
         .unwrap_or_default()
 }
@@ -215,7 +205,7 @@ pub fn offered_levels(content_type: Uuid) -> Vec<be_sdk_manifest::OfferedLevel> 
 /// Whether the app `app` remaps input: it has an editor for the remapper block, which names the
 /// module among its data files that does.
 pub fn remaps_input(app: &str) -> bool {
-    let remapper = InputRemapperContent::CONTENT_TYPE.into_bytes();
+    let remapper = InputRemapperContent::CONTENT_TYPE;
     apps().manifests.iter().any(|manifest| {
         manifest.identity.id == app
             && manifest
@@ -227,7 +217,7 @@ pub fn remaps_input(app: &str) -> bool {
 
 fn described(content_type: Uuid, name: &str, icon: &str, color: [u8; 3]) -> BlockTypeDescriptor {
     BlockTypeDescriptor {
-        block_type: content_type.into_bytes(),
+        block_type: content_type,
         display_name: name.to_owned(),
         color: Some(color),
         icon_codepoint: icon.to_owned(),

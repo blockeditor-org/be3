@@ -50,8 +50,8 @@ fn an_owner_only_block_is_made_only_in_the_accounts_own_settings() {
         editor
             .ask(|| {
                 blocks::create_block(
-                    Uuid::now_v7().into_bytes(),
-                    CounterContent::CONTENT_TYPE.into_bytes(),
+                    Uuid::now_v7(),
+                    CounterContent::CONTENT_TYPE,
                     parent,
                     Vec::new(),
                     None,
@@ -60,7 +60,7 @@ fn an_owner_only_block_is_made_only_in_the_accounts_own_settings() {
             })
             .take()
     };
-    let within = |block: Uuid| BlockLocation::Block(block.into_bytes());
+    let within = |block: Uuid| BlockLocation::Block(block);
     assert_eq!(make(BlockLocation::Root), Some(Err(OpError::Denied)));
     assert_eq!(make(within(folder)), Some(Err(OpError::Denied)));
     assert_eq!(make(within(hers)), Some(Err(OpError::Denied)));

@@ -45,10 +45,10 @@ fn a_workspace_s_rows_follow_the_order_it_lists_its_children_in() {
         asked.iter().any(|(block, command)| *block == todo.id
             && *command
                 == be_sdk_beui::BlockCommand::Reorder {
-                    change: [0; 16],
+                    change: Uuid::nil(),
                     from: None,
-                    parent: MY_FILES.into_bytes(),
-                    after: Some(notes.id.into_bytes()),
+                    parent: MY_FILES,
+                    after: Some(notes.id),
                 }),
         "the host is asked to put Todo after Notes: {asked:?}"
     );

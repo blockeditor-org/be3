@@ -111,7 +111,7 @@ fn a_host_answers_the_newest_of_two_handshakes_sent_while_the_first_was_checked(
     });
     let joined = MemberEvent::Joined(JoinedMember {
         member,
-        account: viewer.account().into_bytes(),
+        account: viewer.account(),
         level: be_sdk_api::AccessLevel::View,
     });
     let heard = take_member_events_until("admitted the viewer", block, |events| {

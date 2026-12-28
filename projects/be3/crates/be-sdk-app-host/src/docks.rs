@@ -262,9 +262,7 @@ impl Docks {
             tree: self.numbered,
             owner,
             tab,
-            block: placed
-                .map_or(Uuid::nil(), |(_, _, record)| record.block)
-                .into_bytes(),
+            block: placed.map_or(Uuid::nil(), |(_, _, record)| record.block),
         };
         self.tell_root(root, instance, DockUpdate::Joined(joined.clone()));
         let tree = joined.tree;
@@ -679,11 +677,11 @@ impl Docks {
 
     fn prefix(&self, placer: EditorInstanceId, record: &Placed) -> Option<String> {
         if record.frame && record.tab == ViewId::MAIN.0 {
-            return Some(dock_prefix("frame", record.block.into_bytes()));
+            return Some(dock_prefix("frame", record.block));
         }
         let declaration = self.declared.get(&placer)?;
         let tab = declaration.tab(&DockTabPath::own(record.tab))?;
-        Some(dock_prefix(&tab.key, record.block.into_bytes()))
+        Some(dock_prefix(&tab.key, record.block))
     }
 
     fn send(&mut self, to: EditorInstanceId, update: DockUpdate) {

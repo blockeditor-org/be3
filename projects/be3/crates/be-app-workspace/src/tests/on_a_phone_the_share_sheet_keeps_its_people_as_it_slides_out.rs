@@ -22,7 +22,7 @@ fn on_a_phone_the_share_sheet_keeps_its_people_as_it_slides_out() {
         listing,
         Ok(AccessListing {
             grants: vec![AccessGrant {
-                account: Uuid::from_u128(0x3a_00c0).into_bytes(),
+                account: Uuid::from_u128(0x3a_00c0),
                 email: "ada@example.org".to_owned(),
                 display_name: "Ada".to_owned(),
                 administrator: false,
@@ -30,7 +30,7 @@ fn on_a_phone_the_share_sheet_keeps_its_people_as_it_slides_out() {
                 granted: Some(AccessLevel::Edit),
                 inherited: AccessLevel::None,
                 effective: AccessLevel::Edit,
-                source: Some(block.into_bytes()),
+                source: Some(block),
                 waiting: false,
                 through_link: false,
                 guest: false,

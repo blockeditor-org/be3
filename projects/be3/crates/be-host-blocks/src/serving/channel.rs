@@ -38,7 +38,7 @@ impl ChannelNews {
     pub fn follow(&mut self, host: Uuid) -> bool {
         let opens = !self.following && self.waiting.is_empty();
         if opens {
-            self.hear(ChannelEvent::Open(host.into_bytes()));
+            self.hear(ChannelEvent::Open(host));
         }
         opens
     }

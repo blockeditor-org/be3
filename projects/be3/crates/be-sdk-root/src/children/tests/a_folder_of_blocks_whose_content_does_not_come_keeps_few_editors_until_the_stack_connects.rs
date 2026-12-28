@@ -33,7 +33,7 @@ fn a_folder_of_blocks_whose_content_does_not_come_keeps_few_editors_until_the_st
         "and none is tried again by itself"
     );
     assert_eq!(drawing(&children), vec![99, 100], "the last wait on");
-    assert!(!thumbnails::failed([1; 16], &[1]));
+    assert!(!thumbnails::failed(Uuid::from_bytes([1; 16]), &[1]));
 
     // Placed live, one that gave up its editor is opened, as any that shows a picture is.
     assert!(thumbnails::pictured(&children[0].editor));

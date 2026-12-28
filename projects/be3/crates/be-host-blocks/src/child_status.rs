@@ -191,7 +191,7 @@ pub struct OpenedEditor {
 impl OpenedEditor {
     /// Its editor's manifest.
     pub fn manifest(&self) -> Option<&EditorManifest> {
-        self.app.editor(self.editor.into_bytes())
+        self.app.editor(self.editor)
     }
 }
 
@@ -257,7 +257,7 @@ impl Placed {
             .flatten()
             .filter(|child| child.preview == ShownPreview::View)
             .filter_map(|child| match &child.shows {
-                Some(Shown::Block(shown)) => Some(Uuid::from_bytes(shown.block)),
+                Some(Shown::Block(shown)) => Some(shown.block),
                 _ => None,
             })
             .collect()

@@ -98,7 +98,7 @@ fn a_member_that_handshakes_again_is_admitted_again_and_goes_when_banned() {
     let _first = handshake(&mut events, host);
     let joined = MemberEvent::Joined(JoinedMember {
         member,
-        account: viewer.account().into_bytes(),
+        account: viewer.account(),
         level: be_sdk_api::AccessLevel::View,
     });
     take_member_events_until("admitted the viewer", block, |events| {

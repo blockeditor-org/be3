@@ -321,9 +321,9 @@ pub fn state_of(
     unsupported: Option<String>,
 ) -> be_sdk_api::ArtifactState {
     let mut state = be_sdk_api::ArtifactState {
-        block_id: id.into_bytes(),
-        source_type: descriptor.source_type.into_bytes(),
-        source: descriptor.source.into_bytes(),
+        block_id: id,
+        source_type: descriptor.source_type,
+        source: descriptor.source,
         summary: None,
         error,
         regenerating,
@@ -349,7 +349,7 @@ pub fn artifact_editor(
         let name = manifests
             .iter()
             .flat_map(|app| &app.block_types)
-            .find(|kind| kind.descriptor.block_type == source_type.into_bytes())
+            .find(|kind| kind.descriptor.block_type == source_type)
             .map_or("These", |kind| kind.descriptor.display_name.as_str());
         format!("{name} blocks are not exported as \"{exporter}\"")
     })

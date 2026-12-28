@@ -51,7 +51,7 @@ fn a_workspace_opens_on_its_landing_page() {
         .children()
         .iter()
         .filter_map(|placement| match placement.content {
-            ChildContent::Block { block_id, .. } => Some(Uuid::from_bytes(block_id)),
+            ChildContent::Block { block_id, .. } => Some(block_id),
             _ => None,
         })
         .collect();

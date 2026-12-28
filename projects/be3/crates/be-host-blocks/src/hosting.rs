@@ -72,8 +72,8 @@ impl HostedTypes {
         for manifest in manifests {
             for host in &manifest.hosts {
                 types
-                    .entry(Uuid::from_bytes(host.edits))
-                    .or_insert_with(|| (Arc::clone(manifest), Uuid::from_bytes(host.id)));
+                    .entry(host.edits)
+                    .or_insert_with(|| (Arc::clone(manifest), host.id));
             }
         }
         Self(types)

@@ -60,9 +60,9 @@ fn a_block_the_account_may_not_edit_runs_no_host_component() {
         block_agents: false,
         sharing: false,
         hosts: vec![be_sdk_manifest::HostManifest {
-            id: [3; 16],
+            id: Uuid::from_bytes([3; 16]),
             name: "Counter host".to_owned(),
-            edits: block_type.into_bytes(),
+            edits: block_type,
             levels: Vec::new(),
         }],
         workers: Vec::new(),

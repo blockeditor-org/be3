@@ -11,7 +11,7 @@ const FOLDER: Uuid = Uuid::from_u128(0xf01d);
 
 fn described(block_type: Uuid, name: &str) -> BlockTypeDescriptor {
     BlockTypeDescriptor {
-        block_type: block_type.into_bytes(),
+        block_type,
         display_name: name.to_owned(),
         color: None,
         icon_codepoint: String::new(),

@@ -6,7 +6,7 @@ fn a_child_kept_placed_keeps_its_editor_and_one_placed_no_longer_goes() {
     let mut other = placed(place, ChildMode::Live);
     other.child = ChildId(8);
     if let ChildContent::Block { block_id, .. } = &mut other.content {
-        *block_id = [9; 16];
+        *block_id = Uuid::from_bytes([9; 16]);
     }
     let first = reconcile(
         Vec::new(),
@@ -41,7 +41,7 @@ fn a_child_kept_placed_keeps_its_editor_and_one_placed_no_longer_goes() {
     // place of the one it had.
     let mut named = placed(moved, ChildMode::Live);
     if let ChildContent::Block { editor, .. } = &mut named.content {
-        *editor = Some([3; 16]);
+        *editor = Some(Uuid::from_bytes([3; 16]));
     }
     let third = reconcile(second.kept, vec![wanted(named)], &[]);
     assert_eq!(third.opened, vec![0]);
@@ -51,7 +51,7 @@ fn a_child_kept_placed_keeps_its_editor_and_one_placed_no_longer_goes() {
     let refused = reconcile(
         Vec::new(),
         vec![wanted(placed(place, ChildMode::Live))],
-        &[[1; 16]],
+        &[Uuid::from_bytes([1; 16])],
     );
     assert!(refused.opened.is_empty());
     assert!(matches!(

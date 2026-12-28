@@ -22,7 +22,7 @@ fn every_session_and_profile_the_settings_name_is_there_to_choose() {
                 && sessions.map(|it| &it.name).eq([session])
         })
     };
-    let editor = *be_sdk_manifest::WORKSPACE_EDITOR.as_bytes();
+    let editor = be_sdk_manifest::WORKSPACE_EDITOR;
     in_use(CoreCommand::NewSession(editor), "Desk", "Session 2");
     in_use(CoreCommand::NewProfile, "Profile 2", "Session 2");
     be_host_stack::flush_and_send();

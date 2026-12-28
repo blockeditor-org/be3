@@ -27,7 +27,7 @@ use super::{InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable}
 use be_host_base::host;
 use be_host_stack::revisions;
 
-type Visit<'a> = dyn FnMut(&mut [u8; 16]) + 'a;
+type Visit<'a> = dyn FnMut(&mut Uuid) + 'a;
 
 /// Whether the work of a call is no longer wanted. Clones share it.
 #[derive(Clone, Default)]
@@ -211,7 +211,7 @@ impl ListedRevisions {
 #[derive(Default)]
 pub struct RevisionPreview {
     opened: Option<Result<Uuid, Failure>>,
-    asked: Option<Reply<Result<[u8; 16], Failure>>>,
+    asked: Option<Reply<Result<Uuid, Failure>>>,
 }
 
 impl RevisionPreview {
@@ -305,7 +305,7 @@ impl Serving {
                     .get(&instance)
                     .and_then(|entry| entry.role.block())
                     .map(|own| own.id);
-                let block = Uuid::from_bytes(*block);
+                let block = *block;
                 let made_here = !self.app_id.is_empty()
                     && be_host_stack::made_by_app_in_unfiled(block, &self.app_id);
                 !self.block_agents
@@ -339,10 +339,10 @@ impl Serving {
                 access,
                 ..
             } => {
-                let opening = Uuid::from_bytes(*account) == be_block_graph::ANYONE_INSIDE
+                let opening = *account == be_block_graph::ANYONE_INSIDE
                     && be_host_stack::app_graph::access_of(*access) > be_block_graph::Access::None
                     && be_host_stack::app_graph::access_of(*access) <= be_block_graph::Access::View;
-                let block = Uuid::from_bytes(*block);
+                let block = *block;
                 // Whether the server took it, and the block is still the app's, the call
                 // waits on (`made_state`).
                 let made = self
@@ -436,7 +436,6 @@ impl Serving {
                 block,
                 since,
             } => {
-                let block = Uuid::from_bytes(block);
                 let sent = self
                     .blocks
                     .get(&instance)
@@ -465,7 +464,7 @@ impl Serving {
                 self.work(instance, op);
                 let (sender, epoch) = (self.mail.answers.1.clone(), self.epoch);
                 let asked = revisions::Asked::Preview(commit);
-                revisions::request(Uuid::from_bytes(block), asked, move |previewed| {
+                revisions::request(block, asked, move |previewed| {
                     if let revisions::Answered::Previewed(previewed) = previewed {
                         sender.send(Delivered {
                             epoch,
@@ -487,8 +486,7 @@ impl Serving {
                 };
                 match preview.opened.clone() {
                     Some(opened) => {
-                        let opened =
-                            opened.map(|preview| self.local(instance, preview.into_bytes()));
+                        let opened = opened.map(|preview| self.local(instance, preview));
                         self.answer_now(reply, opened);
                     }
                     None => {
@@ -506,7 +504,7 @@ impl Serving {
             } => {
                 let answering = self.answering(instance, reply);
                 let asked = revisions::Asked::Restore(commit);
-                revisions::request(Uuid::from_bytes(block), asked, move |restored| {
+                revisions::request(block, asked, move |restored| {
                     if let revisions::Answered::Restored(restored) = restored {
                         answering.send_or_fail(restored);
                     }
@@ -525,7 +523,6 @@ impl Serving {
                 host.file_saver(instance)(file, Box::new(move |saved| answering.send(saved)));
             }
             Call::ExportBlock { reply, block } => {
-                let block = Uuid::from_bytes(block);
                 if !can_view(block) {
                     let refused = FileSave::Failed("You can't view this block.".to_owned());
                     return self.answer_now(reply, refused);
@@ -546,7 +543,6 @@ impl Serving {
                 });
             }
             Call::ReadPlainFile { reply, block } => {
-                let block = Uuid::from_bytes(block);
                 if !can_view(block) {
                     return self.answer_now(reply, Err(Failure::Denied));
                 }
@@ -566,18 +562,13 @@ impl Serving {
                 name,
             } => {
                 let answering = self.answering(instance, reply);
-                be_host_stack::file_of_content(
-                    Uuid::from_bytes(block_type),
-                    content,
-                    name,
-                    move |file| {
-                        answering.send_or_fail(file.map(|file| SavedFile {
-                            name: file.name.unwrap_or_default(),
-                            mime_type: file.media_type,
-                            data: file.bytes,
-                        }));
-                    },
-                );
+                be_host_stack::file_of_content(block_type, content, name, move |file| {
+                    answering.send_or_fail(file.map(|file| SavedFile {
+                        name: file.name.unwrap_or_default(),
+                        mime_type: file.media_type,
+                        data: file.bytes,
+                    }));
+                });
             }
             Call::ImportBlocks { reply, parent } => {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
@@ -591,8 +582,8 @@ impl Serving {
                 let imported = |imported: Result<(Uuid, Uuid), String>, name: String| {
                     imported.map(|(block, block_type)| {
                         Some(ImportedBlock {
-                            block_id: block.into_bytes(),
-                            block_type: block_type.into_bytes(),
+                            block_id: block,
+                            block_type,
                             name: Some(name),
                         })
                     })
@@ -650,7 +641,6 @@ impl Serving {
                 holder,
             } => {
                 self.services.answers.push(reply.answer(&()));
-                let holder = Uuid::from_bytes(holder);
                 if blocks.is_empty() {
                     crate::cuts::record([]);
                     return;
@@ -659,7 +649,7 @@ impl Serving {
                     return;
                 }
                 let parent = Some(be_block_graph::BlockParent::Block(holder));
-                crate::cuts::record(blocks.into_iter().map(Uuid::from_bytes).map(|block| {
+                crate::cuts::record(blocks.into_iter().map(|block| {
                     let was_parent =
                         be_host_stack::node(block).is_some_and(|node| node.parent == parent);
                     (block, crate::cuts::Cut { holder, was_parent })
@@ -672,7 +662,7 @@ impl Serving {
             } => {
                 let answering = self.answering(instance, reply);
                 let event = ServedEvent::Changes(Changes::Step {
-                    changes: changes.into_iter().map(Uuid::from_bytes).collect(),
+                    changes,
                     undone,
                     reply: Box::new(move |stepped| answering.send(stepped)),
                 });
@@ -694,7 +684,7 @@ impl Serving {
                         !editable(parent) || be_host_stack::out_of_reach(parent)
                     });
                 let mut pasted = Vec::new();
-                for block in blocks.into_iter().map(Uuid::from_bytes) {
+                for block in blocks {
                     let cut = crate::cuts::take(block);
                     let Some(node) =
                         be_host_stack::node(block).filter(|node| node.access.can_view())
@@ -722,10 +712,10 @@ impl Serving {
                             false => editable && keeps_reference(cut.holder, block),
                         })
                         .map(|cut| cut.holder)
-                        .map(|holder| self.local(instance, holder.into_bytes()));
+                        .map(|holder| self.local(instance, holder));
                     pasted.push(PastedBlock {
-                        block_id: self.local(instance, block.into_bytes()),
-                        block_type: node.content_type.into_bytes(),
+                        block_id: self.local(instance, block),
+                        block_type: node.content_type,
                         moved,
                         cut_from,
                     });
@@ -737,7 +727,6 @@ impl Serving {
                 source,
                 parent,
             } => {
-                let source = Uuid::from_bytes(source);
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
                     return self.answer_now(reply, Err(Failure::Denied));
                 };
@@ -754,8 +743,8 @@ impl Serving {
                         be_host_stack::import(&bytes, parent, created_by.as_deref()).map(
                             |(block, block_type)| {
                                 Some(ImportedBlock {
-                                    block_id: block.into_bytes(),
-                                    block_type: block_type.into_bytes(),
+                                    block_id: block,
+                                    block_type,
                                     name: None,
                                 })
                             },
@@ -765,7 +754,6 @@ impl Serving {
             }
             Call::ListAccess { reply, block } => {
                 let answering = self.answering(instance, reply);
-                let block = Uuid::from_bytes(block);
                 let levels = be_host_stack::node(block)
                     .map(|node| be_host_stack::apps::offered_levels(node.content_type))
                     .unwrap_or_default();
@@ -780,10 +768,7 @@ impl Serving {
                 access,
             } => {
                 let answering = self.answering(instance, reply);
-                let (block, access) = (
-                    Uuid::from_bytes(block),
-                    be_host_stack::app_graph::access_of(access),
-                );
+                let (block, access) = (block, be_host_stack::app_graph::access_of(access));
                 // An app without `sharing` gets here only to open a block it made: that waits
                 // for the server to take the create, so a block it named that the server
                 // already holds, unseen here, is never opened.
@@ -803,7 +788,7 @@ impl Serving {
                         Made::Lost => return answering.send(Err(Failure::Denied)),
                     }
                 }
-                be_host_stack::set_access(block, Uuid::from_bytes(account), access, move |set| {
+                be_host_stack::set_access(block, account, access, move |set| {
                     answering.send_or_fail(set)
                 });
             }
@@ -813,22 +798,18 @@ impl Serving {
                 account,
             } => {
                 let answering = self.answering(instance, reply);
-                be_host_stack::transfer_ownership(
-                    Uuid::from_bytes(block),
-                    Uuid::from_bytes(account),
-                    move |set| answering.send_or_fail(set),
-                );
+                be_host_stack::transfer_ownership(block, account, move |set| {
+                    answering.send_or_fail(set)
+                });
             }
             Call::AcceptOwnership { reply, block } => {
                 let answering = self.answering(instance, reply);
-                be_host_stack::accept_ownership(Uuid::from_bytes(block), move |set| {
-                    answering.send_or_fail(set)
-                });
+                be_host_stack::accept_ownership(block, move |set| answering.send_or_fail(set));
             }
             Call::SetMute { reply, block, mode } => {
                 let answering = self.answering(instance, reply);
                 be_host_stack::set_mute(
-                    Uuid::from_bytes(block),
+                    block,
                     be_host_stack::app_graph::mute_of(mode),
                     move |set| answering.send_or_fail(set),
                 );
@@ -858,17 +839,14 @@ impl Serving {
                 access,
             } => {
                 let answering = self.answering(instance, reply);
-                let offer = (
-                    Uuid::from_bytes(block),
-                    be_host_stack::app_graph::access_of(access),
-                );
+                let offer = (block, be_host_stack::app_graph::access_of(access));
                 be_host_stack::make_contact_link(Some(offer), move |made| {
                     answering.send_or_fail(made.map(SecretText::from))
                 });
             }
             Call::ListShareLinks { reply, block } => {
                 let answering = self.answering(instance, reply);
-                be_host_stack::list_share_links(Uuid::from_bytes(block), move |listed| {
+                be_host_stack::list_share_links(block, move |listed| {
                     answering.send_or_fail(listed.map(|links| {
                         links
                             .into_iter()
@@ -877,7 +855,7 @@ impl Serving {
                                 access: be_host_stack::app_graph::level_of(row.access),
                                 admits: be_host_stack::app_graph::admits_of(row.admits),
                                 url: url.into(),
-                                maker: row.maker.into_bytes(),
+                                maker: row.maker,
                                 maker_name: row.maker_name,
                                 opened_by: row.opened_by.map(|_| row.opened_by_name),
                             })
@@ -893,7 +871,7 @@ impl Serving {
             } => {
                 let answering = self.answering(instance, reply);
                 be_host_stack::make_share_link(
-                    Uuid::from_bytes(block),
+                    block,
                     be_host_stack::app_graph::access_of(access),
                     be_host_stack::app_graph::link_admits(admits),
                     move |made| answering.send_or_fail(made.map(SecretText::from)),
@@ -902,20 +880,18 @@ impl Serving {
             Call::RevokeShareLink { reply, block, link } => {
                 let answering = self.answering(instance, reply);
                 match Uuid::parse_str(&link) {
-                    Ok(link) => be_host_stack::revoke_share_link(
-                        Uuid::from_bytes(block),
-                        link,
-                        move |revoked| answering.send_or_fail(revoked),
-                    ),
+                    Ok(link) => be_host_stack::revoke_share_link(block, link, move |revoked| {
+                        answering.send_or_fail(revoked)
+                    }),
                     Err(_) => answering.send_or_fail(Err("That is not a share link.".to_owned())),
                 }
             }
             Call::CreateBlockAgent { reply, block, name } => {
                 let answering = self.answering(instance, reply);
-                be_host_stack::create_block_agent(Uuid::from_bytes(block), name, move |made| {
+                be_host_stack::create_block_agent(block, name, move |made| {
                     answering.send_or_fail(made.map(|(agent, credentials)| {
                         BlockAgent {
-                            agent: agent.into_bytes(),
+                            agent,
                             credentials: credentials
                                 .bundle(false)
                                 .as_str()
@@ -928,13 +904,13 @@ impl Serving {
             }
             Call::RotateAgentToken { reply, agent } => {
                 let answering = self.answering(instance, reply);
-                be_host_stack::rotate_agent_token(Uuid::from_bytes(agent), move |rotated| {
+                be_host_stack::rotate_agent_token(agent, move |rotated| {
                     answering.send_or_fail(rotated.map(SecretText::from))
                 });
             }
             Call::RemoveAgent { reply, agent } => {
                 let answering = self.answering(instance, reply);
-                be_host_stack::remove_block_agent(Uuid::from_bytes(agent), move |removed| {
+                be_host_stack::remove_block_agent(agent, move |removed| {
                     answering.send_or_fail(removed)
                 });
             }
@@ -1025,17 +1001,15 @@ impl Serving {
         };
         be_host_stack::with_graph(|graph| {
             ids(&mut |id| {
-                let block = Uuid::from_bytes(*id);
-                let translated = match inward {
-                    true => graph.to_real(scope, block, BlockIdRole::Existing),
-                    false => graph.to_local(scope, block),
+                *id = match inward {
+                    true => graph.to_real(scope, *id, BlockIdRole::Existing),
+                    false => graph.to_local(scope, *id),
                 };
-                *id = translated.into_bytes();
             });
         });
     }
 
-    pub fn local(&self, instance: EditorInstanceId, mut id: [u8; 16]) -> [u8; 16] {
+    pub fn local(&self, instance: EditorInstanceId, mut id: Uuid) -> Uuid {
         self.scoped(instance, false, &mut |visit| visit(&mut id));
         id
     }
@@ -1070,7 +1044,7 @@ impl Serving {
                 let Some(asked) = held.asked.take() else {
                     return;
                 };
-                let previewed = previewed.map(|preview| self.local(instance, preview.into_bytes()));
+                let previewed = previewed.map(|preview| self.local(instance, preview));
                 self.services.answers.push(asked.answer(&previewed));
                 return;
             }

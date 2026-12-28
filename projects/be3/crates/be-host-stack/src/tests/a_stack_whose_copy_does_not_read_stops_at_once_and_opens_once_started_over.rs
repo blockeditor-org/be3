@@ -34,8 +34,8 @@ fn a_stack_whose_copy_does_not_read_stops_at_once_and_opens_once_started_over() 
     assert!(futures_util::FutureExt::now_or_never(stopped).is_some());
 
     let organization = Keeps::Organization(KeptOrganization {
-        account: harness.account.into_bytes(),
-        organization: harness.organization.into_bytes(),
+        account: harness.account,
+        organization: harness.organization,
     });
     crate::start_over(&config(), organization).expect("nothing is done");
     assert!(

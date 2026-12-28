@@ -70,7 +70,7 @@ fn spec(pan: PanMode) -> CameraSpec {
     CameraSpec {
         instance: 1,
         editor: EditorInstanceId(2),
-        block: Some([7; 16]),
+        block: Some(uuid::Uuid::from_bytes([7; 16])),
         covers: vec![CHILD],
         placed: vec![PlacedPanner {
             instance: 3,

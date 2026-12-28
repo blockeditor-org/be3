@@ -37,7 +37,7 @@ impl Templates {
                     templates.push((
                         Arc::clone(app),
                         CreationTarget {
-                            editor: Uuid::from_bytes(editor.id),
+                            editor: editor.id,
                             template: Arc::from(template.id.as_str()),
                             dialog: template.dialog,
                             name: Arc::from(template.name.as_str()),
@@ -94,7 +94,7 @@ pub fn step_creation(
                         if let Some(named) = named {
                             be_host_stack::name_when_created(block, named);
                         }
-                        CreationProgress::Created(block.into_bytes())
+                        CreationProgress::Created(block)
                     }
                     Ok(None) => CreationProgress::Working,
                     Err(error) => {

@@ -13,6 +13,7 @@ tree-sitter.workspace = true
 tree-sitter-md = { workspace = true, features = ["parser"] }
 tree-sitter-rust.workspace = true
 tree-sitter-zig.workspace = true
+uuid.workspace = true
 be-lib-graphemes = { path = "../be-lib-graphemes" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 

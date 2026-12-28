@@ -16,7 +16,7 @@ impl BeuiRoot for AgentRoot {
             move |made: Result<BlockAgent, Failure>| match made {
                 Err(failure) => status.set(failure.to_string()),
                 Ok(made) => {
-                    let agent = Uuid::from_bytes(made.agent);
+                    let agent = made.agent;
                     status.set(format!("made {}", made.credentials.0));
                     editor.then(
                         editor.host().rotate_agent_token(agent),
@@ -62,14 +62,14 @@ fn a_blocks_agent_is_made_rotated_and_removed_through_the_host() {
                 reply,
                 block: asked,
                 name,
-            } if asked == block.into_bytes() && name == "boat VM" => Some(reply),
+            } if asked == block && name == "boat VM" => Some(reply),
             _ => None,
         })
         .expect("the editor asks for an agent bound to its block");
     test.answer(
         made,
         Ok(BlockAgent {
-            agent: agent.into_bytes(),
+            agent,
             credentials: r#"{"token":"first"}"#.to_owned().into(),
         }),
     );
@@ -83,7 +83,7 @@ fn a_blocks_agent_is_made_rotated_and_removed_through_the_host() {
             HostCall::RotateAgentToken {
                 reply,
                 agent: asked,
-            } if asked == agent.into_bytes() => Some(reply),
+            } if asked == agent => Some(reply),
             _ => None,
         })
         .expect("the editor rotates the agent's token");
@@ -98,7 +98,7 @@ fn a_blocks_agent_is_made_rotated_and_removed_through_the_host() {
             HostCall::RemoveAgent {
                 reply,
                 agent: asked,
-            } if asked == agent.into_bytes() => Some(reply),
+            } if asked == agent => Some(reply),
             _ => None,
         })
         .expect("the editor removes the agent");

@@ -1008,10 +1008,7 @@ pub(crate) fn bridge_child_dock(
         };
         match (menu, docked_tab) {
             (None, _) => body,
-            (Some(menu), Some(framed)) => {
-                let owner = owner.map(Uuid::from_bytes);
-                framed.call(ChildDockTab { menu, body, owner })
-            }
+            (Some(menu), Some(framed)) => framed.call(ChildDockTab { menu, body, owner }),
             (Some(menu), None) => {
                 dock_menu(menu);
                 body

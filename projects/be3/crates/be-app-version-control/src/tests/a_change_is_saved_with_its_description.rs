@@ -6,8 +6,8 @@ fn a_change_is_saved_with_its_description() {
     let status = VersionStatus {
         branches: branches(),
         changes: vec![VersionChange {
-            block_id: note.into_bytes(),
-            block_type: TEXT.into_bytes(),
+            block_id: note,
+            block_type: TEXT,
             name: Some("Note".into()),
             kind: VersionChangeKind::Modified,
         }],

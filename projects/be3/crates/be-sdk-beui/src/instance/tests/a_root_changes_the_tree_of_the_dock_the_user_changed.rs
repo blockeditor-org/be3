@@ -23,7 +23,7 @@ fn a_root_changes_the_tree_of_the_dock_the_user_changed() {
     let child = session.placed_children(ViewId::MAIN)[0].child;
     let mut outer = dock_of(vec![dock_tab(5, "Five"), dock_tab(6, "Six")]);
     let inner = dock_of(vec![dock_tab(7, "Seven"), dock_tab(8, "Eight")]);
-    let prefix = dock_prefix("6", [7; 16]);
+    let prefix = dock_prefix("6", Uuid::from_bytes([7; 16]));
     assert!(outer.splice(6, NESTED, &prefix, &inner, None));
     // The two docks call their panes the same.
     let shows = |tab: &str| DockStack {

@@ -7,8 +7,8 @@ fn placements(occluders: Vec<Occluder>) -> LayoutCommit {
         children: vec![ChildPlacement {
             child: ChildId(1),
             content: ChildContent::Block {
-                block_id: [1; 16],
-                block_type: [2; 16],
+                block_id: Uuid::from_bytes([1; 16]),
+                block_type: Uuid::from_bytes([2; 16]),
                 view_block: None,
                 editor: None,
             },

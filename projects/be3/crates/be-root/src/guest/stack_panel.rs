@@ -12,19 +12,6 @@ pub(super) struct StackShown {
     pub(super) saving: SavingState,
 }
 
-/// An id as its hyphenated hex.
-fn id(bytes: [u8; 16]) -> String {
-    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..]
-    )
-}
-
 /// Whose blocks the stack holds, once it said.
 fn stack_owners(shown: &StackShown) -> Vec<(u8, String)> {
     let Some((account, organization)) = shown
@@ -35,8 +22,8 @@ fn stack_owners(shown: &StackShown) -> Vec<(u8, String)> {
         return Vec::new();
     };
     vec![
-        (0, format!("Account: {}", id(account))),
-        (0, format!("Organization: {}", id(organization))),
+        (0, format!("Account: {account}")),
+        (0, format!("Organization: {organization}")),
     ]
 }
 
@@ -76,7 +63,7 @@ pub(super) fn stack_lines(shown: &StackShown) -> Vec<(u8, String)> {
         state.conflicted.len().to_string(),
     ));
     for block in &state.conflicted {
-        lines.push(field(1, "Conflicted", id(*block)));
+        lines.push(field(1, "Conflicted", block.to_string()));
     }
     let error = state.error.clone().unwrap_or_else(|| "None".to_owned());
     lines.push(field(0, "Error", error));

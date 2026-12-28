@@ -13,7 +13,7 @@ fn an_import_into_a_folder_is_made_inside_it() {
     info.set_name("Trips".to_owned());
     fixture.test.store().add_block(info);
     let mut placing = filter();
-    placing.place = Some(BlockLocation::Block(folder.into_bytes()));
+    placing.place = Some(BlockLocation::Block(folder));
     let mut fixture = picking(&fixture, placing, BlockLocation::Detached);
     fixture.settle();
     fixture.test.take_requests();
@@ -31,7 +31,7 @@ fn an_import_into_a_folder_is_made_inside_it() {
         .expect("choosing a file asks the host to import one");
     assert_eq!(
         place,
-        BlockLocation::Block(folder.into_bytes()),
+        BlockLocation::Block(folder),
         "the copy is made in the folder, so it never has to move there"
     );
 }

@@ -19,7 +19,7 @@ fn enter_pressed_while_share_members_load_adds_the_match_once_they_arrive() {
             HostCall::ListAccess {
                 reply,
                 block: asked,
-            } if asked == block.into_bytes() => Some(reply),
+            } if asked == block => Some(reply),
             _ => None,
         })
         .expect("opening the share dialog asks who can open the block");
@@ -33,7 +33,7 @@ fn enter_pressed_while_share_members_load_adds_the_match_once_they_arrive() {
     assert!(fixture.test.shown("share.loading"));
 
     let grant = |account: Uuid, name: &str, granted: Option<AccessLevel>| AccessGrant {
-        account: account.into_bytes(),
+        account,
         email: format!("{name}@example.org"),
         display_name: name.to_owned(),
         administrator: false,
@@ -41,7 +41,7 @@ fn enter_pressed_while_share_members_load_adds_the_match_once_they_arrive() {
         granted,
         inherited: AccessLevel::None,
         effective: granted.unwrap_or(AccessLevel::None),
-        source: granted.map(|_| block.into_bytes()),
+        source: granted.map(|_| block),
         waiting: false,
         through_link: false,
         guest: false,

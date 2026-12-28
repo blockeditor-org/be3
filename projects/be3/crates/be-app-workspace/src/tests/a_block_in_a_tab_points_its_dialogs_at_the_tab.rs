@@ -8,7 +8,7 @@ fn a_block_in_a_tab_points_its_dialogs_at_the_tab() {
         .test
         .children()
         .iter()
-        .find(|placement| placement.content.block_id() == Some(opened.into_bytes()))
+        .find(|placement| placement.content.block_id() == Some(opened))
         .cloned()
         .expect("the block is on show");
     let tab = placed.anchor.expect("its tab shows");

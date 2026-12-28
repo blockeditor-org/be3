@@ -14,5 +14,5 @@ fn an_editor_is_found_by_its_id() {
     assert_eq!(editor.name, "counter");
     let found = manifest.editor(editor.id).expect("the editor has this id");
     assert_eq!(found.display_name, "Counter");
-    assert!(manifest.editor([9; 16]).is_none());
+    assert!(manifest.editor(Uuid::from_bytes([9; 16])).is_none());
 }

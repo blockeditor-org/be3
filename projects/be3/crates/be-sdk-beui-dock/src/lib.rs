@@ -116,7 +116,7 @@ pub struct ChildBody {
     pub shown: Option<(ChildId, DockTabPath)>,
     pub of: BodyOf,
     /// The block of the child the tab is of, where that is one placed within `child`.
-    pub owner: Option<[u8; 16]>,
+    pub owner: Option<uuid::Uuid>,
 }
 
 /// The dock `host_child` hosts of a child.

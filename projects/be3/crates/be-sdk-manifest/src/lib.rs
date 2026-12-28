@@ -13,17 +13,16 @@ pub use document::{
     EditorDocument, ExporterDocument, InOrder, ManifestDocument, TemplateDocument,
     manifest_from_json,
 };
+use uuid::Uuid;
 
 /// The editor a workspace session's block opens in.
-pub const WORKSPACE_EDITOR: uuid::Uuid =
-    uuid::Uuid::from_u128(0xde8b_500a_12d8_4bc0_8381_8bbf_dc9f_e34f);
+pub const WORKSPACE_EDITOR: Uuid = Uuid::from_u128(0xde8b_500a_12d8_4bc0_8381_8bbf_dc9f_e34f);
 /// The editor a desktop session's block opens in.
-pub const DESKTOP_EDITOR: uuid::Uuid =
-    uuid::Uuid::from_u128(0x378d_6c68_d52a_4781_addb_fde9_a8af_f2e2);
+pub const DESKTOP_EDITOR: Uuid = Uuid::from_u128(0x378d_6c68_d52a_4781_addb_fde9_a8af_f2e2);
 /// The editors a session's block opens in, one of which is the session's shell: what the
 /// session types are (be-host-core's `SESSION_TYPES`), and the editors whose instance the root
 /// grants the shell (be-sdk-root's `session_kind`).
-pub const SESSION_EDITORS: [uuid::Uuid; 2] = [WORKSPACE_EDITOR, DESKTOP_EDITOR];
+pub const SESSION_EDITORS: [Uuid; 2] = [WORKSPACE_EDITOR, DESKTOP_EDITOR];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppManifest {
@@ -49,10 +48,10 @@ pub struct AppManifest {
 /// be-host or headless in `be` (projects/be3/guides/apps/runtime.md, "Headless").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostManifest {
-    pub id: [u8; 16],
+    pub id: Uuid,
     pub name: String,
     /// The block type it runs on.
-    pub edits: [u8; 16],
+    pub edits: Uuid,
     /// The levels a block of the type is shared at, each named and said in a line for what
     /// it adds for the type's stored content (projects/be3/guides/blocks/hosted.md, "The share dialog"):
     /// Join always. The dialog lists them by level, whatever order they are written in. Only
@@ -95,14 +94,14 @@ pub struct BlockTypeManifest {
 }
 
 impl BlockTypeManifest {
-    pub fn content_type(&self) -> [u8; 16] {
+    pub fn content_type(&self) -> Uuid {
         self.descriptor.block_type
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditorManifest {
-    pub id: [u8; 16],
+    pub id: Uuid,
     pub name: String,
     pub edits: Edits,
     pub display_name: String,
@@ -113,7 +112,7 @@ pub struct EditorManifest {
     pub resize: ResizeMode,
     pub views: Vec<ParentView>,
     pub accepts: Vec<ShellRequest>,
-    pub opens: Vec<[u8; 16]>,
+    pub opens: Vec<Uuid>,
     /// What the editor exports its block as, in the order written (projects/be3/guides/apps/editor.md,
     /// "Exporting").
     pub exporters: Vec<ExporterManifest>,
@@ -153,7 +152,7 @@ pub struct TemplateManifest {
     pub category: TemplateCategory,
     pub debug: bool,
     pub dialog: bool,
-    pub block_type: [u8; 16],
+    pub block_type: Uuid,
 }
 
 impl AppManifest {
@@ -161,7 +160,7 @@ impl AppManifest {
         self.extensions.iter().any(|granted| granted == extension)
     }
 
-    pub fn editor(&self, id: [u8; 16]) -> Option<&EditorManifest> {
+    pub fn editor(&self, id: Uuid) -> Option<&EditorManifest> {
         self.editors.iter().find(|editor| editor.id == id)
     }
 

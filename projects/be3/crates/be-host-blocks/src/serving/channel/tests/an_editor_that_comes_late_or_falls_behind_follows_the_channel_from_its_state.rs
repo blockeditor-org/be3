@@ -8,7 +8,7 @@ use super::*;
 fn an_editor_that_comes_late_or_falls_behind_follows_the_channel_from_its_state() {
     let host = Uuid::from_u128(1);
     let said = |at: usize| ChannelEvent::Said(at.to_le_bytes().to_vec());
-    let open = ChannelEvent::Open(host.into_bytes());
+    let open = ChannelEvent::Open(host);
     let (mut stuck, mut reading) = (ChannelNews::default(), ChannelNews::default());
     stuck.hear(open.clone());
     assert_eq!(stuck.take(), std::slice::from_ref(&open));

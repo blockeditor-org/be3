@@ -30,7 +30,7 @@ fn an_editor_watching_its_blocks_members_is_told_their_names() {
     };
     let me = be_host_stack::account().expect("signed in");
     assert_eq!(named.len(), 1, "{named:?}");
-    assert_eq!(named[0].account, me.into_bytes());
+    assert_eq!(named[0].account, me);
     assert!(named[0].verified);
     assert_eq!(named[0].name, "Counter");
 }

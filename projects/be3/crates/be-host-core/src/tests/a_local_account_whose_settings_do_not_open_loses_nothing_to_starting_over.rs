@@ -26,8 +26,8 @@ fn a_local_account_whose_settings_do_not_open_loses_nothing_to_starting_over() {
         Keeps::Accounts,
         Keeps::Organizations,
         Keeps::Organization(KeptOrganization {
-            account: account.id.into_bytes(),
-            organization: account.id.into_bytes(),
+            account: account.id,
+            organization: account.id,
         }),
     ] {
         core.ask(CoreCommand::StartOver(keeps));

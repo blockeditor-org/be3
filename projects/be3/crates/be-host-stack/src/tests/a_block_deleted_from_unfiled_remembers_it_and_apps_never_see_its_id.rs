@@ -33,7 +33,7 @@ fn a_block_deleted_from_unfiled_remembers_it_and_apps_never_see_its_id() {
     let read = crate::app_graph::answer(be_sdk_api::BlockQuery::Unfiled);
     assert_eq!(
         read.iter().map(|info| info.block_id).collect::<Vec<_>>(),
-        vec![note.into_bytes()],
+        vec![note],
         "an app lists what is in Unfiled"
     );
     assert_eq!(
@@ -44,7 +44,7 @@ fn a_block_deleted_from_unfiled_remembers_it_and_apps_never_see_its_id() {
     assert!(
         crate::app_graph::answer(be_sdk_api::BlockQuery::Roots)
             .iter()
-            .all(|info| info.block_id != unfiled.into_bytes()),
+            .all(|info| info.block_id != unfiled),
         "nor does Unfiled itself show at the top"
     );
 

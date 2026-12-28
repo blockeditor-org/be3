@@ -53,13 +53,13 @@ fn a_root_gives_a_tab_two_levels_down_its_owners_menu_block_and_dialog() {
         closable: true,
     });
     let mut middle = one("middle", 6, &[]);
-    let prefix = dock_prefix("6", NESTED.into_bytes());
+    let prefix = dock_prefix("6", NESTED);
     assert!(middle.splice(6, NESTED_CHILD, &prefix, &deep, None));
     let mut updates = child_dock(child, middle, pane_tree(dock_stack(), &[6]));
     let [mut joined, edit] =
         joined_tree(child, 2, &[NESTED_CHILD], 6, pane_tree(dock_stack(), &[7]));
     if let DockUpdate::Joined(joined) = &mut joined {
-        joined.block = NESTED.into_bytes();
+        joined.block = NESTED;
     }
     updates.extend([joined, edit]);
     session.host().receive_dock_updates(updates);

@@ -92,6 +92,7 @@ use redraw::Redraw;
 use session::*;
 use statistics::*;
 use trouble::*;
+use uuid::Uuid;
 
 /// How the root asks whether the block stack's instance answers (`Root::settle_silence`): how many
 /// answers it waited for and how many came, its first word and then its taking in what it was sent,
@@ -121,7 +122,7 @@ struct Root {
     draws: Rc<Cell<Option<bool>>>,
     /// The block its task has the stack host (`host_block`), what it last said of it, and
     /// whether its host has it end the task (`end_task`).
-    hosts: Rc<Cell<Option<[u8; 16]>>>,
+    hosts: Rc<Cell<Option<Uuid>>>,
     hosting_said: Rc<RefCell<Option<TaskSaid>>>,
     ending: Rc<Cell<bool>>,
     /// With no UI, why a block stack it had stopped before its task ended.
@@ -464,7 +465,7 @@ enum HostAsks {
     /// Discarding unsaved changes, for this.
     Discard(DiscardReason),
     /// Leaving the block of this id, which an editor asked to leave.
-    Leave([u8; 16]),
+    Leave(Uuid),
     /// Approving the pairing request of this id.
     Pairing(u64),
 }
@@ -1277,7 +1278,7 @@ impl Root {
     /// Stores each file of `dropped` as a part of `block`, the block of the editor it was
     /// dropped on (`be_sdk_root::stack::store_file`), then hands the editor those it stored
     /// (`Embedding::deliver_dropped`). One that could not be read or stored is left out.
-    async fn store_dropped(self, dropped: be_sdk_root::Dropped, block: Option<[u8; 16]>) {
+    async fn store_dropped(self, dropped: be_sdk_root::Dropped, block: Option<Uuid>) {
         let mut stored = Vec::new();
         for file in &dropped.files {
             let Some(block) = block else {

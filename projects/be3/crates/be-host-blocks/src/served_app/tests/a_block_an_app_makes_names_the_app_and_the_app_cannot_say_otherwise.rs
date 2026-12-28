@@ -27,10 +27,10 @@ fn a_block_an_app_makes_names_the_app_and_the_app_cannot_say_otherwise() {
 
     let value = claimed.defined.get(&CREATED_BY.id).cloned();
     assert!(editor.denied(|| blocks::act(
-        made.into_bytes(),
+        made,
         be_sdk_api::BlockCommand::Define {
             change: None,
-            key: CREATED_BY.id.into_bytes(),
+            key: CREATED_BY.id,
             value,
         },
     )));

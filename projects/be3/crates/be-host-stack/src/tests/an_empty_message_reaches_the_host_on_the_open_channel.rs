@@ -26,7 +26,7 @@ fn an_empty_message_reaches_the_host_on_the_open_channel() {
     let mut events = host.join_as_editor(block, true);
     want_channel(Owner::Editor(1), Some(block));
     let (member, mut admitted) = host.admit(&mut events, block);
-    let open = ChannelEvent::Open(host.account().into_bytes());
+    let open = ChannelEvent::Open(host.account());
     let heard = channel_until("heard it open", block, |count| count >= 1);
     assert_eq!(heard, [open]);
 

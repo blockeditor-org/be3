@@ -6,6 +6,7 @@ use be_wasm_stack_api::stack::embed as stack;
 use be_wasm_stack_api::{PlacedAfter, Shown, ShownBlock, StagedApp, StartConfig};
 
 use super::*;
+use uuid::Uuid;
 
 /// An editor makes a block and places it at once: what makes it goes to the stack, and what
 /// places it to the root, so the root may ask which app edits the block before the stack heard
@@ -33,16 +34,16 @@ fn a_block_placed_as_it_is_made_opens_once_the_stack_took_it() {
     };
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config);
-    let block = uuid::Uuid::new_v4();
+    let block = Uuid::new_v4();
     assert_eq!(served.report(&format!("count {block} 0 0")), "counted 0");
     let (opened, mut app) = served.open(block);
 
-    let placed = uuid::Uuid::new_v4();
+    let placed = Uuid::new_v4();
     let made = app.under(|| {
         let made = create_block(
-            placed.into_bytes(),
-            CounterContent::CONTENT_TYPE.into_bytes(),
-            BlockLocation::Block(block.into_bytes()),
+            placed,
+            CounterContent::CONTENT_TYPE,
+            BlockLocation::Block(block),
             Default::default(),
             None,
             false,
@@ -56,9 +57,9 @@ fn a_block_placed_as_it_is_made_opens_once_the_stack_took_it() {
         editor: opened.editor,
         op: made,
     });
-    let shown = |block: uuid::Uuid| {
+    let shown = |block: Uuid| {
         Shown::Block(ShownBlock {
-            block: block.into_bytes(),
+            block,
             editor: None,
             view_block: None,
         })
@@ -74,7 +75,7 @@ fn a_block_placed_as_it_is_made_opens_once_the_stack_took_it() {
     let editor = served.answer(asked).expect("the block is made by then");
     assert_eq!(editor.editor, COUNTER_EDITOR);
 
-    let asked = stack::editor_of(&mut served.connection, shown(uuid::Uuid::new_v4()), after);
+    let asked = stack::editor_of(&mut served.connection, shown(Uuid::new_v4()), after);
     assert_eq!(
         served.answer(asked).map(|editor| editor.app),
         Err("no block of that id is listed".to_owned())
