@@ -86,11 +86,14 @@ enum Page {
 #[component]
 pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
     let state = dock.state;
-    let carrying = dock.page_carrying(leaf);
     let left = leaving(dock, leaf);
     let pages = create_memo(move || {
-        if let Some(after) = carrying.get() {
-            return vec![Page::After(after)];
+        let after = dock.left_after(leaf).map(Page::After);
+        // The page carried shows where it would land. Any other stays built under what is shown over it,
+        // as the places are among its bars.
+        if dock.carries_page_of(leaf) {
+            let own = || Page::After(state.with(|state| state.active_entry(leaf)));
+            return vec![after.unwrap_or_else(own)];
         }
         let shown = match state.with(|state| state.active_entry(leaf).and_then(Entry::group)) {
             Some(group) => Page::Group(group),
@@ -100,7 +103,8 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
             Entry::Tab(tab) => Page::Left(tab),
             Entry::Group(group) => Page::Group(group),
         });
-        std::iter::once(shown).chain(left).collect::<Vec<_>>()
+        let pages = std::iter::once(shown).chain(left).chain(after);
+        pages.collect::<Vec<_>>()
     });
     let inert = create_memo(move || left.with(Option::is_some));
     let covered = dock.provide_covered(Some(leaf), inert);
@@ -110,7 +114,8 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
         <Layers @node_ref=&node>
             <ForEach value={pages}>|page: Page| {
                 let stays = create_memo(move || {
-                    pages.with(|pages| pages.first() != Some(&page))
+                    let after = matches!(page, Page::After(_));
+                    !after && pages.with(|pages| pages.first() != Some(&page))
                 });
                 let body = match page {
                     Page::Tab | Page::Left(_) => {
@@ -203,6 +208,13 @@ impl State {
         self.entry_shows(entry)
             .into_iter()
             .any(|tab| self.unopened(tab))
+    }
+
+    /// Whether all that `entry` shows is built; tracked.
+    pub(super) fn is_built(&self, entry: Entry) -> bool {
+        let shows = self.entry_shows(entry);
+        self.panels
+            .with(|panels| shows.iter().all(|tab| panels.contains_key(tab)))
     }
 
     /// The tabs seen where `entry` is: itself, or the one each pane of the group shows.

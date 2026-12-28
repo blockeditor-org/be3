@@ -17,16 +17,17 @@ use beui_view::reactive::*;
 use beui_view::types::pixel_grid::PixelGrid;
 use beui_view::types::window::WindowId;
 use beui_view::types::{
-    CanvasArrangement, CanvasView, Direction, InsetSides, Modifiers, Pos2, Rect, Sides, Vec2, pos2,
+    CanvasArrangement, CanvasView, Direction, InertBelow, InsetSides, Modifiers, Placement, Pos2,
+    Rect, Sides, Vec2, pos2,
 };
 
 use beui_dock_state::*;
 
 use super::{
     DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockPlateShape,
-    DockPreviewHandle, DockStripHandle, DockTabBody, DockTabHandle, DockTreeView, EDGE_ZONE, GRAB_OFFSET, OUTER_EDGE,
-    OUTER_EDGE_HELD, Splitters, State, arranged, in_window, leaf_key, lines_focus, middle_target,
-    pane_edges, snapped, split_key, strip_menu,
+    DockPreviewHandle, DockStripHandle, DockTabBody, DockTabHandle, DockTreeView, EDGE_ZONE,
+    GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, Splitters, State, arranged, fitted, ground_of,
+    in_window, leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key, strip_menu,
 };
 
 /// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that
@@ -640,6 +641,12 @@ impl State {
         }
     }
 
+    /// Whether what is carried is the page `leaf` shows; tracked.
+    pub(super) fn carries_page_of(&self, leaf: LeafId) -> bool {
+        let carried = self.carried_entry();
+        carried.is_some() && carried == self.state.with(|state| state.active_entry(leaf))
+    }
+
     /// What is carried, by what would show it: a tab, or a pane by the tab it shows; tracked.
     fn carried_entry(&self) -> Option<Entry> {
         match self.carried()? {
@@ -660,27 +667,16 @@ impl State {
         })
     }
 
-    /// What `leaf` shows in place of its page as it is while the dock's own carry lasts, from the first
-    /// place that would leave it something else on: its page again where one would not.
-    pub(super) fn page_carrying(self, leaf: LeafId) -> Memo<Option<Option<Entry>>> {
-        create_memo(move |before: Option<&Option<Option<Entry>>>| {
-            self.carried()?;
-            let own = || self.state.with(|state| state.active_entry(leaf));
-            let before = before.is_some_and(Option::is_some);
-            self.left_after(leaf).or_else(|| before.then(own))
-        })
-    }
-
     /// What `leaf` shows in place of its own page while a carry of the dock's own is over a place that
     /// would leave it something else, if anything; tracked.
-    fn left_after(&self, leaf: LeafId) -> Option<Option<Entry>> {
-        let place = self.place_over()?;
-        // Nothing shows the page of a window to come, so it stays where it is.
-        if matches!(place.drop, DockDrop::Window { .. }) {
-            return None;
-        }
-        let after = place.after;
+    pub(super) fn left_after(&self, leaf: LeafId) -> Option<Option<Entry>> {
+        let after = self.previewed()?;
         let now = self.state.with(|state| state.active_entry(leaf))?;
+        // Alone in a window, it shows in that where the window would go (`DockWindowAfter`).
+        let window = self.state.with(|state| state.surface_of(leaf));
+        if window.is_some_and(|window| self.window_leaves(window)) {
+            return Some(None);
+        }
         let then = after.active_entry(leaf).and_then(|then| {
             self.entry_now(&after, then).or_else(|| {
                 // A tab the drop makes of the page there and what is carried, which opens over it.
@@ -697,10 +693,43 @@ impl State {
         (then != Some(now) && !closes_up).then_some(then)
     }
 
+    /// The window that a drop where the carry is would make, or would move there as all that is in it
+    /// is carried, and where that would be in the dock; tracked.
+    fn window_after(&self) -> Option<(SurfaceId, Rect)> {
+        let place = self.place_over()?;
+        if !matches!(place.drop, DockDrop::Window { .. }) {
+            return None;
+        }
+        let after = place.after;
+        let moved = |surface: &SurfaceId| {
+            let was = self.state.with(|state| state.window_rect(*surface));
+            after.window_rect(*surface) != was
+        };
+        let surface = after.windows().into_iter().find(moved)?;
+        let rect = after.window_rect(surface)?;
+        let ground = ground_of(rect, &self.grounds());
+        let size = fitted(rect.size(), ground.size());
+        Some((surface, Rect::from_min_size(rect.min, size)))
+    }
+
+    /// Whether `window` would be elsewhere, or no more, were what is carried dropped where it is;
+    /// tracked.
+    pub(super) fn window_leaves(&self, window: SurfaceId) -> bool {
+        let is_window = self.state.with(|state| state.window_rect(window).is_some());
+        let gone = |after: Rc<DockState>| after.window_rect(window).is_none();
+        is_window
+            && (self
+                .window_after()
+                .is_some_and(|(moved, _)| moved == window)
+                || self.previewed().is_some_and(gone))
+    }
+
     /// What the panes of `entry`, a tab of several documents, hold.
     fn document_panes(&self, entry: Entry) -> Vec<Entry> {
         self.state.with(|state| {
-            let leaves = entry.group().map(|group| state.tree_leaves(Tree::Group(group)));
+            let leaves = entry
+                .group()
+                .map(|group| state.tree_leaves(Tree::Group(group)));
             let leaves = leaves.unwrap_or_default().into_iter();
             leaves.flat_map(|leaf| state.entries(leaf)).collect()
         })
@@ -860,6 +889,19 @@ impl State {
             }
             self.keyboard_follows_move(state, moving);
         });
+        // On its tab in the bar, the focus goes on to the page as that is shown.
+        let shown = self.state.with_untracked(|state| {
+            let entry = match dragged {
+                DockDragged::Entry(entry) => entry,
+                DockDragged::Pane(leaf) => state.active_entry(leaf)?,
+                DockDragged::Bar(_) => return None,
+            };
+            let (leaf, _) = state.locate(entry)?;
+            (state.active_entry(leaf) == Some(entry)).then(|| state.shown_tab(entry))?
+        });
+        if let Some(tab) = shown.filter(|_| moving.is_none()) {
+            self.give_keyboard(tab);
+        }
     }
 }
 
@@ -1127,7 +1169,7 @@ impl Parting {
             let seen = drawn
                 .get(&key)
                 .copied()
-                .filter(|drawn| edge.is_none() || drawn.width() > 0.0 && drawn.height() > 0.0);
+                .filter(|drawn| edge.is_none() || drawn.width() > SHUT && drawn.height() > SHUT);
             let Some(from) = seen.or(edge) else {
                 continue;
             };
@@ -1371,15 +1413,19 @@ fn edges(shape: &DockShape, pick: &dyn Fn(LeafId) -> bool) -> HashMap<u64, (Dire
     out
 }
 
-/// `rect` shrunk to nothing along `direction` at its outer edge: the start for the first
+/// How long a pane is as it starts to open. Of no length, it would show nothing of a page carried
+/// there, whose app would be hidden for a frame.
+const SHUT: f32 = 1.0;
+
+/// `rect` shrunk to next to nothing (`SHUT`) along `direction` at its outer edge: the start for the first
 /// child of a split, the end for the second.
 fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
     let mut shrunk = rect;
     match (direction, first) {
-        (Direction::Horizontal, true) => shrunk.max.x = rect.min.x,
-        (Direction::Horizontal, false) => shrunk.min.x = rect.max.x,
-        (Direction::Vertical, true) => shrunk.max.y = rect.min.y,
-        (Direction::Vertical, false) => shrunk.min.y = rect.max.y,
+        (Direction::Horizontal, true) => shrunk.max.x = rect.min.x + SHUT,
+        (Direction::Horizontal, false) => shrunk.min.x = rect.max.x - SHUT,
+        (Direction::Vertical, true) => shrunk.max.y = rect.min.y + SHUT,
+        (Direction::Vertical, false) => shrunk.min.y = rect.max.y - SHUT,
     }
     shrunk
 }
@@ -1486,11 +1532,12 @@ pub(super) fn DockJoined(dock: State, leaf: LeafId, whole: bool) -> NodeId {
     }
 }
 
-/// The page of `entry` in the pane `leaf`, where a drop would show it, as large as it was as the carry was lifted, so that
-/// no app is laid out for a place until the drop: the pane shows what it has room for of it.
+/// The page of `entry` in the pane `leaf`, where a drop would show it, as large as it was as the
+/// carry was lifted, so that no app is laid out for a place until the drop: the pane shows what it
+/// has room for of it. Nothing of one that was never shown, which only the drop starts.
 #[component]
 pub(super) fn DockPageAfter(dock: State, leaf: LeafId, entry: Option<Entry>) -> NodeId {
-    let Some(entry) = entry else {
+    let Some(entry) = entry.filter(|entry| untrack(|| dock.is_built(*entry))) else {
         return view! {
             <Frame />
         };
@@ -1524,6 +1571,53 @@ pub(super) fn DockPageAfter(dock: State, leaf: LeafId, entry: Option<Entry>) -> 
             <CanvasItem arranged=0u64>{body}</CanvasItem>
         </Canvas>
     }
+}
+
+/// The window a drop where the carry is would make, following the pointer, over the dock's others.
+#[component]
+pub(super) fn DockWindowAfter(dock: State) -> NodeId {
+    let window = create_memo(move || dock.window_after());
+    let leaf = create_memo(move || {
+        let (surface, _) = window.get()?;
+        dock.previewed()?.leaves(surface).first().copied()
+    });
+    let rect = create_memo(move || window.get().map_or(Rect::ZERO, |(_, rect)| rect));
+    let anchor = create_memo(move || {
+        let area = dock.rect.get();
+        OverlayAnchor::Point(area.min + rect.get().min.to_vec2())
+    });
+    let open = create_memo(move || leaf.with(Option::is_some));
+    let width = create_memo(move || rect.get().width());
+    let height = create_memo(move || rect.get().height());
+    let layer = NodeRef::new();
+    let view = view! {
+        <Overlay
+            @node_ref=&layer
+            anchor={anchor}
+            placement={Placement::Over(0)}
+            takes_input=false
+            inert_below=InertBelow::Nothing
+            contains_focus=false
+            open={open}
+        >
+            <Frame width height>
+                <Dynamic
+                    value={leaf}
+                    fallback={|| view! {
+                        <Frame />
+                    }}
+                >|leaf: LeafId|
+                    <DockOpened dock leaf />
+                </Dynamic>
+            </Frame>
+        </Overlay>
+    };
+    create_effect(move || {
+        if open.get() {
+            untrack(|| dock.raise_window(layer));
+        }
+    });
+    view
 }
 
 /// `leaf` of the state after a drop: its row of tabs, down its side where it has them there, and
@@ -1585,7 +1679,8 @@ fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
             None => InsetSides::NONE,
         }),
     });
-    dock.preview.call(DockPreviewHandle::Opening { content, shape })
+    dock.preview
+        .call(DockPreviewHandle::Opening { content, shape })
 }
 
 /// The row of tabs of `leaf` of the state after a drop, to look at only.

@@ -3286,6 +3286,7 @@ fn DockTiles(dock: State) -> NodeId {
                 }
             }</ForEach>
             <DockBarWindows dock />
+            <fluid::DockWindowAfter dock />
         </List>
     };
     built
@@ -4662,6 +4663,10 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
         let origin = reachable_origin(rect, &grounds, reach());
         Rect::from_min_size(origin, rect.size())
     });
+    let shown = create_memo(move || match dock.window_leaves(surface) {
+        true => 0.0,
+        false => 1.0,
+    });
     let outset = vec2(HANDLE_REACH, HANDLE_REACH);
     let origin = create_memo(move || match hosted.get() {
         true => pos2(HANDLE_REACH, HANDLE_REACH),
@@ -4919,7 +4924,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                     <Frame width=outer_width height=outer_height>
                         <Canvas>
                             <CanvasItem x=HANDLE_REACH y=HANDLE_REACH width={width} height={height}>
-                                <Frame @node_ref=&frame width=width height=height>
+                                <Frame @node_ref=&frame width=width height=height opacity={shown}>
                                     <Canvas>
                                         <CanvasItem x=0.0 y=0.0 width={width} height={height}>
                                             <Interactive
