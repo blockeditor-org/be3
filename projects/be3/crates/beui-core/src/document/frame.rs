@@ -336,6 +336,7 @@ impl Document {
                     }
                 }
                 self.verify_paint(ctx, &*tools, &checks, everything);
+                self.verify_within();
             }
             window_damage = Some(taken);
             if let Some(flashes) = &self.flashes {

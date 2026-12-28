@@ -11,7 +11,7 @@ use beui::reactive::*;
 use beui::styled::*;
 
 pub(crate) trait Shown {
-    fn host(&self) -> EditorHost;
+    fn host(&self) -> &EditorHost;
 
     fn generation(&self) -> u64;
 
@@ -50,7 +50,7 @@ impl Registry {
     fn view_in(&self, window: WindowId) -> Option<(ViewRef, EditorHost)> {
         let windows = self.windows.borrow();
         let (view, _) = windows.iter().find(|(_, shown)| **shown == window)?;
-        Some((*view, self.shown(view.instance)?.host()))
+        Some((*view, self.shown(view.instance)?.host().clone()))
     }
 
     fn shown(&self, instance: EditorInstanceId) -> Option<Rc<dyn Shown>> {
@@ -197,14 +197,16 @@ impl beui::native::Program for ModuleProgram {
                 registry.view_in(window)
             })
         });
-        let mut hosts: Vec<(EditorInstanceId, EditorHost)> = Vec::new();
-        for (instance, shown) in module.registry.shown.borrow().iter() {
-            hosts.push((*instance, shown.host()));
-        }
+        let shown = module.registry.shown.borrow();
+        let editors: Vec<(EditorInstanceId, Rc<dyn Shown>)> = shown
+            .iter()
+            .map(|(instance, shown)| (*instance, Rc::clone(shown)))
+            .collect();
+        drop(shown);
         drags.let_go_of_closed(document, |instance| module.shown(instance).is_some());
-        for (instance, host) in &hosts {
+        for (instance, shown) in &editors {
             let modifiers = context.input(|input| input.modifiers);
-            drags.hear(document, *instance, host, modifiers, |view| {
+            drags.hear(document, *instance, shown.host(), modifiers, |view| {
                 let ratio = shown_views.iter().find(|shown| shown.id == view)?.ratio;
                 Some((module.window(view)?, ratio))
             });
@@ -217,7 +219,7 @@ impl beui::native::Program for ModuleProgram {
             }
         }
         document.show(context, rect);
-        drags.tell(document, &hosts);
+        drags.tell(document, &editors);
         for view in &shown_views {
             let (Some(shown), Some(window)) =
                 (module.shown(view.id.instance), module.window(view.id))
