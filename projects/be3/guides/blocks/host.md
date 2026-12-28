@@ -57,7 +57,8 @@ one that is nowhere, or that this account may not view, say so in one sentence
 what names it may have another made. That is the server's word, or a local account's own lookup: a
 block the server refused to make is on this device among the unsent edits, so asking for it alone
 fails with why (`Graph::refused`) rather than answering that there is none. Offline, a block this
-device holds nothing of is said to open once back online (`be_block_content::NOT_HERE_YET`).
+device holds nothing of is said to open once back online (`be_block_content::NOT_HERE_YET`). At a
+start it loads until the first attempt to connect ends (`Seen::connecting`), as that is work under way.
 
 A load that fails otherwise answers `load-error.not-yet`, and the replica, if it had not loaded yet,
 is opened again (`Replicas::not_yet`): once the block's head moves on, the connection comes back or

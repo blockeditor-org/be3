@@ -26,11 +26,11 @@ fn a_block_opened_without_access_opens_once_the_account_has_it() {
                 .await;
             assert_eq!(opened, Err(be_block_content::NOWHERE.to_owned()));
             assert!(!replicas.open_blocks().contains(&block));
-            assert_eq!(replicas.take_openings_due(&peer), Vec::<Uuid>::new());
+            assert_eq!(replicas.take_openings_due((&peer, &shared)), Vec::<Uuid>::new());
             assert_eq!(replicas.opens_at(), None);
 
             learn_access(&peer, &summary, summary.access).await;
-            assert_eq!(replicas.take_openings_due(&peer), [block]);
+            assert_eq!(replicas.take_openings_due((&peer, &shared)), [block]);
             replicas
                 .open((&peer, &shared), block, CounterContent::CONTENT_TYPE, true)
                 .await

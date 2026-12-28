@@ -1998,7 +1998,7 @@ pub fn status() -> Status {
         running: true,
         connected: shared.connected,
         signed_out: shared.signed_out,
-        connecting: !shared.connected && !shared.reached,
+        connecting: shared.connecting(),
         blocks: shared.blocks.len(),
         wakes: shared.progress.wakes,
         unsaved: shared.undurable + shared.unwritten + pending + shared.importing,

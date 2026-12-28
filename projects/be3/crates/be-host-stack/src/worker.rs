@@ -1322,11 +1322,12 @@ impl Shared {
             true => self.seen.graph.take_nodes_moved(),
             false => imbl::OrdSet::new(),
         };
-        // A local account holds everything it has: nothing of it is out of reach.
+        // A local account holds everything it has: nothing of it is out of reach. Nor is a block
+        // known to be while the server is first being reached.
         let Some(peer) = self
             .peer
             .clone()
-            .filter(|_| !self.seen.connected && !self.seen.local)
+            .filter(|_| !self.seen.connected && !self.seen.connecting() && !self.seen.local)
         else {
             if self.reach_offline {
                 self.reach_offline = false;
@@ -2208,7 +2209,7 @@ impl Session<'_> {
             }
             self.replicas.follow_due((peer, shared));
             self.replicas.load_due();
-            for block in self.replicas.take_openings_due(peer) {
+            for block in self.replicas.take_openings_due((peer, shared)) {
                 if let Some(content_type) = self.opens_as(block) {
                     open_wanted(
                         peer,
