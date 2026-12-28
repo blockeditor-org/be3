@@ -89,7 +89,6 @@ const SPLITTER_REACH: f32 = 3.0;
 /// at any scale, so it is a little less than what the seam is held from.
 const PAPER_SPILL: f32 = 0.75;
 const GROUP_GLYPH: Size = Size::Xs;
-const DROP_OPACITY: f32 = 0.25;
 const AWAY_SPACING: Space = Space::Lg;
 const AWAY_PADDING: Space = Space::Xl3;
 const PREVIEW_OPACITY: f32 = 0.92;
@@ -220,8 +219,8 @@ pub fn DockHost(
                 DockPreviewHandle::Floating { title, icons } => view! {
                     <DockDragPreview title icons />
                 },
-                DockPreviewHandle::Opening { row, shape } => view! {
-                    <DockOpening row shape />
+                DockPreviewHandle::Opening { content, shape } => view! {
+                    <DockOpening content shape />
                 },
             }}
         />
@@ -1460,15 +1459,14 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     }
 }
 
-/// The pane a carried tab or pane would be shown in: its row of tabs, over the empty page.
+/// The pane a carried tab or pane would be shown in, over what is there now.
 #[component]
-fn DockOpening(row: NodeId, shape: Memo<DockPlateShape>) -> NodeId {
+fn DockOpening(content: NodeId, shape: Memo<DockPlateShape>) -> NodeId {
     let corners = shape_corners(shape);
     view! {
         <Layers>
             <Frame fill=ColorRole::Background radius=WINDOW_RADIUS corners />
-            <Frame fill=ColorRole::Accent radius=WINDOW_RADIUS corners opacity=DROP_OPACITY />
-            {row}
+            {content}
             <Frame @test_id={"dock.drop"} border={Border::FOCUS} radius=WINDOW_RADIUS corners />
         </Layers>
     }
