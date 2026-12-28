@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::{
     Content, Shared,
     replicas::Replicas,
-    seen::Edit,
+    seen::{Edit, Unopened},
     worker::{Command, Store},
 };
 
@@ -41,7 +41,7 @@ pub fn error(block: Uuid) -> Option<String> {
         shared
             .revision_previews
             .contains_key(&block)
-            .then(|| shared.unreadable.get(&block).cloned())
+            .then(|| Some(shared.unreadable.get(&block)?.told.clone()))
             .flatten()
     })
     .flatten()
@@ -116,8 +116,9 @@ pub(super) async fn load_child(
     {
         match result {
             Ok(content) => preview.content = Some(content),
-            Err(error) => {
-                held.unreadable.insert(alias, error);
+            Err(told) => {
+                let damaged = false;
+                held.unreadable.insert(alias, Unopened { told, damaged });
             }
         }
         held.touch(alias);
