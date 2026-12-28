@@ -186,6 +186,8 @@ pub mod types {
         /// `unreadable`, or a value of it, kept as it was (`BlockContent::misread`), so some of
         /// it takes no change. None when `unreadable` is no fault of the content.
         pub misread: Option<Misread>,
+        /// Whether it is `unreadable` as what it opened on is gone for good (`LoadError::Gone`).
+        pub gone: bool,
         /// None until the replica has loaded, and once it was released.
         pub undo: Option<UndoState>,
         /// How many local edits (an editor's messages and the host's changes)
@@ -273,9 +275,11 @@ pub mod types {
         /// block's head moves or the connection comes back. Never a reason to call the
         /// block unreadable.
         NotYet(String),
-        /// It was not had, for no fault of the content: its key is missing, or it is gone
-        /// for good. The block opens again once that changes.
+        /// It was not had, for no fault of the content, as when its key is missing. The block
+        /// opens again once that changes.
         Unhad(String),
+        /// Its objects are gone for good. The block opens again on another head.
+        Gone(String),
         /// It was had and does not read: a decode or schema failure, which loading it
         /// again would not change.
         Unreadable { why: String, misread: Misread },

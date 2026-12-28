@@ -12,7 +12,7 @@ use be_block_commit::CommitId;
 use be_block_content::{BlockMetadata, ChildChange, Misread, unopened};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{AccessList, BlockSummary};
-use be_sdk_type_api::{Change, Changed, EditorId};
+use be_sdk_type_api::{Change, Changed, EditorId, Status};
 use be_sdk_type_guest::editor::FromEditor;
 use futures_util::future::{Either, select};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -4583,19 +4583,16 @@ pub(super) fn set_marked(shared: &Arc<Mutex<Shared>>, block: Uuid, marked: bool)
     }
 }
 
-/// Notes that `block`'s content does not open, or that it does: why goes to the log, and what
+/// Notes that `block`'s content does not open, as `status` says, or that it does: why goes to the log, and what
 /// is shown for it to the person says it plainly.
-pub(super) fn set_unreadable(
-    shared: &Arc<Mutex<Shared>>,
-    block: Uuid,
-    unreadable: Option<(&str, Option<Misread>)>,
-) {
+pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, status: Option<&Status>) {
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    let changed = match unreadable {
-        Some((why, misread)) => {
+    let unread = status.and_then(|status| Some((status, status.unreadable.as_ref()?)));
+    let changed = match unread {
+        Some((status, why)) => {
             let now = Unopened {
-                told: unopened(misread).to_owned(),
-                damaged: misread == Some(Misread::Damaged),
+                told: unopened(status.misread, status.gone).to_owned(),
+                damaged: status.misread == Some(Misread::Damaged),
             };
             let changed = held.unreadable.insert(block, now.clone()) != Some(now);
             if changed {
