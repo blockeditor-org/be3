@@ -291,18 +291,15 @@ impl ClientError {
     }
 
     /// Whether asking the same again later may answer: the server is out of reach, did not answer,
-    /// or refused for its own state (its store failed, a rate limit) rather than for what was asked, or
+    /// or refused for its own state (its store failed, a rate limit) rather than for what was asked
+    /// (a limit on how much there may be, `ErrorCode::OverQuota`, is of what was asked), or
     /// a log stops at what only a newer build knows, which an update of the app reads. Until
     /// then what hangs on it cannot be judged, so it waits: it is never judged by less.
     pub fn is_for_now(&self) -> bool {
         self.keeps_waiting()
             || matches!(
                 self,
-                Self::Unanswered
-                    | Self::Refused(
-                        ErrorCode::Storage | ErrorCode::SlowDown | ErrorCode::OverQuota,
-                        _
-                    )
+                Self::Unanswered | Self::Refused(ErrorCode::Storage | ErrorCode::SlowDown, _)
             )
     }
 }

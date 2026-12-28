@@ -807,8 +807,9 @@ so a cursor never carries a block id the caller may not know.
 `limits.rs` names what one account or connection may make the server keep:
 blocks authored per organization (counted in the graph, `BlockGraph::authored`),
 organizations created, open contact links, contacts, invitations outstanding and
-escrow keys per organization (refused as `OverQuota`); and per connection,
-sessions, listings and streams. Names, metadata (held in the graph and sent in
+escrow keys per organization (refused as `OverQuota`, which asking again does not get past);
+and per connection, sessions, trees followed and streams. A rate (log entries, notifications and
+host messages an account sends) is refused as `SlowDown`, which passes by itself. Names, metadata (held in the graph and sent in
 every summary), sealed blobs, pairing messages and relayed session messages
 have byte limits (refused as `InvalidRequest`). A commit of a search index may
 hold at most `MAX_INDEX_BYTES` (refused as `OverQuota`), since any editor of its
