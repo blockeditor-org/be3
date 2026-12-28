@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockInfo, BlockLocation};
+use be_sdk_beui::{BlockInfo, BlockParent};
 
 use super::*;
 
@@ -18,7 +18,7 @@ fn the_pickers_rows_show_what_is_unread_in_each_block() {
     read.set_intrinsic_name("Notes".to_owned());
     fixture.test.store().add_block(read);
 
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Root);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Root);
     fixture.settle();
     fixture.test.click("picker.link-existing");
     fixture.settle();

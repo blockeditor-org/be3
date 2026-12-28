@@ -16,11 +16,14 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
     });
     fixture.test.catalog(catalog);
     let page = |fixture: &mut Fixture, from: Option<Uuid>, editor: Option<Uuid>| {
-        fixture.host.show_block(be_sdk_beui::ShowRequest {
-            block_id: block,
-            block_type: SHOWN_TYPE,
-            via: None,
-            editor,
+        fixture.host.show_block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                block_id: block,
+                block_type: SHOWN_TYPE,
+                via: None,
+                editor,
+                at: None,
+            },
             from,
             keyboard: false,
         });
@@ -46,11 +49,14 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
     let mut info = be_sdk_beui::BlockInfo::new(linked, SHOWN_TYPE, BlockParent::Root);
     info.set_name("Profile");
     fixture.test.store().add_block(info);
-    fixture.host.show_block(be_sdk_beui::ShowRequest {
-        block_id: linked,
-        block_type: SHOWN_TYPE,
-        via: None,
-        editor: None,
+    fixture.host.show_block(be_sdk_beui::ShowBlock {
+        open: be_sdk_beui::OpenRequest {
+            block_id: linked,
+            block_type: SHOWN_TYPE,
+            via: None,
+            editor: None,
+            at: None,
+        },
         from: Some(block),
         keyboard: false,
     });

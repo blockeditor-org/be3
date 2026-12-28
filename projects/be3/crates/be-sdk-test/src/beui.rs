@@ -80,7 +80,7 @@ fn holds(frame: &[u8]) -> bool {
 }
 
 thread_local! {
-    static PICKER: std::cell::RefCell<Option<be_sdk_beui::PickerRequest>> =
+    static PICKER: std::cell::RefCell<Option<be_sdk_beui::OpenPicker>> =
         const { std::cell::RefCell::new(None) };
     static SHARED_STORE: std::cell::RefCell<Option<ContentStore>> =
         const { std::cell::RefCell::new(None) };
@@ -221,7 +221,7 @@ enum Kind {
 
 thread_local! {
     /// What an Export dialog test opens on (`BeuiTest::export`).
-    static EXPORT: std::cell::RefCell<Option<be_sdk_beui::ExportDialogRequest>> =
+    static EXPORT: std::cell::RefCell<Option<be_sdk_beui::OpenExport>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -283,7 +283,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         Self::open(Kind::Creation, Adopted::Creation(creation), Vec::new())
     }
 
-    pub fn picker(host: EditorHost, request: be_sdk_beui::PickerRequest) -> Self {
+    pub fn picker(host: EditorHost, request: be_sdk_beui::OpenPicker) -> Self {
         PICKER.with(|picker| *picker.borrow_mut() = Some(request));
         let editor = OwnedEditor::new(host, Uuid::nil());
         Self::open(Kind::Picker, Adopted::Editor(editor, None), Vec::new())
@@ -292,7 +292,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn picker_beside<B: BeuiRoot + AppEditor>(
         beside: &BeuiTest<B>,
         host: EditorHost,
-        request: be_sdk_beui::PickerRequest,
+        request: be_sdk_beui::OpenPicker,
     ) -> Self {
         SHARED_STORE.with(|shared| *shared.borrow_mut() = Some(beside.store.clone()));
         let mut test = Self::picker(host, request);
@@ -330,7 +330,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     /// A test of the Export dialog `request` opens, as the host runs it in the app of the
     /// source's editor. Hold the source's content (`hold(Some(source), ..)`) before it runs.
-    pub fn export(host: EditorHost, request: be_sdk_beui::ExportDialogRequest) -> Self {
+    pub fn export(host: EditorHost, request: be_sdk_beui::OpenExport) -> Self {
         EXPORT.with(|export| *export.borrow_mut() = Some(request));
         let editor = OwnedEditor::new(host, Uuid::nil());
         let mut test = Self::open(Kind::Export, Adopted::Editor(editor, None), Vec::new());
@@ -456,16 +456,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             Kind::Creation => OpeningKind::Creation(OpenCreation {
                 template: template.clone(),
             }),
-            Kind::Picker => {
-                let request = PICKER
+            Kind::Picker => OpeningKind::Picker(
+                PICKER
                     .with(|picker| picker.borrow_mut().take())
-                    .expect("a picker test names what it picks");
-                OpeningKind::Picker(be_sdk_api::OpenPicker {
-                    filter: request.filter,
-                    parent: request.parent.encode(),
-                    sheet: request.sheet,
-                })
-            }
+                    .expect("a picker test names what it picks"),
+            ),
             Kind::Rename(block, sheet) => OpeningKind::Rename(be_sdk_api::OpenRename {
                 block_id: block,
                 sheet,
@@ -483,19 +478,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                     _ => OpeningKind::Artifact(open),
                 }
             }
-            Kind::Export => {
-                let request = EXPORT
+            Kind::Export => OpeningKind::Export(
+                EXPORT
                     .with(|export| export.borrow_mut().take())
-                    .expect("an export test names what it exports");
-                OpeningKind::Export(be_sdk_api::OpenExport {
-                    block_id: request.source,
-                    block_type: request.source_type,
-                    request: be_sdk_api::ExportRequest {
-                        exporter: request.exporter,
-                        settings: request.settings,
-                    },
-                })
-            }
+                    .expect("an export test names what it exports"),
+            ),
         };
         let context = EditorContext {
             editable: host.editable()
@@ -1364,8 +1351,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         states: impl IntoIterator<Item = (Uuid, be_sdk_beui::BlockHistory)>,
     ) {
         for (block, history) in states {
-            self.link
-                .offer_history(block, &crate::link::history(history));
+            self.link.offer_history(block, history);
         }
     }
 
@@ -1378,7 +1364,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     #[cfg(test)]
     pub(crate) fn block_watches(
         &self,
-    ) -> Vec<(be_sdk_api::ops::OpId, be_sdk_app_host::blocks::Subject)> {
+    ) -> Vec<(be_sdk_api::ops::OpId, be_sdk_api::blocks::BlockSubject)> {
         self.link.watching()
     }
 
@@ -1393,14 +1379,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn set_members(&mut self, members: Vec<be_sdk_beui::BlockMember>) {
         self.block_id()
             .expect("the members are of the editor's own block");
-        self.link.offer_members(Ok(members
-            .into_iter()
-            .map(|member| be_sdk_api::BlockMember {
-                account: member.account,
-                name: member.name,
-                verified: member.verified,
-            })
-            .collect()));
+        self.link.offer_members(Ok(members));
     }
 
     pub fn set_peers(&mut self, block: Option<Uuid>, peers: Vec<PeerPresence>) {
@@ -2122,7 +2101,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn take_child_commits(
         &mut self,
-    ) -> Vec<(ChildId, be_sdk_api::BlockLocation, Option<String>)> {
+    ) -> Vec<(ChildId, be_sdk_api::BlockParent, Option<String>)> {
         self.take_shell_messages(|call| match call {
             ShellMessage::CommitChild(ChildCreation {
                 child,
@@ -2252,14 +2231,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn take_opens(&mut self) -> Vec<be_sdk_beui::OpenRequest> {
         self.take_sent_calls(|sent| match sent {
-            Sent::Open(open) => Some(be_sdk_beui::OpenRequest {
-                block_id: open.block_id,
-                block_type: open.block_type,
-                via: open.via,
-                editor: open.editor,
-                at: open.at.clone(),
-                keyboard: open.keyboard,
-            }),
+            Sent::Open(open) => Some(open.clone()),
             _ => None,
         })
     }

@@ -30,7 +30,7 @@ fn finds(text: &str, blocks: &[Uuid]) {
         &format!("found {text:?} in what it should, with nothing left to send"),
         |shared| {
             let answer = shared.search.answer(&ask)?;
-            let found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block).collect();
+            let found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block_id).collect();
             (answer.complete && found == blocks && shared.waiting == 0 && !shared.draining)
                 .then_some(())
         },

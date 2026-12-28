@@ -16,7 +16,7 @@ fn finds(text: &str, blocks: &[Uuid]) {
     expected.sort();
     crate::wait_until(&format!("found {text:?} in what it should"), |shared| {
         let answer = shared.search.answer(&ask)?;
-        let mut found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block).collect();
+        let mut found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block_id).collect();
         found.sort();
         (answer.complete && found == expected).then_some(())
     });

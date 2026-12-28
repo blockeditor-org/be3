@@ -9,7 +9,7 @@ use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry};
 use be_sdk_beui::sections::{is_workspace, shared_with_me, workspaces};
 use be_sdk_beui::{
     BlockFilter, BlockInfo, BlockParent, BlockPick, BlockQuery, ChildId, CreationProgress, Failure,
-    ImportedBlock, PickedBlock, PickerRequest, label_glyph,
+    ImportedBlock, OpenPicker, PickedBlock, label_glyph,
 };
 use be_type_workspace::FolderContent;
 use uuid::Uuid;
@@ -108,15 +108,11 @@ pub(crate) enum PickOutcome {
 }
 
 impl Pick {
-    pub(crate) fn new(request: PickerRequest) -> Self {
-        let place = request
-            .filter
-            .place
-            .map(BlockParent::decode)
-            .and_then(|place| match place {
-                BlockParent::Detached => None,
-                place => Some(place),
-            });
+    pub(crate) fn new(request: OpenPicker) -> Self {
+        let place = request.filter.place.and_then(|place| match place {
+            BlockParent::Detached => None,
+            place => Some(place),
+        });
         Self {
             stage: Stage::Menu,
             filter: request.filter,

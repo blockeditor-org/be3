@@ -33,7 +33,7 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
             BlockCommand::Place {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                parent: BlockParent::Block(listed.id).encode(),
+                parent: BlockParent::Block(listed.id),
                 linked: false,
             }
         )],
@@ -50,7 +50,7 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
             BlockCommand::Place {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                parent: BlockParent::Block(listed.id).encode(),
+                parent: BlockParent::Block(listed.id),
                 linked: true,
             }
         )],
@@ -66,7 +66,7 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
             BlockCommand::Place {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                parent: BlockParent::Block(listed.id).encode(),
+                parent: BlockParent::Block(listed.id),
                 linked: false,
             }
         )],

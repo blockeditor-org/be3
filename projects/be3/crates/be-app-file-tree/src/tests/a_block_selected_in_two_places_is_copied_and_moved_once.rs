@@ -33,7 +33,7 @@ fn a_block_selected_in_two_places_is_copied_and_moved_once() {
             BlockCommand::Move {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                source: BlockParent::Block(MY_FILES).encode(),
+                source: BlockParent::Block(MY_FILES),
                 destination: into.id,
                 is_reference: false,
             }

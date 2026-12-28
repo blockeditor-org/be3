@@ -33,7 +33,7 @@ fn a_row_dropped_between_the_rows_of_another_folder_moves_there_in_that_place() 
                 BlockCommand::Move {
                     change: Uuid::nil(),
                     block_type: PLAIN,
-                    source: BlockParent::Block(MY_FILES).encode(),
+                    source: BlockParent::Block(MY_FILES),
                     destination: folder,
                     is_reference: false,
                 }

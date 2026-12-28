@@ -6,20 +6,26 @@ fn a_block_shown_on_the_desktop_opens_in_its_own_window() {
     fixture.settle();
     let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
 
-    fixture.host.show_block(be_sdk_beui::ShowRequest {
-        block_id: first,
-        block_type: SHOWN_TYPE,
-        via: None,
-        editor: None,
+    fixture.host.show_block(be_sdk_beui::ShowBlock {
+        open: be_sdk_beui::OpenRequest {
+            block_id: first,
+            block_type: SHOWN_TYPE,
+            via: None,
+            editor: None,
+            at: None,
+        },
         from: None,
         keyboard: false,
     });
     fixture.settle();
-    fixture.host.show_block(be_sdk_beui::ShowRequest {
-        block_id: second,
-        block_type: SHOWN_TYPE,
-        via: None,
-        editor: None,
+    fixture.host.show_block(be_sdk_beui::ShowBlock {
+        open: be_sdk_beui::OpenRequest {
+            block_id: second,
+            block_type: SHOWN_TYPE,
+            via: None,
+            editor: None,
+            at: None,
+        },
         from: None,
         keyboard: false,
     });

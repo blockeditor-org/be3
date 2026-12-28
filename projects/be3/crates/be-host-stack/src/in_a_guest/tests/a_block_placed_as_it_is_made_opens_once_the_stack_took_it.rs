@@ -1,5 +1,5 @@
 use be_block_content::BlockContent as _;
-use be_sdk_api::BlockLocation;
+use be_sdk_api::BlockParent;
 use be_sdk_api::blocks::guest::create_block;
 use be_type_example_counter::CounterContent;
 use be_wasm_stack_api::stack::embed as stack;
@@ -43,7 +43,7 @@ fn a_block_placed_as_it_is_made_opens_once_the_stack_took_it() {
         let made = create_block(
             placed,
             CounterContent::CONTENT_TYPE,
-            BlockLocation::Block(block),
+            BlockParent::Block(block),
             Default::default(),
             None,
             false,

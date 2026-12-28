@@ -37,7 +37,7 @@ fn arrows_from_the_filter_open_what_it_finds_in_content() {
             hits: found
                 .iter()
                 .map(|info| SearchHit {
-                    block: info.id,
+                    block_id: info.id,
                     key: String::new(),
                     matches: Vec::new(),
                     snippet: "The launch".to_owned(),

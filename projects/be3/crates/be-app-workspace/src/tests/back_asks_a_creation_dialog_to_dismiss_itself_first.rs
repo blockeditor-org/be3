@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, CreationProgress, DialogAnswer};
+use be_sdk_beui::{BlockParent, CreationProgress, DialogAnswer};
 
 use super::*;
 
@@ -8,7 +8,7 @@ fn back_asks_a_creation_dialog_to_dismiss_itself_first() {
     let mut dialog = catalog();
     dialog.templates[0].dialog = true;
     fixture.test.catalog(dialog);
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Root);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Root);
     fixture.settle();
     fixture
         .test

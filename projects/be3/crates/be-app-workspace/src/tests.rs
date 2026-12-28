@@ -491,11 +491,14 @@ fn profile(fixture: &mut Fixture) -> EditorView {
 }
 
 fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
-    fixture.host.show_block(be_sdk_beui::ShowRequest {
-        block_id: id,
-        block_type: SHOWN_TYPE,
-        via,
-        editor: None,
+    fixture.host.show_block(be_sdk_beui::ShowBlock {
+        open: be_sdk_beui::OpenRequest {
+            block_id: id,
+            block_type: SHOWN_TYPE,
+            via,
+            editor: None,
+            at: None,
+        },
         from: None,
         keyboard: false,
     });
@@ -547,7 +550,7 @@ fn unread_chat(fixture: &mut Fixture, parent: BlockParent, name: &str, messages:
 fn picking(
     beside: &Fixture,
     filter: be_sdk_beui::BlockFilter,
-    parent: be_sdk_beui::BlockLocation,
+    parent: be_sdk_beui::BlockParent,
 ) -> Fixture<PickerRoot> {
     picking_with(beside, filter, parent, None)
 }
@@ -555,7 +558,7 @@ fn picking(
 fn picking_with(
     beside: &Fixture,
     filter: be_sdk_beui::BlockFilter,
-    parent: be_sdk_beui::BlockLocation,
+    parent: be_sdk_beui::BlockParent,
     sheet: Option<u32>,
 ) -> Fixture<PickerRoot> {
     let host = EditorHost::default();
@@ -563,9 +566,9 @@ fn picking_with(
     host.set_client_id(Uuid::from_u128(0x3a_0003));
     host.set_account_id(beside.host.account_id());
     host.set_organization_id(beside.host.organization_id());
-    let request = be_sdk_beui::PickerRequest {
+    let request = be_sdk_beui::OpenPicker {
         filter,
-        parent: BlockParent::decode(parent),
+        parent,
         sheet,
     };
     let test =

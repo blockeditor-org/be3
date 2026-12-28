@@ -42,7 +42,11 @@ fn storage_shows_the_quota_used_and_goes_into_the_blocks_that_use_it() {
             info.references = vec![photos, notes];
         }
         store.add_block(info);
-        store.set_size(id, BlockSize { own, tree });
+        store.set_size(BlockSize {
+            block_id: id,
+            own,
+            tree,
+        });
     }
     storage.run();
     assert!(!storage.shown("settings.storage.unknown"));

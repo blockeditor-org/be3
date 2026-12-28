@@ -53,7 +53,7 @@ fn rows_are_selected_by_touch_and_acted_on_from_the_bar_beneath_them() {
         let command = BlockCommand::Delete {
             change: Uuid::nil(),
             block_type: PLAIN,
-            source: BlockParent::Block(MY_FILES).encode(),
+            source: BlockParent::Block(MY_FILES),
         };
         (block, command)
     };

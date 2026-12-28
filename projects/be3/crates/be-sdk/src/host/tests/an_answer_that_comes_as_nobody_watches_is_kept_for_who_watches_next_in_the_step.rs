@@ -4,7 +4,12 @@ use crate::{BlockHistory, BlockQuery, BlockSize, Search, SearchResults};
 /// Hands `host` an answer for each kind of watch that is counted.
 fn answer(host: &EditorHost, block: Uuid, query: BlockQuery, search: &Search) {
     host.set_blocks(query, Vec::new());
-    host.set_sizes(query, [(block, BlockSize { own: 1, tree: 2 })]);
+    let size = BlockSize {
+        block_id: block,
+        own: 1,
+        tree: 2,
+    };
+    host.set_sizes(query, [size]);
     host.set_history(block, BlockHistory::default());
     host.set_head(block, Ok(None));
     host.set_search(search.clone(), SearchResults::default());

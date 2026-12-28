@@ -16,11 +16,14 @@ fn shown_editors(fixture: &Fixture) -> Vec<Option<Uuid>> {
 }
 
 fn with_editor(fixture: &mut Fixture, id: Uuid, editor: Uuid) {
-    fixture.host.show_block(be_sdk_beui::ShowRequest {
-        block_id: id,
-        block_type: SHOWN_TYPE,
-        via: None,
-        editor: Some(editor),
+    fixture.host.show_block(be_sdk_beui::ShowBlock {
+        open: be_sdk_beui::OpenRequest {
+            block_id: id,
+            block_type: SHOWN_TYPE,
+            via: None,
+            editor: Some(editor),
+            at: None,
+        },
         from: None,
         keyboard: false,
     });

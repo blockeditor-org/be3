@@ -1,4 +1,4 @@
-use be_sdk_api::{BlockLocation, ChildId, CreationProgress};
+use be_sdk_api::{BlockParent, ChildId, CreationProgress};
 
 use super::*;
 
@@ -6,7 +6,7 @@ use super::*;
 fn a_creation_that_failed_tries_again_once_committed_again() {
     let commit = || ChildCreation {
         child: ChildId(1),
-        parent: BlockLocation::Block(Uuid::from_bytes([7; 16])),
+        parent: BlockParent::Block(Uuid::from_bytes([7; 16])),
         name: None,
     };
     let mut held = None;

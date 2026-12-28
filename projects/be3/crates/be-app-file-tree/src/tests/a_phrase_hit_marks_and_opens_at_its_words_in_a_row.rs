@@ -16,7 +16,7 @@ fn a_phrase_hit_marks_and_opens_at_its_words_in_a_row() {
         .set_blocks(BlockQuery::Block(trip), vec![found]);
     let typed = "\"big river\"";
     let snippet = "The river was low. Further on, the Big River met the delta.";
-    let start = snippet.find("Big").unwrap();
+    let start = snippet.find("Big").unwrap() as u32;
     fixture.test.click("file-tree.filter");
     fixture.settle();
     fixture.test.type_text(typed);
@@ -30,9 +30,9 @@ fn a_phrase_hit_marks_and_opens_at_its_words_in_a_row() {
         },
         SearchResults {
             hits: vec![SearchHit {
-                block: trip,
+                block_id: trip,
                 key: String::new(),
-                matches: vec![start..start + "Big River".len()],
+                matches: vec![(start, start + "Big River".len() as u32)],
                 snippet: snippet.to_owned(),
             }],
             complete: true,

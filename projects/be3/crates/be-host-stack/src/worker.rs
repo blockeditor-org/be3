@@ -13,7 +13,7 @@ use be_block_content::{BlockMetadata, ChildChange, Misread, unopened};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{AccessList, BlockSummary};
 use be_sdk_type_api::{Change, Changed, EditorId, Status};
-use be_sdk_type_guest::editor::FromEditor;
+use be_sdk_type_guest::editor::{FromEditor, PeerMessage, PeerPresence};
 use futures_util::future::{Either, select};
 use tokio::sync::mpsc::UnboundedReceiver;
 use uuid::Uuid;
@@ -1045,7 +1045,7 @@ pub struct Shared {
     pub seen: crate::Seen,
     /// The last `Seen` the worker handed over (`seen::publish`).
     pub(crate) handed: Option<Arc<crate::Seen>>,
-    pub presence: HashMap<Uuid, (u64, Vec<Presence>)>,
+    pub presence: HashMap<Uuid, (u64, Vec<PeerPresence>)>,
     pub presence_revision: u64,
     pub peer_messages: HashMap<Uuid, std::collections::VecDeque<(u64, PeerMessage)>>,
     /// The host's side of the hosted blocks whose lease this device holds (`crate::hosting`).
@@ -1387,20 +1387,6 @@ impl Shared {
 }
 
 pub(super) type Store = be_block_store::FileStore;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PeerMessage {
-    pub from: u64,
-    pub channel: Uuid,
-    pub payload: Vec<u8>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Presence {
-    pub client: u64,
-    pub kind: Uuid,
-    pub value: Vec<u8>,
-}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]

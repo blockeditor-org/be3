@@ -26,6 +26,7 @@ fn inspecting_a_row_shows_what_is_known_about_its_block() {
         "its size is asked for while the dialog shows it"
     );
     let size = be_sdk_beui::BlockSize {
+        block_id: block,
         own: 1_500,
         tree: 4_000,
     };
@@ -37,7 +38,7 @@ fn inspecting_a_row_shows_what_is_known_about_its_block() {
         "Unknown",
         "a block that is gone, or whose size cannot be asked for, stops loading"
     );
-    fixture.host.set_sizes(query, [(block, size)]);
+    fixture.host.set_sizes(query, [size]);
     fixture.settle();
 
     fixture

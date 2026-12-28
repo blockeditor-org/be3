@@ -282,7 +282,7 @@ Full-text search is a query of its own, not a `BlockQuery`: a `search-watch`
 snippet and match ranges, again whenever an index it read changes
 (`editor.search(memo)` in be-sdk-beui; projects/be3/guides/blocks/host.md, "Search").
 
-A `BlockInfo` carries type, author, parent (`BlockLocation`), name, references,
+A `BlockInfo` carries type, author, parent (`BlockParent`), name, references,
 access, artifact source, `locked` (viewable but no key yet, so metadata is
 empty), `deleted`, and `unread`, how many things in it the account has not read for
 a type that counts them (projects/be3/guides/blocks/host.md, "Unread counts"), which a row

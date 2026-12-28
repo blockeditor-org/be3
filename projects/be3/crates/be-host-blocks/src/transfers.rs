@@ -2453,13 +2453,13 @@ pub fn is_transfer(command: &be_sdk_api::BlockCommand) -> bool {
     )
 }
 
-pub fn drag_source(location: be_sdk_api::BlockLocation) -> SidebarDragSource {
+pub fn drag_source(location: be_sdk_api::BlockParent) -> SidebarDragSource {
     match location {
-        be_sdk_api::BlockLocation::Root => SidebarDragSource::Root,
-        be_sdk_api::BlockLocation::Detached => SidebarDragSource::Orphaned,
-        be_sdk_api::BlockLocation::Unfiled => SidebarDragSource::Unfiled,
-        be_sdk_api::BlockLocation::Block(id) if is_unfiled(id) => SidebarDragSource::Unfiled,
-        be_sdk_api::BlockLocation::Block(id) => SidebarDragSource::Block(id),
+        be_sdk_api::BlockParent::Root => SidebarDragSource::Root,
+        be_sdk_api::BlockParent::Detached => SidebarDragSource::Orphaned,
+        be_sdk_api::BlockParent::Unfiled => SidebarDragSource::Unfiled,
+        be_sdk_api::BlockParent::Block(id) if is_unfiled(id) => SidebarDragSource::Unfiled,
+        be_sdk_api::BlockParent::Block(id) => SidebarDragSource::Block(id),
     }
 }
 

@@ -1,4 +1,4 @@
-use be_sdk_beui::FocusedBlock;
+use be_sdk_beui::Focus;
 use be_sdk_beui::be_block::{OfflineSettingsContent, WORKSPACE_TYPE, organization_settings};
 
 use super::*;
@@ -70,7 +70,7 @@ fn each_setting_opens_as_a_page_beside_the_list() {
         "a profile says which device uses it and what kind it is"
     );
 
-    settings.host().report_focus(FocusedBlock {
+    settings.host().report_focus(Focus {
         block_id: Some(tablet),
         block_type: SettingsProfileContent::CONTENT_TYPE,
         editor: None,
@@ -79,7 +79,7 @@ fn each_setting_opens_as_a_page_beside_the_list() {
     settings.run();
     settings.snapshot("the_list_marks_the_page_shown_beside_it");
 
-    settings.host().report_focus(FocusedBlock {
+    settings.host().report_focus(Focus {
         block_id: Some(block),
         block_type: SettingsContent::CONTENT_TYPE,
         editor: Some(STORAGE_EDITOR),
