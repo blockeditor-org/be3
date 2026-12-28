@@ -104,9 +104,18 @@ function drawingOf(q) {
 /** What keeps a spot free outdoors on a platform: the ways people walk, and the places where they stand and sit with the way to each. */
 function busyGround(p) {
   const L = [], add = (a, b, w) => L.push([a[0], a[2], b[0], b[2], a[1], w]); for (const n of NET[p]) for (const e of n.e) if (e.to > n.i) { const P9 = e.pts || [[n.x, n.y, n.z], [NET[p][e.to].x, NET[p][e.to].y, NET[p][e.to].z]]; for (let i = 1; i < P9.length; i++) if (Math.abs(P9[i][1] - P9[i - 1][1]) < .1 && Math.hypot(P9[i][0] - P9[i - 1][0], P9[i][2] - P9[i - 1][2]) < 60) add(P9[i - 1], P9[i], .5); }
-  for (const pl of PLACES) if (pl.p === p && pl.out && !pl.under) for (const s of pl.slots) { add([s.x, s.y, s.z], [s.x, s.y, s.z], .55); if (s.pts) for (let i = 1; i < s.pts.length; i++) add(s.pts[i - 1], s.pts[i], .34); } const cell = new Map(); for (const q of L) { const x0 = Math.min(q[0], q[2]) - 2, x1 = Math.max(q[0], q[2]) + 2, z0 = Math.min(q[1], q[3]) - 2, z1 = Math.max(q[1], q[3]) + 2; for (let i = Math.floor(x0 / 6); i <= x1 / 6; i++) for (let k = Math.floor(z0 / 6); k <= z1 / 6; k++) { const o = i * 4096 + k, M9 = cell.get(o); M9 ? M9.push(q) : cell.set(o, [q]); } } return cell;
+  for (const pl of PLACES) if (pl.p === p && pl.out && !pl.under) for (const s of pl.slots) L.push(...busyBy(s)); const cell = new Map(); for (const q of L) inCells(cell, q); return cell;
 }
+/** What one place keeps free: where somebody stands, and the way there. */
+const busyBy = s => { const L = [[s.x, s.z, s.x, s.z, s.y, .55]], P9 = s.pts || []; for (let i = 1; i < P9.length; i++) L.push([P9[i - 1][0], P9[i - 1][2], P9[i][0], P9[i][2], P9[i - 1][1], .34]); return L; };
+function inCells(cell, q) {
+  const x0 = Math.min(q[0], q[2]) - 2, x1 = Math.max(q[0], q[2]) + 2, z0 = Math.min(q[1], q[3]) - 2, z1 = Math.max(q[1], q[3]) + 2; for (let i = Math.floor(x0 / 6); i <= x1 / 6; i++) for (let k = Math.floor(z0 / 6); k <= z1 / 6; k++) { const o = i * 4096 + k, M9 = cell.get(o); M9 ? M9.push(q) : cell.set(o, [q]); }
+}
+/** A place that came later: from now on nothing is put there or on the way to it. */
+const alsoBusy = (p, s) => { if (BUSY9[p]) for (const q of busyBy(s)) inCells(BUSY9[p], q); };
 const BUSY9 = [], quietAt = (p, x, y, z, more) => !((BUSY9[p] ??= busyGround(p)).get(Math.floor(x / 6) * 4096 + Math.floor(z / 6)) || []).some(q => Math.abs(q[4] - y) < 1.2 && sdSeg([q[0], q[1]], [q[2], q[3]], x, z) < q[5] + more);
+/** Would somebody who comes to stand at s, or walks there by its way, tread on what lies about already? */
+const treads = (p, s, ways = s.pts || []) => TRACES.some(o => o.k === 'thing' && o.p === p && Math.abs(o.y - s.y) < 1.3 && (Math.hypot(o.x - s.x, o.z - s.z) < .6 || ways.some((a, i) => i && sdSeg([ways[i - 1][0], ways[i - 1][2]], [a[0], a[2]], o.x, o.z) < .4)));
 /** Is there room at the current frame for something w wide and d deep, with its back at the wall behind it? Whoever passes keeps their metre and a half. */
 function freeFor(p, w, d, bits = SOLID | ITEM | LANE | TALL_, step = 0) {
   const [x, z] = toW(FR, T.x, T.z), g = gridAt(p, x, T.y, z); if (!g) return false; const at2 = (u, v) => toW(FR, wx(u, v), wz(u, v)); for (let u = -w / 2; u <= w / 2 + .01; u += w / Math.ceil(w / .2)) for (let v = -d / 2 + .1; v <= d / 2 + .06; v += .15) { const [X, Z] = at2(u, v), c = g.at(X, Z); if (c < 0 || g.H[c] !== g.H[c] || Math.abs(g.H[c] - T.y) > .06 || g.B[c] & (v < -d / 2 + .25 ? bits & ~(SOLID | TALL_) : bits) || !step && !quietAt(p, X, T.y, Z, .05)) return false; } if (step) return true;
@@ -156,7 +165,7 @@ function sitOut(c, s, act, len, from = 7.2 * HOUR, to = 21.4 * HOUR, least = 30)
 }
 /** One more place to sit on the streets, tied to the ways there. The seat faces r at x in the current frame. */
 function newSeat(p, x, y, z, r, node = null) {
-  const pl = PLACES.find(q => q.p === p && q.type === 'out'), a = SPOTS, u = [UN, RM, R]; UN = RM = -1; R = 0; SPOTS = []; seat(x, y, z, r, 'bench'); const s = SPOTS[0]; SPOTS = a; [UN, RM, R] = u; Object.assign(s, { pl, i: pl.slots.length, busy: [], n: -1 }); const q = approach(p, s) || node; if (!q) return null; s.n = q.n.i; s.ac = q.l; s.pts = q.pts; if (!NET[p].on[s.n]) return null; pl.slots.push(s); OWNSEATS.add(s); return s;
+  const pl = PLACES.find(q => q.p === p && q.type === 'out'), a = SPOTS, u = [UN, RM, R]; UN = RM = -1; R = 0; SPOTS = []; seat(x, y, z, r, 'bench'); const s = SPOTS[0]; SPOTS = a; [UN, RM, R] = u; Object.assign(s, { pl, i: pl.slots.length, busy: [], n: -1 }); const q = approach(p, s) || node; if (!q) return null; s.n = q.n.i; s.ac = q.l; s.pts = q.pts; if (!NET[p].on[s.n] || treads(p, s)) return null; pl.slots.push(s); OWNSEATS.add(s); alsoBusy(p, s); return s;
 }
 // ---------- chess
 /** A game that was once played, as from-to pairs: Anderssen and Kieseritzky, 1851. */
