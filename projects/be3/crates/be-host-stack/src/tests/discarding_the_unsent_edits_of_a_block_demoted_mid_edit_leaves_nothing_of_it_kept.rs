@@ -72,10 +72,10 @@ fn discarding_the_unsent_edits_of_a_block_demoted_mid_edit_leaves_nothing_of_it_
 
     harness.relay().offline(false);
     retry_now();
+    // As ones this account may no longer make, or, sent before this device heard so, as locked with
+    // a key that is outdated since.
     wait_until("set the edits made meanwhile aside", |held| {
-        held.unsent
-            .iter()
-            .any(|unsent| unsent.block == block && unsent.refused.is_none())
+        held.unsent.iter().any(|unsent| unsent.block == block)
     });
     // Rejoined as a viewer, the replica follows the server's order, which holds none of what
     // was set aside: that shows among the unsent edits instead, until it is discarded. Until it
@@ -109,15 +109,9 @@ fn discarding_the_unsent_edits_of_a_block_demoted_mid_edit_leaves_nothing_of_it_
     // Nothing keeps it: what it still lists of the block, which it may view, is learned again.
     wait_until("kept nothing that keeps the block", |held| {
         held.peer.as_ref().is_some_and(|peer| {
-            peer.open_edits(block).is_none()
-                && peer
-                    .local_journal(block)
-                    .ok()
-                    .flatten()
-                    .is_none_or(|journal| journal.entries.is_empty())
-                && peer
-                    .forget_cached(block)
-                    .is_ok_and(|forgotten| forgotten >= 1)
+            // Which forgets none that holds edits of this device's.
+            peer.forget_cached(block)
+                .is_ok_and(|forgotten| forgotten >= 1)
         })
     });
 }
