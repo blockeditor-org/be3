@@ -191,6 +191,7 @@ fn what_the_root_window_repaints_is_what_it_shows_drawn_whole() {
     repaints((160, 240), 2.625, false);
     // Larger than glass shows what is behind it from one side to the other.
     repaints((480, 400), 1.0, true);
+    repaints((960, 800), 2.625, true);
 }
 
 /// Repaints a window of `pixels` at `scale` that changes over and over, with `glass` under the
@@ -229,8 +230,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
         .map(|(index, surface)| layer(index as u32, surface, pos2(0.0, 0.0), scale.recip()))
         .collect();
     let mut panes: Vec<EffectPane> = (0..6).map(|_| pane(&mut random, pixels)).collect();
-    let near = 1;
-    let steps = if glass { 100 } else { 150 };
+        let steps = if glass { 100 } else { 150 };
     let mut wrong = Vec::new();
     let mut partly = 0;
     for step in 0..steps {
@@ -340,7 +340,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
             &mut *whole,
         ]
         .map(|renderer| renderer.capture().expect("it is read back").rgba);
-        let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > near;
+        let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > 1;
         let differs: Vec<usize> = (0..drawn[0].len()).filter(apart).collect();
         if let (Some(first), Some(last)) = (differs.first(), differs.last()) {
             let place = |at: usize| (at / 4 % pixels.0 as usize, at / 4 / pixels.0 as usize);

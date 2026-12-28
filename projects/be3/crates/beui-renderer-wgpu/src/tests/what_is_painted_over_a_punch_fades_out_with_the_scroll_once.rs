@@ -3,7 +3,7 @@ use super::*;
 /// A tab's title is painted over the hole its tab is.
 #[test]
 fn what_is_painted_over_a_punch_fades_out_with_the_scroll_once() {
-    let shown = |hosted: &[&'static str]| {
+    let shown = |hosted: Option<&'static str>| {
         let effect = Some(Effect {
             name: "ripples",
             part: EffectPart::Gap { shade: 0.0 },
@@ -22,7 +22,7 @@ fn what_is_painted_over_a_punch_fades_out_with_the_scroll_once() {
             }
         });
         let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
-        context.windows().set_hosted_effects(hosted);
+        context.windows().set_hosted_effect(hosted);
         let mut target = Target::new();
         target.draw_in(
             &context,
@@ -33,7 +33,7 @@ fn what_is_painted_over_a_punch_fades_out_with_the_scroll_once() {
         let capture = target.read();
         [50, 54, 58, 62].map(|y| capture.pixel(10, y)[3])
     };
-    let (over, plain) = (shown(&["ripples"]), shown(&[]));
+    let (over, plain) = (shown(Some("ripples")), shown(None));
     let near = over
         .iter()
         .zip(plain)

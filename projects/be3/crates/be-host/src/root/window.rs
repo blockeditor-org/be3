@@ -34,8 +34,8 @@ use super::{SHOWN, WindowRoot};
 
 mod glass;
 
-pub(crate) use glass::{Cut, Glazier};
-use glass::{Glazed, Step, changed_glass, is_glass, through_glass};
+pub(crate) use glass::{Cut, Glazed, Glazier};
+use glass::{Step, changed_glass, is_glass, through_glass};
 
 /// What the windows show of the root's frames: the surfaces of the last, drawn into the
 /// document as one drawing per window, the host's own and each the root opened.
@@ -964,7 +964,8 @@ impl Composited {
         }
     }
 
-    /// Shows `layers` in its window, drawn at `pixels_per_point`, redrawing only where they changed what it shows.
+    /// Shows `layers` in its window, drawn at `pixels_per_point`, redrawing only where they changed
+    /// what it shows.
     fn show(
         &mut self,
         mut layers: Vec<(Layer, Shown)>,
@@ -1179,15 +1180,6 @@ pub(crate) enum Change {
     Whole,
 }
 
-/// What a layer shows, as far as `changed_area` goes by it.
-pub(crate) trait Shows {
-    /// What it shows anew since `was`.
-    fn change(&self, was: &Self) -> Change;
-
-    /// Its layer's glass, if that is what it shows.
-    fn glass(&self) -> Option<Cut>;
-}
-
 /// Hands on the glass read for `drawn` to those of `layers` that are as they were.
 pub(super) fn keep_glass(
     drawn: &[(Layer, Shown)],
@@ -1206,13 +1198,13 @@ pub(super) fn keep_glass(
     }
 }
 
-/// Where showing `layers` in place of `drawn` changes a window drawn at `pixels_per_point`, in its points: each
-/// layer that moved, where it was and where it is, and of each in its place what it
-/// shows anew (`Shows::change`). Glass shows anew what changed under it near it. None when the layers are not the
-/// same ones in the same order, which redraws the whole window.
-pub(crate) fn changed_area<T: Shows>(
-    drawn: &[(Layer, T)],
-    layers: &[(Layer, T)],
+/// Where showing `layers` in place of `drawn` changes a window drawn at `pixels_per_point`, in its
+/// points: each layer that moved, where it was and where it is, and of each in its place what it
+/// shows anew (`Shown::change`). Glass shows anew what changed under it near it. None when the
+/// layers are not the same ones in the same order, which redraws the whole window.
+pub(crate) fn changed_area(
+    drawn: &[(Layer, Shown)],
+    layers: &[(Layer, Shown)],
     pixels_per_point: f32,
 ) -> Option<beui::native::Region> {
     let same_stack = layers.len() == drawn.len()
@@ -1225,14 +1217,14 @@ pub(crate) fn changed_area<T: Shows>(
             beui::native::Region::NOTHING,
             |damage, ((layer, shown), (was, showed))| {
                 let glass = shown.glass();
-                let damage = match &glass {
+                let damage = match glass {
                     Some(glass) => through_glass(damage, layer, glass, pixels_per_point),
                     None => damage,
                 };
                 if !looks_as(layer, was) {
                     if let (Some(old), Some(new)) = (showed.glass(), glass)
                         && let Some(parts) =
-                            changed_glass((was, &old), (layer, &new), pixels_per_point)
+                            changed_glass((was, old), (layer, new), pixels_per_point)
                     {
                         return parts
                             .into_iter()
@@ -1382,7 +1374,7 @@ pub(super) fn connect_display(
 /// What a layer of the root's frame shows: what the root or an app presented, or a program
 /// window's picture.
 #[derive(Clone)]
-pub(super) enum Shown {
+pub(crate) enum Shown {
     Texture(PresentedTexture),
     Window(WindowPicture),
     /// A surface of a root whose host does not draw (`Root::draws`), which only paints.
@@ -1394,10 +1386,11 @@ pub(super) enum Shown {
     Glass(Cut),
 }
 
-impl Shows for Shown {
-    fn glass(&self) -> Option<Cut> {
+impl Shown {
+    /// Its layer's glass, if that is what it shows.
+    fn glass(&self) -> Option<&Cut> {
         match self {
-            Self::Glass(cut) => Some(cut.clone()),
+            Self::Glass(cut) => Some(cut),
             _ => None,
         }
     }

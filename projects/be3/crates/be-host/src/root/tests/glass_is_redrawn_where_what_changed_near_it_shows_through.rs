@@ -23,12 +23,12 @@ fn glass_is_redrawn_where_what_changed_near_it_shows_through() {
     let changed = |glass: Layer, x| {
         let part = Rect::from_min_max(pos2(x, 140.0), pos2(x + 2.0, 160.0));
         let drawn = [
-            (layer(1, 0.0, 1000.0), (7, 6, None)),
-            (glass.clone(), (1, 0, None)),
+            (layer(1, 0.0, 1000.0), presented(7, 6, None)),
+            (glass.clone(), Shown::Glass(Cut::default())),
         ];
         let shown = [
-            (layer(1, 0.0, 1000.0), (8, 7, Some(vec![part]))),
-            (glass, (1, 0, None)),
+            (layer(1, 0.0, 1000.0), presented(8, 7, Some(vec![part]))),
+            (glass, Shown::Glass(Cut::default())),
         ];
         changed_area(&drawn, &shown, 1.0)
             .expect("the same layers")

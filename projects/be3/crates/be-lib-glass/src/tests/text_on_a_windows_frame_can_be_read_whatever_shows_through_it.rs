@@ -21,6 +21,19 @@ fn rgb(color: Color32) -> [u8; 3] {
     [red, green, blue]
 }
 
+/// Black, grey, white and the strongest colours.
+const COLORS: [[u8; 3]; 9] = [
+    [0; 3],
+    [128; 3],
+    [255; 3],
+    [255, 0, 0],
+    [0, 255, 0],
+    [0, 0, 255],
+    [255, 255, 0],
+    [0, 255, 255],
+    [255, 0, 255],
+];
+
 #[test]
 fn text_on_a_windows_frame_can_be_read_whatever_shows_through_it() {
     let bench = bench();
@@ -43,17 +56,17 @@ fn text_on_a_windows_frame_can_be_read_whatever_shows_through_it() {
         ];
         for (material, colors) in materials {
             for hovered in [false, true] {
-                for behind in [0, 128, 255] {
+                for behind in COLORS {
                     let look = material.look(kind, hovered, rgb(theme.background));
                     let glass = [slab(vec![pane(8.0, 40.0, 240.0, 100.0, look)])];
-                    let pixels = bench.drawn(|_, _| [behind, behind, behind, 255], &glass);
+                    let pixels = bench.drawn(|_, _| [behind[0], behind[1], behind[2], 255], &glass);
                     let [red, green, blue, _] = at(&pixels, 128, 90);
                     for (name, color) in colors {
                         let ratio = contrast(rgb(held(*color, kind)), [red, green, blue]);
                         if ratio < 4.5 {
                             dim.push(format!(
                                 "{kind:?} {name} on {material:?}, hovered {hovered}, over \
-                                 {behind}: {ratio:.2} (glass {:.3})",
+                                 {behind:?}: {ratio:.2} (glass {:.3})",
                                 luminance([red, green, blue]),
                             ));
                         }

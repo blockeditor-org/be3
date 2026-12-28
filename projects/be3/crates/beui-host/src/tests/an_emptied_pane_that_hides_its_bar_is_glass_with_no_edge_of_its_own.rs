@@ -23,7 +23,7 @@ fn an_emptied_pane_that_hides_its_bar_is_glass_with_no_edge_of_its_own() {
         }
     });
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
-    harness.context().windows().set_hosted_effects(&[NAME]);
+    harness.context().windows().set_hosted_effect(Some(NAME));
     harness.frame(Vec::new());
     harness.frame(Vec::new());
 

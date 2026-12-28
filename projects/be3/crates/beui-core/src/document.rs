@@ -128,8 +128,8 @@ pub struct Document {
     layout_revision: u64,
     paint_revision: u64,
     painted_scrims: Option<bool>,
-    /// The effects its window's host draws, as it last painted for.
-    pub(crate) painted_effects: Vec<&'static str>,
+    /// The effect its window's host draws, as it last painted for.
+    pub(crate) painted_effect: Option<&'static str>,
     reports: Vec<Box<dyn FnOnce()>>,
     invalidated: Vec<NodeId>,
     interaction_done: Option<Rc<dyn Fn()>>,
@@ -329,7 +329,7 @@ impl Document {
             layout_revision: 0,
             paint_revision: 0,
             painted_scrims: None,
-            painted_effects: Vec::new(),
+            painted_effect: None,
             reports: Vec::new(),
             invalidated: Vec::new(),
             interaction_done: None,

@@ -946,50 +946,47 @@ impl BeuiSurface {
         layer
     }
 
-    /// Has the root's host draw the document's `effects` (`Document::effect_panes`) in its window,
-    /// and no others.
-    pub fn host_effects(&mut self, effects: &[&'static str]) {
+    /// Has the root's host draw the document's `effect` (`Document::effect_panes`) in its window,
+    /// or none.
+    pub fn host_effect(&mut self, effect: Option<&'static str>) {
         let windows = self.runner.context().windows();
-        if windows.hosted_effects() != effects {
-            windows.set_hosted_effects(effects);
+        if windows.hosted_effect() != effect {
+            windows.set_hosted_effect(effect);
             self.due = Some(Due::Now);
         }
     }
 
-    /// The effects of the document's last frame in the surface's pixels: a slab for each of its
-    /// layers that has any, or one for each run of the same effect in it, its panes too bottom
-    /// first, with how many of the nodes `placed` it lies over. Those in the same layer lie on it.
+    /// The panes of the effect of the document's last frame, in the surface's pixels: a slab for each
+    /// of its layers that has any, both bottom first, with how many of the nodes `placed` it lies
+    /// over. Those in the same layer lie on it.
     pub fn slabs(
         &mut self,
         placed: impl FnOnce(&beui_core::document::Document) -> Vec<NodeId>,
     ) -> Vec<(usize, EffectSlab)> {
         let raster = self.canvas.raster;
+        let Some(effect) = self.runner.context().windows().hosted_effect() else {
+            return Vec::new();
+        };
         self.read(|document| {
-            let mut panes: Vec<(Vec<usize>, &'static str, EffectPane)> = document
-                .effect_panes(WindowId::MAIN)
-                .into_iter()
-                .map(|(node, effect, pane)| {
-                    (document.paint_order(node), effect, pane.scaled(raster))
-                })
-                .collect();
+            let (mut nodes, panes): (Vec<NodeId>, Vec<EffectPane>) =
+                document.effect_panes(WindowId::MAIN).into_iter().unzip();
             if panes.is_empty() {
                 return Vec::new();
             }
+            nodes.extend(placed(document));
+            let mut orders = document.paint_orders(&nodes);
+            let placed = orders.split_off(panes.len());
+            let mut panes: Vec<(Vec<usize>, EffectPane)> = orders.into_iter().zip(panes).collect();
+            panes.sort_by(|(left, _), (right, _)| left.cmp(right));
             let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
-            let placed: Vec<usize> = (placed(document).into_iter())
-                .map(|node| layer(&document.paint_order(node)))
-                .collect();
-            panes.sort_by(|(left, ..), (right, ..)| left.cmp(right));
-            let runs = panes.chunk_by(|(order, effect, _), (next, other, _)| {
-                (layer(order), effect) == (layer(next), other)
-            });
+            let runs = panes.chunk_by(|(order, _), (next, _)| layer(order) == layer(next));
             runs.map(|run| {
-                let (order, effect, _) = &run[0];
-                let at = layer(order);
-                let below = placed.iter().filter(|placed| **placed < at).count();
+                let at = layer(&run[0].0);
+                let below = placed.iter().filter(|placed| layer(placed) < at).count();
+                let panes = run.iter().map(|(_, pane)| pane.clone().scaled(raster));
                 let slab = EffectSlab {
-                    effect: (*effect).to_owned(),
-                    panes: run.iter().map(|(.., pane)| pane.clone()).collect(),
+                    effect: effect.to_owned(),
+                    panes: panes.collect(),
                 };
                 (below, slab)
             })

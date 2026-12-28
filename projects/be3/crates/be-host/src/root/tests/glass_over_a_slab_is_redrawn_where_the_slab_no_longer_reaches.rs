@@ -16,7 +16,7 @@ fn glass_over_a_slab_is_redrawn_where_the_slab_no_longer_reaches() {
             panes: panes.iter().map(pane).collect(),
         };
         let layer = Layer::effect(&layer(id, 0.0, 1000.0), 1, slab);
-        (layer, (1, 0, None))
+        (layer, Shown::Glass(Cut::default()))
     };
     let over = glass(3, &[(400.0, 500.0)]);
     let far = [glass(2, &[(0.0, 100.0), (800.0, 900.0)]), over.clone()];
