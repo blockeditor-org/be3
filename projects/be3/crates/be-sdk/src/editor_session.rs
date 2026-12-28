@@ -510,11 +510,6 @@ impl EditorSession {
         commit.windows.extend(self.windows());
         commit.children.extend(self.children());
         commit.window_requests.append(&mut self.asks);
-        if !self.opening() {
-            commit
-                .docks
-                .extend(self.host.take_dock_messages(self.instance));
-        }
         self.retain_child_statuses();
     }
 
@@ -549,7 +544,7 @@ impl EditorSession {
             return false;
         }
         self.restated |= self.host.take_menus_changed();
-        self.restated || self.restate()
+        self.restated || self.host.owes_docks() || self.restate()
     }
 
     /// Adds to `commit` what it says of itself and of its views, where it differs from what it
@@ -559,6 +554,8 @@ impl EditorSession {
             return;
         }
         let instance = self.instance;
+        let docks = self.host.take_dock_messages(instance);
+        commit.docks.extend(docks);
         if self.restate() {
             let state = self.host.said().clone();
             if std::mem::take(&mut self.stopped_presenting) && state.presents {
