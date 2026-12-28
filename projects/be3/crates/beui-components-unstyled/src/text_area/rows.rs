@@ -136,7 +136,7 @@ pub struct RowOptions {
     pub prose: Option<Prose>,
     pub geometry: DocumentGeometry,
     /// The room a code block leaves inside its background before its text
-    /// (`Margin::code_padding`), which a quoted code line lays out after its quote's gutter.
+    /// (`Surface::code_padding`), which a quoted code line lays out after its quote's gutter.
     pub code_padding: f32,
 }
 
