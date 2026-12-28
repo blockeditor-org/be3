@@ -37,14 +37,8 @@ fn a_kept_log_missing_a_place_reads_back_as_never_kept() {
         refs.keep_log(block, kept(block)).unwrap();
         refs.keep_log(other, kept(other)).unwrap();
         // The root's place lost, as a write that never landed leaves it.
-        let mut key = block.as_bytes().to_vec();
-        key.extend(0u64.to_be_bytes());
-        refs.write(vec![Row {
-            table: Table::LogPlace,
-            key,
-            value: None,
-        }])
-        .unwrap();
+        refs.write(vec![gone_row(Table::LogPlace, &place_key(block, 0))])
+            .unwrap();
     }
     let refs = RefsDb::open(&path).unwrap().scope(scope).unwrap();
     assert_eq!(

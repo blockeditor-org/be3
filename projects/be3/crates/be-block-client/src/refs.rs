@@ -11,7 +11,7 @@ use be_block_protocol::{
 };
 use be_block_store::StoreError;
 use be_lib_parts::Hash;
-use be_wasm_schema::{Decode, Encode};
+use be_wasm_schema::{Decode, Encode, Wire, Writer};
 use uuid::Uuid;
 
 mod announcements;
@@ -283,6 +283,14 @@ pub(crate) struct Row {
 }
 
 impl Row {
+    /// What it is keyed by (`row_key`).
+    fn key<K: for<'any> Decode<'any>>(&self) -> Result<K, StoreError> {
+        Ok(match K::WIRE {
+            Wire::Message => be_wasm_schema::decode_raw(Wire::Message, &self.key)?,
+            _ => be_wasm_schema::decode(&self.key)?,
+        })
+    }
+
     /// That it is there no more.
     fn goes(&self) -> Self {
         Self {
@@ -410,7 +418,7 @@ impl RefsDb {
     pub fn holds_local_thumbnail(&self, scope: &Scope, block: Uuid) -> Result<bool, StoreError> {
         Ok(self
             .backend
-            .get(scope, Table::LocalThumbnailPicture, block.as_bytes())?
+            .get(scope, Table::LocalThumbnailPicture, &row_key(&block))?
             .is_some())
     }
 
@@ -422,11 +430,7 @@ impl RefsDb {
     ) -> Result<(), StoreError> {
         self.backend.write(
             &Self::account_scope(server, account),
-            vec![Row {
-                table: Table::Workspaces,
-                key: Vec::new(),
-                value: Some(encode(&workspaces.to_vec())),
-            }],
+            vec![row(Table::Workspaces, &(), &workspaces.to_vec())],
         )
     }
 
@@ -466,16 +470,18 @@ impl RefsDb {
     }
 }
 
-/// The device's ledger of one store's unnamed objects (`RefsDb::unnamed`): each row's key is
-/// the object and then the store's identity.
+/// The device's ledger of one store's unnamed objects (`RefsDb::unnamed`).
 struct DeviceLedger {
     backend: Arc<Backend>,
     store: Vec<u8>,
 }
 
 impl DeviceLedger {
-    fn key(&self, object: &Hash) -> Vec<u8> {
-        [object.as_bytes().as_slice(), &self.store].concat()
+    fn key(&self, object: &Hash) -> UnnamedKey {
+        UnnamedKey {
+            object: *object,
+            store: self.store.clone(),
+        }
     }
 }
 
@@ -486,23 +492,26 @@ impl be_block_store::Ledger for DeviceLedger {
         let mut found = Vec::new();
         let mut gone = Vec::new();
         for row in self.backend.load(&RefsDb::DEVICE)? {
-            if row.table != Table::Unnamed || row.key.get(32..) != Some(&self.store) {
+            if row.table != Table::Unnamed {
                 continue;
             }
-            let object: [u8; 32] = row.key[..32].try_into().map_err(|_| StoreError::Corrupt)?;
-            let object = Hash::from_bytes(object);
-            match decode(row.value.as_deref().unwrap_or_default()) {
-                Ok(noted) => found.push((object, noted)),
+            let key: Result<UnnamedKey, StoreError> = row.key();
+            if matches!(&key, Ok(key) if key.store != self.store) {
+                continue;
+            }
+            let noted = decode(row.value.as_deref().unwrap_or_default());
+            match key.and_then(|key| Ok((key.object, noted?))) {
+                Ok(noted) => found.push(noted),
                 Err(error) => {
                     eprintln!(
                         "be-block-client: a kept Unnamed row does not read, and goes: {error}"
                     );
-                    gone.push(object);
+                    gone.push(row.goes());
                 }
             }
         }
         if !gone.is_empty() {
-            self.forget(&gone)?;
+            self.backend.write(&RefsDb::DEVICE, gone)?;
         }
         Ok(found)
     }
@@ -512,7 +521,7 @@ impl be_block_store::Ledger for DeviceLedger {
         object: Hash,
         noted: be_block_store::Noted,
     ) -> Result<Option<be_block_store::Noted>, StoreError> {
-        let row = row(Table::Unnamed, self.key(&object), &noted);
+        let row = row(Table::Unnamed, &self.key(&object), &noted);
         self.backend
             .insert_new(&RefsDb::DEVICE, &row)?
             .map(|held| decode(&held))
@@ -522,11 +531,7 @@ impl be_block_store::Ledger for DeviceLedger {
     fn forget(&self, objects: &[Hash]) -> Result<(), StoreError> {
         let rows: Vec<Row> = objects
             .iter()
-            .map(|object| Row {
-                table: Table::Unnamed,
-                key: self.key(object),
-                value: None,
-            })
+            .map(|object| gone_row(Table::Unnamed, &self.key(object)))
             .collect();
         self.backend.write(&RefsDb::DEVICE, rows)
     }
@@ -1370,18 +1375,12 @@ impl Journaled {
 }
 
 fn base_row(block: Uuid, head: &JournalHead) -> Row {
-    row(Table::JournalBase, block.as_bytes().to_vec(), head)
+    row(Table::JournalBase, &block, head)
 }
 
 /// A name for an order this device numbers, no other order's (`JournalHead::own`).
 fn order_name() -> u64 {
     Uuid::new_v4().as_u64_pair().0
-}
-
-fn journal_entry_key(block: Uuid, sequence: u64) -> Vec<u8> {
-    let mut key = block.as_bytes().to_vec();
-    key.extend(sequence.to_be_bytes());
-    key
 }
 
 impl State {
@@ -1486,7 +1485,7 @@ impl State {
         }
         if !unlisted.is_empty() {
             let summarized = |row: &Row| match row.table {
-                Table::Summary => uuid_key(&row.key).ok(),
+                Table::Summary => row.key().ok(),
                 _ => None,
             };
             let lost =
@@ -1579,7 +1578,7 @@ impl State {
                 && (view || unsent.refused.is_none())
             {
                 unsent.since = now;
-                rows.push(row(Table::Unsent, block.as_bytes().to_vec(), &*unsent));
+                rows.push(row(Table::Unsent, &block, &*unsent));
             }
             for (order, entry) in self
                 .not_appended
@@ -1589,11 +1588,7 @@ impl State {
                 .flatten()
             {
                 entry.since = now;
-                rows.push(row(
-                    Table::NotAppended,
-                    journal_entry_key(block, *order),
-                    &*entry,
-                ));
+                rows.push(row(Table::NotAppended, &place_key(block, *order), &*entry));
             }
         }
     }
@@ -1616,7 +1611,7 @@ impl State {
     fn keep(&mut self, summary: BlockSummary, rows: &mut Vec<Row>) {
         let id = summary.id;
         self.touched.insert(id);
-        rows.push(row(Table::Summary, id.as_bytes().to_vec(), &summary));
+        rows.push(row(Table::Summary, &id, &summary));
         let parent = summary.parent;
         let (access, metadata) = (summary.access, summary.metadata.clone());
         let old = self.summaries.insert(id, summary);
@@ -1673,39 +1668,34 @@ impl State {
         match row.table {
             Table::Session => self.session = Some(decode(value)?),
             Table::Head => {
-                self.heads.insert(uuid_key(&row.key)?, decode(value)?);
+                self.heads.insert(row.key()?, decode(value)?);
             }
             Table::Remote => {
-                self.remotes.insert(uuid_key(&row.key)?, decode(value)?);
+                self.remotes.insert(row.key()?, decode(value)?);
             }
             Table::Held => {
-                self.held.insert(uuid_key(&row.key)?, decode(value)?);
+                self.held.insert(row.key()?, decode(value)?);
             }
             Table::Objects => {
-                let (block, object) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
-                let object: [u8; 32] = object.try_into().map_err(|_| StoreError::Corrupt)?;
-                self.objects
-                    .entry(uuid_key(block)?)
-                    .or_default()
-                    .insert(Hash::from_bytes(object));
+                let ObjectKey { block, object } = row.key()?;
+                self.objects.entry(block).or_default().insert(object);
             }
             Table::Listing => {
-                let listing = decode_raw(&row.key)?;
+                let listing = row.key()?;
                 self.listed_at.insert(listing, decode(value)?);
                 self.listings.entry(listing).or_default();
             }
             Table::ListingEntry => {
-                let split = row.key.len().checked_sub(16).ok_or(StoreError::Corrupt)?;
-                let (listing, block) = row.key.split_at(split);
+                let ListingEntryKey { listing, block } = row.key()?;
                 // A listing's own row comes first (`SqliteRefs::load` reads in table order):
                 // a block's row without it is of no listing this device knows.
                 self.listings
-                    .get_mut(&decode_raw(listing)?)
+                    .get_mut(&listing)
                     .ok_or(StoreError::Corrupt)?
-                    .insert(uuid_key(block)?);
+                    .insert(block);
             }
             Table::Summary => {
-                self.summaries.insert(uuid_key(&row.key)?, decode(value)?);
+                self.summaries.insert(row.key()?, decode(value)?);
             }
             Table::Key => {
                 let key: KeyRow = decode(value)?;
@@ -1720,125 +1710,121 @@ impl State {
             Table::Contacts => self.contacts = decode(value)?,
             Table::ContactNames => self.contact_names = decode(value)?,
             Table::NameCards => {
-                self.name_cards.insert(uuid_key(&row.key)?, decode(value)?);
+                self.name_cards.insert(row.key()?, decode(value)?);
             }
             Table::Signers => {
-                self.signers.insert(uuid_key(&row.key)?, decode(value)?);
+                self.signers.insert(row.key()?, decode(value)?);
             }
             Table::Outbox => {
-                let sequence = sequence_key(&row.key)?;
+                let sequence = row.key()?;
                 self.next = self.next.max(sequence + 1);
                 self.outbox.insert(sequence, decode(value)?);
             }
             Table::Unsent => {
                 self.unsent_revision += 1;
-                self.unsent.insert(uuid_key(&row.key)?, decode(value)?);
+                self.unsent.insert(row.key()?, decode(value)?);
             }
             Table::Workspaces => {}
             Table::OpenEdits => {
                 let mut kept: OpenEdits = decode(value)?;
-                let held = self.open_edits.entry(uuid_key(&row.key)?).or_default();
+                let held = self.open_edits.entry(row.key()?).or_default();
                 kept.edits = std::mem::take(&mut held.edits);
                 *held = kept;
             }
             Table::OpenEdit => {
-                let (block, sequence) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
+                let PlaceKey {
+                    block,
+                    place: sequence,
+                } = row.key()?;
                 self.open_edits
-                    .entry(uuid_key(block)?)
+                    .entry(block)
                     .or_default()
                     .edits
-                    .insert(sequence_key(sequence)?, decode(value)?);
+                    .insert(sequence, decode(value)?);
             }
             Table::SetAside => {
-                self.set_aside.insert(uuid_key(&row.key)?, decode(value)?);
+                self.set_aside.insert(row.key()?, decode(value)?);
             }
             Table::Dropped => {
-                self.dropped.insert(uuid_key(&row.key)?);
+                self.dropped.insert(row.key()?);
             }
             Table::Logs => {
-                self.logs.insert(uuid_key(&row.key)?, decode(value)?);
+                self.logs.insert(row.key()?, decode(value)?);
             }
             Table::Unmade => {
-                self.unmade.insert(uuid_key(&row.key)?, decode(value)?);
+                self.unmade.insert(row.key()?, decode(value)?);
             }
             Table::LogHead => {
-                self.log_heads.insert(uuid_key(&row.key)?, decode(value)?);
+                self.log_heads.insert(row.key()?, decode(value)?);
             }
             Table::LogEntry => {
-                let (block, seq) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
+                let PlaceKey { block, place: seq } = row.key()?;
                 self.log_entries
-                    .entry(uuid_key(block)?)
+                    .entry(block)
                     .or_default()
-                    .insert(sequence_key(seq)?, decode(value)?);
+                    .insert(seq, decode(value)?);
             }
             Table::LetGo => {
-                self.let_go.insert(uuid_key(&row.key)?, decode(value)?);
+                self.let_go.insert(row.key()?, decode(value)?);
             }
             Table::ListedThrough => {
-                self.listed_through
-                    .insert(uuid_key(&row.key)?, decode(value)?);
+                self.listed_through.insert(row.key()?, decode(value)?);
             }
             Table::LocalThumbnail => {
                 let kept: LocalThumbnail = decode(value)?;
                 self.local_thumbnails_shown = self.local_thumbnails_shown.max(kept.shown);
-                self.local_thumbnails.insert(uuid_key(&row.key)?, kept);
+                self.local_thumbnails.insert(row.key()?, kept);
             }
             // Read one at a time as each is shown (`Refs::local_thumbnail`).
             Table::LocalThumbnailPicture => {}
             // Device-wide, read by `RefsDb::unnamed`.
             Table::Unnamed => {}
             Table::LogRedactions => {
-                self.log_redactions
-                    .insert(uuid_key(&row.key)?, decode(value)?);
+                self.log_redactions.insert(row.key()?, decode(value)?);
             }
             Table::LogForks => {
-                self.log_forks.insert(uuid_key(&row.key)?, decode(value)?);
+                self.log_forks.insert(row.key()?, decode(value)?);
             }
             Table::Awaited => {
-                self.awaited.insert(uuid_key(&row.key)?, decode(value)?);
+                self.awaited.insert(row.key()?, decode(value)?);
             }
             Table::Unsure => {
-                self.unsure.insert(uuid_key(&row.key)?, decode(value)?);
+                self.unsure.insert(row.key()?, decode(value)?);
             }
             Table::Replaced => {
-                let old: [u8; 32] = row
-                    .key
-                    .as_slice()
-                    .try_into()
-                    .map_err(|_| StoreError::Corrupt)?;
-                self.replaced
-                    .insert(CommitId::from_hash(Hash::from_bytes(old)), decode(value)?);
+                self.replaced.insert(row.key()?, decode(value)?);
             }
             Table::LogPlace => {
-                let (block, place) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
+                let PlaceKey { block, place } = row.key()?;
                 self.log_places
-                    .entry(uuid_key(block)?)
+                    .entry(block)
                     .or_default()
-                    .insert(sequence_key(place)?, decode(value)?);
+                    .insert(place, decode(value)?);
             }
             Table::NotAppended => {
-                let (block, order) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
-                let order = sequence_key(order)?;
+                let PlaceKey {
+                    block,
+                    place: order,
+                } = row.key()?;
                 self.next = self.next.max(order + 1);
                 self.unsent_revision += 1;
                 self.not_appended
-                    .entry(uuid_key(block)?)
+                    .entry(block)
                     .or_default()
                     .insert(order, decode(value)?);
             }
             Table::Announcement => {
-                let (block, key) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
-                let key = String::from_utf8(key.to_vec()).map_err(|_| StoreError::Corrupt)?;
+                let AnnouncementKey { block, key } = row.key()?;
                 let waiting: Waiting = decode(value)?;
                 self.next = self.next.max(waiting.order + 1);
                 self.announcements
-                    .entry(uuid_key(block)?)
+                    .entry(block)
                     .or_default()
                     .insert(key, waiting);
             }
             Table::JournalBase => {
                 let head: JournalHead = decode(value)?;
-                let block = uuid_key(&row.key)?;
+                let block = row.key()?;
                 let entries = self
                     .journals
                     .remove(&block)
@@ -1847,10 +1833,11 @@ impl State {
                 self.journals.insert(block, Journaled { head, entries });
             }
             Table::JournalEntry => {
-                let (block, sequence) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
+                let PlaceKey {
+                    block,
+                    place: sequence,
+                } = row.key()?;
                 let entry: JournalEntry = decode(value)?;
-                let block = uuid_key(block)?;
-                let sequence = sequence_key(sequence)?;
                 self.journals
                     .entry(block)
                     .or_insert_with(|| {
@@ -1924,7 +1911,7 @@ impl Refs {
             Table::JournalBase,
             Table::JournalEntry,
         ];
-        self.backend.waits(&self.scope, &tables, block.as_bytes())
+        self.backend.waits(&self.scope, &tables, &row_key(&block))
     }
 
     pub fn session(&self) -> Option<Session> {
@@ -1932,7 +1919,7 @@ impl Refs {
     }
 
     pub fn set_session(&self, session: Session) -> Result<(), StoreError> {
-        let row = row(Table::Session, Vec::new(), &session);
+        let row = row(Table::Session, &(), &session);
         {
             let mut state = self.state.lock().unwrap();
             if state.session.as_ref() == Some(&session) {
@@ -1960,11 +1947,7 @@ impl Refs {
                 if self.state.lock().unwrap().heads.remove(&block).is_none() {
                     return Ok(());
                 }
-                self.write(vec![Row {
-                    table: Table::Head,
-                    key: block.as_bytes().to_vec(),
-                    value: None,
-                }])
+                self.write(vec![gone_row(Table::Head, &block)])
             }
         }
     }
@@ -1984,7 +1967,7 @@ impl Refs {
         }
         state.remotes.insert(block, head);
         drop(state);
-        self.write(vec![row(Table::Remote, block.as_bytes().to_vec(), &head)])
+        self.write(vec![row(Table::Remote, &block, &head)])
     }
 
     /// The state, locked once each of `heads` is judged against the remote head it would
@@ -2044,20 +2027,16 @@ impl Refs {
             let (mut state, news) = self.judged(&[(block, head)], behind);
             for sequence in settled {
                 if state.outbox.remove(sequence).is_some() {
-                    rows.push(Row {
-                        table: Table::Outbox,
-                        key: sequence.to_be_bytes().to_vec(),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::Outbox, &sequence));
                 }
             }
             if news.contains(&block) {
                 state.remotes.insert(block, head);
-                rows.push(row(Table::Remote, block.as_bytes().to_vec(), &head));
+                rows.push(row(Table::Remote, &block, &head));
             }
             let local = state.heads.get(&block).copied();
             if follows(local) && state.heads.insert(block, head) != Some(head) {
-                rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
+                rows.push(row(Table::Head, &block, &head));
             }
         }
         self.write(rows)
@@ -2098,7 +2077,7 @@ impl Refs {
                 }
                 let known = state.remotes.insert(block, head);
                 if known != Some(head) {
-                    rows.push(row(Table::Remote, block.as_bytes().to_vec(), &head));
+                    rows.push(row(Table::Remote, &block, &head));
                     if known.is_some() {
                         moved.push((block, head, state.heads.get(&block).copied()));
                     }
@@ -2132,7 +2111,7 @@ impl Refs {
         if self.state.lock().unwrap().held.insert(block, head) == Some(head) {
             return Ok(());
         }
-        self.write(vec![row(Table::Held, block.as_bytes().to_vec(), &head)])
+        self.write(vec![row(Table::Held, &block, &head)])
     }
 
     /// `summary` with what the outbox has yet to tell the server of its block: where a waiting
@@ -2205,11 +2184,10 @@ impl Refs {
     fn put_listing(state: &mut State, listing: Listing, ids: BTreeSet<Uuid>, rows: &mut Vec<Row>) {
         let held = Self::known_listing(state, listing, rows);
         for left in held.difference(&ids) {
-            rows.push(Row {
-                table: Table::ListingEntry,
-                key: listing_entry(&listing, *left),
-                value: None,
-            });
+            rows.push(gone_row(
+                Table::ListingEntry,
+                &listing_entry(&listing, *left),
+            ));
         }
         for joined in ids.difference(held) {
             rows.push(listing_entry_row(&listing, *joined));
@@ -2225,7 +2203,7 @@ impl Refs {
     ) -> &'a mut BTreeSet<Uuid> {
         let at = state.listed_at.get(&listing).copied().unwrap_or_default();
         state.listings.entry(listing).or_insert_with(|| {
-            rows.push(row(Table::Listing, encode_raw(&listing), &at));
+            rows.push(row(Table::Listing, &listing, &at));
             BTreeSet::new()
         })
     }
@@ -2244,11 +2222,10 @@ impl Refs {
             .get_mut(&listing)
             .is_some_and(|held| held.remove(&block))
         {
-            rows.push(Row {
-                table: Table::ListingEntry,
-                key: listing_entry(&listing, block),
-                value: None,
-            });
+            rows.push(gone_row(
+                Table::ListingEntry,
+                &listing_entry(&listing, block),
+            ));
         }
     }
 
@@ -2298,7 +2275,7 @@ impl Refs {
                 && state.listings.contains_key(&listing)
             {
                 // The listing's own row holds the sequence; its blocks' rows stay as they are.
-                rows.push(row(Table::Listing, encode_raw(&listing), &sequence));
+                rows.push(row(Table::Listing, &listing, &sequence));
             }
             Self::set_listing_locked(&mut state, listing, blocks, &mut rows);
         }
@@ -2465,13 +2442,11 @@ impl Refs {
             let held = state.objects.entry(block).or_default();
             for object in objects {
                 if held.insert(*object) {
-                    let mut key = block.as_bytes().to_vec();
-                    key.extend_from_slice(object.as_bytes());
-                    rows.push(Row {
-                        table: Table::Objects,
-                        key,
-                        value: Some(Vec::new()),
-                    });
+                    let key = ObjectKey {
+                        block,
+                        object: *object,
+                    };
+                    rows.push(row(Table::Objects, &key, &()));
                 }
             }
             if bytes > 0 {
@@ -2591,14 +2566,9 @@ impl Refs {
                 return Ok(());
             }
         }
-        let key = entry.as_bytes().to_vec();
         self.write(vec![match through {
-            Some(through) => row(Table::ListedThrough, key, &through),
-            None => Row {
-                table: Table::ListedThrough,
-                key,
-                value: None,
-            },
+            Some(through) => row(Table::ListedThrough, &entry, &through),
+            None => gone_row(Table::ListedThrough, &entry),
         }])
     }
 
@@ -2610,20 +2580,16 @@ impl Refs {
         {
             let mut state = self.state.lock().unwrap();
             for (entry, _) in std::mem::take(&mut state.listed_through) {
-                rows.push(Row {
-                    table: Table::ListedThrough,
-                    key: entry.as_bytes().to_vec(),
-                    value: None,
-                });
+                rows.push(gone_row(Table::ListedThrough, &entry));
             }
             for (listing, at) in &mut state.listed_at {
                 *at = 0;
-                rows.push(row(Table::Listing, encode_raw(listing), at));
+                rows.push(row(Table::Listing, listing, at));
             }
             // Past every listing, so each still lists what lies in it now (`placed_in`).
             for (block, summary) in &mut state.summaries {
                 summary.changed = 1;
-                rows.push(row(Table::Summary, block.as_bytes().to_vec(), summary));
+                rows.push(row(Table::Summary, &block, summary));
             }
         }
         self.write(rows)
@@ -2740,7 +2706,7 @@ impl Refs {
             }
         }
         if keys.len() != before {
-            rows.push(row(Table::Unmade, block.as_bytes().to_vec(), &keys));
+            rows.push(row(Table::Unmade, &block, &keys));
         }
         keys
     }
@@ -2799,14 +2765,10 @@ impl Refs {
         if same(state.log_heads.get(&block)) != same(checked) {
             return Ok(false);
         }
-        let mut rows = vec![row(Table::LogHead, block.as_bytes().to_vec(), &head)];
+        let mut rows = vec![row(Table::LogHead, &block, &head)];
         let kept = state.log_entries.entry(block).or_default();
         for entry in entries {
-            rows.push(row(
-                Table::LogEntry,
-                journal_entry_key(block, entry.seq),
-                &entry,
-            ));
+            rows.push(row(Table::LogEntry, &place_key(block, entry.seq), &entry));
             kept.insert(entry.seq, entry);
         }
         state.log_heads.insert(block, head);
@@ -2827,21 +2789,13 @@ impl Refs {
             let mut state = self.state.lock().unwrap();
             for sequence in sequences {
                 if state.outbox.remove(sequence).is_some() {
-                    rows.push(Row {
-                        table: Table::Outbox,
-                        key: sequence.to_be_bytes().to_vec(),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::Outbox, &sequence));
                 }
             }
             state.unsent_revision += 1;
             for entry in refused {
                 let order = state.take();
-                rows.push(row(
-                    Table::NotAppended,
-                    journal_entry_key(block, order),
-                    &entry,
-                ));
+                rows.push(row(Table::NotAppended, &place_key(block, order), &entry));
                 state
                     .not_appended
                     .entry(block)
@@ -2886,11 +2840,9 @@ impl Refs {
             state.unsent_revision += u64::from(!held.is_empty());
             held
         };
-        let gone = held.keys().map(|order| Row {
-            table: Table::NotAppended,
-            key: journal_entry_key(block, *order),
-            value: None,
-        });
+        let gone = held
+            .keys()
+            .map(|order| gone_row(Table::NotAppended, &place_key(block, *order)));
         self.write(gone.collect())?;
         Ok(!held.is_empty())
     }
@@ -2904,11 +2856,7 @@ impl Refs {
                 held.retain(|order, entry| {
                     let keep = entry.id != id;
                     if !keep {
-                        rows.push(Row {
-                            table: Table::NotAppended,
-                            key: journal_entry_key(block, *order),
-                            value: None,
-                        });
+                        rows.push(gone_row(Table::NotAppended, &place_key(block, *order)));
                     }
                     keep
                 });
@@ -2938,11 +2886,7 @@ impl Refs {
             return Ok(());
         }
         drop(state);
-        self.write(vec![row(
-            Table::LogRedactions,
-            block.as_bytes().to_vec(),
-            &redactions,
-        )])
+        self.write(vec![row(Table::LogRedactions, &block, &redactions)])
     }
 
     /// The lowerings this device appended to each log that no log it checked held yet, as
@@ -2968,12 +2912,8 @@ impl Refs {
             return Ok(());
         }
         self.write(vec![match awaited.is_empty() {
-            false => row(Table::Awaited, log.as_bytes().to_vec(), &awaited),
-            true => Row {
-                table: Table::Awaited,
-                key: log.as_bytes().to_vec(),
-                value: None,
-            },
+            false => row(Table::Awaited, &log, &awaited),
+            true => gone_row(Table::Awaited, &log),
         }])?;
         match awaited.is_empty() {
             false => state.awaited.insert(log, awaited),
@@ -3012,12 +2952,8 @@ impl Refs {
             return Ok(());
         }
         self.write(vec![match &unsent {
-            Some(unsent) => row(Table::Unsure, log.as_bytes().to_vec(), unsent),
-            None => Row {
-                table: Table::Unsure,
-                key: log.as_bytes().to_vec(),
-                value: None,
-            },
+            Some(unsent) => row(Table::Unsure, &log, unsent),
+            None => gone_row(Table::Unsure, &log),
         }])?;
         match unsent {
             Some(unsent) => state.unsure.insert(log, unsent),
@@ -3042,11 +2978,7 @@ impl Refs {
         {
             return Ok(false);
         }
-        self.write(vec![row(
-            Table::LogForks,
-            fork.block.as_bytes().to_vec(),
-            &fork,
-        )])?;
+        self.write(vec![row(Table::LogForks, &fork.block, &fork)])?;
         state.log_forks.insert(fork.block, fork);
         Ok(true)
     }
@@ -3085,11 +3017,7 @@ impl Refs {
             }
             entry.clone()
         };
-        self.write(vec![row(
-            Table::LogEntry,
-            journal_entry_key(block, seq),
-            &entry,
-        )])?;
+        self.write(vec![row(Table::LogEntry, &place_key(block, seq), &entry)])?;
         Ok(Some(entry))
     }
 
@@ -3154,7 +3082,7 @@ impl Refs {
             }
             state.contacts = contacts.clone();
         }
-        self.write(vec![row(Table::Contacts, Vec::new(), &contacts)])
+        self.write(vec![row(Table::Contacts, &(), &contacts)])
     }
 
     /// The signing keys this device knows `account` by, oldest first.
@@ -3187,7 +3115,7 @@ impl Refs {
             }
             state.contact_names = names.clone();
         }
-        self.write(vec![row(Table::ContactNames, Vec::new(), &names)])
+        self.write(vec![row(Table::ContactNames, &(), &names)])
     }
 
     /// The newest name card `account` signed with `signing` that this device showed
@@ -3227,11 +3155,7 @@ impl Refs {
             }
             state.name_cards.insert(account, kept.clone());
         }
-        self.write(vec![row(
-            Table::NameCards,
-            account.as_bytes().to_vec(),
-            &kept,
-        )])
+        self.write(vec![row(Table::NameCards, &account, &kept)])
     }
 
     /// Keeps `key` as one `account` signs with: verified once a contact's card or key change
@@ -3275,11 +3199,7 @@ impl Refs {
             }
             known.clone()
         };
-        self.write(vec![row(
-            Table::Signers,
-            account.as_bytes().to_vec(),
-            &known,
-        )])
+        self.write(vec![row(Table::Signers, &account, &known)])
     }
 
     /// Takes every verified key of `account` as replaced, its newest too, as of `now`: its
@@ -3304,11 +3224,7 @@ impl Refs {
             }
             known.clone()
         };
-        self.write(vec![row(
-            Table::Signers,
-            account.as_bytes().to_vec(),
-            &known,
-        )])
+        self.write(vec![row(Table::Signers, &account, &known)])
     }
 
     /// What the host keeps of an open block's local edits no journal holds yet, to give its
@@ -3343,11 +3259,7 @@ impl Refs {
         if !self.state.lock().unwrap().dropped.remove(&block) {
             return Ok(());
         }
-        self.write(vec![Row {
-            table: Table::Dropped,
-            key: block.as_bytes().to_vec(),
-            value: None,
-        }])
+        self.write(vec![gone_row(Table::Dropped, &block)])
     }
 
     /// Keeps what `kept` says of `block`'s open edits (all but its `edits`), with the sealed
@@ -3392,20 +3304,13 @@ impl Refs {
         for sequence in dropped {
             if now.edits.remove(&sequence).is_some() {
                 changed = true;
-                rows.push(Row {
-                    table: Table::OpenEdit,
-                    key: open_edit_key(block, sequence),
-                    value: None,
-                });
+                rows.push(gone_row(Table::OpenEdit, &place_key(block, sequence)));
             }
         }
         for (sequence, sealed) in added {
-            rows.retain(|row| row.key != open_edit_key(block, sequence));
-            rows.push(row(
-                Table::OpenEdit,
-                open_edit_key(block, sequence),
-                &sealed,
-            ));
+            let edit = row(Table::OpenEdit, &place_key(block, sequence), &sealed);
+            rows.retain(|row: &Row| row.key != edit.key);
+            rows.push(edit);
             if now.edits.get(&sequence) != Some(&sealed) {
                 changed = true;
                 now.edits.insert(sequence, sealed);
@@ -3414,7 +3319,7 @@ impl Refs {
         let edits = std::mem::take(&mut now.edits);
         if created || *now != rest {
             changed = true;
-            rows.push(row(Table::OpenEdits, block.as_bytes().to_vec(), &rest));
+            rows.push(row(Table::OpenEdits, &block, &rest));
             *now = rest;
         }
         now.edits = edits;
@@ -3443,12 +3348,8 @@ impl Refs {
         let aside = aside.clone();
         let kept = aside.last().and_then(|entry| entry.kept.as_ref());
         let mut rows = vec![
-            row(Table::SetAside, block.as_bytes().to_vec(), &aside),
-            Row {
-                table: Table::OpenEdits,
-                key: block.as_bytes().to_vec(),
-                value: None,
-            },
+            row(Table::SetAside, &block, &aside),
+            gone_row(Table::OpenEdits, &block),
         ];
         rows.extend(
             kept.into_iter()
@@ -3520,11 +3421,7 @@ impl Refs {
         SetAside::trim(aside);
         let aside = aside.clone();
         drop(state);
-        self.write(vec![row(
-            Table::SetAside,
-            block.as_bytes().to_vec(),
-            &aside,
-        )])
+        self.write(vec![row(Table::SetAside, &block, &aside)])
     }
 
     /// The blocks the search indexer let go (`let_go`).
@@ -3550,14 +3447,13 @@ impl Refs {
             state.let_go.insert(block, listed);
             listed
         };
-        self.write(vec![row(Table::LetGo, block.as_bytes().to_vec(), &listed)])
+        self.write(vec![row(Table::LetGo, &block, &listed)])
     }
 
     /// The thumbnail this device keeps for itself of `block`: the content it shows (its
     /// `source`) and the picture, sealed under one of the block's keys, read from the
     /// database. Showing it makes it the last to go when room is needed, across restarts too.
     pub fn local_thumbnail(&self, block: Uuid) -> Option<(Vec<u8>, Vec<u8>)> {
-        let key = block.as_bytes().to_vec();
         // Under the lock throughout, so a forget, an eviction or a newer keep meanwhile is
         // neither undone nor overwritten by this show's row.
         let mut state = self.state.lock().unwrap();
@@ -3568,7 +3464,7 @@ impl Refs {
         let kept = kept.clone();
         let sealed = self
             .backend
-            .get(&self.scope, Table::LocalThumbnailPicture, &key)
+            .get(&self.scope, Table::LocalThumbnailPicture, &row_key(&block))
             .ok()
             .flatten();
         let Some(sealed) = sealed else {
@@ -3576,7 +3472,7 @@ impl Refs {
             let _ = self.write(local_thumbnail_gone(block).to_vec());
             return None;
         };
-        let _ = self.write(vec![row(Table::LocalThumbnail, key, &kept)]);
+        let _ = self.write(vec![row(Table::LocalThumbnail, &block, &kept)]);
         Some((kept.source, sealed))
     }
 
@@ -3598,11 +3494,10 @@ impl Refs {
                 source,
                 shown: state.local_thumbnails_shown,
             };
-            let key = block.as_bytes().to_vec();
-            rows.push(row(Table::LocalThumbnail, key.clone(), &kept));
+            rows.push(row(Table::LocalThumbnail, &block, &kept));
             rows.push(Row {
                 table: Table::LocalThumbnailPicture,
-                key,
+                key: row_key(&block),
                 value: Some(sealed),
             });
             state.local_thumbnails.insert(block, kept);
@@ -3658,11 +3553,7 @@ impl Refs {
         if self.state.lock().unwrap().let_go.remove(&block).is_none() {
             return Ok(());
         }
-        self.write(vec![Row {
-            table: Table::LetGo,
-            key: block.as_bytes().to_vec(),
-            value: None,
-        }])
+        self.write(vec![gone_row(Table::LetGo, &block)])
     }
 
     /// Puts `op` in the place of the operation waiting at `sequence`, of the same block (an
@@ -3677,7 +3568,7 @@ impl Refs {
             {
                 return Ok(false);
             }
-            let row = row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op);
+            let row = row(Table::Outbox, &sequence, &op);
             state.outbox.insert(sequence, op);
             row
         };
@@ -3709,16 +3600,12 @@ impl Refs {
             });
             if let Some((sequence, from)) = waiting {
                 state.outbox.remove(&sequence);
-                rows.push(Row {
-                    table: Table::Outbox,
-                    key: sequence.to_be_bytes().to_vec(),
-                    value: None,
-                });
+                rows.push(gone_row(Table::Outbox, &sequence));
                 moving.from = from;
             }
             let sequence = state.take();
             let op = Op::Move(moving);
-            rows.push(row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op));
+            rows.push(row(Table::Outbox, &sequence, &op));
             state.outbox.insert(sequence, op);
         }
         self.write(rows)
@@ -3751,8 +3638,8 @@ impl Refs {
             let op = Op::Publish(pending);
             let sequence = state.take();
             let rows = vec![
-                row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op),
-                row(Table::Head, block.as_bytes().to_vec(), &head),
+                row(Table::Outbox, &sequence, &op),
+                row(Table::Head, &block, &head),
             ];
             state.outbox.insert(sequence, op);
             state.heads.insert(block, head);
@@ -3769,11 +3656,7 @@ impl Refs {
             if *of != block {
                 return true;
             }
-            rows.push(Row {
-                table: Table::Replaced,
-                key: before.hash().as_bytes().to_vec(),
-                value: None,
-            });
+            rows.push(gone_row(Table::Replaced, &before));
             false
         });
     }
@@ -3940,7 +3823,7 @@ impl Refs {
             .retain(|held| from(held) != from(&numbered));
         pending.numbered.push(numbered);
         let op = Op::Publish(pending);
-        let row = row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op);
+        let row = row(Table::Outbox, &sequence, &op);
         state.outbox.insert(sequence, op);
         Some(row)
     }
@@ -3978,11 +3861,7 @@ impl Refs {
         let mut rows = Vec::new();
         if journal.head.tag != tag {
             for sequence in std::mem::take(&mut journal.entries).into_keys() {
-                rows.push(Row {
-                    table: Table::JournalEntry,
-                    key: journal_entry_key(block, sequence),
-                    value: None,
-                });
+                rows.push(gone_row(Table::JournalEntry, &place_key(block, sequence)));
             }
             journal.head.tag = tag;
             journal.head.base.state = Vec::new();
@@ -3997,7 +3876,7 @@ impl Refs {
             journal.head.order.barrier = journal.head.order.barrier.max(entry.floor);
             rows.push(row(
                 Table::JournalEntry,
-                journal_entry_key(block, entry.sequence),
+                &place_key(block, entry.sequence),
                 &entry,
             ));
             journal.entries.insert(entry.sequence, entry);
@@ -4095,11 +3974,7 @@ impl Refs {
                     .any(|at| journal.entries[at].received.is_none());
             for sequence in dropped {
                 journal.entries.remove(&sequence);
-                rows.push(Row {
-                    table: Table::JournalEntry,
-                    key: journal_entry_key(block, sequence),
-                    value: None,
-                });
+                rows.push(gone_row(Table::JournalEntry, &place_key(block, sequence)));
             }
             journal.head.tag = tag;
             journal.head.run = run;
@@ -4116,11 +3991,7 @@ impl Refs {
         self.move_journal(block, journal.tag, |held| {
             let mut rows = Vec::new();
             for sequence in std::mem::take(&mut held.entries).into_keys() {
-                rows.push(Row {
-                    table: Table::JournalEntry,
-                    key: journal_entry_key(block, sequence),
-                    value: None,
-                });
+                rows.push(gone_row(Table::JournalEntry, &place_key(block, sequence)));
             }
             let mut order = be_block_session::Sequencer::starting(journal.base.sequence);
             for entry in &journal.entries {
@@ -4138,7 +4009,7 @@ impl Refs {
             for entry in journal.entries {
                 rows.push(row(
                     Table::JournalEntry,
-                    journal_entry_key(block, entry.sequence),
+                    &place_key(block, entry.sequence),
                     &entry,
                 ));
                 held.entries.insert(entry.sequence, entry);
@@ -4325,20 +4196,16 @@ impl Refs {
             }
             for (sequence, _, pending) in rewritten {
                 let op = Op::Publish(pending);
-                rows.push(row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op));
+                rows.push(row(Table::Outbox, &sequence, &op));
                 state.outbox.insert(sequence, op);
             }
             if let Some(head) = state.heads.get(&block).and_then(|head| moved.get(head)) {
                 let head = *head;
-                rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
+                rows.push(row(Table::Head, &block, &head));
                 state.heads.insert(block, head);
             }
             for (before, after) in moved {
-                rows.push(row(
-                    Table::Replaced,
-                    before.hash().as_bytes().to_vec(),
-                    &(block, *after),
-                ));
+                rows.push(row(Table::Replaced, &before, &(block, *after)));
                 state.replaced.insert(*before, (block, *after));
             }
         }
@@ -4416,30 +4283,18 @@ impl Refs {
             for (listing, held) in state.listings.iter_mut() {
                 let leaving: Vec<Uuid> = match about(listing) {
                     true => {
-                        rows.push(Row {
-                            table: Table::Listing,
-                            key: encode_raw(listing),
-                            value: None,
-                        });
+                        rows.push(gone_row(Table::Listing, listing));
                         std::mem::take(held).into_iter().collect()
                     }
                     false => gone.iter().copied().filter(|id| held.remove(id)).collect(),
                 };
                 for left in leaving {
-                    rows.push(Row {
-                        table: Table::ListingEntry,
-                        key: listing_entry(listing, left),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::ListingEntry, &listing_entry(listing, left)));
                 }
             }
             for block in &gone {
                 if state.drop_summary(*block) {
-                    rows.push(Row {
-                        table: Table::Summary,
-                        key: block.as_bytes().to_vec(),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::Summary, &block));
                 }
             }
             state.listings.retain(|listing, _| !about(listing));
@@ -4448,11 +4303,7 @@ impl Refs {
                 announcements::forget(state, *block, &mut rows);
                 Self::forget_replaced(state, *block, &mut rows);
                 if state.journals.remove(block).is_some() {
-                    rows.push(Row {
-                        table: Table::JournalBase,
-                        key: block.as_bytes().to_vec(),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::JournalBase, &block));
                 }
                 // A log's entries go, its head stays: a log served later still has to extend
                 // what this device saw.
@@ -4462,11 +4313,7 @@ impl Refs {
                     .unwrap_or_default()
                     .into_keys()
                 {
-                    rows.push(Row {
-                        table: Table::LogEntry,
-                        key: journal_entry_key(*block, seq),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::LogEntry, &place_key(*block, seq)));
                 }
                 if let Some(kept) = state.open_edits.get(block) {
                     rows.extend(open_edit_rows_gone(*block, kept));
@@ -4479,11 +4326,7 @@ impl Refs {
                     (Table::SetAside, state.set_aside.remove(block).is_some()),
                 ] {
                     if gone_too {
-                        rows.push(Row {
-                            table,
-                            key: block.as_bytes().to_vec(),
-                            value: None,
-                        });
+                        rows.push(gone_row(table, block));
                     }
                 }
                 for (table, held) in [
@@ -4492,11 +4335,7 @@ impl Refs {
                     (Table::Held, &mut state.held),
                 ] {
                     if held.remove(block).is_some() {
-                        rows.push(Row {
-                            table,
-                            key: block.as_bytes().to_vec(),
-                            value: None,
-                        });
+                        rows.push(gone_row(table, block));
                     }
                 }
             }
@@ -4517,11 +4356,7 @@ impl Refs {
             let mut state = self.state.lock().unwrap();
             for sequence in sequences {
                 if state.outbox.remove(sequence).is_some() {
-                    rows.push(Row {
-                        table: Table::Outbox,
-                        key: sequence.to_be_bytes().to_vec(),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::Outbox, &sequence));
                 }
             }
         }
@@ -4626,11 +4461,7 @@ impl Refs {
             if state.dropped.contains(&block) {
                 for sequence in moved {
                     state.outbox.remove(&sequence);
-                    rows.push(Row {
-                        table: Table::Outbox,
-                        key: sequence.to_be_bytes().to_vec(),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::Outbox, &sequence));
                 }
                 drop(state);
                 self.write(rows)?;
@@ -4640,11 +4471,7 @@ impl Refs {
             let mut ops = Vec::new();
             for sequence in moved {
                 ops.extend(state.outbox.remove(&sequence));
-                rows.push(Row {
-                    table: Table::Outbox,
-                    key: sequence.to_be_bytes().to_vec(),
-                    value: None,
-                });
+                rows.push(gone_row(Table::Outbox, &sequence));
             }
             // One the server has as someone else's is not made again by what was made here.
             if refused == Some(Aside::Refused(ErrorCode::BlockAlreadyExists)) {
@@ -4683,7 +4510,7 @@ impl Refs {
             unsent.ops.extend(ops);
             // A later setting aside (what was made of it since) keeps why it was first refused.
             unsent.refused = refused.or(unsent.refused.take());
-            rows.push(row(Table::Unsent, block.as_bytes().to_vec(), &*unsent));
+            rows.push(row(Table::Unsent, &block, &*unsent));
         }
         self.write(rows)?;
         Ok(true)
@@ -4785,11 +4612,7 @@ impl Refs {
             }
             for sequence in taken {
                 state.outbox.remove(&sequence);
-                rows.push(Row {
-                    table: Table::Outbox,
-                    key: sequence.to_be_bytes().to_vec(),
-                    value: None,
-                });
+                rows.push(gone_row(Table::Outbox, &sequence));
             }
             state
                 .withdrawn
@@ -4842,26 +4665,18 @@ impl Refs {
             };
             state.unsent_revision += 1;
             let waiting = state.waiting(block);
-            let mut rows = vec![Row {
-                table: Table::Unsent,
-                key: block.as_bytes().to_vec(),
-                value: None,
-            }];
+            let mut rows = vec![gone_row(Table::Unsent, &block)];
             // What was made since of a block the server does not have goes behind its creation.
             if unsent.holds_creation_of(block) {
                 let since: Vec<u64> = state.outbox.of(block).map(|(at, _)| *at).collect();
                 for sequence in since {
                     unsent.ops.extend(state.outbox.remove(&sequence));
-                    rows.push(Row {
-                        table: Table::Outbox,
-                        key: sequence.to_be_bytes().to_vec(),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::Outbox, &sequence));
                 }
             }
             for op in unsent.ops {
                 let sequence = state.take();
-                rows.push(row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op));
+                rows.push(row(Table::Outbox, &sequence, &op));
                 state.outbox.insert(sequence, op);
             }
             // What this device made since stays its head: what is restored waits beside it, to be
@@ -4871,7 +4686,7 @@ impl Refs {
                 .get(&block)
                 .is_some_and(|head| waiting.contains(head));
             if let Some(head) = unsent.head.filter(|_| !since) {
-                rows.push(row(Table::Head, block.as_bytes().to_vec(), &head));
+                rows.push(row(Table::Head, &block, &head));
                 state.heads.insert(block, head);
             }
             rows
@@ -4898,16 +4713,12 @@ impl Refs {
         match waiting.or(state.remotes.get(&block).copied()) {
             Some(remote) => {
                 if state.heads.insert(block, remote) != Some(remote) {
-                    rows.push(row(Table::Head, block.as_bytes().to_vec(), &remote));
+                    rows.push(row(Table::Head, &block, &remote));
                 }
             }
             None => {
                 if state.heads.remove(&block).is_some() {
-                    rows.push(Row {
-                        table: Table::Head,
-                        key: block.as_bytes().to_vec(),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::Head, &block));
                 }
             }
         }
@@ -4915,7 +4726,7 @@ impl Refs {
 
     fn dropping_local_edits(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
         state.dropped.insert(block);
-        rows.push(row(Table::Dropped, block.as_bytes().to_vec(), &()));
+        rows.push(row(Table::Dropped, &block, &()));
         let sealed: Vec<u64> = state
             .outbox
             .of(block)
@@ -4924,11 +4735,7 @@ impl Refs {
             .collect();
         for sequence in sealed {
             state.outbox.remove(&sequence);
-            rows.push(Row {
-                table: Table::Outbox,
-                key: sequence.to_be_bytes().to_vec(),
-                value: None,
-            });
+            rows.push(gone_row(Table::Outbox, &sequence));
         }
         // What it sealed is discarded: a block kept for another reason must not build on the
         // discarded commit once it may edit again.
@@ -4936,25 +4743,13 @@ impl Refs {
         if let Some(kept) = state.open_edits.remove(&block) {
             state.unsent_changed(block);
             rows.extend(open_edit_rows_gone(block, &kept));
-            rows.push(Row {
-                table: Table::OpenEdits,
-                key: block.as_bytes().to_vec(),
-                value: None,
-            });
+            rows.push(gone_row(Table::OpenEdits, &block));
         }
         if let Some(journal) = state.journals.remove(&block) {
             for sequence in journal.entries.into_keys() {
-                rows.push(Row {
-                    table: Table::JournalEntry,
-                    key: journal_entry_key(block, sequence),
-                    value: None,
-                });
+                rows.push(gone_row(Table::JournalEntry, &place_key(block, sequence)));
             }
-            rows.push(Row {
-                table: Table::JournalBase,
-                key: block.as_bytes().to_vec(),
-                value: None,
-            });
+            rows.push(gone_row(Table::JournalBase, &block));
         }
     }
 
@@ -4970,11 +4765,7 @@ impl Refs {
                 return Ok(None);
             };
             state.unsent_revision += 1;
-            rows.push(Row {
-                table: Table::Unsent,
-                key: block.as_bytes().to_vec(),
-                value: None,
-            });
+            rows.push(gone_row(Table::Unsent, &block));
             if unsent.refused.is_none() {
                 Self::dropping_local_edits(&mut state, block, &mut rows);
             }
@@ -5004,90 +4795,126 @@ struct LocalThumbnail {
 
 /// The rows that drop the thumbnail this device keeps for itself of `block`.
 fn local_thumbnail_gone(block: Uuid) -> [Row; 2] {
-    [Table::LocalThumbnail, Table::LocalThumbnailPicture].map(|table| Row {
-        table,
-        key: block.as_bytes().to_vec(),
-        value: None,
-    })
+    [Table::LocalThumbnail, Table::LocalThumbnailPicture].map(|table| gone_row(table, &block))
+}
+
+/// The key of a row keyed by a block and a place in what the block keeps there: its log's and
+/// access log's (`Table::LogEntry`, `Table::LogPlace`), or the sequence of an edit, a journal entry
+/// or an entry refused (`Table::OpenEdit`, `Table::JournalEntry`, `Table::NotAppended`).
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct PlaceKey {
+    block: Uuid,
+    place: u64,
+}
+
+fn place_key(block: Uuid, place: u64) -> PlaceKey {
+    PlaceKey { block, place }
+}
+
+/// The key of `Table::Objects`.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct ObjectKey {
+    block: Uuid,
+    object: Hash,
+}
+
+/// The key of `Table::ListingEntry`.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct ListingEntryKey {
+    listing: Listing,
+    block: Uuid,
+}
+
+/// The key of `Table::Wrap`.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct WrapKey {
+    key: Uuid,
+    wrapped_by: WrappedBy,
+}
+
+/// The key of `Table::Announcement`: `key` is the announcement's (`Made::key`).
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct AnnouncementKey {
+    block: Uuid,
+    key: String,
+}
+
+/// The key of `Table::Unnamed`: `store` is the identity of the store the object is in.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct UnnamedKey {
+    object: Hash,
+    store: Vec<u8>,
+}
+
+/// `key` as a row holds it: the fields of a message, one after another, `key` itself where it is
+/// one and else its only field. So the keys of a block's rows, whose first field it is, all begin
+/// with the key of a row keyed by the block alone (`Refs::edits_wait`).
+fn row_key<K: Encode>(key: &K) -> Vec<u8> {
+    let mut w = Writer::new();
+    match K::WIRE {
+        Wire::Message => key.encode(&mut w),
+        _ => w.field(be_wasm_schema::Key::new(1), key),
+    }
+    .expect("a row's key always encodes");
+    w.into_bytes()
 }
 
 /// A row of a table: the version, then its value in be-wasm-schema's format.
-fn row<T: Encode>(table: Table, key: Vec<u8>, value: &T) -> Row {
+fn row<K: Encode, T: Encode>(table: Table, key: &K, value: &T) -> Row {
     Row {
         table,
-        key,
+        key: row_key(key),
         value: Some(encode(value)),
     }
 }
 
-/// The key of `block`'s kept edit `sequence` (`Table::OpenEdit`): the block, then the sequence,
-/// big-endian, so a block's edits are in order.
-fn open_edit_key(block: Uuid, sequence: u64) -> Vec<u8> {
-    [block.as_bytes().as_slice(), &sequence.to_be_bytes()].concat()
+/// That `table` has no row keyed `key` any more.
+fn gone_row<K: Encode>(table: Table, key: &K) -> Row {
+    Row {
+        table,
+        key: row_key(key),
+        value: None,
+    }
 }
 
 /// The rows that drop each of `kept`'s edits, `block`'s.
 fn open_edit_rows_gone(block: Uuid, kept: &OpenEdits) -> Vec<Row> {
     kept.edits
         .keys()
-        .map(|sequence| Row {
-            table: Table::OpenEdit,
-            key: open_edit_key(block, *sequence),
-            value: None,
-        })
+        .map(|sequence| gone_row(Table::OpenEdit, &place_key(block, *sequence)))
         .collect()
 }
 
-/// The key of `block`'s row in `listing` (`Table::ListingEntry`): the listing, then the block.
-fn listing_entry(listing: &Listing, block: Uuid) -> Vec<u8> {
-    let mut key = encode_raw(listing);
-    key.extend_from_slice(block.as_bytes());
-    key
-}
-
-fn listing_entry_row(listing: &Listing, block: Uuid) -> Row {
-    Row {
-        table: Table::ListingEntry,
-        key: listing_entry(listing, block),
-        value: Some(vec![VERSION]),
+fn listing_entry(listing: &Listing, block: Uuid) -> ListingEntryKey {
+    ListingEntryKey {
+        listing: *listing,
+        block,
     }
 }
 
-fn encode<T: Encode>(value: &T) -> Vec<u8> {
-    let mut bytes = vec![VERSION];
-    bytes.extend(encode_raw(value));
-    bytes
+fn listing_entry_row(listing: &Listing, block: Uuid) -> Row {
+    row(Table::ListingEntry, &listing_entry(listing, block), &())
 }
 
-fn encode_raw<T: Encode>(value: &T) -> Vec<u8> {
-    be_wasm_schema::encode(value).expect("a refs record always encodes")
+fn encode<T: Encode>(value: &T) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.bytes(&[VERSION]);
+    w.field(be_wasm_schema::Key::new(1), value)
+        .expect("a refs record always encodes");
+    w.into_bytes()
 }
 
 fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
     match bytes.split_first() {
-        Some((&VERSION, rest)) => decode_raw(rest),
+        Some((&VERSION, rest)) => Ok(be_wasm_schema::decode(rest)?),
         _ => Err(StoreError::Corrupt),
     }
-}
-
-fn decode_raw<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
-    Ok(be_wasm_schema::decode(bytes)?)
-}
-
-fn wrap_key(key: Uuid, wrapped_by: &WrappedBy) -> Vec<u8> {
-    let mut bytes = key.as_bytes().to_vec();
-    bytes.extend(encode_raw(wrapped_by));
-    bytes
-}
-
-fn uuid_key(bytes: &[u8]) -> Result<Uuid, StoreError> {
-    Uuid::from_slice(bytes).map_err(|_| StoreError::Corrupt)
-}
-
-fn sequence_key(bytes: &[u8]) -> Result<u64, StoreError> {
-    Ok(u64::from_be_bytes(
-        bytes.try_into().map_err(|_| StoreError::Corrupt)?,
-    ))
 }
 
 fn newest(state: &State) -> u64 {
