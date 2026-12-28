@@ -808,7 +808,8 @@ so a cursor never carries a block id the caller may not know.
 blocks authored per organization (counted in the graph, `BlockGraph::authored`),
 organizations created, open contact links, contacts, invitations outstanding and
 escrow keys per organization (refused as `OverQuota`, which asking again does not get past);
-and per connection, sessions, trees followed and streams. A rate (log entries, notifications and
+and per connection, sessions (a block refused one opens from what the device holds, and joins
+once there is room), trees followed and streams. A rate (log entries, notifications and
 host messages an account sends) is refused as `SlowDown`, which passes by itself. Names, metadata (held in the graph and sent in
 every summary), sealed blobs, pairing messages and relayed session messages
 have byte limits (refused as `InvalidRequest`). A commit of a search index may
