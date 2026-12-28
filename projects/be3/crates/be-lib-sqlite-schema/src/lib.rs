@@ -441,7 +441,8 @@ fn constraints(connection: &Connection, table: &str) -> rusqlite::Result<BTreeSe
     Ok(all)
 }
 
-/// The `CHECK`s of a `CREATE TABLE`, which SQLite tells only as it was written.
+/// The `CHECK`s of a `CREATE TABLE`, which SQLite tells only as it was written: but for spaces, the
+/// case of words, and the quotes it puts round a name as a step renames it.
 fn checks(sql: &str) -> Vec<String> {
     let tokens = tokens(sql);
     let mut checks = Vec::new();
@@ -464,7 +465,11 @@ fn checks(sql: &str) -> Vec<String> {
                 break;
             }
         }
-        checks.push(format!("check {}", tokens[start..at].join(" ")));
+        let said = tokens[start..at].iter().map(|token| match token.as_bytes() {
+            [b'\'', ..] => (*token).to_owned(),
+            _ => token.trim_matches('"').to_lowercase(),
+        });
+        checks.push(format!("check {}", said.collect::<Vec<_>>().join(" ")));
     }
     checks
 }

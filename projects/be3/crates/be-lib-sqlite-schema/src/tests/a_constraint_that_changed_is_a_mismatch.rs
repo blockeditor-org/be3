@@ -22,7 +22,7 @@ fn a_constraint_that_changed_is_a_mismatch() {
         CREATE TABLE parents (id TEXT PRIMARY KEY);
         CREATE TABLE notes (
             id TEXT PRIMARY KEY,
-            kind TEXT NOT NULL check(kind IN('a','b)')),
+            kind TEXT NOT NULL check(\"Kind\" in('a','b)')),
             place INTEGER NOT NULL,
             parent TEXT,
             UNIQUE (place), FOREIGN KEY (parent) REFERENCES parents (id)
