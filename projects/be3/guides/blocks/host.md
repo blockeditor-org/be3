@@ -770,11 +770,11 @@ of, which wait until the stack read their listing).
   `Replicas::heard_head`). `Event::Roots` lists again the top, the trash,
   Shared with me and the open settings, tries again every tree whose read was
   refused, and reads again the blocks the account may only know exist, which
-  name no entry and so are in no tree it follows (`Graph::roots`,
-  `known_only`). Each such block the mirror holds is followed by itself
-  (`Graph::known`, `Peer::follow_known`, `Topic::Known`), and read again as
-  the server tells it changed (`Event::KnownChanged`); one it may view now, or
-  that is gone, is let go. Reconnecting or falling behind re-lists everything and
+  name no entry and so are in no tree it follows (`Graph::roots`). Each such
+  block the mirror holds is followed by itself (`Graph::known`,
+  `Peer::follow_known`, `Topic::Known`), and read again, by the same following
+  read, as the server tells it changed (`Event::KnownChanged`); one it may view
+  now, or that is gone, is let go. Reconnecting or falling behind re-lists everything and
   reads every followed tree again from its cursor. The mirror keeps the newest
   `changed` per block (`heard`) and drops anything older, so a late answer
   never undoes a newer one.
