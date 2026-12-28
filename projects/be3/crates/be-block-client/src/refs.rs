@@ -1492,20 +1492,26 @@ impl State {
             }
         }
         if !unlisted.is_empty() {
-            let summarized = |row: &Row| match row.table {
-                Table::Summary => row.key().ok(),
-                _ => None,
+            let own = state.holding_own();
+            // A summary whose key does not read may be of any block that should have one.
+            let missing = own.iter().any(|block| {
+                state.summarized_here_alone(*block) && !state.summaries.contains_key(block)
+            });
+            let lost = |row: &Row| {
+                row.table == Table::Summary
+                    && match row.key() {
+                        Ok(block) => state.summarized_here_alone(block),
+                        Err(_) => missing,
+                    }
             };
-            let lost =
-                |row: &Row| summarized(row).is_some_and(|block| state.summarized_here_alone(block));
             if let Some((_, error)) = unlisted.into_iter().find(|(row, _)| lost(row)) {
                 return Err(error);
             }
             // What is made here of a block goes by its summary until it is listed again.
-            let own = state.holding_own();
             state.summaries.retain(|block, _| own.contains(block));
             let stays = |row: &&Row| {
-                summarized(row).is_some_and(|block| state.summaries.contains_key(&block))
+                row.table == Table::Summary
+                    && (row.key()).is_ok_and(|block| state.summaries.contains_key(&block))
             };
             let listed = rows
                 .iter()
