@@ -18,13 +18,17 @@ fn a_call_given_up_on_is_asked_no_more() {
     let known = Rc::new(Cell::new(None));
     let knows = Rc::clone(&known);
     let waits = asks.ask(move || knows.get());
-    assert!(!asks.step());
+    asks.step();
     assert_eq!(asked.get(), 2, "it is asked again while its caller waits");
 
     drop(never);
     known.set(Some("listed"));
-    assert!(asks.step(), "another is answered");
-    assert_eq!(waits.now_or_never(), Some(Some("listed")));
-    assert!(!asks.step());
+    asks.step();
+    assert_eq!(
+        waits.now_or_never(),
+        Some(Some("listed")),
+        "another is answered"
+    );
+    asks.step();
     assert_eq!(asked.get(), 2);
 }

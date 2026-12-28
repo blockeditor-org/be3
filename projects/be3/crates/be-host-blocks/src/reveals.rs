@@ -62,6 +62,11 @@ impl Reveals {
             });
     }
 
+    /// When the first of them goes, if its block has no editor by then.
+    pub fn gives_up_at(&self) -> Option<Duration> {
+        self.waiting.values().map(|(_, until)| *until).min()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.waiting.is_empty()
     }
