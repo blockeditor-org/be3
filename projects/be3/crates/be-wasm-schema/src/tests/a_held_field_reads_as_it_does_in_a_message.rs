@@ -52,6 +52,20 @@ fn a_held_field_reads_as_it_does_in_a_message() {
         kind(decode_held::<u32>(&fields(&[(one, &wide), (one, &wide)]))),
         ErrorKind::Repeated(1)
     );
+    // Bytes this build did not write (it writes one NaN) may hold a NaN with a payload, whose bits
+    // both keep.
+    let bits = 0xffc1_2345u32;
+    let single = fields(&[(one, &|key, w| {
+        w.raw_field(key, Wire::Fixed32, &bits.to_le_bytes())
+    })]);
+    assert_eq!(decode_held::<f32>(&single).unwrap().to_bits(), bits);
+    assert_eq!(decode::<f32>(&single).unwrap().to_bits(), bits);
+    let bits = 0x7ff8_0000_dead_beefu64;
+    let double = fields(&[(one, &|key, w| {
+        w.raw_field(key, Wire::Fixed64, &bits.to_le_bytes())
+    })]);
+    assert_eq!(decode_held::<f64>(&double).unwrap().to_bits(), bits);
+    assert_eq!(decode::<f64>(&double).unwrap().to_bits(), bits);
     let whole = fields(&[(one, &wide)]);
     assert_eq!(kind(decode_held::<u32>(&whole[..4])), ErrorKind::Truncated);
 }
