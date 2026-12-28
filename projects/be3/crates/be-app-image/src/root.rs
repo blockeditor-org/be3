@@ -54,7 +54,7 @@ pub(crate) fn filter() -> FileFilter {
 }
 
 /// An image of the file picked, its bytes left where the host stored them: one that does not
-/// decode says so in its editor (`ImageHeader::failure`).
+/// decode says so in its editor (`picture::watch`).
 pub(crate) fn imported(file: StoredFile) -> Result<ImageContent, String> {
     Ok(ImageFile::from_stored(file.name, file.stored))
 }

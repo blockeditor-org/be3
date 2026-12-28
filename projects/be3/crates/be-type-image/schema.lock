@@ -7,5 +7,5 @@ struct ImageHeader
   2 media_type
   3 width
   4 height
-  5 failure
+  5 retired failure
   6 thumbhash
