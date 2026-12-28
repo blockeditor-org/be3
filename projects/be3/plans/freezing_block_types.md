@@ -60,9 +60,8 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    update, and so does its entry in the add menu; the host knows which types are frozen
    (`kind.frozen`).
 5. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
-   snapshot and a `.block` fixture in be-tool-frozen. A snapshot's device is a peer, which keeps no `accounts.sqlite3`: beside
-   be-host-stack's store a test records that database's `CREATE` statements with a row of each table,
-   and finds the accounts and secrets in it as this build opens it. A text's language is blank for Markdown, which
+   snapshot and a `.block` fixture in be-tool-frozen. A snapshot's device is a peer, which keeps no
+   `accounts.sqlite3`: that is held already (`every_kept_accounts_database_opens_with_all_it_holds`). A text's language is blank for Markdown, which
    it means for good. A struct keeps the fields it does not know (`#[schema(unknown)]`),
    as the headers, contacts, pins, artifacts and commits do, or says why it need not. Update
    projects/be3/guides/frozen_formats.md, and AGENTS.md: a plain list, written by hand, of what is
