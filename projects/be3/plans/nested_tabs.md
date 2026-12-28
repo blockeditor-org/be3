@@ -63,7 +63,6 @@ were when the dock is wide again. Splitting on a phone always splits inside the 
 - **The order of a tab's documents** is its panes' order, then each row's. It is read from the tree, not kept.
 - **A swipe past the last document** comes to Add, the picker (step 10), which the switcher has beside this tab's
   documents too. Until then the page resists there.
-- **The switcher** lists closed tabs after the open ones, newest first (step 7).
 - **Two at once.** Dropping a card on a half, or Put beside in More, splits the tab and shows its panes together: the
   two shown last, one above the other, or side by side when the window is wider than high. Each has its bar. Pulling
   the divider to an end shows one alone and leaves the split in the layout. Going to a tab from the files or the
@@ -78,16 +77,8 @@ end where a bar begins: a page is as large as the window, is told its insets, an
 The arrow shows only for what something opened: the files, a link, the profile menu, More. Who opened a page comes
 from branch b/back-opens, and the page's slide from b/page-opens; this plan adds to them only that:
 
-- Back to the files closes the document it leaves with those that links brought into its tab from it, and step 7
-  puts the whole tab in Recent.
 - One open already that a link goes to has the
   link's document as its way back instead, and none once back went there.
-
-### Recent
-
-One list replaces `Recents` and `ClosedViews`: the 50 tabs shown last, each with its documents, their views and its
-part of the layout tree. Closing a tab keeps it there whole, and opening it puts it back as it was. Open tabs come first.
-A document taken out of a closed tab leaves it.
 
 ### The one picker
 
@@ -108,7 +99,7 @@ children (`BlockQuery`), as the files do.
 - **Joined chrome.** The workspace's dock is itself joined into the root's, so groups made by the person lie between two
   pinned ones.
 - **Focus.** A tab goes back to the pane, and the document in it, that had the focus last.
-- **Saved layouts.** What is new is whether a tab's panes show together (step 8) and Recent (step 7).
+- **Saved layouts.** What is new is whether a tab's panes show together (step 8).
 - **A neighbour that is not open yet.** It opens as the swipe begins. On `app-notes-on-a-phone` the next note is shown
   254 ms after the finger's first move in the first swipe after a restart, and 228 ms in the next, most of it the slide.
   Opening the neighbours of a tab at rest would save those 26 ms at most, so nothing does. Both notes are the text
@@ -118,11 +109,6 @@ children (`BlockQuery`), as the files do.
 
 Step 8 changes the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does: run it in turn with that plan's, never in parallel.
 
-7. **Recent holds tabs.** Done when: a tab with a split closed and opened from Recent has the same documents, split,
-   and scroll positions, also after a restart; back to the files on a phone puts it there; the files show Recent at
-   the top at both sizes, and the switcher lists closed tabs after the open ones.
-   projects/be3/guides/blocks/workspaces.md describes it.
-   Crates: be-block, be-sdk-shell, be-app-workspace, be-app-file-tree.
 8. **Two at once on a phone.** Done when: touch tests drop a card on each half, upright and on its side, move the
    divider, and pull it to each end; opened wide, the layout has the same split; the on-screen keyboard leaves the
    half being typed in visible.

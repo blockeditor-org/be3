@@ -643,13 +643,7 @@ impl Tree {
         }));
         let client = editor.blocks();
         let pins = KeyedItems::new(move |section| {
-            let client = client.clone();
-            let pinned = KeyedItems::new(move |id| {
-                let listing = Listing::watch(&client, BlockQuery::Block(id), |block| {
-                    (!block.deleted).then_some(())
-                });
-                create_memo(move || listing.read().is_ok_and(|found| !found.is_empty()))
-            });
+            let pinned = watch_there(client.clone());
             create_memo(move || {
                 let ids = pinned_in(editor, section);
                 let shown = pinned.map(ids.clone());
@@ -949,10 +943,43 @@ pub(crate) fn shell_view(editor: Editor) -> Option<Uuid> {
 }
 
 fn recent_tabs(editor: Editor) -> Memo<Vec<Vec<SavedDocument>>> {
+    let client = editor.blocks();
+    let own = editor.view_block().map(|own| client.watch(BlockQuery::Block(own)));
+    let shell = create_memo(move || {
+        own.as_ref()?.ids().ok()?;
+        shell_view(editor)
+    });
+    let there = watch_there(client);
     create_memo(move || {
-        let kept = shell_view(editor).map(|shell| editor.view_state::<Recent>().get_in(shell));
-        let recent = kept.and_then(|kept| kept.ok().flatten());
-        recent.unwrap_or_default().listed()
+        let kept = shell.get().map(|shell| editor.view_state::<Recent>().get_in(shell));
+        let mut tabs = kept
+            .and_then(|kept| kept.ok().flatten())
+            .unwrap_or_default()
+            .listed();
+        let blocks: HashSet<Uuid> = tabs.iter().flatten().map(|held| held.block).collect();
+        let blocks: Vec<Uuid> = blocks.into_iter().collect();
+        let shown = there.map(blocks.clone());
+        let shown: HashSet<Uuid> = blocks
+            .into_iter()
+            .zip(shown.items())
+            .filter(|(_, there)| there.get())
+            .map(|(id, _)| id)
+            .collect();
+        for documents in &mut tabs {
+            documents.retain(|held| shown.contains(&held.block));
+        }
+        tabs.retain(|documents| !documents.is_empty());
+        tabs
+    })
+}
+
+/// Whether each block is known and not deleted.
+fn watch_there(client: Blocks) -> KeyedItems<Uuid, Memo<bool>> {
+    KeyedItems::new(move |id| {
+        let listing = Listing::watch(&client, BlockQuery::Block(id), |block| {
+            (!block.deleted).then_some(())
+        });
+        create_memo(move || listing.read().is_ok_and(|found| !found.is_empty()))
     })
 }
 
