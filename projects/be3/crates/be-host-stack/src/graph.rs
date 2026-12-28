@@ -274,7 +274,7 @@ pub(crate) enum Unread {
     Stalled,
     /// The server did not answer it: it is read again after a while (`Graph::ask_again`).
     Unanswered,
-    /// Read again only once something changed.
+    /// Read again only once something changed, which it may have while it was being refused.
     Refused,
 }
 
@@ -307,6 +307,7 @@ impl Asked {
             // A new connection wants it already, and may be reading it.
             Unread::Replaced if self.fetch != Fetch::Fetching => return,
             Unread::Replaced => Fetch::Wanted,
+            Unread::Refused if self.again => Fetch::Wanted,
             Unread::Stalled => Fetch::Loaded,
             Unread::Unanswered | Unread::Refused => Fetch::Failed,
         };
@@ -1494,7 +1495,7 @@ impl Graph {
     /// move, a grant or a block made at the top (`Topic::Roots`): those listings are read
     /// again, and the settings opened to who views a block inside (a grant too), and the blocks
     /// asked for that are not held, the blocks it may only know exist, and every tree whose read
-    /// was refused is tried again.
+    /// was refused, or may be yet, is tried again.
     pub fn roots(&mut self) {
         for listing in [
             Listing::Children(BlockParent::Root),
@@ -1504,7 +1505,8 @@ impl Graph {
             self.relist(listing);
         }
         self.relist_open_settings();
-        self.ask_each(|asked| asked.fetch == Fetch::Failed, Asked::want);
+        let refusable = |asked: &Asked| matches!(asked.fetch, Fetch::Failed | Fetch::Fetching);
+        self.ask_each(refusable, Asked::want);
         let known: Vec<Uuid> = self.known.keys().copied().collect();
         for block in known {
             self.known_changed(block);
