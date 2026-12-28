@@ -83,8 +83,8 @@ pub mod types {
         Unreached,
         /// Its server is another build's.
         OtherBuild,
-        /// The account's settings, which name the session, do not read, and its server would hand
-        /// them out the same again.
+        /// The account's settings, which name the session, do not open: damaged, of a newer build,
+        /// or not all here. Its other blocks may be fine, so nothing is removed for it.
         Settings,
         Other,
     }
@@ -97,8 +97,15 @@ pub mod types {
         Accounts,
         /// What it holds of every organization, of every account.
         Organizations,
-        /// What it holds of the organization open.
-        Organization,
+        /// What it holds of this organization, of this account.
+        Organization(KeptOrganization),
+    }
+
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct KeptOrganization {
+        pub account: AccountId,
+        pub organization: OrganizationId,
     }
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
@@ -1974,7 +1981,7 @@ pub use types::{
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
     CoreView, CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp,
     HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands,
-    Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps, Leaving, MemberRole,
+    Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps, KeptOrganization, Leaving, MemberRole,
     MemberRow, MembersArea, NewAccount, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
     OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
     PairingApproval, PairingRequest, PanMode, PlacedAfter, PreviewPicture, PreviewedHead,

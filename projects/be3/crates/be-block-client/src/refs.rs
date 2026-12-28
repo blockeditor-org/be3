@@ -1485,19 +1485,25 @@ impl State {
             }
         }
         if !unlisted.is_empty() {
-            let waits = |key: &[u8]| uuid_key(key).is_ok_and(|block| state.waits(block));
-            // What this device made or moved and has yet to send is said nowhere else.
-            let lost = |row: &Row| row.table == Table::Summary && waits(&row.key);
+            let summarized = |row: &Row| match row.table {
+                Table::Summary => uuid_key(&row.key).ok(),
+                _ => None,
+            };
+            let lost =
+                |row: &Row| summarized(row).is_some_and(|block| state.summarized_here_alone(block));
             if let Some((_, error)) = unlisted.into_iter().find(|(row, _)| lost(row)) {
                 return Err(error);
             }
-            let listed = rows.iter().filter(|row| {
-                row.table.listed_again() && !(row.table == Table::Summary && waits(&row.key))
-            });
+            // What is made here of a block goes by its summary until it is listed again.
+            let own = state.holding_own();
+            state.summaries.retain(|block, _| own.contains(block));
+            let stays = |row: &&Row| {
+                summarized(row).is_some_and(|block| state.summaries.contains_key(&block))
+            };
+            let listed = rows
+                .iter()
+                .filter(|row| row.table.listed_again() && !stays(row));
             gone.extend(listed.map(Row::goes));
-            let mut summaries = std::mem::take(&mut state.summaries);
-            summaries.retain(|block, _| state.waits(*block));
-            state.summaries = summaries;
             state.listings.clear();
             state.listed_at.clear();
             state.listed_through.clear();
@@ -1517,9 +1523,34 @@ impl State {
         Ok((state, gone))
     }
 
-    /// Whether anything this device made of `block` waits to be sent.
-    fn waits(&self, block: Uuid) -> bool {
-        self.unsent.contains_key(&block) || self.outbox.values().any(|op| op.block() == block)
+    /// The blocks of which this device holds something of its own: what waits to be sent, what was
+    /// set aside or refused, and edits no commit holds.
+    fn holding_own(&self) -> HashSet<Uuid> {
+        let edited = self
+            .open_edits
+            .iter()
+            .filter(|(_, kept)| !kept.edits.is_empty());
+        let journaled = self
+            .journals
+            .iter()
+            .filter(|(_, journal)| !journal.entries.is_empty());
+        (self.outbox.values().map(Op::block))
+            .chain(self.unsent.keys().copied())
+            .chain(self.not_appended.keys().copied())
+            .chain(edited.map(|(block, _)| *block))
+            .chain(journaled.map(|(block, _)| *block))
+            .collect()
+    }
+
+    /// Whether no server says what this device's summary of `block` does: it was not told of the
+    /// block, or no longer says it to this account.
+    fn summarized_here_alone(&self, block: Uuid) -> bool {
+        self.unsent.contains_key(&block)
+            || self.not_appended.contains_key(&block)
+            || self
+                .outbox
+                .of(block)
+                .any(|(_, op)| matches!(op, Op::Create(_)))
     }
 
     /// Bumps `unsent_revision` when `block` is set aside or has refused entries: what
@@ -4374,28 +4405,7 @@ impl Refs {
         let forgotten = {
             let mut guard = self.state.lock().unwrap();
             let state = &mut *guard;
-            let kept: HashSet<Uuid> = state
-                .outbox
-                .values()
-                .map(Op::block)
-                .chain(state.unsent.keys().copied())
-                .chain(state.not_appended.keys().copied())
-                .chain(
-                    state
-                        .open_edits
-                        .iter()
-                        .filter(|(_, kept)| !kept.edits.is_empty())
-                        .map(|(block, _)| *block),
-                )
-                .chain(
-                    state
-                        .journals
-                        .iter()
-                        .filter(|(_, journal)| !journal.entries.is_empty())
-                        .map(|(block, _)| *block),
-                )
-                .collect();
-            let gone: HashSet<Uuid> = blocks.difference(&kept).copied().collect();
+            let gone: HashSet<Uuid> = blocks.difference(&state.holding_own()).copied().collect();
             let about = |listing: &Listing| match listing {
                 Listing::Children(BlockParent::Block(block))
                 | Listing::Backrefs(block)

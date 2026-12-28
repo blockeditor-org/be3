@@ -23,7 +23,7 @@ fn nothing_is_removed_unless_what_is_kept_still_does_not_read() {
         (unreadable(), failed(NotOpened::Other)),
         (
             unreadable(),
-            failed(NotOpened::Unreadable(Keeps::Organization)),
+            failed(NotOpened::Unreadable(Keeps::Organizations)),
         ),
     ] {
         clear_unreadable(&directory, Keeps::Accounts, unread, || again).expect("nothing to do");
