@@ -23,7 +23,7 @@ async fn a_contact_who_renames_shows_the_new_name_and_a_forged_one_shows_nothing
             .await
             .unwrap()
             .iter()
-            .any(|contact| contact.account == rosa.account() && contact.signing.is_some()),
+            .any(|contact| contact.account == rosa.account() && contact.record.is_some()),
         "the guest verified rosa"
     );
 

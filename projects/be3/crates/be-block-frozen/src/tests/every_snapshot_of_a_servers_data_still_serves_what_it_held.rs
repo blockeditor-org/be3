@@ -391,14 +391,14 @@ async fn check(snapshot: &Snapshot) {
         assert!(
             contacts
                 .iter()
-                .any(|contact| contact.email == email && contact.public.is_some()),
+                .any(|contact| contact.email == email && contact.record.is_some()),
             "{name}: {email} is no longer a verified contact"
         );
     }
     assert!(
         contacts
             .iter()
-            .any(|contact| contact.display_name == scene::AGENT_NAME && contact.public.is_some())
+            .any(|contact| contact.display_name == scene::AGENT_NAME && contact.record.is_some())
     );
 
     let agent = Tracker::new(

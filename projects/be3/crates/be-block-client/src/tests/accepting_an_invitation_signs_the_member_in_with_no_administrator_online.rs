@@ -23,7 +23,7 @@ async fn accepting_an_invitation_signs_the_member_in_with_no_administrator_onlin
         &crate::contacts::Pinned {
             root: admin.keys().organization_root(),
             escrow: admin.keys().escrow(),
-            made: 0,
+            ..crate::contacts::Pinned::default()
         },
         &admin.checked_organization().await.unwrap().unwrap(),
     )
@@ -111,7 +111,7 @@ async fn accepting_an_invitation_signs_the_member_in_with_no_administrator_onlin
         &crate::contacts::Pinned {
             root: admin.keys().organization_root(),
             escrow: admin.keys().escrow(),
-            made: 0,
+            ..crate::contacts::Pinned::default()
         },
         &admin.checked_organization().await.unwrap().unwrap(),
     )

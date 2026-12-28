@@ -67,7 +67,7 @@ async fn a_contacts_name_card_kept_under_a_replaced_key_gives_way_to_the_new_key
         listed
             .iter()
             .find(|contact| contact.account == rosa.account())
-            .and_then(|contact| contact.signing),
+            .and_then(|contact| contact.signing()),
         Some(fresh.signing()),
         "the guest followed rosa's new phrase"
     );

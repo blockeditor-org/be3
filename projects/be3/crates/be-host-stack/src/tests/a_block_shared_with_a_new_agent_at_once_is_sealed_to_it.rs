@@ -16,7 +16,7 @@ fn a_block_shared_with_a_new_agent_at_once_is_sealed_to_it() {
         shared
             .contacts
             .iter()
-            .find(|contact| contact.display_name == "Helper" && contact.public.is_some())
+            .find(|contact| contact.display_name == "Helper" && contact.record.is_some())
             .map(|contact| contact.account)
     })
     .flatten()

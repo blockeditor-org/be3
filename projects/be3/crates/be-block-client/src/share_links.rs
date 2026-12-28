@@ -254,8 +254,7 @@ pub async fn open_share_link(
             link.organization,
             &contacts::Pinned {
                 root: Some(root),
-                escrow: None,
-                made: 0,
+                ..contacts::Pinned::default()
             },
         )
         .await?;

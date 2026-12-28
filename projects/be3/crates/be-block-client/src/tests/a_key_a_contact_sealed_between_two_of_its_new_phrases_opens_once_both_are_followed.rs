@@ -49,7 +49,7 @@ async fn a_key_a_contact_sealed_between_two_of_its_new_phrases_opens_once_both_a
     assert!(
         contacts
             .iter()
-            .any(|listed| listed.account == contact.account() && listed.public.is_some()),
+            .any(|listed| listed.account == contact.account() && listed.record.is_some()),
         "the reader did not follow both of the contact's changes: {contacts:?}"
     );
     reader.refresh_keys(None).await.unwrap();

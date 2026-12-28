@@ -38,12 +38,13 @@ struct Contact
   1 account
   2 email
   3 display_name
-  4 public
-  5 signing
-  6 verified
-  7 through
+  4 retired public
+  5 retired signing
+  6 retired verified
+  7 retired through
   8 mismatch
   9 holds
+  10 record
 
 struct Creation
   1 block

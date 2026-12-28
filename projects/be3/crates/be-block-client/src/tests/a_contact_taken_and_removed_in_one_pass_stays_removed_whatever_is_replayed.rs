@@ -86,7 +86,7 @@ async fn a_contact_taken_and_removed_in_one_pass_stays_removed_whatever_is_repla
             .await
             .unwrap()
             .iter()
-            .any(|contact| contact.account == rosa.account() && contact.public.is_some()),
+            .any(|contact| contact.account == rosa.account() && contact.record.is_some()),
         "a new link after the removal was not taken"
     );
 
