@@ -286,6 +286,10 @@ Undo, Ctrl+End, select all and a paste take 21–46 ms the first time in 1 MB, a
   but tree-sitter-md's incremental parse may differ from a fresh one, so colours would depend on past edits.
 - Not taken: the copy of the text a letter makes for the views' snapshot is 0.1 ms in 1 MB, and going without
   it takes two buffers that take turns.
+- Not taken: a changed node whose size stays the same laying out alone, instead of with what is above it up to
+  the nearest boundary. What is above costs 0.05 ms of a letter's 3, and it takes every answer a parent reads
+  of a child, not only its size, to be kept and compared.
+- Not taken: the bounds a hit test goes by kept from layout to layout. Making them anew is 0.05 ms of a letter.
 
 ### 8. A moving sheet costs a frame almost nothing
 
