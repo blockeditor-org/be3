@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::hash::Hash;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 #[must_use = "dropping a subscription unsubscribes its callback"]
 pub struct Subscription(Option<Box<dyn FnOnce()>>);
@@ -120,29 +120,41 @@ impl<K: Clone + Eq + Hash + 'static, F: ?Sized + 'static> Callbacks<K, F> {
             let Some(runs) = held.1.get_mut(&key) else {
                 return;
             };
-            runs.retain(|(run, _)| *run != id);
+            let gone = runs.iter().position(|(run, _)| *run == id);
+            let gone = gone.map(|at| runs.remove(at));
             if runs.is_empty() {
                 held.1.remove(&key);
             }
+            // What it held may hold a callback of these.
+            drop(held);
+            drop(gone);
         })
     }
 
-    pub(crate) fn of<'a>(&self, keys: impl IntoIterator<Item = &'a K>) -> Vec<Rc<F>> {
+    /// The callbacks of `keys` to run, in the order they were set, but for one that another run
+    /// before it dropped.
+    pub(crate) fn of<'a>(
+        &self,
+        keys: impl IntoIterator<Item = &'a K>,
+    ) -> Box<dyn Iterator<Item = Rc<F>>> {
         let held = self.held.borrow();
-        let mut runs: Vec<(u64, Rc<F>)> = keys
+        let mut runs: Vec<(u64, Weak<F>)> = keys
             .into_iter()
             .filter_map(|key| held.1.get(key))
             .flatten()
-            .map(|(id, run)| (*id, Rc::clone(run)))
+            .map(|(id, run)| (*id, Rc::downgrade(run)))
             .collect();
         runs.sort_by_key(|(id, _)| *id);
         runs.dedup_by_key(|(id, _)| *id);
-        runs.into_iter().map(|(_, run)| run).collect()
+        Box::new(runs.into_iter().filter_map(|(_, run)| run.upgrade()))
     }
 
-    pub(crate) fn all(&self) -> Vec<Rc<F>> {
-        let keys: Vec<K> = self.held.borrow().1.keys().cloned().collect();
-        self.of(&keys)
+    pub(crate) fn all(&self) -> Box<dyn Iterator<Item = Rc<F>>> {
+        self.of(&self.keys())
+    }
+
+    pub(crate) fn keys(&self) -> Vec<K> {
+        self.held.borrow().1.keys().cloned().collect()
     }
 }
 
@@ -170,3 +182,6 @@ impl ChangeFlags {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

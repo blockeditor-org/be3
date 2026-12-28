@@ -40,7 +40,8 @@ impl Happened {
 }
 
 /// Events of one kind, in the order they came, each of which every callback set hears once. They
-/// are kept while none is set, for the first one set.
+/// are kept while none is set, for the first one set. A host component's pass, an export and a
+/// creation run the callbacks with no document.
 pub(crate) struct Events<T>(Rc<RefCell<Queue<T>>>);
 
 struct Queue<T> {
@@ -72,8 +73,8 @@ impl<T: Clone + 'static> Events<T> {
         queue.waiting.push_back(event);
     }
 
-    /// Runs `run` with each event from now on, until the subscription is dropped. The first one
-    /// set hears those kept before this returns.
+    /// Runs `run` with each event told from now on, until the subscription is dropped. The first
+    /// one set hears those kept before this returns.
     pub(crate) fn on(&self, run: impl Fn(T) + 'static) -> Subscription {
         let mut queue = self.0.borrow_mut();
         let (id, first) = (queue.next, queue.heard.is_empty());

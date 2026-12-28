@@ -477,13 +477,13 @@ fn Inspector(
     // Asked for only while the dialog shows it, as every edit in the block changes it.
     let size = create_memo(move || {
         let block = block.get()?;
-        let sizes = editor.blocks().block_sizes(BlockQuery::Block(block));
-        Some(sizes.get().map(|sizes| sizes.get(&block).copied()))
+        let size = editor.blocks().block_size(BlockQuery::Block(block), block);
+        Some(size.get())
     });
     let size = create_memo(move || match size.get() {
-        None | Some(None) => "Loading…".to_owned(),
-        Some(Some(None)) => "Unknown".to_owned(),
-        Some(Some(Some(size))) => size_label(size),
+        None | Some(Err(_)) => "Loading…".to_owned(),
+        Some(Ok(None)) => "Unknown".to_owned(),
+        Some(Ok(Some(size))) => size_label(size),
     });
     let dismiss = move || inspecting.set(None);
     view! {

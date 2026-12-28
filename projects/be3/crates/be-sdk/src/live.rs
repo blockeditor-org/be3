@@ -18,6 +18,8 @@ pub(crate) enum Subject {
     Block(BlockSubject),
     /// The blocks a query lists and their order: not what is known of each.
     Order(BlockQuery),
+    /// The size of one of the blocks a query lists.
+    Size(BlockQuery, Uuid),
     /// What is known of a block, whichever query listed it.
     Info(Uuid),
     /// Whether a query of the editor's failed.
@@ -152,6 +154,11 @@ impl Told {
 
     pub(crate) fn raise(&self) {
         self.flags.raise();
+    }
+
+    /// The subjects a callback hears of.
+    pub(crate) fn heard(&self) -> Vec<Subject> {
+        self.heard.keys()
     }
 
     /// Notes that `subject` changed, for `tell` to say.
