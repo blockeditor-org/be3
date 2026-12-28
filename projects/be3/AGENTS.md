@@ -81,6 +81,7 @@ Design principles:
 - If a request asks for a feature that seems to violate standard conventions or user expectations, use AskUserQuestion to confirm.
 - These apply to be3, beside the repository's own in AGENTS.md.
 - General:
+  - Do not modify projects/be3/VISION.md without an explicit user request.
   - Send updates from what changed, by identity: damage, the accessibility tree, layouts, anything that crosses the app protocol. Never find them by comparing outputs or trees, and never send a whole tree again because a part of it changed.
 - Sharing:
   - No in-app reach to strangers: every sharing or messaging relationship starts with an out-of-band contact link.
