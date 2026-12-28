@@ -25,7 +25,6 @@ pub fn ModuleView(editor: Editor) -> NodeId {
     let loaded = create_memo(move || match payload.get() {
         Err(Pending::Loading) => Loaded::Loading,
         Err(Pending::Failed(error)) => Loaded::Failed(error),
-        Ok(data) if data.is_empty() => Loaded::Loading,
         Ok(data) => match Game::load(&data) {
             Ok(game) => Loaded::Named(game.name().to_owned()),
             Err(error) => Loaded::Failed(error),

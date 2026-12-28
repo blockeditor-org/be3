@@ -477,10 +477,9 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
         let payload = projection.scope.run(|| {
             let stored = create_memo(move || {
                 announced.track();
+                this.ready()?;
                 let live = this.live();
-                live.stored_length()
-                    .ok()
-                    .map(|length| (length, live.snapshots()))
+                ready(live.stored_length()).map(|length| (length, live.snapshots()))
             });
             let payload = create_async_memo(move || {
                 let stored = stored.get();
@@ -501,7 +500,7 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
                     }
                 });
                 async move {
-                    match read.ok_or(Pending::Loading)? {
+                    match read? {
                         Ok(held) => Ok(held),
                         Err(reading) => reading
                             .await
