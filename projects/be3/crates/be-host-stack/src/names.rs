@@ -538,7 +538,7 @@ async fn fill(peer: &Peer<Store>, entry: Uuid) -> Result<(), ClientError> {
     };
     loop {
         let most = be_block_protocol::MAX_CHANGES_PER_PAGE;
-        let page = peer.changed_page(entry, after, most, false).await;
+        let page = peer.changed_page(entry, after, most).await;
         if let Err(error) = &page
             && error.is_lost_access()
         {
