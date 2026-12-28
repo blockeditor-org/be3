@@ -38,6 +38,7 @@ impl<S: ObjectStore> Peer<S> {
                 Op::Define(_) => "define",
                 Op::Hold(_) => "hold",
                 Op::Append(_) | Op::Unsealed(_) => "append",
+                Op::Unread(_) => "unread",
             };
             (kind, op.block())
         })
@@ -628,6 +629,10 @@ impl<S: ObjectStore> Peer<S> {
                 Op::Append(appending) => self.append_locally(sequence, appending)?,
                 // A local account holds every key it seals with, so seals at once: none waits.
                 Op::Unsealed(_) => continue,
+                Op::Unread(_) => {
+                    stopped.insert(block);
+                    continue;
+                }
             };
             if !matches!(outcome, Drained::Diverged { .. }) {
                 self.settled_here.lock().unwrap().insert(block);
@@ -883,6 +888,15 @@ impl<S: ObjectStore> Peer<S> {
             if skip(block) || stopped.contains(&block) {
                 continue;
             }
+            // It says nothing this build could send, and what came after goes on it.
+            if let Op::Unread(_) = op {
+                stopped.insert(block);
+                outcomes.push(Drained::Failed {
+                    block,
+                    why: "this version of the app cannot read it".to_owned(),
+                });
+                continue;
+            }
             // Made in or moved to a block whose creation did not go yet: it waits for that.
             let goes_to = match &op {
                 Op::Create(creation) => self.goes_to(creation).block(),
@@ -934,7 +948,9 @@ impl<S: ObjectStore> Peer<S> {
                 Op::Move(moving) => self.drain_move(sequence, moving).await,
                 Op::Define(defining) => self.drain_define(sequence, defining).await,
                 Op::Hold(holding) => self.drain_hold(sequence, holding).await,
-                Op::Append(_) | Op::Unsealed(_) => unreachable!("a log's entries are sent above"),
+                Op::Append(_) | Op::Unsealed(_) | Op::Unread(_) => {
+                    unreachable!("sent, or passed over, above")
+                }
             };
             let outcome = match sent {
                 Ok(outcome) => outcome,
@@ -1765,7 +1781,7 @@ impl<S: ObjectStore> Peer<S> {
                     restored: true,
                 })
             }
-            Some(Op::Publish(_)) | None => Err(ClientError::Refused(
+            Some(Op::Publish(_) | Op::Unread(_)) | None => Err(ClientError::Refused(
                 code,
                 format!("block {block} refused a change this account may otherwise make"),
             )),
