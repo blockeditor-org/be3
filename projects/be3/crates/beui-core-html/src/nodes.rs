@@ -25,6 +25,7 @@ pub fn tab_stops_within(node: NodeId) -> Vec<NodeId> {
     with_tabindex(node, |tabindex| tabindex != "-1")
 }
 
+/// None is inert, nor in something that is, as natively.
 fn with_tabindex(node: NodeId, wanted: fn(&str) -> bool) -> Vec<NodeId> {
     #[cfg(target_arch = "wasm32")]
     {
@@ -36,6 +37,7 @@ fn with_tabindex(node: NodeId, wanted: fn(&str) -> bool) -> Vec<NodeId> {
                 &dom,
                 &mut |dom: &web_sys::Node| {
                     dom.dyn_ref::<web_sys::Element>()
+                        .filter(|element| matches!(element.closest("[inert]"), Ok(None)))
                         .and_then(|element| element.get_attribute("tabindex"))
                         .is_some_and(|tabindex| wanted(&tabindex))
                 },
