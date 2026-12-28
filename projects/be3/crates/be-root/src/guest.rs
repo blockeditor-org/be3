@@ -1830,6 +1830,7 @@ impl Root {
             .borrow_mut()
             .cycle_focus(None, DOCK_LAYER, back);
         self.heard(&told);
+        self.follow_person();
     }
 
     /// Hands the chords nothing on its dock took on to the session's editor, whose dock it is.
@@ -3347,15 +3348,14 @@ impl input::exports::Guest for Root {
         // child they were told of; one elsewhere (a dock's tab) leaves the keyboard's child
         // untold.
         let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
-        if routed
-            .pressed
-            .iter()
-            .any(|pressed| !pressed.escape && Some(pressed.layer) == focused)
-        {
+        let mut pressed = routed.pressed.iter();
+        if pressed.any(|pressed| !pressed.escape && Some(pressed.layer) == focused) {
             self.followed_focus.set(None);
             self.focused_children.borrow_mut().clear();
+            self.follow_person();
+        } else {
+            self.follow_focus();
         }
-        self.follow_focus();
         // What it asked of the dialog is done with the next frame, which this asks for, as what is
         // carried moves with it.
         let carries =
@@ -3403,7 +3403,7 @@ impl input::exports::Guest for Root {
         match acted {
             be_sdk_root::Acted::Own(surface, request, told) => {
                 self.heard(&told);
-                self.follow_focus();
+                self.follow_person();
                 let mut request = Some(request);
                 self.each_surface(&mut |own| {
                     if own.id() == surface
@@ -3415,7 +3415,7 @@ impl input::exports::Guest for Root {
             }
             be_sdk_root::Acted::App(told) => {
                 self.heard(&told);
-                self.follow_focus();
+                self.follow_person();
             }
             be_sdk_root::Acted::Nothing => {}
         }

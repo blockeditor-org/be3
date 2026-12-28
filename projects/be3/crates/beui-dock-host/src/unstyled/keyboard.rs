@@ -5,6 +5,8 @@
 //! content that this document cannot see (a child editor's) counts too, told by
 //! `DockTabControl::content_focused`.
 
+use beui_dock_state::Tree;
+use beui_view::actions_host::watch_focused;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Pos2;
@@ -14,6 +16,16 @@ use super::{DockState, Entry, LeafId, State, TabId};
 /// Whether the page this is in, or one around that, is yet to be seen.
 #[derive(Clone, Copy)]
 struct Covered(Memo<bool>);
+
+/// The tab the dock last gave the keyboard (`State::give_keyboard`), until something takes it: content
+/// that opens still takes it only once it shows, and a page that is covered once it is seen.
+#[derive(Clone, Copy)]
+pub(super) struct Awaiting {
+    pub(super) tab: TabId,
+    covered: bool,
+    /// What had the focus as it was given: whatever else has it since took it.
+    beside: Option<NodeId>,
+}
 
 impl State {
     pub(super) fn chrome_pressed(&self, leaf: LeafId, pos: Option<Pos2>) {
@@ -49,12 +61,10 @@ impl State {
         }
     }
 
-    /// Hands the keyboard to the tab of a window that opens or is brought forward. A tab opened in
-    /// the window already in front takes none, as in a dock with no windows: the keyboard may be
-    /// in another of its panes. A dock that joins, in a window or not, shows a tab of its own where the
-    /// one hosting it was, and takes the keyboard that one had or was given and has yet to take; one
-    /// that goes again (its app stopped) leaves it to the tab hosting it. Whatever else takes a tab
-    /// elsewhere (another window or group, or its group ending) keeps the tab, and so what it was given.
+    /// Hands the keyboard to the tab of a window that opens or is brought forward: one opened in the
+    /// window already in front takes none, as the keyboard may be in another of its panes. A dock that
+    /// joins takes what the tab hosting it had or was given, and leaves it to that tab as it goes; any
+    /// other move keeps the tab, and so what it was given.
     pub(super) fn bring_forward_when_shown(&self) {
         let dock = *self;
         let shown = create_memo(move || {
@@ -84,11 +94,10 @@ impl State {
                     .filter(|before| dock.content_has_keyboard(*before));
                 if forward || replaced.is_some() {
                     dock.content_keyboard.set(Some(tab));
-                    let given = [dock.awaiting, dock.withheld].into_iter();
-                    for given in given.filter(|given| replaced.is_some() && given.get() == replaced)
-                    {
-                        given.set(Some(tab));
-                    }
+                    dock.await_again(|given| match replaced == Some(given.tab) {
+                        true => Some(Awaiting { tab, ..given }),
+                        false => Some(given),
+                    });
                     dock.forward.update(|(count, target)| {
                         *count += 1;
                         *target = Some(tab);
@@ -98,16 +107,30 @@ impl State {
         );
     }
 
+    fn await_again(&self, change: impl FnOnce(Awaiting) -> Option<Awaiting>) {
+        self.awaiting.set(self.awaiting.get().and_then(change));
+    }
+
+    fn awaits(&self, tab: TabId) -> bool {
+        self.awaiting.get().is_some_and(|given| given.tab == tab)
+    }
+
     /// A tab's content holds the keyboard only until something else takes it: this document, or
     /// an empty pane's view (`DockPaneControl::focus`, which clears it there). Without this, hiding
-    /// that tab later would hand on a keyboard it no longer has.
+    /// that tab later would hand on a keyboard it no longer has. What one was given ends so too, a
+    /// covered one's only as something is focused.
     pub(super) fn forget_content_keyboard_when_taken(&self) {
-        let keyboard = self.keyboard;
-        let (held, awaiting) = (self.content_keyboard, self.awaiting);
+        let dock = *self;
         create_effect(move || {
-            if keyboard.get() {
-                held.set(None);
-                awaiting.set(None);
+            if dock.keyboard.get() {
+                dock.content_keyboard.set(None);
+                dock.await_again(|given| Some(given).filter(|given| given.covered));
+            }
+        });
+        let focused = watch_focused();
+        create_effect(move || {
+            if let Some(focused) = focused.get() {
+                dock.await_again(|given| Some(given).filter(|_| given.beside == Some(focused)));
             }
         });
     }
@@ -161,6 +184,7 @@ impl State {
         let given = match self.dialog_focus.get_untracked() {
             Some(dialog) if self.dialog_root(dialog) == Some(tab) => {
                 self.focus_into_dialog();
+                self.await_beside(dialog, false);
                 dialog
             }
             _ => {
@@ -168,7 +192,6 @@ impl State {
                 tab
             }
         };
-        self.awaiting.set(Some(given));
         self.given.update(|(count, target)| {
             *count += 1;
             *target = Some(given);
@@ -196,8 +219,9 @@ impl State {
     /// Whether a view of `tab`'s content that this document's focus does not see has the keyboard,
     /// or was given it and takes it once it shows.
     fn content_has_keyboard(&self, tab: TabId) -> bool {
-        let holds = [self.content_keyboard.get(), self.awaiting.get()].contains(&Some(tab));
-        self.is_withheld(tab) || (holds && !self.keyboard.get_untracked())
+        let given = self.awaiting.get().filter(|given| given.tab == tab);
+        let holds = given.is_some() || self.content_keyboard.get() == Some(tab);
+        given.is_some_and(|given| given.covered) || (holds && !self.keyboard.get_untracked())
     }
 
     /// Tells what is built from here on that its page, of the pane `leaf` or of the stack, is
@@ -221,20 +245,22 @@ impl State {
         page
     }
 
-    /// Whether `tab` was given the keyboard while its page was covered, and nothing took it since.
-    fn is_withheld(&self, tab: TabId) -> bool {
-        self.withheld.get() == Some(tab) && focused_node().is_none()
-    }
-
-    /// Whether `tab` is in a page that is covered.
+    /// Whether `tab` is in a page that is covered: its pane's, that of one its group is in, or the
+    /// stack's, which no floating window is in.
     fn is_covered(&self, tab: TabId) -> bool {
-        let leaf = self
-            .state
-            .with_untracked(|state| state.find(tab).map(|at| at.leaf));
         let pages = self.covered.value();
         let pages = pages.borrow();
-        let page = pages.get(&leaf).or_else(|| pages.get(&None));
-        page.is_some_and(|page| page.get_untracked())
+        self.state.with_untracked(|state| {
+            let around = |leaf: &LeafId| match state.tree_of(*leaf)? {
+                Tree::Group(group) => state.holder(group).map(|(leaf, _)| leaf),
+                _ => None,
+            };
+            let own = state.find(tab).map(|at| at.leaf);
+            let leaves = std::iter::successors(own, around).map(Some);
+            let stack = (!state.in_window(tab)).then_some(None);
+            let mut pages = leaves.chain(stack).filter_map(|page| pages.get(&page));
+            pages.any(|page| page.get_untracked())
+        })
     }
 
     fn panel_node(&self, tab: TabId) -> Option<NodeId> {
@@ -244,7 +270,7 @@ impl State {
 
     /// Takes the keyboard from the panels of the tabs `shown` of a page as that is `covered`
     /// (`State::provide_covered`), and of those `over` it. One of `shown` that had it, or was given it
-    /// meanwhile, takes it once the page is seen (`State::withheld`).
+    /// by then or meanwhile, takes it once the page is seen (`Awaiting`).
     pub(super) fn keep_keyboard_from(
         &self,
         covered: Memo<bool>,
@@ -252,17 +278,16 @@ impl State {
         over: impl Fn() -> Vec<TabId> + 'static,
     ) {
         let dock = *self;
+        let was = StoredCell::new(false);
         create_effect(move || {
             let covered = covered.get();
+            let uncovered = was.replace(covered) && !covered;
             untrack(|| {
                 let shown = shown();
                 if !covered {
-                    let given = dock.withheld.get().filter(|tab| shown.contains(tab));
-                    if let Some(tab) = given {
-                        dock.withheld.set(None);
-                        if focused_node().is_none() {
-                            dock.focus_panel(tab);
-                        }
+                    let given = shown.into_iter().find(|tab| dock.awaits(*tab));
+                    if let Some(tab) = given.filter(|_| uncovered) {
+                        dock.focus_panel(tab);
                     }
                     return;
                 }
@@ -273,21 +298,30 @@ impl State {
                     })
                 };
                 let given = shown.iter().find(focused);
+                let given = given.or_else(|| shown.iter().find(|tab| dock.awaits(**tab)));
                 if given.or(over().iter().find(focused)).is_none() {
                     return;
                 }
                 set_focus(None);
                 if let Some(given) = given {
-                    dock.withheld.set(Some(*given));
+                    dock.await_beside(*given, true);
                 }
             });
         });
     }
 
+    /// Has `tab`, whose page is `covered` or not, take the keyboard once it can, unless something else
+    /// does from now on.
+    fn await_beside(&self, tab: TabId, covered: bool) {
+        let beside = focused_node();
+        self.awaiting.set(Some(Awaiting {
+            tab,
+            covered,
+            beside,
+        }));
+    }
+
     fn focus_panel(&self, tab: TabId) {
-        let Some(panel) = self.panel_node(tab) else {
-            return;
-        };
         let held: Vec<TabId> = self
             .panels
             .with_untracked(|panels| panels.keys().copied().collect());
@@ -296,14 +330,17 @@ impl State {
                 break;
             }
         }
-        if self.is_covered(tab) {
-            self.withheld.set(Some(tab));
+        let covered = self.is_covered(tab);
+        if covered {
             set_focus(None);
-            return;
         }
-        self.withheld.set(None);
+        self.await_beside(tab, covered);
+        let Some(panel) = self.panel_node(tab).filter(|_| !covered) else {
+            return;
+        };
         let remembered = self.remembered.value().borrow().get(&tab).copied();
         if panel.focus_is_within() {
+            self.awaiting.set(None);
             return;
         }
         let remembered = remembered.filter(|node| panel.focusables_within().contains(node));

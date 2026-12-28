@@ -35,6 +35,13 @@ fn on_a_phone_the_files_are_under_whatever_the_app_opens_on() {
         "back is there with the page, so pressed at once it does not leave the app"
     );
     host.wait("Pane \"Text\"");
+    host.wait("#text.surface");
+    host.run(&["settle"]);
+    let state = host.run(&["state"]);
+    assert!(
+        state.contains("wants the keyboard no"),
+        "the text's dock joined with nobody having tapped it: {state}"
+    );
     host.run(&["back"]);
     host.pause(600);
     host.gone("Pane \"Text\"");

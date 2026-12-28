@@ -245,6 +245,7 @@ mod a_drop_may_take_away_the_collection_whose_rows_a_finger_selected;
 mod a_dropped_document_leaves_its_context_no_actions_and_the_runtime_no_zone;
 mod a_dynamic_child_can_fill_its_available_height;
 mod a_field_covered_by_the_keyboard_is_scrolled_clear_of_it;
+mod a_field_left_while_a_pane_shows_what_it_left_takes_the_keyboard_from_what_was_given_it;
 mod a_field_with_a_handle_leaves_the_docks_bar_over_it_its_presses;
 mod a_file_picker_hands_the_chosen_file_to_its_callback_without_waiting_for_it;
 mod a_filtered_list_that_reveals_its_highlight_settles_with_it_in_view;
@@ -1501,6 +1502,7 @@ mod what_a_pane_still_shows_follows_its_size;
 mod what_an_invisible_frame_holds_is_no_overflow;
 mod what_grows_in_a_canvas_seen_small_is_painted_to_its_edge;
 mod what_is_paused_asks_for_no_frames_and_goes_on_after;
+mod what_is_typed_before_a_group_never_shown_is_seen_reaches_its_page_once_it_is;
 mod what_is_typed_on_a_phone_before_a_page_is_seen_reaches_neither_it_nor_the_one_it_covers;
 mod what_is_typed_while_a_pane_shows_what_it_left_reaches_neither_page;
 mod what_moves_between_two_surfaces_is_always_told_as_if_told_whole;
@@ -4409,15 +4411,22 @@ struct Stack {
     typed: Signal<HashMap<u64, String>>,
     _root: crate::reactive::RootScope,
 }
+
 /// A stacked dock of the files and whatever `open` names, each with a page yet to open until `whole`
 /// names it.
 fn stack() -> Stack {
     pages(VIEWPORT)
 }
+
 /// The dock of `stack` in a window of `size`.
 fn pages(size: Vec2) -> Stack {
+    pages_of(size, Vec::new(), None)
+}
+
+/// `pages` started with the pages `open`, where the layout `saved` had them.
+fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>>) -> Stack {
     let root = crate::reactive::RootScope::new();
-    let open = create_signal(Vec::<u64>::new());
+    let open = create_signal(open);
     let whole = create_signal(Vec::<u64>::new());
     let opens_in = create_signal(None::<dock::DockOpensIn<u64>>);
     let closed = create_signal(Vec::new());
@@ -4427,6 +4436,9 @@ fn pages(size: Vec2) -> Stack {
     let handle = Rc::clone(&built);
     let document = build_node(move || {
         let layout = DockingLayout::<u64>::new();
+        if let Some(saved) = saved {
+            layout.restore(saved);
+        }
         handle.set(Some(layout));
         view! {
             <dock_host::styled::DockHost>
@@ -4471,6 +4483,7 @@ fn pages(size: Vec2) -> Stack {
         _root: root,
     }
 }
+
 #[component]
 fn OpeningPage(
     id: u64,
@@ -4490,6 +4503,7 @@ fn OpeningPage(
         </Interactive>
     }
 }
+
 #[component]
 fn PageField(id: u64, typed: Signal<HashMap<u64, String>>) -> NodeId {
     let value = create_signal(String::new());
@@ -4507,6 +4521,7 @@ fn PageField(id: u64, typed: Signal<HashMap<u64, String>>) -> NodeId {
         </List>
     }
 }
+
 impl Stack {
     fn change(&mut self, change: impl FnOnce(&Self)) {
         change(self);
@@ -4609,6 +4624,7 @@ struct Docks {
     harness: Harness,
     root: NodeId,
 }
+
 /// Tabs 1 and 2 on the left, 1 shown, and on the right a tab of document 3, or of 3 and 4 side by
 /// side.
 fn docks(several: bool) -> Docks {
@@ -4657,6 +4673,7 @@ fn docks_beside(right: impl Fn() -> dock::DockNode + 'static) -> Docks {
     let root = harness.document().root().expect("the dock was built");
     Docks { harness, root }
 }
+
 impl Docks {
     fn carry(&mut self) {
         let tab = dock_tab(self.harness.document(), self.root, "Tab 2");
@@ -4710,6 +4727,7 @@ impl Docks {
             .rect(self.harness.find(&format!("content.{id}")))
     }
 }
+
 /// Whether `content` is all that `pane` shows below its row, but for the pane's edge around it.
 fn fills(content: Rect, pane: Rect) -> bool {
     let edges = [
@@ -4731,6 +4749,7 @@ fn in_from(page: Rect, side: Side, deep: f32) -> Pos2 {
         Side::Below => pos2(middle.x, page.bottom() - deep),
     }
 }
+
 /// Carries tab 2 to `at` and lets it go (`Docks::land`): its panel is under a row of tabs in the
 /// opening.
 fn lands(several: bool, at: impl FnOnce(&Docks) -> Pos2) -> Docks {
@@ -4750,6 +4769,7 @@ fn lands(several: bool, at: impl FnOnce(&Docks) -> Pos2) -> Docks {
     );
     docks
 }
+
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Above, Side::Below];
 
 /// A long tree each of whose rows holds a button with a popover, text that can be selected, a scroll
@@ -4947,10 +4967,7 @@ const RIGHT: Vec2 = vec2(120.0, 0.0);
 /// Types into the files, presses the tab after them, whose page `slow` is slow to open, and types
 /// until and once it is whole: what each page then holds.
 fn typed_across(mut pages: Stack, slow: u64) -> [String; 3] {
-    let typed = |pages: &Stack| {
-        let typed = pages.typed.get_untracked();
-        [1, 2, 3].map(|id| typed.get(&id).cloned().unwrap_or_default())
-    };
+    let typed = |pages: &Stack| [1, 2, 3].map(|id| holds(pages, id));
     pages.change(|pages| pages.layout.show(&FILES));
     let field = pages.harness.center(pages.harness.find("field.1"));
     pages.harness.click(field);
@@ -4968,12 +4985,14 @@ fn typed_across(mut pages: Stack, slow: u64) -> [String; 3] {
     pages.harness.type_text("d");
     typed(&pages)
 }
+
 /// Presses the tab `id`, of those that have an id.
 fn press_tab(pages: &mut Stack, id: u64) {
     let tab = pages.harness.find(&format!("dock.tab.{id}"));
     let tab = pages.harness.center(tab);
     pages.harness.click(tab);
 }
+
 /// What the page `id` holds.
 fn holds(pages: &Stack, id: u64) -> String {
     pages

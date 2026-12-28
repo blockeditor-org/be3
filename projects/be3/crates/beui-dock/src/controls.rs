@@ -330,15 +330,17 @@ pub fn dock_opening(opens: Memo<bool>) {
         return;
     };
     let key = NEXT_KEY.with(|next| next.replace(next.get() + 1));
-    create_effect(move || {
-        let opens = opens.get();
+    let tell = move |opens: bool| {
         openings.update(|all| {
             all.retain(|(_, held)| *held != key);
             if opens {
                 all.push((tab, key));
             }
         });
-    });
+    };
+    // At once: once the panel is built, what has told nothing is taken to be open.
+    untrack(|| tell(opens.get()));
+    create_effect_on_change(move || opens.get(), move |opens, _| tell(*opens));
     on_cleanup(move || {
         if openings.is_alive() {
             openings.update(|all| all.retain(|(_, held)| *held != key));

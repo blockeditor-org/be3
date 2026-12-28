@@ -20,6 +20,7 @@ mod tests;
 
 use be_lib_stable_hash::HashMap;
 use beui_view::types::AboveEmbeds;
+use keyboard::Awaiting;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -448,14 +449,9 @@ struct State {
     forward: Signal<(u64, Option<TabId>)>,
     remembered: Stored<RefCell<HashMap<TabId, NodeId>>>,
     content_keyboard: StoredCell<Option<TabId>>,
-    /// The tab the dock last gave the keyboard (`State::give_keyboard`), until something takes it:
-    /// content that opens still takes it only once it shows.
-    awaiting: StoredCell<Option<TabId>>,
+    awaiting: StoredCell<Option<Awaiting>>,
     /// Whether the page of each pane is covered, and that of the stack (`State::provide_covered`).
     covered: Stored<RefCell<HashMap<Option<LeafId>, Memo<bool>>>>,
-    /// The tab given the keyboard while its page is covered, which takes it as that is seen unless
-    /// something else has by then.
-    withheld: StoredCell<Option<TabId>>,
     /// A tab moved while the focus was on it in its bar (`State::focus_on_tab`), by the keyboard
     /// or a pointer whose press focused it, and active in its pane after the move: that pane
     /// gives its panel the keyboard as it shows it, since the tab's row is built again
@@ -606,7 +602,6 @@ impl DockTabDriver for State {
         }
         self.content_keyboard.set(Some(tab));
         self.awaiting.set(None);
-        self.withheld.set(None);
         DockTabDriver::show(self, tab);
     }
 
@@ -1071,8 +1066,15 @@ impl State {
                 panels.insert(tab, panel);
             })
         });
-        let (panels, remembered) = (self.panels, self.remembered);
+        let (panels, remembered, awaiting) = (self.panels, self.remembered, self.awaiting);
         on_cleanup(move || {
+            if awaiting
+                .try_get()
+                .flatten()
+                .is_some_and(|given| given.tab == tab)
+            {
+                awaiting.set(None);
+            }
             if panels.is_alive() {
                 panels.update(|panels| {
                     panels.remove(&tab);
@@ -2349,7 +2351,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         content_keyboard: StoredCell::new(None),
         awaiting: StoredCell::new(None),
         covered: store(RefCell::default()),
-        withheld: StoredCell::new(None),
         keyboard_after_move: StoredCell::new(None),
         focused_windows: create_signal(Vec::new()),
         keyboard: use_window_keyboard(move || dock_body.try_get()),
