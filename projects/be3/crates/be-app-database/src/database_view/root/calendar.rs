@@ -186,12 +186,16 @@ fn Calendar(data: Data) -> NodeId {
                         <Dynamic value={layout}>|shown: Layout| {
                             match shown {
                                 Layout::Month => view! {
-                                    <MonthGrid
-                                        anchor={create_memo(move || anchor.get())}
-                                        events={events}
-                                        on_pick_day={pick_day}
-                                        on_pick_event={pick_event}
-                                    />
+                                    <Scroll>
+                                        <ListItem grow=1.0>
+                                            <MonthGrid
+                                                anchor={create_memo(move || anchor.get())}
+                                                events={events}
+                                                on_pick_day={pick_day}
+                                                on_pick_event={pick_event}
+                                            />
+                                        </ListItem>
+                                    </Scroll>
                                 },
                                 Layout::Week => view! {
                                     <Timeline
