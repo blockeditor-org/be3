@@ -408,6 +408,14 @@ impl Runner {
         }
     }
 
+    /// Asks for a frame at the window's next redraw, or without one where none comes (`presents`).
+    fn request_frame(&mut self) {
+        if self.surface.is_some() {
+            self.presents.asked(Instant::now());
+        }
+        self.request_redraw();
+    }
+
     /// Shows the window once the frame last run has something to see.
     fn reveal(&mut self) {
         let readiness = self.app.windows()[0].state.appearance.readiness;
@@ -681,7 +689,11 @@ impl ApplicationHandler for Runner {
             return self.fail(event_loop, "the X server is gone");
         }
         let now = Instant::now();
-        let due = self.app.has_events() || self.next_update.is_some_and(|deadline| deadline <= now);
+        let next = |runner: &Self| {
+            let next = [runner.next_update, runner.presents.without_redraw()];
+            next.into_iter().flatten().min()
+        };
+        let due = self.app.has_events() || next(self).is_some_and(|deadline| deadline <= now);
         // A frame run ahead whose redraw has not come holds this one back: the redraw runs it,
         // with whatever arrives until then (`presents`).
         let held = due && !self.presents.may_run(now);
@@ -703,7 +715,7 @@ impl ApplicationHandler for Runner {
         }
         let deadline = match held {
             true => self.presents.held_until(),
-            false => self.next_update,
+            false => next(self),
         };
         event_loop.set_control_flow(match deadline {
             Some(deadline) => ControlFlow::WaitUntil(deadline),
@@ -803,7 +815,7 @@ impl ApplicationHandler for Runner {
             .reports
             .system_preferences(self.preferences.layer());
         self.prepared = false;
-        self.request_redraw();
+        self.request_frame();
         let Some(surface) = &self.surface else {
             return;
         };
@@ -837,7 +849,7 @@ impl ApplicationHandler for Runner {
         match event {
             WindowEvent::CloseRequested => match self.app.close_requested() {
                 true => event_loop.exit(),
-                false => self.request_redraw(),
+                false => self.request_frame(),
             },
             WindowEvent::Destroyed => self.exit(event_loop),
             WindowEvent::SurfaceResized(size) => {

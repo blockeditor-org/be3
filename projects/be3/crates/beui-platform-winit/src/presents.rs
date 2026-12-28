@@ -10,15 +10,17 @@
 
 use std::time::{Duration, Instant};
 
-/// How long a frame run ahead holds the next back while its redraw does not come: a window the
-/// system does not draw (minimised, or covered on some systems) gets no redraw, and its input is
-/// still taken in this often.
+/// How long a redraw is waited for: a window the system does not draw (minimised, or covered on
+/// some systems) gets none. Its input is still taken in this often, each frame run ahead holding
+/// the next back for as long, and a wake or a close still has its frame this long after.
 pub(crate) const REDRAW_WAIT: Duration = Duration::from_millis(100);
 
 #[derive(Default)]
 pub(crate) struct Presents {
     /// When the frame run ahead of the redraw was run, while that redraw has not come.
     ahead: Option<Instant>,
+    /// When a redraw was first asked for that runs a frame, for a wake or a close, with none since.
+    asked: Option<Instant>,
     /// When the last frame started.
     started: Option<Instant>,
 }
@@ -27,6 +29,16 @@ impl Presents {
     /// A frame was run at `at` and its redraw asked for.
     pub(crate) fn ran_ahead(&mut self, at: Instant) {
         self.ahead = Some(at);
+    }
+
+    /// A redraw was asked for at `at` that is to run a frame.
+    pub(crate) fn asked(&mut self, at: Instant) {
+        self.asked.get_or_insert(at);
+    }
+
+    /// When the frame a redraw was asked for runs without it, if one was.
+    pub(crate) fn without_redraw(&self) -> Option<Instant> {
+        self.asked.map(|at| at + REDRAW_WAIT)
     }
 
     /// The redraw came, which runs a frame for any input since and presents.
@@ -42,6 +54,7 @@ impl Presents {
     /// A frame started at `at`.
     pub(crate) fn started(&mut self, at: Instant) {
         self.started = Some(at);
+        self.asked = None;
     }
 
     /// When the last frame started: while a frame run ahead waits, that frame.

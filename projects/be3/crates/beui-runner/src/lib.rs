@@ -62,6 +62,10 @@ impl Program for Exited {
     fn update(&mut self, _context: &Context, _rect: beui_types::Rect) {}
 }
 
+/// How soon after another a window with no size has its next frame, whatever animates in it, while
+/// the program is yet to close (`Runner::os_close`).
+const HIDDEN_PACE: Duration = Duration::from_millis(100);
+
 pub struct Runner {
     /// What loads the renderer once the platform has a window (`Runner::load`).
     load: Option<Load>,
@@ -117,6 +121,9 @@ pub struct Runner {
     /// How its last frame went, which the program hears as the next begins (`Program::framed`).
     timed: Option<FrameTiming>,
     last_physical: Option<Vec2>,
+    /// Whether the program was asked to close and goes on (`os_close`), since the main window last
+    /// had a size: what it does before it closes takes frames, so it has them without one too.
+    asked_to_close: bool,
     platform_keyboard: Option<bool>,
     keyboard_attached: Option<bool>,
     output: Option<FrameOutput>,
@@ -191,6 +198,7 @@ impl Runner {
             missed: missed::Missed::default(),
             timed: None,
             last_physical: None,
+            asked_to_close: false,
             platform_keyboard: None,
             keyboard_attached: None,
             output: None,
@@ -322,13 +330,15 @@ impl Runner {
     }
 
     /// For a window closed from outside: asks the program's `close_requested`, and
-    /// exits only if it agrees.
+    /// exits only if it agrees. Until then a window with no size (minimised) has frames, one each
+    /// `HIDDEN_PACE` at most, so the program can close from there.
     pub fn os_close(&mut self) -> bool {
         let accepted = self
             .contain(|runner| runner.program.close_requested())
             .unwrap_or(true);
-        if accepted {
-            self.exit();
+        match accepted {
+            true => self.exit(),
+            false => self.asked_to_close = true,
         }
         accepted
     }
@@ -508,7 +518,9 @@ impl Runner {
                 .fold(None, |paced, layer| paced.or(layer.pace())),
             (None, None) => None,
         };
-        let Some(physical) = visible.or(self.last_physical.filter(|_| paced.is_some())) else {
+        self.asked_to_close &= visible.is_none();
+        let frames = paced.is_some() || self.asked_to_close;
+        let Some(physical) = visible.or(self.last_physical.filter(|_| frames)) else {
             self.events.retain(intake::event_ends_something);
             self.held_events.append(&mut self.events);
             self.intake.incoming.retain(intake::ends_something);
@@ -816,6 +828,13 @@ impl Runner {
         }
         for beside in self.beside.iter_mut().filter(|beside| !beside.unpresented) {
             beside.capture(&mut self.layers, false);
+        }
+        if visible.is_none()
+            && paced.is_none()
+            && let Some(wait) = frame.wait()
+        {
+            (frame.deferred, frame.repaint) = (false, false);
+            frame.repaint_after = wait.max(HIDDEN_PACE);
         }
         let running = !self.context.clock().stopped();
         let refresh = self.context.pacing().refresh_interval();
