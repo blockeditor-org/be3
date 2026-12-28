@@ -105,8 +105,8 @@ pub use windows::{Delivery, Windows};
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 use be_lib_input_router::{Drag, Pointer};
-use be_lib_layers::{Layer, LayerId, LayerList, Surface, WindowLayers};
-use be_lib_stable_hash::HashSet;
+use be_lib_layers::{Layer, LayerId, LayerList, PressAreas, Surface, WindowLayers};
+use be_lib_stable_hash::{HashMap, HashSet};
 use be_lib_ui_types::input::BackGesture;
 use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, Masked, WindowRequests, input};
 use be_sdk_api::{
@@ -126,17 +126,6 @@ pub struct OwnShown {
     /// Whether what it shows goes back on the system's back.
     pub handles_back: bool,
     pub presses: PressAreas,
-}
-
-/// Where a surface takes a press its own way, in its pixels, as `LayerInput` says of a layer. Only
-/// a press goes by them, so the root's layers hold none until they are taken as drawn
-/// (`Embedding::drew`): what moves them alone, such as a sheet, changes no layer.
-#[derive(Debug, Default)]
-pub struct PressAreas {
-    /// `LayerInput::claims`.
-    pub claims: Vec<(be_lib_ui_types::input::Modifiers, Rect)>,
-    /// `LayerInput::keeps_focus`.
-    pub keeps_focus: Vec<Rect>,
 }
 
 /// One of the root's own surfaces as `Embedding::describe` hears it: its id, which its layers
@@ -2135,8 +2124,8 @@ impl Embedding {
             }
             shut.extend(blocked);
         }
-        self.take_presses(&mut list);
         let mut told = self.windows.drew(list);
+        self.take_presses();
         // A press handed to a child that took its placer's frame is replayed once it is drawn
         // at its new size.
         let windows = &self.windows;
@@ -2181,25 +2170,20 @@ impl Embedding {
         }
     }
 
-    /// Has the layers of `list` take presses where the surfaces they show last said (`PressAreas`).
-    fn take_presses(&self, list: &mut LayerList) {
-        let layers = |list: &mut LayerList, shows: &dyn Fn(&Layer) -> bool, areas: &PressAreas| {
-            let windows = list.windows.iter_mut();
-            let layers = windows.flat_map(|window| &mut window.layers);
-            for layer in layers.filter(|layer| shows(layer)) {
-                layer.input.claims.clone_from(&areas.claims);
-                layer.input.keeps_focus.clone_from(&areas.keeps_focus);
-            }
-        };
-        for own in &self.own_surfaces {
-            let shows = |layer: &Layer| layer.surface == Surface::Root(own.surface);
-            layers(list, &shows, &own.presses);
-        }
+    /// Has the layers drawn last take presses where the surfaces they show last said.
+    fn take_presses(&mut self) {
+        let mut apps: HashMap<LayerId, PressAreas> = HashMap::default();
         for app in &self.apps {
-            for (id, areas) in app.press_areas() {
-                layers(list, &|layer| layer.id == id, &areas);
-            }
+            apps.extend(app.press_areas());
         }
+        let own = &self.own_surfaces;
+        self.windows.take_presses(|layer| match layer.surface {
+            Surface::Root(surface) => own
+                .iter()
+                .find(|own| own.surface == surface)
+                .map(|own| own.presses.clone()),
+            _ => apps.get(&layer.id).cloned(),
+        });
     }
 
     /// Where the points of `window` start on the desktop (`show_in`), which its input method's

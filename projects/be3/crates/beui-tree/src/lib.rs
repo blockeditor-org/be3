@@ -46,9 +46,9 @@ pub mod reactive {
         Signal, SortedItem, Source, Store, Stored, StoredCell, Trackable, Trigger,
         before_handed_on, child_scope, create_async_memo, create_binding, create_effect,
         create_effect_on, create_effect_on_change, create_linked_signal, create_memo,
-        create_selector, create_set_selector, create_signal, create_source, create_trigger, flush,
-        hold, live_values, on_cleanup, on_handed_on, owner_scope, provide_context, spawn_with,
-        store, tracking, untrack, use_context, zone_pending,
+        create_selector, create_set_selector, create_signal, create_source, create_trigger,
+        current_scope, flush, hold, live_values, on_cleanup, on_handed_on, owner_scope,
+        provide_context, spawn_with, store, tracking, untrack, use_context, zone_pending,
     };
 
     /// What the `#[component]` and `view!` macros name by absolute path: a module, so that

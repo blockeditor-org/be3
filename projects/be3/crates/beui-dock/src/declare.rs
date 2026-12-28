@@ -13,8 +13,10 @@ use beui_view::reactive::macro_support::OptionalTakes;
 use beui_view::reactive::*;
 use beui_view::types::{Direction, Image, Vec2};
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct DialogParts {
+    /// What declares it: gone, so is the dialog, though a memo it was passed may not be.
+    pub(crate) declared: ScopeContext,
     pub(crate) title: Memo<String>,
     pub(crate) notice: Memo<Option<String>>,
     pub(crate) icon: Memo<Option<Glyph>>,
@@ -27,12 +29,7 @@ pub(crate) struct DialogParts {
 
 impl DialogParts {
     pub(crate) fn alive(&self) -> bool {
-        self.title.is_alive()
-            && self.notice.is_alive()
-            && self.icon.is_alive()
-            && self.size.is_alive()
-            && self.modal.is_alive()
-            && self.dismiss_on_outside_press.is_alive()
+        self.declared.is_alive()
     }
 }
 
@@ -245,6 +242,8 @@ pub struct DockEntry {
 
 pub(crate) enum EntryKind {
     Tab {
+        /// What declares it: gone, so is the tab, though a memo it was passed may not be.
+        declared: ScopeContext,
         id: Keyed<DockId>,
         title: Memo<String>,
         icon: Memo<Option<Glyph>>,
@@ -262,6 +261,7 @@ pub(crate) enum EntryKind {
         content: BuildFn<NodeId>,
     },
     Group {
+        declared: ScopeContext,
         key: String,
         title: Option<Memo<String>>,
         pinned: bool,
@@ -271,6 +271,11 @@ pub(crate) enum EntryKind {
 
 beui_view::value_child_type!(DockNode);
 beui_view::value_child_type!(DockEntry);
+
+/// The scope of the component declaring part of a dock.
+fn declaring() -> ScopeContext {
+    current_scope().expect("a component runs in a scope")
+}
 
 /// Two children; `size` is the first one's share, followed until the user moves the splitter. Left
 /// out, a split with the stage on one side gives the other side `SIDE_PANEL_WIDTH`, and any other
@@ -286,7 +291,7 @@ pub fn DockSplit(
         kind: NodeKind::Split {
             key: Keyed::new(id),
             direction,
-            size: size.map(|size| create_memo(move || size.get())),
+            size: size.map(|size| size.memo()),
             children: children.into_run(),
         },
     }
@@ -383,6 +388,7 @@ where
             id: DockId::of(&id),
             parent: create_memo(move || DockId::of(&parent.get())),
             parts: DialogParts {
+                declared: declaring(),
                 title: title.memo(),
                 notice: notice.memo(),
                 icon: icon.memo(),
@@ -472,6 +478,7 @@ pub fn DockTab(
 ) -> DockEntry {
     DockEntry {
         kind: EntryKind::Tab {
+            declared: declaring(),
             id: Keyed::new(id),
             title: title.memo(),
             icon: icon.memo(),
@@ -500,8 +507,9 @@ pub fn DockGroup(
 ) -> DockEntry {
     DockEntry {
         kind: EntryKind::Group {
+            declared: declaring(),
             key: id,
-            title: title.map(|title| create_memo(move || title.get())),
+            title: title.map(|title| title.memo()),
             pinned,
             children: children.into_run(),
         },

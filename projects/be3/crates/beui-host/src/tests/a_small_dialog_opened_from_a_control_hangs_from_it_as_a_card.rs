@@ -45,7 +45,10 @@ fn a_small_dialog_opened_from_a_control_hangs_from_it_as_a_card() {
     let layers = harness.document().escaped_layers();
     assert_eq!(layers.len(), 1, "a card from a control escapes its region");
     let layer = &layers[0];
-    assert!(layer.scrims.is_empty(), "a card dims nothing");
+    assert!(
+        scrim_of(&harness, surface.get()).is_none(),
+        "a card dims nothing"
+    );
     assert!(layer.dismiss_on_outside_press && layer.blocks_owner && layer.keyboard);
 
     harness.key(Key::Escape, Modifiers::NONE);

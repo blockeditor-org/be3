@@ -23,7 +23,6 @@ use beui_types::Corners;
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
-use beui_types::layer::Scrim;
 use beui_types::{Pos2, Rect, Rotation, Vec2};
 
 use beui_types::{EscapedLayer, HostTransform, LayerPlacement, LayerSpace, Placement};
@@ -254,15 +253,6 @@ impl Document {
                 .map(|rect| to_host.rect(rect))
                 .into_iter()
                 .collect();
-            let scrims = self
-                .layer_scrim(layer)
-                .map(|scrim| Scrim {
-                    rect: to_host.rect(scrim.rect),
-                    radius: scrim.radius * to_host.scale.x,
-                    ..scrim
-                })
-                .into_iter()
-                .collect();
             let drawn = painted.iter().fold(
                 self.painting_bounds(paint, overlay, to_host),
                 |bounds, rect| bounds.union(*rect),
@@ -290,7 +280,6 @@ impl Document {
                 },
                 painted,
                 floating,
-                scrims,
                 // One that dims (a confirmation) blocks only its own frame, inside which the
                 // document shuts presses out itself: a press in a sibling frame leaves it open.
                 dismiss_on_outside_press: layer.reports_outside
