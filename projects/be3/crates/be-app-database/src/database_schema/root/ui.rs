@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::be_block_content::Edit;
+use be_sdk_beui::be_block_content::{Edit, unread as unread_words};
 use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::styled::*;
@@ -184,12 +184,16 @@ fn FieldRow(
     });
     let kind = create_memo(move || {
         field.with(|field| {
-            let field = field.as_ref().filter(|field| !field.unread)?;
+            let field = field.as_ref().filter(|field| field.misread.is_none())?;
             Some(field.field_type)
         })
     });
-    let unread =
-        create_memo(move || field.with(|field| field.as_ref().is_some_and(|field| field.unread)));
+    let misread =
+        create_memo(move || field.with(|field| field.as_ref().and_then(|field| field.misread)));
+    let unread = create_memo(move || misread.get().is_some());
+    let said = create_memo(move || {
+        (misread.get()).map_or_else(String::new, |misread| unread_words(misread).to_owned())
+    });
     let off = create_memo(move || read_only.get() || unread.get());
     let renamed = move |name: String| {
         schema.operate(DatabaseSchema::rename_field(id, name));
@@ -245,9 +249,7 @@ fn FieldRow(
                                 />
                             }}
                         >
-                            <Text color=TextColor::Muted>
-                                {be_sdk_beui::be_block_content::NEWER}
-                            </Text>
+                            <Text color=TextColor::Muted>{said}</Text>
                         </Show>
                     </List>
                 </Interactive>
@@ -565,6 +567,8 @@ fn EnumOptionRow(
 ) -> NodeId {
     let option_id = option.with_untracked(|option| option.id);
     let name = create_memo(move || option.with(|option| option.name.clone()));
+    let misread = create_memo(move || option.with(|option| option.misread));
+    let off = create_memo(move || read_only.get() || misread.get().is_some());
     let closed = create_memo(move || option.with(|option| option.closed));
     let default = create_memo(move || {
         field
@@ -609,8 +613,10 @@ fn EnumOptionRow(
         let after = to.checked_sub(1).map(|before| moved[before]);
         schema.operate(DatabaseSchema::move_enum_option(id, option_id, after));
     };
-    let color_label =
-        create_memo(move || option.with(|option| choice_color_label(option.color).to_owned()));
+    let color_label = create_memo(move || {
+        let color = || option.with(|option| choice_color_label(option.color));
+        misread.get().map_or_else(color, unread_words).to_owned()
+    });
     let marked = create_memo(move || Some(option.get()));
     let dotted = create_memo(move || {
         option.with(|option| {
@@ -624,7 +630,7 @@ fn EnumOptionRow(
         <Toolbar label="Option" spacing=ROW_SPACING wrap=true>||
             <Button
                 label="Icon"
-                disabled={read_only}
+                disabled={off}
                 icon_only=true
                 leading={view! {
                     <ChoiceMark option={marked} size=TextSize::Base />
@@ -645,14 +651,14 @@ fn EnumOptionRow(
                 <TextInput
                     value={Binding::new(name, renamed)}
                     label="Option name"
-                    disabled={read_only}
+                    disabled={off}
                     select_on_focus=true
                     @test_id={format!("database-schema.enum.{id}.{option_id}.name")}
                 />
             </Frame>
             <Button
                 label={color_label}
-                disabled={read_only}
+                disabled={off}
                 leading={view! {
                     <ChoiceMark option={dotted} size=TextSize::Sm />
                 }}
@@ -670,7 +676,7 @@ fn EnumOptionRow(
             <ToggleButton
                 label="Closed"
                 pressed={Binding::new(closed, close)}
-                disabled={read_only}
+                disabled={off}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.closed")}
             />
             <ToggleButton

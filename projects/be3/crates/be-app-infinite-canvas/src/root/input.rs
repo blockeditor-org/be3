@@ -176,7 +176,8 @@ impl CanvasState {
         }
         match self.written_at(world) {
             Some(entity)
-                if entity.locked || (entity.shape != CanvasShape::Text && press.clicks != 2) =>
+                if entity.is_locked()
+                    || (entity.shape != CanvasShape::Text && press.clicks != 2) =>
             {
                 false
             }
@@ -285,7 +286,7 @@ impl CanvasState {
                 }
             }
             let retap = press.touch
-                && !entity.locked
+                && !entity.is_locked()
                 && entity.shape == CanvasShape::Text
                 && self.selection.get_untracked().len() == 1
                 && self.selection.get_untracked().contains(&id);

@@ -8,7 +8,7 @@ use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block::{PrefixRegistry, PrefixRegistryContent, normal_prefix};
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::Edit;
-use be_sdk_beui::be_block_content::ObjectId;
+use be_sdk_beui::be_block_content::{Misread, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{BlockFilter, ContentProjection, Editor, RelatedContent};
@@ -547,6 +547,9 @@ impl ViewData {
         if let Some(field) = field {
             let current = untrack(|| self.row(row)).and_then(|row| row.get(field));
             if current != value {
+                if untrack(|| self.is_locked(row, field)) {
+                    return;
+                }
                 match self.is_inverse(field) {
                     true => self.set_value(row, field, value),
                     false => edit
@@ -635,17 +638,29 @@ impl ViewData {
             .with_untracked(|inverses| inverses.iter().any(|inverse| inverse.id == field))
     }
 
-    /// Whether `row`'s cell of `field` takes no change, as this build does not read all of it or
-    /// of its field.
-    pub fn is_unread(&self, row: ObjectId, field: Uuid) -> bool {
-        let known = self
-            .fields
-            .with(|fields| fields.iter().any(|known| known.id == field && known.unread));
-        known || self.row(row).is_some_and(|row| row.is_unread(field))
+    /// Why this build does not read all of `row`'s cell of `field`, or of its field, if it does
+    /// not.
+    pub fn misread(&self, row: ObjectId, field: Uuid) -> Option<Misread> {
+        self.with_field(field, |known| known.misread)
+            .flatten()
+            .or_else(|| self.row(row)?.misread(field))
+    }
+
+    /// Whether `row`'s cell of `field` takes no change here (`DatabaseField::locks`).
+    pub fn is_locked(&self, row: ObjectId, field: Uuid) -> bool {
+        self.row(row).is_some_and(|row| {
+            self.with_field(field, |known| known.locks(&row))
+                .unwrap_or(row.misread(field) == Some(Misread::Newer))
+        })
+    }
+
+    fn with_field<T>(&self, field: Uuid, read: impl FnOnce(&DatabaseField) -> T) -> Option<T> {
+        self.fields
+            .with(|fields| fields.iter().find(|known| known.id == field).map(read))
     }
 
     pub fn set_value(&self, row: ObjectId, field: Uuid, value: Option<DatabaseValue>) {
-        if untrack(|| self.is_unread(row, field)) {
+        if untrack(|| self.is_locked(row, field)) {
             return;
         }
         let inverse = self.inverses.with_untracked(|inverses| {
@@ -732,6 +747,17 @@ impl ViewData {
             row: row.as_uuid(),
         };
         let source = self.editor.content_of::<DatabaseContent>(inverse.source);
+        // A link to this row is written in the row it is from, whose cell only a newer version
+        // may read.
+        let locked = |link: &RowRef| {
+            let row = ObjectId::from_uuid(link.row);
+            let cell =
+                source.read(|rows| rows.field(row, DatabaseRow::VALUES).misread(&inverse.field));
+            cell.ok().flatten() == Some(Misread::Newer)
+        };
+        if wanted.iter().any(locked) {
+            return;
+        }
         let edit = inverse.edits(target, &wanted);
         if !edit.0.is_empty() {
             source.operate(edit);
@@ -764,7 +790,7 @@ impl ViewData {
 
     /// The blank line where the row was, if it was the last with something in it and is gone.
     fn clear_cell(&self, row: ObjectId, field: Uuid) -> Option<Line> {
-        if untrack(|| self.is_unread(row, field)) {
+        if untrack(|| self.is_locked(row, field)) {
             return None;
         }
         let mut edit = self.links_edit(row, field, &[])?;

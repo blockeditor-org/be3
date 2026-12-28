@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use be_block_content::unread;
 use be_type_database::{
     database::{DatabaseColor, DatabaseRow, DatabaseValue, RowRef, short_id},
     database_schema::{DatabaseField, DatabaseFieldType, DatabaseNumberScale},
@@ -60,8 +61,9 @@ impl ValueLabels {
 pub fn cell_text(row: &DatabaseRow, field: &DatabaseField, labels: &ValueLabels) -> String {
     match row.get(field.id) {
         Some(value) => database_value_text(&value, field, labels),
-        None if row.is_unread(field.id) => be_block_content::NEWER.to_owned(),
-        None => String::new(),
+        None => row
+            .misread(field.id)
+            .map_or_else(String::new, |misread| unread(misread).to_owned()),
     }
 }
 

@@ -1,4 +1,4 @@
-use be_sdk_beui::be_block_content::ObjectId;
+use be_sdk_beui::be_block_content::{ObjectId, unread};
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_CHEVRON_DOWN, ICON_FILE_TEXT, ICON_LINK, ICON_PLUS, ICON_TRIANGLE_ALERT,
 };
@@ -57,7 +57,7 @@ pub enum Part {
     Links(String, usize),
     Text(String),
     Page,
-    /// Some of the row's fields hold what only a newer version reads.
+    /// Some of the row's fields hold what this version does not read.
     Unread,
 }
 
@@ -614,8 +614,10 @@ pub fn row_title(entry: Option<&DatabaseRow>, field: Option<Uuid>) -> String {
         .zip(entry)
         .and_then(|(field, entry)| match entry.value(field) {
             Some(DatabaseValue::String(text)) if !text.trim().is_empty() => Some(text.clone()),
-            None if entry.is_unread(field) => Some(be_sdk_beui::be_block_content::NEWER.to_owned()),
-            _ => None,
+            Some(_) => None,
+            None => entry
+                .misread(field)
+                .map(|misread| unread(misread).to_owned()),
         });
     text.unwrap_or_else(|| "Untitled".to_owned())
 }
@@ -662,7 +664,7 @@ pub fn row_parts(
             Some((field.id, part))
         })
         .collect();
-    if fields.iter().any(|field| entry.is_unread(field.id)) {
+    if fields.iter().any(|field| entry.misread(field.id).is_some()) {
         parts.push((UNREAD_PART, Part::Unread));
     }
     if entry.page().is_some() {
