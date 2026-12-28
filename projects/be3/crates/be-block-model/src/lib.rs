@@ -32,7 +32,7 @@ mod tree;
 
 pub use be_block_model_derive::Model;
 pub use be_lib_sequence::marks;
-pub use be_lib_sequence::{LOADED, Pos, SeqOp, Sequence, Span, Splice};
+pub use be_lib_sequence::{LOADED, Pos, Search, SeqOp, Sequence, Span, Splice};
 pub use encoded::Encoded;
 pub use field::{Count, Field, FieldRef, Item, List, Map, MergesAppends, ReadWhole, Register};
 pub use fields::Fields;
