@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use be_block::root_settings::SettingsGraph;
+use be_block::root_settings::{SettingsGraph, Unopened};
 use be_block::settings::{Settings, SettingsProfile};
 use be_block::{
     DeviceClass, DisplaySettingsContent, OfflineSettings, OfflineSettingsContent, Resolution,
@@ -131,6 +131,15 @@ impl SettingsGraph for Stack<'_> {
         Cache::read(&mut cache.settings, block, Settings::CONTENT_TYPE, || {
             decode::<SettingsContent>(block).map(|document| document.root())
         })
+    }
+
+    fn unopened(&self, block: Uuid) -> Option<Unopened> {
+        be_host_stack::hold(block, Settings::CONTENT_TYPE);
+        match be_host_stack::unopened(block) {
+            Some(unopened) if unopened.gone => Some(Unopened::ForGood),
+            Some(_) => Some(Unopened::ForNow),
+            None => be_host_stack::out_of_reach(block).then_some(Unopened::ForNow),
+        }
     }
 
     fn settings_profile(&self, block: Uuid) -> Option<SettingsProfile> {
@@ -639,10 +648,18 @@ impl RootSettings {
         self.set_up.take()
     }
 
+    /// Whether the settings name a `session` that is no block.
+    fn nowhere(session: Uuid) -> bool {
+        let query = be_host_stack::Query::Block(session);
+        be_host_stack::want(be_host_stack::Owner::Session, vec![query]);
+        be_host_stack::node(session).is_none() && be_host_stack::ready(query)
+    }
+
     pub fn ensure_session(&mut self, client: Uuid, name: &str) -> Option<Uuid> {
         self.ensure()?;
         let settings = self.settings()?;
         let stored = settings.session(self.shell, client);
+        let stored = stored.filter(|session| !Self::nowhere(*session));
         if let Some(chosen) = self.chosen_session {
             if stored != Some(chosen) {
                 return Some(chosen);

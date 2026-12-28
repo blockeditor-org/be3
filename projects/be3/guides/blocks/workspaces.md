@@ -97,7 +97,9 @@ Each account keeps what is its own in an organization under one top-level
 `Settings` block it authored, found by author (an administrator sees every
 account's). When two devices each made one before seeing the other's, both are
 read as one (`Settings::merged`, lowest id winning a clash) and written through
-the lowest. The settings editor shows someone else's `Settings` or profile
+the lowest. One that does not open (`root_settings::Unopened`) leaves the others to be read
+and written, and says nothing until it opens; once all there are are gone for good, new ones
+are made. A session the settings name that is no block any more is made anew. The settings editor shows someone else's `Settings` or profile
 with a notice and changes nothing.
 
 A settings profile is a `SettingsProfile` child of `Settings` (listed in its

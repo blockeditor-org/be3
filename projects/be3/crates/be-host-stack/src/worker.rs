@@ -4659,6 +4659,7 @@ pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, status: O
             let now = Unopened {
                 told: unopened(status.misread, status.gone).to_owned(),
                 damaged: status.misread == Some(Misread::Damaged),
+                gone: status.gone,
             };
             let changed = held.unreadable.insert(block, now.clone()) != Some(now);
             if changed {

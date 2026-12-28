@@ -1799,6 +1799,17 @@ impl crate::root_settings::SettingsGraph for Editor {
             .ok()
     }
 
+    fn unopened(&self, block: Uuid) -> Option<be_block::root_settings::Unopened> {
+        let content = self.content_of::<be_block::SettingsContent>(block);
+        let failed = matches!(content.ready(), Err(Pending::Failed(_)));
+        let away = || {
+            self.blocks()
+                .info(block)
+                .is_some_and(|info| info.out_of_reach)
+        };
+        (failed || away()).then_some(be_block::root_settings::Unopened::ForNow)
+    }
+
     fn create(
         &self,
         block: Uuid,

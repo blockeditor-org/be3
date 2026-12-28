@@ -3445,6 +3445,18 @@ impl<H: Host> Replicas<H> {
                         && peer.sealed_journal(block).is_none()
                         && peer.open_edits(block).is_none();
                 if may_hold_more && peer.held_head(block).is_none() {
+                    // A local account's blocks are nowhere else, and it has no join to come.
+                    if let Some(head) = head.filter(|_| peer.is_local()) {
+                        let why = ClientError::MissingObject(head.hash()).to_string();
+                        let status = Status {
+                            head: Some(head),
+                            unreadable: Some(why),
+                            gone: true,
+                            ..Status::default()
+                        };
+                        H::status(shared, block, &status);
+                        return Err(be_block_content::unopened(None, true).to_owned());
+                    }
                     // Nothing to read: the block opens once its join succeeds, and meanwhile
                     // takes no edits it could never journal or publish.
                     if let Some(why) = why {
@@ -9597,21 +9609,20 @@ async fn reset<H: Host>(
 ) -> Result<bool, ClientError> {
     // All a block the server lacks has is this device's: nothing else to reset to, and its
     // creation is not set aside.
-    if peer.uncreated(block) {
-        return Ok(true);
-    }
-    // What this device kept of the block and has not sent is set aside among the unsent edits,
-    // to be restored or discarded, before the blank is written, rather than waiting ahead of it
-    // to be merged into it.
-    let head = peer.remote_head(block).await?;
-    if !peer.pending_commits(block).is_empty() {
-        peer.move_to_unsent(block, None)?;
-        if let Some(head) = head {
-            peer.remember(block, head)?;
+    if !peer.uncreated(block) {
+        // What this device kept of the block and has not sent is set aside among the unsent edits,
+        // to be restored or discarded, before the blank is written, rather than waiting ahead of
+        // it to be merged into it.
+        let head = peer.remote_head(block).await?;
+        if !peer.pending_commits(block).is_empty() {
+            peer.move_to_unsent(block, None)?;
+            if let Some(head) = head {
+                peer.remember(block, head)?;
+            }
         }
-    }
-    if head != damaged {
-        return Ok(false);
+        if head != damaged {
+            return Ok(false);
+        }
     }
     let blank = be_block_client::NewContent {
         parts: kind.blank.clone().into(),

@@ -59,14 +59,16 @@ impl StackState {
         // Offline, what this device holds opens all the same: it fails only for what it lacks.
         let lacks = !status.connected
             && match settings {
+                // The session they name is one this device doesn't know.
+                Some(_) if self.awaited.is_some() => true,
                 Some(settings) => be_host_stack::out_of_reach(settings),
                 None => !be_host_stack::ready(be_host_stack::Query::Roots),
             };
         let failed = be_host_stack::failed().filter(|failed| failed.tries.is_none() || lacks);
-        if let Some(detail) = unopened {
+        if let Some(unopened) = unopened {
             return Some(Opening::Failed(OpeningFailure {
                 why: NotOpened::Settings,
-                detail,
+                detail: unopened.told,
                 tries: None,
             }));
         }
@@ -92,11 +94,13 @@ impl StackState {
     }
 
     /// Why the session waits for what a connected server does not give: the blocks at the root it
-    /// refused to list, or the `settings` or the session this device made that it refused to take.
+    /// refused to list, or the `settings` or the session, as the settings name it or this device
+    /// made it.
     fn never_comes(&self, settings: Option<Uuid>) -> Option<String> {
         let made = settings.into_iter().chain(self.awaited);
         be_host_stack::failure(be_host_stack::Query::Roots)
             .filter(|_| settings.is_none())
+            .or_else(|| be_host_stack::failure(be_host_stack::Query::Block(self.awaited?)))
             .or_else(|| made.into_iter().find_map(be_host_stack::refused_to_make))
     }
 

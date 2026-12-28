@@ -44,6 +44,7 @@ mod a_followers_offline_edit_merges_against_the_holders_seal_the_server_pruned;
 mod a_head_a_newer_version_saved_is_unreadable_and_not_reset;
 mod a_head_gone_everywhere_opens_once_more_then_is_unreadable;
 mod a_head_saved_as_a_damaged_one_opens_is_not_reset;
+mod a_head_that_does_not_open_before_the_server_has_the_block_is_reset_once;
 mod a_head_that_does_not_open_is_reset;
 mod a_head_whose_root_does_not_open_is_reset;
 mod a_head_written_on_a_seal_with_no_replica_open_is_merged_into_what_this_device_numbered;
@@ -904,8 +905,9 @@ async fn spoiled_head(
         .force_update(block, Sections::CONTENT_TYPE, &content)
         .await
         .expect("the block is written");
-    let be_block_client::Saved::Published(head) = saved else {
-        panic!("the head reached the server: {saved:?}");
+    let (be_block_client::Saved::Published(head) | be_block_client::Saved::Kept(head)) = saved
+    else {
+        panic!("it has a head: {saved:?}");
     };
     let loaded = peer.load_head(block, head).await.expect("the head loads");
     let objects = peer.objects_of(&loaded.manifest).await;

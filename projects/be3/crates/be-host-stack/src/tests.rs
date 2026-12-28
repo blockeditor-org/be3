@@ -2930,3 +2930,20 @@ fn sent_what_was_left() {
             && !shared.draining
     });
 }
+
+/// A count of which the end is gone: damaged as a whole, so it doesn't open.
+struct Damaged;
+
+impl BlockContent for Damaged {
+    const CONTENT_TYPE: Uuid = CounterContent::CONTENT_TYPE;
+
+    fn encode(&self) -> Vec<u8> {
+        let mut bytes = CounterContent::default().encode();
+        bytes.pop();
+        bytes
+    }
+
+    fn decode(_: &[u8]) -> Result<Self, be_block_content::ContentError> {
+        Ok(Self)
+    }
+}

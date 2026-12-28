@@ -1962,8 +1962,8 @@ pub fn failed() -> Option<be_wasm_stack_api::OpeningFailure> {
 }
 
 /// Why `block` does not open here, in words for the person, while it does not.
-pub fn unopened(block: Uuid) -> Option<String> {
-    with_seen(|shared| Some(shared.unreadable.get(&block)?.told.clone())).flatten()
+pub fn unopened(block: Uuid) -> Option<seen::Unopened> {
+    with_seen(|shared| shared.unreadable.get(&block).cloned()).flatten()
 }
 
 /// Why the server did not take `block`, which this device made, in words for the person, while it
