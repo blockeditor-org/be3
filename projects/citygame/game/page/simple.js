@@ -79,7 +79,7 @@ void main(){vec3 c=ALB;int m=vM&31,id=ROOM9,w9=m-19;if(w9>0)m=0;float lit=1.;
 #endif
   vec2 pt=texture(uPT,vec3(q,m)).rg;c=mix(c*pt.r*2.,vec3(.42,.38,.32),pt.g);
 #endif
-  vec3 n=normalize(vN),L=vec3(0),sh=L;vec4 l=vec4(0,0,0,1);float wet=0.,pud=0.;if(uAny.x>.003&&id==0&&vN.y>.6&&m!=7&&m!=12){wet=wetAt(vW,pud);pud*=step(.985,vN.y);c*=mix(1.,.4,wet)*(1.-.65*pud);if(pud>0.){vec2 r=rings(vW.xz)*clamp(1.6-distance(vW,uEye)*.12,0.,1.);n=normalize(n+vec3(r.x,0.,r.y)*.2*pud);}}else if(uAny.x>.3&&id==0&&m!=12&&m!=14&&m!=6&&m!=9)c*=1.-.38*wetOn(vW,vN);
+  vec3 n=normalize(vN),L=vec3(0),sh=L;vec4 l=vec4(0,0,0,1);float wet=0.,pud=0.;if(uAny.x>.003&&id==0&&vN.y>.6&&m!=7&&m!=12){wet=wetAt(vW,pud);pud*=step(.985,vN.y);c*=mix(1.,.3,wet)*(1.-.65*pud);if(pud>0.){vec2 r=rings(vW.xz)*clamp(1.6-distance(vW,uEye)*.12,0.,1.);n=normalize(n+vec3(r.x,0.,r.y)*.2*pud);}}else if(uAny.x>.3&&id==0&&m!=12&&m!=14&&m!=6&&m!=9)c*=1.-.38*wetOn(vW,vN);
 #ifdef DIRECTIONS
   if(id>0){
 #ifdef BATCH
