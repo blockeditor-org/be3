@@ -55,9 +55,8 @@ fn a_sheet_on_its_way_is_moved_not_drawn_again() {
 
     open.set(false);
     let leaving = moving(&mut harness);
-    assert!(
-        leaving.len() > 3 && leaving.iter().all(|(_, _, changed)| !changed),
-        "{leaving:?}"
-    );
+    let drawn = leaving.iter().filter(|(_, _, changed)| *changed).count();
+    // Setting out, it settles on the height it leaves with.
+    assert!(leaving.len() > 3 && drawn <= 1, "{leaving:?}");
     assert!(leaving.last().expect("it left").0 > last.0 + 20.0);
 }

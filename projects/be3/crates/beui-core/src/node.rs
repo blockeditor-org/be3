@@ -1062,11 +1062,14 @@ impl Arena {
         self.queue_adoption(id);
     }
 
+    /// Has `node` lay out again in the rect it has. It is painted again only if it says so
+    /// (`note_relaid`), as a layout may leave everything where it was.
     pub fn relayout_alone_mut_as<T: Element>(&mut self, node: NodeOf<T>) -> &mut T {
         let id = node.id;
         self.layout_revision = self.layout_revision.wrapping_add(1);
         self.relaid.push(id);
-        self.repaint_node(id);
+        self.revision = self.revision.wrapping_add(1);
+        self.changed.push(id);
         if let Some(slot) = self.slot(id) {
             self.stale[slot] = true;
             self.unplaced[slot] = true;

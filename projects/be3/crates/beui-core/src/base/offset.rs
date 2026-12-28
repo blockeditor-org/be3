@@ -151,7 +151,11 @@ impl OffsetNode {
         host: NodeId,
     ) {
         let offset = doc.pixel_grid().snap(position.offset.max(self.from));
-        self.translation = self.direction.axes(-offset, 0.0);
+        let translation = self.direction.axes(-offset, 0.0);
+        if self.translation != translation || self.host != Some(host) {
+            doc.arena.note_relaid(host);
+        }
+        self.translation = translation;
         self.host = Some(host);
         let entered = doc.enter_space(host, 1, painter, self.translation, rect, out);
         let start = self.direction.main(rect.min.to_vec2());
@@ -415,6 +419,11 @@ fn revealed_offset(start: f32, end: f32, offset: f32, length: f32) -> Option<f32
 }
 
 impl Element for OffsetNode {
+    fn paints_from_layout(&self) -> bool {
+        // `place` says when it moved what it holds.
+        false
+    }
+
     fn measure(&self, doc: &mut Document, painter: &Painter, available: Vec2) -> Vec2 {
         let (_, cross) = self.direction.main_and_cross(available);
         let size = self.child.map_or(Vec2::ZERO, |child| {

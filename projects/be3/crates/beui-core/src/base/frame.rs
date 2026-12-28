@@ -777,6 +777,7 @@ impl Document {
             };
             node.moves = true;
             node.translate = translate;
+            self.arena.note_relaid(frame.id());
         }
     }
 

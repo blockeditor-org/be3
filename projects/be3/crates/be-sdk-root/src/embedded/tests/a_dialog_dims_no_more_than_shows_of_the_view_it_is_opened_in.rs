@@ -1,4 +1,5 @@
 use super::*;
+use crate::changes::changes;
 use crate::children::{Children, Escaping};
 use be_sdk_api::ViewAnchor;
 
@@ -33,5 +34,10 @@ fn a_dialog_dims_no_more_than_shows_of_the_view_it_is_opened_in() {
             Some(Rect::from_min_max(pos2(20.0, 10.0), pos2(170.0, 300.0)))
         );
         assert_eq!(dims(None), None, "it is out of sight");
+
+        let before = changes();
+        let half = Rect::from_min_max(view.min, pos2(400.0, 150.0));
+        draws_dimming(&app, ViewAnchor::Rect(view), half, 40);
+        assert_ne!(changes(), before, "it dims less of the view");
     });
 }
