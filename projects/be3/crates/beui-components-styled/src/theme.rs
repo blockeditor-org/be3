@@ -224,6 +224,9 @@ impl Theme {
         syntax: LIGHT_SYNTAX,
     };
 
+    /// For an e-paper panel, which shows solid white and solid black best: grey is only for
+    /// antialiasing and small parts, and nothing is dimmed, so what opens over a page has a line
+    /// around it.
     pub const EPAPER: Theme = Theme {
         kind: ThemeKind::EPaper,
         background: Color32::WHITE,
@@ -266,9 +269,9 @@ impl Theme {
         control_outline: Some(Color32::BLACK),
         knob_outline: Some(Color32::BLACK),
         dim: Color32::TRANSPARENT,
-        scrim: Color32::from_rgba_unmultiplied(0, 0, 0, 150),
-        scrim_soft: Color32::from_rgba_unmultiplied(0, 0, 0, 90),
-        scrim_strong: Color32::from_rgba_unmultiplied(0, 0, 0, 230),
+        scrim: Color32::TRANSPARENT,
+        scrim_soft: Color32::TRANSPARENT,
+        scrim_strong: Color32::WHITE,
         syntax: EPAPER_SYNTAX,
     };
 }

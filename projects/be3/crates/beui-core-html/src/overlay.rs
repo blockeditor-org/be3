@@ -342,11 +342,13 @@ impl Layer {
         self.place();
     }
 
-    pub fn set_scrim(&self, scrim: Color) {
+    pub fn set_scrim(&self, scrim: Option<Color>) {
         set_style(
             self.parts.dialog,
             "--beui-scrim",
-            (!scrim.is_clear()).then(|| crate::css::color(scrim)),
+            scrim
+                .filter(|scrim| !scrim.is_clear())
+                .map(crate::css::color),
         );
     }
 

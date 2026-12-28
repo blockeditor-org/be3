@@ -181,6 +181,7 @@ pub struct OverlayNode {
     pub(crate) on_report: Callback<WindowReport>,
     pub(crate) shown_in: Option<WindowId>,
     scrim: NodeOf<FrameNode>,
+    scrimmed: bool,
     dims: bool,
     pub(crate) open: bool,
     pub(crate) anchor: OverlayAnchor,
@@ -222,6 +223,7 @@ impl OverlayNode {
             on_report: Callback::empty(),
             shown_in: None,
             scrim,
+            scrimmed: false,
             dims: false,
             open: false,
             anchor,
@@ -369,7 +371,7 @@ impl OverlayNode {
         self.point_at(doc, painter, anchor_rect, out);
         let painter = outer_painter;
         if self.kind() == LayerKind::BlocksParent
-            && self.dims
+            && self.scrimmed
             && let Some(blocked) = anchored
         {
             crate::layout::layout(doc, painter, self.scrim.id(), blocked, out);
@@ -466,7 +468,12 @@ impl OverlayNode {
         )
     }
 
-    /// Whether it dims what it covers (`Document::set_overlay_scrim`).
+    /// Whether a scrim covers what it covers, a clear one too (`Document::set_overlay_scrim`).
+    pub fn scrimmed(&self) -> bool {
+        self.scrimmed
+    }
+
+    /// Whether its scrim dims what it covers.
     pub fn dims(&self) -> bool {
         self.dims
     }
@@ -474,7 +481,7 @@ impl OverlayNode {
     pub(crate) fn scrim_covers(&self) -> bool {
         match self.kind() {
             LayerKind::BlocksAll => true,
-            LayerKind::BlocksParent | LayerKind::Pass | LayerKind::Inert => self.dims,
+            LayerKind::BlocksParent | LayerKind::Pass | LayerKind::Inert => self.scrimmed,
         }
     }
 
@@ -791,13 +798,18 @@ impl Document {
             .map(|pointing| pointing.at)
     }
 
-    pub fn set_overlay_scrim(&mut self, overlay: NodeOf<OverlayNode>, color: impl Into<Color>) {
-        let color = color.into();
+    /// The colour of its scrim, `None` for an overlay with none. A clear one still keeps input
+    /// from what it covers and makes the layer modal, as any does, and is not painted.
+    pub fn set_overlay_scrim(&mut self, overlay: NodeOf<OverlayNode>, color: Option<Color>) {
+        let scrimmed = color.is_some();
+        let color = color.unwrap_or(Color::TRANSPARENT);
         let node = self.arena.get_as::<OverlayNode>(overlay);
         let (scrim, dims) = (node.scrim, !color.is_clear());
-        // Its frame paints it: only whether it dims at all has the overlay laid out again.
-        if node.dims != dims {
-            self.arena.get_mut_as::<OverlayNode>(overlay).dims = dims;
+        // Its frame paints it: only whether there is one, and it dims, has the overlay laid out
+        // again.
+        if (node.scrimmed, node.dims) != (scrimmed, dims) {
+            let node = self.arena.get_mut_as::<OverlayNode>(overlay);
+            (node.scrimmed, node.dims) = (scrimmed, dims);
             self.layers_changed();
         }
         self.set_frame_color(scrim, color);
