@@ -5,6 +5,7 @@ clock stop
 wait 'Row 277x20 at 12,66, heard 1'
 wait 'Item 20x20 at 20,10, heard 1'
 wait 'Within 8x8 at 4,6, heard 1'
+wait 'Unscaled 16x8 at 20,36, heard 1'
 wait 'Row moved 0,0'
 wheel '#own_place.rows' 1
 wait 'Row moved 0,-40'
@@ -14,3 +15,5 @@ wait 'Item moved 70,15'
 wait 'Item 20x20 at 20,10, heard 1'
 wait 'Within moved 114,21'
 wait 'Within 8x8 at 4,6, heard 1'
+wait 'Unscaled moved 70,41'
+wait 'Unscaled 32x16 at 40,72, heard 2'
