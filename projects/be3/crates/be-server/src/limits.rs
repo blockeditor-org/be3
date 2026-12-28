@@ -128,6 +128,11 @@ pub(crate) fn too_many(what: &str, limit: impl std::fmt::Display) -> ServerError
     ServerError::Refused(ErrorCode::OverQuota, format!("{what}: at most {limit}"))
 }
 
+/// Refuses what goes past a rate, which is taken again a little later.
+pub(crate) fn too_often(what: &str, limit: impl std::fmt::Display) -> ServerError {
+    ServerError::Refused(ErrorCode::SlowDown, format!("{what}: at most {limit}"))
+}
+
 pub(crate) fn at_most(what: &str, bytes: usize, limit: usize) -> Result<(), ServerError> {
     match bytes <= limit {
         true => Ok(()),
