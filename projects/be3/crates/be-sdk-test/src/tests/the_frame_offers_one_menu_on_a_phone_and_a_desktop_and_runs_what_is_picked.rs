@@ -54,9 +54,9 @@ fn ids(test: &BeuiTest<ActionRoot>) -> Vec<String> {
 }
 
 const MENU: [&str; 9] = [
+    "editor.rename",
     "editor.undo",
     "editor.redo",
-    "editor.rename",
     "editor.share",
     "editor.palette",
     "tidy.up",
