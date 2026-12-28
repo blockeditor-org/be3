@@ -33,7 +33,9 @@ pub enum Listed<B = BlockInfo> {
     Blocks(Vec<B>),
     /// Not yet listed, and nothing to say for it yet.
     Waiting,
-    /// Not listed, and why: it failed, or is still loading after a while.
+    /// Still loading after a while.
+    Loading,
+    /// It could not be listed, and why.
     Failed(String),
 }
 
@@ -59,6 +61,8 @@ pub struct TreeBlock<B = BlockInfo> {
 pub enum TreeNote {
     /// It has none.
     Empty,
+    /// They are still loading.
+    Loading,
     /// They could not be listed, and why.
     Failed(String),
 }
@@ -124,6 +128,7 @@ impl<B: TreeNode> BlockTree<'_, B> {
                 return self.walk(blocks, under, depth, in_deleted, rows);
             }
             Listed::Blocks(_) => TreeNote::Empty,
+            Listed::Loading => TreeNote::Loading,
             Listed::Failed(why) => TreeNote::Failed(why),
             Listed::Waiting => return false,
         };
@@ -170,7 +175,7 @@ impl<B: TreeNode> BlockTree<'_, B> {
             Some(Listed::Blocks(children)) => {
                 Some(children.iter().any(|child| (self.shown)(child)))
             }
-            Some(Listed::Waiting | Listed::Failed(_)) | None => None,
+            Some(Listed::Waiting | Listed::Loading | Listed::Failed(_)) | None => None,
         };
         let at = rows.len();
         let below = in_deleted || row.block.deleted();

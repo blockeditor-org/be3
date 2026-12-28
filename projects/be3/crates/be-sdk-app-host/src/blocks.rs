@@ -64,8 +64,8 @@ impl Subject {
     pub fn answered_by(self, value: &BlockValue) -> bool {
         matches!(
             (self, value),
-            (Self::Blocks(_), BlockValue::Blocks(_))
-                | (Self::Sizes(_), BlockValue::Sizes(_))
+            (Self::Blocks(_), BlockValue::Blocks(_) | BlockValue::Waiting)
+                | (Self::Sizes(_), BlockValue::Sizes(_) | BlockValue::Waiting)
                 | (Self::History(_), BlockValue::History(_))
                 | (Self::Head(_), BlockValue::Head(_))
                 | (Self::Artifact(_), BlockValue::Artifact(_))
@@ -81,10 +81,13 @@ struct Watch {
     answered: Option<Vec<u8>>,
     /// A value it has not been answered yet, until it waits for the next.
     latest: Option<Vec<u8>>,
+    /// Whether the last value offered says that it failed.
+    failed: bool,
 }
 
 impl Watch {
-    fn offer(&mut self, bytes: &[u8]) {
+    fn offer(&mut self, bytes: &[u8], failed: bool) {
+        self.failed = failed;
         self.latest = (self.answered.as_deref() != Some(bytes)).then(|| bytes.to_vec());
     }
 
@@ -118,19 +121,33 @@ impl EditorBlocks {
     /// same name. A watch already answered that value is not answered it again.
     pub fn offer(&mut self, subject: Subject, value: &BlockValue) {
         debug_assert!(subject.answered_by(value), "{subject:?} offered {value:?}");
-        self.offer_encoded(subject, value);
+        let failed = matches!(value, BlockValue::Blocks(Err(_)) | BlockValue::Sizes(Err(_)));
+        self.offer_encoded(subject, value, failed);
+    }
+
+    /// Tells the watches of `subject` that were offered a failure that it is asked for again.
+    pub fn offer_waiting(&mut self, subject: Subject) {
+        let failed = |watch: &Watch| watch.subject == subject && watch.failed;
+        if self.watches.values().any(failed) {
+            self.offer(subject, &BlockValue::Waiting);
+        }
     }
 
     /// Offers the search watch `op` its latest results.
     pub fn offer_search(&mut self, op: OpId, results: &SearchResults) {
-        self.offer_encoded(Subject::Search(op), results);
+        self.offer_encoded(Subject::Search(op), results, false);
     }
 
-    fn offer_encoded<T: be_wasm_schema::Encode>(&mut self, subject: Subject, value: &T) {
+    fn offer_encoded<T: be_wasm_schema::Encode>(
+        &mut self,
+        subject: Subject,
+        value: &T,
+        failed: bool,
+    ) {
         let bytes = encode(value);
         for watch in self.watches.values_mut() {
             if watch.subject == subject {
-                watch.offer(&bytes);
+                watch.offer(&bytes, failed);
             }
         }
     }
@@ -528,6 +545,7 @@ fn watch(
             subject,
             answered: None,
             latest: None,
+            failed: false,
         },
     );
     Some(op)

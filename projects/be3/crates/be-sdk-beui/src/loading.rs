@@ -82,14 +82,43 @@ pub fn LoadingPane(label: Prop<String>) -> NodeId {
     pane
 }
 
-/// Why something cannot be shown. A preview with one waits, so that it is not kept as its block's
-/// thumbnail.
+/// The editor a `FailedPane` in its view tries again for.
+#[derive(Clone, Copy)]
+pub(crate) struct Failing(pub(crate) Editor);
+
+/// Why something cannot be shown, with a button to try again while a listing the editor reads
+/// failed: content that does not open says itself what may be done about it. A preview with one
+/// waits, so that it is not kept as its block's thumbnail.
 #[component]
 pub fn FailedPane(error: String) -> NodeId {
     hold_picture_while(|| true);
+    let editor = use_context::<Failing>().map(|Failing(editor)| editor);
+    let failing = editor.map(|editor| editor.blocks().failing());
+    let again = move || {
+        if let Some(editor) = editor {
+            editor.host().try_again();
+        }
+    };
+    let title = store(error);
     view! {
         <Frame @test_id={"editor.failed"}>
-            <EmptyState title={error} />
+            <Show
+                value={move || failing.is_some_and(|failing| failing.get())}
+                fallback={move || view! {
+                    <EmptyState title={title.with(Clone::clone)} />
+                }}
+            >
+                <EmptyState
+                    title={title.with(Clone::clone)}
+                    action={view! {
+                        <Button
+                            label="Try again"
+                            @test_id={"editor.try-again"}
+                            on_click={again}
+                        />
+                    }}
+                />
+            </Show>
         </Frame>
     }
 }

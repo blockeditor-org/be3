@@ -155,6 +155,7 @@ pub(crate) fn ReferenceMenu(
         Err(Pending::Loading) => "Loading…".to_owned(),
         Err(Pending::Failed(error)) => error,
     });
+    let failed = create_memo(move || refs.with(|refs| matches!(refs.state, Err(Pending::Failed(_)))));
     let button = NodeRef::new();
     view! {
         <Button
@@ -166,6 +167,12 @@ pub(crate) fn ReferenceMenu(
                     value={indices}
                     fallback={move || view! {
                         <MenuItem label={nothing_label} disabled=true />
+                        <Show value={failed}>
+                            <MenuItem
+                                label="Try again"
+                                on_click={move || workspace.host().try_again()}
+                            />
+                        </Show>
                     }}
                 >|index: usize| {
                     let reference = create_memo(move || {

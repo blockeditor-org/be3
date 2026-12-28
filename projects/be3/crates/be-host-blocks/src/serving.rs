@@ -509,7 +509,10 @@ impl InstanceBlocks {
                 true => Ok(()),
                 false => match be_host_stack::failure(graph_query) {
                     Some(error) => Err(be_sdk_api::Failure::Failed(error)),
-                    None => continue,
+                    None => {
+                        self.held.offer_waiting(subject);
+                        continue;
+                    }
                 },
             };
             let value = match subject {

@@ -457,7 +457,7 @@ async fn pump(
                 drop(let_go);
                 Woke::LetGo
             }
-            () = link.answered.notified(), if heard.is_none() && frames.unread.is_empty() => {
+            () = link.answered.notified(), if heard.is_none() && frames.whole() => {
                 Woke::Answered
             }
             () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)),
@@ -606,7 +606,7 @@ async fn pump(
         }
         if heard.is_none() {
             // What the server answers the same requests may be read before this wakes for them.
-            if frames.unread.is_empty()
+            if frames.whole()
                 && !send(&mut to, &mut delayed, delay, link.take_answers()).await
             {
                 return;
@@ -700,13 +700,8 @@ pub struct Requests {
 }
 
 impl Requests {
-    /// The calls `bytes` complete, each its method and encoded arguments.
-    pub fn heard(&mut self, bytes: &[u8]) -> Vec<(be_wasm_ops::MethodId, Vec<u8>)> {
-        let starts = self.starts(bytes).into_iter();
-        starts.map(|(_, method, args)| (method, args)).collect()
-    }
-
-    fn starts(&mut self, bytes: &[u8]) -> Vec<Start> {
+    /// The calls `bytes` complete.
+    pub fn starts(&mut self, bytes: &[u8]) -> Vec<Start> {
         self.unread.extend_from_slice(bytes);
         if !self.upgraded {
             let Some(end) = self
@@ -730,13 +725,18 @@ impl Requests {
         }
         messages
     }
+
+    /// Whether what was read so far ends with a whole message, so another may follow it.
+    pub fn whole(&self) -> bool {
+        self.unread.is_empty()
+    }
 }
 
-/// A call a client starts: its method and encoded arguments.
-type Start = (be_wasm_ops::OpId, be_wasm_ops::MethodId, Vec<u8>);
+/// A call a client starts: what its answer names it by, its method and encoded arguments.
+pub type Start = (be_wasm_ops::OpId, be_wasm_ops::MethodId, Vec<u8>);
 
 /// The WebSocket message a server ends the call `op` with, answering `answer`.
-fn completed(op: be_wasm_ops::OpId, answer: &[u8]) -> Vec<u8> {
+pub fn completed(op: be_wasm_ops::OpId, answer: &[u8]) -> Vec<u8> {
     let head = be_wasm_ops::FrameHead::Complete { op, error: None };
     let payload = head.frame(&be_wasm_ops::Carried::encoded(answer.to_vec()));
     let length = u16::try_from(payload.len()).expect("the relay's own answers are short");

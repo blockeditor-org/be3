@@ -2989,6 +2989,9 @@ pub mod shell_types {
         /// The person asked to try a child again that its app stopped on too
         /// often for the host to open it by itself (`child-status.reopens`).
         ReopenChild(crate::ChildId),
+        /// The person asked to try again what the host could not list
+        /// (`block-value.blocks`).
+        TryAgain,
         CommitChild(ChildCreation),
         /// The editor, opened as a picker, answers its pick: the block chosen, or
         /// none when the user cancelled.
@@ -3686,6 +3689,9 @@ pub mod blocks {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BlockValue {
+        /// `blocks` or `sizes` failed, and are asked for again as the person wants it
+        /// (`shell-message.try-again`): they are loading until the next answer.
+        Waiting,
         Blocks(Result<Vec<BlockInfo>, Failure>),
         Sizes(Result<Vec<BlockSize>, Failure>),
         History(BlockHistory),

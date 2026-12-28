@@ -456,13 +456,18 @@ impl Server {
         self.inner.wire.refuse(refused);
     }
 
-    /// Has each device's relay answer the reads `failing` matches as a server whose store fails
-    /// does, until `fail_reads(None)`.
+    /// Answers the reads `failing` matches as a server whose store fails does, until
+    /// `fail_reads(None)`: each device's relay does, and in memory every pipe `connect` makes.
     pub fn fail_reads(&self, failing: Option<FailedReads>) {
-        use be_block_protocol::{Error, ErrorCode, Page, server::__args};
+        self.refuse_reads(be_block_protocol::ErrorCode::Storage, failing);
+    }
+
+    /// As `fail_reads`, refusing them with `code`.
+    pub fn refuse_reads(&self, code: be_block_protocol::ErrorCode, failing: Option<FailedReads>) {
+        use be_block_protocol::{Error, Page, server::__args};
         let refusal: Result<Page, Error> = Err(Error {
-            code: ErrorCode::Storage,
-            message: "a store the test failed".to_owned(),
+            code,
+            message: "a read the test refused".to_owned(),
         });
         let answer = be_wasm_ops::encode(&refusal);
         let answering = failing.map(|failing| {
@@ -476,6 +481,7 @@ impl Server {
         for relay in self.relays() {
             relay.answer(answering.clone());
         }
+        self.inner.wire.answer(answering);
     }
 
     /// Ends every connection to it so far, stalled and held ones too, as a network that comes
@@ -647,7 +653,11 @@ struct Wire {
     holding: std::sync::atomic::AtomicBool,
     /// Which requests end the pipe they come on (`refuse`).
     refusing: Arc<Mutex<Option<Refused>>>,
+    /// Which requests a pipe answers itself, and with what (`answer`).
+    answering: Answering,
 }
+
+type Answering = Arc<Mutex<Option<(Refused, Vec<u8>)>>>;
 
 /// A count a pipe watches for a change of.
 struct Counter(tokio::sync::watch::Sender<u64>);
@@ -684,6 +694,10 @@ impl Wire {
         *lock(&self.refusing) = refused;
     }
 
+    fn answer(&self, answering: Option<(Refused, Vec<u8>)>) {
+        *lock(&self.answering) = answering;
+    }
+
     /// A new connection over it to what `far` connects to, through a pipe of its own on
     /// `handle`'s runtime, its far end's answers each held as many polls as `late` says: none
     /// while it is away.
@@ -710,6 +724,7 @@ impl Wire {
         let mut far = far()?;
         let mut stalls = self.stalls.0.subscribe();
         let refusing = Arc::clone(&self.refusing);
+        let answering = Arc::clone(&self.answering);
         handle.spawn(async move {
             // Any cut since the pipe was made ends it: dropping both ends, the device reads the
             // end of its stream. A stall stops it carrying anything, both ends held open, until a
@@ -720,7 +735,7 @@ impl Wire {
                 _ = stalls.changed() => {
                     let _ = cuts.changed().await;
                 }
-                _ = pipe(&mut near, &mut far, late, &refusing) => {}
+                _ = pipe(&mut near, &mut far, late, &refusing, &answering) => {}
             }
         });
         Some(device)
@@ -729,16 +744,19 @@ impl Wire {
 
 /// Carries bytes both ways between `near` and `far` until either ends, what `far` sends each
 /// held as many polls as `late` says, in order, and ends once `near` sends a request `refusing`
-/// refuses.
+/// refuses. What `answering` matches it answers itself, ahead of `far`, which hears it too.
 async fn pipe(
     near: &mut tokio::io::DuplexStream,
     far: &mut tokio::io::DuplexStream,
-    late: Option<(u64, tokio::sync::watch::Receiver<u64>)>,
+    mut late: Option<(u64, tokio::sync::watch::Receiver<u64>)>,
     refusing: &Mutex<Option<Refused>>,
+    answering: &Mutex<Option<(Refused, Vec<u8>)>>,
 ) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let (mut near_reads, mut near_writes) = tokio::io::split(near);
     let (mut far_reads, mut far_writes) = tokio::io::split(far);
+    let answers = Mutex::new(Vec::new());
+    let answered = tokio::sync::Notify::new();
     let sending = async {
         let mut requests = be_block_fault_relay::Requests::default();
         let mut bytes = vec![0; PIPE_BYTES];
@@ -747,45 +765,58 @@ async fn pipe(
                 Ok(0) | Err(_) => return,
                 Ok(read) => read,
             };
-            let heard = requests.heard(&bytes[..read]);
+            let heard = requests.starts(&bytes[..read]);
             let refused = lock(refusing).clone();
             if let Some(refused) = refused
-                && heard.iter().any(|(method, args)| refused(*method, args))
+                && heard.iter().any(|(_, method, args)| refused(*method, args))
             {
                 return;
+            }
+            if let Some((asked, answer)) = &*lock(answering) {
+                let asked = heard.iter().filter(|(_, method, args)| asked(*method, args));
+                for (op, ..) in asked {
+                    lock(&answers).extend(be_block_fault_relay::completed(*op, answer));
+                    answered.notify_one();
+                }
             }
             if far_writes.write_all(&bytes[..read]).await.is_err() {
                 return;
             }
         }
     };
-    let Some((polls, mut ticks)) = late else {
-        tokio::select! {
-            () = sending => {}
-            _ = tokio::io::copy(&mut far_reads, &mut near_writes) => {}
-        }
-        return;
-    };
-    let answering = async {
+    let returning = async {
+        let mut messages = be_block_fault_relay::Requests::default();
         let mut bytes = vec![0; PIPE_BYTES];
         loop {
-            let read = match far_reads.read(&mut bytes).await {
-                Ok(0) | Err(_) => return,
-                Ok(read) => read,
+            let read = tokio::select! {
+                biased;
+                () = answered.notified(), if messages.whole() => 0,
+                read = far_reads.read(&mut bytes) => match read {
+                    Ok(0) | Err(_) => return,
+                    Ok(read) => read,
+                },
             };
-            for _ in 0..polls {
-                if ticks.changed().await.is_err() {
-                    return;
+            if let Some((polls, ticks)) = &mut late {
+                for _ in 0..*polls {
+                    if ticks.changed().await.is_err() {
+                        return;
+                    }
                 }
             }
-            if near_writes.write_all(&bytes[..read]).await.is_err() {
+            let mut sent = match messages.whole() {
+                true => std::mem::take(&mut *lock(&answers)),
+                false => Vec::new(),
+            };
+            messages.starts(&bytes[..read]);
+            sent.extend_from_slice(&bytes[..read]);
+            if near_writes.write_all(&sent).await.is_err() {
                 return;
             }
         }
     };
     tokio::select! {
         () = sending => {}
-        () = answering => {}
+        () = returning => {}
     }
 }
 
