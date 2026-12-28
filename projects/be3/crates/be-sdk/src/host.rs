@@ -735,7 +735,9 @@ pub struct EditorHost {
     /// editor of the instance shares it, since all take the block's one queue of updates.
     projections: Rc<RefCell<HashMap<Uuid, std::rc::Weak<dyn std::any::Any>>>>,
     followed: Rc<RefCell<HashMap<Option<Uuid>, usize>>>,
-    asked: Rc<RefCell<HashSet<Option<Uuid>>>>,
+    /// The blocks whose replica the instance asked for the content, and whether an answer came
+    /// since it last asked.
+    asked: Rc<RefCell<HashMap<Option<Uuid>, bool>>>,
     content_operations: Rc<RefCell<Vec<ContentOperation>>>,
     /// Has the projection of each block followed take in the answers to its own edits, and say
     /// whether they are for a frame to tell of (`receive_from_replica`).
@@ -1705,6 +1707,9 @@ impl EditorHost {
             | ToEditor::Lacking { .. }
             | ToEditor::Failed(_)) => {
                 let arrived = matches!(content, ToEditor::Snapshot(_) | ToEditor::Failed(_));
+                if arrived {
+                    self.asked.borrow_mut().insert(block, true);
+                }
                 if block.is_none() && arrived {
                     self.heard_content.set(true);
                 }
@@ -1738,9 +1743,15 @@ impl EditorHost {
     }
 
     pub(crate) fn follow(&self, block: Option<Uuid>) {
-        *self.followed.borrow_mut().entry(block).or_default() += 1;
-        self.asked.borrow_mut().insert(block);
-        self.request_content_resend(block);
+        let mut followed = self.followed.borrow_mut();
+        let count = followed.entry(block).or_default();
+        *count += 1;
+        // What was asked for before anybody followed the block (`hear_of`) is the first
+        // follower's while it is on its way; what came by then was not kept.
+        let coming = self.asked.borrow().get(&block) == Some(&false);
+        if *count > 1 || !coming {
+            self.request_content_resend(block);
+        }
     }
 
     pub(crate) fn take_answers(&self, block: Option<Uuid>, adopt: Rc<dyn Fn() -> bool>) {
@@ -1757,11 +1768,16 @@ impl EditorHost {
             followed.remove(&block);
             self.answers.borrow_mut().remove(&block);
             self.content_updates.borrow_mut().remove(&block);
+            // What is still on its way may be dropped as it comes.
+            self.asked.borrow_mut().insert(block, true);
         }
     }
 
-    pub fn ask_for_peers(&self, block: Option<Uuid>) {
-        if self.asked.borrow_mut().insert(block) {
+    /// Joins `block`'s replica, unless the instance has: what it hears of the peers comes from
+    /// then on, and what it says of the block reaches it. The replica answers whatever joins an
+    /// editor with the content, so asking for the content is always what does.
+    pub fn hear_of(&self, block: Option<Uuid>) {
+        if !self.asked.borrow().contains_key(&block) {
             self.request_content_resend(block);
         }
     }
@@ -1932,6 +1948,7 @@ impl EditorHost {
     }
 
     pub fn request_content_resend(&self, block: Option<Uuid>) {
+        self.asked.borrow_mut().insert(block, false);
         let mut requests = self.resend_requests.borrow_mut();
         if !requests.contains(&block) {
             requests.push(block);
@@ -2040,6 +2057,7 @@ impl EditorHost {
     }
 
     pub fn show_presence(&self, block: Option<Uuid>, kind: Uuid, value: Option<Vec<u8>>) {
+        self.hear_of(block);
         let mut shown = self.shown.borrow_mut();
         shown.retain(|held| held.block != block || held.kind != kind);
         shown.push(ShownPresence { block, kind, value });
@@ -2071,6 +2089,7 @@ impl EditorHost {
         channel: Uuid,
         payload: Vec<u8>,
     ) {
+        self.hear_of(block);
         self.peer_messages.borrow_mut().sent.push(SentToPeers {
             block,
             to,

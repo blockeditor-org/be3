@@ -23,8 +23,11 @@ the instance and the replica.
   `Break`, `ShowPresence`, `SendToPeers`, `Resend`, `Read` (below). Gestures
   are named by ids the instance picks, and an edit names the gesture it was made
   in, or none (projects/be3/guides/blocks/host.md, Undo).
-  An instance asks for content by sending `Resend` when it first follows a
-  block; the host attaches it then, with `editable` from `be_host_stack::access`
+  An instance's first word on a block is `Resend`, whether it follows the content,
+  shows itself or listens (`EditorHost::hear_of`), as the replica answers any
+  attached editor with a snapshot: the first to follow the content takes that one
+  if it is still on its way, and any later one asks for its own. The host
+  attaches the instance at that word, with `editable` from `be_host_stack::access`
   (attached again when that changes, and its `EditorContext::editable` changes): the
   account's access, read-only too while a discard's mark holds
   (projects/be3/guides/blocks/host.md).
@@ -347,8 +350,8 @@ which `Replicas::show_on_opening` sets for a block not open yet), so its first `
 each one a reopened replica sends, already holds it. Editors get
 `ToEditor::Presence { peers, heard }`, `heard` listing the peers whose `Shown` arrived
 (`EditorMirror::heard`), and send `FromEditor::ShowPresence`; `editor.peers` and
-`editor.on_peer_message` send `Resend` once, so an editor that never reads its
-content still hears its peers. On the app side: `editor.show(Some(&value))` and
+`editor.on_peer_message` join the replica as showing something does (`EditorHost::hear_of`),
+so an editor that never reads its content still hears its peers. On the app side: `editor.show(Some(&value))` and
 `editor.peers::<P>()` over a `PresenceKind` (`be_block_content::presence`). The
 framework shows a `UserActive` value with a colour from `pick_free_color`
 whenever the block is visible.
