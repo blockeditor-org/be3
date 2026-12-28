@@ -493,6 +493,12 @@ impl<'de> Reader<'de> {
     /// A length as the writer writes one (`Writer::length`), which only its shortest form is read
     /// from. No longer than this machine can hold.
     fn length(&mut self) -> Result<usize, Error> {
+        usize::try_from(self.long_length()?).map_err(|_| Error::new(ErrorKind::TooLarge))
+    }
+
+    /// As `length`, of any length: that of bytes read by range.
+    #[inline(always)]
+    pub(crate) fn long_length(&mut self) -> Result<u64, Error> {
         let first = self.array::<1>()?[0];
         let (length, least) = match first {
             0..=SHORT => return Ok(first.into()),
@@ -506,7 +512,7 @@ impl<'de> Reader<'de> {
         if length < least {
             return Err(Error::new(ErrorKind::BadLength));
         }
-        usize::try_from(length).map_err(|_| Error::new(ErrorKind::TooLarge))
+        Ok(length)
     }
 
     /// A value of wire type `wire`, as a field's value or a list's item is written.
@@ -547,7 +553,7 @@ impl<'de> Reader<'de> {
         Ok((key, wire, self.raw_value(wire)?))
     }
 
-    fn tag(&mut self) -> Result<(Key, Wire), Error> {
+    pub(crate) fn tag(&mut self) -> Result<(Key, Wire), Error> {
         let bad = || Error::new(ErrorKind::BadKey);
         let first = self.array::<1>()?[0];
         let wire = Wire::of(first & 0xf).ok_or_else(|| Error::new(ErrorKind::UnknownForm))?;

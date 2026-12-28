@@ -20,7 +20,7 @@ frozen first, and what comes before it, is in projects/be3/plans/freezing_block_
 Everything saved or signed is to use that one format
 (projects/be3/decisions/everything_saved_or_signed_uses_one_format.md, which lists the exceptions).
 Write nothing new any other way. A few things still do:
-projects/be3/plans/unified_serialization.md, steps 13 to 17, moves them. Until its step 16,
+projects/be3/plans/unified_serialization.md, steps 16 and 17, moves them. Until its step 16,
 `projects/be3/crates/be-wasm-schema-json` reads and writes a `Schema` type as JSON from its descriptor
 for app manifests and a standalone beui program's preferences; give it no new users.
 

@@ -125,6 +125,10 @@ struct HasOldSetting
 struct HasSetting
   1 setting
 
+struct Headed
+  1 header
+  2 payload
+
 struct Holder
   1 shape
 
