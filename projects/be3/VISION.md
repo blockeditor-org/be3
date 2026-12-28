@@ -1,8 +1,14 @@
 # Vision
 
-What BE3 is meant to become. This document covers the destination only: it does not say what is
-built, how it is built, or in what order. "Must" marks what BE3 fails without. "Should" marks what
-it aims for and may give up for a good reason.
+What this project is meant to become. It has two products: **BE3**, a new base for personal
+computing (part 1), and **beui**, the toolkit its interface is made with, which also stands on its
+own (part 2).
+
+This document covers the destination only: it does not say what is built, how it is built, or in
+what order. "Must" marks what a product fails without. "Should" marks what it aims for and may give
+up for a good reason.
+
+# Part 1: BE3
 
 ## 1. Purpose
 
@@ -170,7 +176,7 @@ missing something.
   app may lose dangerous abilities, such as reaching the network, but it keeps running.
 - **People choose their apps.** Several apps may edit the same kind of block.
 - **Any technology.** Apps may be written in any language and with any interface toolkit, including
-  web technology. BE3 offers a toolkit of its own that makes a good app the easy result, and never
+  web technology. BE3 offers beui (part 2), which makes a good app the easy result, and never
   requires it.
 - **Outside products can connect.** A product with its own site and login can work with a person's
   blocks where they already are, on whichever server, limited to what that person agreed to.
@@ -238,9 +244,18 @@ should push the platform forward, and must never slow the core apps down.
 
 ### 8.1 For everyone
 
-BE3 must be fully usable with a screen reader, by keyboard alone, and at any text size. It must work
-in any language and writing direction. These hold for apps by default, so an author has to go out of
-their way to break them.
+Every feature must be usable with any one supported way of giving input, and with any one supported
+way of getting output, alone:
+
+- **Input:** only a keyboard, only a mouse, only touch, only a game controller or TV remote, or only
+  VR controllers.
+- **Output:** only a screen, only a headset, or only a screen reader.
+
+Some ways will be slower for some tasks, but no feature may be missing from any of them. This serves
+people who can't use the others, and equally someone on a sofa with a remote or with one hand free.
+
+BE3 must also work at any text size, and in any language and writing direction. All of this holds
+for apps by default, so an author has to go out of their way to break it.
 
 ## 9. Servers and trust
 
@@ -293,3 +308,143 @@ Each of these is a level of trust that people give BE3, and each rests on the on
 - Should a person's own device check what is behind a public link, and report it automatically? It
   would catch more abuse. It would also have software reporting on the person it works for, which
   sits badly with the second and third principles.
+
+# Part 2: beui
+
+## 13. Purpose
+
+beui is a toolkit for building user interfaces: write an interface once, and it is a good program on
+a computer, a phone and the web.
+
+Today that takes a compromise somewhere. Toolkits that draw everything themselves feel foreign in a
+browser. Web technology is heavy and foreign everywhere else. Toolkits that are excellent on one
+kind of device are weak on the others, so companies build the same product several times, and small
+teams choose who gets the worse one. beui should make that choice unnecessary.
+
+It is worth making for its own sake. BE3 could be built on another toolkit. It is beui's first and
+hardest user, not the reason beui exists. Someone who has never heard of BE3 should be able to choose beui for a program that has nothing
+to do with blocks, and be right to.
+
+## 14. Who it is for
+
+- **People who write BE3 and its apps**, for whom beui is the shortest way to an app that feels like
+  part of the system.
+- **People who write their own programs in Rust** and want one interface on every platform.
+- **People with a look of their own**, who want controls that behave correctly and will style them
+  themselves.
+- **People who build whole systems**: a desktop shell, a kiosk, a device with a screen and no desktop
+  under it.
+
+## 15. Principles
+
+In order. When two conflict, the earlier one wins.
+
+1. **Right for the person using it.** Text, selection, scrolling, keyboard, touch, pen and input
+   methods do what that person expects on that device. Being easier to build is no excuse for a
+   control that feels wrong.
+2. **Everyone can use it.** Any one kind of input and any one kind of output is enough (section 8.1).
+   That, large text, high contrast, reduced motion, and every language and writing direction work
+   without the author having to ask for them.
+3. **Fast because it does little.** Work follows what changed and not how much is on the screen. An
+   idle program does nothing. Very long lists and documents are as smooth as short ones.
+4. **One source for every platform.** An author writes for beui and not for its platforms. Differences
+   between devices are beui's to settle, and nothing works on only some of them unless the device
+   itself can't do it.
+5. **The easy way is the good way.** The shortest code gives a control that behaves, looks and adapts
+   well. Mistakes are caught when the program is built wherever possible, with an explanation that
+   helps.
+6. **Nothing is a dead end.** Where beui's own answer doesn't fit, an author can go one layer down and
+   keep everything else.
+
+## 16. What it provides
+
+### 16.1 Layers
+
+beui is made of layers, each with one job and useful without those above it.
+
+- **A way to describe interfaces.** Components are written once, and what they show follows the data
+  it depends on. The same way of writing suits anything shaped like a tree: a window, a web page,
+  a passage of rich text, a 3D scene.
+- **Mechanism.** Layout, drawing, input, focus, stacking and accessibility, kept small.
+- **Behaviour without looks.** Everything hard about a menu, a slider, a dialog or a text editor, in
+  parts that an author arranges and styles freely.
+- **A complete look.** Finished components that say what something is, such as a primary action, a
+  form field or an empty state, and leave its appearance to the theme. The test is that the same
+  program could be shown with a terminal's text or another system's own controls, unchanged.
+- **Windows.** Windows, input, the clipboard, files and accessibility on every platform, through one
+  contract. It should be a good choice for programs that use nothing else from beui.
+
+### 16.2 What a serious program needs
+
+These are part of beui, because they are where toolkits usually let their users down:
+
+- text editing fit for a real editor, with rich text and very large documents;
+- lists, trees, grids and tables that share one idea of selection, keyboard use and dragging;
+- drag and drop, menus, dialogs and popups that work alike by touch, mouse and keyboard;
+- panels that can be docked, split, floated and moved to windows of their own;
+- layouts that fit a phone, a folding screen and a wide desktop without being written three times;
+- free drawing on the GPU, for canvases, maps and games, beside ordinary controls;
+- motion that follows the finger and can be interrupted.
+
+### 16.3 Tools
+
+- **An inspector** in any running program, showing what is on the screen, why it is there and what it
+  costs, and simulating other devices, input and a screen reader.
+- **Tests that see what a person sees**, run without a screen and give the same answer every time.
+  An interface is checked by using it as a person would.
+- **Programs can be driven** by scripts and agents, through the same descriptions that assistive
+  technology uses.
+- **A gallery** of every component, live beside the code that makes it.
+
+## 17. Where it runs
+
+- **Linux, Windows, macOS, Android, iOS and the web** are first-class. iOS is no exception here: the
+  limits in section 8 are on running other people's apps inside BE3, not on a program built with
+  beui.
+- **On the web, a beui program is a web page.** Its text is real text that can be selected, found,
+  translated and read aloud. The browser's own scrolling, autofill and password managers work. A
+  page can be made on a server and shown before the program has loaded.
+- **In headsets**, a program's windows stand in space without the program having to know.
+- **Without a desktop.** beui can be the only thing on a screen, from a login session to an e-paper
+  tablet. Small embedded devices are worth reaching if it can be made light enough for them.
+- **Inside other programs**, as BE3's apps are, sharing the screen with interfaces made some other
+  way.
+
+beui doesn't aim to look or feel exactly native. It has a look of its own, and aims for a feel that
+is close to native and of high quality everywhere. It follows the habits that matter on each system:
+its shortcuts, its gestures, its way of going back, and the preferences a person has set.
+
+## 18. beui and BE3
+
+- **beui knows nothing of blocks, accounts or BE3.** What only BE3 could use belongs to BE3.
+- **BE3 does not require beui.** An app made with another toolkit has the same abilities and is
+  treated the same (section 6).
+- **BE3 gets no private way in.** What its own apps do with beui, any program can do.
+- **When their needs conflict, BE3's come first** until beui has users of its own to answer to. From
+  then on it owes them what BE3 owes the authors of apps: updates that don't break their programs.
+
+## 19. What beui will not be
+
+- **A web browser.** It doesn't display arbitrary web pages or promise to follow the web's styling
+  rules.
+- **A wrapper around each system's controls.**
+- **A game engine.** Games can be made with it and beside it, but it is for interfaces.
+- **A home for every widget.** A component belongs in beui when many programs need it and getting it
+  right is hard.
+
+## 20. How we will know beui worked
+
+1. **People find programs made with it well made** on every device they use, and don't wish for a
+   version built specially for one of them.
+2. **Someone who relies on a screen reader** uses a beui program every day, on the web and off it.
+3. **A stranger ships a program** made with beui that has nothing to do with BE3.
+4. **Someone chooses it for the web alone**, over the tools made only for the web.
+
+## 21. Open questions about beui
+
+- When should beui have releases, documentation and a promise of stability of its own, given what
+  that costs in freedom to change it?
+- Should it be usable from languages other than Rust?
+- How small can a beui program be, on the web and on small devices, and what is worth giving up for
+  that?
+- How quickly can an author see a change they made, and what would it take for that to be instant?
