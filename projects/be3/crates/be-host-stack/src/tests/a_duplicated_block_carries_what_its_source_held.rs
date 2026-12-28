@@ -5,6 +5,7 @@ fn a_duplicated_block_carries_what_its_source_held() {
     let harness = Harness::start();
     harness.connect();
     let source = Uuid::new_v4();
+    make(source, CounterContent::CONTENT_TYPE);
     open(source, CounterContent::CONTENT_TYPE);
     add(source, 5);
     wait_for_count(source, 5);

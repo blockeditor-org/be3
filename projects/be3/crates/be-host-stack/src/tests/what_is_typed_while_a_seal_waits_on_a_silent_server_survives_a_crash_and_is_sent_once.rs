@@ -17,6 +17,7 @@ fn what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_s
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

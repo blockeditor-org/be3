@@ -7,7 +7,9 @@ fn a_checklist_and_a_counter_are_held_by_one_peer() {
     let counter = Uuid::new_v4();
     let checklist = Uuid::new_v4();
 
+    make(counter, CounterContent::CONTENT_TYPE);
     open(counter, CounterContent::CONTENT_TYPE);
+    make(checklist, ChecklistContent::CONTENT_TYPE);
     open(checklist, ChecklistContent::CONTENT_TYPE);
     add(counter, 3);
     operate(

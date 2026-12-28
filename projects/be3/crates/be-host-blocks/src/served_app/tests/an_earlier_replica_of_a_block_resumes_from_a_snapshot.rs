@@ -8,8 +8,8 @@ use be_type_example_counter::CounterContent;
 fn an_earlier_replica_of_a_block_resumes_from_a_snapshot() {
     let harness = be_host_testing::Harness::start();
     harness.connect();
-    let block = Uuid::new_v4();
     let block_type = CounterContent::CONTENT_TYPE;
+    let block = made(block_type);
     let mut editor = Editor::open(block, block_type);
     editor.to_replica(block, block_type, &FromEditor::Resend);
     be_host_stack::wait_until("held the block", |shared| {

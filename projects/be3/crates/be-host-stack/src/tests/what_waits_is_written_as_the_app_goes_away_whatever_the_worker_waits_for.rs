@@ -7,6 +7,7 @@ fn what_waits_is_written_as_the_app_goes_away_whatever_the_worker_waits_for() {
     let harness = Harness::start().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     flush_and_send();

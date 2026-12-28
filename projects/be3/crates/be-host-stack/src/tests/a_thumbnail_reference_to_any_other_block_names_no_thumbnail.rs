@@ -36,6 +36,7 @@ fn a_thumbnail_reference_to_any_other_block_names_no_thumbnail() {
     let block = Uuid::new_v4();
     let other = Uuid::new_v4();
     for id in [block, other] {
+        make(id, CounterContent::CONTENT_TYPE);
         open(id, CounterContent::CONTENT_TYPE);
         wait_for_count(id, 0);
         add(id, 1);

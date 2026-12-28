@@ -7,6 +7,7 @@ fn an_edit_made_offline_is_lacking_until_the_drain_publishes_it() {
     let mut harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     let mut editor = Editor::<CounterContent>::attach(block);
     editor.wait("was sent the counter", |_| true);

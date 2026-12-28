@@ -6,6 +6,7 @@ fn a_paste_too_large_to_relay_is_acknowledged_to_its_editor() {
     let harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, TextContent::CONTENT_TYPE);
     open(block, TextContent::CONTENT_TYPE);
     let mut editor = Editor::<TextContent>::attach(block);
     type_into(&mut editor, 0, "start\n");

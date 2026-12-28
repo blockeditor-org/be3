@@ -7,6 +7,7 @@ fn going_to_the_background_is_done_only_once_what_can_be_sealed_is() {
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 2);
     wait_for_count(block, 2);

@@ -11,6 +11,7 @@ fn an_edit_sealed_offline_by_a_fast_clock_is_stamped_again_and_counted_once() {
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 2);
     wait_for_count(block, 2);

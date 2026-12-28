@@ -8,7 +8,7 @@ fn an_app_seeds_only_blocks_it_holds() {
     let harness = be_host_testing::Harness::start();
     harness.connect();
     knows(CounterContent::CONTENT_TYPE);
-    let (own, stranger) = (Uuid::new_v4(), Uuid::new_v4());
+    let (own, stranger) = (Uuid::new_v4(), made(CounterContent::CONTENT_TYPE));
     let mut editor = Editor::open(own, CounterContent::CONTENT_TYPE);
     let mut seed = |block: Uuid| {
         let mut seeded = CounterContent::default();

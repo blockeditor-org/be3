@@ -5,6 +5,7 @@ fn news_of_an_older_head_after_a_flush_keeps_the_head_the_replica_reported() {
     let harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     add(block, 5);

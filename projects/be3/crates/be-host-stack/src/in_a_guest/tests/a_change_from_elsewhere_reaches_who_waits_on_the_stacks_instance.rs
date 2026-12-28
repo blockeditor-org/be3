@@ -16,6 +16,7 @@ fn a_change_from_elsewhere_reaches_who_waits_on_the_stacks_instance() {
     let harness = crate::tests::Harness::start();
     harness.connect();
     let block = uuid::Uuid::new_v4();
+    crate::tests::make(block, CounterContent::CONTENT_TYPE);
     crate::open(block, CounterContent::CONTENT_TYPE);
     crate::tests::add(block, 1);
     assert_eq!(crate::flush(), 0);

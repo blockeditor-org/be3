@@ -9,6 +9,7 @@ fn a_stop_from_the_background_behind_a_silent_server_loses_nothing_made_since() 
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

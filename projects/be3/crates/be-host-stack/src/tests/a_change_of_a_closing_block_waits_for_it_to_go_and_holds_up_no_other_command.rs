@@ -21,6 +21,8 @@ fn a_change_of_a_closing_block_waits_for_it_to_go_and_holds_up_no_other_command(
             ChildChange::Add(Uuid::new_v4()),
         )
     };
+    make(container, PresentationContent::CONTENT_TYPE);
+    make(editing, CounterContent::CONTENT_TYPE);
     open(container, PresentationContent::CONTENT_TYPE);
     open(editing, CounterContent::CONTENT_TYPE);
     add(editing, 1);

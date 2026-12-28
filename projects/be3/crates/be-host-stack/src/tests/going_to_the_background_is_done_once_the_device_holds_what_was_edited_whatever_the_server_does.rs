@@ -8,6 +8,7 @@ fn going_to_the_background_is_done_once_the_device_holds_what_was_edited_whateve
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 2);
     wait_for_count(block, 2);

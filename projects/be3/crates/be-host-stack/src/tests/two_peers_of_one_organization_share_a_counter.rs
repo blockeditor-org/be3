@@ -6,6 +6,7 @@ fn two_peers_of_one_organization_share_a_counter() {
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 7);
     wait_for_count(block, 7);

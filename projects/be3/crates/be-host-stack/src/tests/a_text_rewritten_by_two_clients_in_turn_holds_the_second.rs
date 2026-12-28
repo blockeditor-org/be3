@@ -28,6 +28,7 @@ fn a_text_rewritten_by_two_clients_in_turn_holds_the_second() {
     let harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, TextContent::CONTENT_TYPE);
     open(block, TextContent::CONTENT_TYPE);
     wait_until("held the text", |shared| shared.blocks.contains_key(&block));
     rewritten(block, 1, "Example Domain");

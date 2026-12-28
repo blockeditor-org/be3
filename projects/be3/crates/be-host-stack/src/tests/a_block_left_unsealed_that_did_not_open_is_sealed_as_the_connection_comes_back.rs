@@ -5,6 +5,7 @@ fn a_block_left_unsealed_that_did_not_open_is_sealed_as_the_connection_comes_bac
     let harness = Harness::relayed();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_until("opened it", |shared| shared.blocks.contains_key(&block));
     flush_and_send();

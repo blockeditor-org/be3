@@ -11,6 +11,7 @@ fn an_edit_sealed_offline_onto_a_seal_the_server_lost_lands_once() {
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 2);
     // Owed once the server ordered it; the connection hangs only then, as the seal goes out.

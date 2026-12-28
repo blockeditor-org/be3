@@ -12,6 +12,7 @@ fn an_edit_waiting_behind_one_refused_for_now_still_shows_as_sending() {
     let harness = Harness::relayed();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, DatabaseContent::CONTENT_TYPE);
     open(block, DatabaseContent::CONTENT_TYPE);
     let mut editor = Editor::<DatabaseContent>::attach(block);
     editor.wait("was sent the database", |_| true);

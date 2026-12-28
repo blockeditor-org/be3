@@ -9,6 +9,7 @@ fn a_flush_waits_for_an_edit_sent_to_a_block_still_opening() {
     let harness = Harness::relayed().on_manual_clock();
     harness.connect_personal();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 4);
     wait_for_count(block, 4);

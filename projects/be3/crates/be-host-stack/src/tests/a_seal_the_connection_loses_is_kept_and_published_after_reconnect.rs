@@ -6,6 +6,7 @@ fn a_seal_the_connection_loses_is_kept_and_published_after_reconnect() {
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 4);
     wait_for_count(block, 4);

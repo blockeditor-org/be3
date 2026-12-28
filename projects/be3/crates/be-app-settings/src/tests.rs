@@ -125,6 +125,11 @@ impl SetUp {
         ));
         held.apply(&Settings::add_profile(client, profile));
         store.hold(Some(settings), held);
+        store.add_block(BlockInfo::new(
+            shared,
+            DisplaySettingsContent::CONTENT_TYPE,
+            BlockParent::Block(settings),
+        ));
         store.hold(Some(shared), DisplaySettingsContent::new(&every_device));
         let mut own = SettingsProfileContent::default();
         own.apply(&SettingsProfile::set_class(Some(class.clone())));
@@ -134,6 +139,11 @@ impl SetUp {
             own.apply(&SettingsProfile::set_kind(
                 DisplaySettingsContent::CONTENT_TYPE,
                 here,
+            ));
+            store.add_block(BlockInfo::new(
+                here,
+                DisplaySettingsContent::CONTENT_TYPE,
+                BlockParent::Block(profile),
             ));
             store.hold(Some(here), DisplaySettingsContent::new(&display));
         }

@@ -11,6 +11,7 @@ fn a_seal_refused_for_a_long_name_is_saved_once_the_name_is_short_and_holds_no_o
     harness.connect();
     let blocks = [Uuid::new_v4(), Uuid::new_v4()];
     let mut editors = blocks.map(|block| {
+        make(block, DatabaseContent::CONTENT_TYPE);
         open(block, DatabaseContent::CONTENT_TYPE);
         let mut editor = Editor::<DatabaseContent>::attach(block);
         editor.wait("was sent the database", |_| true);

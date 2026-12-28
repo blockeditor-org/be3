@@ -11,6 +11,7 @@ fn a_server_gone_silent_while_contacts_sync_holds_up_no_open_or_edit() {
     );
     let personal = harness.connect_personal();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 4);
     wait_for_count(block, 4);

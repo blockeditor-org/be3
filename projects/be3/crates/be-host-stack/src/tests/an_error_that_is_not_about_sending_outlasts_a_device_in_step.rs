@@ -7,6 +7,7 @@ fn an_error_that_is_not_about_sending_outlasts_a_device_in_step() {
     let harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     with_shared_mut(|shared| {

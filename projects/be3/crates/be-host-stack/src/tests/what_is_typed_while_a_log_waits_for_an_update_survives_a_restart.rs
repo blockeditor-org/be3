@@ -9,6 +9,7 @@ fn what_is_typed_while_a_log_waits_for_an_update_survives_a_restart() {
     let personal = harness.connect_personal();
     let member = Member::join(&harness, personal, "bob@example.com", "Bob");
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

@@ -438,6 +438,11 @@ fn hold_settings(editor: &mut BeuiTest<CanvasRoot>, settings: Uuid) -> Uuid {
         SettingsProfile::CONTENT_TYPE,
         BlockParent::Block(settings),
     ));
+    store.add_block(BlockInfo::new(
+        display,
+        DisplaySettings::CONTENT_TYPE,
+        BlockParent::Block(profile),
+    ));
     let mut held = SettingsContent::default();
     held.apply(&Settings::add_profile(client, profile));
     store.hold(Some(settings), held);
