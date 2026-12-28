@@ -30,6 +30,7 @@ impl Documents {
             tab: DockTabPath::own(*document),
             node: own(&document.to_string()),
             within: None,
+            side_pane_of: None,
             key: document.to_string(),
             title: format!("Document {document}"),
             glyph: String::new(),

@@ -81,7 +81,7 @@ pub use actions::{
     active_actions_from, add_to_menu, menu_action, menu_scope, tidy_menu,
 };
 pub use anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
-pub use back_slide::{BackSlide, BackSlideApi, Unpressable};
+pub use back_slide::{BackSlide, BackSlideApi, Beside, MovesTo, PageMove, Unpressable};
 pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use be_lib_rank::rank;
@@ -141,8 +141,8 @@ pub use form::Form;
 pub use glide::{Glide, drawn_child};
 pub use layer_policy::LayerPolicy;
 pub use layer_stack::{
-    Beak, LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, on_back, steps_back,
-    use_layer,
+    Beak, LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, layer_blocks, on_back,
+    steps_back, use_layer,
 };
 pub use link::{Link, LinkHandle};
 pub use menu::{
@@ -218,9 +218,7 @@ pub use toast::{
     ToastsHandle,
 };
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
-pub use toolbar::{
-    Toolbar, ToolbarActions, ToolbarActionsHandle, ToolbarPin, ToolbarRoom, title_action,
-};
+pub use toolbar::{Toolbar, ToolbarActions, ToolbarActionsHandle, ToolbarPin, ToolbarRoom};
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use treemap::{
     TREEMAP_MOST_TILES, Treemap, TreemapHandle, TreemapItem, TreemapTile, TreemapTileHandle,

@@ -19,6 +19,9 @@ const DOWN: &[&str] = &["swipe", "195,200", "195,600"];
 /// Until what a swipe left gliding is still: a tap on it meanwhile only stops it.
 const STILL: &[&str] = &["pause", "5000"];
 const BACK: &[&str] = &["back"];
+/// Along the bar's title, to the next document of the tab and to the one before.
+const NEXT: [&str; 3] = ["swipe", "260,37", "80,37"];
+const BEFORE: &[&str] = &["swipe", "80,37", "260,37"];
 
 pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let mut host = Host::start(settings, SIZE)?;
@@ -63,6 +66,8 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         &[&["tap", &long], &["wait", TEXT]],
     )?;
     host.run(BACK)?;
+    host.wait(&short)?;
+    swipes(&mut host)?;
     host.wait(&short)?;
     host.run(&["tap", FILTER])?;
     host.run(&["resize", TYPING])?;
@@ -118,4 +123,45 @@ impl Host {
         self.run(&["--no-settle", "hurry", "off"])?;
         self.measured(name, started, Some(shown), Default::default())
     }
+}
+
+/// Follows a link from one note to another, which makes them two documents of one tab, and swipes
+/// between them: first as the app has just started and has not opened the other.
+fn swipes(host: &mut Host) -> Result<(), String> {
+    let tools = |note| format!("Toolbar \"{} tools\"", note_name(note));
+    let (from, to) = (tools(4), tools(3));
+    let tree = host.run(&["tree"])?;
+    let more = tree
+        .lines()
+        .skip_while(|line| !line.contains(&row(3)))
+        .flat_map(str::split_whitespace)
+        .find(|word| word.starts_with("#file-tree.") && word.ends_with(".more"))
+        .ok_or("the note's row has no menu")?;
+    host.run(&["tap", more])?;
+    host.run(&["tap", "MenuItem \"Copy\""])?;
+    let copied = host.run(&["clipboard"])?;
+    let link = copied
+        .split_whitespace()
+        .last()
+        .ok_or("no link is copied")?;
+    host.run(&["tap", &row(4)])?;
+    host.wait(TEXT)?;
+    host.run(&["tap", "195,300"])?;
+    host.run(&["type", &format!(" {link}")])?;
+    host.run(&["tap", &format!("Label value=\" {} \"", note_name(3))])?;
+    host.run(&["tap", "#text.embed.open"])?;
+    host.wait(&to)?;
+    host.run(BACK)?;
+    host.wait(&from)?;
+    host.run(&["settle"])?;
+    host.driven().shut()?;
+    host.driven().start_again()?;
+    host.within(LONG, &["wait", &from])?;
+    host.twice(
+        "swipe to the next note",
+        &NEXT,
+        Some(&[&to]),
+        &[STILL, BEFORE, STILL, &["wait", &from]],
+    )?;
+    host.run(BACK).map(drop)
 }
