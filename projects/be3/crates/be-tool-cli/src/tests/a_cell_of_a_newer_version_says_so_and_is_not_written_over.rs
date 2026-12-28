@@ -71,7 +71,9 @@ async fn a_cell_of_a_newer_version_says_so_and_is_not_written_over() {
         .await;
     assert_eq!(
         refused.err().as_deref(),
-        Some("Status holds what only a newer version reads")
+        Some(
+            "A newer version of be-host changed Status. Update this device to make changes there."
+        )
     );
 
     harness.stop().await;
