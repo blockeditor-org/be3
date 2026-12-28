@@ -5,6 +5,8 @@ fn a_held_clock_is_offered_a_modules_timer_only_while_nothing_is_in_flight() {
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let (sent, owed) = (Uuid::new_v4(), Uuid::new_v4());
+    make(sent, CounterContent::CONTENT_TYPE);
+    make(owed, CounterContent::CONTENT_TYPE);
     open(sent, CounterContent::CONTENT_TYPE);
     open(owed, CounterContent::CONTENT_TYPE);
     add(sent, 1);

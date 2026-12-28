@@ -36,6 +36,7 @@ fn undo_steps_back_through_what_this_peer_did() {
     let harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, ChecklistContent::CONTENT_TYPE);
     open(block, ChecklistContent::CONTENT_TYPE);
     let mut editor = Editor::<ChecklistContent>::attach(block);
     let (item, add) = Checklist::add("S");

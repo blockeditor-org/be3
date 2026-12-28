@@ -7,6 +7,7 @@ fn an_edit_in_a_block_opened_offline_is_lacking_until_it_is_published() {
     let mut harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 2);
     wait_for_count(block, 2);

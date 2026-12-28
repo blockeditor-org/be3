@@ -10,6 +10,7 @@ fn an_edit_the_server_took_is_held_though_it_refused_the_one_after() {
     let harness = Harness::relayed();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, DatabaseContent::CONTENT_TYPE);
     open(block, DatabaseContent::CONTENT_TYPE);
     let mut editor = Editor::<DatabaseContent>::attach(block);
     editor.wait("was sent the database", |_| true);

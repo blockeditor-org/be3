@@ -6,6 +6,7 @@ fn an_idle_peer_never_wakes_its_worker() {
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     flush();

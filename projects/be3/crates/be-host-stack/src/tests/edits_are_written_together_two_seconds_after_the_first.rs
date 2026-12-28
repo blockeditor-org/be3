@@ -9,6 +9,7 @@ fn edits_are_written_together_two_seconds_after_the_first() {
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

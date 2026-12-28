@@ -14,6 +14,7 @@ fn seals_made_offline_above_a_seal_the_drain_merged_count_each_edit_once() {
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

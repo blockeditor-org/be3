@@ -9,6 +9,7 @@ fn an_edit_submitted_just_before_a_crash_is_sent_once_and_the_next_edit_lands() 
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

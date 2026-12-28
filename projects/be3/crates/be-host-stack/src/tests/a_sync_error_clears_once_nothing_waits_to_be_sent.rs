@@ -8,6 +8,7 @@ fn a_sync_error_clears_once_nothing_waits_to_be_sent() {
     let harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     let shared = stack()

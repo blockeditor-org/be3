@@ -9,6 +9,7 @@ fn what_was_made_offline_stays_shown_when_the_connection_goes_again_mid_merge() 
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

@@ -8,7 +8,7 @@ use be_type_text::{TextBlock, TextContent};
 fn clearing_a_name_names_the_block_after_its_content_at_once() {
     let harness = be_host_testing::Harness::start();
     harness.connect();
-    let block = Uuid::new_v4();
+    let block = made(TextContent::CONTENT_TYPE);
     let mut editor = Editor::open(block, TextContent::CONTENT_TYPE);
     editor.to_replica(block, TextContent::CONTENT_TYPE, &FromEditor::Resend);
     be_host_stack::wait_until("held and listed the text", |shared| {

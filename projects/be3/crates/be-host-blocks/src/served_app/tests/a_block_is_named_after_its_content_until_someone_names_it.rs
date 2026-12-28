@@ -33,7 +33,7 @@ fn named(block: Uuid, name: &str) {
 fn a_block_is_named_after_its_content_until_someone_names_it() {
     let harness = be_host_testing::Harness::start();
     harness.connect();
-    let block = Uuid::new_v4();
+    let block = made(TextContent::CONTENT_TYPE);
     let mut editor = Editor::open(block, TextContent::CONTENT_TYPE);
     editor.to_replica(block, TextContent::CONTENT_TYPE, &FromEditor::Resend);
     be_host_stack::wait_until("held and listed the text", |shared| {

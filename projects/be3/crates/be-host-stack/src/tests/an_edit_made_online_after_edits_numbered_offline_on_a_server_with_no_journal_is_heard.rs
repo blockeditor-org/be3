@@ -11,6 +11,7 @@ fn an_edit_made_online_after_edits_numbered_offline_on_a_server_with_no_journal_
     let harness = Harness::relayed();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     assert_eq!(flush(), 0);

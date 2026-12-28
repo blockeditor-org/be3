@@ -10,6 +10,7 @@ fn a_command_behind_an_attach_whose_join_goes_unanswered_is_carried_out_meanwhil
     let harness = Harness::relayed().on_manual_clock();
     harness.connect_personal();
     let saved = Uuid::new_v4();
+    make(saved, CounterContent::CONTENT_TYPE);
     open(saved, CounterContent::CONTENT_TYPE);
     add(saved, 4);
     wait_for_count(saved, 4);
@@ -19,6 +20,7 @@ fn a_command_behind_an_attach_whose_join_goes_unanswered_is_carried_out_meanwhil
         !shared.blocks.contains_key(&saved)
     });
     let other = Uuid::new_v4();
+    make(other, CounterContent::CONTENT_TYPE);
     open(other, CounterContent::CONTENT_TYPE);
     add(other, 1);
     wait_for_count(other, 1);

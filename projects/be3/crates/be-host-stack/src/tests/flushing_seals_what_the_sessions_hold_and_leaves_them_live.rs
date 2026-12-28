@@ -6,6 +6,7 @@ fn flushing_seals_what_the_sessions_hold_and_leaves_them_live() {
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     add(block, 5);

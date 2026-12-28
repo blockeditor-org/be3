@@ -7,6 +7,7 @@ fn a_flush_counts_an_edit_that_waits_behind_a_command_on_a_silent_server() {
     let harness = Harness::relayed();
     harness.connect();
     let counter = Uuid::new_v4();
+    make(counter, CounterContent::CONTENT_TYPE);
     open(counter, CounterContent::CONTENT_TYPE);
     add(counter, 1);
     wait_for_count(counter, 1);

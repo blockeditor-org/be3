@@ -17,6 +17,7 @@ fn a_keystroke_copies_no_more_of_a_large_graph_than_of_a_small_one() {
     let harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     let mut count = 0;
     copied_by_a_keystroke(block, &mut count);

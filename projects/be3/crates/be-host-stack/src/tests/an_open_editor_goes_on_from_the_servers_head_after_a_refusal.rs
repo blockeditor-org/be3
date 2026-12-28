@@ -8,6 +8,7 @@ fn an_open_editor_goes_on_from_the_servers_head_after_a_refusal() {
     let harness = Harness::relayed();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

@@ -30,11 +30,25 @@ fn counted(block: Uuid, expected: i64) {
     });
 }
 
+/// Makes a blank block of `content_type`, nowhere in the tree.
+fn made(content_type: Uuid) -> Uuid {
+    let block = Uuid::new_v4();
+    be_host_stack::create(
+        block,
+        content_type,
+        be_block_graph::BlockParent::Detached,
+        be_block_content::BlockMetadata::default(),
+        None,
+        false,
+    );
+    block
+}
+
 /// A counter block with one saved head: the block and that head.
 fn saved_counter() -> (Uuid, [u8; 32]) {
     use be_block_content::LiveEdit;
     use be_type_example_counter::{Counter, CounterContent};
-    let block = Uuid::new_v4();
+    let block = made(CounterContent::CONTENT_TYPE);
     be_host_stack::hold(block, CounterContent::CONTENT_TYPE);
     be_host_stack::operate(block, CounterContent::encode_operation(&Counter::add(1)));
     be_host_stack::flush_and_send();

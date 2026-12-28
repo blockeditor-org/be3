@@ -34,6 +34,11 @@ fn a_pointer_kept_here_stays_on_this_device() {
         here,
     ));
     store.hold(Some(profile), own);
+    store.add_block(BlockInfo::new(
+        here,
+        InputSettings::CONTENT_TYPE,
+        BlockParent::Block(profile),
+    ));
     store.hold(Some(here), InputSettingsContent::default());
     editor.run();
     choose_pointer(&mut editor, 1);

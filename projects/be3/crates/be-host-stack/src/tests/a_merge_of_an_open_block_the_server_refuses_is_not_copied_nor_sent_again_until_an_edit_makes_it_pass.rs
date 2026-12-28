@@ -10,6 +10,7 @@ fn a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_unti
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, DatabaseContent::CONTENT_TYPE);
     open(block, DatabaseContent::CONTENT_TYPE);
     let mut editor = Editor::<DatabaseContent>::attach(block);
     editor.wait("was sent the database", |_| true);

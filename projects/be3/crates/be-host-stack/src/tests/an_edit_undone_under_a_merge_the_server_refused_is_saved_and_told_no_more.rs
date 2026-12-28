@@ -9,6 +9,7 @@ fn an_edit_undone_under_a_merge_the_server_refused_is_saved_and_told_no_more() {
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, DatabaseContent::CONTENT_TYPE);
     open(block, DatabaseContent::CONTENT_TYPE);
     let mut editor = Editor::<DatabaseContent>::attach(block);
     editor.wait("was sent the database", |_| true);

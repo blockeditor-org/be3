@@ -7,6 +7,7 @@ fn another_account_opened_behind_a_silent_server_leaves_every_edit_on_the_disk()
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

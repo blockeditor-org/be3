@@ -12,6 +12,7 @@ fn a_move_taken_back_just_before_a_crash_stays_taken_back() {
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     let of = BlockMove {

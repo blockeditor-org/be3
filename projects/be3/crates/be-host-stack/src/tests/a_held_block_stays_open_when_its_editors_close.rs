@@ -15,6 +15,7 @@ fn a_held_block_stays_open_when_its_editors_close() {
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, DisplaySettingsContent::CONTENT_TYPE);
     hold(block, DisplaySettingsContent::CONTENT_TYPE);
     hold(block, DisplaySettingsContent::CONTENT_TYPE);
     wait_until("opened the held block", |shared| {

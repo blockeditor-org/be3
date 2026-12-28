@@ -13,6 +13,7 @@ fn a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edi
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 2);
     // Owed once the server ordered it; the connection drops only then, before the seal.

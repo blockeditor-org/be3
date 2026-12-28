@@ -10,6 +10,7 @@ fn a_flush_waiting_its_turn_leaves_the_stack_able_to_end_and_an_edit_does_not() 
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     assert_eq!(flush(), 0);

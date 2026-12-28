@@ -7,6 +7,7 @@ fn edits_a_full_disk_takes_no_more_of_are_told_unsaved_and_written_once_it_does(
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

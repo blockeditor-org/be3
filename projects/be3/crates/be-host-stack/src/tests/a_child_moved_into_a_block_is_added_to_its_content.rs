@@ -26,6 +26,7 @@ fn a_child_moved_into_a_block_is_added_to_its_content() {
     wait_until("knew the block's type", |_| {
         is_known(PresentationContent::CONTENT_TYPE)
     });
+    make(block, PresentationContent::CONTENT_TYPE);
     assert!(made(change_child(
         block,
         PresentationContent::CONTENT_TYPE,

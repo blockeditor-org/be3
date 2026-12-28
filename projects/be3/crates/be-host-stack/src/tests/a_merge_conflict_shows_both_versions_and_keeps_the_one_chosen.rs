@@ -15,6 +15,7 @@ fn a_merge_conflict_shows_both_versions_and_keeps_the_one_chosen() {
     let harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     add(block, 5);

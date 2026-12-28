@@ -11,7 +11,7 @@ use be_type_example_counter::{Counter, CounterContent};
 fn an_editor_can_read_and_edit_a_block_it_watches() {
     let harness = be_host_testing::Harness::start();
     harness.connect();
-    let own = Uuid::new_v4();
+    let own = made(CounterContent::CONTENT_TYPE);
     let other = Uuid::new_v4();
     be_host_stack::create(
         other,

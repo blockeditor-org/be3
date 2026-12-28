@@ -138,9 +138,19 @@ impl Harness {
             DisplaySettings::CONTENT_TYPE,
             self.block,
         ));
+        store.add_block(BlockInfo::new(
+            profile,
+            SettingsProfile::CONTENT_TYPE,
+            BlockParent::Block(settings),
+        ));
         store.hold(Some(profile), own);
         let mut lower = DisplaySettingsContent::default();
         lower.apply(&DisplaySettings::set_theme(Some(defaults)));
+        store.add_block(BlockInfo::new(
+            shared,
+            DisplaySettings::CONTENT_TYPE,
+            BlockParent::Block(settings),
+        ));
         store.hold(Some(shared), lower);
         self.run();
         self
@@ -176,6 +186,11 @@ impl Harness {
             profile.apply(&SettingsProfile::set_kind(
                 DisplaySettings::CONTENT_TYPE,
                 block,
+            ));
+            store.add_block(BlockInfo::new(
+                block,
+                DisplaySettings::CONTENT_TYPE,
+                BlockParent::Block(self.profile),
             ));
             store.hold(Some(block), content);
             self.here = Some(block);

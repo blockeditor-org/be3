@@ -14,6 +14,7 @@ fn every_seal_of_the_order_made_on_the_journals_base_trims_it() {
     let block = Uuid::new_v4();
 
     // Sealed online.
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);
