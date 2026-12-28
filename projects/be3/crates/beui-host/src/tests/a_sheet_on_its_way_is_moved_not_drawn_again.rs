@@ -1,7 +1,6 @@
 use super::*;
-use crate::primitives::Frame;
 use crate::reactive::*;
-use crate::styled::*;
+use crate::styled::{ColorRole, Detent, Frame, ModalSheet, Size};
 
 /// An escaped sheet's picture is all of it, under the screen's end too, so rising, dragged and
 /// leaving it is only placed; what it holds changing draws it again.
@@ -9,12 +8,12 @@ use crate::styled::*;
 fn a_sheet_on_its_way_is_moved_not_drawn_again() {
     let _root = RootScope::new();
     let open = create_signal(true);
-    let filled = create_signal(ColorRole::SurfaceRaised);
+    let filled = create_signal(ColorRole::Surface);
     let document = build_node(move || {
         view! {
             <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
-                <Frame height=1000.0>
-                    <crate::styled::Frame height=50.0 fill={filled} />
+                <Frame height=Size::Custom(1000.0)>
+                    <Frame height=Size::Custom(50.0) fill={filled} />
                 </Frame>
             </ModalSheet>
         }
