@@ -794,7 +794,7 @@ rectangle in host coordinates), and every report of it repeats that; the view
 closes when the app's layout no longer lists its screen, and with it the
 views hanging from it. Everything else is the screen's own, in its own points,
 which are host points from its rectangle's top-left corner: what it painted,
-where it takes input (`floating`) and the scrims it dims, its accessibility
+where it takes input (`floating`), its accessibility
 description, which the host places where the view is drawn and leaves out of
 its parent's, and its child placements (`child-placements.view` naming it),
 which the host places in host coordinates, ordered against the view's pixels
@@ -806,7 +806,7 @@ other menu, at the screen's raster divided by `to-host`'s scale, in pixels per
 host point: the host window's own density, whatever the view's zoom, since the
 screen's raster already counts it. The host draws anchored views after every
 view, in the order they opened across every view of the window: each one's
-scrims, then its `painted` rectangles from its surface; it draws nothing of
+`painted` rectangles from its surface; it draws nothing of
 one outside `painted`, and the commit that opens one draws it in the same host
 frame. When the view a chain hangs from moves, the host moves the chain
 rigidly by the difference between the `to-host` it shows that view at and the

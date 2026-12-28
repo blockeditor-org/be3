@@ -253,7 +253,7 @@ impl Document {
         self.arena.recycle(released);
         let mut window_damage = None;
         let mut window_moves = Vec::new();
-        let scrims = !ctx.windows().hosts_scrims();
+        let scrims = ctx.windows().paints_scrims();
         let rescrimmed = self.painted_scrims.replace(scrims) != Some(scrims);
         if !repaints.is_empty()
             || self.paint_revision != self.arena.revision
@@ -441,7 +441,7 @@ impl Document {
             if !shown {
                 continue;
             }
-            let scrim = (!ctx.windows().hosts_scrims()).then(|| self.overlay_scrim(overlay));
+            let scrim = (ctx.windows().paints_scrims()).then(|| self.overlay_scrim(overlay));
             let content = self.overlay_content(overlay);
             let beak = self.overlay_beak(overlay);
             let painter = ctx.window_painter(layer.window);
