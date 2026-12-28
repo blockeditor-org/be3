@@ -70,9 +70,9 @@ impl VideoState {
             .blocks()
             .blocks(BlockQuery::References(editor.block_id()));
         let labels = create_memo(move || {
-            let types: Rc<BlockCatalog> = editor.block_types().read();
+            let types: Rc<BlockCatalog> = editor.block_types().get();
             Ok(dependencies
-                .read()?
+                .get()?
                 .into_iter()
                 .map(|reference: BlockInfo| (reference.id, reference.label(types.as_ref())))
                 .collect())

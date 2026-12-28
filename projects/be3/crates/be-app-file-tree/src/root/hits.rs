@@ -22,7 +22,7 @@ pub(crate) fn content_hits(
         let text = filter.get();
         (!text.is_empty()).then_some(Search { text, within: None })
     });
-    let results = create_memo(move || editor.search(search.get()?).read());
+    let results = create_memo(move || editor.search(search.get()?).get());
     let hits = create_memo(move || {
         results
             .get()

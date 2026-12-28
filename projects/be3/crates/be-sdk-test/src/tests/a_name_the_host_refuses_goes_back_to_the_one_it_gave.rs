@@ -18,10 +18,10 @@ impl BeuiRoot for Naming {
         BLOCKS.replace(Some(blocks.clone()));
         let listed = blocks.blocks(BlockQuery::Block(SHOWN));
         let name = create_memo(move || {
-            let _ = listed.read();
+            let _ = listed.get();
             blocks
                 .info(SHOWN)
-                .read()
+                .get()
                 .and_then(|block| block.name())
                 .unwrap_or_default()
         });

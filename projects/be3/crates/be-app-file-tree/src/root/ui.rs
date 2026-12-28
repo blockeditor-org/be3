@@ -81,7 +81,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let container = create_memo(move || {
         focused_block.with(|focused| {
             let id = focused.block_id?;
-            let types = editor.block_types().read();
+            let types = editor.block_types().get();
             (types.press(focused.block_type) == Press::Zoom).then_some(id)
         })
     });
@@ -478,7 +478,7 @@ fn Inspector(
     let size = create_memo(move || {
         let block = block.get()?;
         let sizes = editor.blocks().block_sizes(BlockQuery::Block(block));
-        Some(sizes.read().map(|sizes| sizes.get(&block).copied()))
+        Some(sizes.get().map(|sizes| sizes.get(&block).copied()))
     });
     let size = create_memo(move || match size.get() {
         None | Some(None) => "Loading…".to_owned(),
@@ -810,7 +810,7 @@ fn row_kind(editor: Editor, row: &Row) -> String {
     }
     editor
         .block_types()
-        .read()
+        .get()
         .display_name(row.block_type)
         .unwrap_or("Block")
         .to_owned()
@@ -849,7 +849,7 @@ pub(crate) fn OpenWith(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
     });
     let file_name = create_memo(move || row.get().and_then(|row| row.file_name));
     let editors = create_memo(move || {
-        let types = editor.block_types().read();
+        let types = editor.block_types().get();
         block.get().map_or_else(Vec::new, |(_, block_type)| {
             types
                 .editors_for(block_type, file_name.get().as_deref())
@@ -1070,7 +1070,7 @@ fn source_of(editor: Editor, block: &ClipBlock) -> BlockParent {
     let parent = editor
         .blocks()
         .info(block.id)
-        .read()
+        .get()
         .and_then(|info| info.parent);
     parent.unwrap_or(BlockParent::Detached)
 }
@@ -1348,7 +1348,7 @@ fn picker(
     let phone = phone_layout();
     let picked: Picked = std::rc::Rc::new(move |picked, parent| {
         let block_type = picked.block_type;
-        let container = editor.block_types().read().press(block_type) == Press::Zoom;
+        let container = editor.block_types().get().press(block_type) == Press::Zoom;
         if picked.wants_a_name() && (container || !phone.get_untracked()) {
             renaming.rename_when_shown(picked.block_id, Some(parent));
         }

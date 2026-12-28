@@ -151,7 +151,8 @@ Unasked, the host's news arrives as signals on the `Editor`, written at the top
 of the frame it was delivered for: `drag()`, `files()`, `audio()` and so on. How the editor is
 shown (`editable()`, `visible()`, `chrome_shown()`, `canvas()`/`scale()`) and what the host knows of
 blocks and people is a `Live`: `history(block)`, `focused()`, `peers::<P>()`, `blocks().info(id)`, read with
-`.read()` or as a memo with `.signal()`. An effect that reads one
+`.get()`, tracked as any signal is, with `.current()` where nothing should follow it, or as a memo
+with `.signal()`. An effect that reads one
 runs again when it changes; nothing is polled. Answers to requests arrive
 through `editor.then(asked, answered)` ([apps/host_services.md](apps/host_services.md)).
 

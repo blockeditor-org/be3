@@ -296,7 +296,7 @@ impl Slides {
         }) else {
             return;
         };
-        let references = dependencies.read();
+        let references = dependencies.get();
         let resolved = references.is_ok();
         let pending = match &references {
             Err(Pending::Failed(error)) => error.clone(),
@@ -307,7 +307,7 @@ impl Slides {
             .into_iter()
             .map(|reference| (reference.id, reference))
             .collect();
-        let types = self.editor.block_types().read();
+        let types = self.editor.block_types().get();
         let items: Vec<_> = entries
             .into_iter()
             .map(|(id, block, notes)| {

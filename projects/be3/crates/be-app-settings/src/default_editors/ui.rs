@@ -17,7 +17,7 @@ struct Choices {
 #[component]
 pub fn DefaultEditorsView(editor: Editor, settings: LayeredSettings<EditorSettings>) -> NodeId {
     let types = create_memo(move || {
-        let catalog = editor.block_types().read();
+        let catalog = editor.block_types().get();
         let mut types: Vec<(String, Uuid)> = catalog
             .iter()
             .filter(|(block_type, _)| catalog.editors_for(**block_type, None).len() > 1)
@@ -63,7 +63,7 @@ fn DefaultEditor(
     block_type: Uuid,
 ) -> NodeId {
     let choices = create_memo(move || {
-        let catalog = editor.block_types().read();
+        let catalog = editor.block_types().get();
         Choices {
             name: catalog
                 .display_name(block_type)

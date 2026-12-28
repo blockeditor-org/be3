@@ -199,7 +199,7 @@ where
 pub(super) fn OrganizationPage(editor: Editor) -> NodeId {
     let block = editor.block_id();
     let settings = create_memo(move || Some(block));
-    let locked = create_memo(move || !editor.blocks().access(block).read().can_manage());
+    let locked = create_memo(move || !editor.blocks().access(block).get().can_manage());
     view! {
         <Page>
             <Section grouped=true title="Sharing and workspaces" description={ABOUT}>

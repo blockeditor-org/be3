@@ -174,7 +174,7 @@ impl BlockGame {
             .shown
             .get()
             .filter(|shown| *shown < table.history.len());
-        let editable = self.editor.editable().read();
+        let editable = self.editor.editable().get();
         let Some(shown) = shown else {
             return GameSnapshot::screen(live, seat, editable, table, None);
         };
@@ -318,7 +318,7 @@ impl GameCreation {
                 Some(
                     watched
                         .as_ref()
-                        .and_then(|(_, list)| list.read().ok()?.into_iter().next())
+                        .and_then(|(_, list)| list.get().ok()?.into_iter().next())
                         .and_then(|info| info.name())
                         .unwrap_or_else(|| "Game module".to_owned()),
                 )

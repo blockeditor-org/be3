@@ -36,12 +36,12 @@ impl be_sdk_beui::BeuiRoot for TagsRoot {
 
 fn owner_name(editor: Editor) -> Option<String> {
     let blocks = editor.blocks();
-    let parent = blocks.info(editor.block_id()).read()?.parent?.block()?;
-    let held = blocks.info(parent).read()?;
+    let parent = blocks.info(editor.block_id()).get()?.parent?.block()?;
+    let held = blocks.info(parent).get()?;
     if held.block_type == SettingsContent::CONTENT_TYPE {
         return None;
     }
-    Some(held.label(editor.block_types().read().as_ref()).name)
+    Some(held.label(editor.block_types().get().as_ref()).name)
 }
 
 #[component]
@@ -178,14 +178,14 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
 #[component]
 fn TaggedBlock(editor: Editor, block: Uuid) -> NodeId {
     let label = move || {
-        let types = editor.block_types().read();
-        editor.blocks().info(block).read().map_or_else(
+        let types = editor.block_types().get();
+        editor.blocks().info(block).get().map_or_else(
             || "A block you can't open".to_owned(),
             |info| info.label(types.as_ref()).name,
         )
     };
     let open = move || {
-        if let Some(info) = editor.blocks().info(block).read() {
+        if let Some(info) = editor.blocks().info(block).get() {
             editor.host().open_block(block, info.block_type);
         }
     };

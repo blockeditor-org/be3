@@ -843,11 +843,11 @@ pub fn watch_inverses(
                     .blocks(be_sdk_beui::BlockQuery::Backrefs(target)),
             ));
         }
-        let Some((_, backrefs)) = held.as_ref().filter(|(_, list)| list.read().is_ok()) else {
+        let Some((_, backrefs)) = held.as_ref().filter(|(_, list)| list.get().is_ok()) else {
             return;
         };
         let mut sources: Vec<Uuid> = backrefs
-            .read()
+            .get()
             .unwrap_or_default()
             .into_iter()
             .filter(|info| {
@@ -963,7 +963,7 @@ pub fn watch_row_labels(
             let refused = |database: &Uuid| {
                 blocks
                     .info(*database)
-                    .read()
+                    .get()
                     .is_some_and(|info| info.no_access())
             };
             databases

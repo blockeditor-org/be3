@@ -25,7 +25,7 @@ editor.then(editor.paste_blocks(&ids, editor.here()), move |pasted| add(pasted))
 
 ```rust
 impl<T> Live<T> {
-    pub fn get(&self) -> T;
+    pub fn current(&self) -> T;
     pub fn on_change(&self, run: impl Fn() + 'static) -> Subscription;
 }
 ```
@@ -53,11 +53,12 @@ long as the `Subscription` it returns.
   is called in the turn too. The answer to an `Asked` is not held for a turn: it runs as it comes, also
   while the editor is hidden, as now.
 
-With beui, a `Live<T>` is read in two ways, and a callback lasts as long as the scope that sets it:
+With beui, a `Live<T>` is read as any signal is, and a callback lasts as long as the scope that sets it:
 
 ```rust
 let can_undo = editor.history(block).signal();  // a Memo, to hand to a component or a closure
-let label = editor.info(block).read();          // the value, tracked by the effect or memo it is read in
+let info = editor.info(block).get();            // the value, tracked by the effect or memo it is read in
+let info = editor.info(block).current();        // the value, which nothing follows
 keep(editor.on_channel(move |event| ...));      // until this scope goes
 ```
 
@@ -103,7 +104,7 @@ fn block_sizes(&self, query: BlockQuery) -> Live<Option<HashMap<Uuid, BlockSize>
 fn info(&self, block: Uuid) -> Live<Option<BlockInfo>>;
 fn access(&self, block: Uuid) -> Live<AccessLevel>;
 fn members(&self) -> Live<Ready<Vec<BlockMember>>>;
-fn block_types(&self) -> Live<Ready<Rc<BlockCatalog>>>;
+fn block_types(&self) -> Live<Rc<BlockCatalog>>;
 fn search(&self, search: Search) -> Live<Option<SearchResults>>;
 fn stored_head(&self, block: Uuid) -> Live<Ready<HeadRead>>;
 fn artifact(&self, block: Uuid) -> Live<Option<ArtifactState>>;
@@ -399,7 +400,7 @@ fn paste_image(editor: Editor, chat: Chat, me: Uuid, composer: Composer, file: P
 ```rust
 let dependencies = editor.blocks(BlockQuery::References(editor.block_id())).signal();
 let labels = create_memo(move || {
-    let types = editor.block_types().read()?;
+    let types = editor.block_types().get();
     Ok(dependencies.get()?.iter().map(|to| (to.id, to.label(types.as_ref()))).collect())
 });
 

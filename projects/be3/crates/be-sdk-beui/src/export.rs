@@ -361,7 +361,7 @@ impl ArtifactRun {
             // made of it.
             let listed = reader.blocks().blocks(BlockQuery::Block(target));
             let described = create_memo(move || {
-                listed.read().map(|listed| {
+                listed.get().map(|listed| {
                     listed.into_iter().next().map_or((false, None), |info| {
                         (
                             info.metadata.contains(&be_block_content::ARTIFACT),
@@ -504,7 +504,7 @@ pub(crate) fn ExportDialog(
     let title = create_memo(move || {
         let label = source
             .block_types()
-            .read()
+            .get()
             .exporters(source_type)
             .iter()
             .find(|listed| listed.name == name)
