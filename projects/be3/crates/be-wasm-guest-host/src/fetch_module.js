@@ -16,11 +16,17 @@ export async function fetchModule(url) {
     let waiting;
     const heard = () => {
         clearTimeout(waiting);
-        waiting = setTimeout(() => fetching.abort(new Error(`${url} stopped downloading`)), SILENCE);
+        const due = Date.now() + SILENCE;
+        waiting = setTimeout(() => {
+            // Well past its time, this device slept, and so did the download.
+            if (Date.now() > due + 5_000) heard();
+            else fetching.abort(new Error(`${url} stopped downloading`));
+        }, SILENCE);
     };
     heard();
     try {
         const response = await fetch(url, { signal: fetching.signal });
+        heard();
         if (!response.ok) {
             throw new Error(`${url} could not be fetched: ${response.status}`);
         }
