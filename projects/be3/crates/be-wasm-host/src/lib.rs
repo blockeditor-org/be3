@@ -4,6 +4,7 @@
 //! its own; modules are compiled once and shared between isolates; the gpu and transport imports
 //! are fast-API calls where memories stay put (gpu.rs).
 
+pub mod ahead;
 mod cache;
 pub mod capabilities;
 mod clock;
@@ -276,7 +277,11 @@ impl Host {
         entry: &str,
         read: impl Fn(&str) -> Result<Stored, String> + Sync,
     ) -> Result<App, String> {
-        self.load_beside(Code::Bytes(read(entry)?.into_bytes()?), &read)
+        let code = match ahead::take(entry).filter(|_| !self.is_pure()) {
+            Some(module) => Code::Ahead(module),
+            None => Code::Bytes(read(entry)?.into_bytes()?),
+        };
+        self.load_beside(code, &read)
     }
 
     /// Loads a module compiled already, reading the libraries it names by their file names
@@ -574,6 +579,8 @@ pub(crate) struct Setup {
 pub(crate) enum Code {
     Bytes(Vec<u8>),
     Compiled(sandbox::ModuleId, Module),
+    /// One compiled from the bytes it was read as (`ahead::start`).
+    Ahead(Module),
 }
 
 impl Running {
@@ -656,7 +663,7 @@ impl Running {
                 };
                 engine::Loading::Read(engine::Source::whole(bytes)?)
             }
-            Code::Compiled(_, module) => engine::Loading::Compiled(module),
+            Code::Compiled(_, module) | Code::Ahead(module) => engine::Loading::Compiled(module),
         };
         let program = host.program(scope, app, beside)?;
         modules.extend(program.modules().iter().map(Arc::clone));
@@ -955,6 +962,9 @@ impl App {
                 module: match &code {
                     Code::Bytes(bytes) => be_wasm_dylink::sha256(bytes),
                     Code::Compiled(id, _) => *id,
+                    Code::Ahead(module) => {
+                        be_wasm_dylink::sha256(module.module.get_wire_bytes_ref())
+                    }
                 },
                 memory_limit: host.memory_limit,
                 at: Duration::from_nanos(wasi::wall(&host.clock)),

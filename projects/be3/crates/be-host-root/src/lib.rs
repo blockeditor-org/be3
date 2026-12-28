@@ -17,6 +17,10 @@ use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules};
 /// with the host (projects/be3/crates/be-root/BUCK).
 pub const BE_ROOT: &str = "be_root.wasm";
 
+/// The module of the instance be-root spawns first, and shows nothing until it answers: compiled while
+/// the root is loaded (`be_wasm_host::ahead`), as `web/host.js` has the page do.
+pub const BLOCK_STACK: &str = "stack.wasm";
+
 /// The root that shows be-root's windows in space over it, under `BEUI_LAYERS=space`
 /// (projects/be3/crates/be-space).
 pub const BE_SPACE: &str = "be_space.wasm";
@@ -143,6 +147,11 @@ pub struct RootStart {
 pub fn start_root(root: &str, start: RootStart) -> Result<be_wasm_root_host::Root, String> {
     be_wasm_guest_host::shipped_path(root)?;
     let host = be_wasm_host::Host::drawing(start.display.clone())?;
+    if root == BE_ROOT
+        && let Err(error) = be_wasm_host::ahead::start(BLOCK_STACK, be_host_shipped::open)
+    {
+        eprintln!("{error}");
+    }
     let holds = root_holds(&start);
     // The root's own sleeps and monotonic clock follow the host's frame clock, as the timers it
     // grants its instances do: one clock for all of them.
@@ -189,3 +198,6 @@ fn start_alone(
         .with_fallbacks(root_fallbacks)
         .with_device(device))
 }
+
+#[cfg(test)]
+mod tests;
