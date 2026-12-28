@@ -63,8 +63,8 @@ pub trait DocumentFile: Root {
 
     fn to_file(content: &Document<Self>) -> Vec<u8>;
 
-    fn file_type(_: &Document<Self>) -> (&'static str, &'static str) {
-        ("", "application/octet-stream")
+    fn file_type(_: &Document<Self>) -> (String, &'static str) {
+        (String::new(), "application/octet-stream")
     }
 
     fn from_file(
@@ -119,7 +119,7 @@ impl<R: DocumentFile> FileForm for Document<R> {
         Some(PlainFile {
             bytes: R::to_file(self),
             name: None,
-            extension: extension.to_owned(),
+            extension,
             media_type: media_type.to_owned(),
         })
     }

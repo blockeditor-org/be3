@@ -23,13 +23,13 @@ fn text_merges_line_by_line_and_marks_real_conflicts() {
     );
 
     let retyped = TextBlock::new("one\ntwo\nthree\n")
-        .with_language(TextLanguage::Rust)
+        .with_language(TextLanguage::of("rs"))
         .content();
     let merged = TextContent::merge3(&base, &retyped, &base);
     assert!(merged.is_clean());
-    assert_eq!(merged.value().root().language, TextLanguage::Rust);
+    assert_eq!(merged.value().root().language, TextLanguage::of("rs"));
 
     let merged = TextContent::merge3(&base, &base, &retyped);
-    assert_eq!(merged.value().root().language, TextLanguage::Rust);
+    assert_eq!(merged.value().root().language, TextLanguage::of("rs"));
     assert_eq!(base.name().as_deref(), Some("one"));
 }

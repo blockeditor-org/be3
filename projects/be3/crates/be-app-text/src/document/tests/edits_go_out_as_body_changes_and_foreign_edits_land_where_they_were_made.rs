@@ -32,7 +32,9 @@ fn edits_go_out_as_body_changes_and_foreign_edits_land_where_they_were_made() {
         })
     );
     assert!(
-        !document.apply(&TextBlock::set_language(be_type_text::TextLanguage::Rust)),
+        !document.apply(&TextBlock::set_language(be_type_text::TextLanguage::of(
+            "rs"
+        ))),
         "a header change is left to a whole adoption"
     );
 }

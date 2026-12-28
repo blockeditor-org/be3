@@ -8,17 +8,15 @@ use be_block_content::plain::extension;
 use be_block_content::{ChildChange, Root, SearchDocument};
 use be_sdk_type_guest::DocumentFile;
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
-pub enum TextLanguage {
-    #[default]
-    #[schema(default)]
-    Markdown,
-    PlainText,
-    Rust,
-    Zig,
-    Toml,
-}
+/// The longest extension a text keeps as its language.
+const LONGEST_EXTENSION: usize = 16;
+
+/// What a text is written in, named by the extension of a file of it: Markdown for the default,
+/// which holds none. Any name may be held, so a build that knows no such language still edits the
+/// text, as plain, and keeps the name for the file it exports and for a build that does.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct TextLanguage(String);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
@@ -57,23 +55,33 @@ pub struct TextBlock {
 
 pub type TextContent = Document<TextBlock>;
 
-pub fn language_of(extension: &str) -> TextLanguage {
-    match extension {
-        "md" | "markdown" => TextLanguage::Markdown,
-        "rs" => TextLanguage::Rust,
-        "zig" => TextLanguage::Zig,
-        "toml" => TextLanguage::Toml,
-        _ => TextLanguage::PlainText,
+impl TextLanguage {
+    /// The language of a file ending in `extension`: plain text for one that names none.
+    pub fn of(extension: &str) -> Self {
+        let named = (1..=LONGEST_EXTENSION).contains(&extension.len())
+            && extension.bytes().all(|byte| byte.is_ascii_alphanumeric());
+        Self(match extension {
+            "md" | "markdown" => String::new(),
+            extension if named => extension.to_owned(),
+            _ => "txt".to_owned(),
+        })
     }
-}
 
-pub fn text_file_type(language: TextLanguage) -> (&'static str, &'static str) {
-    match language {
-        TextLanguage::Markdown => ("md", "text/markdown"),
-        TextLanguage::PlainText => ("txt", "text/plain"),
-        TextLanguage::Rust => ("rs", "text/x-rust"),
-        TextLanguage::Zig => ("zig", "text/x-zig"),
-        TextLanguage::Toml => ("toml", "application/toml"),
+    pub fn extension(&self) -> &str {
+        match self.0.as_str() {
+            "" => "md",
+            extension => extension,
+        }
+    }
+
+    fn media_type(&self) -> &'static str {
+        match self.extension() {
+            "md" => "text/markdown",
+            "rs" => "text/x-rust",
+            "zig" => "text/x-zig",
+            "toml" => "application/toml",
+            _ => "text/plain",
+        }
     }
 }
 
@@ -283,8 +291,9 @@ impl DocumentFile for TextBlock {
             .unwrap_or_default()
     }
 
-    fn file_type(content: &Document<Self>) -> (&'static str, &'static str) {
-        text_file_type(content.field(ObjectId::ROOT, Self::LANGUAGE))
+    fn file_type(content: &Document<Self>) -> (String, &'static str) {
+        let language = content.field(ObjectId::ROOT, Self::LANGUAGE);
+        (language.extension().to_owned(), language.media_type())
     }
 
     fn from_file(
@@ -298,7 +307,7 @@ impl DocumentFile for TextBlock {
         let Some(current) = current else {
             return Some(
                 Self::new(bytes)
-                    .with_language(language_of(&extension(name)))
+                    .with_language(TextLanguage::of(&extension(name)))
                     .content(),
             );
         };
