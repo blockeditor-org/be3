@@ -497,7 +497,10 @@ impl Workspace {
         for request in self.host().take_show_requests() {
             // One of the tabs shown last, which the session holds the views of.
             if request.via.is_some() && request.via == self.editor.view_block() {
-                self.show_recent(request.block_id);
+                let shown = self.show_recent(request.block_id);
+                if let Some(tab) = shown.filter(|_| request.keyboard) {
+                    self.layout().give_keyboard(&tab);
+                }
                 continue;
             }
             let landing = request.block_type == WORKSPACE_TYPE && request.editor.is_none();
@@ -941,7 +944,7 @@ impl Workspace {
 
     /// Shows the document of a tab shown last whose view is `view`. One that is closed is opened
     /// as it was, with those of its documents that are not open elsewhere since.
-    fn show_recent(&self, view: Uuid) {
+    fn show_recent(&self, view: Uuid) -> Option<TabId> {
         let inner = self.state.value();
         let open = self.views.with_untracked(|views| {
             let mut views = views.iter();
@@ -949,13 +952,12 @@ impl Workspace {
         });
         if let Some(tab) = open {
             inner.layout.open(&tab);
-            return;
+            return Some(tab);
         }
         let is = |held: &SavedDocument| held.view.block() == Some(view);
-        let recent = self.recent().0.into_iter();
-        let Some(closed) = recent.into_iter().find(|tab| tab.documents.iter().any(is)) else {
-            return;
-        };
+        let mut recent = self.recent().0.into_iter();
+        let closed = recent.find(|tab| tab.documents.iter().any(is))?;
+        let number = closed.documents.iter().find(|held| is(held))?.tab;
         let mut tabs = self.tabs.get_untracked();
         let mut views = self.views.get_untracked();
         let mut opened = HashMap::new();
@@ -981,6 +983,7 @@ impl Workspace {
         inner.layout.put_back(part);
         self.views.set(views);
         self.tabs.set(tabs);
+        opened.get(&TabId::new(number)).copied()
     }
 
     /// A view for `item`: the one it was last closed with, else a new one.
@@ -1693,7 +1696,7 @@ pub fn ClosedTab(workspace: Workspace, view: Uuid) -> DockNode {
             id={view.to_string()}
             title
             icon
-            on_open={move || workspace.show_recent(view)}
+            on_open={move || drop(workspace.show_recent(view))}
         />
     }
 }

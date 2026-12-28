@@ -35,7 +35,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
   keeps its reference to one, whose content may not survive an update;
 - what a device or a person has set up: settings, profiles and their display and input settings, an
   organization's policies, sessions and tabs. Freezing them takes more than marking them: the values
-  an edit writes back whole keep the fields they do not know (`RecentBlock`, `Arrangement`,
+  an edit writes back whole keep the fields they do not know (`SavedDocument`, `Arrangement`,
   `ScreenPlace`, `OfflineChoice` and the preferences);
 - journals: the edits no seal holds yet are lost by an update that changes a format they are written in
   (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md;
