@@ -11,6 +11,6 @@ fn on_a_phone_back_from_a_document_with_tabs_of_its_own_closes_it() {
     host.run(&["back"]);
     host.pause(1000);
     host.wait("TreeItem \"beui demo\"");
-    host.wait("Button \"No open tabs\"");
+    nothing_open(&mut host);
     host.close();
 }

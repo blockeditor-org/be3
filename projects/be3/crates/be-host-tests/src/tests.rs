@@ -284,6 +284,7 @@ mod on_a_phone_a_sheet_a_menus_row_opens_in_another_app_takes_its_place;
 mod on_a_phone_a_start_shows_nothing_and_then_the_whole_screen;
 mod on_a_phone_a_start_that_records_shows_the_strip_with_the_first_screen;
 mod on_a_phone_a_start_whose_workspace_hangs_shows_a_bar_and_later_the_menu;
+mod on_a_phone_a_swipe_on_the_title_goes_to_the_next_document_of_the_tab;
 mod on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage;
 mod on_a_phone_back_at_the_accounts_leaves_the_app;
 mod on_a_phone_back_closes_a_dialog_and_with_none_open_leaves_the_app;
@@ -293,8 +294,8 @@ mod on_a_phone_back_leaves_each_document_opened_from_the_files;
 mod on_a_phone_every_kind_of_page_runs_on_beneath_the_bar;
 mod on_a_phone_no_app_steps_as_a_page_slides_back;
 mod on_a_phone_pages_run_on_beneath_the_bar;
+mod on_a_phone_rename_is_first_in_more_and_opens_a_sheet;
 mod on_a_phone_renaming_a_canvas_opens_a_sheet;
-mod on_a_phone_tapping_a_blocks_name_renames_it_in_a_sheet;
 mod on_a_phone_the_files_are_under_whatever_the_app_opens_on;
 mod on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops;
 mod on_a_phone_the_files_wait_beneath_a_text_however_long_it_is_read;
@@ -650,6 +651,15 @@ fn choose_type(host: &mut HostTest, label: &str) {
     host.run(&["settle"]);
     host.click(&format!("ListBoxOption \"{label}\" selected #picker.item."));
     host.gone("#picker.search");
+}
+
+/// Checks in the list a phone's title opens that no document is open, and closes it.
+fn nothing_open(host: &mut HostTest) {
+    host.click("#dock.switch");
+    host.wait("Nothing else is open.");
+    host.run(&["back"]);
+    host.pause(600);
+    host.gone("#sheet.handle");
 }
 
 fn row_menu(host: &mut HostTest, title: &str) -> String {

@@ -286,7 +286,7 @@ thread_local! {
 }
 
 /// Hands the enclosing tab's menu to the dock: shown behind More, with `.pin(..)` actions moved into
-/// the bar (`Pin::Title` becomes the stacked bar's title button).
+/// the bar.
 pub fn dock_menu(items: Memo<Vec<MenuNode>>) {
     let Some(DockTabMenu { tab, menu }) = use_context::<DockTabMenu>() else {
         return;
