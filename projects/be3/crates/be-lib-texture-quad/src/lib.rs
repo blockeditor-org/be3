@@ -304,6 +304,7 @@ impl Pipelines {
 }
 
 struct Prepared {
+    device: wgpu::Device,
     buffer: wgpu::Buffer,
     group: wgpu::BindGroup,
     capacity: usize,
@@ -329,7 +330,9 @@ impl Quads {
             .collect();
         let mut held = self.0.borrow_mut();
         let needed = shown.len().max(1);
-        if held.as_ref().is_none_or(|held| held.capacity < needed) {
+        // One made on a device that was lost since is of no use on the one in its place.
+        let serves = |held: &Prepared| held.device == pipelines.device && held.capacity >= needed;
+        if !held.as_ref().is_some_and(serves) {
             let capacity = needed.next_power_of_two();
             let buffer = pipelines.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("texture quad placements"),
@@ -352,6 +355,7 @@ impl Quads {
                     }],
                 });
             *held = Some(Prepared {
+                device: pipelines.device.clone(),
                 buffer,
                 group,
                 capacity,
