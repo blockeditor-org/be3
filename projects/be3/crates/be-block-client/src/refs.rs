@@ -1526,8 +1526,8 @@ impl State {
                 return Err(error);
             }
             // What is made here of a block goes by its summary until it is listed again.
-            let made_in = state.set_aside_places();
-            (state.summaries).retain(|block, _| own.contains(block) || made_in.contains(block));
+            let places = state.places_to_make_in();
+            (state.summaries).retain(|block, _| own.contains(block) || places.contains(block));
             let stays = |row: &&Row| {
                 row.table == Table::Summary
                     && (row.key()).is_ok_and(|block| state.summaries.contains_key(&block))
@@ -1574,13 +1574,20 @@ impl State {
             .collect()
     }
 
-    /// The blocks that creations set aside were to be made in, whose summaries say whether they may
-    /// be made again (`Peer::access_again`), so they are kept as long.
-    fn set_aside_places(&self) -> HashSet<Uuid> {
-        self.unsent
-            .iter()
+    /// The blocks that what the server does not have yet, waiting or set aside, is to be made in.
+    /// Their summaries say whether it may be made there (`Peer::access_again`), so they are kept as
+    /// long, one saying that access was lost too.
+    fn places_to_make_in(&self) -> HashSet<Uuid> {
+        let waiting = self.outbox.values().filter_map(|op| match op {
+            Op::Create(creation) => Some(creation.block),
+            _ => None,
+        });
+        let set_aside = (self.unsent.iter())
             .filter(|(block, unsent)| unsent.holds_creation_of(**block))
-            .filter_map(|(block, _)| self.summaries.get(block)?.parent?.block())
+            .map(|(block, _)| *block);
+        waiting
+            .chain(set_aside)
+            .filter_map(|block| self.summaries.get(&block)?.parent?.block())
             .collect()
     }
 
@@ -4334,8 +4341,8 @@ impl Refs {
                     rows.push(gone_row(Table::ListingEntry, &listing_entry(listing, left)));
                 }
             }
-            let made_in = state.set_aside_places();
-            for block in gone.difference(&made_in) {
+            let places = state.places_to_make_in();
+            for block in gone.difference(&places) {
                 if state.drop_summary(*block) {
                     rows.push(gone_row(Table::Summary, &block));
                 }
