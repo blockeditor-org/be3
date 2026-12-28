@@ -285,11 +285,12 @@ fn PointList(state: MapState) -> NodeId {
 
 #[component]
 fn PointRow(state: MapState, id: Uuid) -> NodeId {
+    let theme = use_theme();
     let point = create_memo(move || state.points.get().into_iter().find(|point| point.id == id));
     let label = create_memo(move || point_name(&state, point.get()));
     let swatch = create_memo(move || {
         let color = point.get()?.color;
-        Some(TextColor::Custom(marker_color(color).into()))
+        Some(TextColor::Custom(theme.own_color(marker_color(color))))
     });
     let element_test_id = format!("map.point.{id}");
     view! {

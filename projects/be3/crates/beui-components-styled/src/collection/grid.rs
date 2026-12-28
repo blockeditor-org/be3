@@ -1,7 +1,6 @@
 use std::hash::Hash;
 
 use super::{OUTLINE_WIDTH, RenameField, highlight, mute, part_id};
-use crate::focus_ring::FocusRing;
 use crate::frame::{Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
@@ -78,7 +77,6 @@ where
     let picture = create_memo(move || Length::Size(size.get().picture()));
     let leading = leading.call(handle);
     view! {
-        <FocusRing focused={focused} radius=Radius::Md>
             <unstyled::CollectionEntryArea>
                 <Frame
                     @test_id={part_id(named, "row")}
@@ -86,6 +84,7 @@ where
                     radius=Radius::Md
                     fill={fill}
                     border={border}
+                    focus={focused}
                 >
                     <Frame width height>
                         <List align=Align::Center justify=Justify::Center spacing=Space::Xs>
@@ -105,6 +104,5 @@ where
                     </Frame>
                 </Frame>
             </unstyled::CollectionEntryArea>
-        </FocusRing>
     }
 }

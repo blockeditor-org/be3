@@ -199,8 +199,8 @@ fn SelectPanel(popup: PopupHandle) -> NodeId {
 
 fn option_background(highlighted: bool, hovered: bool) -> ColorRole {
     match (highlighted, hovered) {
-        (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Surface,
+        (true, _) => ColorRole::Picked,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     }
 }

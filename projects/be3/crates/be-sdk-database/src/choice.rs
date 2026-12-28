@@ -118,8 +118,7 @@ fn choice_literal(color: ChoiceColor, kind: ThemeKind) -> Color32 {
     };
     let (red, green, blue) = match kind {
         ThemeKind::Dark | ThemeKind::OledDark => dark,
-        ThemeKind::Light => light,
-        ThemeKind::EPaper => return Color32::from_gray(30),
+        ThemeKind::Light | ThemeKind::EPaper => light,
     };
     Color32::from_rgb(red, green, blue)
 }

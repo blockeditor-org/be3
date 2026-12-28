@@ -42,7 +42,7 @@ pub fn TileButton(
             on_click={on_click}
         >|handle: unstyled::ButtonHandle| {
             let fill = create_memo(move || match (selected.get(), handle.hovered.get()) {
-                (true, _) => ColorRole::AccentSoft,
+                (true, _) => ColorRole::Picked,
                 (false, true) => ColorRole::State(StateShade::Hover),
                 (false, false) => ColorRole::None,
             });
