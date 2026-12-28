@@ -3,7 +3,7 @@ be3
 be3 is the block editor: be-host, the block stack and its server, the apps and their block types, beui, and the tabletop games. The repository's AGENTS.md says what every project shares (projects/monorepo/guides/projects.md).
 
 Guides:
-- projects/be3/VISION.md: what be3 is meant to become: its principles, what blocks, apps and servers must do, and which apps it ships; long-term goals only, not what is built
+- projects/be3/VISION.md: what be3 and beui are each meant to become: their principles, what blocks, apps, servers and the toolkit must do, and which apps be3 ships; long-term goals only, not what is built
 - projects/be3/guides/adding_a_block.md
 - projects/be3/guides/adding_a_game.md
 - projects/be3/guides/adding_an_app.md: writing an app (an editor): the package, the editor component, content and gestures, testing, the manifest, what an app may depend on, building
