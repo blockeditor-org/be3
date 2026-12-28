@@ -361,7 +361,6 @@ pub enum LayerPlacement {
 pub struct Scrim {
     pub rect: Rect,
     pub color: Color32,
-    pub radius: f32,
 }
 
 /// One escaped layer, painted into a surface of its own. `rect`, `painted` and `floating`

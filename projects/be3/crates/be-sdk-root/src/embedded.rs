@@ -2034,7 +2034,7 @@ impl Embedded {
                 let scrim = state.scrims.get(screen).map(|scrim| {
                     let id = LayerId::scrim_of(layer.id);
                     let rect = scrim.rect.translate(shift);
-                    Layer::filled(id, rect, scrim.radius, rgba(scrim.color))
+                    Layer::filled(id, rect, rgba(scrim.color))
                 });
                 Some(AnchoredView {
                     layer,
@@ -2597,7 +2597,7 @@ impl DockUpdates {
 pub struct AnchoredView {
     /// The layer showing it where it hangs.
     pub layer: Layer,
-    /// The layer filling what it dims, right under its own.
+    /// The layer filling what it says it dims, to go right under its own.
     pub scrim: Option<Layer>,
     pub placement: AnchoredPlacement,
     /// The screen the app opened for it.
@@ -3426,8 +3426,7 @@ impl State {
                         Some(scrim) => self.scrims.insert(report.screen, scrim),
                         None => self.scrims.remove(&report.screen),
                     };
-                    let place = |scrim: Scrim| (scrim.rect, scrim.radius);
-                    if was.map(place) != report.scrim.map(place) {
+                    if was.map(|scrim| scrim.rect) != report.scrim.map(|scrim| scrim.rect) {
                         changed();
                     }
                     match &report.anchored {
