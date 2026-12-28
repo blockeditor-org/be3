@@ -7211,24 +7211,25 @@ fn fail(
     after: Option<Duration>,
 ) {
     use be_wasm_stack_api::{Keeps, KeptOrganization, NotOpened, OpeningFailure, Tries};
+    // What is tried again came from the server: starting over here mends none of it.
+    let misread = error.misread().filter(|_| after.is_none());
+    let keeps = || match super::refs(config).is_ok() {
+        true => Keeps::Organization(KeptOrganization {
+            account: config.account.into_bytes(),
+            organization: config.organization.into_bytes(),
+        }),
+        // Not even the file it is in, which every organization shares.
+        false => Keeps::Organizations,
+    };
     let failure = OpeningFailure {
-        why: match error {
-            // What is tried again came from the server: starting over here mends none of it.
-            _ if after.is_none() && error.misread().is_some() => {
-                NotOpened::Unreadable(match super::refs(config).is_ok() {
-                    true => Keeps::Organization(KeptOrganization {
-                        account: config.account.into_bytes(),
-                        organization: config.organization.into_bytes(),
-                    }),
-                    // Not even the file it is in, which every organization shares.
-                    false => Keeps::Organizations,
-                })
-            }
-            ClientError::Incompatible { .. } => NotOpened::OtherBuild,
-            _ if error.is_unreachable() => NotOpened::Unreached,
-            _ => NotOpened::Other,
+        why: match (misread, error) {
+            (Some(Misread::Damaged), _) => NotOpened::Unreadable(keeps()),
+            (Some(Misread::Newer), _) => NotOpened::Newer(keeps()),
+            (None, ClientError::Incompatible { .. }) => NotOpened::OtherBuild,
+            (None, _) if error.is_unreachable() => NotOpened::Unreached,
+            (None, _) => NotOpened::Other,
         },
-        detail: match error.misread().filter(|_| after.is_none()) {
+        detail: match misread {
             Some(_) => format!("This device's copy of the blocks does not read: {error}"),
             None => error.to_string(),
         },

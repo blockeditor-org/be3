@@ -304,7 +304,7 @@ impl AccountStore {
             .get(key)
             .map(|value| be_wasm_schema::decode(value));
         value.transpose().map_err(|error| {
-            HostStateError::unreadable(format!("The accounts' {key} does not read: {error}"))
+            HostStateError::from(error).of(&format!("The accounts' {key} does not read"))
         })
     }
 
@@ -372,9 +372,8 @@ impl AccountStore {
         &self,
         saved: &SavedAccount,
     ) -> Result<Option<Organization>, HostStateError> {
-        self.setting(&organization_key(saved)).map_err(|error| {
-            HostStateError::unreadable(format!("The saved organization does not read: {error}"))
-        })
+        self.setting(&organization_key(saved))
+            .map_err(|error| error.of("The saved organization does not read"))
     }
 
     pub fn set_last_organization_details(
@@ -465,14 +464,13 @@ pub struct AccountKeeper {
 
 impl AccountKeeper {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, HostStateError> {
-        let connection = be_host_base::host_state::open(path.as_ref(), SCHEMA)?;
+        let connection = be_host_base::host_state::open(path.as_ref(), &DATABASE)?;
         Ok(Self { connection })
     }
 
     fn in_memory() -> Self {
         let connection = Connection::open_in_memory().expect("in-memory sqlite always opens");
-        be_lib_sqlite_schema::ensure(&connection, SCHEMA)
-            .unwrap_or_else(|_| panic!("in-memory sqlite always initializes"));
+        (DATABASE.prepare(&connection)).expect("in-memory sqlite always initializes");
         Self { connection }
     }
 

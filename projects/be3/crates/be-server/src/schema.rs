@@ -1,3 +1,4 @@
+use be_lib_sqlite_schema::{Database, SchemaError};
 use rusqlite::Connection;
 
 use crate::ServerError;
@@ -5,7 +6,7 @@ use crate::ServerError;
 pub fn initialize(connection: &Connection) -> Result<(), ServerError> {
     connection.pragma_update(None, "foreign_keys", true)?;
     be_lib_sqlite_schema::use_wal(connection)?;
-    be_lib_sqlite_schema::ensure(connection, SCHEMA)?;
+    prepare(connection)?;
     connection.execute(
         "INSERT INTO database_instance (id) SELECT randomblob(16)
          WHERE NOT EXISTS (SELECT 1 FROM database_instance)",
@@ -13,6 +14,16 @@ pub fn initialize(connection: &Connection) -> Result<(), ServerError> {
     )?;
     Ok(())
 }
+
+/// Brings a server's database, or one in a backup of it, to what this build reads.
+pub fn prepare(connection: &Connection) -> Result<(), SchemaError> {
+    DATABASE.prepare(connection)
+}
+
+const DATABASE: Database = Database {
+    schema: SCHEMA,
+    steps: &[],
+};
 
 const SCHEMA: &str = "
     CREATE TABLE accounts (

@@ -8,10 +8,15 @@ use std::{
 };
 
 use be_block_store::StoreError;
-use be_lib_sqlite_schema::SchemaError;
+use be_lib_sqlite_schema::{Database, SchemaError};
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::{Row, Scope, Table};
+
+const DATABASE: Database = Database {
+    schema: SCHEMA,
+    steps: &[],
+};
 
 const SCHEMA: &str = "
     CREATE TABLE refs (
@@ -67,9 +72,14 @@ impl SqliteRefs {
         connection
             .pragma_update(None, "synchronous", "NORMAL")
             .map_err(failed)?;
-        be_lib_sqlite_schema::ensure(&connection, SCHEMA).map_err(|error| match error {
-            SchemaError::Mismatch(_) => StoreError::Newer,
+        DATABASE.prepare(&connection).map_err(|error| match error {
+            SchemaError::Newer(_) => StoreError::Newer,
+            SchemaError::Mismatch(_) => {
+                tracing::error!("the refs do not open: {error}");
+                StoreError::Corrupt
+            }
             SchemaError::Database(error) => failed(error),
+            SchemaError::Step { .. } => StoreError::Io(std::io::Error::other(error)),
         })?;
         Ok(Self {
             held: Mutex::new(Held {
