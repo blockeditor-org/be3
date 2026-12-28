@@ -1,4 +1,5 @@
 use super::*;
 
 mod a_module_is_found_by_its_hash_in_a_build_named;
+mod a_deliver_says_each_touch_and_of_typed_text_only_its_length;
 mod a_picture_on_a_larger_texture_differs_only_where_it_shows_something_else;
