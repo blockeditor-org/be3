@@ -167,7 +167,7 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
     let listed = editor.blocks().blocks(BlockQuery::Block(block));
     let name = create_memo(move || {
         listed
-            .read()
+            .get()
             .ok()
             .and_then(|list| list.into_iter().next())
             .and_then(|info| info.name())

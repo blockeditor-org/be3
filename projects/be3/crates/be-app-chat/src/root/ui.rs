@@ -216,14 +216,14 @@ fn attached(editor: Editor, block: Uuid) -> Attached {
     let found = create_signal(HashMap::new());
     create_binding(move || {
         let mut known = HashMap::new();
-        if let Ok(blocks) = references.read() {
+        if let Ok(blocks) = references.get() {
             known.extend(
                 blocks
                     .into_iter()
                     .map(|info| (info.id, (info.block_type, false))),
             );
         }
-        if let Ok(blocks) = children.read() {
+        if let Ok(blocks) = children.get() {
             known.extend(
                 blocks
                     .into_iter()
@@ -370,7 +370,7 @@ fn PendingChip(editor: Editor, pending: Pending, link_id: String) -> NodeId {
     // not a deleted block's.
     let glyph = create_memo(move || {
         be_sdk_beui::be_sdk_ui::BlockLabel::new(
-            editor.block_types().read().as_ref(),
+            editor.block_types().get().as_ref(),
             pending.block_type,
             None,
             false,

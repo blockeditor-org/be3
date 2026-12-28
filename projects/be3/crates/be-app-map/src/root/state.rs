@@ -90,7 +90,7 @@ impl MapState {
             .blocks(BlockQuery::References(editor.block_id()))
             .signal();
         let labels = create_memo(move || {
-            let types = editor.block_types().read();
+            let types = editor.block_types().get();
             Ok(references
                 .get()?
                 .into_iter()
@@ -248,9 +248,9 @@ impl MapState {
 
     /// The camera the map's canvas is handed: the anchored one, in the canvas's own points.
     pub(crate) fn camera(&self) -> Option<CanvasView> {
-        self.editor.canvas().read();
+        self.editor.canvas().get();
         self.anchor.track();
-        let corner = self.editor.canvas_rect().read().min.to_vec2();
+        let corner = self.editor.canvas_rect().get().min.to_vec2();
         self.anchored_camera()
             .map(|camera| CanvasView::new(camera.origin - corner, camera.scale))
     }
@@ -289,9 +289,9 @@ impl MapState {
 
     /// What of the map its canvas draws, beneath what covers it too.
     pub(crate) fn drawn(&self) -> Rect {
-        self.editor.canvas().read();
+        self.editor.canvas().get();
         self.anchor.track();
-        let canvas = self.editor.canvas_rect().read();
+        let canvas = self.editor.canvas_rect().get();
         let screen = match self.host_camera().is_some() && canvas.is_positive() {
             true => canvas,
             false => self.content_rect(),
@@ -300,8 +300,8 @@ impl MapState {
     }
 
     fn visible(&self) -> Rect {
-        self.editor.canvas().read();
-        self.editor.placed().read();
+        self.editor.canvas().get();
+        self.editor.placed().get();
         self.anchor.track();
         let screen = self.screen_rect();
         Rect::from_min_max(self.unscreen(screen.min), self.unscreen(screen.max))

@@ -107,7 +107,7 @@ impl Watched {
 }
 
 fn refs(list: Option<&BlockList>) -> Refs {
-    list.map_or_else(Refs::default, |list| match list.read() {
+    list.map_or_else(Refs::default, |list| match list.get() {
         Ok(list) => Refs {
             state: Ok(()),
             list,
@@ -188,7 +188,7 @@ fn read_item_info(
         references,
         backrefs,
         artifact: dynamic_artifact
-            .then(|| workspace.editor().artifact(item.id).read())
+            .then(|| workspace.editor().artifact(item.id).get())
             .flatten(),
         deleted,
         out_of_reach,

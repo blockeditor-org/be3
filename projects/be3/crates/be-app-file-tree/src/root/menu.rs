@@ -542,7 +542,7 @@ fn BlockItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
                 row.can_edit
                     && editor
                         .block_types()
-                        .read()
+                        .get()
                         .editors_for(row.block_type, row.file_name.as_deref())
                         .len()
                         > 1
@@ -555,7 +555,7 @@ fn BlockItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
                 !row.deleted
                     && row.id.is_some_and(|id| {
                         editor.workspace_of(id).is_some_and(|workspace| {
-                            workspace != id && editor.blocks().access(workspace).read().can_manage()
+                            workspace != id && editor.blocks().access(workspace).get().can_manage()
                         })
                     })
             })
@@ -665,7 +665,7 @@ pub(crate) fn paste_into(tools: RowTools, row: Option<Row>, pasted: ClipItem) {
             let parent = editor
                 .blocks()
                 .info(block)
-                .read()
+                .get()
                 .and_then(|info| info.parent);
             Some(match parent == Some(source) {
                 // Out of there, whether or not that lists it still: a canvas lets go of what

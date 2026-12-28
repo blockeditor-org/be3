@@ -403,7 +403,7 @@ impl Editor {
 
     pub fn read_only(&self) -> Memo<bool> {
         let editable = self.editable();
-        create_memo(move || !editable.read())
+        create_memo(move || !editable.get())
     }
 
     /// The editor's own content, which reads as loading until it arrives.
@@ -655,12 +655,12 @@ impl Editor {
         W::Value: Default,
     {
         let value = self.host().watched::<W>();
-        create_memo(move || value.read().unwrap_or_default())
+        create_memo(move || value.get().unwrap_or_default())
     }
 
     pub fn offered<W: Watched>(&self) -> Memo<bool> {
         let value = self.host().watched::<W>();
-        create_memo(move || value.read().is_some())
+        create_memo(move || value.get().is_some())
     }
 
     /// A watch of `W` of its own, open while `open` reads true. Each time it turns true a new
@@ -749,7 +749,7 @@ impl Editor {
     pub(crate) fn text_scale(&self) -> ReadSignal<TextScale> {
         let on_canvas = self.state().core.on_canvas();
         let person = use_text_scale();
-        create_linked_signal(move || match on_canvas.read() {
+        create_linked_signal(move || match on_canvas.get() {
             true => TextScale::default(),
             false => person.get(),
         })
@@ -1478,7 +1478,7 @@ impl crate::root_settings::SettingsGraph for Editor {
         let state = self.state();
         let mut roots = state.roots.borrow_mut();
         let list = roots.get_or_insert_with(|| self.blocks().blocks(BlockQuery::Roots));
-        list.read().ok().map(|list| {
+        list.get().ok().map(|list| {
             list.into_iter()
                 .filter_map(|info| Some((info.id, info.block_type, info.author?)))
                 .collect()
@@ -1497,7 +1497,7 @@ impl crate::root_settings::SettingsGraph for Editor {
 
     fn unopened(&self, block: Uuid) -> Option<be_block::root_settings::Unopened> {
         use be_block::root_settings::Unopened;
-        let info = self.blocks().info(block).read();
+        let info = self.blocks().info(block).get();
         if (info.as_ref()).is_some_and(|info| info.unreadable == Some(be_sdk::Unreadable::Gone)) {
             return Some(Unopened::ForGood);
         }

@@ -208,8 +208,8 @@ is applied, in registration order. Those of a `Live` wait while
 callbacks run inside `pump` and `operate`. A read between frames (`ready`,
 `read`, `take_projected`) adopts the updates waiting and asks for a pump
 (`on_due`) when it took anything a callback announces. A framework adapts these and nothing
-else: be-sdk-beui reads a `Live` tracked (`LiveExt::read`) or as a memo (`LiveExt::signal`), so
-beui editors never see callbacks. `read` outside a memo waits at the nearest `Loading` while the
+else: be-sdk-beui reads a `Live` tracked (`LiveExt::get`, as any signal) or as a memo (`LiveExt::signal`), so
+beui editors never see callbacks. `get` outside a memo waits at the nearest `Loading` while the
 value has not arrived.
 
 The editor state over `EditorHost` is plain too (`be-sdk/src/editor_state.rs`):

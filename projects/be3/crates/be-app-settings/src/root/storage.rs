@@ -102,12 +102,12 @@ fn BlocksBySize(editor: Editor) -> NodeId {
         None => BlockQuery::Roots,
         Some(block) => BlockQuery::Children(block),
     });
-    let blocks = create_memo(move || editor.blocks().blocks(query.get()).read());
-    let sizes = create_memo(move || editor.blocks().block_sizes(query.get()).read());
+    let blocks = create_memo(move || editor.blocks().blocks(query.get()).get());
+    let sizes = create_memo(move || editor.blocks().block_sizes(query.get()).get());
     let own = create_memo(move || {
         let block = level.get()?;
         let sizes = editor.blocks().block_sizes(BlockQuery::Block(block));
-        Some((block, sizes.read()?.get(&block)?.own))
+        Some((block, sizes.get()?.get(&block)?.own))
     });
     let items = create_memo(move || {
         let (listed, sizes) = (blocks.get().unwrap_or_default(), sizes.get());
@@ -126,7 +126,7 @@ fn BlocksBySize(editor: Editor) -> NodeId {
             })
             .collect();
         items.extend(own.get().and_then(|(block, size)| {
-            let name = editor.blocks().info(block).read()?.file_name();
+            let name = editor.blocks().info(block).get()?.file_name();
             let name = name.unwrap_or_else(|| "This block".to_owned());
             Some(TreemapItem {
                 key: block,

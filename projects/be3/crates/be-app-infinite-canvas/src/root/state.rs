@@ -720,9 +720,9 @@ impl CanvasState {
         let dependencies = editor
             .blocks()
             .blocks(BlockQuery::References(editor.block_id()));
-        let references = create_memo(move || dependencies.read());
+        let references = create_memo(move || dependencies.get());
         let labels = create_memo(move || {
-            let catalog = editor.block_types().read();
+            let catalog = editor.block_types().get();
             Ok(references
                 .get()?
                 .iter()
@@ -735,7 +735,7 @@ impl CanvasState {
         let made = editor
             .blocks()
             .blocks(BlockQuery::Children(editor.block_id()));
-        let children = create_memo(move || made.read());
+        let children = create_memo(move || made.get());
         let types = create_memo(move || {
             let mut types: HashMap<Uuid, Uuid> = children.with(|children| {
                 children
@@ -783,7 +783,7 @@ impl CanvasState {
         let picking_from = create_memo(move || {
             let (stage, at) = (stage.get(), picking_at.get());
             let seen = Rect::from_min_size(Pos2::ZERO, stage.size());
-            camera_view(editor.canvas().read(), editor.world().read(), seen, None)
+            camera_view(editor.canvas().get(), editor.world().get(), seen, None)
                 .map_or(stage.center(), |camera| {
                     camera.to_screen(pos2(at.x, at.y)) + stage.min.to_vec2()
                 })
@@ -1015,7 +1015,7 @@ impl CanvasState {
             self.editor
                 .blocks()
                 .info(id)
-                .read()
+                .get()
                 .map(|info| info.block_type)
         })
     }
@@ -1687,7 +1687,7 @@ impl CanvasState {
 
     /// Whether a pen draws because no tool is chosen, unless the canvas is only to be read.
     pub(crate) fn pen_draws(&self) -> bool {
-        self.chosen.with(Option::is_none) && self.editor.editable().read()
+        self.chosen.with(Option::is_none) && self.editor.editable().get()
     }
 
     pub(crate) fn set_tool(&self, tool: Tool) {

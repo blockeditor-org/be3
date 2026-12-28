@@ -438,14 +438,14 @@ impl Workspace {
         let list = handles
             .entry(id)
             .or_insert_with(|| self.blocks().blocks(BlockQuery::Block(id)));
-        list.read()
+        list.get()
             .ok()
             .and_then(|list| list.into_iter().next())
-            .or_else(|| self.blocks().info(id).read())
+            .or_else(|| self.blocks().info(id).get())
     }
 
     pub fn types(&self) -> Rc<BlockCatalog> {
-        self.editor.block_types().read()
+        self.editor.block_types().get()
     }
 
     pub fn tab(&self, tab: TabId) -> Option<TabItem> {
@@ -797,8 +797,8 @@ impl Workspace {
             )
         });
         (
-            roots.read().unwrap_or_default(),
-            shared.read().unwrap_or_default(),
+            roots.get().unwrap_or_default(),
+            shared.get().unwrap_or_default(),
         )
     }
 
@@ -1122,7 +1122,7 @@ impl Workspace {
         let shown = artifacts.map(blocks.clone());
         for (block, artifact) in blocks.into_iter().zip(shown.items()) {
             if artifact.get() {
-                self.editor.artifact(block).read();
+                self.editor.artifact(block).get();
             }
         }
     }
@@ -1191,7 +1191,7 @@ impl Workspace {
     pub(crate) fn record_reference_types(&self, reference: &BlockInfo) {
         self.record_type(reference.id, reference.block_type);
         if let Some(BlockParent::Block(parent)) = reference.parent
-            && let Some(parent) = self.blocks().info(parent).read()
+            && let Some(parent) = self.blocks().info(parent).get()
         {
             self.record_type(parent.id, parent.block_type);
         }

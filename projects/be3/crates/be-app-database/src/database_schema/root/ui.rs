@@ -730,7 +730,7 @@ fn BlockOptions(
     let known = create_memo(move || {
         let mut known: Vec<(Uuid, String)> = editor
             .block_types()
-            .read()
+            .get()
             .iter()
             .map(|(id, entry)| (*id, entry.display_name.clone()))
             .collect();

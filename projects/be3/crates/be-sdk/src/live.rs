@@ -33,8 +33,8 @@ pub(crate) enum Subject {
     Shown(ShownValue),
 }
 
-/// What the host tells an editor now, which changes: `current` reads it, and `on_change` hears that
-/// it did.
+/// What the host tells an editor now, which changes: `current` reads it, and `on_change` hears
+/// that it did.
 ///
 /// Taking one is what has it fetched. One of a block, a query or a search is followed until its
 /// last holder drops it, and any other for the editor's life.

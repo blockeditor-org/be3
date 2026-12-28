@@ -55,7 +55,7 @@ pub(crate) fn TagsMenu(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
                     block.is_some_and(|block| {
                         editor
                             .blocks()
-                            .info(block).read()
+                            .info(block).get()
                             .is_some_and(|info| tags_of(&info.metadata).contains(&tag))
                     })
                 });
@@ -92,7 +92,7 @@ pub(crate) fn OpensIn(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
     let block = shown_block(row);
     let file_name = row.get_untracked().and_then(|row| row.file_name);
     let editors = create_memo(move || {
-        let types = editor.block_types().read();
+        let types = editor.block_types().get();
         block.map_or_else(Vec::new, |(_, block_type)| {
             types
                 .editors_for(block_type, file_name.as_deref())
@@ -111,7 +111,7 @@ pub(crate) fn OpensIn(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
             editor
                 .blocks()
                 .info(id)
-                .read()?
+                .get()?
                 .metadata
                 .get(&PREFERRED_EDITOR)
         })

@@ -105,7 +105,7 @@ impl Renaming {
                 .editor
                 .blocks()
                 .info(*id)
-                .read()
+                .get()
                 .and_then(|info| info.name());
             if let Some(change) = rename_block(self.editor, *id, name)
                 && was.as_deref() != Some(name)

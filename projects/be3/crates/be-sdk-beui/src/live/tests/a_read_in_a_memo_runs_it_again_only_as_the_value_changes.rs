@@ -20,14 +20,14 @@ fn a_read_in_a_memo_runs_it_again_only_as_the_value_changes() {
     let name = create_memo(move || {
         let (of_named, of_other) = counted.get();
         counted.set((of_named + 1, of_other));
-        graph.info(named).read().and_then(|info| info.name())
+        graph.info(named).get().and_then(|info| info.name())
     });
     let graph = host.graph();
     let counted = Rc::clone(&runs);
     let known = create_memo(move || {
         let (of_named, of_other) = counted.get();
         counted.set((of_named, of_other + 1));
-        graph.info(other).read().is_some()
+        graph.info(other).get().is_some()
     });
     assert_eq!((name.get_untracked(), known.get_untracked()), (None, false));
 

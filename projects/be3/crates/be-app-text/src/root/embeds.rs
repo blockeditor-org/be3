@@ -51,8 +51,8 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
         .inner()
         .document
         .with_text(|text| parse_embeds(text, state.organization_id, markdown));
-    let references = state.inner().dependencies.read().unwrap_or_default();
-    let types = state.editor.block_types().read();
+    let references = state.inner().dependencies.get().unwrap_or_default();
+    let types = state.editor.block_types().get();
     let referenced = references
         .iter()
         .map(|reference| (reference.id, reference.label(types.as_ref())))
@@ -68,7 +68,7 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
                     .inner()
                     .client
                     .info(id)
-                    .read()
+                    .get()
                     .map(|block| block.label(types.as_ref()))
             });
             let available = label.is_some();
