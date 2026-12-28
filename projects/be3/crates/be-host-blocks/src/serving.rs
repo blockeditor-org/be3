@@ -323,6 +323,9 @@ impl Serving {
 pub struct ContentLink {
     pub content_type: Uuid,
     attached: Option<bool>,
+    /// Whether the editor asked for the content while the account might not read the block: it
+    /// is attached, which sends the content, once the account may (`reattach`).
+    refused: bool,
     delivered: bool,
     /// How many times the content reached the editor after it lacked it: a `Resend` says it
     /// lacks it again (an app that starts, an editor out of step), until the answer is relayed.
@@ -344,6 +347,7 @@ impl ContentLink {
         Self {
             content_type,
             attached: None,
+            refused: false,
             delivered: false,
             deliveries: 0,
             awaiting_preview: false,
@@ -682,17 +686,18 @@ impl InstanceBlocks {
 
     pub fn reattach(&mut self, instance: EditorInstanceId) {
         let own = self.role.block().map(|block| block.id);
+        // An editor of a revision preview only reads the blocks it names (`replica_frame`).
+        let reads = own.is_some_and(|own| be_host_stack::revisions::source(own).is_some());
         for (block, link) in self
             .content
             .iter_mut()
             .filter_map(|link| own.map(|own| (own, link)))
             .chain(self.watched.iter_mut().map(|(block, link)| (*block, link)))
         {
-            let Some(attached) = link.attached else {
-                continue;
-            };
-            let editable = be_host_stack::access(block).can_edit();
-            if attached != editable {
+            let editable = editable(block) && !reads;
+            let refused = link.refused && be_host_stack::may_load(block);
+            if refused || link.attached.is_some_and(|attached| attached != editable) {
+                link.refused &= !refused;
                 link.attached = Some(editable);
                 be_host_stack::attach(block, link.content_type, instance.0, editable);
             }
@@ -896,6 +901,7 @@ impl Serving {
             return resend;
         }
         if !viewable {
+            link.refused |= resend;
             return false;
         }
         let attaching = link.attached.is_none();
