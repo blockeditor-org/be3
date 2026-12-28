@@ -78,7 +78,7 @@ where
     let picture = create_memo(move || Length::Size(size.get().picture()));
     let leading = leading.call(handle);
     view! {
-        <FocusRing focused={focused} radius=Radius::Md>
+        <FocusRing focused={focused} radius=Radius::Md fill={fill}>
             <unstyled::CollectionEntryArea>
                 <Frame
                     @test_id={part_id(named, "row")}

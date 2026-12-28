@@ -10,6 +10,9 @@ fn on_e_paper_what_is_chosen_is_black_and_what_is_pointed_at_is_outlined() {
     test.hover("demo.tree.0.row");
     test.settle();
     test.snapshot("a_tree_on_e_paper_has_its_chosen_row_black");
+    press_key(&mut test, beui::Key::ArrowDown);
+    test.settle();
+    test.snapshot("the_keyboards_ring_on_e_paper_shows_on_a_black_row");
 
     open(&mut test, Page::Menus);
     reveal(&mut test, "demo.slide");
