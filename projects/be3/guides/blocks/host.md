@@ -745,7 +745,9 @@ of, which wait until the stack read their listing).
   answered. Try again asks for every one that failed, which then show as
   loading: the page of a session that does not open offers it, and an app beside what it
   could not list (`FailedPane`, the rows of the files; `EditorHost::try_again`), which it is told
-  is loading again (`BlockValue::Waiting`). What this device kept of it answers meanwhile.
+  is loading again (`BlockValue::Waiting`). What this device kept of it answers meanwhile
+  (`Peer::kept_listing`), but never a part of it that would show as all there is: what a block
+  references counts as kept once it was listed, or once every block its content names is known here.
 - **Following trees.** Each node names its entry point (`Node::entry`, the
   server's `BlockSummary::entry`), and the graph counts the nodes it holds in
   each (`Follow::nodes`, kept as nodes are inserted and removed, so following
